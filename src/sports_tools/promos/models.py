@@ -60,7 +60,8 @@ class Promotion(BaseModel):
     name: Annotated[str, Field(min_length=1)]
     # Bets are only ever recommended at the books the owner has accounts at.
     book: Literal["fanduel", "draftkings"]
-    # The last moment the promotion can be used. Without one it never lapses.
+    # The last moment the promotion can be used. Without one it lapses with `kickoff_to`,
+    # or never.
     expires: AwareDatetime | None = None
     # The promotion's own terms, in the owner's words. They are shown with every
     # recommendation, because the tool checks only the limits below.
@@ -172,7 +173,9 @@ class Promotion(BaseModel):
         return DRAFTKINGS if self.book == FANDUEL else FANDUEL
 
     def active(self, now: datetime) -> bool:
-        return self.expires is None or now <= self.expires
+        """Whether the promotion can still be used: its expiry has not passed, and nor has
+        the last kickoff it allows, after which none of its games is left to bet on."""
+        return all(end is None or now <= end for end in (self.expires, self.kickoff_to))
 
     def accepts(self, price: float) -> bool:
         """Whether a price is inside the promotion's odds limits."""
@@ -407,8 +410,13 @@ def parse_promotions(text: str) -> list[AnyPromotion]:
 
 def load_promotions(path: Path) -> list[AnyPromotion]:
     """The promotions in a file."""
+    return parse_promotions(read_promotions_file(path))
+
+
+def read_promotions_file(path: Path) -> str:
+    """The text of a promotions file."""
     try:
-        text = path.read_text(encoding="utf-8")
+        return path.read_text(encoding="utf-8")
     except FileNotFoundError:
         raise PromoFileError(
             f"there is no promotions file at {path}. Copy promos.example.toml to promos.toml "
@@ -418,7 +426,6 @@ def load_promotions(path: Path) -> list[AnyPromotion]:
         raise PromoFileError(
             f"the promotions file at {path} could not be read ({type(error).__name__})"
         ) from None
-    return parse_promotions(text)
 
 
 def _problems(data: object, error: ValidationError) -> str:

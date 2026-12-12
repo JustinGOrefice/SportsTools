@@ -119,7 +119,8 @@ def test_promos_recommends_a_play_for_each_active_promotion(
         "    Locks in $15.00: $15.00 if the first bet wins, $15.00 if the hedge wins.",
         "",
     ]
-    assert "Expired and left out: Last week's boost" in out
+    assert "Expired and removed from the promotions file: Last week's boost" in out
+    assert settings.promos_file.read_text(encoding="utf-8") == BONUS_BET
     assert out.splitlines()[-1] == (
         "Prices come from The Odds API, which reported 497 credits left this month at "
         "Thu Dec 10, 4:00 PM EST."
@@ -516,11 +517,63 @@ def test_promos_list_reads_no_prices_and_needs_no_key(
         "  Expires Sun Dec 20, 11:59 PM EST",
         "  Terms: One bet.",
         "",
-        "Last week's boost: DraftKings 30% profit boost, stake up to $50.00",
-        "  Expires Sun Dec 6, 11:59 PM EST",
-        "  Expired: it is left out of the recommendations.",
+        "Expired and removed from the promotions file: Last week's boost",
     ]
     assert odds_api.requests == []
+
+
+def test_promos_take_out_a_promotion_whose_last_game_has_kicked_off(
+    settings: Settings, promos: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # No expiry, but its one game was on Tuesday. The comment above it goes with it, and
+    # the comments and promotions around it stay as they were typed.
+    tuesday = (
+        "# A boost for Tuesday's game.\n"
+        "[[promotion]]\n"
+        'name = "Tuesday boost"\n'
+        'book = "draftkings"\n'
+        'kind = "boosted_price"\n'
+        "odds = 130\n"
+        "max_stake = 10\n"
+        'games = ["Celtics"]\n'
+        'market = "h2h"\n'
+        'pick = "Celtics"\n'
+        "kickoff_to = 2026-12-08\n"
+        "\n"
+    )
+    promos.write_text(f"# My promotions.\n\n{tuesday}# The bonus bet.{BONUS_BET}", "utf-8")
+    keyless = Settings(None, settings.cache_dir, promos_file=promos)
+
+    assert main(["promos", "--list"], settings=keyless) == 0
+
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        "Expired and removed from the promotions file: Tuesday boost"
+    )
+    assert promos.read_text(encoding="utf-8") == f"# My promotions.\n\n# The bonus bet.{BONUS_BET}"
+
+
+def test_promos_leave_a_file_they_cannot_cut_up_as_it_is(
+    odds_api: FakeOddsApi, settings: Settings, promos: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The same two promotions, written as one array of inline tables: the old one is left
+    # out of the report as before, and the file is not touched.
+    inline = (
+        "promotion = [\n"
+        '  { name = "Sunday bonus bet", book = "fanduel", kind = "bonus_bet", amount = 25, '
+        "expires = 2026-12-20 },\n"
+        '  { name = "Last week\'s boost", book = "draftkings", kind = "profit_boost", '
+        "boost = 30, max_stake = 50, expires = 2026-12-06 },\n"
+        "]\n"
+    )
+    promos.write_text(inline, encoding="utf-8")
+
+    assert main(["promos"], settings=settings, odds=odds_api.client()) == 0
+    assert "Expired and left out: Last week's boost" in capsys.readouterr().out
+    assert main(["promos", "--list"], settings=settings) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        "  Expired: it is left out of the recommendations."
+    )
+    assert promos.read_text(encoding="utf-8") == inline
 
 
 def test_promos_with_nothing_active_reads_no_prices_and_needs_no_key(
@@ -536,8 +589,9 @@ def test_promos_with_nothing_active_reads_no_prices_and_needs_no_key(
         "",
         "No promotion in the file is active.",
         "",
-        "Expired and left out: Last week's boost",
+        "Expired and removed from the promotions file: Last week's boost",
     ]
+    assert promos.read_text(encoding="utf-8") == ""
 
 
 def test_promos_without_a_key_says_how_to_set_one(

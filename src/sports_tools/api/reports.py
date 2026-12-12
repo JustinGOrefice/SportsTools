@@ -368,12 +368,13 @@ def promos_unread(
     expired: Sequence[AnyPromotion],
     now: datetime,
     state: PriceState,
+    removed: Sequence[AnyPromotion] = (),
 ) -> PromosPage:
     """The active promotions as they were entered, while there are no prices to rate them."""
     return PromosPage(
         heading=promos_report.title(PromoReport(now, [])),
         promotions=sections(promos_report.listing(active, now)),
-        remarks=[promos_report.expired_line(expired)] if expired else [],
+        remarks=promos_report.expiry_remarks(removed, expired),
         notes=[],
         prices=prices_out(state, now),
     )

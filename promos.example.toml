@@ -8,7 +8,9 @@
 #   kind      one of the kinds below
 # and may have:
 #   expires   the last day or moment it can be used, in Eastern time:
-#             2026-12-20 or 2026-12-20T19:00:00
+#             2026-12-20 or 2026-12-20T19:00:00. Once it has passed, or kickoff_to
+#             has, `promos` takes the promotion out of the file, with the comment lines
+#             just above it
 #   terms     the promotion's own terms, in your words. They are shown with the
 #             recommendation, because the tool checks only the limits entered here
 #   min_odds  the shortest odds allowed, in American odds: -200 means "-200 or longer"
