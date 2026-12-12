@@ -5,13 +5,13 @@ from typing import Any
 
 import pytest
 
-from sports_tools import __version__, cli
-from sports_tools.cli import main
-from sports_tools.config import Settings
-from sports_tools.projections.models import Dataset
-from sports_tools.projections.nflverse import NflverseError
-from sports_tools.sleeper.cache import FileCache
-from sports_tools.sleeper.lineup import LineupPlayer
+from sportstools import __version__, cli
+from sportstools.cli import main
+from sportstools.config import Settings
+from sportstools.projections.models import Dataset
+from sportstools.projections.nflverse import NflverseError
+from sportstools.sleeper.cache import FileCache
+from sportstools.sleeper.lineup import LineupPlayer
 from tests.fakes import (
     LEAGUE_ID,
     USER_ID,
@@ -32,7 +32,7 @@ def test_version(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as exc:
         main(["--version"])
     assert exc.value.code == 0
-    assert capsys.readouterr().out.strip() == f"sports-tools {__version__}"
+    assert capsys.readouterr().out.strip() == f"sportstools {__version__}"
 
 
 def test_a_command_is_required(capsys: pytest.CaptureFixture[str]) -> None:
@@ -187,7 +187,7 @@ def test_main_builds_and_closes_its_own_client(
     monkeypatch.setattr(cli, "SleeperClient", build)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("SLEEPER_USERNAME", "test_manager")
-    monkeypatch.setenv("SPORTS_TOOLS_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setenv("SPORTSTOOLS_CACHE_DIR", str(tmp_path / "cache"))
 
     assert main(["leagues", "--refresh"]) == 0
 
@@ -215,7 +215,7 @@ PROJECTION_FOOTER = (
     "\n"
     "Points are the expected score under each league's own rules, if the player plays.\n"
     "+/- is how far projections of that size have typically missed (one standard deviation).\n"
-    "Both are estimates. `sports-tools backtest` checks them against past seasons, counting "
+    "Both are estimates. `sportstools backtest` checks them against past seasons, counting "
     "only players who went on to play, with each game's betting line as it stood near kickoff.\n"
     "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess.\n"
 )
@@ -416,7 +416,7 @@ START_SIT_FOOTER = (
     "Confidence is the probability that the starter outscores the best alternative: the "
     "player who would come into the lineup in his place.\n"
     "A call within 5 percentage points of 50% is a coin flip.\n"
-    "These figures are estimates. `sports-tools backtest` checks them against past seasons, "
+    "These figures are estimates. `sportstools backtest` checks them against past seasons, "
     "on made-up leagues and not your own rosters, counting only players who went on to play, "
     "with each game's betting line as it stood near kickoff.\n"
     "Projections assume the player plays, and do not know about snap counts or the "
@@ -539,7 +539,7 @@ def test_a_projection_source_that_does_not_exist_is_an_error(
     assert captured.out == ""
     assert captured.err == (
         "error: 'magic' is not a projection source. "
-        "Set SPORTS_TOOLS_PROJECTIONS to baseline or model.\n"
+        "Set SPORTSTOOLS_PROJECTIONS to baseline or model.\n"
     )
     assert sleeper.requests == []
 
@@ -642,7 +642,7 @@ def test_a_week_that_is_over_is_refused(
     assert captured.out == ""
     assert captured.err == (
         "error: week 14 of 2026 is over. Each lineup is read as it is set now, so only week "
-        "15 and later can be looked at. `sports-tools review --week 14` grades the lineup you "
+        "15 and later can be looked at. `sportstools review --week 14` grades the lineup you "
         "set in week 14.\n"
     )
 
@@ -715,7 +715,7 @@ def test_start_sit_writes_the_html_report(
     assert "on made-up leagues and not your own rosters" in page
     assert "but not the waiver percentages or the bids.</p>" in page
     # It names the backtest as code, in its header and in both notes, without backticks.
-    assert page.count("<code>sports-tools backtest</code>") == 3
+    assert page.count("<code>sportstools backtest</code>") == 3
     assert "`" not in page
 
 
@@ -743,7 +743,7 @@ WAIVER_FOOTER = (
     "weeks shown. Each target is judged alone, against your roster as it is now.\n"
     "The percentage is the probability that the move adds points. A move within 5 percentage "
     "points of 50% is left out, so no move is a normal result.\n"
-    "These figures are estimates. `sports-tools backtest` checks the projections behind them "
+    "These figures are estimates. `sportstools backtest` checks the projections behind them "
     "against past seasons, but not the waiver percentages or the bids.\n"
     "A dropped player's worth as cover for an injury is not counted, so look at the drop "
     "before you make it.\n"

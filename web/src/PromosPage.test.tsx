@@ -33,7 +33,7 @@ describe("the promotions page", () => {
       await screen.findByRole("heading", { name: "Promotions at Thu Dec 17, 7:00 AM EST" }),
     ).toBeTruthy();
     expect(asked).toEqual(["/api/promos", "POST /api/promos/prices"]);
-    expect(headersSent()[1]).toEqual({ Accept: "application/json", "X-Sports-Tools": "1" });
+    expect(headersSent()[1]).toEqual({ Accept: "application/json", "X-SportsTools": "1" });
     expect(screen.getByText("Prices read 2 min ago.")).toBeTruthy();
     expect(screen.getByText("Dallas Cowboys moneyline +150 at FanDuel")).toBeTruthy();
     expect(screen.getByText("Fair chance 41.2% from 6 books. Price seen 2 min ago.")).toBeTruthy();

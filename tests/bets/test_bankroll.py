@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from sports_tools.bets.bankroll import (
+from sportstools.bets.bankroll import (
     BUDGET,
     HELPLINE,
     LOSS_LIMIT,
@@ -17,7 +17,7 @@ from sports_tools.bets.bankroll import (
     period_start,
     standing,
 )
-from sports_tools.promos.models import PENNSYLVANIA
+from sportstools.promos.models import PENNSYLVANIA
 from tests.bets.builders import KICKOFF, NOW, bet, settled
 
 EXAMPLE = Path(__file__).parents[2] / "bankroll.example.toml"

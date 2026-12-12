@@ -38,7 +38,7 @@ describe("the smart bets page", () => {
     ).toBeTruthy();
     expect(asked).toEqual(["/api/smart-bets", "POST /api/smart-bets/prices"]);
     expect(headersSent()[0]).toEqual({ Accept: "application/json" });
-    expect(headersSent()[1]).toEqual({ Accept: "application/json", "X-Sports-Tools": "1" });
+    expect(headersSent()[1]).toEqual({ Accept: "application/json", "X-SportsTools": "1" });
     expect(screen.getByText(/^1 price at FanDuel and DraftKings beats the fair price/)).toBeTruthy();
     expect(screen.getByText(/^Stakes are 25% of the Kelly amount/)).toBeTruthy();
     expect(

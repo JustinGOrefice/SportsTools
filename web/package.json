@@ -1,8 +1,8 @@
 {
-  "name": "sports-tools-web",
+  "name": "sportstools-web",
   "private": true,
   "version": "0.1.0",
-  "description": "The Sports Tools web app: a PWA over the FastAPI service.",
+  "description": "The SportsTools web app: a PWA over the FastAPI service.",
   "license": "MIT",
   "type": "module",
   "engines": {

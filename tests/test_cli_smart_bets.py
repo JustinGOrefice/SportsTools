@@ -9,11 +9,11 @@ from zoneinfo import ZoneInfo
 import httpx
 import pytest
 
-from sports_tools import cli
-from sports_tools.bets.log import write_log
-from sports_tools.cli import main
-from sports_tools.config import Settings
-from sports_tools.odds.consensus import CONSENSUS_BOOKS
+from sportstools import cli
+from sportstools.bets.log import write_log
+from sportstools.cli import main
+from sportstools.config import Settings
+from sportstools.odds.consensus import CONSENSUS_BOOKS
 from tests.bets.builders import bet, settled
 from tests.odds.fakes import (
     API_KEY,

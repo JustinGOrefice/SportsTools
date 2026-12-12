@@ -8,20 +8,20 @@ from typing import Any
 
 import pytest
 
-from sports_tools import cli
-from sports_tools.backtest import command
-from sports_tools.backtest.command import (
+from sportstools import cli
+from sportstools.backtest import command
+from sportstools.backtest.command import (
     default_seasons,
     describe_ppr,
     seasons_to_load,
     standard_scoring,
 )
-from sports_tools.backtest.page import FROM_COMMAND_LINE, latest_run
-from sports_tools.cli import main
-from sports_tools.config import Settings
-from sports_tools.projections.models import Dataset
-from sports_tools.projections.nflverse import NflverseError
-from sports_tools.sleeper.cache import FileCache
+from sportstools.backtest.page import FROM_COMMAND_LINE, latest_run
+from sportstools.cli import main
+from sportstools.config import Settings
+from sportstools.projections.models import Dataset
+from sportstools.projections.nflverse import NflverseError
+from sportstools.sleeper.cache import FileCache
 from tests.backtest.builders import season_dataset
 from tests.fakes import LEAGUE_ID, USER_ID, FakeSleeper, league_json
 
@@ -493,7 +493,7 @@ def test_main_builds_a_client_for_the_backtest_without_a_refresh(
 
     monkeypatch.setattr(cli, "SleeperClient", build)
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setenv("SPORTS_TOOLS_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setenv("SPORTSTOOLS_CACHE_DIR", str(tmp_path / "cache"))
 
     assert main(["backtest", "--teams", "2"], dataset=seasons) == 0
 

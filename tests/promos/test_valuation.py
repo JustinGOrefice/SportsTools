@@ -1,8 +1,8 @@
 import pytest
 
-from sports_tools.odds.maths import equal_profit_hedge, expected_value
-from sports_tools.promos import valuation
-from sports_tools.promos.valuation import Position
+from sportstools.odds.maths import equal_profit_hedge, expected_value
+from sportstools.promos import valuation
+from sportstools.promos.valuation import Position
 
 
 def test_a_position_is_valued_by_its_two_results() -> None:

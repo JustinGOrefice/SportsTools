@@ -2,10 +2,10 @@
 
 import pytest
 
-from sports_tools.bets.bankroll import BankrollRules, Standing, standing
-from sports_tools.bets.models import Bet
-from sports_tools.smart_bets.finder import Stake, StakeLimits, size_stakes
-from sports_tools.smart_bets.rules import (
+from sportstools.bets.bankroll import BankrollRules, Standing, standing
+from sportstools.bets.models import Bet
+from sportstools.smart_bets.finder import Stake, StakeLimits, size_stakes
+from sportstools.smart_bets.rules import (
     LOSS_LIMIT_REACHED,
     NO_BUDGET,
     OPEN_BETS_AT_LIMIT,

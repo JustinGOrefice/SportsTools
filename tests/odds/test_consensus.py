@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from sports_tools.odds.consensus import (
+from sportstools.odds.consensus import (
     CONSENSUS_BOOKS,
     BookChance,
     FairChance,
@@ -16,9 +16,9 @@ from sports_tools.odds.consensus import (
     opposite,
     selection,
 )
-from sports_tools.odds.maths import fair_probabilities
-from sports_tools.odds.models import OWNER_BOOKS, BookOdds, Event, Market, Outcome
-from sports_tools.odds.the_odds_api import BOOKS_PER_REGION, credit_cost
+from sportstools.odds.maths import fair_probabilities
+from sportstools.odds.models import OWNER_BOOKS, BookOdds, Event, Market, Outcome
+from sportstools.odds.the_odds_api import BOOKS_PER_REGION, credit_cost
 
 NOW = datetime(2026, 12, 10, 21, 0, tzinfo=UTC)
 

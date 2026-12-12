@@ -1,8 +1,8 @@
 from dataclasses import replace
 from datetime import timedelta
 
-from sports_tools.bets.bankroll import HELPLINE
-from sports_tools.exposure.report import (
+from sportstools.bets.bankroll import HELPLINE
+from sportstools.exposure.report import (
     LEFT_OUT,
     NO_BETS,
     NO_GAMES,
@@ -14,9 +14,9 @@ from sports_tools.exposure.report import (
     render_text,
     sections,
 )
-from sports_tools.exposure.tally import tally
-from sports_tools.lineup.matchup import Basis
-from sports_tools.lineup.matchup_report import NO_OPPONENT
+from sportstools.exposure.tally import tally
+from sportstools.lineup.matchup import Basis
+from sportstools.lineup.matchup_report import NO_OPPONENT
 from tests.exposure.builders import LATE, SCHEDULE, report, skipped, starter, team
 from tests.exposure.test_tally import prop, wager
 from tests.lineup.builders import KICKOFF

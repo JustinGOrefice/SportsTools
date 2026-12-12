@@ -9,14 +9,14 @@ describe("Prose", () => {
   it("shows a command between backticks as code, without the backticks", () => {
     const { container } = render(
       <p>
-        <Prose text="Run `sports-tools backtest` with its options, or `sports-tools review --week 8`." />
+        <Prose text="Run `sportstools backtest` with its options, or `sportstools review --week 8`." />
       </p>,
     );
 
     const codes = [...container.querySelectorAll("p > code")].map((code) => code.textContent);
-    expect(codes).toEqual(["sports-tools backtest", "sports-tools review --week 8"]);
+    expect(codes).toEqual(["sportstools backtest", "sportstools review --week 8"]);
     expect(container.textContent).toBe(
-      "Run sports-tools backtest with its options, or sports-tools review --week 8.",
+      "Run sportstools backtest with its options, or sportstools review --week 8.",
     );
   });
 
@@ -94,17 +94,17 @@ describe("Outline", () => {
     const { container } = render(
       <Outline
         items={[
-          item("Run `sports-tools bets close` first.", item("Then `sports-tools bets list`.")),
-          item("Or `sports-tools bets add`."),
+          item("Run `sportstools bets close` first.", item("Then `sportstools bets list`.")),
+          item("Or `sportstools bets add`."),
         ]}
       />,
     );
 
     const codes = container.querySelectorAll("h3 > code, li > code, p > code");
     expect([...codes].map((code) => code.textContent)).toEqual([
-      "sports-tools bets close",
-      "sports-tools bets list",
-      "sports-tools bets add",
+      "sportstools bets close",
+      "sportstools bets list",
+      "sportstools bets add",
     ]);
     expect(container.textContent).not.toContain("`");
   });

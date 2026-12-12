@@ -3,9 +3,9 @@
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from sports_tools.projections.models import Dataset
-from sports_tools.review.lineups import Scored, Swap, WeekReview
-from sports_tools.sleeper.models import League, Matchup, Player
+from sportstools.projections.models import Dataset
+from sportstools.review.lineups import Scored, Swap, WeekReview
+from sportstools.sleeper.models import League, Matchup, Player
 from tests.fakes import (
     LEAGUE_ID,
     RIVAL_ID,

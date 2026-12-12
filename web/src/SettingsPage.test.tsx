@@ -53,7 +53,7 @@ describe("installing from the settings page", () => {
 
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.getByText(/^This browser has not offered to install the app/).textContent).toContain(
-      "It does not once the app is installed on this device, so look for Sports Tools among your apps.",
+      "It does not once the app is installed on this device, so look for SportsTools among your apps.",
     );
     // The steps follow, with the browser's own ways to install.
     expect(screen.getByText(/install icon at the right of the address bar/).textContent).toContain(

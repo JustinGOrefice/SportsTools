@@ -2,8 +2,8 @@
 
 import pytest
 
-from sports_tools.review.lineups import Calls, Scored, Swap, summarize
-from sports_tools.review.report import (
+from sportstools.review.lineups import Calls, Scored, Swap, summarize
+from sportstools.review.report import (
     best_line,
     breakdown,
     calls_line,
@@ -17,7 +17,7 @@ from sports_tools.review.report import (
     week_lines,
     weeks_line,
 )
-from sports_tools.review.season import SeasonReview
+from sportstools.review.season import SeasonReview
 from tests.review.builders import swap, week
 
 

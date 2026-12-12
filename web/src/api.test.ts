@@ -94,7 +94,7 @@ describe("get", () => {
     const error = await get(paths.settings).catch((caught: unknown) => caught);
 
     expect(error).toMatchObject({ status: 0 });
-    expect((error as ApiError).message).toContain("uv run sports-tools serve");
+    expect((error as ApiError).message).toContain("uv run sportstools serve");
   });
 });
 
@@ -106,7 +106,7 @@ describe("post", () => {
 
     expect(fetch).toHaveBeenCalledWith("/api/promos/prices", {
       method: "POST",
-      headers: { Accept: "application/json", "X-Sports-Tools": "1" },
+      headers: { Accept: "application/json", "X-SportsTools": "1" },
     });
   });
 

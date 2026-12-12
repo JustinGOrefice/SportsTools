@@ -100,7 +100,7 @@ export function App() {
     <>
       <header className="bar">
         <a className="brand" href={links.dashboard()}>
-          Sports Tools
+          SportsTools
         </a>
         <nav aria-label="Main">
           {pages.map(([page, label, href]) => (

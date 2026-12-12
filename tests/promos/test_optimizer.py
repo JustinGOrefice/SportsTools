@@ -4,13 +4,13 @@ from itertools import combinations, product
 
 import pytest
 
-from sports_tools.odds.consensus import fair_chances, selection
-from sports_tools.odds.maths import fair_probabilities
-from sports_tools.odds.models import Event, Market, Outcome
-from sports_tools.odds.the_odds_api import NFL
-from sports_tools.promos import optimizer, valuation
-from sports_tools.promos.models import AnyPromotion
-from sports_tools.promos.optimizer import PARLAY_POOL, Leg, Recommendation, position, recommend
+from sportstools.odds.consensus import fair_chances, selection
+from sportstools.odds.maths import fair_probabilities
+from sportstools.odds.models import Event, Market, Outcome
+from sportstools.odds.the_odds_api import NFL
+from sportstools.promos import optimizer, valuation
+from sportstools.promos.models import AnyPromotion
+from sportstools.promos.optimizer import PARLAY_POOL, Leg, Recommendation, position, recommend
 from tests.promos.builders import (
     KICKOFF,
     NOW,

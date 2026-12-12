@@ -1,8 +1,8 @@
 import pytest
 
-from sports_tools.projections.baseline import Baseline
-from sports_tools.projections.model import UsageModel
-from sports_tools.projections.sources import (
+from sportstools.projections.baseline import Baseline
+from sportstools.projections.model import UsageModel
+from sportstools.projections.sources import (
     BASELINE,
     DEFAULT_SOURCE,
     DESCRIPTIONS,
@@ -38,4 +38,4 @@ def test_a_name_no_source_has_is_refused() -> None:
     with pytest.raises(UnknownSourceError, match="'magic' is not a projection source") as raised:
         source_factory("magic")
 
-    assert "Set SPORTS_TOOLS_PROJECTIONS to baseline or model." in str(raised.value)
+    assert "Set SPORTSTOOLS_PROJECTIONS to baseline or model." in str(raised.value)

@@ -2,8 +2,8 @@
 
 from datetime import UTC, datetime
 
-from sports_tools.review.draft import Outcome
-from sports_tools.review.trade_report import (
+from sportstools.review.draft import Outcome
+from sportstools.review.trade_report import (
     HEADER,
     KEEPER_NOTE,
     NOTES,
@@ -22,10 +22,10 @@ from sports_tools.review.trade_report import (
     title,
     trade_lines,
 )
-from sports_tools.review.trade_review import NO_TRADES, TeamTrades, TradesReview
-from sports_tools.review.trades import Moved, Released, Trade, TradesSummary
-from sports_tools.sleeper.lineup import LeagueLineup, TeamLineup
-from sports_tools.sleeper.models import BudgetMove, TradedPick
+from sportstools.review.trade_review import NO_TRADES, TeamTrades, TradesReview
+from sportstools.review.trades import Moved, Released, Trade, TradesSummary
+from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
+from sportstools.sleeper.models import BudgetMove, TradedPick
 from tests.review.builders import league
 
 NAMES = {1: "your team", 2: "Rival Manager", 3: "team 3"}

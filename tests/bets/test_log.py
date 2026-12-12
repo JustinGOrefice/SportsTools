@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from sports_tools.bets import log
-from sports_tools.bets.log import (
+from sportstools.bets import log
+from sportstools.bets.log import (
     COLUMNS,
     BetLogError,
     find,
@@ -16,7 +16,7 @@ from sports_tools.bets.log import (
     replace,
     write_log,
 )
-from sports_tools.bets.models import Bet
+from sportstools.bets.models import Bet
 from tests.bets.builders import NOW, bet, settled
 
 EXAMPLE = Path(__file__).parents[2] / "bets.example.csv"

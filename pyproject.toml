@@ -1,5 +1,5 @@
 [project]
-name = "sports-tools"
+name = "sportstools"
 version = "0.1.0"
 description = "A personal fantasy football and sports betting assistant: start/sit and waiver calls for Sleeper leagues, and the best use of sportsbook promotions."
 readme = "README.md"
@@ -17,7 +17,7 @@ dependencies = [
 ]
 
 [project.scripts]
-sports-tools = "sports_tools.cli:main"
+sportstools = "sportstools.cli:main"
 
 [dependency-groups]
 dev = [
@@ -34,14 +34,14 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/sports_tools"]
+packages = ["src/sportstools"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = [
     "--strict-markers",
     "--strict-config",
-    "--cov=sports_tools",
+    "--cov=sportstools",
     "--cov-report=term-missing:skip-covered",
     "--cov-fail-under=80",
     # Tests that call an outside service run only when asked for: pytest -m integration
@@ -85,15 +85,15 @@ max-complexity = 10
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "PLR2004", "PLC0415"]  # asserts, literal values, local imports
-"src/sports_tools/cli.py" = ["T201"]         # the CLI prints
-"src/sports_tools/backtest/command.py" = ["T201"]  # a command of the CLI, which prints
-"src/sports_tools/api/command.py" = ["T201"]       # a command of the CLI, which prints
-"src/sports_tools/review/command.py" = ["T201"]    # a command of the CLI, which prints
+"src/sportstools/cli.py" = ["T201"]         # the CLI prints
+"src/sportstools/backtest/command.py" = ["T201"]  # a command of the CLI, which prints
+"src/sportstools/api/command.py" = ["T201"]       # a command of the CLI, which prints
+"src/sportstools/review/command.py" = ["T201"]    # a command of the CLI, which prints
 
 [tool.mypy]
 python_version = "3.15"
 strict = true
-packages = ["sports_tools"]
+packages = ["sportstools"]
 mypy_path = "src"
 
 [[tool.mypy.overrides]]

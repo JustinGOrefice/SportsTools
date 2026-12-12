@@ -4,8 +4,8 @@ from typing import Any
 
 import pytest
 
-from sports_tools.lineup.playoffs import title_odds, title_path
-from sports_tools.lineup.playoffs_report import (
+from sportstools.lineup.playoffs import title_odds, title_path
+from sportstools.lineup.playoffs_report import (
     IN_FINAL,
     NAME_WIDTH,
     NO_BRACKET,
@@ -36,10 +36,10 @@ from sports_tools.lineup.playoffs_report import (
     table_rows,
     weeks_label,
 )
-from sports_tools.lineup.race import RaceOdds, Record, SeededTitle
-from sports_tools.projections.nflverse import ATTRIBUTION
-from sports_tools.sleeper.lineup import LeagueLineup
-from sports_tools.sleeper.models import League
+from sportstools.lineup.race import RaceOdds, Record, SeededTitle
+from sportstools.projections.nflverse import ATTRIBUTION
+from sportstools.sleeper.lineup import LeagueLineup
+from sportstools.sleeper.models import League
 from tests.fakes import league_json
 from tests.lineup.builders import player, team_lineup
 from tests.lineup.test_playoffs import WEEKS, lower_wins, match, six_teams

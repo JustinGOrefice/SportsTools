@@ -1,4 +1,4 @@
-# Sports Tools
+# SportsTools
 
 A personal fantasy football and sports betting assistant: start/sit and waiver calls for Sleeper leagues, and the best use of sportsbook promotions.
 
@@ -31,23 +31,23 @@ It needs [uv](https://docs.astral.sh/uv/), which installs Python 3.15 for the pr
 ```bash
 uv sync                       # create .venv with the project and its dev tools
 cp .env.example .env          # then set SLEEPER_USERNAME in .env
-uv run sports-tools leagues   # your leagues, with each one's starting slots and scoring
-uv run sports-tools lineup    # your current lineup and bench in every league
-uv run sports-tools projections   # projected points this week for each of your players
-uv run sports-tools start-sit     # who to start in each league, and what to change
-uv run sports-tools alerts        # starters on a bye, hurt or missing in the lineups you have set
-uv run sports-tools matchups      # the chance to win this week's matchup in each league
-uv run sports-tools playoffs      # the chance to make each league's playoffs and to win its title
-uv run sports-tools exposure      # what rides on each game: your starters, your opponents' and your bets
-uv run sports-tools waivers       # the free agents worth picking up, and who to drop
-uv run sports-tools review        # how the lineups you set did, week by week
-uv run sports-tools review draft  # how the picks you drafted have turned out
-uv run sports-tools review trades # what each side of your trades got afterwards
-uv run sports-tools review waivers  # what the players you picked up and dropped did next
-uv run sports-tools promos        # the best play for each sportsbook promotion you have
-uv run sports-tools smart-bets    # the prices at your books that beat the fair price
-uv run sports-tools bets report   # the return and closing-line value of the bets you log
-uv run sports-tools backtest      # how the projections and the confidence figures did on past weeks
+uv run sportstools leagues   # your leagues, with each one's starting slots and scoring
+uv run sportstools lineup    # your current lineup and bench in every league
+uv run sportstools projections   # projected points this week for each of your players
+uv run sportstools start-sit     # who to start in each league, and what to change
+uv run sportstools alerts        # starters on a bye, hurt or missing in the lineups you have set
+uv run sportstools matchups      # the chance to win this week's matchup in each league
+uv run sportstools playoffs      # the chance to make each league's playoffs and to win its title
+uv run sportstools exposure      # what rides on each game: your starters, your opponents' and your bets
+uv run sportstools waivers       # the free agents worth picking up, and who to drop
+uv run sportstools review        # how the lineups you set did, week by week
+uv run sportstools review draft  # how the picks you drafted have turned out
+uv run sportstools review trades # what each side of your trades got afterwards
+uv run sportstools review waivers  # what the players you picked up and dropped did next
+uv run sportstools promos        # the best play for each sportsbook promotion you have
+uv run sportstools smart-bets    # the prices at your books that beat the fair price
+uv run sportstools bets report   # the return and closing-line value of the bets you log
+uv run sportstools backtest      # how the projections and the confidence figures did on past weeks
 scripts/serve.sh                  # the web app at http://127.0.0.1:8000 (needs Node.js)
 ```
 
@@ -57,7 +57,7 @@ setting. `--week 15` on `projections`, `start-sit`, `waivers`, `alerts`, `matchu
 lineup as it is set now, so they refuse a week that is over, and an earlier season, and
 point to `review`, which grades the lineups you set then. `playoffs` refuses an earlier
 season the same way. `--season 2025` looks at another season with `leagues`, `lineup` and
-`review`. `uv run sports-tools --help` lists everything.
+`review`. `uv run sportstools --help` lists everything.
 
 ## Sleeper
 
@@ -68,12 +68,12 @@ only documented endpoints and stays far below Sleeper's limit of 1,000 calls a m
 Responses are cached in your user cache directory, outside the repository: rosters,
 matchups and playoff brackets for five minutes, transactions for fifteen, leagues and
 drafts for up to an hour, and the player list for a day, as Sleeper asks. `--refresh`
-fetches everything again except the player list. Set `SPORTS_TOOLS_CACHE_DIR` to keep the
+fetches everything again except the player list. Set `SPORTSTOOLS_CACHE_DIR` to keep the
 cache somewhere else.
 
 ## Projections
 
-`sports-tools projections` lists your players in each league, highest projection first,
+`sportstools projections` lists your players in each league, highest projection first,
 with the opponent, the projected points and how far such projections usually miss. With
 made-up players:
 
@@ -106,11 +106,11 @@ defences and individual defenders are not.
 ### A second source: the usage model
 
 `projections`, `start-sit`, `waivers`, `matchups`, `playoffs`, `exposure`, `review` and
-`backtest` take `--source model`, and `SPORTS_TOOLS_PROJECTIONS=model` in `.env` sets it
+`backtest` take `--source model`, and `SPORTSTOOLS_PROJECTIONS=model` in `.env` sets it
 for every command and for the web app's service. The baseline stays the default.
 
 ```bash
-uv run sports-tools start-sit --source model
+uv run sportstools start-sit --source model
 ```
 
 - **Usage.** The model takes a player's share of his team's pass attempts, carries and
@@ -130,7 +130,7 @@ uv run sports-tools start-sit --source model
   odds plan.
 
 Its settings were fitted on the 2013 to 2019 seasons and on no later one.
-`sports-tools backtest --compare` scores it beside the baseline on the same players and
+`sportstools backtest --compare` scores it beside the baseline on the same players and
 weeks: see [Backtest](#backtest). The +/- figures are measured from the model's own past
 misses, with the 6% that was fitted for the baseline, and the backtest says whether that
 setting still fits.
@@ -148,7 +148,7 @@ rest.
 
 ## Start/sit
 
-`sports-tools start-sit` picks the lineup with the most expected points in each league,
+`sportstools start-sit` picks the lineup with the most expected points in each league,
 filling every starting slot, flex and superflex included. It lists the changes from your
 current lineup first, then each call. With made-up players, and some rows left out:
 
@@ -212,7 +212,7 @@ The tool only recommends. Sleeper's API is read-only, so you make the changes in
 
 ## Lineup alerts
 
-`sports-tools alerts` checks the lineup you have set in each league for anything a change
+`sportstools alerts` checks the lineup you have set in each league for anything a change
 before kickoff can still fix. It uses no projections, so it is quick to run on the morning
 of the games, and it covers every starter, team defences and kickers included. With
 made-up players:
@@ -252,7 +252,7 @@ Synthetic League (2026): Synthetic Squad
 
 ## Matchups
 
-`sports-tools matchups` gives the chance to win this week's matchup in each league, with
+`sportstools matchups` gives the chance to win this week's matchup in each league, with
 the lineup you have set and with the changes `start-sit` recommends. With made-up players,
 on a Saturday:
 
@@ -334,7 +334,7 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
 
 ## Playoffs
 
-`sports-tools playoffs` gives the chance to win each league's championship, through the
+`sportstools playoffs` gives the chance to win each league's championship, through the
 playoff bracket Sleeper keeps for it. With made-up teams, before round 1:
 
 ```
@@ -378,7 +378,7 @@ Synthetic League (2026): Synthetic Squad
   is still given. A team that is out, and the winner once the final is played, are named
   as before.
   Following the re-seeding is
-  [#66](https://github.com/JustinGOrefice/Sports-Tools/issues/66).
+  [#66](https://github.com/JustinGOrefice/SportsTools/issues/66).
 - `--league` looks at one league and `--source model` uses the usage model's projections.
   It has no `--week`: it looks ahead from the week it is now.
 - The output is real league data, other teams included, so it stays out of the
@@ -427,7 +427,7 @@ Synthetic League (2026): Synthetic Squad
 
 ## Exposure
 
-`sports-tools exposure` shows what rides on each NFL game this week, across every league
+`sportstools exposure` shows what rides on each NFL game this week, across every league
 and your open bets: your starters in it, your opponents' starters in it, and the bets in
 your log on it. With made-up players and bets, on a Thursday:
 
@@ -478,7 +478,7 @@ Leagues left out
   on more than one game, such as a parlay with legs in two games, is listed apart, and so
   is one on a game that is over and not yet settled. "Of your own money" leaves out bonus
   bets, which put none at risk; "to win" is the profit, without the stake back. The log is
-  `SPORTS_TOOLS_BETS_FILE`, as for `bets`; without one, only the lineups count.
+  `SPORTSTOOLS_BETS_FILE`, as for `bets`; without one, only the lineups count.
 - **Props.** A prop logged with `--player` counts on its player as well as on its game,
   when he starts in one of the week's lineups in that game. His name is matched in full,
   whatever its case, punctuation or a suffix such as Jr. An NFL prop whose game is in your
@@ -491,7 +491,7 @@ Leagues left out
 
 ## Waivers
 
-`sports-tools waivers` ranks the free agents worth picking up in each league, each with the
+`sportstools waivers` ranks the free agents worth picking up in each league, each with the
 player to drop for him. With made-up players:
 
 ```
@@ -530,7 +530,7 @@ Synthetic League (2026), week 15: Synthetic Squad
 
 ## Review
 
-`sports-tools review` looks back at your own decisions: the lineups you set, with
+`sportstools review` looks back at your own decisions: the lineups you set, with
 `review draft` the picks your team made in [the draft](#the-draft), with `review trades`
 what each side of [your trades](#trades) got afterwards, and with `review waivers` what
 the players you [picked up and dropped](#waiver-moves) did next.
@@ -611,7 +611,7 @@ committed or posted anywhere.
 
 ### The draft
 
-`sports-tools review draft` grades the picks your team made in each league's draft on what
+`sportstools review draft` grades the picks your team made in each league's draft on what
 the players have scored since. With made-up players, and some rows left out:
 
 ```
@@ -671,7 +671,7 @@ output holds your real league data, so it should not be committed or posted anyw
 
 ### Trades
 
-`sports-tools review trades` grades each trade your team made on what followed it. With
+`sportstools review trades` grades each trade your team made on what followed it. With
 made-up players, and some rows left out:
 
 ```
@@ -724,7 +724,7 @@ output holds your real league data, so it should not be committed or posted anyw
 
 ### Waiver moves
 
-`sports-tools review waivers` grades each waiver claim and free-agent move your team made
+`sportstools review waivers` grades each waiver claim and free-agent move your team made
 on what the players did next, and lists the claims that failed. With made-up players, and
 some rows left out:
 
@@ -778,16 +778,16 @@ output holds your real league data, so it should not be committed or posted anyw
 
 ## Promotions
 
-`sports-tools promos` values each promotion you hold at FanDuel or DraftKings and picks the
+`sportstools promos` values each promotion you hold at FanDuel or DraftKings and picks the
 bet that makes the most of it. You enter your promotions in `promos.toml`:
 
 ```bash
 cp promos.example.toml promos.toml    # then replace the examples with your own
-uv run sports-tools promos --list     # check the file; reads no prices and needs no key
-uv run sports-tools promos            # the best play for each promotion
+uv run sportstools promos --list     # check the file; reads no prices and needs no key
+uv run sportstools promos            # the best play for each promotion
 ```
 
-`promos.toml` is ignored by git. `--file` reads another file, and `SPORTS_TOOLS_PROMOS_FILE`
+`promos.toml` is ignored by git. `--file` reads another file, and `SPORTSTOOLS_PROMOS_FILE`
 changes the default. Prices under 10 minutes old are reused; `--refresh` reads them again,
 which costs credits.
 
@@ -878,16 +878,16 @@ at the book first. Every time is shown in Eastern time.
 
 ## Smart bets
 
-`sports-tools smart-bets` lists the FanDuel and DraftKings prices that pay more than the
+`sportstools smart-bets` lists the FanDuel and DraftKings prices that pay more than the
 fair price, largest edge first, with a stake for each:
 
 ```bash
-uv run sports-tools smart-bets                                  # stakes as a share of a bankroll
-uv run sports-tools smart-bets --bankroll 500                   # stakes in dollars
-uv run sports-tools smart-bets --bankroll 500 --max-stake 5     # with your own maximum stake
+uv run sportstools smart-bets                                  # stakes as a share of a bankroll
+uv run sportstools smart-bets --bankroll 500                   # stakes in dollars
+uv run sportstools smart-bets --bankroll 500 --max-stake 5     # with your own maximum stake
 ```
 
-Once you have set your [bankroll rules](#bankroll-rules), plain `sports-tools smart-bets`
+Once you have set your [bankroll rules](#bankroll-rules), plain `sportstools smart-bets`
 shows stakes in dollars that stay inside them, and the two flags can only lower a figure.
 
 With made-up prices and `--bankroll 2000`:
@@ -936,25 +936,25 @@ confidential.
 
 ## Bet log
 
-`sports-tools bets` keeps a log of the bets you place, and reports on it. You enter each
+`sportstools bets` keeps a log of the bets you place, and reports on it. You enter each
 bet yourself after placing it; the tool never reads a sportsbook account.
 
 ```bash
-uv run sports-tools bets add --book fanduel --game chiefs --market spreads \
+uv run sportstools bets add --book fanduel --game chiefs --market spreads \
     --pick chiefs --point -6.5 --odds -110 --stake 20     # log a bet you placed
-uv run sports-tools bets import ~/Documents/my-bets.csv   # or add a whole file of them
-uv run sports-tools bets list                             # every bet, newest first
-uv run sports-tools bets close                            # read closing prices before kickoff
-uv run sports-tools bets settle 1 won                     # record how bet 1 ended
-uv run sports-tools bets report                           # return and closing-line value
-uv run sports-tools bets summary --year 2026              # a year's winnings and losses
-uv run sports-tools bets bankroll                         # your rules, and what they allow now
+uv run sportstools bets import ~/Documents/my-bets.csv   # or add a whole file of them
+uv run sportstools bets list                             # every bet, newest first
+uv run sportstools bets close                            # read closing prices before kickoff
+uv run sportstools bets settle 1 won                     # record how bet 1 ended
+uv run sportstools bets report                           # return and closing-line value
+uv run sportstools bets summary --year 2026              # a year's winnings and losses
+uv run sportstools bets bankroll                         # your rules, and what they allow now
 ```
 
 The log is `bets.csv`, a plain CSV file that opens in a spreadsheet. It holds your real
 bets, so git ignores it. [bets.example.csv](bets.example.csv) shows the columns with
 made-up bets, and a file to import needs only `placed`, `book`, `event`, `market`,
-`selection`, `odds` and `stake`. `--file` reads another log, and `SPORTS_TOOLS_BETS_FILE`
+`selection`, `odds` and `stake`. `--file` reads another log, and `SPORTSTOOLS_BETS_FILE`
 changes the default. A bet imported twice is added once. Git ignores only `bets.csv` and
 `bankroll.toml`, so keep any other file of real bets outside the repository.
 
@@ -999,7 +999,7 @@ too:
 
 ```bash
 cp bankroll.example.toml bankroll.toml    # then set your own three figures
-uv run sports-tools bets bankroll
+uv run sportstools bets bankroll
 ```
 
 ```toml
@@ -1009,7 +1009,7 @@ loss_limit = 100      # the most to lose in one loss_period
 loss_period = "month" # or "week", which runs Tuesday to Monday, or "year"
 ```
 
-`bets bankroll --rules` reads another rules file, and `SPORTS_TOOLS_BANKROLL_FILE` changes
+`bets bankroll --rules` reads another rules file, and `SPORTSTOOLS_BANKROLL_FILE` changes
 the default. `since = 2026-09-01` leaves out the bets placed before the day the budget was
 set.
 
@@ -1017,28 +1017,28 @@ The bankroll moves with the log: settled bets add to it or take from it, and you
 money on open bets is held back. The same open stakes count against the loss limit until
 they settle. `bets bankroll` shows the most the rules allow on a new bet, which is zero
 once the budget is spent or the loss limit is reached, and `bets add` says so when a stake
-you logged was over the rules. `sports-tools smart-bets` takes its stakes from the same
-rules and never suggests one beyond them. `sports-tools promos` does not set its stakes by
+you logged was over the rules. `sportstools smart-bets` takes its stakes from the same
+rules and never suggests one beyond them. `sportstools promos` does not set its stakes by
 them, because a promotion's terms and a hedge's sums do, and it marks a stake or a hedge
 that is over them. If gambling is a problem for you or someone you know, call
 1-800-GAMBLER (1-800-426-2537).
 
 ## Backtest
 
-`sports-tools backtest` replays past weeks to check the projections and the confidence
+`sportstools backtest` replays past weeks to check the projections and the confidence
 figures that `start-sit` shows. It projects each week from only the results before it,
 deals the best-projected players into made-up leagues, runs the start/sit code on every
 team and then grades each call against what the players went on to score. It reads no
 league and needs no key or username unless you pass `--league`.
 
 ```bash
-uv run sports-tools backtest                          # the latest season and the one before
-uv run sports-tools backtest --seasons 2024 2025      # other seasons
-uv run sports-tools backtest --seasons 2021 2022 2023 2024 2025 2026   # more weeks, steadier figures
-uv run sports-tools backtest --league dynasty         # under one league's scoring and lineup
-uv run sports-tools backtest --html reports/backtest.html   # with a calibration chart
-uv run sports-tools backtest --source model           # grade the usage model in place of the baseline
-uv run sports-tools backtest --compare --seasons 2020 2021 2022 2023 2024 2025 2026   # the two side by side
+uv run sportstools backtest                          # the latest season and the one before
+uv run sportstools backtest --seasons 2024 2025      # other seasons
+uv run sportstools backtest --seasons 2021 2022 2023 2024 2025 2026   # more weeks, steadier figures
+uv run sportstools backtest --league dynasty         # under one league's scoring and lineup
+uv run sportstools backtest --html reports/backtest.html   # with a calibration chart
+uv run sportstools backtest --source model           # grade the usage model in place of the baseline
+uv run sportstools backtest --compare --seasons 2020 2021 2022 2023 2024 2025 2026   # the two side by side
 ```
 
 With made-up seasons, and some rows left out:
@@ -1083,7 +1083,7 @@ Projections against results, for players projected for 5 points or more
   seasons are about 30 weeks, and a setting fitted on them is good to about one part in
   ten either way.
 - **The spread setting.** Every +/- figure is the typical past miss times `SPREAD_SCALE`,
-  a named setting in `src/sports_tools/projections/spread.py`. It is 1.06, because a run
+  a named setting in `src/sportstools/projections/spread.py`. It is 1.06, because a run
   over the 2025 and 2026 seasons on 2026-12-10 fitted best with every spread 6% wider.
   Those two seasons are 31 weeks, which could not tell 1.06 from 1.08. The same measure
   over the 2016 to 2026 seasons, 188 weeks, came out between 1.07 and 1.08, with 1.02 to
@@ -1102,7 +1102,7 @@ Projections against results, for players projected for 5 points or more
 - **Same game.** Two players in one game might score well or badly together, which
   would make a call between them surer or less sure than their +/- figures say. The
   confidence holds that as `SAME_GAME_LINK`, a named setting in
-  `src/sports_tools/lineup/confidence.py`: 0 treats the two scores as independent, and 1
+  `src/sportstools/lineup/confidence.py`: 0 treats the two scores as independent, and 1
   as rising and falling as one. It is 0, because across the 2025 and 2026 seasons the
   misses of two players in the same game had nothing in common. The backtest measures
   the link from every two players in one game who could meet in a call, whichever teams
@@ -1174,7 +1174,7 @@ results. `--first-week 4` skips the weeks with little of the season to go on.
 
 Each run is also kept for the [web app](#web-app)'s Backtest page, which shows the last
 one with its calibration chart. The runs are kept in a small SQLite file in your user data
-directory, outside the repository (`SPORTS_TOOLS_DATA_DIR` moves it), and only the last 20
+directory, outside the repository (`SPORTSTOOLS_DATA_DIR` moves it), and only the last 20
 stay. A run with `--league` is kept too, and it names that league, as the terminal does.
 A run with `--compare` prints to the terminal only and is not kept.
 
@@ -1191,7 +1191,7 @@ weekly commands see an earlier one.
 
 ## Odds
 
-`src/sports_tools/odds/` holds the three pieces that `promos`, `smart-bets`,
+`src/sportstools/odds/` holds the three pieces that `promos`, `smart-bets`,
 `bets add --game` and `bets close` stand on:
 
 - **Odds maths.** Conversion between American and decimal prices, a book's margin and the
@@ -1220,7 +1220,7 @@ usually reaches it at <http://localhost:8000>.
 
 ```bash
 scripts/serve.sh              # build, then serve at http://127.0.0.1:8000
-scripts/serve.sh --port 9000  # another port; every option of `sports-tools serve` works
+scripts/serve.sh --port 9000  # another port; every option of `sportstools serve` works
 ```
 
 It needs [Node.js](https://nodejs.org/) with npm, as well as uv: Node 22 from 22.22.2,
@@ -1284,7 +1284,7 @@ The leagues, alerts, league and exposure pages have a **week picker**. It lists 
 and the later weeks of the season that have games, and marks this one. The week you pick
 stays in the address as you move between pages. A week that is over is not shown, because
 each lineup is read as it is set now. The page links instead to that week's review, which
-grades the lineup you set then, as `sports-tools review --week 8` does for week 8. A
+grades the lineup you set then, as `sportstools review --week 8` does for week 8. A
 season that is over links to the review of the whole season.
 
 "Refresh from Sleeper" on a page asks Sleeper again instead of using the cached answers.
@@ -1335,7 +1335,7 @@ It keeps its own pages, so it opens without the service, but it never keeps an a
 These steps were tried on 2026-12-11 with an Android phone in Chrome, and with the service
 under WSL on Windows. The iPhone steps have not been tried yet.
 
-The service has no login yet ([#68](https://github.com/JustinGOrefice/Sports-Tools/issues/68)),
+The service has no login yet ([#68](https://github.com/JustinGOrefice/SportsTools/issues/68)),
 so while it listens on your network, every device there can read your leagues. Do this
 only on a home network where you trust every device, and stop the service when you are
 done.
@@ -1353,7 +1353,7 @@ done.
    ```
 
    It writes a certificate authority for the phone to trust, and the service's certificate
-   and key, to `~/.config/sports-tools/tls`. An authority on a phone can vouch for any site
+   and key, to `~/.config/sportstools/tls`. An authority on a phone can vouch for any site
    the phone visits. This one's name constraints let it vouch for your computer's address
    and for no other address or site name. The script also deletes its key once the
    service's certificate is signed, so nothing more can be signed with it, even by someone
@@ -1365,8 +1365,8 @@ done.
 
    ```bash
    scripts/serve.sh --host 0.0.0.0 --port 8443 \
-     --tls-cert ~/.config/sports-tools/tls/server.pem \
-     --tls-key ~/.config/sports-tools/tls/server-key.pem
+     --tls-cert ~/.config/sportstools/tls/server.pem \
+     --tls-key ~/.config/sportstools/tls/server-key.pem
    ```
 
    Add `--betting-on-network` for the Promotions, Smart bets and Bets pages, only on a
@@ -1378,7 +1378,7 @@ done.
    ```powershell
    $wsl = (wsl hostname -I).Trim().Split()[0]
    netsh interface portproxy add v4tov4 listenaddress=192.168.1.20 listenport=8443 connectaddress=$wsl connectport=8443
-   New-NetFirewallRule -DisplayName "Sports Tools 8443" -Direction Inbound -Protocol TCP -LocalPort 8443 -Action Allow -Profile Private
+   New-NetFirewallRule -DisplayName "SportsTools 8443" -Direction Inbound -Protocol TCP -LocalPort 8443 -Action Allow -Profile Private
    ```
 
    The rule opens the port only on a network Windows counts as private. If your home
@@ -1390,13 +1390,13 @@ done.
 5. **Check it from the computer.** From WSL,
 
    ```bash
-   curl --cacert ~/.config/sports-tools/tls/sports-tools-ca.crt https://192.168.1.20:8443/api/health
+   curl --cacert ~/.config/sportstools/tls/sportstools-ca.crt https://192.168.1.20:8443/api/health
    ```
 
    answers `{"status":"ok",...}`, and in PowerShell `Test-NetConnection 192.168.1.20 -Port 8443`
    says `TcpTestSucceeded : True`.
 
-6. **Trust the authority on the phone.** Send `sports-tools-ca.crt` to the phone, by
+6. **Trust the authority on the phone.** Send `sportstools-ca.crt` to the phone, by
    Google Drive or email. It holds no secret: without its key it cannot sign anything.
    - **Android:** search Settings for "CA certificate", tap Install a certificate, then
      CA certificate, then Install anyway, and pick the file. The menus differ a little
@@ -1418,18 +1418,18 @@ done.
 
 To undo it all, remove the authority from the phone: on Android under Settings, User
 credentials (search for it), and on an iPhone by removing the profile under VPN & Device
-Management. Then delete `~/.config/sports-tools/tls`, and under WSL run in PowerShell as
+Management. Then delete `~/.config/sportstools/tls`, and under WSL run in PowerShell as
 administrator:
 
 ```powershell
 netsh interface portproxy delete v4tov4 listenaddress=192.168.1.20 listenport=8443
-Remove-NetFirewallRule -DisplayName "Sports Tools 8443"
+Remove-NetFirewallRule -DisplayName "SportsTools 8443"
 ```
 
 ### The service
 
-The service is a [FastAPI](https://fastapi.tiangolo.com/) app in `src/sports_tools/api/`,
-and `uv run sports-tools serve` runs it without building anything. Its answers are JSON
+The service is a [FastAPI](https://fastapi.tiangolo.com/) app in `src/sportstools/api/`,
+and `uv run sportstools serve` runs it without building anything. Its answers are JSON
 under `/api`, described at `/api/openapi.json`:
 
 | Path | What it answers |
@@ -1463,7 +1463,7 @@ finished week alone. Each of them takes `?refresh=true` to skip the cache.
 
 Three more paths do something, and answer only a `POST` from the app itself:
 `/api/promos/prices` and `/api/smart-bets/prices` read prices, and `/api/backtest/run` runs
-the backtest. Each needs the header `X-Sports-Tools: 1`, which another website cannot send
+the backtest. Each needs the header `X-SportsTools: 1`, which another website cannot send
 through your browser.
 
 The front end is React and TypeScript in `web/`, built by Vite. To work on it, run the
@@ -1471,7 +1471,7 @@ service and Vite's dev server side by side. The dev server reloads on each chang
 passes `/api` to the service:
 
 ```bash
-uv run sports-tools serve      # the service, on port 8000
+uv run sportstools serve      # the service, on port 8000
 npm --prefix web run dev       # the pages, at the address it prints
 ```
 
@@ -1519,7 +1519,7 @@ file, because the action runs only the copy on `main`.
 ## Layout
 
 ```
-src/sports_tools/   the package
+src/sportstools/   the package
   sleeper/          the Sleeper client, its models and the lineup view
   projections/      past results from nflverse, the baseline, the usage model and the spread
   lineup/           the lineup optimizer, the confidence in each call, the report, the

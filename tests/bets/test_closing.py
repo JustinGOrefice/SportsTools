@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from sports_tools.bets.closing import (
+from sportstools.bets.closing import (
     AHEAD,
     BEHIND,
     LEVEL,
@@ -17,7 +17,7 @@ from sports_tools.bets.closing import (
     line_gain,
     next_due,
 )
-from sports_tools.odds.models import BookOdds, Event, Market
+from sportstools.odds.models import BookOdds, Event, Market
 from tests.bets.builders import KICKOFF, NOW, bet, settled
 from tests.odds.fakes import EVENT_ID
 from tests.promos.builders import book, event, moneyline, spread, total

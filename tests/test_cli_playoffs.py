@@ -6,16 +6,16 @@ from typing import Any
 
 import pytest
 
-from sports_tools import cli
-from sports_tools.cli import main
-from sports_tools.config import Settings
-from sports_tools.lineup import playoffs_report
-from sports_tools.lineup.playoffs_report import NOTES, RACE_LEAD, TABLE_LEAD, TWO_WEEKS
-from sports_tools.projections.models import Dataset, Schedule
-from sports_tools.projections.outlook import Projector
-from sports_tools.sleeper.lineup import fetch_leagues, fetch_lineups
-from sports_tools.sleeper.models import RESEEDED, TWO_WEEK_FINAL
-from sports_tools.weekly import Week, team_matchup, team_playoffs
+from sportstools import cli
+from sportstools.cli import main
+from sportstools.config import Settings
+from sportstools.lineup import playoffs_report
+from sportstools.lineup.playoffs_report import NOTES, RACE_LEAD, TABLE_LEAD, TWO_WEEKS
+from sportstools.projections.models import Dataset, Schedule
+from sportstools.projections.outlook import Projector
+from sportstools.sleeper.lineup import fetch_leagues, fetch_lineups
+from sportstools.sleeper.models import RESEEDED, TWO_WEEK_FINAL
+from sportstools.weekly import Week, team_matchup, team_playoffs
 from tests.fakes import (
     LEAGUE_ID,
     SEASON,

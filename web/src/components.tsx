@@ -11,7 +11,7 @@ const CODE = /`([^`]+)`/;
 
 /**
  * A sentence of the service's. A command it names between backticks, as in "run
- * `sports-tools backtest`", is shown as code, as Markdown would show it, and without the
+ * `sportstools backtest`", is shown as code, as Markdown would show it, and without the
  * backticks. The words stay the engine's own: only how they look changes. A backtick with
  * no partner is shown as it came.
  */

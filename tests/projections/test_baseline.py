@@ -1,7 +1,7 @@
 import pytest
 
-from sports_tools.projections.baseline import Baseline, BaselineConfig
-from sports_tools.projections.models import Dataset, Game, GameLog, Schedule
+from sportstools.projections.baseline import Baseline, BaselineConfig
+from sportstools.projections.models import Dataset, Game, GameLog, Schedule
 from tests.fakes import game, log
 
 # A configuration that does nothing but average, so each rule can be tested on its own.

@@ -87,7 +87,7 @@ describe("the review page", () => {
     expect(within(other).getByText("You have no team in this league.")).toBeTruthy();
     expect(within(other).queryByRole("table")).toBeNull();
     // The note that one season is too few calls to judge by, with the command as code.
-    expect(screen.getByText("sports-tools backtest").tagName).toBe("CODE");
+    expect(screen.getByText("sportstools backtest").tagName).toBe("CODE");
     expect(screen.getByText(/nflverse \(CC BY 4.0\)/)).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Show the latest season" })).toBeNull();
   });

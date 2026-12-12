@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
-from sports_tools.api.reports import (
+from sportstools.api.reports import (
     NO_KEY,
     NOT_READ,
     NOTHING_TO_READ,

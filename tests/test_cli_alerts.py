@@ -3,9 +3,9 @@ from pathlib import Path
 
 import pytest
 
-from sports_tools import cli
-from sports_tools.cli import main
-from sports_tools.config import Settings
+from sportstools import cli
+from sportstools.cli import main
+from sportstools.config import Settings
 from tests.fakes import LEAGUE_ID, FakeSleeper, set_week, standard_dataset
 
 # Every synthetic game in week 15 kicks off at 18:00 UTC on 20 December 2026.
@@ -52,7 +52,7 @@ def test_alerts_flag_an_empty_slot_with_the_bench_players_who_could_fill_it(
         "  You have no team in this league.\n"
         "\n"
         f"{NOTES}"
-        "`sports-tools start-sit` says which bench player to start, from the projections.\n"
+        "`sportstools start-sit` says which bench player to start, from the projections.\n"
         f"{ATTRIBUTION}"
     )
 
@@ -78,7 +78,7 @@ def test_alerts_flag_starters_who_will_not_play(
         "              If he sits, you could start: Wade Receiver (WR, MIA).\n"
         "\n"
         f"{NOTES}"
-        "`sports-tools start-sit` says which bench player to start, from the projections.\n"
+        "`sportstools start-sit` says which bench player to start, from the projections.\n"
         f"{ATTRIBUTION}"
     )
 

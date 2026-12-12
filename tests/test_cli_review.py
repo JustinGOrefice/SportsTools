@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from sports_tools.cli import main
-from sports_tools.config import Settings
-from sports_tools.projections.models import Dataset, Schedule
-from sports_tools.review import draft_report, trade_report, waiver_report
-from sports_tools.review.report import NOTES
+from sportstools.cli import main
+from sportstools.config import Settings
+from sportstools.projections.models import Dataset, Schedule
+from sportstools.review import draft_report, trade_report, waiver_report
+from sportstools.review.report import NOTES
 from tests.fakes import LEAGUE_ID, USER_ID, FakeSleeper, league_json, standard_dataset
 from tests.review.builders import (
     DRAFT_ID,

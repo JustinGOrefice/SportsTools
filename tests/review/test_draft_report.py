@@ -4,8 +4,8 @@ from typing import Any
 
 import pytest
 
-from sports_tools.review.draft import Alternative, DraftSummary, GradedPick, Outcome, Pick
-from sports_tools.review.draft_report import (
+from sportstools.review.draft import Alternative, DraftSummary, GradedPick, Outcome, Pick
+from sportstools.review.draft_report import (
     CARRIED_OVER_NOTE,
     describe_alternative,
     describe_draft,
@@ -20,8 +20,8 @@ from sports_tools.review.draft_report import (
     title,
     trades_line,
 )
-from sports_tools.review.draft_review import AUCTION, DraftReview, DraftsReview
-from sports_tools.sleeper.models import Draft
+from sportstools.review.draft_review import AUCTION, DraftReview, DraftsReview
+from sportstools.sleeper.models import Draft
 
 
 def graded(

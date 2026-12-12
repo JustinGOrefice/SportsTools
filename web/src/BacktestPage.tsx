@@ -6,7 +6,7 @@ import type { BacktestPage as Backtest, BacktestRun, BandPoint } from "./types";
 import { useReport } from "./useReport";
 
 // The chart is drawn as the engine draws it in its HTML report, in
-// src/sports_tools/backtest/report.py, from the same figures.
+// src/sportstools/backtest/report.py, from the same figures.
 const SIZE = 320;
 const PAD = 40;
 const LOW = 0.4;

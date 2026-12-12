@@ -1,4 +1,4 @@
-// The shapes the service answers in. They mirror src/sports_tools/api/schemas.py.
+// The shapes the service answers in. They mirror src/sportstools/api/schemas.py.
 
 export interface Player {
   player_id: string;
@@ -285,7 +285,7 @@ export interface TeamAlerts {
   remark: string | null;
 }
 
-/** What needs fixing in each league's lineup as it is set, as `sports-tools alerts` says. */
+/** What needs fixing in each league's lineup as it is set, as `sportstools alerts` says. */
 export interface AlertsPage {
   season: number;
   week: number;
@@ -405,7 +405,7 @@ export interface ReviewLink {
   text: string;
 }
 
-/** The review of one league's lineups, as `sports-tools review` prints it. */
+/** The review of one league's lineups, as `sportstools review` prints it. */
 export interface TeamReview {
   league: League;
   /** Why there is nothing to review in this league. Null when there is a review. */
@@ -435,7 +435,7 @@ export interface ReviewPage {
   notes: string[];
 }
 
-/** A table of a draft, a trade or a waiver move, as `sports-tools review` prints it. */
+/** A table of a draft, a trade or a waiver move, as `sportstools review` prints it. */
 export interface RosterTable {
   /** What the table holds, when a section has more than one: "You got", "You gave up". */
   title: string | null;

@@ -7,11 +7,11 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from sports_tools import cli
-from sports_tools.cli import main
-from sports_tools.config import Settings
-from sports_tools.odds.consensus import CONSENSUS_BOOKS
-from sports_tools.odds.maths import fair_probabilities
+from sportstools import cli
+from sportstools.cli import main
+from sportstools.config import Settings
+from sportstools.odds.consensus import CONSENSUS_BOOKS
+from sportstools.odds.maths import fair_probabilities
 from tests.odds.fakes import (
     API_KEY,
     EVENT_ODDS_PATH,

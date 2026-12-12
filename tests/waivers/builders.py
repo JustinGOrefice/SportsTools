@@ -3,7 +3,7 @@
 from datetime import timedelta
 from typing import Any
 
-from sports_tools.projections.models import Dataset, Schedule
+from sportstools.projections.models import Dataset, Schedule
 from tests.fakes import (
     LEAGUE_ID,
     FakeSleeper,

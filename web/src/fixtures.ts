@@ -515,7 +515,7 @@ export const betsPage: BetsPage = {
 
 export const noBetsPage: BetsPage = {
   heading: "Bet log",
-  notice: "There is no bet log yet. Add your first bet with `sports-tools bets add`.",
+  notice: "There is no bet log yet. Add your first bet with `sportstools bets add`.",
   sections: [],
   open: null,
   bets: [],
@@ -585,7 +585,7 @@ export const backtestPage: BacktestPage = {
   how: [
     "The backtest replays past seasons and grades the calls the tool would have made.",
     "A run reads no league of yours and spends no credits. For other seasons, run " +
-      "`sports-tools backtest` with its options.",
+      "`sportstools backtest` with its options.",
   ],
 };
 
@@ -688,7 +688,7 @@ export const alertsPage: AlertsPage = {
     "Injury statuses come from Sleeper's player list as of Thu Dec 17, 7:00 AM EST. It is " +
       "fetched at most once a day, as Sleeper asks, so check the latest news before kickoff.",
     "A starter whose game has kicked off is locked, so he is not checked.",
-    "`sports-tools start-sit` says which bench player to start, from the projections.",
+    "`sportstools start-sit` says which bench player to start, from the projections.",
     "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
   ],
 };
@@ -800,7 +800,7 @@ export const reviewPage: ReviewPage = {
   message: null,
   notes: [
     "A stated percentage is the probability the tool gave that its pick would outscore yours. " +
-      "One season of calls is too few to judge those figures by: `sports-tools backtest` " +
+      "One season of calls is too few to judge those figures by: `sportstools backtest` " +
       "checks them on many more.",
     "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
   ],

@@ -1,6 +1,6 @@
 import pytest
 
-from sports_tools.odds.teams import NFL_TEAMS, named_in, nickname
+from sportstools.odds.teams import NFL_TEAMS, named_in, nickname
 
 
 def test_every_team_has_a_nickname_no_other_team_has() -> None:

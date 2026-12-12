@@ -59,7 +59,7 @@ function InstallSection() {
             // prompt that was turned down, one did, so only the steps are given.
             <p>
               This browser has not offered to install the app on this page. It does not once
-              the app is installed on this device, so look for Sports Tools among your apps. If
+              the app is installed on this device, so look for SportsTools among your apps. If
               it is not there:
             </p>
           ) : (

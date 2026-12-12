@@ -4,13 +4,13 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from sports_tools.backtest.replay import finished_weeks
-from sports_tools.projections.models import Dataset
-from sports_tools.review.draft import Outcome
-from sports_tools.review.draft_review import Results
-from sports_tools.review.season import NO_TEAM
-from sports_tools.review.trade_review import LeagueWeeks
-from sports_tools.review.waiver_review import (
+from sportstools.backtest.replay import finished_weeks
+from sportstools.projections.models import Dataset
+from sportstools.review.draft import Outcome
+from sportstools.review.draft_review import Results
+from sportstools.review.season import NO_TEAM
+from sportstools.review.trade_review import LeagueWeeks
+from sportstools.review.waiver_review import (
     NO_MOVES,
     TeamWaivers,
     WaiversReview,
@@ -20,9 +20,9 @@ from sports_tools.review.waiver_review import (
     stashed_in,
     winning_claim,
 )
-from sports_tools.review.waivers import Pickup
-from sports_tools.sleeper.lineup import fetch_leagues, fetch_lineups
-from sports_tools.sleeper.models import League, Matchup, Transaction
+from sportstools.review.waivers import Pickup
+from sportstools.sleeper.lineup import fetch_leagues, fetch_lineups
+from sportstools.sleeper.models import League, Matchup, Transaction
 from tests.fakes import LEAGUE_ID, FakeSleeper, league_json
 from tests.review.trade_builders import millis, transaction_json, transactions_path
 from tests.review.waiver_builders import (

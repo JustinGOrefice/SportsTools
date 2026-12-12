@@ -1,6 +1,6 @@
 import pytest
 
-from sports_tools.lineup.confidence import (
+from sportstools.lineup.confidence import (
     SAME_GAME_LINK,
     chance_to_outscore,
     combined_spread,

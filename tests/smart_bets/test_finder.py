@@ -4,8 +4,8 @@ from datetime import timedelta
 
 import pytest
 
-from sports_tools.odds.maths import fair_probabilities
-from sports_tools.smart_bets.finder import (
+from sportstools.odds.maths import fair_probabilities
+from sportstools.smart_bets.finder import (
     DEFAULT_KELLY_FRACTION,
     SmartBet,
     Stake,

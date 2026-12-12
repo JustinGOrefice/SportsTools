@@ -5,7 +5,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from sports_tools.odds.models import (
+from sportstools.odds.models import (
     DRAFTKINGS,
     FANDUEL,
     OWNER_BOOKS,
@@ -15,13 +15,13 @@ from sports_tools.odds.models import (
     OddsQuotaError,
     OddsSource,
 )
-from sports_tools.odds.the_odds_api import (
+from sportstools.odds.the_odds_api import (
     MAX_RETRY_AFTER,
     RATE_LIMIT_WAIT,
     TheOddsApiClient,
     credit_cost,
 )
-from sports_tools.sleeper.cache import FileCache, MemoryCache
+from sportstools.sleeper.cache import FileCache, MemoryCache
 from tests.odds.fakes import (
     API_KEY,
     EVENT_ID,
@@ -573,6 +573,6 @@ def test_the_default_client_points_at_the_odds_api_and_names_itself() -> None:
         http = client._http
 
     assert str(http.base_url) == "https://api.the-odds-api.com/v4/"
-    assert http.headers["User-Agent"].startswith("sports-tools/")
+    assert http.headers["User-Agent"].startswith("sportstools/")
     # The key is added to each request, not kept in the connection's default headers.
     assert "x-api-key" not in http.headers

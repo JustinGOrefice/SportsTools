@@ -1,6 +1,6 @@
-from sports_tools.sleeper.lineup import LeagueLineup
-from sports_tools.sleeper.models import League
-from sports_tools.waivers.report import (
+from sportstools.sleeper.lineup import LeagueLineup
+from sportstools.sleeper.models import League
+from sportstools.waivers.report import (
     KEEPER_NOTE,
     NO_MOVE,
     TeamWaivers,
@@ -12,7 +12,7 @@ from sports_tools.waivers.report import (
     verdict,
     weeks_label,
 )
-from sports_tools.waivers.targets import WaiverAdvice, WeekOutlooks, find_targets
+from sportstools.waivers.targets import WaiverAdvice, WeekOutlooks, find_targets
 from tests.fakes import league_json
 from tests.lineup.builders import BEFORE, player, team_lineup
 
@@ -24,7 +24,7 @@ FOOTER = (
     "weeks shown. Each target is judged alone, against your roster as it is now.\n"
     "The percentage is the probability that the move adds points. A move within 5 percentage "
     "points of 50% is left out, so no move is a normal result.\n"
-    "These figures are estimates. `sports-tools backtest` checks the projections behind them "
+    "These figures are estimates. `sportstools backtest` checks the projections behind them "
     "against past seasons, but not the waiver percentages or the bids.\n"
     "A dropped player's worth as cover for an injury is not counted, so look at the drop "
     "before you make it.\n"

@@ -4,11 +4,11 @@ from pathlib import Path
 import httpx
 import pytest
 
-from sports_tools.api import engine as engine_module
-from sports_tools.api.engine import Engine, NotConfiguredError, NotFoundError, current_time
-from sports_tools.projections.models import Dataset
-from sports_tools.projections.nflverse import DATASET_MAX_AGE
-from sports_tools.sleeper import SleeperClient
+from sportstools.api import engine as engine_module
+from sportstools.api.engine import Engine, NotConfiguredError, NotFoundError, current_time
+from sportstools.projections.models import Dataset
+from sportstools.projections.nflverse import DATASET_MAX_AGE
+from sportstools.sleeper import SleeperClient
 from tests.api.builders import NOW, Recorder, make_engine, make_settings
 from tests.fakes import LEAGUE_ID, OTHER_LEAGUE_ID, standard_dataset
 

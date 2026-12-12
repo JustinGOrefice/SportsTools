@@ -1,9 +1,9 @@
 """Synthetic prices for the smart bets tests. Every game and price here is made up."""
 
-from sports_tools.odds.consensus import FairChance
-from sports_tools.odds.models import BookOdds, Event, Outcome
-from sports_tools.promos.optimizer import Leg
-from sports_tools.smart_bets.finder import SmartBet
+from sportstools.odds.consensus import FairChance
+from sportstools.odds.models import BookOdds, Event, Outcome
+from sportstools.promos.optimizer import Leg
+from sportstools.smart_bets.finder import SmartBet
 from tests.promos.builders import UPDATED, book, event, moneyline, price
 
 # Four books that are read only for their prices, all on the same even line.

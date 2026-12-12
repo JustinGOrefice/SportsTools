@@ -5,14 +5,14 @@ from pathlib import Path
 import httpx
 import pytest
 
-from sports_tools.sleeper.cache import FileCache, MemoryCache
-from sports_tools.sleeper.client import (
+from sportstools.sleeper.cache import FileCache, MemoryCache
+from sportstools.sleeper.client import (
     MAX_RETRY_AFTER,
     SleeperClient,
     SleeperError,
     SleeperNotFoundError,
 )
-from sports_tools.sleeper.models import RESEEDED
+from sportstools.sleeper.models import RESEEDED
 from tests.fakes import LEAGUE_ID, SEASON, USER_ID, FakeSleeper
 
 
@@ -550,7 +550,7 @@ def test_the_default_client_points_at_sleeper_and_names_itself() -> None:
         http = client._http
 
     assert str(http.base_url) == "https://api.sleeper.app/v1/"
-    assert http.headers["User-Agent"].startswith("sports-tools/")
+    assert http.headers["User-Agent"].startswith("sportstools/")
 
 
 def test_the_player_list_says_when_it_was_fetched(sleeper: FakeSleeper) -> None:

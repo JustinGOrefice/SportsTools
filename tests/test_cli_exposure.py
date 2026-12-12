@@ -3,12 +3,12 @@ from pathlib import Path
 
 import pytest
 
-from sports_tools import cli
-from sports_tools.bets.log import write_log
-from sports_tools.cli import main
-from sports_tools.config import Settings
-from sports_tools.exposure.report import NO_BETS
-from sports_tools.lineup import matchup_report
+from sportstools import cli
+from sportstools.bets.log import write_log
+from sportstools.cli import main
+from sportstools.config import Settings
+from sportstools.exposure.report import NO_BETS
+from sportstools.lineup import matchup_report
 from tests.bets.builders import bet
 from tests.fakes import FakeSleeper
 from tests.test_cli_matchups import FRIDAY, rival_dataset, with_rival

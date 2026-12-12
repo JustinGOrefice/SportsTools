@@ -4,12 +4,12 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any
 
-from sports_tools.lineup.matchup import Basis, Entry, MatchupOutlook, Side
-from sports_tools.lineup.matchup_report import MatchupReport, TeamMatchup
-from sports_tools.projections.models import Game, Schedule
-from sports_tools.promos.models import PENNSYLVANIA
-from sports_tools.sleeper.lineup import LeagueLineup
-from sports_tools.sleeper.models import League
+from sportstools.lineup.matchup import Basis, Entry, MatchupOutlook, Side
+from sportstools.lineup.matchup_report import MatchupReport, TeamMatchup
+from sportstools.projections.models import Game, Schedule
+from sportstools.promos.models import PENNSYLVANIA
+from sportstools.sleeper.lineup import LeagueLineup
+from sportstools.sleeper.models import League
 from tests.fakes import league_json
 from tests.lineup.builders import KICKOFF, player, team_lineup
 

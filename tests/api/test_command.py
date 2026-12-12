@@ -6,9 +6,9 @@ import uvicorn
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from sports_tools.api.command import BETTING_OFF_NOTE, allowed_hosts, is_local
-from sports_tools.cli import main
-from sports_tools.config import Settings
+from sportstools.api.command import BETTING_OFF_NOTE, allowed_hosts, is_local
+from sportstools.cli import main
+from sportstools.config import Settings
 
 
 @pytest.fixture

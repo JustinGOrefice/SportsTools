@@ -2,9 +2,9 @@ import math
 
 import pytest
 
-from sports_tools.projections.baseline import Baseline, BaselineConfig
-from sports_tools.projections.models import Dataset, Schedule
-from sports_tools.projections.spread import (
+from sportstools.projections.baseline import Baseline, BaselineConfig
+from sportstools.projections.models import Dataset, Schedule
+from sportstools.projections.spread import (
     DEFAULT_SPREAD,
     MIN_SAMPLES,
     SPREAD_SCALE,
@@ -13,7 +13,7 @@ from sports_tools.projections.spread import (
     backtest,
     backtest_weeks,
 )
-from sports_tools.sleeper.models import ScoringSettings
+from sportstools.sleeper.models import ScoringSettings
 from tests.fakes import game, log
 
 

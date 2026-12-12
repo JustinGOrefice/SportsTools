@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 import pytest
 from pydantic import ValidationError
 
-from sports_tools.sleeper.models import (
+from sportstools.sleeper.models import (
     Draft,
     DraftPick,
     League,

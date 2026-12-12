@@ -1,6 +1,6 @@
 # Promotions, entered by hand. Copy this file to promos.toml, which git ignores, and
 # replace these made-up examples with the promotions in your own FanDuel and DraftKings
-# accounts. Then run: uv run sports-tools promos
+# accounts. Then run: uv run sportstools promos
 #
 # Every promotion has:
 #   name      what to call it in the report

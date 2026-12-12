@@ -1,8 +1,8 @@
 import pytest
 
-from sports_tools.projections.base import PointsProjection, StatProjection
-from sports_tools.projections.scoring import score
-from sports_tools.sleeper.models import ScoringSettings
+from sportstools.projections.base import PointsProjection, StatProjection
+from sportstools.projections.scoring import score
+from sportstools.sleeper.models import ScoringSettings
 
 
 class SizeSpreads:

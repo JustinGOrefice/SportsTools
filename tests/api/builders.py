@@ -11,11 +11,11 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 
-from sports_tools.api.app import create_app
-from sports_tools.api.engine import FIRST_SEASON, Engine
-from sports_tools.config import Settings
-from sports_tools.projections.models import Dataset
-from sports_tools.sleeper import SleeperClient
+from sportstools.api.app import create_app
+from sportstools.api.engine import FIRST_SEASON, Engine
+from sportstools.config import Settings
+from sportstools.projections.models import Dataset
+from sportstools.sleeper import SleeperClient
 from tests.fakes import USER_ID, FakeSleeper
 from tests.waivers.builders import waiver_dataset
 
@@ -108,4 +108,4 @@ def make_client(engine: Engine, web_dir: Path | None = None, **options: Any) -> 
 
 
 # What the web app sends with every POST. A request without it is refused.
-FROM_APP = {"X-Sports-Tools": "1"}
+FROM_APP = {"X-SportsTools": "1"}

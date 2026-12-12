@@ -8,9 +8,9 @@ one market at one book costs one credit of the month's quota. Nothing is kept.
 
 import pytest
 
-from sports_tools.config import load_settings
-from sports_tools.odds.models import FANDUEL, MONEYLINE
-from sports_tools.odds.the_odds_api import NFL, TheOddsApiClient
+from sportstools.config import load_settings
+from sportstools.odds.models import FANDUEL, MONEYLINE
+from sportstools.odds.the_odds_api import NFL, TheOddsApiClient
 
 pytestmark = pytest.mark.integration
 

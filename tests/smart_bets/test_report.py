@@ -4,10 +4,10 @@ from dataclasses import replace
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
-from sports_tools.odds.consensus import FairChance
-from sports_tools.odds.models import Usage
-from sports_tools.smart_bets.finder import Stake, StakeLimits, find_bets, size_stakes
-from sports_tools.smart_bets.report import (
+from sportstools.odds.consensus import FairChance
+from sportstools.odds.models import Usage
+from sportstools.smart_bets.finder import Stake, StakeLimits, find_bets, size_stakes
+from sportstools.smart_bets.report import (
     HELPLINE,
     NO_LIMITS_NOTE,
     NOTES,

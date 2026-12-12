@@ -10,9 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from sports_tools.projections.models import POSITIONS
-from sports_tools.projections.nflverse import load_dataset
-from sports_tools.sleeper.cache import MemoryCache
+from sportstools.projections.models import POSITIONS
+from sportstools.projections.nflverse import load_dataset
+from sportstools.sleeper.cache import MemoryCache
 
 pytestmark = pytest.mark.integration
 

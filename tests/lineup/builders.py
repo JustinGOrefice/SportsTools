@@ -4,9 +4,9 @@ from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sports_tools.lineup.advice import Advice, advise
-from sports_tools.projections.outlook import PlayerOutlook
-from sports_tools.sleeper.lineup import LineupPlayer, LineupSlot, TeamLineup
+from sportstools.lineup.advice import Advice, advise
+from sportstools.projections.outlook import PlayerOutlook
+from sportstools.sleeper.lineup import LineupPlayer, LineupSlot, TeamLineup
 
 KICKOFF = datetime(2026, 12, 20, 18, tzinfo=UTC)
 BEFORE = KICKOFF - timedelta(days=2)

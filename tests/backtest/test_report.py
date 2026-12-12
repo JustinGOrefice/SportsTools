@@ -3,8 +3,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from sports_tools.backtest.models import WeekReplay
-from sports_tools.backtest.report import (
+from sportstools.backtest.models import WeekReplay
+from sportstools.backtest.report import (
     BacktestReport,
     Setup,
     build_report,
@@ -20,8 +20,8 @@ from sports_tools.backtest.report import (
     signed,
     spread_line,
 )
-from sports_tools.backtest.scores import Band, GapCheck, Link, SpreadFit
-from sports_tools.sleeper.models import RosterSlots
+from sportstools.backtest.scores import Band, GapCheck, Link, SpreadFit
+from sportstools.sleeper.models import RosterSlots
 from tests.backtest.builders import call, graded
 
 GENERATED = datetime(2026, 12, 10, 23, 30, tzinfo=UTC)

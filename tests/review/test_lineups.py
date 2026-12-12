@@ -2,9 +2,9 @@
 
 import pytest
 
-from sports_tools.lineup.confidence import chance_to_outscore
-from sports_tools.review import lineups
-from sports_tools.review.lineups import (
+from sportstools.lineup.confidence import chance_to_outscore
+from sportstools.review import lineups
+from sportstools.review.lineups import (
     Calls,
     Idle,
     Record,

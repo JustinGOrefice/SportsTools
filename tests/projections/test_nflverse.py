@@ -8,8 +8,8 @@ from typing import Any
 
 import pytest
 
-from sports_tools.projections.models import Dataset
-from sports_tools.projections.nflverse import (
+from sportstools.projections.models import Dataset
+from sportstools.projections.nflverse import (
     PLAYER_COLUMNS,
     SCHEDULE_COLUMNS,
     SNAP_COLUMNS,
@@ -25,7 +25,7 @@ from sports_tools.projections.nflverse import (
     snap_shares,
     stat_line,
 )
-from sports_tools.sleeper.cache import MemoryCache
+from sportstools.sleeper.cache import MemoryCache
 from tests.fakes import standard_dataset
 
 # Synthetic rows in nflverse's column names. None of this is real data.

@@ -1,6 +1,6 @@
 """How a report's indented lines become an outline."""
 
-from sports_tools.outline import Item, nest
+from sportstools.outline import Item, nest
 
 
 def test_lines_sit_under_the_line_they_are_indented_beneath() -> None:

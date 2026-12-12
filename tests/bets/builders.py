@@ -3,8 +3,8 @@
 from datetime import datetime
 from typing import Any
 
-from sports_tools.bets.models import Bet
-from sports_tools.promos.models import PENNSYLVANIA
+from sportstools.bets.models import Bet
+from sportstools.promos.models import PENNSYLVANIA
 from tests.odds.fakes import EVENT_ID
 
 # A Sunday, half an hour before the fake game kicks off.
