@@ -54,9 +54,14 @@ def _app_dir(root: Path) -> Path:
     return legacy if legacy.exists() and not current.exists() else current
 
 
-def _setting(values: Mapping[str, str], name: str) -> str | None:
-    """Read a current setting, falling back to its pre-rename name."""
-    return values.get(f"SPORTSTOOLS_{name}") or values.get(f"SPORTS_TOOLS_{name}")
+def _setting(environ: Mapping[str, str], file_values: Mapping[str, str], name: str) -> str | None:
+    """Read a setting, keeping environment-over-file precedence across the rename."""
+    for source in (environ, file_values):
+        for prefix in ("SPORTSTOOLS_", "SPORTS_TOOLS_"):
+            key = f"{prefix}{name}"
+            if key in source:
+                return source[key]
+    return None
 
 
 def default_cache_dir(environ: Mapping[str, str]) -> Path:
@@ -82,12 +87,13 @@ def load_settings(
 ) -> Settings:
     """Read the settings. The environment takes precedence over the `.env` file."""
     environ = os.environ if environ is None else environ
-    values = {**read_env_file(env_file or Path(".env")), **environ}
-    cache_dir = _setting(values, "CACHE_DIR")
-    promos_file = _setting(values, "PROMOS_FILE")
-    bets_file = _setting(values, "BETS_FILE")
-    bankroll_file = _setting(values, "BANKROLL_FILE")
-    data_dir = _setting(values, "DATA_DIR")
+    file_values = read_env_file(env_file or Path(".env"))
+    values = {**file_values, **environ}
+    cache_dir = _setting(environ, file_values, "CACHE_DIR")
+    promos_file = _setting(environ, file_values, "PROMOS_FILE")
+    bets_file = _setting(environ, file_values, "BETS_FILE")
+    bankroll_file = _setting(environ, file_values, "BANKROLL_FILE")
+    data_dir = _setting(environ, file_values, "DATA_DIR")
     return Settings(
         sleeper_username=values.get("SLEEPER_USERNAME") or None,
         cache_dir=Path(cache_dir) if cache_dir else default_cache_dir(environ),
@@ -95,6 +101,8 @@ def load_settings(
         promos_file=Path(promos_file) if promos_file else Path("promos.toml"),
         bets_file=Path(bets_file) if bets_file else Path("bets.csv"),
         bankroll_file=Path(bankroll_file) if bankroll_file else Path("bankroll.toml"),
-        projection_source=(_setting(values, "PROJECTIONS") or "baseline").strip().lower(),
+        projection_source=(_setting(environ, file_values, "PROJECTIONS") or "baseline")
+        .strip()
+        .lower(),
         data_dir=Path(data_dir) if data_dir else default_data_dir(environ),
     )

@@ -84,6 +84,18 @@ def test_current_setting_names_take_precedence_over_legacy_names(tmp_path: Path)
     assert settings.bets_file == tmp_path / "new.csv"
 
 
+def test_environment_legacy_name_takes_precedence_over_file_current_name(tmp_path: Path) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(f"SPORTSTOOLS_BETS_FILE={tmp_path / 'new.csv'}\n", encoding="utf-8")
+
+    settings = load_settings(
+        {"SPORTS_TOOLS_BETS_FILE": str(tmp_path / "old.csv")},
+        env_file,
+    )
+
+    assert settings.bets_file == tmp_path / "old.csv"
+
+
 def test_the_environment_takes_precedence_over_the_env_file(tmp_path: Path) -> None:
     env_file = tmp_path / ".env"
     env_file.write_text("SLEEPER_USERNAME=from_file\n", encoding="utf-8")

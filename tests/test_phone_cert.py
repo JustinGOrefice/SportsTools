@@ -41,6 +41,10 @@ def tls(home: Path) -> Path:
     return home / ".config" / "sportstools" / "tls"
 
 
+def legacy_tls(home: Path) -> Path:
+    return home / ".config" / "sports-tools" / "tls"
+
+
 def permitted(authority: Path) -> list[str]:
     """The names an authority may vouch for, as openssl prints its name constraints."""
     text = openssl("x509", "-in", str(authority), "-noout", "-ext", "nameConstraints")
@@ -179,6 +183,20 @@ def test_it_keeps_certificates_that_are_already_there(tmp_path: Path) -> None:
     assert done.returncode == 1
     assert "already holds" in done.stderr
     assert (tls(tmp_path) / "sportstools-ca.crt").read_bytes() == before
+
+
+def test_it_keeps_certificates_in_the_legacy_folder(tmp_path: Path) -> None:
+    folder = legacy_tls(tmp_path)
+    folder.mkdir(parents=True)
+    before = b"legacy certificate"
+    (folder / "sports-tools-ca.crt").write_bytes(before)
+
+    done = run(tmp_path, ADDRESS)
+
+    assert done.returncode == 1
+    assert "already holds" in done.stderr
+    assert (folder / "sports-tools-ca.crt").read_bytes() == before
+    assert not tls(tmp_path).exists()
 
 
 @pytest.mark.parametrize("args", [(), ("192.168.1.256",), ("phone.local",), (ADDRESS, "extra")])

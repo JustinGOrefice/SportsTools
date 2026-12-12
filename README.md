@@ -1420,12 +1420,14 @@ done.
 
 To undo it all, remove the authority from the phone: on Android under Settings, User
 credentials (search for it), and on an iPhone by removing the profile under VPN & Device
-Management. Then delete `~/.config/sportstools/tls`, and under WSL run in PowerShell as
+Management. Then delete both `~/.config/sportstools/tls` and the old
+`~/.config/sports-tools/tls` if it exists, and under WSL run in PowerShell as
 administrator:
 
 ```powershell
 netsh interface portproxy delete v4tov4 listenaddress=192.168.1.20 listenport=8443
 Remove-NetFirewallRule -DisplayName "SportsTools 8443"
+Remove-NetFirewallRule -DisplayName "Sports Tools 8443" -ErrorAction SilentlyContinue
 ```
 
 ### The service

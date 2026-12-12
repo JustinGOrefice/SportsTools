@@ -29,13 +29,16 @@ octet='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
 command -v openssl >/dev/null || { echo "error: openssl is not installed" >&2; exit 1; }
 
 dir="$HOME/.config/sportstools/tls"
-for name in sportstools-ca.crt server.pem server-key.pem; do
-  if [[ -e "$dir/$name" ]]; then
-    echo "error: $dir already holds $name. To make new certificates, delete" \
-      "sportstools-ca.crt, server.pem and server-key.pem there first, and remove the" \
-      "old authority from the phone." >&2
-    exit 1
-  fi
+legacy_dir="$HOME/.config/sports-tools/tls"
+for candidate in "$dir" "$legacy_dir"; do
+  for name in sportstools-ca.crt sports-tools-ca.crt server.pem server-key.pem; do
+    if [[ -e "$candidate/$name" ]]; then
+      echo "error: $candidate already holds $name. To make new certificates, delete" \
+        "the certificate files in the old and new TLS folders first, and remove the" \
+        "old authority from the phone." >&2
+      exit 1
+    fi
+  done
 done
 
 umask 077
