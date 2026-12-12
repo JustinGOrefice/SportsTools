@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 APP_DIR = "sportstools"
+LEGACY_APP_DIR = "sports-tools"
 
 
 @dataclass(frozen=True)
@@ -46,22 +47,34 @@ def read_env_file(path: Path) -> dict[str, str]:
     return values
 
 
+def _app_dir(root: Path) -> Path:
+    """Use the renamed directory unless only the old one exists."""
+    current = root / APP_DIR
+    legacy = root / LEGACY_APP_DIR
+    return legacy if legacy.exists() and not current.exists() else current
+
+
+def _setting(values: Mapping[str, str], name: str) -> str | None:
+    """Read a current setting, falling back to its pre-rename name."""
+    return values.get(f"SPORTSTOOLS_{name}") or values.get(f"SPORTS_TOOLS_{name}")
+
+
 def default_cache_dir(environ: Mapping[str, str]) -> Path:
     """The user's cache directory for this tool, which is outside the repository."""
     if local_app_data := environ.get("LOCALAPPDATA"):
-        return Path(local_app_data) / APP_DIR / "cache"
+        return _app_dir(Path(local_app_data)) / "cache"
     if xdg_cache_home := environ.get("XDG_CACHE_HOME"):
-        return Path(xdg_cache_home) / APP_DIR
-    return Path.home() / ".cache" / APP_DIR
+        return _app_dir(Path(xdg_cache_home))
+    return _app_dir(Path.home() / ".cache")
 
 
 def default_data_dir(environ: Mapping[str, str]) -> Path:
     """The user's data directory for this tool, which is outside the repository."""
     if local_app_data := environ.get("LOCALAPPDATA"):
-        return Path(local_app_data) / APP_DIR / "data"
+        return _app_dir(Path(local_app_data)) / "data"
     if xdg_data_home := environ.get("XDG_DATA_HOME"):
-        return Path(xdg_data_home) / APP_DIR
-    return Path.home() / ".local" / "share" / APP_DIR
+        return _app_dir(Path(xdg_data_home))
+    return _app_dir(Path.home() / ".local" / "share")
 
 
 def load_settings(
@@ -70,11 +83,11 @@ def load_settings(
     """Read the settings. The environment takes precedence over the `.env` file."""
     environ = os.environ if environ is None else environ
     values = {**read_env_file(env_file or Path(".env")), **environ}
-    cache_dir = values.get("SPORTSTOOLS_CACHE_DIR")
-    promos_file = values.get("SPORTSTOOLS_PROMOS_FILE")
-    bets_file = values.get("SPORTSTOOLS_BETS_FILE")
-    bankroll_file = values.get("SPORTSTOOLS_BANKROLL_FILE")
-    data_dir = values.get("SPORTSTOOLS_DATA_DIR")
+    cache_dir = _setting(values, "CACHE_DIR")
+    promos_file = _setting(values, "PROMOS_FILE")
+    bets_file = _setting(values, "BETS_FILE")
+    bankroll_file = _setting(values, "BANKROLL_FILE")
+    data_dir = _setting(values, "DATA_DIR")
     return Settings(
         sleeper_username=values.get("SLEEPER_USERNAME") or None,
         cache_dir=Path(cache_dir) if cache_dir else default_cache_dir(environ),
@@ -82,6 +95,6 @@ def load_settings(
         promos_file=Path(promos_file) if promos_file else Path("promos.toml"),
         bets_file=Path(bets_file) if bets_file else Path("bets.csv"),
         bankroll_file=Path(bankroll_file) if bankroll_file else Path("bankroll.toml"),
-        projection_source=(values.get("SPORTSTOOLS_PROJECTIONS") or "baseline").strip().lower(),
+        projection_source=(_setting(values, "PROJECTIONS") or "baseline").strip().lower(),
         data_dir=Path(data_dir) if data_dir else default_data_dir(environ),
     )

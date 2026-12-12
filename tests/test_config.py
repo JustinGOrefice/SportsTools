@@ -55,6 +55,35 @@ def test_settings_come_from_the_env_file(tmp_path: Path) -> None:
     assert settings.cache_dir == tmp_path / "cache"
 
 
+def test_legacy_setting_names_still_work(tmp_path: Path) -> None:
+    settings = load_settings(
+        {
+            "SPORTS_TOOLS_CACHE_DIR": str(tmp_path / "cache"),
+            "SPORTS_TOOLS_BETS_FILE": str(tmp_path / "log.csv"),
+            "SPORTS_TOOLS_BANKROLL_FILE": str(tmp_path / "rules.toml"),
+            "SPORTS_TOOLS_PROJECTIONS": "model",
+        },
+        tmp_path / "absent.env",
+    )
+
+    assert settings.cache_dir == tmp_path / "cache"
+    assert settings.bets_file == tmp_path / "log.csv"
+    assert settings.bankroll_file == tmp_path / "rules.toml"
+    assert settings.projection_source == "model"
+
+
+def test_current_setting_names_take_precedence_over_legacy_names(tmp_path: Path) -> None:
+    settings = load_settings(
+        {
+            "SPORTS_TOOLS_BETS_FILE": str(tmp_path / "old.csv"),
+            "SPORTSTOOLS_BETS_FILE": str(tmp_path / "new.csv"),
+        },
+        tmp_path / "absent.env",
+    )
+
+    assert settings.bets_file == tmp_path / "new.csv"
+
+
 def test_the_environment_takes_precedence_over_the_env_file(tmp_path: Path) -> None:
     env_file = tmp_path / ".env"
     env_file.write_text("SLEEPER_USERNAME=from_file\n", encoding="utf-8")
@@ -93,6 +122,16 @@ def test_default_cache_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     assert default_cache_dir({}) == tmp_path / "home" / ".cache" / "sportstools"
 
 
+def test_default_cache_dir_reuses_only_legacy_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    legacy = tmp_path / "home" / ".cache" / "sports-tools"
+    legacy.mkdir(parents=True)
+
+    assert default_cache_dir({}) == legacy
+
+
 def test_default_data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
 
@@ -103,6 +142,16 @@ def test_default_data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
         tmp_path / "xdg" / "sportstools"
     )
     assert default_data_dir({}) == tmp_path / "home" / ".local" / "share" / "sportstools"
+
+
+def test_default_data_dir_reuses_only_legacy_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    legacy = tmp_path / "home" / ".local" / "share" / "sports-tools"
+    legacy.mkdir(parents=True)
+
+    assert default_data_dir({}) == legacy
 
 
 def test_the_data_directory_is_outside_the_repository_unless_moved(

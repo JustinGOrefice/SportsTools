@@ -69,7 +69,9 @@ Responses are cached in your user cache directory, outside the repository: roste
 matchups and playoff brackets for five minutes, transactions for fifteen, leagues and
 drafts for up to an hour, and the player list for a day, as Sleeper asks. `--refresh`
 fetches everything again except the player list. Set `SPORTSTOOLS_CACHE_DIR` to keep the
-cache somewhere else.
+cache somewhere else. The old `SPORTS_TOOLS_*` setting names are still accepted during
+the rename. If only the old `sports-tools` cache or data directory exists, it is reused;
+new directories are used once they are created.
 
 ## Projections
 
