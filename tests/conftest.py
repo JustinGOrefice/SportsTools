@@ -6,22 +6,18 @@ from tests.fakes import FakeSleeper, standard_sleeper
 
 
 @pytest.fixture(autouse=True, scope="session")
-def temporary_default_folders(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
-    """Point the cache and data folders into pytest's temporary folder.
+def temporary_folders(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    """Send the cache and data folders into pytest's temporary folder.
 
-    A test that runs a command without naming those folders would otherwise write to the
-    real ones, and the web app would show what it kept there (#101). So the settings that
-    name them are cleared, in case the shell running the tests exports them, and the
-    default folders they fall back to are temporary.
+    A test that runs a command without naming those folders would otherwise use the real
+    ones, and the web app would show what it kept there (#101). These two variables win
+    over the older `SPORTS_TOOLS_` names, over a `.env` file and over the default folders,
+    so setting them covers every way to the real ones.
     """
-    folders = tmp_path_factory.mktemp("default-folders")
+    folders = tmp_path_factory.mktemp("folders")
     with pytest.MonkeyPatch.context() as patch:
-        for prefix in ("SPORTSTOOLS_", "SPORTS_TOOLS_"):
-            for name in ("CACHE_DIR", "DATA_DIR"):
-                patch.delenv(f"{prefix}{name}", raising=False)
-        patch.delenv("LOCALAPPDATA", raising=False)
-        patch.setenv("XDG_CACHE_HOME", str(folders / "cache"))
-        patch.setenv("XDG_DATA_HOME", str(folders / "data"))
+        patch.setenv("SPORTSTOOLS_CACHE_DIR", str(folders / "cache"))
+        patch.setenv("SPORTSTOOLS_DATA_DIR", str(folders / "data"))
         yield
 
 

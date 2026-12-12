@@ -170,15 +170,22 @@ def test_default_data_dir_reuses_only_legacy_directory(
 def test_the_tests_never_use_the_real_cache_or_data_folder(
     tmp_path: Path, tmp_path_factory: pytest.TempPathFactory
 ) -> None:
-    # tests/conftest.py clears the settings that name them and points the defaults into
-    # pytest's temporary folder for the whole run (#101).
+    # tests/conftest.py sends both into pytest's temporary folder for the whole run (#101),
+    # even when a `.env` file names other folders.
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        f"SPORTSTOOLS_CACHE_DIR={tmp_path / 'cache'}\nSPORTSTOOLS_DATA_DIR={tmp_path / 'data'}\n",
+        encoding="utf-8",
+    )
     temporary = tmp_path_factory.getbasetemp()
 
-    settings = load_settings(os.environ, tmp_path / "absent.env")
+    settings = load_settings(os.environ, env_file)
 
     assert settings.cache_dir.is_relative_to(temporary)
+    assert settings.cache_dir != tmp_path / "cache"
     assert settings.data_dir is not None
     assert settings.data_dir.is_relative_to(temporary)
+    assert settings.data_dir != tmp_path / "data"
 
 
 def test_the_data_directory_is_outside_the_repository_unless_moved(
