@@ -2,17 +2,17 @@ from dataclasses import replace
 
 import pytest
 
-from sports_tools.projections.baseline import Baseline
-from sports_tools.projections.model import (
+from sportstools.projections.baseline import Baseline
+from sportstools.projections.model import (
     FITTED_SEASONS,
     MODELLED_STATS,
     ModelConfig,
     UsageModel,
     team_totals,
 )
-from sports_tools.projections.models import Dataset, Game, GameLog, Schedule
-from sports_tools.projections.outlook import Projector
-from sports_tools.sleeper.models import ScoringSettings
+from sportstools.projections.models import Dataset, Game, GameLog, Schedule
+from sportstools.projections.outlook import Projector
+from sportstools.sleeper.models import ScoringSettings
 from tests.fakes import game, log
 
 # A configuration that only shares out and averages, so each rule can be tested on its own.

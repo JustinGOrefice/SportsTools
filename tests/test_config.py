@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from sports_tools.config import (
+from sportstools.config import (
     default_cache_dir,
     default_data_dir,
     load_settings,
@@ -45,7 +45,7 @@ def test_a_missing_env_file_gives_no_settings(tmp_path: Path) -> None:
 def test_settings_come_from_the_env_file(tmp_path: Path) -> None:
     env_file = tmp_path / ".env"
     env_file.write_text(
-        f"SLEEPER_USERNAME=from_file\nSPORTS_TOOLS_CACHE_DIR={tmp_path / 'cache'}\n",
+        f"SLEEPER_USERNAME=from_file\nSPORTSTOOLS_CACHE_DIR={tmp_path / 'cache'}\n",
         encoding="utf-8",
     )
 
@@ -53,6 +53,47 @@ def test_settings_come_from_the_env_file(tmp_path: Path) -> None:
 
     assert settings.sleeper_username == "from_file"
     assert settings.cache_dir == tmp_path / "cache"
+
+
+def test_legacy_setting_names_still_work(tmp_path: Path) -> None:
+    settings = load_settings(
+        {
+            "SPORTS_TOOLS_CACHE_DIR": str(tmp_path / "cache"),
+            "SPORTS_TOOLS_BETS_FILE": str(tmp_path / "log.csv"),
+            "SPORTS_TOOLS_BANKROLL_FILE": str(tmp_path / "rules.toml"),
+            "SPORTS_TOOLS_PROJECTIONS": "model",
+        },
+        tmp_path / "absent.env",
+    )
+
+    assert settings.cache_dir == tmp_path / "cache"
+    assert settings.bets_file == tmp_path / "log.csv"
+    assert settings.bankroll_file == tmp_path / "rules.toml"
+    assert settings.projection_source == "model"
+
+
+def test_current_setting_names_take_precedence_over_legacy_names(tmp_path: Path) -> None:
+    settings = load_settings(
+        {
+            "SPORTS_TOOLS_BETS_FILE": str(tmp_path / "old.csv"),
+            "SPORTSTOOLS_BETS_FILE": str(tmp_path / "new.csv"),
+        },
+        tmp_path / "absent.env",
+    )
+
+    assert settings.bets_file == tmp_path / "new.csv"
+
+
+def test_environment_legacy_name_takes_precedence_over_file_current_name(tmp_path: Path) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(f"SPORTSTOOLS_BETS_FILE={tmp_path / 'new.csv'}\n", encoding="utf-8")
+
+    settings = load_settings(
+        {"SPORTS_TOOLS_BETS_FILE": str(tmp_path / "old.csv")},
+        env_file,
+    )
+
+    assert settings.bets_file == tmp_path / "old.csv"
 
 
 def test_the_environment_takes_precedence_over_the_env_file(tmp_path: Path) -> None:
@@ -73,7 +114,7 @@ def test_settings_default_to_the_process_environment(
 ) -> None:
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("SLEEPER_USERNAME", "from_process")
-    monkeypatch.setenv("SPORTS_TOOLS_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setenv("SPORTSTOOLS_CACHE_DIR", str(tmp_path / "cache"))
 
     settings = load_settings()
 
@@ -85,24 +126,44 @@ def test_default_cache_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
 
     assert default_cache_dir({"LOCALAPPDATA": str(tmp_path / "local")}) == (
-        tmp_path / "local" / "sports-tools" / "cache"
+        tmp_path / "local" / "sportstools" / "cache"
     )
     assert default_cache_dir({"XDG_CACHE_HOME": str(tmp_path / "xdg")}) == (
-        tmp_path / "xdg" / "sports-tools"
+        tmp_path / "xdg" / "sportstools"
     )
-    assert default_cache_dir({}) == tmp_path / "home" / ".cache" / "sports-tools"
+    assert default_cache_dir({}) == tmp_path / "home" / ".cache" / "sportstools"
+
+
+def test_default_cache_dir_reuses_only_legacy_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    legacy = tmp_path / "home" / ".cache" / "sports-tools"
+    legacy.mkdir(parents=True)
+
+    assert default_cache_dir({}) == legacy
 
 
 def test_default_data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
 
     assert default_data_dir({"LOCALAPPDATA": str(tmp_path / "local")}) == (
-        tmp_path / "local" / "sports-tools" / "data"
+        tmp_path / "local" / "sportstools" / "data"
     )
     assert default_data_dir({"XDG_DATA_HOME": str(tmp_path / "xdg")}) == (
-        tmp_path / "xdg" / "sports-tools"
+        tmp_path / "xdg" / "sportstools"
     )
-    assert default_data_dir({}) == tmp_path / "home" / ".local" / "share" / "sports-tools"
+    assert default_data_dir({}) == tmp_path / "home" / ".local" / "share" / "sportstools"
+
+
+def test_default_data_dir_reuses_only_legacy_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(Path, "home", lambda: tmp_path / "home")
+    legacy = tmp_path / "home" / ".local" / "share" / "sports-tools"
+    legacy.mkdir(parents=True)
+
+    assert default_data_dir({}) == legacy
 
 
 def test_the_data_directory_is_outside_the_repository_unless_moved(
@@ -112,9 +173,9 @@ def test_the_data_directory_is_outside_the_repository_unless_moved(
     absent = tmp_path / "absent.env"
 
     assert load_settings({}, absent).data_dir == (
-        tmp_path / "home" / ".local" / "share" / "sports-tools"
+        tmp_path / "home" / ".local" / "share" / "sportstools"
     )
-    assert load_settings({"SPORTS_TOOLS_DATA_DIR": str(tmp_path / "kept")}, absent).data_dir == (
+    assert load_settings({"SPORTSTOOLS_DATA_DIR": str(tmp_path / "kept")}, absent).data_dir == (
         tmp_path / "kept"
     )
 
@@ -139,7 +200,7 @@ def test_the_promotions_file_defaults_to_the_working_directory(tmp_path: Path) -
 
 
 def test_the_promotions_file_can_be_moved(tmp_path: Path) -> None:
-    settings = load_settings({"SPORTS_TOOLS_PROMOS_FILE": str(tmp_path / "mine.toml")}, tmp_path)
+    settings = load_settings({"SPORTSTOOLS_PROMOS_FILE": str(tmp_path / "mine.toml")}, tmp_path)
 
     assert settings.promos_file == tmp_path / "mine.toml"
 
@@ -156,8 +217,8 @@ def test_the_bet_log_and_the_bankroll_rules_default_to_the_working_directory(
 def test_the_bet_log_and_the_bankroll_rules_can_be_moved(tmp_path: Path) -> None:
     settings = load_settings(
         {
-            "SPORTS_TOOLS_BETS_FILE": str(tmp_path / "log.csv"),
-            "SPORTS_TOOLS_BANKROLL_FILE": str(tmp_path / "rules.toml"),
+            "SPORTSTOOLS_BETS_FILE": str(tmp_path / "log.csv"),
+            "SPORTSTOOLS_BANKROLL_FILE": str(tmp_path / "rules.toml"),
         },
         tmp_path / ".env",
     )
@@ -168,12 +229,12 @@ def test_the_bet_log_and_the_bankroll_rules_can_be_moved(tmp_path: Path) -> None
 
 def test_the_projection_source_is_the_baseline_unless_set(tmp_path: Path) -> None:
     env_file = tmp_path / ".env"
-    env_file.write_text("SPORTS_TOOLS_PROJECTIONS= Model \n", encoding="utf-8")
+    env_file.write_text("SPORTSTOOLS_PROJECTIONS= Model \n", encoding="utf-8")
 
     assert load_settings({}, tmp_path / "absent.env").projection_source == "baseline"
-    assert load_settings({"SPORTS_TOOLS_PROJECTIONS": ""}, env_file).projection_source == "baseline"
+    assert load_settings({"SPORTSTOOLS_PROJECTIONS": ""}, env_file).projection_source == "baseline"
     # The name is read whatever its case, and checked where it is used.
     assert load_settings({}, env_file).projection_source == "model"
-    assert load_settings({"SPORTS_TOOLS_PROJECTIONS": "magic"}, env_file).projection_source == (
+    assert load_settings({"SPORTSTOOLS_PROJECTIONS": "magic"}, env_file).projection_source == (
         "magic"
     )

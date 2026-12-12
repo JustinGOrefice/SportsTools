@@ -3,8 +3,8 @@ from typing import Any
 
 import pytest
 
-from sports_tools.lineup.playoffs import title_odds, title_path
-from sports_tools.lineup.race import (
+from sportstools.lineup.playoffs import title_odds, title_path
+from sportstools.lineup.race import (
     UNSETTLED,
     Game,
     RaceOdds,
@@ -19,7 +19,7 @@ from sports_tools.lineup.race import (
     seeds,
     settled,
 )
-from sports_tools.sleeper.models import BracketMatch
+from sportstools.sleeper.models import BracketMatch
 
 # Few runs keep the tests quick. A chance near one half is then within about three
 # percentage points, nineteen times in twenty.

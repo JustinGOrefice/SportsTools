@@ -11,7 +11,7 @@ SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "phone-cert.sh"
 BASH = shutil.which("bash")
 OPENSSL = shutil.which("openssl")
 ADDRESS = "192.168.1.20"
-FILES = {"server-key.pem", "server.pem", "sports-tools-ca.crt"}
+FILES = {"server-key.pem", "server.pem", "sportstools-ca.crt"}
 
 pytestmark = pytest.mark.skipif(
     BASH is None or OPENSSL is None, reason="the script needs bash and openssl"
@@ -38,6 +38,10 @@ def openssl(*args: str) -> str:
 
 
 def tls(home: Path) -> Path:
+    return home / ".config" / "sportstools" / "tls"
+
+
+def legacy_tls(home: Path) -> Path:
     return home / ".config" / "sports-tools" / "tls"
 
 
@@ -48,7 +52,7 @@ def permitted(authority: Path) -> list[str]:
     return [line.strip() for line in text.split("Permitted:")[1].splitlines() if line.strip()]
 
 
-def sign(folder: Path, name: str, alt_name: str, subject: str = "/CN=Sports Tools") -> Path:
+def sign(folder: Path, name: str, alt_name: str, subject: str = "/CN=SportsTools") -> Path:
     """A server certificate for `alt_name`, signed with the authority in `folder`."""
     request, extensions = folder / f"{name}.csr", folder / f"{name}.ext"
     curve = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes"]
@@ -92,10 +96,10 @@ def test_it_makes_an_authority_for_the_one_address_and_drops_its_key(tmp_path: P
     assert {path.name for path in folder.iterdir()} == FILES
     assert folder.stat().st_mode & 0o777 == 0o700
     assert (folder / "server-key.pem").stat().st_mode & 0o777 == 0o600
-    authority = str(folder / "sports-tools-ca.crt")
+    authority = str(folder / "sportstools-ca.crt")
     constraints = openssl("x509", "-in", authority, "-noout", "-ext", "nameConstraints")
     assert "critical" in constraints
-    assert permitted(folder / "sports-tools-ca.crt") == [
+    assert permitted(folder / "sportstools-ca.crt") == [
         f"IP:{ADDRESS}/255.255.255.255",
         "DNS:invalid",
     ]
@@ -110,7 +114,7 @@ def test_its_name_constraints_refuse_any_other_address_or_name(tmp_path: Path) -
     # The script's authority has no key left, so one with the same constraints signs here.
     run(tmp_path, ADDRESS)
     constraints = ",".join(
-        f"permitted;{name}" for name in permitted(tls(tmp_path) / "sports-tools-ca.crt")
+        f"permitted;{name}" for name in permitted(tls(tmp_path) / "sportstools-ca.crt")
     )
     folder = tmp_path / "same"
     folder.mkdir()
@@ -172,13 +176,27 @@ def test_it_clears_what_a_killed_run_left_behind(tmp_path: Path) -> None:
 
 def test_it_keeps_certificates_that_are_already_there(tmp_path: Path) -> None:
     run(tmp_path, ADDRESS)
-    before = (tls(tmp_path) / "sports-tools-ca.crt").read_bytes()
+    before = (tls(tmp_path) / "sportstools-ca.crt").read_bytes()
 
     done = run(tmp_path, "10.0.0.9")
 
     assert done.returncode == 1
     assert "already holds" in done.stderr
-    assert (tls(tmp_path) / "sports-tools-ca.crt").read_bytes() == before
+    assert (tls(tmp_path) / "sportstools-ca.crt").read_bytes() == before
+
+
+def test_it_keeps_certificates_in_the_legacy_folder(tmp_path: Path) -> None:
+    folder = legacy_tls(tmp_path)
+    folder.mkdir(parents=True)
+    before = b"legacy certificate"
+    (folder / "sports-tools-ca.crt").write_bytes(before)
+
+    done = run(tmp_path, ADDRESS)
+
+    assert done.returncode == 1
+    assert "already holds" in done.stderr
+    assert (folder / "sports-tools-ca.crt").read_bytes() == before
+    assert not tls(tmp_path).exists()
 
 
 @pytest.mark.parametrize("args", [(), ("192.168.1.256",), ("phone.local",), (ADDRESS, "extra")])

@@ -3,14 +3,14 @@ from dataclasses import replace
 
 import pytest
 
-from sports_tools.backtest.replay import finished_weeks, replay, replay_season, season_window
-from sports_tools.projections.base import StatProjection
-from sports_tools.projections.baseline import Baseline
-from sports_tools.projections.models import Dataset, Game, GameLog, Schedule
-from sports_tools.projections.outlook import Projector
-from sports_tools.projections.scoring import score
-from sports_tools.projections.spread import SPREAD_SCALE
-from sports_tools.sleeper.models import ScoringSettings
+from sportstools.backtest.replay import finished_weeks, replay, replay_season, season_window
+from sportstools.projections.base import StatProjection
+from sportstools.projections.baseline import Baseline
+from sportstools.projections.models import Dataset, Game, GameLog, Schedule
+from sportstools.projections.outlook import Projector
+from sportstools.projections.scoring import score
+from sportstools.projections.spread import SPREAD_SCALE
+from sportstools.sleeper.models import ScoringSettings
 from tests.backtest.builders import season_dataset
 
 SCORING = ScoringSettings(

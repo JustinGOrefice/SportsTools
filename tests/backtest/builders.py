@@ -2,8 +2,8 @@
 
 from typing import Any
 
-from sports_tools.backtest.models import GradedCall, GradedPair, GradedPlayer
-from sports_tools.projections.models import Dataset, Game, GameLog, Schedule
+from sportstools.backtest.models import GradedCall, GradedPair, GradedPlayer
+from sportstools.projections.models import Dataset, Game, GameLog, Schedule
 
 TEAMS = ("KC", "DAL", "MIA", "BUF")
 

@@ -5,9 +5,9 @@
 #
 # The address is this computer's on the home network: on Windows, the IPv4 address that
 # `ipconfig` gives for the Wi-Fi or Ethernet adapter, also under WSL. It makes, in
-# ~/.config/sports-tools/tls:
+# ~/.config/sportstools/tls:
 #
-#   sports-tools-ca.crt  a certificate authority, to install on the phone
+#   sportstools-ca.crt  a certificate authority, to install on the phone
 #   server.pem           the service's certificate, for --tls-cert
 #   server-key.pem       its key, for --tls-key
 #
@@ -28,14 +28,17 @@ octet='(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])'
 }
 command -v openssl >/dev/null || { echo "error: openssl is not installed" >&2; exit 1; }
 
-dir="$HOME/.config/sports-tools/tls"
-for name in sports-tools-ca.crt server.pem server-key.pem; do
-  if [[ -e "$dir/$name" ]]; then
-    echo "error: $dir already holds $name. To make new certificates, delete" \
-      "sports-tools-ca.crt, server.pem and server-key.pem there first, and remove the" \
-      "old authority from the phone." >&2
-    exit 1
-  fi
+dir="$HOME/.config/sportstools/tls"
+legacy_dir="$HOME/.config/sports-tools/tls"
+for candidate in "$dir" "$legacy_dir"; do
+  for name in sportstools-ca.crt sports-tools-ca.crt server.pem server-key.pem; do
+    if [[ -e "$candidate/$name" ]]; then
+      echo "error: $candidate already holds $name. To make new certificates, delete" \
+        "the certificate files in the old and new TLS folders first, and remove the" \
+        "old authority from the phone." >&2
+      exit 1
+    fi
+  done
 done
 
 umask 077
@@ -64,29 +67,29 @@ quietly() {
 }
 
 curve=(-newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes)
-quietly openssl req -x509 "${curve[@]}" -keyout ca-key.pem -out sports-tools-ca.crt -days 397 \
-  -subj "/CN=Sports Tools local CA ($address only)" \
+quietly openssl req -x509 "${curve[@]}" -keyout ca-key.pem -out sportstools-ca.crt -days 397 \
+  -subj "/CN=SportsTools local CA ($address only)" \
   -addext "basicConstraints=critical,CA:TRUE,pathlen:0" \
   -addext "keyUsage=critical,keyCertSign,cRLSign" \
   -addext "nameConstraints=critical,permitted;IP:$address/255.255.255.255,permitted;DNS:invalid"
 # A constraint binds only the kinds of name it lists, so the authority permits the one
 # address and, of names, only the reserved `invalid` (RFC 2606), which no site can have.
 # The service's subject is not the address: openssl would check it as a name, and refuse.
-quietly openssl req "${curve[@]}" -keyout server-key.pem -out server.csr -subj "/CN=Sports Tools"
+quietly openssl req "${curve[@]}" -keyout server-key.pem -out server.csr -subj "/CN=SportsTools"
 printf '%s\n' "subjectAltName=IP:$address" "basicConstraints=critical,CA:FALSE" \
   "keyUsage=critical,digitalSignature" "extendedKeyUsage=serverAuth" >server.ext
-quietly openssl x509 -req -in server.csr -CA sports-tools-ca.crt -CAkey ca-key.pem -CAcreateserial \
+quietly openssl x509 -req -in server.csr -CA sportstools-ca.crt -CAkey ca-key.pem -CAcreateserial \
   -out server.pem -days 365 -extfile server.ext
-quietly openssl verify -x509_strict -purpose sslserver -CAfile sports-tools-ca.crt server.pem
+quietly openssl verify -x509_strict -purpose sslserver -CAfile sportstools-ca.crt server.pem
 
 # The key goes before anything leaves the working folder.
 forget_key "$work"
-chmod 644 sports-tools-ca.crt server.pem
-mv sports-tools-ca.crt server.pem server-key.pem "$dir/"
+chmod 644 sportstools-ca.crt server.pem
+mv sportstools-ca.crt server.pem server-key.pem "$dir/"
 
 cat <<EOF
 Made in $dir:
-  sports-tools-ca.crt  install it on the phone as a CA certificate
+  sportstools-ca.crt  install it on the phone as a CA certificate
   server.pem           for --tls-cert
   server-key.pem       for --tls-key; keep it on this computer
 

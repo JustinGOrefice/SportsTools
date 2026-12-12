@@ -1,6 +1,6 @@
 # Roadmap
 
-Sports Tools is a personal fantasy football and sports betting assistant. It reads the owner's
+SportsTools is a personal fantasy football and sports betting assistant. It reads the owner's
 Sleeper leagues and recommends who to start, who to sit and who to pick up, each with a
 confidence figure. It also works out the best use of FanDuel and DraftKings promotions and
 finds bets priced better than the market. It runs from the command line and as one web app
@@ -25,10 +25,10 @@ alerts, the chance to win a week's matchup, which since 2026-12-12 covers a play
 of two weeks as a whole, and the exposure view, all three in the web app as well. The
 chances to make each league's playoffs and to win its title follow the second, on the
 command line and in the web app. Not built yet are a login for the web app
-([#68](https://github.com/JustinGOrefice/Sports-Tools/issues/68)), hosting, the scheduled
+([#68](https://github.com/JustinGOrefice/SportsTools/issues/68)), hosting, the scheduled
 jobs and notifications that wait for them, and the other extras.
 
-On 2026-12-10 the template was initialized as `sports-tools`, and the facts the first draft
+On 2026-12-10 the template was initialized as `sportstools`, and the facts the first draft
 could not check were read from the providers' own pages. The owner chose the projection
 source and the odds provider, accepted the reading of Sleeper's terms and read the
 sportsbooks' Pennsylvania terms. The repository's settings and rulesets were applied, and the
@@ -88,7 +88,7 @@ The tool will not:
 Following the law is a requirement for every phase, and this repository is public. The rules
 below apply to all work here. They are not legal advice. They rest on regulator and tax-agency
 pages and on search results read on 2026-12-10, and
-[#11](https://github.com/JustinGOrefice/Sports-Tools/issues/11) confirms each one against its
+[#11](https://github.com/JustinGOrefice/SportsTools/issues/11) confirms each one against its
 primary source before the phase that depends on it.
 
 | Rule | Reason |
@@ -128,15 +128,15 @@ Sizes are rough, for part-time work: S is a few days, M is one to two weeks, L i
 
 | # | Phase | Size | Done when | Issue | Status |
 |---|-------|------|-----------|-------|--------|
-| 0 | Foundations and decisions | S | Template initialized, projection source and odds provider chosen, unchecked facts confirmed | [#2](https://github.com/JustinGOrefice/Sports-Tools/issues/2) | Done |
-| 1 | Sleeper connection | S | One command lists every league and current lineup for a username | [#3](https://github.com/JustinGOrefice/Sports-Tools/issues/3) | Done |
-| 2 | Start/sit engine | M | A weekly report per league gives the recommended lineup with a confidence for each call | [#4](https://github.com/JustinGOrefice/Sports-Tools/issues/4) | In progress |
-| 3 | Waiver wire | S | Each league gets ranked pickups with a drop for each, or "no move this week" | [#5](https://github.com/JustinGOrefice/Sports-Tools/issues/5) | In progress |
-| 4 | Web app | L | The same reports are usable from a phone browser and install to the home screen | [#6](https://github.com/JustinGOrefice/Sports-Tools/issues/6) | In progress |
-| 5 | Odds and promotion maximizer | M | Each active promotion gets a recommended play and its expected value in dollars | [#7](https://github.com/JustinGOrefice/Sports-Tools/issues/7) | In progress |
-| 6 | Smart bets and tracking | M | A list of bets priced better than fair value, with stakes, and a log that scores past bets | [#8](https://github.com/JustinGOrefice/Sports-Tools/issues/8) | In progress |
-| 7 | Model quality | L | Confidence figures are calibrated against past seasons and the results are published in the app | [#9](https://github.com/JustinGOrefice/Sports-Tools/issues/9) | In progress |
-| 8 | Extras | — | See "Other features worth building" | [#10](https://github.com/JustinGOrefice/Sports-Tools/issues/10) | In progress |
+| 0 | Foundations and decisions | S | Template initialized, projection source and odds provider chosen, unchecked facts confirmed | [#2](https://github.com/JustinGOrefice/SportsTools/issues/2) | Done |
+| 1 | Sleeper connection | S | One command lists every league and current lineup for a username | [#3](https://github.com/JustinGOrefice/SportsTools/issues/3) | Done |
+| 2 | Start/sit engine | M | A weekly report per league gives the recommended lineup with a confidence for each call | [#4](https://github.com/JustinGOrefice/SportsTools/issues/4) | In progress |
+| 3 | Waiver wire | S | Each league gets ranked pickups with a drop for each, or "no move this week" | [#5](https://github.com/JustinGOrefice/SportsTools/issues/5) | In progress |
+| 4 | Web app | L | The same reports are usable from a phone browser and install to the home screen | [#6](https://github.com/JustinGOrefice/SportsTools/issues/6) | In progress |
+| 5 | Odds and promotion maximizer | M | Each active promotion gets a recommended play and its expected value in dollars | [#7](https://github.com/JustinGOrefice/SportsTools/issues/7) | In progress |
+| 6 | Smart bets and tracking | M | A list of bets priced better than fair value, with stakes, and a log that scores past bets | [#8](https://github.com/JustinGOrefice/SportsTools/issues/8) | In progress |
+| 7 | Model quality | L | Confidence figures are calibrated against past seasons and the results are published in the app | [#9](https://github.com/JustinGOrefice/SportsTools/issues/9) | In progress |
+| 8 | Extras | — | See "Other features worth building" | [#10](https://github.com/JustinGOrefice/SportsTools/issues/10) | In progress |
 
 Phases 1 to 3 build on each other. Phases 5 and 6 depend only on Phase 0, so they can start
 whenever betting is more useful than fantasy work.
@@ -145,9 +145,9 @@ whenever betting is more useful than fantasy work.
 
 Done on 2026-12-10, with the results under "Phase 0 findings":
 
-- The template was initialized with `scripts/init.sh sports-tools`, and every check passes.
+- The template was initialized with `scripts/init.sh sportstools`, and every check passes.
 - Sleeper's rate limit, its attribution request and its terms were read. This covers the
-  Sleeper check in [#11](https://github.com/JustinGOrefice/Sports-Tools/issues/11) that gates
+  Sleeper check in [#11](https://github.com/JustinGOrefice/SportsTools/issues/11) that gates
   Phase 1.
 - Projection sources were compared, and their licences were read.
 - Odds providers were compared, with each one's coverage, free quota and way of counting use.
@@ -176,9 +176,9 @@ blocked on the owner's machine.
   committed. Live calls sit behind the `integration` marker that `pyproject.toml` already
   defines.
 
-Built on 2026-12-10, in `src/sports_tools/sleeper/`:
+Built on 2026-12-10, in `src/sportstools/sleeper/`:
 
-- `sports-tools leagues` lists a username's leagues, and `sports-tools lineup` shows the
+- `sportstools leagues` lists a username's leagues, and `sportstools lineup` shows the
   current lineup and bench in each. The username comes from `SLEEPER_USERNAME` in `.env`.
 - The client allows itself 100 calls a minute, a tenth of Sleeper's limit. It retries a
   failed call up to three times and caches every response in the user's cache directory,
@@ -201,9 +201,9 @@ Built on 2026-12-10, in `src/sports_tools/sleeper/`:
 - Output is a CLI command and a single HTML report, so it is readable on a phone before the
   web app exists.
 
-Built so far, on 2026-12-10, in `src/sports_tools/projections/`:
+Built so far, on 2026-12-10, in `src/sportstools/projections/`:
 
-- `sports-tools projections` lists the owner's players in each league with their projected
+- `sportstools projections` lists the owner's players in each league with their projected
   points under that league's scoring, the spread around each and the opponent.
 - The nflverse adapter reads two seasons of player statistics and schedules through
   `nflreadpy`, which is now a dependency, and keeps them in the user's cache directory. It
@@ -230,15 +230,15 @@ What the baseline leaves out:
 
 - Snap counts, injuries and the opposing defence, so it is slow to notice a change in a
   player's role. The usage model of Phase 7 takes in snap counts and the opposing defence;
-  injuries are [#79](https://github.com/JustinGOrefice/Sports-Tools/issues/79).
+  injuries are [#79](https://github.com/JustinGOrefice/SportsTools/issues/79).
 - Team defences and individual defenders. None of the owner's leagues uses them.
 - Week 1 before a season starts. It asks nflverse for the season's statistics, which are
   not published until games are played. This has not been tried, and it needs handling
-  before the 2027 season ([#75](https://github.com/JustinGOrefice/Sports-Tools/issues/75)).
+  before the 2027 season ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)).
 
-Built on 2026-12-10, in `src/sports_tools/lineup/`:
+Built on 2026-12-10, in `src/sportstools/lineup/`:
 
-- `sports-tools start-sit` recommends a lineup for each league, lists the changes from the
+- `sportstools start-sit` recommends a lineup for each league, lists the changes from the
   current one and prints every call with its confidence and reasons. `--html FILE` writes
   the same report as one HTML page that loads nothing, so it opens from a file on a phone.
 - The optimizer treats the lineup as an assignment problem and solves it exactly, so a
@@ -312,9 +312,9 @@ Still to do: look at the page on a phone.
   uses a waiver budget.
 - "No move this week" is a normal result when nobody available clearly beats the bench.
 
-Built on 2026-12-10, in `src/sports_tools/waivers/`:
+Built on 2026-12-10, in `src/sportstools/waivers/`:
 
-- `sports-tools waivers` lists up to five targets for each league, best first, each with
+- `sportstools waivers` lists up to five targets for each league, best first, each with
   the player to drop, a suggested bid and the reasons. `--html FILE`, on this command and
   on `start-sit`, writes one page with each team's lineup and its waiver targets under it.
 - The pool is every player Sleeper lists who has an NFL team, plays a position the league
@@ -354,9 +354,9 @@ What the waiver engine leaves out:
 - Next season. Keeper and dynasty leagues get a warning that a drop can cost more than
   it shows.
 
-[#82](https://github.com/JustinGOrefice/Sports-Tools/issues/82) tracks all but the last,
+[#82](https://github.com/JustinGOrefice/SportsTools/issues/82) tracks all but the last,
 which waits on the player values of
-[#1](https://github.com/JustinGOrefice/Sports-Tools/issues/1).
+[#1](https://github.com/JustinGOrefice/SportsTools/issues/1).
 
 The owner ran it against his leagues on 2026-12-11. The sums held: a target's points are
 the sum of its weeks, and a week in which the starter it replaces was already locked did
@@ -380,7 +380,7 @@ for it. No result of that run is recorded here.
   need an always-on service.
 - Adding `web/` means adding JavaScript jobs to CI and an npm entry to Dependabot.
 
-Built so far, on 2026-12-11, in `src/sports_tools/api/` and `web/`, with `scripts/serve.sh`
+Built so far, on 2026-12-11, in `src/sportstools/api/` and `web/`, with `scripts/serve.sh`
 to build and run it:
 
 - The service answers the dashboard, one league's lineup and one league's waivers as JSON
@@ -415,11 +415,11 @@ A second part followed on 2026-12-11:
 - A week picker on the leagues and league pages.
 - Installing: the settings page says how, and offers a button where the browser does. A
   browser that makes such offers but has not made one is told apart, with the reason
-  ([#69](https://github.com/JustinGOrefice/Sports-Tools/issues/69)).
+  ([#69](https://github.com/JustinGOrefice/SportsTools/issues/69)).
   `serve` takes `--tls-cert` and `--tls-key`, because a phone installs an app only over
   https. The certificate is the owner's to provide; `scripts/phone-cert.sh` makes one, as
   README.md's "On a phone" describes
-  ([#73](https://github.com/JustinGOrefice/Sports-Tools/issues/73)).
+  ([#73](https://github.com/JustinGOrefice/SportsTools/issues/73)).
 - SQLite, for the one thing the app stores: backtest runs, kept in the user data
   directory, outside the repository, so the Backtest page can show the last one. The
   `backtest` command keeps its runs there too.
@@ -429,7 +429,7 @@ A second part followed on 2026-12-11:
   owner's computer, unless `--betting-on-network` is passed.
 
 A notice followed on 2026-12-11, which
-[#11](https://github.com/JustinGOrefice/Sports-Tools/issues/11) asks for before this phase:
+[#11](https://github.com/JustinGOrefice/SportsTools/issues/11) asks for before this phase:
 under every page the app says that this is a personal project, that it is not affiliated
 with Sleeper, FanDuel, DraftKings, the NFL or nflverse, that nothing in it is betting
 advice, that sports betting is for people aged 21 and over, and where to call for help.
@@ -449,15 +449,15 @@ phone's width against the owner's leagues: a league with a matchup and a league 
 the owner has no players, which showed that reason once. No result of that run is recorded
 here. In a playoff round over two weeks it shows the chance to win the round, with the
 other week's score, from 2026-12-12
-([#76](https://github.com/JustinGOrefice/Sports-Tools/issues/76)).
+([#76](https://github.com/JustinGOrefice/SportsTools/issues/76)).
 
 An Exposure page followed on 2026-12-11, beside the leagues in the main links. It shows
-what `sports-tools exposure` prints, from `/api/exposure`, with the report module's own
+what `sportstools exposure` prints, from `/api/exposure`, with the report module's own
 lines as an outline, and takes the week picker's week. It reads the bet log, so when the
 betting pages are off it leaves the bets out and says so.
 
 An Alerts page followed on 2026-12-11, beside the leagues in the main links. It shows what
-`sports-tools alerts` prints, from `/api/alerts`: each league's alerts with the bench
+`sportstools alerts` prints, from `/api/alerts`: each league's alerts with the bench
 players who could take the slot, or the command's reason for a league it skips, with the
 report module's heading and notes. A slot that will not score is marked apart from a
 questionable starter, and each league's name leads to its lineup. The overview counts
@@ -489,8 +489,8 @@ column wider than the screen; its gaps were narrowed the same day so that every 
 fits. No result of that run is recorded here.
 
 A Review page followed on 2026-12-12, in the main links, for the first part of
-[#74](https://github.com/JustinGOrefice/Sports-Tools/issues/74). It shows what
-`sports-tools review` prints, from `/api/review`: in each league, the season in a few
+[#74](https://github.com/JustinGOrefice/SportsTools/issues/74). It shows what
+`sportstools review` prints, from `/api/review`: in each league, the season in a few
 sentences, the table week by week and what the tool's lineup and the best one would have
 changed, with the report module's own lines, the reason for a league it skips and the
 note that one season is too few calls to judge the percentages by. It reviews the latest
@@ -513,8 +513,8 @@ output, and every line of the output is on the page. Drawn at a phone's width, t
 and the moves' tables showed a sentence wrapped a word to a line; that column was widened,
 so the table scrolls sideways to it instead. No result of that run is recorded here.
 
-The HTML report that [#74](https://github.com/JustinGOrefice/Sports-Tools/issues/74) asked
-for "if it costs little more" followed the same day: `sports-tools review --html FILE`, and
+The HTML report that [#74](https://github.com/JustinGOrefice/SportsTools/issues/74) asked
+for "if it costs little more" followed the same day: `sportstools review --html FILE`, and
 the same for `review draft`, `review trades` and `review waivers`, writes the review as one
 page laid out as the Review page is. The draft's, trades' and moves' sections and tables
 moved from the service to `review/layout.py`, and the reading of indented lines as an
@@ -524,7 +524,7 @@ is a line of its page, and each table row a row. At a phone's width the draft's 
 the sentence in a table's last column wrapped a word to a line, so both were given a
 minimum width. No result of that run is recorded here.
 
-Left out so far: a login ([#68](https://github.com/JustinGOrefice/Sports-Tools/issues/68)),
+Left out so far: a login ([#68](https://github.com/JustinGOrefice/SportsTools/issues/68)),
 which the service needs whenever it listens beyond the owner's computer, as it does for the
 phone; hosting and a deployed copy, which wait for the owner's choice of host; settings
 that can be changed in the app, which would let a service with no login rewrite `.env`, so
@@ -532,7 +532,7 @@ they wait for the login; adding, settling and closing bets in the app, and the p
 form of Phase 5, which are the app's first writes to the owner's money records and wait for
 the same; the bet log and the promotions in SQLite, which stay in their files while the
 command line writes them; and scheduled jobs, the weekly digest and the pre-kickoff alert
-([#6](https://github.com/JustinGOrefice/Sports-Tools/issues/6)).
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)).
 
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, his bet log and his bankroll rules. Every path under `/api` answered, and each
@@ -553,7 +553,7 @@ later ones. The service and the six weekly commands refuse an earlier week, and 
 season, and point to `review`, which grades the lineups that were set.
 
 The Settings page's own install button did not show that evening, though Chrome offered the
-install from the address bar ([#69](https://github.com/JustinGOrefice/Sports-Tools/issues/69)).
+install from the address bar ([#69](https://github.com/JustinGOrefice/SportsTools/issues/69)).
 What held it back that evening was not pinned down. Chrome's rule that held a page's offer
 back until the page had been clicked and viewed for 30 seconds, which web.dev still lists,
 left Chromium in December 2024, and a fresh profile of Chrome 159 sends the offer within a
@@ -565,8 +565,8 @@ steps name the install entry in Chrome's and Edge's menus. Tried again after mid
 A command the engine names between backticks, as in the note on a week that is over, showed
 its backticks as text in the web app and on the pages that `start-sit --html` and
 `waivers --html` write. Since 2026-12-12 both show it as code, without the backticks, and the words
-stay the engine's ([#70](https://github.com/JustinGOrefice/Sports-Tools/issues/70),
-[#88](https://github.com/JustinGOrefice/Sports-Tools/issues/88)). The review's HTML pages,
+stay the engine's ([#70](https://github.com/JustinGOrefice/SportsTools/issues/70),
+[#88](https://github.com/JustinGOrefice/SportsTools/issues/88)). The review's HTML pages,
 which followed, show it the same way.
 
 The owner installed it on an Android phone over https on the night of 2026-12-11, with the
@@ -613,7 +613,7 @@ that only ever play promotions, so the tool shows the unhedged option as well. T
 both books' Pennsylvania terms on 2026-12-10, which the legal rules required before hedge
 suggestions were built. Each promotion's own terms still apply to it.
 
-Built so far, on 2026-12-10, in `src/sports_tools/odds/`:
+Built so far, on 2026-12-10, in `src/sportstools/odds/`:
 
 - The odds maths: American and decimal prices, a market's margin, fair chances and prices
   with the margin removed, expected value, hedges, arbitrage and Kelly staking. The margin
@@ -641,7 +641,7 @@ one game's player points and its alternate lines were read, for two credits, and
 the ten books answered. Five of them gave the alternate lines, which are one-sided: an
 over at each line and no under.
 
-Built on 2026-12-10 in `src/sports_tools/promos/`, with `sports-tools promos` to show it:
+Built on 2026-12-10 in `src/sportstools/promos/`, with `sportstools promos` to show it:
 
 - Promotions are entered in `promos.toml`, which git ignores, in place of a form. The
   form waits for the web app's login, as Phase 4 records. `promos.example.toml` shows
@@ -655,13 +655,13 @@ Built on 2026-12-10 in `src/sports_tools/promos/`, with `sports-tools promos` to
   owner's other book.
 
 Left out so far: same-game parlays
-([#52](https://github.com/JustinGOrefice/Sports-Tools/issues/52)), and player props apart
+([#52](https://github.com/JustinGOrefice/SportsTools/issues/52)), and player props apart
 from the one a boosted price names since 2026-12-11, below; the search for the best prop
-under a profit boost is [#49](https://github.com/JustinGOrefice/Sports-Tools/issues/49).
+under a profit boost is [#49](https://github.com/JustinGOrefice/SportsTools/issues/49).
 Another sport is read when a promotion names one. A bonus bet won from a promotion counts
 at 70% of face value unless the promotion says otherwise, which is an assumption to replace
 with the owner's own results
-([#83](https://github.com/JustinGOrefice/Sports-Tools/issues/83)).
+([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)).
 
 The owner ran `promos` against real prices on 2026-12-11, with the example promotions and
 not yet his own. The three featured markets cost three credits, as `credit_cost` works
@@ -721,20 +721,20 @@ The same day's promotions showed what the tool could not value. The owner asked 
 issue for each, and for the first to be built:
 
 - **A boosted price on one named outcome**
-  ([#48](https://github.com/JustinGOrefice/Sports-Tools/issues/48)), built that day and described below.
+  ([#48](https://github.com/JustinGOrefice/SportsTools/issues/48)), built that day and described below.
 - **A profit boost on any player prop**
-  ([#49](https://github.com/JustinGOrefice/Sports-Tools/issues/49)). It needs a search over a slate's props, which costs a credit for each
+  ([#49](https://github.com/JustinGOrefice/SportsTools/issues/49)). It needs a search over a slate's props, which costs a credit for each
   market in each game.
 - **A fair chance for a line with one side**
-  ([#50](https://github.com/JustinGOrefice/Sports-Tools/issues/50)), built that day and described below. Books show a player's alternate
+  ([#50](https://github.com/JustinGOrefice/SportsTools/issues/50)), built that day and described below. Books show a player's alternate
   lines with the over alone, so there is no under to take the margin from, and a
   milestone bet is usually on one of them.
-- **Futures** ([#51](https://github.com/JustinGOrefice/Sports-Tools/issues/51)). A profit boost on a futures bet, at both books. Only
+- **Futures** ([#51](https://github.com/JustinGOrefice/SportsTools/issues/51)). A profit boost on a futures bet, at both books. Only
   moneylines, spreads and totals are priced.
-- **Same-game parlays** ([#52](https://github.com/JustinGOrefice/Sports-Tools/issues/52)). Every parlay token also covers them. Legs from
+- **Same-game parlays** ([#52](https://github.com/JustinGOrefice/SportsTools/issues/52)). Every parlay token also covers them. Legs from
   one game move together, so their separate chances cannot price them, and no book's
   price for one is in the data.
-- **A reward that is not a bonus bet** ([#53](https://github.com/JustinGOrefice/Sports-Tools/issues/53)). A bet-and-get that pays in a
+- **A reward that is not a bonus bet** ([#53](https://github.com/JustinGOrefice/SportsTools/issues/53)). A bet-and-get that pays in a
   subscription.
 
 The boosted price was built on 2026-12-11 as a kind of promotion, `boosted_price`:
@@ -812,8 +812,8 @@ Left out so far: one game is a small sample, and all but one of the 21 lines wer
 from the book's main line. An estimate further out is less sure than the figure says, and
 nothing limits how far out one is made. It should be measured again on more games and other
 markets, which costs a credit for each market in each game
-([#83](https://github.com/JustinGOrefice/Sports-Tools/issues/83)). The search for the best
-prop under a profit boost ([#49](https://github.com/JustinGOrefice/Sports-Tools/issues/49))
+([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)). The search for the best
+prop under a profit boost ([#49](https://github.com/JustinGOrefice/SportsTools/issues/49))
 still reads no props, and the smart bets still count a line only when books price both of
 its sides.
 
@@ -836,12 +836,12 @@ without being asked. Built that day:
 
 The same day's promotions held one more kind the tool cannot value, and the owner asked for
 an issue for it: **a parlay boost that grows with each leg**
-([#98](https://github.com/JustinGOrefice/Sports-Tools/issues/98)), from 5% on two legs up
+([#98](https://github.com/JustinGOrefice/SportsTools/issues/98)), from 5% on two legs up
 to a cap. A `parlay_boost` takes one boost for one number of legs, so it cannot weigh a
 bigger boost against a longer parlay. The others that day were futures
-([#51](https://github.com/JustinGOrefice/Sports-Tools/issues/51)), same-game parlays
-([#52](https://github.com/JustinGOrefice/Sports-Tools/issues/52)) and a bet-and-get paid in
-a subscription ([#53](https://github.com/JustinGOrefice/Sports-Tools/issues/53)), which
+([#51](https://github.com/JustinGOrefice/SportsTools/issues/51)), same-game parlays
+([#52](https://github.com/JustinGOrefice/SportsTools/issues/52)) and a bet-and-get paid in
+a subscription ([#53](https://github.com/JustinGOrefice/SportsTools/issues/53)), which
 have issues already.
 
 ### Phase 6: Smart bets and tracking
@@ -861,7 +861,7 @@ have issues already.
 Most posted lines have a negative expected value, and the edges this phase finds are small
 estimates. Promotions are the more reliable source of value, which is why Phase 5 comes first.
 
-Built on 2026-12-10 in `src/sports_tools/smart_bets/`, with `sports-tools smart-bets` to
+Built on 2026-12-10 in `src/sportstools/smart_bets/`, with `sportstools smart-bets` to
 show it:
 
 - The fair chance is the consensus the promotions use, from `odds/consensus.py`: up to ten
@@ -881,12 +881,12 @@ show it:
 
 Left out so far: player props and other markets that are read one game at a time, and
 the chance of a push on a whole-number line
-([#80](https://github.com/JustinGOrefice/Sports-Tools/issues/80)).
+([#80](https://github.com/JustinGOrefice/SportsTools/issues/80)).
 
 An open bet in the log once lowered the bankroll and the room before the loss limit, but
 not the maximum stake on its own game, so the list could suggest a full stake on a game
 the owner had already bet. Since 2026-12-12
-([#71](https://github.com/JustinGOrefice/Sports-Tools/issues/71)) the owner's own money on
+([#71](https://github.com/JustinGOrefice/SportsTools/issues/71)) the owner's own money on
 open bets counts toward each game's maximum stake, by the odds provider's id for the game,
 which a bet logged with `--game` keeps. A bonus bet puts none of the owner's money on its
 game, so it counts toward none, as it counts toward neither the bankroll nor the loss
@@ -902,7 +902,7 @@ which the report calls the usual result. It cost no credits, because the prices 
 had read a minute before were reused. So a stake sized by the rules has still only been
 seen against synthetic prices: that waits for a day when a price does beat the fair one.
 
-The bet log was built on 2026-12-10 in `src/sports_tools/bets/`, with `sports-tools bets`
+The bet log was built on 2026-12-10 in `src/sportstools/bets/`, with `sportstools bets`
 to keep it:
 
 - The log is `bets.csv`, which git ignores; `bets.example.csv` holds made-up bets. Bets are
@@ -919,7 +919,7 @@ to keep it:
   calculates no tax.
 
 The tax records the log supports were read on 2026-12-10, for the Phase 6 checks in
-[#11](https://github.com/JustinGOrefice/Sports-Tools/issues/11). The IRS says all gambling
+[#11](https://github.com/JustinGOrefice/SportsTools/issues/11). The IRS says all gambling
 winnings are reportable and that losses can be deducted only by a taxpayer who itemizes,
 keeps "an accurate diary or similar record" and does not claim more than the winnings;
 Publication 529 adds that from 2026 the deduction is limited to 90% of losses, and that
@@ -933,9 +933,9 @@ Left out so far: closing prices are read only when the owner runs the command, a
 parlays and bets logged in the owner's own words get no closing price. A prop names its
 player in the `player` column since 2026-12-11, which the provider's prop prices name him
 by too, so a closing price for one could be read by the same match later
-([#78](https://github.com/JustinGOrefice/Sports-Tools/issues/78)). A profit boost cannot be
+([#78](https://github.com/JustinGOrefice/SportsTools/issues/78)). A profit boost cannot be
 recorded when a bet is logged, so the log's to-win leaves it out until the bet is settled
-with `--payout` ([#72](https://github.com/JustinGOrefice/Sports-Tools/issues/72)).
+with `--payout` ([#72](https://github.com/JustinGOrefice/SportsTools/issues/72)).
 
 The owner logged a first real bet on 2026-12-11 and set his bankroll rules the same day.
 The bet was a player prop in a sport other than the NFL, found with the free game lookup
@@ -966,7 +966,7 @@ Still to do: read a closing price for a moneyline, a spread or a total.
   implied by betting lines and player prop lines, and is kept only if it beats the Phase 2
   source in the backtest.
 
-Built on 2026-12-10 in `src/sports_tools/backtest/`, with `sports-tools backtest` to show
+Built on 2026-12-10 in `src/sportstools/backtest/`, with `sportstools backtest` to show
 it:
 
 - The replay walks forward. Each finished week is projected from only the results before
@@ -996,7 +996,7 @@ Since 2026-12-11 the web app's Backtest page shows the last run with its calibra
 chart and tables (Phase 4).
 
 Left out so far: injuries and late scratches, because nflverse's results only list who
-played ([#79](https://github.com/JustinGOrefice/Sports-Tools/issues/79)); and the owner's
+played ([#79](https://github.com/JustinGOrefice/SportsTools/issues/79)); and the owner's
 real rosters. The in-house model is described at the end of this phase. Each replayed game
 uses the betting line as it stood near kickoff, where the weekly commands see an earlier
 one.
@@ -1004,7 +1004,7 @@ one.
 The owner ran it on 2026-12-10 over the 2025 and 2026 seasons. The calls fitted best with
 every spread 6% wider, and the owner asked for that to be applied:
 
-- `SPREAD_SCALE` in `src/sports_tools/projections/spread.py` is 1.06. Every spread is the
+- `SPREAD_SCALE` in `src/sportstools/projections/spread.py` is 1.06. Every spread is the
   typical past miss times that setting, so the +/- figures and the confidence in the
   weekly commands hold it.
 - The backtest grades the spreads with the setting in them. Its best-fitting spread is
@@ -1022,7 +1022,7 @@ looked for before any figure was fitted, on 2026-12-10, over the same two season
   take 0.01, across about 17,000 pairs who could meet in one call. Teammates came out at
   -0.03 and opponents at +0.03, which moves no call by as much as half a point. A link
   near 0.3 would have been needed to explain the gap.
-- So no call moved. `SAME_GAME_LINK` in `src/sports_tools/lineup/confidence.py` is the
+- So no call moved. `SAME_GAME_LINK` in `src/sportstools/lineup/confidence.py` is the
   named setting for the link, and it is 0. The weekly commands and the backtest both use
   it for two players in the same game, and for no one else.
 - The backtest now reports the measured link beside the same-game calls, and says when
@@ -1067,13 +1067,13 @@ they now say what the backtest checks and what it does not, and they hold no res
 from any run:
 
 - `projections` and `start-sit` say that the figures are estimates and that
-  `sports-tools backtest` checks them against past seasons, counting only players who
+  `sportstools backtest` checks them against past seasons, counting only players who
   went on to play, with each game's betting line as it stood near kickoff. `start-sit`
   adds that the leagues are made up and are not the owner's rosters.
 - `waivers` says that the backtest checks the projections behind its figures, but not
   the waiver percentages or the bids.
 
-The in-house model was built on 2026-12-11, in `src/sports_tools/projections/model.py`, as
+The in-house model was built on 2026-12-11, in `src/sportstools/projections/model.py`, as
 a second source behind the interface the baseline uses:
 
 - It projects a player's chances and what he does with each one separately. His usage is
@@ -1089,11 +1089,11 @@ a second source behind the interface the baseline uses:
   and its snap counts, which start in 2012 and are matched through nflverse's own table
   of players. Both are in the table of sources under "Phase 0 findings". No dependency
   was added.
-- The baseline stays the default. `SPORTS_TOOLS_PROJECTIONS=model`, or `--source model` on
+- The baseline stays the default. `SPORTSTOOLS_PROJECTIONS=model`, or `--source model` on
   `projections`, `start-sit`, `waivers`, `matchups`, `playoffs`, `exposure`, `review` and
   `backtest`, selects the model, and the start/sit report then says which source its
   projections came from.
-- `sports-tools backtest --compare` replays the same weeks with both sources and scores
+- `sportstools backtest --compare` replays the same weeks with both sources and scores
   them on the same players: typical miss, average miss and bias by position, and the
   points scored by the lineups each source picks from the same made-up rosters. Each
   margin is on the difference between the two, with a week as one unit. Its result line
@@ -1146,7 +1146,7 @@ Left out of the model:
   where "Decisions" moves the odds data off its free plan. Both are the owner's decision.
 - Injuries. The model does not know who is out, so an absent teammate's chances are not
   handed to anyone. nflverse publishes injury reports, and using them is the next step that
-  could matter ([#79](https://github.com/JustinGOrefice/Sports-Tools/issues/79)).
+  could matter ([#79](https://github.com/JustinGOrefice/SportsTools/issues/79)).
 - Each replayed game uses the betting line as it stood near kickoff, as the baseline's
   replay does. The model leans on that line a little more than the baseline, so the
   earlier line the weekly commands see may give back some of the gain.
@@ -1158,7 +1158,7 @@ not known until the games are played, and one week would not settle it.
 ### Performance review
 
 The owner asked on 2026-12-10 for a look back at his own decisions, which
-[#33](https://github.com/JustinGOrefice/Sports-Tools/issues/33) tracks in four kinds:
+[#33](https://github.com/JustinGOrefice/SportsTools/issues/33) tracks in four kinds:
 start/sit, drafting, trades and waiver moves. The weekly commands advise on what comes
 next, and this grades what was done. It is outside the numbered phases.
 
@@ -1169,7 +1169,7 @@ next, and this grades what was done. It is outside the numbered phases.
   was says what was on the bench. The lineup the tool would have picked beforehand says
   what could have been known.
 
-Built on 2026-12-11 in `src/sports_tools/review/`, with `sports-tools review` to show it,
+Built on 2026-12-11 in `src/sportstools/review/`, with `sportstools review` to show it,
 for the first kind:
 
 - Every finished week of a season is reviewed in each league: the lineup the owner set,
@@ -1211,7 +1211,7 @@ checked there: each week's differences add up to the gap between the lineups, an
 lineup scored more than the best one. The 2025 run is what showed the weeks after an
 elimination. No result of those runs is recorded here, because it is real league data.
 
-Built on 2026-12-11 in the same package, with `sports-tools review draft` to show it, for
+Built on 2026-12-11 in the same package, with `sportstools review draft` to show it, for
 the second kind:
 
 - Sleeper's documentation was read first. It documents the calls for a league's drafts
@@ -1250,7 +1250,7 @@ Left out of the review of the draft:
   The draft assistant in "Other features worth building" would supply one.
 - Auction drafts, which are named and not graded.
 - What a pick is worth beyond this season, in a keeper or dynasty league. That needs the
-  player values of [#1](https://github.com/JustinGOrefice/Sports-Tools/issues/1).
+  player values of [#1](https://github.com/JustinGOrefice/SportsTools/issues/1).
 - What a pick was traded for. The review of trades, below, sets the players and picks
   that changed hands against each other.
 - Who was managing a team. A pick counts for the team it was made for, whoever entered
@@ -1260,7 +1260,7 @@ Left out of the review of the draft:
 It was run against the owner's leagues on 2026-12-11: two snake drafts and a dynasty
 league's rookie draft. No result of that run is recorded here either.
 
-Built on 2026-12-11 in the same package, with `sports-tools review trades` to show it,
+Built on 2026-12-11 in the same package, with `sportstools review trades` to show it,
 for the third kind:
 
 - Sleeper's documentation was read first. Its transactions call answers for one week of
@@ -1284,7 +1284,7 @@ for the third kind:
 - A pick of this season's draft is followed to the player taken with it, through the
   draft board's columns as the draft review reads them, and he counts from the later of
   the trade and the draft. Any other pick is listed and not valued, because that needs
-  the player values of [#1](https://github.com/JustinGOrefice/Sports-Tools/issues/1).
+  the player values of [#1](https://github.com/JustinGOrefice/SportsTools/issues/1).
   Waiver budget that changed hands is listed too.
 - A league's trades are added up by the lineup measure, with how many the owner came out
   ahead in, behind in and level in.
@@ -1302,7 +1302,7 @@ Left out of the review of the trades:
 It was run against the owner's leagues later the same day, with the review of the waiver
 moves. What that showed is below.
 
-Built on 2026-12-11 in the same package, with `sports-tools review waivers` to show it,
+Built on 2026-12-11 in the same package, with `sportstools review waivers` to show it,
 for the fourth kind:
 
 - The same transactions call supplies the waiver claims and free-agent moves, complete and
@@ -1355,12 +1355,12 @@ move putting him there, now counts as rostered in the weeks between. No result o
 runs is recorded here.
 
 With this, each of the four kinds in
-[#33](https://github.com/JustinGOrefice/Sports-Tools/issues/33) is built, and the last
+[#33](https://github.com/JustinGOrefice/SportsTools/issues/33) is built, and the last
 item there, draft day against today, waits on the player values of #1.
 
 The web app gained a Review page on 2026-12-12, with Lineups, Draft, Trades and Waivers
-tabs, and `sports-tools review --html FILE` writes the same as one page; Phase 4 records
-both ([#74](https://github.com/JustinGOrefice/Sports-Tools/issues/74)).
+tabs, and `sportstools review --html FILE` writes the same as one page; Phase 4 records
+both ([#74](https://github.com/JustinGOrefice/SportsTools/issues/74)).
 
 A further feature, asked for by the owner on 2026-12-11 and not built:
 
@@ -1369,7 +1369,7 @@ A further feature, asked for by the owner on 2026-12-11 and not built:
   place in the draft made the player worth then and what he is worth today, for the
   rest of this season and, in a keeper or dynasty league, beyond it, so the picks that
   have risen and the ones that have fallen stand out. It needs a value for each player
-  today, which [#1](https://github.com/JustinGOrefice/Sports-Tools/issues/1) is to
+  today, which [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) is to
   supply, and a value for each pick on draft day, which the draft order itself or a
   rating made before the season can give. It would also supply the decision as it stood
   on draft day, which the review leaves out now.
@@ -1394,14 +1394,14 @@ is built:
   and the bet log, where a first bet was logged and settled on 2026-12-11. This is the time
   to read closing prices, which Phase 6 still lists, and to log enough bonus bets to
   replace the 70% assumption
-  ([#83](https://github.com/JustinGOrefice/Sports-Tools/issues/83)).
+  ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)).
 - **March to July 2027.** The offseason work. Hosting and a login for the web app
-  ([#68](https://github.com/JustinGOrefice/Sports-Tools/issues/68)), with the scheduled
+  ([#68](https://github.com/JustinGOrefice/SportsTools/issues/68)), with the scheduled
   jobs and notifications that wait for them. The confidence settings under other scoring
-  ([#31](https://github.com/JustinGOrefice/Sports-Tools/issues/31)). The player values of
-  [#1](https://github.com/JustinGOrefice/Sports-Tools/issues/1), which the trade analyzer
+  ([#31](https://github.com/JustinGOrefice/SportsTools/issues/31)). The player values of
+  [#1](https://github.com/JustinGOrefice/SportsTools/issues/1), which the trade analyzer
   and "draft day against today" wait for. Week 1 of a season, which the baseline cannot
-  project yet ([#75](https://github.com/JustinGOrefice/Sports-Tools/issues/75)). And the
+  project yet ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)). And the
   owner's decision on making the usage model the default.
 - **August 2027.** Draft tools from the extras list.
 - **September 2027.** The first full season on the complete tool.
@@ -1409,11 +1409,11 @@ is built:
 ## Other features worth building
 
 These are tracked together in
-[#10](https://github.com/JustinGOrefice/Sports-Tools/issues/10) until each is picked up. In
+[#10](https://github.com/JustinGOrefice/SportsTools/issues/10) until each is picked up. In
 rough order of value for the effort:
 
 1. **Lineup alerts.** A starter ruled out before kickoff, a player on bye or an empty slot.
-   Built on 2026-12-11 in `src/sports_tools/lineup/alerts.py`, with `sports-tools alerts`
+   Built on 2026-12-11 in `src/sportstools/lineup/alerts.py`, with `sportstools alerts`
    to show it:
    - Each lineup is checked as it is set now, without projections: an empty slot, a
      starter on a bye or without an NFL team, a starter the lineup engine counts as ruled
@@ -1430,9 +1430,9 @@ rough order of value for the effort:
 
    Left out so far: a notification sent to a phone and a run on a timer, which wait for the
    scheduled jobs of Phase 4
-   ([#6](https://github.com/JustinGOrefice/Sports-Tools/issues/6)), and an injury report
+   ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), and an injury report
    fresher than Sleeper's daily list, which needs a documented source of its own
-   ([#79](https://github.com/JustinGOrefice/Sports-Tools/issues/79)).
+   ([#79](https://github.com/JustinGOrefice/SportsTools/issues/79)).
 
    The web app gained an Alerts page the same day, and a count of each league's alerts on
    its leagues page, which Phase 4 records.
@@ -1444,8 +1444,8 @@ rough order of value for the effort:
    No result of that run is recorded here.
 2. **Matchup win probability and playoff odds.** Simulating the week and the rest of the season
    also shows when to prefer a safe player over a volatile one. The week's chance to win
-   was built on 2026-12-11 in `src/sports_tools/lineup/matchup.py`, with
-   `sports-tools matchups` to show it:
+   was built on 2026-12-11 in `src/sportstools/lineup/matchup.py`, with
+   `sportstools matchups` to show it:
 
    - Each starter's score is treated as the start/sit calls treat it: normal around his
      projection, with its spread, and linked to a player in the same game on either team
@@ -1473,7 +1473,7 @@ rough order of value for the effort:
    Left out so far: the game against the league's median, which needs every team's
    lineup projected; best-ball leagues; and any check of the figure against past seasons,
    because the backtest replays made-up leagues without opponents
-   ([#76](https://github.com/JustinGOrefice/Sports-Tools/issues/76)).
+   ([#76](https://github.com/JustinGOrefice/SportsTools/issues/76)).
 
    It was run against the owner's leagues on 2026-12-11, in a week whose Thursday game
    had been played. The sums held, players in that game counted at their points, and a
@@ -1515,7 +1515,7 @@ rough order of value for the effort:
    The Matchup tab shows it with no change of its own, since it shows the command's lines.
 
    The chance to win the title followed the same day, in
-   `src/sports_tools/lineup/playoffs.py`, with `sports-tools playoffs` to show it:
+   `src/sportstools/lineup/playoffs.py`, with `sportstools playoffs` to show it:
 
    - It follows each team through the winners bracket Sleeper documents at
      `/league/<league_id>/winners_bracket`. The games for third and fifth place come from
@@ -1549,7 +1549,7 @@ rough order of value for the effort:
    records. It shows what the command prints, in the command's words.
 
    The chance to make the playoffs followed the same day, in
-   `src/sports_tools/lineup/race.py`, and `sports-tools playoffs` and the Playoffs tab
+   `src/sportstools/lineup/race.py`, and `sportstools playoffs` and the Playoffs tab
    show it while the regular season has games left:
 
    - The standings are each roster's wins, losses, ties and points, as Sleeper documents
@@ -1586,9 +1586,9 @@ rough order of value for the effort:
    final already played, are named as before.
 
    Left out so far: tiebreakers other than points and leagues with divisions
-   ([#77](https://github.com/JustinGOrefice/Sports-Tools/issues/77)), and the title chance
+   ([#77](https://github.com/JustinGOrefice/SportsTools/issues/77)), and the title chance
    in a re-seeding league of more than two rounds
-   ([#66](https://github.com/JustinGOrefice/Sports-Tools/issues/66)).
+   ([#66](https://github.com/JustinGOrefice/SportsTools/issues/66)).
 
    It was run against the owner's leagues on 2026-12-11, the Friday of week 14, the last
    week of one league's regular season. The chances added up to the number of playoff
@@ -1619,8 +1619,8 @@ rough order of value for the effort:
    reading them every day is one of the points where "Decisions" moves the odds data off
    its free plan.
 4. **Exposure view.** How much rides on one player or one game across every league and every
-   open bet. Built on 2026-12-11 in `src/sports_tools/exposure/`, with
-   `sports-tools exposure` to show it and an Exposure page in the web app:
+   open bet. Built on 2026-12-11 in `src/sportstools/exposure/`, with
+   `sportstools exposure` to show it and an Exposure page in the web app:
 
    - Each game still to finish lists the starters in it for the owner and against him, in
      every league, with the points each still has to score under that league's scoring,
@@ -1632,7 +1632,7 @@ rough order of value for the effort:
      the week's last kickoff too, so a Monday night game still counts while it is on. A
      starter who will not score as he stands, and a game that is over, ride on nothing.
    - A bet is tied to a game by the day of its kickoff and the teams its game names, by
-     nickname, from a table of the NFL's teams in `src/sports_tools/odds/teams.py`: every
+     nickname, from a table of the NFL's teams in `src/sportstools/odds/teams.py`: every
      team named must play in that one game. A bet that cannot be tied to one game still to
      finish, such as a parlay with legs in two games, is listed apart.
    - It shows where things ride and gives no advice on them: no hedge and no pick.
@@ -1651,7 +1651,7 @@ rough order of value for the effort:
    words; how far the chance to win moves with one player's score, which
    would weigh a player by more than his points; and a game a parlay spans, which is
    listed apart rather than counted on each of its games
-   ([#81](https://github.com/JustinGOrefice/Sports-Tools/issues/81)).
+   ([#81](https://github.com/JustinGOrefice/SportsTools/issues/81)).
 
    It was run against the owner's leagues and bet log on 2026-12-11, the Friday of week 14,
    on the command line and on the web page at a phone's width. The Thursday game, which
@@ -1660,7 +1660,7 @@ rough order of value for the effort:
    players was left out. No result of that run is recorded here.
 5. **Trade analyzer.** Rest-of-season value for both sides, set against each roster's needs.
    It builds on the player values in
-   [#1](https://github.com/JustinGOrefice/Sports-Tools/issues/1).
+   [#1](https://github.com/JustinGOrefice/SportsTools/issues/1).
 6. **Draft assistant.** Sleeper's API exposes draft picks as they happen.
 7. **Weekly brief in plain language.** A short written summary of each league's calls,
    generated with the Claude API.
@@ -1673,7 +1673,7 @@ rough order of value for the effort:
 ## Architecture
 
 ```
-src/sports_tools/
+src/sportstools/
   sleeper/       Sleeper API client, cached and rate-limited
   projections/   projection sources behind one interface; scoring under league rules
   lineup/        lineup optimizer, start/sit confidence, the alerts on a lineup as set,
@@ -1877,7 +1877,7 @@ When to move a service off its free tier:
 
 | Risk | Mitigation |
 |------|------------|
-| A law, a tax rule or a provider's terms change | Re-read them every year before the season, as [#11](https://github.com/JustinGOrefice/Sports-Tools/issues/11) tracks |
+| A law, a tax rule or a provider's terms change | Re-read them every year before the season, as [#11](https://github.com/JustinGOrefice/SportsTools/issues/11) tracks |
 | A data source changes or disappears | Adapters, synthetic fixtures and a second source identified in Phase 0 |
 | Sleeper treats its Terms of Use as covering the API | Call only documented endpoints, stay non-commercial and far below the rate limit, and stop if Sleeper objects |
 | The baseline projection is weaker than a professional one | Measure them in the Phase 7 backtest, say in the reports what it checks and what it does not, and keep the FantasyPros API as the backup |

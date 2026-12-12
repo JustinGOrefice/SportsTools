@@ -5,13 +5,13 @@ from pathlib import Path
 
 import pytest
 
-from sports_tools import cli
-from sports_tools.bets.bankroll import HELPLINE
-from sports_tools.bets.log import read_log
-from sports_tools.cli import main
-from sports_tools.config import Settings
-from sports_tools.odds.consensus import CONSENSUS_BOOKS
-from sports_tools.promos.models import PENNSYLVANIA
+from sportstools import cli
+from sportstools.bets.bankroll import HELPLINE
+from sportstools.bets.log import read_log
+from sportstools.cli import main
+from sportstools.config import Settings
+from sportstools.odds.consensus import CONSENSUS_BOOKS
+from sportstools.promos.models import PENNSYLVANIA
 from tests.odds.fakes import (
     API_KEY,
     EVENT_ID,
@@ -37,7 +37,7 @@ SPREAD = ("--book", "draftkings", "--game", "kansas", "--market", "spreads", "--
 
 
 class Bets:
-    """Runs `sports-tools bets` at a time the test sets, against the fake odds provider."""
+    """Runs `sportstools bets` at a time the test sets, against the fake odds provider."""
 
     def __init__(self, settings: Settings, odds_api: FakeOddsApi) -> None:
         self.settings = settings
@@ -88,7 +88,7 @@ def test_a_bet_on_a_game_is_matched_to_the_providers_game_for_free(
     assert capsys.readouterr().out.splitlines() == [
         "Logged bet #1: Dallas Cowboys moneyline +180 at FanDuel, $10.00",
         "    Dallas Cowboys at Kansas City Chiefs, Sun Dec 13, 1:00 PM EST",
-        "Run `sports-tools bets close` within an hour of kickoff to read its closing price.",
+        "Run `sportstools bets close` within an hour of kickoff to read its closing price.",
     ]
     (bet,) = read_log(settings.bets_file)
     assert (bet.event_id, bet.selection, bet.placed) == (EVENT_ID, "Dallas Cowboys", THURSDAY)
@@ -436,7 +436,7 @@ def test_a_command_that_reads_the_log_says_so_when_there_is_none(
         assert bets(*command) == 1
         assert capsys.readouterr().err.strip() == (
             f"error: there is no bet log at {settings.bets_file} yet. Add a bet with "
-            "`sports-tools bets add`, import a file with `sports-tools bets import`, or "
+            "`sportstools bets add`, import a file with `sportstools bets import`, or "
             "pass --file."
         )
 

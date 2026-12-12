@@ -4,8 +4,8 @@ from typing import Any
 
 import pytest
 
-from sports_tools.lineup.advice import Advice, BenchCall, Status, advise
-from sports_tools.lineup.matchup import (
+from sportstools.lineup.advice import Advice, BenchCall, Status, advise
+from sportstools.lineup.matchup import (
     GAME_LENGTH,
     MIN_GAIN,
     Basis,
@@ -19,7 +19,7 @@ from sports_tools.lineup.matchup import (
     side,
     win_chance,
 )
-from sports_tools.projections.outlook import PlayerOutlook
+from sportstools.projections.outlook import PlayerOutlook
 from tests.lineup.builders import AFTER, BEFORE, KICKOFF, Starters, player, team_lineup
 
 

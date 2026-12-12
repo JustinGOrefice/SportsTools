@@ -3,10 +3,10 @@
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sports_tools.odds.maths import decimal_from_american
-from sports_tools.odds.models import BookOdds, Event, Market, Outcome
-from sports_tools.odds.the_odds_api import NFL
-from sports_tools.promos.models import AnyPromotion, parse_promotions
+from sportstools.odds.maths import decimal_from_american
+from sportstools.odds.models import BookOdds, Event, Market, Outcome
+from sportstools.odds.the_odds_api import NFL
+from sportstools.promos.models import AnyPromotion, parse_promotions
 
 NOW = datetime(2026, 12, 10, 21, 0, tzinfo=UTC)
 KICKOFF = datetime(2026, 12, 13, 18, 0, tzinfo=UTC)

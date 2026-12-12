@@ -16,16 +16,16 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from sports_tools import cli
-from sports_tools.api.app import BETTING_OFF, NOT_FROM_APP
-from sports_tools.api.engine import Engine
-from sports_tools.api.reports import NO_KEY, NOT_READ, NOTHING_TO_READ, REUSED
-from sports_tools.bets.bankroll import HELPLINE as BANKROLL_HELPLINE
-from sports_tools.bets.log import read_log, write_log
-from sports_tools.cli import main
-from sports_tools.config import Settings
-from sports_tools.sleeper.cache import MemoryCache
-from sports_tools.smart_bets.report import HELPLINE
+from sportstools import cli
+from sportstools.api.app import BETTING_OFF, NOT_FROM_APP
+from sportstools.api.engine import Engine
+from sportstools.api.reports import NO_KEY, NOT_READ, NOTHING_TO_READ, REUSED
+from sportstools.bets.bankroll import HELPLINE as BANKROLL_HELPLINE
+from sportstools.bets.log import read_log, write_log
+from sportstools.cli import main
+from sportstools.config import Settings
+from sportstools.sleeper.cache import MemoryCache
+from sportstools.smart_bets.report import HELPLINE
 from tests.api.builders import FROM_APP, Recorder, make_client, make_engine, make_settings
 from tests.bets.builders import bet, settled
 from tests.odds.fakes import (
@@ -227,7 +227,7 @@ def test_reading_prices_is_refused_unless_the_web_app_asks(
 
         assert response.status_code == 403
         assert response.json() == {"detail": NOT_FROM_APP}
-        assert client.post(path, headers={"X-Sports-Tools": "yes"}).status_code == 403
+        assert client.post(path, headers={"X-SportsTools": "yes"}).status_code == 403
     assert odds_api.requests == []
 
 
@@ -573,8 +573,8 @@ def test_before_any_bet_the_log_page_says_how_to_start_one(
 
     assert page["heading"] == "Bet log"
     assert page["notice"] == (
-        f"There is no bet log at {settings.bets_file} yet. Add a bet with `sports-tools bets "
-        "add`, import a file with `sports-tools bets import`, or pass --file."
+        f"There is no bet log at {settings.bets_file} yet. Add a bet with `sportstools bets "
+        "add`, import a file with `sportstools bets import`, or pass --file."
     )
     assert (page["sections"], page["bets"], page["open"]) == ([], [], None)
     assert page["notes"][-1] == BANKROLL_HELPLINE

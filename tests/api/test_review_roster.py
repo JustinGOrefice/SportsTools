@@ -9,13 +9,13 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from sports_tools.cli import main
-from sports_tools.config import Settings
-from sports_tools.projections.models import Dataset, Schedule
-from sports_tools.projections.nflverse import ATTRIBUTION
-from sports_tools.review import draft_report, trade_report, waiver_report
-from sports_tools.review.draft_review import UNFINISHED
-from sports_tools.review.season import NO_TEAM
+from sportstools.cli import main
+from sportstools.config import Settings
+from sportstools.projections.models import Dataset, Schedule
+from sportstools.projections.nflverse import ATTRIBUTION
+from sportstools.review import draft_report, trade_report, waiver_report
+from sportstools.review.draft_review import UNFINISHED
+from sportstools.review.season import NO_TEAM
 from tests.api.builders import (
     Recorder,
     ReviewRecorder,
@@ -48,7 +48,7 @@ def printed(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
 ) -> str:
-    """What `sports-tools review <kind>` prints for the same leagues and results."""
+    """What `sportstools review <kind>` prints for the same leagues and results."""
     settings = Settings(sleeper_username="test_manager", cache_dir=tmp_path / "cli")
     main(["review", kind], settings=settings, client=sleeper.client(), dataset=dataset)
     return capsys.readouterr().out

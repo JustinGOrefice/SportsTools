@@ -8,7 +8,7 @@ from typing import Any
 
 import httpx
 
-from sports_tools.odds.the_odds_api import BASE_URL, TheOddsApiClient
+from sportstools.odds.the_odds_api import BASE_URL, TheOddsApiClient
 
 API_KEY = "synthetic-key-not-a-real-one"
 SPORT = "americanfootball_nfl"

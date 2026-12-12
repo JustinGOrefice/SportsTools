@@ -6,12 +6,12 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
-from sports_tools.cli import main
-from sports_tools.config import Settings
-from sports_tools.projections.models import Dataset, Schedule
-from sports_tools.projections.nflverse import ATTRIBUTION
-from sports_tools.review.report import NOTES, TABLE_HEADER
-from sports_tools.review.season import NO_TEAM
+from sportstools.cli import main
+from sportstools.config import Settings
+from sportstools.projections.models import Dataset, Schedule
+from sportstools.projections.nflverse import ATTRIBUTION
+from sportstools.review.report import NOTES, TABLE_HEADER
+from sportstools.review.season import NO_TEAM
 from tests.api.builders import (
     ReviewRecorder,
     leagues_from,

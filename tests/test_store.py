@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from sports_tools.config import Settings
-from sports_tools.store import FILE_NAME, KEPT_RUNS, SCHEMA_VERSION, Store, StoreError, open_store
+from sportstools.config import Settings
+from sportstools.store import FILE_NAME, KEPT_RUNS, SCHEMA_VERSION, Store, StoreError, open_store
 
 NOW = datetime(2026, 12, 10, 21, 0, tzinfo=UTC)
 

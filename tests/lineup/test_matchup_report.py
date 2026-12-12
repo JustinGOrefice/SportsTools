@@ -1,8 +1,8 @@
 from typing import Any
 
-from sports_tools.lineup.advice import Change
-from sports_tools.lineup.matchup import Basis, Counted, Entry, MatchupOutlook, OtherWeek, Side, Swap
-from sports_tools.lineup.matchup_report import (
+from sportstools.lineup.advice import Change
+from sportstools.lineup.matchup import Basis, Counted, Entry, MatchupOutlook, OtherWeek, Side, Swap
+from sportstools.lineup.matchup_report import (
     BEST_ALREADY,
     FAVOURITE,
     MEDIAN,
@@ -18,8 +18,8 @@ from sports_tools.lineup.matchup_report import (
     render_text,
     risk,
 )
-from sports_tools.sleeper.lineup import LeagueLineup
-from sports_tools.sleeper.models import League
+from sportstools.sleeper.lineup import LeagueLineup
+from sportstools.sleeper.models import League
 from tests.fakes import league_json
 from tests.lineup.builders import BEFORE, player, team_lineup
 

@@ -4,11 +4,11 @@ from typing import Any
 
 import pytest
 
-from sports_tools.bets.models import Bet
-from sports_tools.exposure.tally import Stake, game_of, is_over, name_key, tally, to_win
-from sports_tools.lineup.matchup import GAME_LENGTH, Basis, Entry
-from sports_tools.lineup.matchup_report import NO_OPPONENT, NO_TEAM
-from sports_tools.promos.models import PENNSYLVANIA
+from sportstools.bets.models import Bet
+from sportstools.exposure.tally import Stake, game_of, is_over, name_key, tally, to_win
+from sportstools.lineup.matchup import GAME_LENGTH, Basis, Entry
+from sportstools.lineup.matchup_report import NO_OPPONENT, NO_TEAM
+from sportstools.promos.models import PENNSYLVANIA
 from tests.bets.builders import bet, settled
 from tests.exposure.builders import GAMES, LATE, SCHEDULE, report, skipped, starter, team
 from tests.lineup.builders import KICKOFF

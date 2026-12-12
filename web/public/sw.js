@@ -4,7 +4,7 @@
 
 // The number goes up when a kept file changes, here the manifest, so that a browser
 // holding the last copy fetches the new one.
-const CACHE = "sports-tools-shell-v2";
+const CACHE = "sportstools-shell-v2";
 const SHELL = ["/", "/manifest.webmanifest", "/icon.svg", "/icon-192.png"];
 
 self.addEventListener("install", (event) => {

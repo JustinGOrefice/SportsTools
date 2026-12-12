@@ -3,8 +3,8 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 from pydantic import ValidationError
 
-from sports_tools.bets.models import parse_moment
-from sports_tools.promos.models import PENNSYLVANIA
+from sportstools.bets.models import parse_moment
+from sportstools.promos.models import PENNSYLVANIA
 from tests.bets.builders import KICKOFF, PLACED, bet, settled
 
 

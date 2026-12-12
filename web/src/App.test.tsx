@@ -596,7 +596,7 @@ describe("the week picker", () => {
       `#/leagues/${LEAGUE}/waivers?week=14`,
     );
     expect(screen.getByRole("link", { name: "Leagues" }).getAttribute("href")).toBe("#/?week=14");
-    expect(screen.getByRole("link", { name: "Sports Tools" }).getAttribute("href")).toBe("#/");
+    expect(screen.getByRole("link", { name: "SportsTools" }).getAttribute("href")).toBe("#/");
 
     follow(`#/leagues/${LEAGUE}/waivers?week=14`);
 
@@ -653,7 +653,7 @@ describe("the week picker", () => {
       [`/api/leagues/${LEAGUE}/lineup?week=8`]: new Refusal(
         404,
         "Week 8 of 2026 is over. Each lineup is read as it is set now, so only week 15 and " +
-          "later can be looked at. `sports-tools review --week 8` grades the lineup you set " +
+          "later can be looked at. `sportstools review --week 8` grades the lineup you set " +
           "in week 8.",
         { review: { season: 2026, week: 8, text: "Review the lineup you set in week 8" } },
       ),
@@ -662,10 +662,10 @@ describe("the week picker", () => {
     open(links.lineup(LEAGUE, 8));
 
     const refusal = await screen.findByRole("alert");
-    expect(refusal.querySelector("code")?.textContent).toBe("sports-tools review --week 8");
+    expect(refusal.querySelector("code")?.textContent).toBe("sportstools review --week 8");
     expect(refusal.textContent).toBe(
       "Week 8 of 2026 is over. Each lineup is read as it is set now, so only week 15 and later " +
-        "can be looked at. sports-tools review --week 8 grades the lineup you set in week 8.",
+        "can be looked at. sportstools review --week 8 grades the lineup you set in week 8.",
     );
     expect(
       screen.getByRole("link", { name: "Review the lineup you set in week 8" }).getAttribute("href"),

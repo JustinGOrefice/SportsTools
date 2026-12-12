@@ -1,6 +1,6 @@
 import pytest
 
-from sports_tools.sleeper.ratelimit import RateLimiter
+from sportstools.sleeper.ratelimit import RateLimiter
 
 
 class FakeTime:

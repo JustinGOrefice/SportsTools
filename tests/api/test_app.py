@@ -6,19 +6,19 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from sports_tools import __version__
-from sports_tools.api.app import create_app
-from sports_tools.api.engine import Engine
-from sports_tools.api.reports import BETS_OFF
-from sports_tools.bets.bankroll import HELPLINE
-from sports_tools.bets.log import write_log
-from sports_tools.config import Settings
-from sports_tools.exposure import report as exposure_report
-from sports_tools.lineup import alerts, matchup_report, playoffs_report
-from sports_tools.projections.models import Dataset
-from sports_tools.projections.nflverse import ATTRIBUTION, NflverseError
-from sports_tools.sleeper.models import RESEEDED, TWO_WEEK_FINAL
-from sports_tools.waivers import report as waiver_report
+from sportstools import __version__
+from sportstools.api.app import create_app
+from sportstools.api.engine import Engine
+from sportstools.api.reports import BETS_OFF
+from sportstools.bets.bankroll import HELPLINE
+from sportstools.bets.log import write_log
+from sportstools.config import Settings
+from sportstools.exposure import report as exposure_report
+from sportstools.lineup import alerts, matchup_report, playoffs_report
+from sportstools.projections.models import Dataset
+from sportstools.projections.nflverse import ATTRIBUTION, NflverseError
+from sportstools.sleeper.models import RESEEDED, TWO_WEEK_FINAL
+from sportstools.waivers import report as waiver_report
 from tests.api.builders import NOW, Recorder, make_client, make_engine, make_settings
 from tests.bets.builders import bet
 from tests.fakes import LEAGUE_ID, OTHER_LEAGUE_ID, USER_ID, league_json
@@ -766,7 +766,7 @@ def test_a_week_that_is_over_is_not_found(client: TestClient, path: str) -> None
     assert response.json() == {
         "detail": (
             "Week 14 of 2026 is over. Each lineup is read as it is set now, so only week 15 "
-            "and later can be looked at. `sports-tools review --week 14` grades the lineup "
+            "and later can be looked at. `sportstools review --week 14` grades the lineup "
             "you set in week 14."
         ),
         # The page links to the week's review, in the engine's words.

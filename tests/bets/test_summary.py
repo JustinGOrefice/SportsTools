@@ -2,8 +2,8 @@ from datetime import datetime
 
 import pytest
 
-from sports_tools.bets.summary import Totals, render_summary, summarize, totals, year_of
-from sports_tools.promos.models import PENNSYLVANIA
+from sportstools.bets.summary import Totals, render_summary, summarize, totals, year_of
+from sportstools.promos.models import PENNSYLVANIA
 from tests.bets.builders import bet, settled
 
 NEW_YEAR = datetime(2027, 1, 2, 9, 0, tzinfo=PENNSYLVANIA)
@@ -97,7 +97,7 @@ def test_the_summary_reports_totals_and_says_it_is_not_a_tax_sum() -> None:
         ),
         (
             "1 bet placed in 2026 or earlier is still open and not counted. "
-            "`sports-tools bets settle` records how each one ended."
+            "`sportstools bets settle` records how each one ended."
         ),
         "",
         (

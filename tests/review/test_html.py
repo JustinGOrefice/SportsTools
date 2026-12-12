@@ -5,10 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from sports_tools.cli import main
-from sports_tools.config import Settings
-from sports_tools.projections.models import Dataset, Schedule
-from sports_tools.review import draft_report
+from sportstools.cli import main
+from sportstools.config import Settings
+from sportstools.projections.models import Dataset, Schedule
+from sportstools.review import draft_report
 from tests.fakes import USER_ID, FakeSleeper, league_json, standard_dataset
 from tests.review.builders import (
     DRAFT_ID,
@@ -116,7 +116,7 @@ def test_the_lineups_page_says_what_the_command_says(
     # A week with changes is a card, and one without is a line.
     assert '<div class="card"><h3>Week 5</h3><ul><li>The tool would have started<ul>' in html
     assert "<p>Week 13: you set the best lineup there was" in html
-    assert "<code>sports-tools backtest</code>" in html
+    assert "<code>sportstools backtest</code>" in html
     assert "Commissioner Only</h2><p>You have no team in this league.</p>" in html
     says_what_the_command_says(page, out)
 

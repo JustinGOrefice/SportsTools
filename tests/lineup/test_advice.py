@@ -3,11 +3,11 @@ from typing import Any
 
 import pytest
 
-from sports_tools.lineup.advice import Advice, Status, advise, best_starters, classify
-from sports_tools.lineup.confidence import chance_to_outscore
-from sports_tools.projections.outlook import PlayerOutlook
-from sports_tools.sleeper.lineup import LineupPlayer, LineupSlot, TeamLineup
-from sports_tools.sleeper.models import RosterSlots
+from sportstools.lineup.advice import Advice, Status, advise, best_starters, classify
+from sportstools.lineup.confidence import chance_to_outscore
+from sportstools.projections.outlook import PlayerOutlook
+from sportstools.sleeper.lineup import LineupPlayer, LineupSlot, TeamLineup
+from sportstools.sleeper.models import RosterSlots
 from tests.lineup.builders import (
     AFTER,
     BEFORE,
@@ -441,7 +441,7 @@ def test_two_players_in_the_same_game_are_linked_by_the_setting(
     # The setting is zero, so a call inside one game is what it would be across two.
     assert recommend([("RB", starter)], [backup]).calls[0].confidence == independent
 
-    monkeypatch.setattr("sports_tools.lineup.advice.SAME_GAME_LINK", 0.4)
+    monkeypatch.setattr("sportstools.lineup.advice.SAME_GAME_LINK", 0.4)
     advice = recommend([("RB", starter)], [backup])
 
     linked = chance_to_outscore(14.0, 6.0, 9.0, 4.0, 0.4)
@@ -455,7 +455,7 @@ def test_the_setting_leaves_players_in_different_games_alone(
 ) -> None:
     starter = player("Starter", "RB", 14.0, spread=6.0, opponent="DAL")
     backup = player("Backup", "RB", 9.0, spread=4.0, team="MIA", opponent="BUF")
-    monkeypatch.setattr("sports_tools.lineup.advice.SAME_GAME_LINK", 0.4)
+    monkeypatch.setattr("sportstools.lineup.advice.SAME_GAME_LINK", 0.4)
 
     advice = recommend([("RB", starter)], [backup])
 

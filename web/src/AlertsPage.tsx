@@ -41,7 +41,7 @@ function TeamSection({ team, week }: { team: TeamAlerts; week: number | undefine
 
 /**
  * What needs fixing in each league's lineup as it is set: an empty slot, a starter who will
- * not score, or one who may sit. The words are the service's, as `sports-tools alerts`
+ * not score, or one who may sit. The words are the service's, as `sportstools alerts`
  * prints them; the page only lays them out.
  */
 export function AlertsPage({ week }: { week?: number }) {

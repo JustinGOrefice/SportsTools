@@ -4,9 +4,9 @@ from typing import Any
 
 import pytest
 
-from sports_tools.projections.models import Dataset, Schedule
-from sports_tools.review.lineups import Idle
-from sports_tools.review.season import (
+from sportstools.projections.models import Dataset, Schedule
+from sportstools.review.lineups import Idle
+from sportstools.review.season import (
     BEST_BALL,
     NO_TEAM,
     NO_WEEKS,
@@ -17,8 +17,8 @@ from sports_tools.review.season import (
     review_season,
     team_that_week,
 )
-from sports_tools.sleeper.lineup import fetch_leagues, fetch_lineups
-from sports_tools.sleeper.models import Player
+from sportstools.sleeper.lineup import fetch_leagues, fetch_lineups
+from sportstools.sleeper.models import Player
 from tests.fakes import USER_ID, FakeSleeper, game, league_json, log, standard_dataset
 from tests.review.builders import (
     league,

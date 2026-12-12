@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Sports Tools",
-  "short_name": "Sports Tools",
+  "name": "SportsTools",
+  "short_name": "SportsTools",
   "description": "Start/sit calls and waiver targets for your fantasy leagues, with your promotions, smart bets, bet log and backtest.",
   "start_url": "/",
   "scope": "/",

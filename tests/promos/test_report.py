@@ -3,12 +3,12 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from sports_tools.bets.bankroll import BankrollRules, standing
-from sports_tools.odds.models import BookOdds, Event, Market, Outcome, Usage
-from sports_tools.odds.the_odds_api import NFL
-from sports_tools.promos.models import AnyPromotion
-from sports_tools.promos.optimizer import Leg, recommend
-from sports_tools.promos.report import (
+from sportstools.bets.bankroll import BankrollRules, standing
+from sportstools.odds.models import BookOdds, Event, Market, Outcome, Usage
+from sportstools.odds.the_odds_api import NFL
+from sportstools.promos.models import AnyPromotion
+from sportstools.promos.optimizer import Leg, recommend
+from sportstools.promos.report import (
     NOTES,
     PromoReport,
     age,

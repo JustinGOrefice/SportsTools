@@ -2,9 +2,9 @@ from datetime import timedelta
 
 import pytest
 
-from sports_tools.bets.bankroll import HELPLINE, BankrollRules, standing
-from sports_tools.bets.closing import Capture, Missed
-from sports_tools.bets.report import (
+from sportstools.bets.bankroll import HELPLINE, BankrollRules, standing
+from sportstools.bets.closing import Capture, Missed
+from sportstools.bets.report import (
     ClosingTally,
     Tally,
     closing_line,
@@ -17,7 +17,7 @@ from sports_tools.bets.report import (
     render_report,
     tally,
 )
-from sports_tools.odds.models import Usage
+from sportstools.odds.models import Usage
 from tests.bets.builders import KICKOFF, NOW, PLACED, bet, settled
 
 SEEN = KICKOFF - timedelta(minutes=20)
@@ -194,7 +194,7 @@ def test_the_report_says_so_when_there_is_nothing_to_report_yet() -> None:
 
     assert "Bet log at Sun Dec 13, 12:30 PM EST: 1 bet, 0 settled and 1 open" in text
     assert "  No bet has settled yet." in text
-    assert "  No bet has a closing price yet. Run `sports-tools bets close`" in text
+    assert "  No bet has a closing price yet. Run `sportstools bets close`" in text
     assert "Open bets: 1, with $0.00 of your own money on them." in text
 
 
@@ -210,8 +210,8 @@ def test_the_report_does_not_send_you_to_read_a_closing_price_no_open_bet_can_ha
             "  No bet has a closing price, and no open bet can be given one: that takes a "
             "moneyline, a spread or a total logged with --game."
         ) in text
-        assert "Run `sports-tools bets close`" not in text
-    assert "  No bet has a closing price yet. Run `sports-tools bets close`" in render_report(
+        assert "Run `sportstools bets close`" not in text
+    assert "  No bet has a closing price yet. Run `sportstools bets close`" in render_report(
         [prop, waiting], NOW
     )
 

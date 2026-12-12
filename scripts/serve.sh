@@ -2,7 +2,7 @@
 # Build the web app and start the service that serves it, on this computer only.
 #
 #   scripts/serve.sh              # then open http://127.0.0.1:8000
-#   scripts/serve.sh --port 9000  # takes every option of `sports-tools serve`
+#   scripts/serve.sh --port 9000  # takes every option of `sportstools serve`
 #
 # It needs uv and Node.js (see README.md). The web app's packages are installed on the
 # first run, and again whenever web/package-lock.json changes.
@@ -18,4 +18,4 @@ if [[ ! -f web/node_modules/.package-lock.json ||
 fi
 npm --prefix web run build
 
-exec uv run sports-tools serve "$@"
+exec uv run sportstools serve "$@"

@@ -201,7 +201,7 @@ function Lead({ message, title, under }: { message: string | null; title: string
 }
 
 /**
- * Looks back at the lineups set in a season, as `sports-tools review` does: against the
+ * Looks back at the lineups set in a season, as `sportstools review` does: against the
  * best there was each week and the tool's own. `season` and `week` are what the address
  * asks for, and left out for the latest season and every finished week of it.
  */
@@ -277,7 +277,7 @@ function RosterTeamSection({ team, tab }: { team: RosterTeam; tab: RosterTab }) 
 }
 
 /**
- * Looks back at a season's draft, trades or waiver moves, as `sports-tools review draft`,
+ * Looks back at a season's draft, trades or waiver moves, as `sportstools review draft`,
  * `review trades` and `review waivers` do. Each is graded on every finished week.
  */
 function RosterReview({ tab, season }: { tab: RosterTab; season?: number }) {

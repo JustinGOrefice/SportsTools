@@ -3,7 +3,7 @@ import random
 
 import pytest
 
-from sports_tools.backtest.leagues import (
+from sportstools.backtest.leagues import (
     DEFAULT_SLOTS,
     call_groups,
     deal,
@@ -14,9 +14,9 @@ from sports_tools.backtest.leagues import (
     same_game_pairs,
     team_calls,
 )
-from sports_tools.backtest.models import GradedPair, WeekReplay
-from sports_tools.lineup.confidence import chance_to_outscore, combined_spread
-from sports_tools.sleeper.models import RosterSlots
+from sportstools.backtest.models import GradedPair, WeekReplay
+from sportstools.lineup.confidence import chance_to_outscore, combined_spread
+from sportstools.sleeper.models import RosterSlots
 from tests.backtest.builders import graded
 
 
@@ -56,7 +56,7 @@ def test_roster_counts(starting: tuple[str, ...], bench: int, expected: dict[str
 
 def test_a_flex_for_tight_ends_alone_adds_one() -> None:
     # No league slot takes only these, so the eligibility is given directly.
-    from sports_tools.backtest.leagues import _flex_position
+    from sportstools.backtest.leagues import _flex_position
 
     assert _flex_position(frozenset({"TE", "K"}), {"TE": 0, "K": 0}) == "TE"
 
@@ -155,8 +155,8 @@ def test_a_same_game_call_is_graded_with_the_link_between_its_players(
         graded("rb2", projected=12.0, spread=5.0, team="MIA", opponent="BUF"),
         graded("rb3", projected=9.0, spread=4.0, team="DAL", opponent="KC"),
     ]
-    monkeypatch.setattr("sports_tools.backtest.leagues.SAME_GAME_LINK", 0.4)
-    monkeypatch.setattr("sports_tools.lineup.advice.SAME_GAME_LINK", 0.4)
+    monkeypatch.setattr("sportstools.backtest.leagues.SAME_GAME_LINK", 0.4)
+    monkeypatch.setattr("sportstools.lineup.advice.SAME_GAME_LINK", 0.4)
 
     same, other = team_calls(roster, slots)
 

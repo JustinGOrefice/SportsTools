@@ -2,9 +2,9 @@
 
 import pytest
 
-from sports_tools.odds import KeptPrices, OddsNotKeptError
-from sports_tools.odds.the_odds_api import KEPT_MAX_AGE, ODDS_MAX_AGE
-from sports_tools.sleeper.cache import MemoryCache
+from sportstools.odds import KeptPrices, OddsNotKeptError
+from sportstools.odds.the_odds_api import KEPT_MAX_AGE, ODDS_MAX_AGE
+from sportstools.sleeper.cache import MemoryCache
 from tests.odds.fakes import EVENT_ID, SPORT, FakeOddsApi, standard_odds_api
 
 MARKETS = ["h2h", "spreads"]

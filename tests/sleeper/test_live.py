@@ -7,7 +7,7 @@ They read only public data that names no user or league, and keep nothing.
 
 import pytest
 
-from sports_tools.sleeper.client import SleeperClient
+from sportstools.sleeper.client import SleeperClient
 
 pytestmark = pytest.mark.integration
 

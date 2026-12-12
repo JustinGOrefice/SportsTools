@@ -3,10 +3,10 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from sports_tools.projections.models import Schedule
-from sports_tools.projections.outlook import PlayerOutlook
-from sports_tools.sleeper.lineup import LineupPlayer, TeamLineup
-from sports_tools.waivers.targets import (
+from sportstools.projections.models import Schedule
+from sportstools.projections.outlook import PlayerOutlook
+from sportstools.sleeper.lineup import LineupPlayer, TeamLineup
+from sportstools.waivers.targets import (
     MAX_TARGETS,
     MAX_WATCHED,
     NO_PLAYERS,

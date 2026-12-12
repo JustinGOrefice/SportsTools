@@ -6,15 +6,15 @@ from typing import Any
 
 import pytest
 
-from sports_tools import cli
-from sports_tools.cli import main
-from sports_tools.config import Settings
-from sports_tools.lineup.matchup import Counted
-from sports_tools.lineup.matchup_report import ROUND
-from sports_tools.projections.outlook import Projector
-from sports_tools.sleeper.lineup import LeagueLineup, fetch_leagues, fetch_lineups
-from sports_tools.sleeper.models import TWO_WEEK_FINAL, TWO_WEEK_ROUNDS
-from sports_tools.weekly import Week, exposure, team_matchup, team_playoffs
+from sportstools import cli
+from sportstools.cli import main
+from sportstools.config import Settings
+from sportstools.lineup.matchup import Counted
+from sportstools.lineup.matchup_report import ROUND
+from sportstools.projections.outlook import Projector
+from sportstools.sleeper.lineup import LeagueLineup, fetch_leagues, fetch_lineups
+from sportstools.sleeper.models import TWO_WEEK_FINAL, TWO_WEEK_ROUNDS
+from sportstools.weekly import Week, exposure, team_matchup, team_playoffs
 from tests.fakes import LEAGUE_ID, FakeSleeper, set_week, standard_sleeper
 from tests.test_cli_matchups import FRIDAY, RIVAL_STARTERS, with_rival
 from tests.test_cli_playoffs import BRACKET, FINAL, TWO_ROUNDS, later_weeks, league_settings

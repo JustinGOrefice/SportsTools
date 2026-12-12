@@ -2,8 +2,8 @@
 
 from datetime import UTC, datetime
 
-from sports_tools.review.draft import Outcome
-from sports_tools.review.waivers import Dropped, Move, Pickup, summarize
+from sportstools.review.draft import Outcome
+from sportstools.review.waivers import Dropped, Move, Pickup, summarize
 
 MADE = datetime(2026, 10, 1, tzinfo=UTC)
 

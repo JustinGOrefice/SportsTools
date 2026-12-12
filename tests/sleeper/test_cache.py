@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from sports_tools.sleeper.cache import Cache, FileCache, MemoryCache
+from sportstools.sleeper.cache import Cache, FileCache, MemoryCache
 
 
 class FakeClock:

@@ -3,16 +3,16 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from sports_tools.lineup.confidence import chance_to_outscore
-from sports_tools.lineup.matchup import Basis, Entry, Side
-from sports_tools.lineup.playoffs import (
+from sportstools.lineup.confidence import chance_to_outscore
+from sportstools.lineup.matchup import Basis, Entry, Side
+from sportstools.lineup.playoffs import (
     round_chance,
     round_weeks,
     scored,
     title_odds,
     title_path,
 )
-from sports_tools.sleeper.models import TWO_WEEK_FINAL, TWO_WEEK_ROUNDS, BracketMatch
+from sportstools.sleeper.models import TWO_WEEK_FINAL, TWO_WEEK_ROUNDS, BracketMatch
 
 WEEKS = {1: (15,), 2: (16,), 3: (17,)}
 

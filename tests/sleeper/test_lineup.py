@@ -1,7 +1,7 @@
 import pytest
 
-from sports_tools.sleeper.client import SleeperError
-from sports_tools.sleeper.lineup import (
+from sportstools.sleeper.client import SleeperError
+from sportstools.sleeper.lineup import (
     LineupPlayer,
     LineupSlot,
     build_lineup,
@@ -10,7 +10,7 @@ from sports_tools.sleeper.lineup import (
     find_roster,
     select_leagues,
 )
-from sports_tools.sleeper.models import League, Player, Roster
+from sportstools.sleeper.models import League, Player, Roster
 from tests.fakes import (
     LEAGUE_ID,
     OTHER_LEAGUE_ID,

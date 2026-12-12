@@ -16,7 +16,7 @@ export class ApiError extends Error {
 }
 
 const UNREACHABLE =
-  "The service cannot be reached. Start it with `uv run sports-tools serve` and try again.";
+  "The service cannot be reached. Start it with `uv run sportstools serve` and try again.";
 
 /** What goes after the ? in an address. A value that is undefined is left out. */
 export type Params = Record<string, string | number | boolean | undefined>;
@@ -89,7 +89,7 @@ export function get<T>(path: string, params: Params = {}): Promise<T> {
 export function post<T>(path: string): Promise<T> {
   return ask<T>(path, {
     method: "POST",
-    headers: { Accept: "application/json", "X-Sports-Tools": "1" },
+    headers: { Accept: "application/json", "X-SportsTools": "1" },
   });
 }
 

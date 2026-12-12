@@ -1,5 +1,5 @@
-from sports_tools.sleeper.models import League, Player, Roster
-from sports_tools.waivers.pool import (
+from sportstools.sleeper.models import League, Player, Roster
+from sportstools.waivers.pool import (
     budget_left,
     free_agents,
     open_spots,

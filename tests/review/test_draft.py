@@ -1,6 +1,6 @@
 """A draft graded pick by pick, on made-up players and points."""
 
-from sports_tools.review.draft import (
+from sportstools.review.draft import (
     Alternative,
     GradedPick,
     Outcome,

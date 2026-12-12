@@ -2,8 +2,8 @@
 
 from datetime import UTC, datetime
 
-from sports_tools.review.draft import Outcome
-from sports_tools.review.trades import (
+from sportstools.review.draft import Outcome
+from sportstools.review.trades import (
     Ledger,
     Moved,
     Released,
@@ -11,7 +11,7 @@ from sports_tools.review.trades import (
     ledger,
     summarize,
 )
-from sports_tools.sleeper.models import TradedPick
+from sportstools.sleeper.models import TradedPick
 
 MADE = datetime(2026, 10, 1, tzinfo=UTC)
 

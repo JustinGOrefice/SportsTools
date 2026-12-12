@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from sports_tools.promos import prune
-from sports_tools.promos.models import PromoFileError, parse_promotions
-from sports_tools.promos.prune import prune_promotions, split_blocks
+from sportstools.promos import prune
+from sportstools.promos.models import PromoFileError, parse_promotions
+from sportstools.promos.prune import prune_promotions, split_blocks
 
 NOW = datetime(2026, 12, 10, 21, 0, tzinfo=UTC)
 

@@ -2,8 +2,8 @@ import math
 
 import pytest
 
-from sports_tools.backtest.models import GradedCall
-from sports_tools.backtest.scores import (
+from sportstools.backtest.models import GradedCall
+from sportstools.backtest.scores import (
     ALL_POSITIONS,
     Band,
     Link,
@@ -19,7 +19,7 @@ from sports_tools.backtest.scores import (
     measure_link,
     summarize,
 )
-from sports_tools.lineup.confidence import chance_to_outscore
+from sportstools.lineup.confidence import chance_to_outscore
 from tests.backtest.builders import call, graded, pair
 
 

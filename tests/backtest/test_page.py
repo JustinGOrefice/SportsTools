@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from sports_tools.backtest.command import Choices, backtest, standard_rules
-from sports_tools.backtest.page import (
+from sportstools.backtest.command import Choices, backtest, standard_rules
+from sportstools.backtest.page import (
     FROM_APP,
     FROM_COMMAND_LINE,
     BacktestRun,
@@ -15,9 +15,9 @@ from sports_tools.backtest.page import (
     run_page,
     save_run,
 )
-from sports_tools.backtest.report import render_text
-from sports_tools.config import Settings
-from sports_tools.store import FILE_NAME, Store
+from sportstools.backtest.report import render_text
+from sportstools.config import Settings
+from sportstools.store import FILE_NAME, Store
 from tests.backtest.builders import season_dataset
 
 NOW = datetime(2026, 12, 10, 23, 30, tzinfo=UTC)

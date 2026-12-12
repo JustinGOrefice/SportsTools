@@ -9,8 +9,8 @@ from typing import Any
 
 import httpx
 
-from sports_tools.projections.models import Dataset, Game, GameLog, Schedule
-from sports_tools.sleeper.client import BASE_URL, SleeperClient
+from sportstools.projections.models import Dataset, Game, GameLog, Schedule
+from sportstools.sleeper.client import BASE_URL, SleeperClient
 
 USER_ID = "900000000000000001"
 RIVAL_ID = "900000000000000002"

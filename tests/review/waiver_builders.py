@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
-from sports_tools.projections.models import Dataset
+from sportstools.projections.models import Dataset
 from tests.fakes import LEAGUE_ID, RIVAL_ID, FakeSleeper, log
 from tests.review.trade_builders import millis, transaction_json, transactions_path
 from tests.waivers.builders import waiver_dataset, waiver_sleeper

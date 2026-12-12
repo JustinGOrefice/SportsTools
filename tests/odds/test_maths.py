@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from sports_tools.odds.maths import (
+from sportstools.odds.maths import (
     american_from_decimal,
     arbitrage,
     decimal_from_american,

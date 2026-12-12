@@ -2,8 +2,8 @@
 
 from datetime import UTC, datetime
 
-from sports_tools.review.draft import Outcome
-from sports_tools.review.waiver_report import (
+from sportstools.review.draft import Outcome
+from sportstools.review.waiver_report import (
     HEADER,
     KEEPER_NOTE,
     NOTES,
@@ -19,9 +19,9 @@ from sports_tools.review.waiver_report import (
     taken_by,
     title,
 )
-from sports_tools.review.waiver_review import NO_MOVES, TeamWaivers, WaiversReview
-from sports_tools.review.waivers import Dropped, Move, Pickup, WaiversSummary
-from sports_tools.sleeper.lineup import LeagueLineup, TeamLineup
+from sportstools.review.waiver_review import NO_MOVES, TeamWaivers, WaiversReview
+from sportstools.review.waivers import Dropped, Move, Pickup, WaiversSummary
+from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
 from tests.review.builders import league
 
 NAMES = {1: "your team", 2: "Rival Manager"}

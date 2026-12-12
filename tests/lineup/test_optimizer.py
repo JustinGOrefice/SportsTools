@@ -2,7 +2,7 @@ from itertools import permutations
 
 import pytest
 
-from sports_tools.lineup.optimizer import Option, best_lineup
+from sportstools.lineup.optimizer import Option, best_lineup
 
 
 def option(player_id: str, points: float, *slots: int) -> Option:

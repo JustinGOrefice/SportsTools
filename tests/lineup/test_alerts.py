@@ -3,7 +3,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from sports_tools.lineup.alerts import (
+from sportstools.lineup.alerts import (
     BEST_BALL,
     LOCKED,
     NO_GAME,
@@ -19,9 +19,9 @@ from sports_tools.lineup.alerts import (
     render_text,
     team_alerts,
 )
-from sports_tools.projections.models import Game, Schedule
-from sports_tools.sleeper.lineup import LeagueLineup, TeamLineup
-from sports_tools.sleeper.models import League, Matchup
+from sportstools.projections.models import Game, Schedule
+from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
+from sportstools.sleeper.models import League, Matchup
 from tests.fakes import league_json
 from tests.lineup.builders import BEFORE, KICKOFF, player, team_lineup
 
@@ -149,10 +149,10 @@ def test_a_bench_that_fits_the_slot_but_cannot_play_is_told_from_one_with_nobody
     assert (
         "  RB          Nobody starts here.\n"
         "              Nobody on your bench who fits this slot can play: each is on a bye, in "
-        "a game that has kicked off, or ruled out by injury. `sports-tools waivers` ranks the "
+        "a game that has kicked off, or ruled out by injury. `sportstools waivers` ranks the "
         "free agents.\n"
         "  K           Nobody starts here.\n"
-        "              Nobody on your bench fits this slot. `sports-tools waivers` ranks the "
+        "              Nobody on your bench fits this slot. `sportstools waivers` ranks the "
         "free agents.\n"
     ) in report
 
@@ -271,7 +271,7 @@ def test_the_report_lists_each_alert_with_who_could_take_the_slot() -> None:
         "His game kicks off Sun Dec 20, 6:00 PM UTC.\n"
         "              If he sits, you could start: Other (WR, DAL).\n"
         "  TE          Nobody starts here.\n"
-        "              Nobody on your bench fits this slot. `sports-tools waivers` ranks the "
+        "              Nobody on your bench fits this slot. `sportstools waivers` ranks the "
         "free agents.\n"
         "\n"
         "Second League (2026): Second Squad\n"
@@ -284,7 +284,7 @@ def test_the_report_lists_each_alert_with_who_could_take_the_slot() -> None:
         "Injury statuses come from Sleeper's player list as of Fri Dec 18, 9:30 AM UTC. It is "
         "fetched at most once a day, as Sleeper asks, so check the latest news before kickoff.\n"
         "A starter whose game has kicked off is locked, so he is not checked.\n"
-        "`sports-tools start-sit` says which bench player to start, from the projections.\n"
+        "`sportstools start-sit` says which bench player to start, from the projections.\n"
         "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess."
     )
 

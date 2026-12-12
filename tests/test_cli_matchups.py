@@ -5,11 +5,11 @@ from typing import Any
 
 import pytest
 
-from sports_tools import cli
-from sports_tools.cli import main
-from sports_tools.config import Settings
-from sports_tools.lineup.matchup_report import BEST_ALREADY, MEDIAN, NOTES
-from sports_tools.projections.models import Dataset, Schedule
+from sportstools import cli
+from sportstools.cli import main
+from sportstools.config import Settings
+from sportstools.lineup.matchup_report import BEST_ALREADY, MEDIAN, NOTES
+from sportstools.projections.models import Dataset, Schedule
 from tests.fakes import LEAGUE_ID, FakeSleeper, log, set_week, standard_dataset
 
 # Every synthetic game in week 15 kicks off at 18:00 UTC on 20 December 2026, unless a test

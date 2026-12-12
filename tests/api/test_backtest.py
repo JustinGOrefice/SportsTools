@@ -7,16 +7,16 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from sports_tools.api import engine as engine_module
-from sports_tools.api.app import NOT_FROM_APP
-from sports_tools.api.engine import Engine
-from sports_tools.api.reports import BACKTEST_HOW
-from sports_tools.backtest.command import standard_rules
-from sports_tools.backtest.page import FROM_APP as RUN_FROM_APP
-from sports_tools.backtest.report import ACCURACY_NOTE, CHART_NOTE, NO_CALLS, TITLE
-from sports_tools.projections.models import Dataset
-from sports_tools.projections.nflverse import ATTRIBUTION
-from sports_tools.store import FILE_NAME
+from sportstools.api import engine as engine_module
+from sportstools.api.app import NOT_FROM_APP
+from sportstools.api.engine import Engine
+from sportstools.api.reports import BACKTEST_HOW
+from sportstools.backtest.command import standard_rules
+from sportstools.backtest.page import FROM_APP as RUN_FROM_APP
+from sportstools.backtest.report import ACCURACY_NOTE, CHART_NOTE, NO_CALLS, TITLE
+from sportstools.projections.models import Dataset
+from sportstools.projections.nflverse import ATTRIBUTION
+from sportstools.store import FILE_NAME
 from tests.api.builders import FROM_APP, Recorder, make_client, make_engine, make_settings
 from tests.backtest.builders import season_dataset
 

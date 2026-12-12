@@ -6,7 +6,7 @@ import { useReport } from "./useReport";
 
 /**
  * What rides on each NFL game in a week: the starters for you and against you in every
- * league, and your open bets. The words are the service's, as `sports-tools exposure`
+ * league, and your open bets. The words are the service's, as `sportstools exposure`
  * prints them; the page only lays them out.
  */
 export function ExposurePage({ week }: { week?: number }) {

@@ -1,8 +1,8 @@
 """What the command line and the web service share for the promotions' prices."""
 
-from sports_tools.betting import with_game
-from sports_tools.odds.consensus import fair_chances
-from sports_tools.odds.models import Market, Outcome
+from sportstools.betting import with_game
+from sportstools.odds.consensus import fair_chances
+from sportstools.odds.models import Market, Outcome
 from tests.promos.builders import UPDATED, book, event, moneyline, price
 
 

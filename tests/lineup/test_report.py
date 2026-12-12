@@ -4,8 +4,8 @@ from html.parser import HTMLParser
 
 import pytest
 
-from sports_tools.lineup.advice import Change, Move
-from sports_tools.lineup.report import (
+from sportstools.lineup.advice import Change, Move
+from sportstools.lineup.report import (
     MODEL_NOTE,
     NOTES,
     Report,
@@ -18,10 +18,10 @@ from sports_tools.lineup.report import (
     render_html,
     render_text,
 )
-from sports_tools.projections.baseline import Baseline
-from sports_tools.projections.model import UsageModel
-from sports_tools.sleeper.lineup import LeagueLineup
-from sports_tools.sleeper.models import League
+from sportstools.projections.baseline import Baseline
+from sportstools.projections.model import UsageModel
+from sportstools.sleeper.lineup import LeagueLineup
+from sportstools.sleeper.models import League
 from tests.fakes import league_json, standard_dataset
 from tests.lineup.builders import BEFORE, KICKOFF, Starters, player, recommend, team_lineup
 
@@ -31,7 +31,7 @@ FOOTER = (
     "Confidence is the probability that the starter outscores the best alternative: the "
     "player who would come into the lineup in his place.\n"
     "A call within 5 percentage points of 50% is a coin flip.\n"
-    "These figures are estimates. `sports-tools backtest` checks them against past seasons, "
+    "These figures are estimates. `sportstools backtest` checks them against past seasons, "
     "on made-up leagues and not your own rosters, counting only players who went on to play, "
     "with each game's betting line as it stood near kickoff.\n"
     "Projections assume the player plays, and do not know about snap counts or the "
@@ -267,12 +267,12 @@ def test_the_html_report_is_one_well_formed_page_that_loads_nothing() -> None:
     assert "Start/sit report: week 15 of 2026" in text
     assert "Generated 2026-12-18 18:00 UTC." in text
     assert (
-        "The confidence figures are estimates, which sports-tools backtest checks against "
+        "The confidence figures are estimates, which sportstools backtest checks against "
         "past seasons on made-up leagues, not on your own rosters."
     ) in text
     # The command the header and the notes name is shown as code, without its backticks.
     assert "`" not in text
-    assert page.count("<code>sports-tools backtest</code>") == 2
+    assert page.count("<code>sportstools backtest</code>") == 2
     assert "Projected points: 37.4 now, 43.4 with these changes (+6.0)." in text
     assert "Start Backup (RB, KC) at RB in place of Resting (RB, SEA) (+6.0)" in text
     assert "Player statistics and schedules: nflverse (CC BY 4.0)." in text
@@ -313,8 +313,8 @@ def test_the_html_report_marks_changes_coin_flips_and_injuries() -> None:
 
 
 def test_a_command_between_backticks_is_shown_as_code_and_the_rest_escaped() -> None:
-    assert html_prose("Run `sports-tools backtest` & `review <week>`.") == (
-        "Run <code>sports-tools backtest</code> &amp; <code>review &lt;week&gt;</code>."
+    assert html_prose("Run `sportstools backtest` & `review <week>`.") == (
+        "Run <code>sportstools backtest</code> &amp; <code>review &lt;week&gt;</code>."
     )
     assert html_prose("`smart-bets` and `promos`") == (
         "<code>smart-bets</code> and <code>promos</code>"

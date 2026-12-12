@@ -2,7 +2,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
 
 // `npm run dev` serves the app with hot reload and passes /api to the service, which
-// `uv run sports-tools serve` runs on port 8000. `npm run build` writes dist/, which the
+// `uv run sportstools serve` runs on port 8000. `npm run build` writes dist/, which the
 // service serves itself.
 export default defineConfig({
   plugins: [react()],

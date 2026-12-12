@@ -4,9 +4,9 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from sports_tools.odds.models import Event
-from sports_tools.odds.the_odds_api import NFL
-from sports_tools.promos.models import (
+from sportstools.odds.models import Event
+from sportstools.odds.the_odds_api import NFL
+from sportstools.promos.models import (
     BetAndGet,
     BonusBet,
     BoostedPrice,

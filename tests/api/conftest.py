@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from sports_tools.api.engine import Engine
+from sportstools.api.engine import Engine
 from tests.api.builders import Recorder, make_client, make_engine, make_settings
 from tests.waivers.builders import waiver_sleeper
 

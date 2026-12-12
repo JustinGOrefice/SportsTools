@@ -25,7 +25,7 @@ Change its dependencies with `npm --prefix web install <pkg>`, pinned to an exac
 
 ## Conventions
 
-- Code lives in `src/sports_tools/`, tests in `tests/`, mirroring module names.
+- Code lives in `src/sportstools/`, tests in `tests/`, mirroring module names.
 - The web app lives in `web/src/`, with each test beside the file it tests. It only shows
   what the service answers: wording and figures come from the engine, not the front end.
 - Add or update tests with every behaviour change. Keep coverage at or above 80%.

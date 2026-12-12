@@ -1,4 +1,4 @@
-from sports_tools.projections.models import Schedule
+from sportstools.projections.models import Schedule
 from tests.fakes import game, log
 
 

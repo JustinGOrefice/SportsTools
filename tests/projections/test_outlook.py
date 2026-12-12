@@ -4,11 +4,11 @@ from datetime import UTC, datetime
 
 import pytest
 
-from sports_tools.projections.base import PointsProjection, StatProjection
-from sports_tools.projections.baseline import BaselineConfig
-from sports_tools.projections.outlook import PlayerOutlook, Projector
-from sports_tools.projections.spread import DEFAULT_SPREAD, SPREAD_SCALE
-from sports_tools.sleeper.models import League, Player, ScoringSettings
+from sportstools.projections.base import PointsProjection, StatProjection
+from sportstools.projections.baseline import BaselineConfig
+from sportstools.projections.outlook import PlayerOutlook, Projector
+from sportstools.projections.spread import DEFAULT_SPREAD, SPREAD_SCALE
+from sportstools.sleeper.models import League, Player, ScoringSettings
 from tests.fakes import league_json, players_json, standard_dataset
 
 # Plain averages, so the expected points can be worked out by hand.

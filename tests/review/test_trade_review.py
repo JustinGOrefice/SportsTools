@@ -5,11 +5,11 @@ from typing import Any
 
 import pytest
 
-from sports_tools.backtest.replay import finished_weeks
-from sports_tools.projections.models import Dataset
-from sports_tools.review.draft_review import Results
-from sports_tools.review.season import NO_TEAM
-from sports_tools.review.trade_review import (
+from sportstools.backtest.replay import finished_weeks
+from sportstools.projections.models import Dataset
+from sportstools.review.draft_review import Results
+from sportstools.review.season import NO_TEAM
+from sportstools.review.trade_review import (
     NO_TRADES,
     LeagueWeeks,
     TeamTrades,
@@ -18,9 +18,9 @@ from sports_tools.review.trade_review import (
     review_trades,
     team_names,
 )
-from sports_tools.review.transactions import league_transactions
-from sports_tools.sleeper.lineup import fetch_leagues, fetch_lineups
-from sports_tools.sleeper.models import League, Matchup, Roster
+from sportstools.review.transactions import league_transactions
+from sportstools.sleeper.lineup import fetch_leagues, fetch_lineups
+from sportstools.sleeper.models import League, Matchup, Roster
 from tests.fakes import LEAGUE_ID, RIVAL_ID, USER_ID, FakeSleeper, league_json
 from tests.review.builders import DRAFT_ID, set_draft
 from tests.review.trade_builders import (

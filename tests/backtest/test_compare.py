@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from sports_tools.backtest.compare import (
+from sportstools.backtest.compare import (
     Comparison,
     Difference,
     LineupComparison,
@@ -22,9 +22,9 @@ from sports_tools.backtest.compare import (
     render_text,
     verdict,
 )
-from sports_tools.backtest.models import WeekReplay
-from sports_tools.backtest.report import Setup
-from sports_tools.sleeper.models import RosterSlots
+from sportstools.backtest.models import WeekReplay
+from sportstools.backtest.report import Setup
+from sportstools.sleeper.models import RosterSlots
 from tests.backtest.builders import graded
 
 # Every player and score here is made up.

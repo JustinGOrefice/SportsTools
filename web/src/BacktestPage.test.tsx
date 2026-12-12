@@ -21,7 +21,7 @@ describe("the backtest page", () => {
     expect(screen.getByText(/replays past seasons/)).toBeTruthy();
     // The command the page points to is shown as code, without the backticks.
     expect(screen.getByText(/^A run reads no league/).querySelector("code")?.textContent).toBe(
-      "sports-tools backtest",
+      "sportstools backtest",
     );
     expect(screen.getByText(/^A run reads no league/).textContent).not.toContain("`");
     expect(screen.getByText(/from the app\./)).toBeTruthy();
@@ -68,7 +68,7 @@ describe("the backtest page", () => {
     expect(busy).toHaveProperty("disabled", true);
     expect(await screen.findByRole("heading", { name: "Backtest of the start/sit calls" })).toBeTruthy();
     expect(asked).toEqual(["/api/backtest", "POST /api/backtest/run"]);
-    expect(headersSent()[1]).toEqual({ Accept: "application/json", "X-Sports-Tools": "1" });
+    expect(headersSent()[1]).toEqual({ Accept: "application/json", "X-SportsTools": "1" });
     expect(screen.queryByText("No backtest has been run yet.")).toBeNull();
     expect(screen.getByRole("button", { name: "Run the backtest" })).toHaveProperty("disabled", false);
   });

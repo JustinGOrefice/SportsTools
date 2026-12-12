@@ -2,13 +2,13 @@
 
 from datetime import UTC, datetime
 
-from sports_tools.review.transactions import (
+from sportstools.review.transactions import (
     involving,
     later,
     league_transactions,
     let_go,
 )
-from sports_tools.sleeper.models import League, Transaction
+from sportstools.sleeper.models import League, Transaction
 from tests.fakes import FakeSleeper, league_json
 from tests.review.trade_builders import (
     SWAP_ID,
