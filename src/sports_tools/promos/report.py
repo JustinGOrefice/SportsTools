@@ -51,13 +51,16 @@ class PromoReport:
     # When the report was made, in the time zone its times are shown in.
     generated: datetime
     recommendations: Sequence[Recommendation]
-    # Promotions in the file whose expiry has passed.
+    # Promotions in the file whose time has passed, when the file could not be rewritten
+    # without them.
     expired: Sequence[AnyPromotion] = ()
     # The provider's credits, as it last reported them.
     usage: Usage | None = None
     # Where the owner's bankroll rules stand. None when there is no rules file, and then
     # no stake is held against any rule.
     standing: Standing | None = None
+    # Promotions whose time had passed, taken out of the file before the report was made.
+    removed: Sequence[AnyPromotion] = ()
 
 
 def money(amount: float) -> str:
@@ -426,13 +429,23 @@ def remarks(report: PromoReport) -> list[str]:
     found = []
     if not report.recommendations:
         found.append("No promotion in the file is active.")
-    if report.expired:
-        found.append(expired_line(report.expired))
+    return found + expiry_remarks(report.removed, report.expired)
+
+
+def expiry_remarks(
+    removed: Sequence[AnyPromotion], expired: Sequence[AnyPromotion] = ()
+) -> list[str]:
+    """Which promotions were over: taken out of the file, or left out of the report."""
+    found = []
+    if removed:
+        found.append(f"Expired and removed from the promotions file: {_names(removed)}")
+    if expired:
+        found.append(f"Expired and left out: {_names(expired)}")
     return found
 
 
-def expired_line(expired: Sequence[AnyPromotion]) -> str:
-    return f"Expired and left out: {', '.join(promotion.name for promotion in expired)}"
+def _names(promotions: Sequence[AnyPromotion]) -> str:
+    return ", ".join(promotion.name for promotion in promotions)
 
 
 def footnotes(report: PromoReport) -> list[str]:
@@ -464,8 +477,9 @@ def listing(promotions: Sequence[AnyPromotion], now: datetime) -> list[str]:
     return found
 
 
-def render_list(promotions: Sequence[AnyPromotion], now: datetime) -> str:
+def render_list(
+    promotions: Sequence[AnyPromotion], now: datetime, removed: Sequence[AnyPromotion] = ()
+) -> str:
     """The promotions in the file as the tool read them, without any prices."""
-    if not promotions:
-        return "The promotions file has no promotions."
-    return "\n\n".join(listing(promotions, now))
+    parts = listing(promotions, now) or ["The promotions file has no promotions."]
+    return "\n\n".join(parts + expiry_remarks(removed))

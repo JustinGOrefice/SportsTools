@@ -200,6 +200,18 @@ def test_the_day_of_its_game_is_enough_without_an_expiry() -> None:
     assert entry.expires is None
 
 
+def test_a_promotion_is_over_once_its_last_game_may_no_longer_kick_off() -> None:
+    (entry,) = parse_promotions(BOOSTED.replace("expires = 2026-12-20", "kickoff_to = 2026-12-13"))
+    (later,) = parse_promotions(BOOSTED + "kickoff_to = 2026-12-13\n")
+
+    end = datetime(2026, 12, 13, 23, 59, 59, tzinfo=EASTERN)
+    assert entry.active(end)
+    assert not entry.active(end + timedelta(seconds=1))
+    # Without games left to bet on, a later expiry does not keep it going.
+    assert later.expires == datetime(2026, 12, 20, 23, 59, 59, tzinfo=EASTERN)
+    assert not later.active(end + timedelta(seconds=1))
+
+
 def test_a_promotion_says_which_games_are_its_own() -> None:
     (entry,) = parse_promotions(BONUS + 'games = ["home"]\nkickoff_to = 2026-12-13\n')
     (any_game,) = parse_promotions(BONUS)

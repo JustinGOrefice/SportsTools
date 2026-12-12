@@ -188,8 +188,7 @@ def test_opening_the_promotions_page_reads_no_prices(
 ) -> None:
     write_promos(settings)
 
-    for _ in range(3):
-        response = client.get("/api/promos")
+    first, *_, response = [client.get("/api/promos") for _ in range(3)]
 
     assert response.status_code == 200
     assert odds_api.requests == []
@@ -201,7 +200,13 @@ def test_opening_the_promotions_page_reads_no_prices(
         "Expires Sun Dec 20, 11:59 PM EST",
         "Terms: One bet.",
     ]
-    assert page["remarks"] == ["Expired and left out: Last week's boost"]
+    # The first opening took the expired promotion out of the file and said so. Once it
+    # is gone there is nothing to say about it.
+    assert first.json()["remarks"] == [
+        "Expired and removed from the promotions file: Last week's boost"
+    ]
+    assert "Last week's boost" not in settings.promos_file.read_text(encoding="utf-8")
+    assert page["remarks"] == []
     assert page["notes"] == []
     assert page["prices"] == {
         "read": False,
@@ -237,6 +242,10 @@ def test_the_button_reads_prices_and_the_page_says_what_the_command_line_says(
     assert len(odds_api.requests) == 1
     page = response.json()
     lines = [page["heading"], *flat(page["promotions"]), *page["remarks"], *page["notes"]]
+    assert "Expired and removed from the promotions file: Last week's boost" in lines
+    # The page took the expired promotion out of the file. Put back, the command line
+    # takes it out too, and says so in the same words.
+    write_promos(settings)
     assert lines == command_line("promos")
     # The command line reused the prices the page read: no second request was made.
     assert len(odds_api.requests) == 1
@@ -294,6 +303,7 @@ def test_the_promotions_page_marks_a_hedge_over_the_bankroll_rules_as_the_comman
 
     lines = [page["heading"], *flat(page["promotions"]), *page["remarks"], *page["notes"]]
     assert "This hedge is over your bankroll rules: the maximum stake allows $10.00." in lines
+    write_promos(settings)
     assert lines == command_line("promos")
 
 
@@ -385,7 +395,7 @@ def test_with_no_active_promotion_there_is_nothing_to_read(
     assert page["promotions"] == []
     assert page["remarks"] == [
         "No promotion in the file is active.",
-        "Expired and left out: Last week's boost",
+        "Expired and removed from the promotions file: Last week's boost",
     ]
     assert page["prices"] == {
         "read": False,

@@ -817,6 +817,33 @@ prop under a profit boost ([#49](https://github.com/JustinGOrefice/Sports-Tools/
 still reads no props, and the smart bets still count a line only when books price both of
 its sides.
 
+When the owner updated `promos.toml` on 2026-12-12, the boosted price from the day before
+was still in it: its game had been played, but it had no `expires`, only the day of its
+game, so it still counted as active and a read would have spent credits on a game that was
+over. The owner asked for promotions whose time has passed to be taken out of the file
+without being asked. Built that day:
+
+- A promotion is over once its `expires` has passed, or once its `kickoff_to` has, since
+  none of its games is left to bet on after that.
+- `promos`, `promos --list` and the web app's Promotions page take each promotion that is
+  over out of the file as they read it, with the comment lines just above it, and name
+  what they took out. Every other line stays as it was typed.
+- The file is cut at its `[[promotion]]` lines, and written only when what is left reads
+  as exactly the promotions that should be left. It is written beside the file and
+  renamed over it, so it is never left half written, and it keeps its permissions. A
+  file whose promotions are not each a `[[promotion]]` table, or that cannot be written,
+  is left as it is, and a promotion that is over is left out of the report as before.
+
+The same day's promotions held one more kind the tool cannot value, and the owner asked for
+an issue for it: **a parlay boost that grows with each leg**
+([#98](https://github.com/JustinGOrefice/Sports-Tools/issues/98)), from 5% on two legs up
+to a cap. A `parlay_boost` takes one boost for one number of legs, so it cannot weigh a
+bigger boost against a longer parlay. The others that day were futures
+([#51](https://github.com/JustinGOrefice/Sports-Tools/issues/51)), same-game parlays
+([#52](https://github.com/JustinGOrefice/Sports-Tools/issues/52)) and a bet-and-get paid in
+a subscription ([#53](https://github.com/JustinGOrefice/Sports-Tools/issues/53)), which
+have issues already.
+
 ### Phase 6: Smart bets and tracking
 
 - The fair price for a market is the consensus across books with the margin removed. FanDuel

@@ -583,6 +583,27 @@ def test_render_list_shows_the_file_as_it_was_read() -> None:
     assert render_list([], LOCAL_NOW) == "The promotions file has no promotions."
 
 
+def test_promotions_taken_out_of_the_file_are_named() -> None:
+    entry = promotion("bonus_bet", name="Current", amount=25)
+    gone = [
+        promotion("bonus_bet", name="Last week's bet", amount=10),
+        promotion("no_sweat", name="Old no-sweat", max_stake=50),
+    ]
+    removed = "Expired and removed from the promotions file: Last week's bet, Old no-sweat"
+
+    assert render_list([], LOCAL_NOW, gone).splitlines() == [
+        "The promotions file has no promotions.",
+        "",
+        removed,
+    ]
+    assert render_list([entry], LOCAL_NOW, gone).splitlines()[-2:] == ["", removed]
+    assert render_text(PromoReport(LOCAL_NOW, [], removed=gone)).splitlines()[-3:] == [
+        "No promotion in the file is active.",
+        "",
+        removed,
+    ]
+
+
 def test_an_expiry_in_another_year_shows_the_year() -> None:
     far_off = promotion("bonus_bet", name="Later", amount=25, expires=NOW.replace(year=2030))
 

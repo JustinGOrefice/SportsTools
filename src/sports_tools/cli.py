@@ -43,7 +43,8 @@ from sports_tools.projections.sources import (
     build_source,
     source_factory,
 )
-from sports_tools.promos.models import PENNSYLVANIA, PromoFileError, load_promotions
+from sports_tools.promos.models import PENNSYLVANIA, PromoFileError
+from sports_tools.promos.prune import prune_promotions
 from sports_tools.promos.report import PromoReport, render_list
 from sports_tools.promos.report import render_text as render_promos
 from sports_tools.review.command import add_review_command, run_review
@@ -486,17 +487,19 @@ def run_promos(args: argparse.Namespace, settings: Settings, odds: OddsSource | 
     # with a fixed offset, which would put a kickoff after a clock change an hour out.
     now = current_time().astimezone(PENNSYLVANIA)
     try:
-        promotions = load_promotions(args.file or settings.promos_file)
+        # A promotion whose time has passed is taken out of the file as it is read.
+        pruned = prune_promotions(args.file or settings.promos_file, now)
         if args.list:
-            print(render_list(promotions, now))
+            print(render_list(pruned.promotions, now, pruned.removed))
             return 0
-        active, expired = split_promotions(promotions, now)
+        active, expired = split_promotions(pruned.promotions, now)
         if not active:
-            print(render_promos(PromoReport(now, [], expired)))
+            print(render_promos(PromoReport(now, [], expired, removed=pruned.removed)))
             return 0
         rules = rules_standing(settings, now)
         with odds_source(settings, odds, args.refresh) as source:
-            print(render_promos(promo_report(active, expired, source, now, rules)))
+            report = promo_report(active, expired, source, now, rules)
+            print(render_promos(replace(report, removed=pruned.removed)))
             return 0
     except (PromoFileError, BetsError, OddsError) as error:
         print(f"error: {error}", file=sys.stderr)

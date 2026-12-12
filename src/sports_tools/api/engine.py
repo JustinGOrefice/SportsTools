@@ -18,7 +18,7 @@ made of public results and made-up leagues.
 import threading
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 
 from sports_tools.api import reports
@@ -65,8 +65,8 @@ from sports_tools.promos.models import (
     AnyPromotion,
     BoostedPrice,
     PromoFileError,
-    load_promotions,
 )
+from sports_tools.promos.prune import Pruned, prune_promotions
 from sports_tools.review import report as review_report
 from sports_tools.review.draft_review import DraftsReview, Results, review_drafts, rookie_years
 from sports_tools.review.season import Past, SeasonReview, past_weeks, review_season
@@ -453,11 +453,13 @@ class Engine:
 
         It reads no prices. Without kept ones it shows the promotions as they were entered.
         """
+        return self._promos_page(self._promotions())
+
+    def _promos_page(self, pruned: Pruned | str) -> reports.PromosPage:
         now = self._now()
-        promotions = self._promotions()
-        if isinstance(promotions, str):
-            return reports.promos_missing(promotions, now)
-        active, expired = split_promotions(promotions, now)
+        if isinstance(pruned, str):
+            return reports.promos_missing(pruned, now)
+        active, expired = split_promotions(pruned.promotions, now)
         kept = KeptPrices(self._prices)
         # A rules file or a bet log that cannot be read is an error, as on the smart bets.
         rules = rules_standing(self.settings, now)
@@ -473,8 +475,8 @@ class Engine:
         cost += _boosted_cost(active, kept, now)
         state = self._price_state(kept, cost, needed=bool(active), read=report is not None)
         if report is None:
-            return reports.promos_unread(active, expired, now, state)
-        return reports.promos_page(report, state)
+            return reports.promos_unread(active, expired, now, state, pruned.removed)
+        return reports.promos_page(replace(report, removed=pruned.removed), state)
 
     def read_promo_prices(self) -> reports.PromosPage:
         """Read the prices the active promotions need, then answer as `promos` does.
@@ -482,20 +484,23 @@ class Engine:
         This is the one way the promotions page spends credits. Prices under ten minutes
         old are reused at no cost, as on the command line.
         """
-        promotions = self._promotions()
-        if not isinstance(promotions, str):
+        pruned = self._promotions()
+        if not isinstance(pruned, str):
             now = self._now()
-            active, _ = split_promotions(promotions, now)
+            active, _ = split_promotions(pruned.promotions, now)
             if active:
                 with self._reading, self._odds(self._prices) as source:
                     read_promo_prices(active, source, now)
-        return self.promos()
+        return self._promos_page(pruned)
 
-    def _promotions(self) -> list[AnyPromotion] | str:
-        """The promotions entered, or what to say when there is no file of them yet."""
+    def _promotions(self) -> Pruned | str:
+        """The promotions entered, or what to say when there is no file of them yet.
+
+        A promotion whose time has passed is taken out of the file as it is read.
+        """
         path = self.settings.promos_file
         try:
-            return load_promotions(path)
+            return prune_promotions(path, self._now())
         except PromoFileError as error:
             if path.exists():
                 raise

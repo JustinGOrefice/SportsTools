@@ -789,7 +789,16 @@ uv run sports-tools promos            # the best play for each promotion
 
 `promos.toml` is ignored by git. `--file` reads another file, and `SPORTS_TOOLS_PROMOS_FILE`
 changes the default. Prices under 10 minutes old are reused; `--refresh` reads them again,
-which costs credits. With made-up prices:
+which costs credits.
+
+A promotion is over once its `expires` has passed, or once its `kickoff_to` has, since
+none of its games is left to bet on. `promos`, `promos --list` and the web app's
+Promotions page take it out of the file as they read it, with the comment lines just above
+it, and say which ones they took out. Every other line stays as you typed it. A file they
+cannot cut up safely, such as one with its promotions written as inline tables, is left as
+it is, and a promotion that is over is only left out of the report.
+
+With made-up prices:
 
 ```
 Promotions at Thu Dec 10, 4:00 PM EST
@@ -1245,7 +1254,8 @@ code the command line runs, so the two cannot disagree:
   its chance to reach the final and to win it. It has no week picker, because it always
   looks ahead from the week it is now.
 - **Promotions.** What `promos` prints: each active promotion in `promos.toml` with its
-  best play, with and without a hedge.
+  best play, with and without a hedge. Opening it takes promotions that are over out of
+  the file, as `promos` does.
 - **Smart bets.** What `smart-bets` prints with its defaults, with the stakes held to your
   bankroll rules when your rules file exists.
 - **Bets.** What `bets report`, `bets list`, `bets bankroll` and `bets summary` print, on
