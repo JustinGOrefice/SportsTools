@@ -22,6 +22,7 @@ from sportstools.config import Settings
 from sportstools.projections.models import Dataset
 from sportstools.projections.nflverse import NflverseError
 from sportstools.sleeper.cache import FileCache
+from sportstools.store import FILE_NAME
 from tests.backtest.builders import season_dataset
 from tests.fakes import LEAGUE_ID, USER_ID, FakeSleeper, league_json
 
@@ -494,10 +495,12 @@ def test_main_builds_a_client_for_the_backtest_without_a_refresh(
     monkeypatch.setattr(cli, "SleeperClient", build)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("SPORTSTOOLS_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.setenv("SPORTSTOOLS_DATA_DIR", str(tmp_path / "data"))
 
     assert main(["backtest", "--teams", "2"], dataset=seasons) == 0
 
     assert "Start/sit calls: " in capsys.readouterr().out
+    assert (tmp_path / "data" / FILE_NAME).is_file()
     assert built[0]["refresh"] is False
     with pytest.raises(RuntimeError, match="closed"):
         client.league(LEAGUE_ID)
