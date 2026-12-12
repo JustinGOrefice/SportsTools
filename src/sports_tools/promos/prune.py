@@ -86,10 +86,12 @@ def _parsed(text: str) -> list[AnyPromotion] | None:
 def _replace(path: Path, text: str) -> bool:
     """Write the file anew, beside it and then over it, so it is never left half written.
 
-    False when it cannot be written, which leaves the file as it was.
+    False when it cannot be written, which leaves the file as it was. A file reached through
+    a link is written where it really is, so the link stays a link to it.
     """
     partial: Path | None = None
     try:
+        path = path.resolve(strict=True)
         with tempfile.NamedTemporaryFile(
             "w",
             encoding="utf-8",

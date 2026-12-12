@@ -95,6 +95,27 @@ def test_the_file_keeps_its_permissions(path: Path) -> None:
     assert [file.name for file in path.parent.iterdir()] == ["promos.toml"]
 
 
+def test_a_file_reached_through_a_link_is_rewritten_where_it_is(tmp_path: Path) -> None:
+    # A promotions file kept in another folder, such as a synced one, and linked to.
+    (tmp_path / "synced").mkdir()
+    target = tmp_path / "synced" / "promos.toml"
+    target.write_text(OLD + NEW, "utf-8")
+    link = tmp_path / "promos.toml"
+    link.symlink_to(target)
+
+    pruned = prune_promotions(link, NOW)
+
+    assert [promotion.name for promotion in pruned.removed] == ["Old bet"]
+    assert link.is_symlink()
+    assert link.resolve() == target
+    assert target.read_text(encoding="utf-8") == NEW
+    assert sorted(file.name for file in tmp_path.rglob("*")) == [
+        "promos.toml",
+        "promos.toml",
+        "synced",
+    ]
+
+
 def test_a_cut_that_would_change_another_promotion_leaves_the_file_alone(path: Path) -> None:
     # The new bet's terms end on a line that starts with #, just above the old bet. Cut
     # with the old bet, the terms would lose their closing quotes.
