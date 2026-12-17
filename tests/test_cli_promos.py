@@ -13,6 +13,7 @@ from sportstools.config import Settings
 from sportstools.odds.consensus import CONSENSUS_BOOKS
 from sportstools.odds.maths import fair_probabilities
 from sportstools.sleeper.cache import MemoryCache
+from tests.fakes import standard_sleeper
 from tests.markets import entry, write_markets
 from tests.odds.fakes import (
     API_KEY,
@@ -909,3 +910,25 @@ def test_promos_read_no_futures_the_pennsylvania_list_lacks(
         f"None of its markets is on your Pennsylvania markets list at FanDuel for {FUTURES}: "
         "outrights."
     ) in capsys.readouterr().out
+
+
+def test_promo_players_reads_sleeper_s_player_list(
+    monkeypatch: pytest.MonkeyPatch, settings: Settings
+) -> None:
+    sleeper = standard_sleeper()
+    monkeypatch.setattr(cli, "SleeperClient", sleeper.client)
+
+    players = cli.promo_players(settings, refresh=False)
+
+    assert players is not None
+    assert sleeper.requests == ["/players/nfl"]
+
+
+def test_promo_players_is_none_when_sleeper_cannot_give_the_list(
+    monkeypatch: pytest.MonkeyPatch, settings: Settings
+) -> None:
+    sleeper = standard_sleeper()
+    del sleeper.routes["/players/nfl"]
+    monkeypatch.setattr(cli, "SleeperClient", sleeper.client)
+
+    assert cli.promo_players(settings, refresh=True) is None

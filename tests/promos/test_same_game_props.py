@@ -1,0 +1,291 @@
+"""Same-game parlays with a player prop, for a parlay boost. Every player, game and price
+here is made up."""
+
+import math
+from datetime import timedelta
+
+import pytest
+
+from sportstools.odds.consensus import FairChance
+from sportstools.odds.models import Event, Outcome
+from sportstools.odds.the_odds_api import NFL
+from sportstools.promos.legs import Leg
+from sportstools.promos.models import ParlayBoost
+from sportstools.promos.optimizer import recommend
+from sportstools.promos.players import Players
+from sportstools.promos.report import PromoReport, render_text
+from sportstools.promos.same_game import (
+    PROP_LINKS,
+    PROP_POSITIONS,
+    SameGameParlay,
+    candidates,
+    latent_joint,
+)
+from tests.promos.builders import (
+    NOW,
+    UPDATED,
+    book,
+    event,
+    points,
+    promotion,
+    spread,
+    total,
+)
+
+PLAYERS = Players(
+    [
+        ("Pat Passer", "Home Team", "QB"),
+        ("Rex Runner", "Home Team", "RB"),
+        ("Cal Catcher", "Away Team", "WR"),
+        ("Quinn Scrambler", "Away Team", "QB"),
+    ]
+)
+
+
+def boost(**settings: object) -> ParlayBoost:
+    values: dict[str, object] = {"boost": 50, "legs": 2, "max_stake": 25} | settings
+    found = promotion("parlay_boost", **values)
+    assert isinstance(found, ParlayBoost)
+    return found
+
+
+def leg(market: str, outcome: Outcome, chance: float = 0.5) -> Leg:
+    return Leg(event(), "fanduel", market, outcome, UPDATED, FairChance(chance, 4))
+
+
+def prop(market: str, player: str, side: str = "Over", chance: float = 0.5) -> Leg:
+    return leg(market, Outcome(side, 1.91, 50.5, player), chance)
+
+
+def game_total(side: str = "Over", chance: float = 0.5) -> Leg:
+    return leg("totals", Outcome(side, 1.91, 44.5), chance)
+
+
+def team_spread(team: str, chance: float = 0.5) -> Leg:
+    return leg("spreads", Outcome(team, 1.91, -3.5), chance)
+
+
+def only(*legs: Leg, players: Players | None = PLAYERS) -> SameGameParlay:
+    (found,) = candidates(boost(), legs, players)
+    return found
+
+
+def test_every_measured_prop_has_its_positions() -> None:
+    assert set(PROP_POSITIONS) == set(PROP_LINKS)
+
+
+def test_a_latent_link_of_nothing_multiplies_the_chances() -> None:
+    assert latent_joint(0.3, 0.6, 0.0) == pytest.approx(0.18)
+
+
+def test_a_latent_link_at_even_chances_is_the_arcsine_law() -> None:
+    for link in (0.336, -0.2):
+        expected = 0.25 + math.asin(link) / (2 * math.pi)
+        assert latent_joint(0.5, 0.5, link) == pytest.approx(expected, abs=1e-6)
+
+
+def test_a_latent_link_counts_for_less_far_from_the_middle() -> None:
+    near = latent_joint(0.5, 0.5, 0.3) - 0.25
+    far = latent_joint(0.1, 0.5, 0.3) - 0.05
+    assert 0 < far < near
+
+
+def test_a_certain_or_impossible_leg_needs_no_link() -> None:
+    assert latent_joint(0.0, 0.5, 0.3) == 0.0
+    assert latent_joint(1.0, 0.4, 0.3) == 0.4
+    assert latent_joint(0.4, 1.0, -0.3) == 0.4
+
+
+def test_passing_yards_go_with_the_over() -> None:
+    found = only(game_total("Over"), prop("player_pass_yds", "Pat Passer", "Over"))
+
+    assert found.legs[0].market == "totals"
+    assert found.has_prop
+    assert found.probability == pytest.approx(latent_joint(0.5, 0.5, 0.336))
+    assert found.probability > 0.25
+    assert found.linked_price == pytest.approx(found.separate_price * 0.25 / found.probability)
+    assert found.linked_price < found.separate_price
+
+
+def test_a_book_is_not_counted_on_to_pay_more_for_legs_that_go_apart() -> None:
+    found = only(game_total("Under"), prop("player_pass_yds", "Pat Passer", "Over"))
+
+    assert found.probability < 0.25
+    assert found.linked_price == found.separate_price
+
+
+@pytest.mark.parametrize(
+    ("prop_side", "total_side", "sign"),
+    [("Over", "Under", -1.0), ("Under", "Over", -1.0), ("Under", "Under", 1.0)],
+)
+def test_the_link_turns_with_each_side(prop_side: str, total_side: str, sign: float) -> None:
+    found = only(game_total(total_side), prop("player_pass_yds", "Pat Passer", prop_side))
+
+    assert found.probability == pytest.approx(latent_joint(0.5, 0.5, sign * 0.336))
+
+
+def test_an_anytime_touchdowns_yes_counts_as_its_over() -> None:
+    found = only(game_total("Over"), prop("player_anytime_td", "Cal Catcher", "Yes", 0.3))
+
+    assert found.probability == pytest.approx(latent_joint(0.5, 0.3, 0.253))
+
+
+def test_rushing_yards_go_with_his_own_team_covering() -> None:
+    his = only(team_spread("Home Team"), prop("player_rush_yds", "Rex Runner"))
+    theirs = only(team_spread("Away Team"), prop("player_rush_yds", "Rex Runner"))
+
+    assert his.probability == pytest.approx(latent_joint(0.5, 0.5, 0.323))
+    assert theirs.probability == pytest.approx(latent_joint(0.5, 0.5, -0.323))
+
+
+def test_a_moneyline_takes_the_link_measured_for_winning() -> None:
+    moneyline = leg("h2h", Outcome("Home Team", 1.91))
+
+    found = only(moneyline, prop("player_rush_yds", "Rex Runner"))
+
+    assert found.probability == pytest.approx(latent_joint(0.5, 0.5, 0.329))
+
+
+def test_a_prop_measured_as_unlinked_with_a_side_is_priced_apart() -> None:
+    found = only(team_spread("Away Team"), prop("player_pass_yds", "Pat Passer"))
+
+    assert found.probability == pytest.approx(0.25)
+    assert found.linked_price == found.separate_price
+    assert found.has_prop
+
+
+def test_an_alternate_line_takes_its_markets_link() -> None:
+    found = only(game_total("Over"), prop("player_pass_yds_alternate", "Pat Passer"))
+
+    assert found.probability == pytest.approx(latent_joint(0.5, 0.5, 0.336))
+
+
+@pytest.mark.parametrize(
+    ("market", "player"),
+    [
+        # Not on either team, or not found at all.
+        ("player_pass_yds", "Someone Else"),
+        # A quarterback's rushing was not measured.
+        ("player_rush_yds", "Quinn Scrambler"),
+        # A market whose link was not measured.
+        ("player_kicking_points", "Pat Passer"),
+    ],
+)
+def test_a_prop_that_cannot_be_placed_is_not_paired(market: str, player: str) -> None:
+    assert candidates(boost(), [game_total(), prop(market, player)], PLAYERS) == ()
+
+
+def test_a_prop_without_a_named_player_is_not_paired() -> None:
+    nameless = leg("player_pass_yds", Outcome("Over", 1.91, 250.5))
+
+    assert candidates(boost(), [game_total(), nameless], PLAYERS) == ()
+
+
+def test_without_the_players_no_prop_is_paired() -> None:
+    assert candidates(boost(), [game_total(), prop("player_pass_yds", "Pat Passer")]) == ()
+
+
+def test_a_pair_the_book_would_price_under_the_shortest_allowed_is_left_out() -> None:
+    legs = [
+        leg("totals", Outcome("Over", 2.0, 44.5)),
+        leg("player_pass_tds", Outcome("Over", 2.0, 1.5, "Pat Passer")),
+    ]
+    # The legs make 4.0, but the link makes the pair likelier, so the book would offer
+    # about 3.05.
+    assert candidates(boost(min_odds=200), legs, PLAYERS) != ()
+    assert candidates(boost(min_odds=210), legs, PLAYERS) == ()
+
+
+def prop_game() -> Event:
+    """A game with its total and a quarterback's passing yards at both books."""
+    yards = "player_pass_yds"
+    return event(
+        book(
+            "fanduel",
+            spread(-110, -110),
+            total(-110, -110),
+            points("Pat Passer", 250.5, 120, -140, yards),
+        ),
+        book(
+            "draftkings",
+            spread(-110, -110),
+            total(-110, -110),
+            points("Pat Passer", 250.5, -110, -110, yards),
+        ),
+    )
+
+
+def test_a_parlay_boost_on_props_lists_a_prop_pair() -> None:
+    entry = boost(markets=["spreads", "totals", "player_pass_yds"])
+
+    (found,) = recommend([entry], {NFL: [prop_game()]}, NOW, players=PLAYERS)
+
+    (pair,) = found.same_game
+    assert pair.has_prop
+    assert pair.legs[1].market == "player_pass_yds"
+    assert pair.legs[1].outcome.description == "Pat Passer"
+
+
+def test_without_the_players_a_parlay_boost_says_its_props_are_not_paired() -> None:
+    entry = boost(markets=["spreads", "totals", "player_pass_yds"])
+
+    (found,) = recommend([entry], {NFL: [prop_game()]}, NOW)
+
+    assert not any(pair.has_prop for pair in found.same_game)
+    assert any("not paired in same-game parlays" in remark for remark in found.remarks)
+
+
+def test_a_parlay_boost_names_the_props_it_does_not_pair() -> None:
+    entry = boost(markets=["totals", "player_pass_yds", "player_points"])
+
+    (found,) = recommend([entry], {NFL: [prop_game()]}, NOW, players=PLAYERS)
+
+    assert (
+        "Not paired in same-game parlays, because how they go with their game was not "
+        "measured: player_points."
+    ) in found.remarks
+
+
+def test_a_parlay_boost_pairing_every_prop_says_nothing_of_it() -> None:
+    entry = boost(markets=["totals", "player_pass_yds"])
+
+    (found,) = recommend([entry], {NFL: [prop_game()]}, NOW, players=PLAYERS)
+
+    assert not any("paired" in remark for remark in found.remarks)
+
+
+def test_a_prop_can_be_a_leg_of_a_parlay_across_games() -> None:
+    later = event(*prop_game().books, event_id="game-2", kickoff=prop_game().kickoff + timedelta(1))
+    entry = boost(markets=["player_pass_yds"])
+
+    (found,) = recommend([entry], {NFL: [prop_game(), later]}, NOW, players=PLAYERS)
+
+    assert found.unhedged is not None
+    assert {leg.market for leg in found.unhedged.legs} == {"player_pass_yds"}
+
+
+def test_the_report_names_the_props_market_and_its_link() -> None:
+    entry = boost(markets=["totals", "player_pass_yds"])
+    report = PromoReport(NOW, recommend([entry], {NFL: [prop_game()]}, NOW, players=PLAYERS))
+
+    text = render_text(report)
+
+    assert "1. Over 44.5 + Pat Passer passing yards: Over 250.5" in text
+    assert "with their link counted" in text
+    assert "A player prop was measured as linked with its game's total and its sides" in text
+    assert "a game's side and its total were measured as unlinked" not in text
+
+
+def test_a_report_with_both_kinds_of_pair_says_how_each_is_priced() -> None:
+    entry = boost(markets=["spreads", "totals", "player_pass_yds"])
+    plain = event(
+        book("fanduel", spread(-105, -115), total(100, -120)),
+        book("draftkings", spread(-110, -110), total(-110, -110)),
+        event_id="game-2",
+    )
+    report = PromoReport(NOW, recommend([entry], {NFL: [prop_game(), plain]}, NOW, players=PLAYERS))
+
+    text = render_text(report)
+
+    assert "so a side with the total has a fair chance of the two legs' chances" in text
+    assert "A player prop was measured as linked" in text

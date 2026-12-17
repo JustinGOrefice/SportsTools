@@ -140,23 +140,26 @@ def test_up_to_three_pairs_each_from_its_own_game_and_best_first() -> None:
     found = pairs(boost())
 
     assert len(found) == SHOWN
-    assert [pair.side.event.event_id for pair in found] == ["game-3", "game-2", "game-1"]
+    assert [pair.legs[0].event.event_id for pair in found] == ["game-3", "game-2", "game-1"]
     values = [pair.expected_value for pair in found]
     assert values == sorted(values, reverse=True)
     for pair in found:
-        assert pair.side.market == "spreads"
-        assert pair.total.market == "totals"
-        assert pair.side.book == pair.total.book == "fanduel"
-        assert pair.probability == pytest.approx(pair.side.probability * pair.total.probability)
-        assert pair.separate_price == pytest.approx(pair.side.price * pair.total.price)
+        assert pair.legs[0].market == "spreads"
+        assert pair.legs[1].market == "totals"
+        assert pair.legs[0].book == pair.legs[1].book == "fanduel"
+        assert pair.probability == pytest.approx(
+            pair.legs[0].probability * pair.legs[1].probability
+        )
+        assert pair.separate_price == pytest.approx(pair.legs[0].price * pair.legs[1].price)
         assert pair.break_even == pytest.approx(break_even(pair.probability, 0.5))
-        assert pair.legs == (pair.side, pair.total)
+        assert pair.linked_price == pair.separate_price
+        assert not pair.has_prop
 
 
 def test_the_best_pair_of_a_game_is_its_longest_priced_legs() -> None:
     (best, *_) = pairs(boost())
 
-    assert (best.side.outcome.name, best.total.outcome.name) == ("Away Team", "Under")
+    assert (best.legs[0].outcome.name, best.legs[1].outcome.name) == ("Away Team", "Under")
 
 
 def test_a_moneyline_side_can_be_paired_with_the_total() -> None:
@@ -170,7 +173,7 @@ def test_a_moneyline_side_can_be_paired_with_the_total() -> None:
         ],
     )
 
-    assert found.side.market == "h2h"
+    assert found.legs[0].market == "h2h"
 
 
 def test_a_game_with_no_total_has_no_pair() -> None:
@@ -203,7 +206,7 @@ def test_a_leg_shorter_than_the_shortest_allowed_is_left_out() -> None:
 
     assert found == ()
     lone = pairs(boost(min_leg_odds=-104), [game(1, (100, 100), (100, -120))])
-    assert [pair.side.price for pair in lone] == [price(100)]
+    assert [pair.legs[0].price for pair in lone] == [price(100)]
 
 
 def test_a_pair_whose_legs_multiply_to_less_than_the_shortest_price_is_left_out() -> None:

@@ -18,6 +18,8 @@ from sportstools.bets.models import BetsError
 from sportstools.betting import (
     ReadCost,
     SmartBetChoices,
+    pairs_props,
+    players_from,
     promo_report,
     read_cost,
     rules_standing,
@@ -49,6 +51,7 @@ from sportstools.projections.sources import (
     source_factory,
 )
 from sportstools.promos.models import PENNSYLVANIA, AnyPromotion, ParlayBoost, PromoFileError
+from sportstools.promos.players import Players
 from sportstools.promos.prune import prune_promotions
 from sportstools.promos.report import (
     DEFAULT_MAX_GAME_CREDITS,
@@ -671,7 +674,10 @@ def run_promos(args: argparse.Namespace, settings: Settings, odds: OddsSource | 
             if (stop := stop_at_cost(args, cost)) is not None:
                 return stop
             metered = MeteredSource(source)
-            report = promo_report(active, expired, metered, now, offered, rules)
+            players = (
+                promo_players(settings, args.refresh) if pairs_props(active, offered) else None
+            )
+            report = promo_report(active, expired, metered, now, offered, rules, players)
         if args.same_game is not None:
             text = check_same_game(report, args.same_game, args.price)
         else:
@@ -681,6 +687,13 @@ def run_promos(args: argparse.Namespace, settings: Settings, odds: OddsSource | 
     except (PromoFileError, MarketsListError, BetsError, OddsError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
+
+
+def promo_players(settings: Settings, refresh: bool) -> Players | None:
+    """Each player's team, for a parlay boost's same-game props. None when Sleeper cannot
+    give it, and the report says the props were not paired."""
+    with SleeperClient(cache=FileCache(settings.cache_dir), refresh=refresh) as client:
+        return players_from(client)
 
 
 def stop_at_cost(args: argparse.Namespace, cost: ReadCost) -> int | None:

@@ -40,6 +40,8 @@ from sportstools.betting import (
     SmartBetChoices,
     boosted_listed,
     game_reads,
+    pairs_props,
+    players_from,
     promo_markets,
     promo_report,
     prop_markets,
@@ -71,6 +73,7 @@ from sportstools.promos.models import (
     BoostedPrice,
     PromoFileError,
 )
+from sportstools.promos.players import Players
 from sportstools.promos.prune import Pruned, prune_promotions
 from sportstools.review import report as review_report
 from sportstools.review.draft_review import DraftsReview, Results, review_drafts, rookie_years
@@ -502,8 +505,9 @@ class Engine:
         # and so is a markets list that cannot be.
         rules = rules_standing(self.settings, now)
         offered = self._offered() if active else PaMarkets(frozenset())
+        players = self._players() if pairs_props(active, offered) else None
         try:
-            report = promo_report(active, expired, kept, now, offered, rules)
+            report = promo_report(active, expired, kept, now, offered, rules, players)
         except OddsNotKeptError:
             report = None
         cost = sum(
@@ -539,6 +543,12 @@ class Engine:
                     spent = metered.spent
         # The page says what the read just made used, as the command line does.
         return self._promos_page(pruned, spent)
+
+    def _players(self) -> Players | None:
+        """Each player's team, for a parlay boost's same-game props, from Sleeper's player
+        list, which is kept for a day. None when Sleeper cannot give it."""
+        with self._lock, self._clients(False) as client:
+            return players_from(client)
 
     def _promotions(self) -> Pruned | str:
         """The promotions entered, or what to say when there is no file of them yet.

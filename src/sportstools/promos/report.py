@@ -11,7 +11,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime, time, timedelta, tzinfo
 
 from sportstools.bets.bankroll import Standing
-from sportstools.odds.consensus import TRUSTED_BOOKS, TYPICAL_ESTIMATE_MISS, FairChance
+from sportstools.odds.consensus import TRUSTED_BOOKS, TYPICAL_ESTIMATE_MISS, FairChance, family
 from sportstools.odds.maths import EVEN_MONEY, american_from_decimal
 from sportstools.odds.metered import Spent
 from sportstools.odds.models import BOOK_NAMES, MONEYLINE, OUTRIGHTS, SPREADS, Usage
@@ -520,27 +520,67 @@ def _same_game(recommendation: Recommendation, now: datetime) -> list[str]:
     for number, parlay in enumerate(recommendation.same_game, start=1):
         lines.append(f"    {number}. {_both(parlay)}")
         lines += _parlay_lines(parlay, now)
-    lines.append(
-        "    In the NFL a game's side and its total were measured as unlinked, so each fair "
-        "chance is the two legs' chances multiplied."
-    )
+    props = [parlay.has_prop for parlay in recommendation.same_game]
+    if not any(props):
+        lines.append(
+            "    In the NFL a game's side and its total were measured as unlinked, so each fair "
+            "chance is the two legs' chances multiplied."
+        )
+    elif not all(props):
+        lines.append(
+            "    In the NFL a game's side and its total were measured as unlinked, so a side "
+            "with the total has a fair chance of the two legs' chances multiplied."
+        )
+    if any(props):
+        lines.append(
+            "    A player prop was measured as linked with its game's total and its sides, and "
+            "the fair chance counts that. A book counts it too, so where the link makes a "
+            "pair likelier, its price is likely nearer the one shown with the link counted "
+            "than the legs multiplied."
+        )
     return lines
 
 
+# Each player prop market a same-game parlay pairs, as it is read out.
+PROP_NAMES = {
+    "player_pass_yds": "passing yards",
+    "player_pass_attempts": "pass attempts",
+    "player_pass_completions": "completions",
+    "player_pass_tds": "passing touchdowns",
+    "player_rush_yds": "rushing yards",
+    "player_rush_attempts": "rushing attempts",
+    "player_reception_yds": "receiving yards",
+    "player_receptions": "receptions",
+    "player_anytime_td": "anytime touchdown",
+}
+
+
 def _both(parlay: SameGameParlay) -> str:
-    """The pair as it would be read out: Chiefs -3.5 + Over 47.5."""
-    side, total = (_bare(leg) for leg in parlay.legs)
-    return f"{side} + {total}"
+    """The pair as it would be read out: Chiefs -3.5 + Over 47.5, or Over 47.5 + Patrick
+    Mahomes passing yards: Over 265.5."""
+    return " + ".join(_named(leg) for leg in parlay.legs)
+
+
+def _named(leg: Leg) -> str:
+    """A leg without its price or its book, and for a prop with its market's name."""
+    bare = _bare(leg)
+    name = PROP_NAMES.get(family(leg.market))
+    player = leg.outcome.description
+    if name is None or not player:
+        return bare
+    return bare.replace(f"{player}:", f"{player} {name}:", 1)
 
 
 def _parlay_lines(parlay: SameGameParlay, now: datetime, indent: str = "       ") -> list[str]:
     seen = min(leg.updated for leg in parlay.legs)
+    apart = f"Apart, the legs make {american(parlay.separate_price)}"
+    if parlay.linked_price != parlay.separate_price:
+        apart += f", or about {american(parlay.linked_price)} with their link counted"
     return [
-        f"{indent}{game(parlay.side, now.tzinfo)}",
+        f"{indent}{game(parlay.legs[0], now.tzinfo)}",
         (
-            f"{indent}Fair chance {parlay.probability:.1%}. Apart, the legs make "
-            f"{american(parlay.separate_price)}. Worth taking at {at_least(parlay.break_even)} "
-            f"or longer. Prices seen {age(now - seen)} ago."
+            f"{indent}Fair chance {parlay.probability:.1%}. {apart}. Worth taking at "
+            f"{at_least(parlay.break_even)} or longer. Prices seen {age(now - seen)} ago."
         ),
     ]
 
@@ -591,7 +631,7 @@ def check_lines(found: SameGameCheck, promotion: ParlayBoost, now: datetime) -> 
 def log_command(found: SameGameCheck, promotion: ParlayBoost) -> str:
     """The command that logs a same-game parlay once it is placed at the price checked."""
     parlay = found.parlay
-    event = parlay.side.event
+    event = parlay.event
     teams = f"{event.away_team or 'Away team'} at {event.home_team or 'home team'}"
     kickoff = event.kickoff.astimezone(PENNSYLVANIA).replace(tzinfo=None)
     words = [
