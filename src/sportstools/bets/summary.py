@@ -11,9 +11,9 @@ from datetime import datetime
 
 from sportstools.bets.models import Bet
 from sportstools.bets.report import count, signed
-from sportstools.odds.models import OWNER_BOOKS
+from sportstools.odds.models import BOOK_NAMES, OWNER_BOOKS
 from sportstools.promos.models import PENNSYLVANIA
-from sportstools.promos.report import BOOK_NAMES, money
+from sportstools.promos.report import money
 
 NOTES = (
     "These are totals from your bet log. They are not a tax calculation, and nothing here "

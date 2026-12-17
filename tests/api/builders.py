@@ -18,6 +18,7 @@ from sportstools.projections.models import Dataset
 from sportstools.projections.sources import BASELINE
 from sportstools.sleeper import SleeperClient
 from tests.fakes import USER_ID, FakeSleeper, clock_at
+from tests.markets import write_markets
 from tests.waivers.builders import waiver_dataset
 
 # The Thursday before week 15's games, which kick off on Sunday 2026-12-20.
@@ -87,8 +88,10 @@ def make_settings(
     test must never read those, so each is pointed at a file the test makes or leaves out.
     Nothing names a data directory, so no test writes to the owner's store. The figures
     the tests check were worked out with the baseline's projections, so it is named here.
+    The Pennsylvania markets list is a made-up one with every market the tests read.
     """
     values: dict[str, Any] = {
+        "markets_file": write_markets(tmp_path / "pa-markets.toml"),
         "sleeper_username": username,
         "projection_source": BASELINE,
         "cache_dir": tmp_path / "cache",

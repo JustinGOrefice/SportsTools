@@ -34,6 +34,7 @@ from sportstools.odds.maths import (
     price_from_probability,
 )
 from sportstools.odds.models import OWNER_BOOKS, Event
+from sportstools.odds.pa_markets import PaMarkets
 from sportstools.promos.optimizer import Leg
 
 # The smallest edge worth listing. Below it an edge is lost in the error of the estimate.
@@ -141,13 +142,14 @@ class SmartBet:
         return self.edge >= SUSPECT_EDGE
 
 
-def find_bets(
+def find_bets(  # noqa: PLR0913 - every argument after `now` is a keyword with a default
     events: Iterable[Event],
     now: datetime,
     *,
     min_edge: float = DEFAULT_MIN_EDGE,
     min_books: int = DEFAULT_MIN_BOOKS,
     method: MarginMethod = "power",
+    offered: PaMarkets | None = None,
 ) -> list[SmartBet]:
     """Every bet at the owner's books with an edge of `min_edge` or more, largest first.
 
@@ -155,16 +157,20 @@ def find_bets(
     outcome both books price on the same line is listed once, at the better price. The
     fair chance is the consensus of every book read, the owner's two included, so a price
     has to beat an average that it is itself part of.
+
+    With `offered`, a price at one of the owner's books counts only when the Pennsylvania
+    markets list has its market at that book for the sport. Every book's price still
+    counts toward the fair chance.
     """
     if not math.isfinite(min_edge) or min_edge < 0.0:
         raise ValueError(f"the smallest edge to list is zero or more, not {min_edge!r}")
     games = [event for event in events if not event.started(now)]
     chances = fair_chances(games, method)
-    offered: dict[Selection, list[Leg]] = {}
-    for chosen, leg in _owner_legs(games, chances, min_books):
-        offered.setdefault(chosen, []).append(leg)
+    found: dict[Selection, list[Leg]] = {}
+    for chosen, leg in _owner_legs(games, chances, min_books, offered):
+        found.setdefault(chosen, []).append(leg)
     bets = []
-    for legs in offered.values():
+    for legs in found.values():
         # The sort is stable, so the owner's books keep their order at the same price.
         best, *rest = sorted(legs, key=lambda leg: -leg.price)
         bet = SmartBet(best, rest[0] if rest else None)
@@ -215,13 +221,18 @@ def size_stakes(
 
 
 def _owner_legs(
-    games: Sequence[Event], chances: Mapping[Selection, FairChance], min_books: int
+    games: Sequence[Event],
+    chances: Mapping[Selection, FairChance],
+    min_books: int,
+    offered: PaMarkets | None,
 ) -> Iterator[tuple[Selection, Leg]]:
-    """Every outcome the owner's books price whose line enough books price in full."""
+    """Every outcome the owner's books offer whose line enough books price in full."""
     for event in games:
         for key in OWNER_BOOKS:
             book = event.book(key)
             for market in book.markets if book else ():
+                if offered is not None and not offered.offers(key, event.sport, market.key):
+                    continue
                 for outcome in market.outcomes:
                     chosen = selection(event, market, outcome)
                     chance = chances.get(chosen)

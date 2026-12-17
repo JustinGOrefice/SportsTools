@@ -310,3 +310,40 @@ def test_a_percentage_has_no_more_decimals_than_it_needs() -> None:
     assert percent(0.25) == "25%"
     assert percent(0.004725) == "0.47%"
     assert percent(0.0) == "0%"
+
+
+def test_markets_off_the_pennsylvania_list_are_named_under_the_summary() -> None:
+    report = SmartBetReport(
+        THURSDAY,
+        [],
+        games=2,
+        unlisted=[("fanduel", "spreads"), ("draftkings", "totals")],
+    )
+
+    lines = render_text(report).splitlines()
+
+    assert lines[2] == (
+        "Left out, because your Pennsylvania markets list (pa-markets.toml) does not have "
+        "them for americanfootball_nfl: spreads at FanDuel, totals at DraftKings."
+    )
+
+
+def test_a_list_with_none_of_the_markets_says_nothing_was_read() -> None:
+    report = SmartBetReport(
+        THURSDAY,
+        [],
+        games=0,
+        sport="icehockey_nhl",
+        unlisted=[("fanduel", "h2h"), ("draftkings", "h2h")],
+        read=False,
+    )
+
+    out = render_text(report)
+
+    assert (
+        "None of the markets asked for is on your Pennsylvania markets list for "
+        "icehockey_nhl at FanDuel or DraftKings, so no prices were read. Add a market to "
+        "pa-markets.toml once you have seen it offered there in Pennsylvania."
+    ) in out
+    assert "Left out" not in out
+    assert "no upcoming games" not in out

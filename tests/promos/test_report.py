@@ -5,6 +5,7 @@ import pytest
 
 from sportstools.bets.bankroll import BankrollRules, standing
 from sportstools.odds.models import BookOdds, Event, Market, Outcome, Usage
+from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.the_odds_api import NFL
 from sportstools.promos.models import AnyPromotion
 from sportstools.promos.optimizer import Leg, recommend
@@ -610,3 +611,31 @@ def test_an_expiry_in_another_year_shows_the_year() -> None:
     assert render_list([far_off], LOCAL_NOW).splitlines()[1] == (
         "  Expires Tue Dec 10 2030, 4:00 PM EST"
     )
+
+
+def test_a_hedge_left_out_by_the_pennsylvania_list_says_why() -> None:
+    offered = PaMarkets(frozenset({("fanduel", NFL, "h2h")}))
+    found = recommend(
+        [promotion("bonus_bet", amount=25)], {NFL: games()}, LOCAL_NOW, offered=offered
+    )
+
+    text = render_text(PromoReport(LOCAL_NOW, found))
+
+    assert "Best play" in text
+    assert (
+        "  No hedge: your Pennsylvania markets list has none of these markets at DraftKings."
+    ) in text
+    assert "does not price the other side" not in text
+
+
+def test_markets_left_out_by_the_pennsylvania_list_are_named_under_the_promotion() -> None:
+    offered = PaMarkets(frozenset({("fanduel", NFL, "h2h")}))
+    entry = promotion("bonus_bet", amount=25, min_odds=1000, markets=["h2h", "totals"])
+    found = recommend([entry], {NFL: games()}, LOCAL_NOW, offered=offered)
+
+    text = render_text(PromoReport(LOCAL_NOW, found))
+
+    assert "  No current market fits this promotion's limits." in text
+    assert (
+        "Left out, because your Pennsylvania markets list does not have them at FanDuel: totals."
+    ) in text
