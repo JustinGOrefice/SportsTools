@@ -933,9 +933,11 @@ Left out so far: closing prices are read only when the owner runs the command, a
 parlays and bets logged in the owner's own words get no closing price. A prop names its
 player in the `player` column since 2026-12-11, which the provider's prop prices name him
 by too, so a closing price for one could be read by the same match later
-([#78](https://github.com/JustinGOrefice/SportsTools/issues/78)). A profit boost cannot be
-recorded when a bet is logged, so the log's to-win leaves it out until the bet is settled
-with `--payout` ([#72](https://github.com/JustinGOrefice/SportsTools/issues/72)).
+([#78](https://github.com/JustinGOrefice/SportsTools/issues/78)). A profit boost has been
+recorded when a bet is logged since [#72](https://github.com/JustinGOrefice/SportsTools/issues/72):
+`bets add --boost` and `--boost-cap` keep it beside the listed odds, the to-win counts it,
+a won bet settles at the boosted payout without `--payout`, and closing-line value compares
+the price before the boost with the close, with the boost's worth shown apart.
 
 The owner logged a first real bet on 2026-12-11 and set his bankroll rules the same day.
 The bet was a player prop in a sport other than the NFL, found with the free game lookup

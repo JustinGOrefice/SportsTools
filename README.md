@@ -976,8 +976,15 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   log keeps your own words for any market but a moneyline, a spread or a total, which are
   on a team and take no player. A file to import can carry a `player` column too, and a
   log from before that column reads as it did.
+- **Profit boosts.** Give `--odds` as the book listed them, before the boost, and the boost
+  in `--boost`: `--boost 50` for a 50% boost on the profit. When the book caps the extra
+  winnings, `--boost-cap 25` gives the most it adds, in dollars. The log keeps both beside
+  the odds, in the `boost` and `boost_cap` columns, which a file to import can carry too;
+  a log from before them reads as it did. While the bet is open, `bets list` shows what it
+  would win with the boost.
 - **Settling.** The result is `won`, `lost`, `push`, `void` or `cash_out`. What the bet paid
-  is worked out from the odds unless `--payout` gives it, which a cash-out needs.
+  is worked out from the odds and any profit boost unless `--payout` gives it, which a
+  cash-out needs.
 - **Closing-line value.** `bets close` reads the price at your own book for each open bet
   whose game kicks off within the hour, or the minutes `--within` gives, and the fair
   chance across the books at that moment. It costs one credit for each kind of market,
@@ -986,7 +993,9 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   later price replaces the earlier one. The report then shows how often your price beat the
   close, which says whether your picks beat the market long before the win-loss record
   means anything. Parlays, props, bets logged with `--event` and a spread or total with no
-  line get no closing price.
+  line get no closing price. A boosted bet is compared at its price before the boost, since
+  the boosted price beats the close by the boost alone, and what the boost added is shown
+  beside it.
 - **Return.** Profit as a share of your own money staked on settled bets, overall and at
   each book. A bonus bet's stake is not your money, so it is not counted as staked.
 - **Year-end summary.** The winnings, losses and net of the bets that settled in a year,
