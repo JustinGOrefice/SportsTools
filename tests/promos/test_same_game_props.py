@@ -103,15 +103,15 @@ def test_passing_yards_go_with_the_over() -> None:
     assert found.has_prop
     assert found.probability == pytest.approx(latent_joint(0.5, 0.5, 0.336))
     assert found.probability > 0.25
-    assert found.linked_price == pytest.approx(found.separate_price * 0.25 / found.probability)
-    assert found.linked_price < found.separate_price
+    assert found.likely_price == pytest.approx(found.separate_price * 0.25 / found.probability)
+    assert found.likely_price < found.separate_price
 
 
 def test_a_book_is_not_counted_on_to_pay_more_for_legs_that_go_apart() -> None:
     found = only(game_total("Under"), prop("player_pass_yds", "Pat Passer", "Over"))
 
     assert found.probability < 0.25
-    assert found.linked_price == found.separate_price
+    assert found.likely_price == found.separate_price
 
 
 @pytest.mark.parametrize(
@@ -150,7 +150,7 @@ def test_a_prop_measured_as_unlinked_with_a_side_is_priced_apart() -> None:
     found = only(team_spread("Away Team"), prop("player_pass_yds", "Pat Passer"))
 
     assert found.probability == pytest.approx(0.25)
-    assert found.linked_price == found.separate_price
+    assert found.likely_price == found.separate_price
     assert found.has_prop
 
 

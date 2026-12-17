@@ -29,6 +29,7 @@ from sportstools.promos.same_game import (
     candidates,
     check,
     joint_chance,
+    sides_chance,
 )
 from tests.promos.builders import (
     KICKOFF,
@@ -140,26 +141,23 @@ def test_up_to_three_pairs_each_from_its_own_game_and_best_first() -> None:
     found = pairs(boost())
 
     assert len(found) == SHOWN
-    assert [pair.legs[0].event.event_id for pair in found] == ["game-3", "game-2", "game-1"]
+    assert [pair.first.event.event_id for pair in found] == ["game-3", "game-2", "game-1"]
     values = [pair.expected_value for pair in found]
     assert values == sorted(values, reverse=True)
     for pair in found:
-        assert pair.legs[0].market == "spreads"
-        assert pair.legs[1].market == "totals"
-        assert pair.legs[0].book == pair.legs[1].book == "fanduel"
-        assert pair.probability == pytest.approx(
-            pair.legs[0].probability * pair.legs[1].probability
-        )
-        assert pair.separate_price == pytest.approx(pair.legs[0].price * pair.legs[1].price)
+        assert pair.first.market == "spreads"
+        assert pair.second.market == "totals"
+        assert pair.first.book == pair.second.book == "fanduel"
+        assert pair.probability == pytest.approx(pair.first.probability * pair.second.probability)
+        assert pair.separate_price == pytest.approx(pair.first.price * pair.second.price)
         assert pair.break_even == pytest.approx(break_even(pair.probability, 0.5))
-        assert pair.linked_price == pair.separate_price
-        assert not pair.has_prop
+        assert pair.legs == (pair.first, pair.second)
 
 
 def test_the_best_pair_of_a_game_is_its_longest_priced_legs() -> None:
     (best, *_) = pairs(boost())
 
-    assert (best.legs[0].outcome.name, best.legs[1].outcome.name) == ("Away Team", "Under")
+    assert (best.first.outcome.name, best.second.outcome.name) == ("Away Team", "Under")
 
 
 def test_a_moneyline_side_can_be_paired_with_the_total() -> None:
@@ -173,7 +171,7 @@ def test_a_moneyline_side_can_be_paired_with_the_total() -> None:
         ],
     )
 
-    assert found.legs[0].market == "h2h"
+    assert found.first.market == "h2h"
 
 
 def test_a_game_with_no_total_has_no_pair() -> None:
@@ -206,7 +204,7 @@ def test_a_leg_shorter_than_the_shortest_allowed_is_left_out() -> None:
 
     assert found == ()
     lone = pairs(boost(min_leg_odds=-104), [game(1, (100, 100), (100, -120))])
-    assert [pair.legs[0].price for pair in lone] == [price(100)]
+    assert [pair.first.price for pair in lone] == [price(100)]
 
 
 def test_a_pair_whose_legs_multiply_to_less_than_the_shortest_price_is_left_out() -> None:
@@ -426,3 +424,146 @@ def test_the_log_command_logs_the_parlay_as_placed() -> None:
     uncapped = boost()
     _, plain = checked(uncapped, 250)
     assert "--boost-cap" not in log_command(plain, uncapped)
+
+
+def team_leg(market: str, team: str, point: float | None, chance: float) -> Leg:
+    return leg(market, Outcome(team, 2.0, point), chance)
+
+
+def home_moneyline(chance: float) -> Leg:
+    return team_leg("h2h", "Home Team", None, chance)
+
+
+def test_a_team_covering_and_winning_both_win_at_the_less_likely_legs_chance() -> None:
+    # Giving 3.5 points, covering means winning; getting them, winning means covering.
+    assert sides_chance(home_moneyline(0.7), team_leg("spreads", "Home Team", -3.5, 0.55)) == 0.55
+    assert sides_chance(home_moneyline(0.3), team_leg("spreads", "Home Team", 3.5, 0.45)) == 0.3
+
+
+def test_a_favourite_winning_by_less_than_the_points_is_the_two_chances_less_1() -> None:
+    underdog_covers = team_leg("spreads", "Away Team", 3.5, 0.45)
+
+    assert sides_chance(home_moneyline(0.7), underdog_covers) == pytest.approx(0.15)
+    # The two chances do not overlap, so the market gives the band no chance.
+    assert sides_chance(home_moneyline(0.5), underdog_covers) is None
+
+
+def test_an_underdogs_moneyline_with_the_favourites_spread_never_wins() -> None:
+    favourite_covers = team_leg("spreads", "Away Team", -3.5, 0.55)
+
+    assert sides_chance(home_moneyline(0.3), favourite_covers) is None
+
+
+def test_a_spread_on_a_whole_number_is_not_paired_with_a_moneyline() -> None:
+    assert sides_chance(home_moneyline(0.7), team_leg("spreads", "Home Team", -3.0, 0.5)) is None
+    assert sides_chance(home_moneyline(0.7), team_leg("spreads", "Home Team", None, 0.5)) is None
+
+
+def sides_game(spread_point: float = -3.5, event_id: str = "game-1") -> Event:
+    """A game with a moneyline and a spread and no total, priced a little apart."""
+    return event(
+        book("fanduel", moneyline(-200, 175), spread(-110, -105, spread_point)),
+        book("draftkings", moneyline(-210, 170), spread(-110, -110, spread_point)),
+        event_id=event_id,
+    )
+
+
+def test_a_moneyline_and_a_spread_from_one_game_are_paired() -> None:
+    (found,) = pairs(boost(), [sides_game()])
+
+    assert found.linked
+    assert (found.first.market, found.second.market) == ("h2h", "spreads")
+    assert found.probability == pytest.approx(sides_chance(found.first, found.second))
+    assert found.separate_price == pytest.approx(found.first.price * found.second.price)
+    assert found.likely_price == pytest.approx(
+        found.first.fair_return * found.second.fair_return / found.probability
+    )
+    assert found.break_even == pytest.approx(break_even(found.probability, 0.5))
+
+
+def test_a_side_with_the_total_is_not_linked_and_its_likely_price_is_the_legs_multiplied() -> None:
+    for pair in pairs(boost()):
+        assert not pair.linked
+        assert pair.likely_price == pytest.approx(pair.separate_price)
+
+
+def test_a_game_with_a_whole_number_spread_and_no_total_has_no_pair() -> None:
+    assert pairs(boost(), [sides_game(-3.0)]) == ()
+
+
+def test_a_game_keeps_its_best_pair_of_either_kind() -> None:
+    legs = [
+        leg("h2h", Outcome("Home Team", price(-200)), 0.66),
+        leg("h2h", Outcome("Away Team", price(175)), 0.34),
+        leg("spreads", Outcome("Home Team", price(-110), -3.5), 0.5),
+        leg("spreads", Outcome("Away Team", price(-105), 3.5), 0.5),
+        leg("totals", Outcome("Over", price(-110), 44.5), 0.5),
+        leg("totals", Outcome("Under", price(-110), 44.5), 0.5),
+    ]
+    each = [
+        pair for first in legs for second in legs for pair in candidates(boost(), [first, second])
+    ]
+    kinds = {pair.linked for pair in each}
+
+    assert kinds == {True, False}
+    assert candidates(boost(), legs) == (max(each, key=lambda pair: pair.expected_value),)
+
+
+def test_a_pair_whose_likely_price_is_shorter_than_the_shortest_allowed_is_left_out() -> None:
+    # The home team's moneyline with its own -3.5 multiplies to about +186, but the book
+    # prices the two as one, nearer the spread alone.
+    favourite = [
+        leg("h2h", Outcome("Home Team", price(-200)), 0.66),
+        leg("spreads", Outcome("Home Team", price(-105), -3.5), 0.5),
+    ]
+    listed = candidates(boost(), favourite)
+    assert len(listed) == 1
+    found = listed[0]
+
+    assert found.separate_price > price(180)
+    assert found.likely_price < price(100)
+    assert candidates(boost(min_odds=100), favourite) == ()
+
+
+def linked_report(entry: ParlayBoost) -> list[str]:
+    return render_text(
+        PromoReport(LOCAL_NOW, recommend([entry], {NFL: [sides_game()]}, LOCAL_NOW))
+    ).splitlines()
+
+
+def test_the_report_says_where_a_linked_pairs_price_is_likelier_to_be() -> None:
+    lines = linked_report(boost())
+
+    start = lines.index(
+        "  Same-game parlays to look up in the app: the book sets its own price for these, "
+        "which the tool cannot see."
+    )
+    (found,) = pairs(boost(), [sides_game()])
+    first, second = lines[start + 1], lines[start + 3]
+    assert first.startswith("    1. ")
+    assert " moneyline + " in first
+    assert ", but they move together, so expect a price nearer " in second
+    assert lines[start + 4 : start + 6] == [
+        (
+            "    A moneyline and a spread from one game are both settled by the final margin. "
+            "For one team the fair chance is the less likely leg's, and for the favourite's "
+            "moneyline with the underdog's spread it is the chance the favourite wins by less "
+            "than the points."
+        ),
+        "    If the app will not combine a moneyline with a spread, try the next pair.",
+    ]
+    assert not any("measured as unlinked" in line for line in lines)
+    assert found.linked
+
+
+def test_a_linked_pair_is_checked_and_logged_like_any_other() -> None:
+    entry = boost()
+    (pair,) = pairs(entry, [sides_game()])
+    found = check(entry, pair, price(300))
+
+    assert found.expected_value == pytest.approx(
+        valuation.profit_boost(found.stake, price(300), 0.5, None).expected_value(pair.probability)
+    )
+    command = log_command(found, entry)
+    assert "--legs 2" in command
+    assert f"--pick '{pair.first.outcome.name} moneyline + " in command

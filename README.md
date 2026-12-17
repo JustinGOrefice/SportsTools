@@ -1053,10 +1053,13 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
 - **Same-game parlays to look up.** The tool cannot see a book's own price for several
   legs from one game, so it does not pick one. For a parlay boost that gives a boost on
   two legs, it lists up to three NFL games' best pair, from the prices it already reads:
-  a side (moneyline or spread) with the total and, when the promotion's `markets` name
-  player props beside the total or a side, a prop with its game's total or a side. Each comes with its fair chance,
-  what the two legs' prices multiply to and the shortest price that is still worth taking
-  with the boost. Look them up in the app, and check the price it offers for one:
+  a side (moneyline or spread) with the total, a team's moneyline with a half-point
+  spread from the same game, or, when the promotion's `markets` name player props beside
+  the total or a side, a prop with its game's total or a side. Each comes with its fair
+  chance, what the two legs' prices multiply to and the shortest price that is still worth
+  taking with the boost. A moneyline with a spread, and a prop whose link makes the pair
+  likelier, also say where the app's price is likelier to be, since the book prices the
+  link too. Look them up in the app, and check the price it offers for one:
 
   ```bash
   uv run sportstools promos --promotion "Two-leg boost" --same-game 1 --price +250
@@ -1066,23 +1069,30 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   the `bets add` command that logs it once you place it. `--promotion` alone reports one
   promotion. For a side with the total, the fair chance is the two legs' chances
   multiplied: on nflverse's schedules for 1999 to 2025, a game's side and its total were
-  measured as unlinked. `scripts/same_game_link.py` measures it again
-  ([#52](https://github.com/JustinGOrefice/SportsTools/issues/52)).
+  measured as unlinked, and `scripts/same_game_link.py` measures it again
+  ([#52](https://github.com/JustinGOrefice/SportsTools/issues/52)). For a moneyline with a
+  spread, the final margin settles both: for one team the fair chance is the less likely
+  leg's, and for the favourite's moneyline with the underdog's spread it is the chance the
+  favourite wins by less than the points, the two chances added less 1. The underdog's
+  moneyline with the favourite's spread never wins and is not listed, and neither is a
+  spread on a whole number, where a push changes what the parlay pays.
+  `scripts/same_game_sides.py` checks these chances on past games
+  ([#128](https://github.com/JustinGOrefice/SportsTools/issues/128)), and `ROADMAP.md`
+  has the figures. A book may refuse to combine a moneyline with a spread; if the app
+  refuses a pair, try the next. Three legs or more are not listed.
 - **Props in a same-game parlay.** A player prop goes with its game: a quarterback's
   passing yards with the over, a running back's rushing yards with their team's side. On
   nflverse's player stats for 2006 to 2025, `scripts/prop_link.py` measured that link for
   passing yards, attempts, completions and touchdowns, rushing yards and attempts,
   receiving yards, receptions and an anytime touchdown, and the fair chance counts it
-  ([#126](https://github.com/JustinGOrefice/SportsTools/issues/126)). A book counts the
-  link too, so where it makes the pair likelier, the list also shows the price the pair is
-  likely nearer to, and ranks and filters by that price. To pair a prop, the tool needs
-  the player's team and position, which it takes from Sleeper's player list, free and
-  cached for a day. A player it cannot place on one of the game's two teams, or at a
-  position the link was measured for, such as a quarterback's rushing yards, is left
-  unpaired; the report names any prop market that was not measured at all, and says so
-  when the player list could not be read. Two sides of one
-  game, such as a moneyline with its spread, two props from one game and three legs or
-  more are not listed. `ROADMAP.md` has the figures.
+  ([#126](https://github.com/JustinGOrefice/SportsTools/issues/126)). Where the link makes
+  the pair likelier, the list ranks and filters by the price the app's is likelier to be
+  near. To pair a prop, the tool needs the player's team and position, which it takes
+  from Sleeper's player list, free and cached for a day. A player it cannot place on one
+  of the game's two teams, or at a position the link was measured for, such as a
+  quarterback's rushing yards, is left unpaired; the report names any prop market that
+  was not measured at all, and says so when the player list could not be read. Two props
+  from one game are not paired. `ROADMAP.md` has the figures.
 - **A boosted price** is the one kind that does not look for its bet. You name it: the
   game, the market by The Odds API's key, the side, the line and, for a prop, the player.
   The tool reads that one game, at a credit for each market named, and sets the boosted

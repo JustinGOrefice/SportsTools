@@ -520,18 +520,29 @@ def _same_game(recommendation: Recommendation, now: datetime) -> list[str]:
     for number, parlay in enumerate(recommendation.same_game, start=1):
         lines.append(f"    {number}. {_both(parlay)}")
         lines += _parlay_lines(parlay, now)
-    props = [parlay.has_prop for parlay in recommendation.same_game]
-    if not any(props):
+    plain = [not parlay.linked and not parlay.has_prop for parlay in recommendation.same_game]
+    props = any(parlay.has_prop for parlay in recommendation.same_game)
+    if any(plain) and not props:
         lines.append(
             "    In the NFL a game's side and its total were measured as unlinked, so each fair "
             "chance is the two legs' chances multiplied."
         )
-    elif not all(props):
+    elif any(plain):
         lines.append(
             "    In the NFL a game's side and its total were measured as unlinked, so a side "
             "with the total has a fair chance of the two legs' chances multiplied."
         )
-    if any(props):
+    if any(parlay.linked for parlay in recommendation.same_game):
+        lines += [
+            (
+                "    A moneyline and a spread from one game are both settled by the final "
+                "margin. For one team the fair chance is the less likely leg's, and for the "
+                "favourite's moneyline with the underdog's spread it is the chance the "
+                "favourite wins by less than the points."
+            ),
+            "    If the app will not combine a moneyline with a spread, try the next pair.",
+        ]
+    if props:
         lines.append(
             "    A player prop was measured as linked with its game's total and its sides, and "
             "the fair chance counts that. A book counts it too, so where the link makes a "
@@ -574,10 +585,15 @@ def _named(leg: Leg) -> str:
 def _parlay_lines(parlay: SameGameParlay, now: datetime, indent: str = "       ") -> list[str]:
     seen = min(leg.updated for leg in parlay.legs)
     apart = f"Apart, the legs make {american(parlay.separate_price)}"
-    if parlay.linked_price != parlay.separate_price:
-        apart += f", or about {american(parlay.linked_price)} with their link counted"
+    if parlay.linked:
+        # The book prices linked legs as one, nowhere near what they multiply to.
+        apart += (
+            f", but they move together, so expect a price nearer {american(parlay.likely_price)}"
+        )
+    elif parlay.has_prop and american(parlay.likely_price) != american(parlay.separate_price):
+        apart += f", or about {american(parlay.likely_price)} with their link counted"
     return [
-        f"{indent}{game(parlay.legs[0], now.tzinfo)}",
+        f"{indent}{game(parlay.first, now.tzinfo)}",
         (
             f"{indent}Fair chance {parlay.probability:.1%}. {apart}. Worth taking at "
             f"{at_least(parlay.break_even)} or longer. Prices seen {age(now - seen)} ago."
@@ -631,7 +647,7 @@ def check_lines(found: SameGameCheck, promotion: ParlayBoost, now: datetime) -> 
 def log_command(found: SameGameCheck, promotion: ParlayBoost) -> str:
     """The command that logs a same-game parlay once it is placed at the price checked."""
     parlay = found.parlay
-    event = parlay.event
+    event = parlay.first.event
     teams = f"{event.away_team or 'Away team'} at {event.home_team or 'home team'}"
     kickoff = event.kickoff.astimezone(PENNSYLVANIA).replace(tzinfo=None)
     words = [
