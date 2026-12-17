@@ -67,7 +67,8 @@ def test_settings_say_whether_a_key_is_set_and_never_send_it(
         "odds_api_key_set": True,
         "credits": [
             "Leagues, rosters and trending adds: Sleeper.",
-            "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
+            "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+            "Player ids: DynastyProcess.",
         ],
     }
     assert "made-up-key" not in response.text
@@ -186,7 +187,7 @@ def test_lineup_gives_each_call_with_its_confidence(client: TestClient) -> None:
     assert "Tad Ender" in names(lineup["bench"])
     assert body["notes"][0].startswith("Confidence is the probability")
     assert body["notes"][-2].startswith("Projections assume the player plays, and do not know")
-    assert body["notes"][-1].startswith("Player statistics and schedules: nflverse")
+    assert body["notes"][-1].startswith("Player statistics, schedules and injury reports: nflverse")
 
 
 def test_lineup_lists_the_changes_in_words(recorder: Recorder, client: TestClient) -> None:

@@ -223,7 +223,8 @@ PROJECTION_FOOTER = (
     "+/- is how far projections of that size have typically missed (one standard deviation).\n"
     "Both are estimates. `sportstools backtest` checks them against past seasons, counting "
     "only players who went on to play, with each game's betting line as it stood near kickoff.\n"
-    "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess.\n"
+    "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+    "Player ids: DynastyProcess.\n"
 )
 
 
@@ -427,7 +428,8 @@ START_SIT_FOOTER = (
     "with each game's betting line as it stood near kickoff.\n"
     "Projections assume the player plays, and do not know about snap counts or the "
     "opposing defence.\n"
-    "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess.\n"
+    "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+    "Player ids: DynastyProcess.\n"
 )
 
 # Every synthetic game in week 15 kicks off at 18:00 UTC on 20 December 2026.
@@ -496,8 +498,8 @@ def test_start_sit_recommends_a_lineup_for_every_league(
 
 
 MODEL_NOTE = (
-    "Projections are from the usage model. They assume the player plays, and do not know "
-    "who is injured, so an absent teammate's chances are not handed to anyone.\n"
+    "Projections are from the usage model. They assume the player plays, and hand part of "
+    "the chances of a teammate his injury status rules out to the players left.\n"
 )
 
 
@@ -543,7 +545,7 @@ def test_the_weekly_page_carries_the_note_for_the_source(
     assert "<p>Projections are from the usage model." in page
     assert "do not know about snap counts" not in page
     # The waiver notes under the calls follow the source too.
-    assert "a role that opens when a teammate is out" in page
+    assert "that opens in full" in page
     assert "slow to notice a change in a player" not in page
 
 
@@ -794,7 +796,8 @@ WAIVER_FOOTER = (
     "The projections are slow to notice a change in a player's role, which is often why a "
     "player is being added. Check the news on the most-added players.\n"
     "Trending adds: Sleeper.\n"
-    "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess.\n"
+    "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+    "Player ids: DynastyProcess.\n"
 )
 
 MOST_ADDED = (

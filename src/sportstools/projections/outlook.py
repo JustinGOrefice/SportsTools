@@ -11,6 +11,17 @@ from sportstools.projections.scoring import score
 from sportstools.projections.spread import SpreadModel, backtest, backtest_weeks
 from sportstools.sleeper.models import League, Player, ScoringSettings
 
+# Sleeper's injury statuses for a player who will not play, compared without case.
+# "Doubtful" is included because players listed as doubtful very rarely play.
+RULED_OUT = frozenset({"out", "doubtful", "ir", "pup", "sus", "cov", "na", "dnr"})
+
+# The statuses among them that cover only the next game, and say nothing about the weeks
+# after it.
+SHORT_TERM = frozenset({"out", "doubtful"})
+
+# The fewest points from absent teammates' chances that a reason mentions.
+COVERING_SHOWN = 1.0
+
 
 @dataclass(frozen=True)
 class PlayerOutlook:
@@ -29,6 +40,10 @@ class PlayerOutlook:
     # How many past games the projection rests on.
     games: int = 0
     bye: bool = False
+    # Teammates not expected to play whose chances his projection counts, by name, and the
+    # points those chances add to it.
+    covering: tuple[str, ...] = ()
+    covering_points: float = 0.0
 
     @property
     def projection(self) -> PointsProjection | None:
@@ -36,6 +51,17 @@ class PlayerOutlook:
         if self.points is None or self.spread is None:
             return None
         return PointsProjection(self.player_id, self.points, self.spread)
+
+    def covering_reason(self) -> str | None:
+        """What absent teammates' chances add to his projection, when it is enough to say."""
+        if not self.covering or self.covering_points < COVERING_SHOWN:
+            return None
+        names = self.covering
+        listed = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+        return (
+            f"{self.covering_points:.1f} of his projected points come from chances left by "
+            f"{listed}, not expected to play."
+        )
 
     def same_game(self, other: PlayerOutlook) -> bool:
         """Whether the two play in the same game this week, as teammates or as opponents."""
@@ -80,9 +106,19 @@ class Projector:
         season: int,
         week: int,
     ) -> list[PlayerOutlook]:
-        """The outlook for each of the given players, in the order given."""
+        """The outlook for each of the given players, in the order given.
+
+        A player whose injury status rules him out is not expected to play, and the source
+        may hand his chances to his teammates. Out and doubtful only cover the next week to
+        be played, so a later week counts only the longer absences, such as injured reserve.
+        Today's statuses say nothing about a week already played, so the source goes by its
+        own data there.
+        """
         teams = {player_id: player.team for player_id, player in players.items()}
-        projections = self.source.project_week(season, week, teams)
+        absent = (
+            self.absent(players, season, week) if week >= self._next_week(season, week) else None
+        )
+        projections = self.source.project_week(season, week, teams, absent=absent)
         spreads = self.spread_model(league.scoring, season, week)
         outlooks = []
         for player_id in player_ids:
@@ -107,6 +143,36 @@ class Projector:
                     kickoff=game.kickoff if game else None,
                     games=stat_projection.games if stat_projection else 0,
                     bye=player.team is not None and game is None,
+                    covering=tuple(
+                        players[teammate].name if teammate in players else teammate
+                        for teammate in stat_projection.covering
+                    )
+                    if stat_projection
+                    else (),
+                    covering_points=league.scoring.points(stat_projection.covering_stats)
+                    if stat_projection
+                    else 0.0,
                 )
             )
         return outlooks
+
+    def absent(self, players: Mapping[str, Player], season: int, week: int) -> frozenset[str]:
+        """The players not expected to play in `week`, from their injury statuses."""
+        statuses = RULED_OUT if week <= self._next_week(season, week) else RULED_OUT - SHORT_TERM
+        return frozenset(
+            player_id
+            for player_id, player in players.items()
+            if (player.injury_status or "").casefold() in statuses
+        )
+
+    def _next_week(self, season: int, week: int) -> int:
+        """The first week of the season with a game still to be played, or `week` if the
+        schedule has none."""
+        return min(
+            (
+                game.week
+                for game in self.dataset.schedule.games
+                if game.season == season and not game.played
+            ),
+            default=week,
+        )

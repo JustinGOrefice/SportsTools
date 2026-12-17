@@ -17,10 +17,15 @@ changes slowly and is mostly luck from week to week.
 - **Team totals.** Yards and touchdowns are scaled by the points the betting lines expect
   from his team this week, compared with the games his efficiency was measured in.
 
+- **Absent teammates.** The chances of a teammate not expected to play, such as one the
+  injury report rules out, are partly handed to the players left at his position, in
+  proportion to the chances each already expects. Only the part his teammates' recent
+  games do not already show is handed on: a player out for several weeks has mostly been
+  replaced.
+
 The result is blended with the baseline, which supplies everything not modelled here:
 kickers, fumbles, sacks and special teams. Like the baseline it assumes the player plays.
-It does not know who is injured, so it does not hand an absent teammate's chances to
-anyone. Player prop lines are not used: they need a paid odds plan.
+Player prop lines are not used: they need a paid odds plan.
 
 The settings in `ModelConfig` were fitted on the 2013 to 2019 seasons with half a point
 for each reception, and on no later season, so that later seasons can grade the model
@@ -28,8 +33,8 @@ fairly: `sportstools backtest --compare` scores it beside the baseline.
 """
 
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Collection, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 
 from sportstools.projections.base import StatProjection
 from sportstools.projections.baseline import Baseline
@@ -118,6 +123,9 @@ class ModelConfig:
     limit: float = 0.2
     # The weight of the baseline in the blend.
     baseline_weight: float = 0.2
+    # The share of an absent teammate's chances handed to the players left, the share that
+    # fitted best. The rest is handed to nobody the model projects.
+    handoff: float = 0.4
 
 
 # A team's game: the season, the week and the team.
@@ -269,18 +277,29 @@ class UsageModel:
         self._averages_cache: dict[tuple[int, int], Averages] = {}
 
     def project_week(
-        self, season: int, week: int, teams: Mapping[str, str | None] | None = None
+        self,
+        season: int,
+        week: int,
+        teams: Mapping[str, str | None] | None = None,
+        absent: Collection[str] | None = None,
     ) -> dict[str, StatProjection]:
         """Projections by player id for the players with a game that week.
 
         `teams` gives each player's current team, which decides his next game. Without
-        it a player is taken to be on the team he last played for.
+        it a player is taken to be on the team he last played for. `absent` lists the
+        players not expected to play, whose chances go to their teammates. Without it,
+        the injury report in the dataset decides.
         """
-        if teams is None and (season, week) in self._cache:
+        cached = teams is None and absent is None
+        if cached and (season, week) in self._cache:
             return self._cache[(season, week)]
+        if absent is None:
+            absent = self.dataset.absences.get((season, week), ())
+        out = frozenset(absent)
         averages = self._averages(season, week)
         team_weeks: dict[str, TeamWeek] = {}
-        projections = {}
+        projections: dict[str, StatProjection] = {}
+        usages: dict[str, _Usage] = {}
         # The baseline projects exactly the players with past games and a game this week.
         for player_id, simple in self._baseline.project_week(season, week, teams).items():
             history = self._history(player_id, season, week)
@@ -291,10 +310,73 @@ class UsageModel:
                 continue
             if team not in team_weeks:
                 team_weeks[team] = self._team_week(game, team, averages)
-            projections[player_id] = self._project(simple, history, team_weeks[team], averages)
-        if teams is None:
+            usages[player_id] = self._usage(simple, history, team, team_weeks[team], averages)
+        for player_id, extra in self._handed(usages, out, season, week).items():
+            usages[player_id] = usages[player_id].with_extra(*extra)
+        for player_id, usage in usages.items():
+            projections[player_id] = self._project(usage, averages)
+        if cached:
             self._cache[(season, week)] = projections
         return projections
+
+    def _handed(
+        self, usages: Mapping[str, _Usage], out: frozenset[str], season: int, week: int
+    ) -> dict[str, tuple[Mapping[str, float], tuple[str, ...]]]:
+        """The chances each player is handed by absent teammates, by family, and from whom.
+
+        An absent player's chances go to the teammates left at his position, in proportion
+        to the chances each already expects, or to every teammate left when none at his
+        position has any.
+        """
+        handoff = self.config.handoff
+        pools: dict[tuple[str, str], dict[str, float]] = defaultdict(lambda: defaultdict(float))
+        sources: dict[tuple[str, str], list[str]] = defaultdict(list)
+        for player_id in sorted(out):
+            usage = usages.get(player_id)
+            if usage is None or not handoff:
+                continue
+            fresh = handoff * self.config.usage_decay ** self._missed(
+                player_id, usage.team, season, week
+            )
+            for name, chances in usage.chances.items():
+                pools[(usage.team, usage.simple.position)][name] += fresh * chances
+            sources[(usage.team, usage.simple.position)].append(player_id)
+        extra: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+        covering: dict[str, dict[str, None]] = defaultdict(dict)
+        for (team, position), pool in pools.items():
+            left = [
+                (player_id, usage)
+                for player_id, usage in usages.items()
+                if usage.team == team and player_id not in out
+            ]
+            for name, amount in pool.items():
+                takers = [
+                    (player_id, usage.chances[name])
+                    for player_id, usage in left
+                    if usage.simple.position == position and usage.chances[name]
+                ] or [(player_id, usage.chances[name]) for player_id, usage in left]
+                total = sum(chances for _, chances in takers)
+                for player_id, chances in takers:
+                    if total and chances and amount:
+                        extra[player_id][name] += amount * chances / total
+                        covering[player_id].update(dict.fromkeys(sources[(team, position)]))
+        return {
+            player_id: (dict(handed), tuple(covering[player_id]))
+            for player_id, handed in extra.items()
+        }
+
+    def _missed(self, player_id: str, team: str, season: int, week: int) -> int:
+        """How many of his team's latest games before the week a player has missed in a row.
+
+        His teammates' usage already shows those games, so less is left to hand on.
+        """
+        played = {log.when for log in self.dataset.logs.get(player_id, ()) if log.team == team}
+        missed = 0
+        for game in self._recent(self._team_games.get(team, ()), season, week):
+            if game[:2] in played:
+                break
+            missed += 1
+        return missed
 
     def _history(self, player_id: str, season: int, week: int) -> list[GameLog]:
         """A player's games before the week, latest first, back to the season before."""
@@ -406,13 +488,15 @@ class UsageModel:
             self.config.snap_prior,
         )
 
-    def _project(
+    def _usage(
         self,
         simple: StatProjection,
         history: Sequence[GameLog],
+        team: str,
         week: TeamWeek,
         averages: Averages,
-    ) -> StatProjection:
+    ) -> _Usage:
+        """A player's past games and the chances to expect for him, before any handoff."""
         config = self.config
         seasons = [log.season for log in history]
         player = _Player(
@@ -422,12 +506,50 @@ class UsageModel:
             usage=self._weights(seasons, week.season, config.usage_decay),
             steady=self._weights(seasons, week.season, 1.0),
         )
-        line = self._line(history, player.steady, week)
         snap_share = self._snap_share(simple.position, history, player.usage, averages)
+        chances = {
+            family.name: self._share(player, family, snap_share, averages)
+            * week.volume[family.name]
+            for family in FAMILIES
+        }
+        return _Usage(simple, player, team, week, chances)
+
+    def _project(self, usage: _Usage, averages: Averages) -> StatProjection:
+        simple = usage.simple
+        stats = self._stats(usage, averages, usage.extra)
+        # What absent teammates' chances add to his line, so the reasons can say so.
+        added = {}
+        if usage.extra:
+            alone = self._stats(usage, averages, {})
+            added = {
+                name: stats.get(name, 0.0) - alone.get(name, 0.0)
+                for name in stats.keys() | alone.keys()
+            }
+        return StatProjection(
+            player_id=simple.player_id,
+            position=simple.position,
+            stats={name: amount for name, amount in stats.items() if amount},
+            games=len(usage.player.history),
+            opponent=simple.opponent,
+            matchup=self._limited(self._line_for(usage) ** self.config.score_total),
+            covering=usage.covering if usage.extra else (),
+            covering_stats={name: amount for name, amount in added.items() if amount},
+        )
+
+    def _line_for(self, usage: _Usage) -> float:
+        return self._line(usage.player.history, usage.player.steady, usage.week)
+
+    def _stats(
+        self, usage: _Usage, averages: Averages, extra: Mapping[str, float]
+    ) -> dict[str, float]:
+        """His stat line, with `extra` chances from absent teammates added to his own."""
+        config = self.config
+        simple, player, week = usage.simple, usage.player, usage.week
+        line = self._line_for(usage)
         stats = dict(simple.stats)
         for family in FAMILIES:
-            share = self._share(player, family, snap_share, averages)
-            modelled = self._family(player, family, share * week.volume[family.name], averages)
+            chances = usage.chances[family.name] + extra.get(family.name, 0.0)
+            modelled = self._family(player, family, chances, averages)
             for name in family.yards:
                 modelled[name] *= (
                     self._limited(line**config.yards_total) * week.defence[family.name]
@@ -441,14 +563,7 @@ class UsageModel:
                 )
         stats["pass_inc"] = stats["pass_att"] - stats["pass_cmp"]
         stats[f"bonus_rec_{simple.position.lower()}"] = stats["rec"]
-        return StatProjection(
-            player_id=simple.player_id,
-            position=simple.position,
-            stats={name: amount for name, amount in stats.items() if amount},
-            games=len(history),
-            opponent=simple.opponent,
-            matchup=self._limited(line**config.score_total),
-        )
+        return stats
 
     def _share(
         self, player: _Player, family: Family, snap_share: float | None, averages: Averages
@@ -505,6 +620,24 @@ class UsageModel:
                 )
                 stats[name] = chances * rate
         return stats
+
+
+@dataclass(frozen=True)
+class _Usage:
+    """What one player's projection is built from, once his chances are known."""
+
+    simple: StatProjection
+    player: _Player
+    team: str
+    week: TeamWeek
+    # The chances he expects from his own games, by family.
+    chances: Mapping[str, float]
+    # The chances absent teammates hand him, by family, and who they are.
+    extra: Mapping[str, float] = field(default_factory=dict)
+    covering: tuple[str, ...] = ()
+
+    def with_extra(self, extra: Mapping[str, float], covering: tuple[str, ...]) -> _Usage:
+        return _Usage(self.simple, self.player, self.team, self.week, self.chances, extra, covering)
 
 
 @dataclass(frozen=True)
