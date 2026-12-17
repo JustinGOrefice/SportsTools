@@ -258,17 +258,20 @@ def _legs(legs: Sequence[object]) -> str:
     if not legs:
         return ""
     rows = [
-        {
-            key: value.astimezone(PENNSYLVANIA).isoformat(timespec="seconds")
-            if isinstance(value, datetime)
-            else value
-            for key, value in leg.items()
-            if value is not None
-        }
+        {key: _leg_value(value) for key, value in leg.items() if value is not None}
         for leg in legs
         if isinstance(leg, Mapping)
     ]
     return json.dumps(rows, ensure_ascii=False)
+
+
+def _leg_value(value: object) -> object:
+    """A time in Eastern time, and a whole number, such as odds of -170, without a decimal."""
+    if isinstance(value, datetime):
+        return value.astimezone(PENNSYLVANIA).isoformat(timespec="seconds")
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
 
 
 def _number(name: str, value: float) -> str:
