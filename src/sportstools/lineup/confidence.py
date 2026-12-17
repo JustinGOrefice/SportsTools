@@ -22,6 +22,8 @@ EVEN = 0.5
 # in one game, among pairs who could meet in one call, had nothing in common: a link of
 # 0.00, give or take 0.01, measured with the backtest's code on 2026-12-10. Teammates came
 # out at -0.03 and opponents at +0.03, which moves no call by as much as half a point.
+# Over the 2013 to 2026 seasons the link came out at 0.00 with no points, half a point and
+# a full point for each reception, for both projection sources: measured on 2026-12-17.
 # `sportstools backtest` measures the link and reports the setting that fits best, so a
 # later run can update this figure.
 SAME_GAME_LINK = 0.0

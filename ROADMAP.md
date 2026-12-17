@@ -119,6 +119,9 @@ Every start/sit call carries a percentage, so it needs a definition that can be 
 - Two players in the same game are linked by a second setting, the correlation between
   their scores. The Phase 7 backtest measures it, and it is 0: their scores are
   independent.
+- Both settings were checked under no points, half a point and a full point for each
+  reception, and one value of each fits all three, so they do not depend on a league's
+  scoring.
 - Phase 7 measures calibration against past seasons: of all the calls labelled 70%, about 70%
   should have been right. The backtest now does this on made-up leagues, for players who went
   on to play. The percentages are still estimates: the owner's own rosters, injuries and late
@@ -1400,6 +1403,45 @@ The owner ran `start-sit --source model` against his leagues on 2026-12-11, for 
 still to be played. It and the baseline differed on several starters. Which was right is
 not known until the games are played, and one week would not settle it.
 
+The two confidence settings were checked under no points and a full point for each
+reception on 2026-12-17
+([#31](https://github.com/JustinGOrefice/SportsTools/issues/31)). Until then both rested
+on half-point scoring only. The typical miss behind each spread is measured under each
+league's own scoring, so only the spread settings and `SAME_GAME_LINK` needed the check:
+
+- The runs used `sportstools backtest --ppr 0`, `--ppr 0.5` and `--ppr 1` on nflverse's
+  public results for the 2013 to 2026 seasons, 240 weeks, with the 2012 season used only
+  as history. Each source was replayed with its own setting in place, with the default
+  lineup, 12 teams, 20 made-up leagues a week and seed 1. The run was made outside the
+  owner's PC, with stand-in ids in place of DynastyProcess's table, and uses none of the
+  owner's leagues.
+- The usage model, at 0.99, fitted best at 0.98 with no points for a reception, 0.99 with
+  half a point and 1.02 with a full point. The ranges that fitted about as well were 0.95
+  to 1.02, 0.96 to 1.03 and 0.99 to 1.06, and each holds 0.99. With 60 leagues a week the
+  no-point and full-point runs gave 0.98 and 1.02 again. The 2020 to 2026 seasons alone,
+  121 weeks the model was not fitted on, gave 0.96 (0.92 to 1.01) and 1.02 (0.97 to 1.06).
+- The baseline, at 1.06, fitted best at 1.09, 1.07 and 1.08, with ranges of 1.05 to 1.13,
+  1.04 to 1.11 and 1.04 to 1.12. Each holds 1.06.
+- The link between two players in the same game came out at 0.00 under all three
+  scorings for both sources, with teammates between -0.03 and -0.02 and opponents at
+  +0.02. `SAME_GAME_LINK` is 0.
+- The calls as a whole were in line under every scoring. The model's calls stated 61.9%
+  and were right 62.2% of the time with no points, 62.3% and 62.5% with half a point,
+  and 62.7% and 62.6% with a full point. More points for a catch made the calls a little
+  surer on average, and they stayed right as often as they said.
+- So one value of each setting fits all three scorings, and none moved. The model's fit
+  leans wider as the points for a catch rise, from 0.98 to 1.02, but the ranges overlap
+  around 0.99, so the weeks replayed cannot tell a setting for each scoring from one for
+  all of them. A run over more seasons that puts one scoring outside the range is what
+  would justify a separate setting.
+- The calls stated above 90% stay too confident under every scoring: the model's were
+  right about 4 points less often than stated, each outside its margin. That is the
+  fault the earlier runs found under half a point, and it is a matter for the
+  projections, not the spread.
+- The owner can run `sportstools backtest --league` on his own leagues for their own
+  scoring and lineup shape. Its output names his league, so it stays out of the
+  repository.
+
 ### Performance review
 
 The owner asked on 2026-12-10 for a look back at his own decisions, which
@@ -1727,8 +1769,7 @@ is built:
   ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)).
 - **March to July 2027.** The offseason work. Hosting and a login for the web app
   ([#68](https://github.com/JustinGOrefice/SportsTools/issues/68)), with the scheduled
-  jobs and notifications that wait for them. The confidence settings under other scoring
-  ([#31](https://github.com/JustinGOrefice/SportsTools/issues/31)). The player values of
+  jobs and notifications that wait for them. The player values of
   [#1](https://github.com/JustinGOrefice/SportsTools/issues/1), which the trade analyzer
   and "draft day against today" wait for. Week 1 of a season, which the baseline cannot
   project yet ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)).
