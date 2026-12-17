@@ -15,6 +15,7 @@ from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.odds.consensus import CONSENSUS_BOOKS
 from tests.bets.builders import bet, settled
+from tests.markets import entry, write_markets
 from tests.odds.fakes import (
     API_KEY,
     ODDS_PATH,
@@ -82,6 +83,7 @@ def settings(tmp_path: Path) -> Settings:
         odds_api_key=API_KEY,
         bets_file=tmp_path / "bets.csv",
         bankroll_file=tmp_path / "bankroll.toml",
+        markets_file=write_markets(tmp_path / "pa-markets.toml"),
     )
 
 
@@ -453,3 +455,52 @@ def test_smart_bets_shows_eastern_time_whatever_zone_the_computer_is_in(
     assert main(["smart-bets"], settings=settings, odds=odds_api.client()) == 0
 
     assert capsys.readouterr().out.splitlines()[0] == "Smart bets at Thu Dec 10, 4:00 PM EST"
+
+
+def test_smart_bets_reads_only_the_markets_on_the_pennsylvania_list(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_markets(
+        settings.markets_file,
+        entry(("fanduel",), "americanfootball_nfl", ("h2h", "spreads"))
+        + entry(("draftkings",), "americanfootball_nfl", ("h2h",)),
+    )
+
+    assert main(["smart-bets"], settings=settings, odds=odds_api.client()) == 0
+
+    (request,) = odds_api.requests
+    assert query(request)["markets"] == "h2h%2Cspreads"
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[2] == (
+        "Left out, because your Pennsylvania markets list (pa-markets.toml) does not have "
+        "them for americanfootball_nfl: totals at FanDuel, spreads and totals at DraftKings."
+    )
+
+
+def test_smart_bets_reads_nothing_when_no_market_asked_for_is_on_the_list(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_markets(settings.markets_file, entry(("fanduel",), "americanfootball_nfl", ("h2h",)))
+    arguments = ["smart-bets", "--markets", "totals"]
+
+    assert main(arguments, settings=settings, odds=odds_api.client()) == 0
+
+    assert odds_api.requests == []
+    assert capsys.readouterr().out.splitlines()[1] == (
+        "None of the markets asked for is on your Pennsylvania markets list for "
+        "americanfootball_nfl at FanDuel or DraftKings, so no prices were read. Add a market "
+        "to pa-markets.toml once you have seen it offered there in Pennsylvania."
+    )
+
+
+def test_smart_bets_stops_without_the_pennsylvania_list(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings.markets_file.unlink()
+
+    assert main(["smart-bets"], settings=settings, odds=odds_api.client()) == 1
+
+    assert odds_api.requests == []
+    assert capsys.readouterr().err.startswith(
+        f"error: there is no Pennsylvania markets list at {settings.markets_file}."
+    )

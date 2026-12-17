@@ -10,13 +10,14 @@ A boosted price is the exception: the promotion names its bet and gives its pric
 there is nothing to choose. It is valued against what the books read pay for the same
 bet, when any of them prices both of its sides.
 
-Bets are only ever recommended at the owner's two books. The tool recommends and the
-owner places every bet by hand.
+Bets are only ever recommended at the owner's two books, and, given the Pennsylvania
+markets list, only in markets it has at the book for the sport. A hedge is held to the
+list at the other book. The tool recommends and the owner places every bet by hand.
 """
 
 import math
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from itertools import combinations, permutations, product
 
@@ -30,7 +31,8 @@ from sportstools.odds.consensus import (
     selection,
 )
 from sportstools.odds.maths import Hedge, MarginMethod, american_from_decimal
-from sportstools.odds.models import Event, Market, Outcome
+from sportstools.odds.models import BOOK_NAMES, Event, Market, Outcome
+from sportstools.odds.pa_markets import LIST_NAME, PaMarkets
 from sportstools.promos import valuation
 from sportstools.promos.models import (
     AnyPromotion,
@@ -63,6 +65,9 @@ ONE_SIDED = (
     "No book read prices both sides of this line, or of another line for the same player "
     "to take its margin from, so there is no fair chance to set the boosted price against."
 )
+
+# What a promotion is told when nothing fits its limits.
+NO_FIT = "No current market fits this promotion's limits."
 
 # Every parlay is tried when there are no more than this many, which takes about a second.
 MAX_PARLAYS_TRIED = 150_000
@@ -124,9 +129,12 @@ class Recommendation:
     promotion: AnyPromotion
     unhedged: Option | None = None
     hedged: Option | None = None
-    # What else to say about it: why a boosted price could not be valued, and what the
-    # books pay for the same bet without the boost.
+    # What else to say about it: why a boosted price could not be valued, what the books
+    # pay for the same bet without the boost, and which markets the Pennsylvania markets
+    # list left out.
     remarks: tuple[str, ...] = ()
+    # Why there is no hedge, when the Pennsylvania markets list is the reason.
+    no_hedge: str | None = None
 
     @property
     def worth_using(self) -> bool:
@@ -138,11 +146,15 @@ def recommend(
     events: Mapping[str, Sequence[Event]],
     now: datetime,
     method: MarginMethod = "power",
+    *,
+    offered: PaMarkets | None = None,
 ) -> list[Recommendation]:
     """A recommendation for each promotion still active at `now`, in the order given.
 
     `events` holds the games of each sport, with prices, keyed by the sport's name.
     Games that have kicked off are left out, because their prices are in-play prices.
+    With `offered`, the Pennsylvania markets list, a bet or a hedge is only ever in a
+    market it has at that book for the sport, and the markets it leaves out are named.
     """
     recommendations = []
     for promotion in promotions:
@@ -155,15 +167,55 @@ def recommend(
             if not event.started(now) and promotion.names(event)
         ]
         if isinstance(promotion, BoostedPrice):
-            recommendations.append(_boosted_game(promotion, events, now, method))
+            recommendations.append(_boosted_game(promotion, events, now, method, offered))
+            continue
+        left_out = (
+            offered.unlisted(promotion.book, promotion.sports, promotion.markets) if offered else []
+        )
+        if len(left_out) == len(promotion.sports) * len(promotion.markets):
+            recommendations.append(
+                Recommendation(promotion, remarks=(_none_listed(promotion, left_out),))
+            )
             continue
         chances = fair_chances(games, method)
-        legs = _legs(promotion, games, chances)
+        legs = _legs(promotion, games, chances, offered)
         if isinstance(promotion, ParlayBoost | ParlayInsurance):
-            recommendations.append(Recommendation(promotion, _best_parlay(promotion, legs)))
+            found = Recommendation(promotion, _best_parlay(promotion, legs))
         else:
-            recommendations.append(_best_single(promotion, legs))
+            found = _best_single(promotion, legs, offered)
+        if left_out:
+            # A promotion with no play says why in place of the usual line, so it is kept.
+            said = found.remarks or (() if found.unhedged else (NO_FIT,))
+            found = replace(found, remarks=(*said, _partly_listed(promotion, left_out)))
+        recommendations.append(found)
     return recommendations
+
+
+def _markets_named(promotion: AnyPromotion, left_out: Sequence[tuple[str, str]]) -> str:
+    """The markets left out, with their sport when the promotion covers more than one."""
+    if len(promotion.sports) == 1:
+        return ", ".join(market for _, market in left_out)
+    return ", ".join(f"{market} for {sport}" for sport, market in left_out)
+
+
+def _none_listed(promotion: AnyPromotion, left_out: Sequence[tuple[str, str]]) -> str:
+    """What a promotion is told when the list has none of its markets at its book."""
+    book = BOOK_NAMES.get(promotion.book, promotion.book)
+    sports = ", ".join(promotion.sports)
+    return (
+        f"None of its markets is on {LIST_NAME} at {book} for {sports}: "
+        f"{_markets_named(promotion, left_out)}. Add one to pa-markets.toml once you have "
+        "seen it offered there in Pennsylvania."
+    )
+
+
+def _partly_listed(promotion: AnyPromotion, left_out: Sequence[tuple[str, str]]) -> str:
+    """What a promotion is told when the list leaves some of its markets out."""
+    book = BOOK_NAMES.get(promotion.book, promotion.book)
+    return (
+        f"Left out, because {LIST_NAME} does not have them at {book}: "
+        f"{_markets_named(promotion, left_out)}."
+    )
 
 
 def position(
@@ -190,15 +242,21 @@ def position(
 
 
 def _legs(
-    promotion: AnyPromotion, games: Sequence[Event], chances: Mapping[Selection, FairChance]
+    promotion: AnyPromotion,
+    games: Sequence[Event],
+    chances: Mapping[Selection, FairChance],
+    offered: PaMarkets | None = None,
 ) -> list[Leg]:
-    """Every outcome the promotion's book prices that has a fair chance, in a fixed order."""
+    """Every outcome the promotion's book offers that has a fair chance, in a fixed order."""
     legs = []
     for event in games:
         book = event.book(promotion.book)
-        markets = (
-            [market for market in book.markets if market.key in promotion.markets] if book else []
-        )
+        markets = [
+            market
+            for market in (book.markets if book else ())
+            if market.key in promotion.markets
+            and (offered is None or offered.offers(promotion.book, event.sport, market.key))
+        ]
         for market in markets:
             for outcome in market.outcomes:
                 chance = chances.get(selection(event, market, outcome))
@@ -217,6 +275,7 @@ def _order(leg: Leg) -> tuple[datetime, str, str, str, float]:
 def _best_single(
     promotion: BonusBet | ProfitBoost | NoSweat | DepositMatch | BetAndGet,
     legs: Sequence[Leg],
+    offered: PaMarkets | None = None,
 ) -> Recommendation:
     unhedged: Option | None = None
     hedged: Option | None = None
@@ -227,7 +286,7 @@ def _best_single(
         value = played.expected_value(leg.probability)
         if unhedged is None or value > unhedged.expected_value:
             unhedged = Option((leg,), played.stake, value)
-        hedge_leg = _hedge_leg(promotion, leg)
+        hedge_leg = _hedge_leg(promotion, leg, offered)
         if hedge_leg is None:
             continue
         hedge = played.hedge(hedge_leg.price)
@@ -237,7 +296,37 @@ def _best_single(
                 + (1.0 - leg.probability) * hedge.profit_if_hedge_wins
             )
             hedged = Option((leg,), played.stake, both, hedge_leg, hedge)
-    return Recommendation(promotion, unhedged, hedged)
+    no_hedge = None
+    if hedged is None and offered is not None:
+        no_hedge = _hedge_unlisted(promotion, promotion.markets, offered)
+    return Recommendation(promotion, unhedged, hedged, no_hedge=no_hedge)
+
+
+def _hedge_unlisted(
+    promotion: AnyPromotion, markets: tuple[str, ...], offered: PaMarkets
+) -> str | None:
+    """Why there is no hedge, when the list is the reason, in the words of the report.
+
+    Only the markets the list has at the promotion's own book count: a bet is made in
+    no other, so no other needs a hedge.
+    """
+    other = promotion.other_book
+    used = [
+        (sport, market)
+        for sport in promotion.sports
+        for market in markets
+        if offered.offers(promotion.book, sport, market)
+    ]
+    missing = [pair for pair in used if not offered.offers(other, *pair)]
+    if not missing:
+        return None
+    name = BOOK_NAMES.get(other, other)
+    if len(missing) == len(used):
+        return f"No hedge: {LIST_NAME} has none of these markets at {name}."
+    return (
+        f"No hedge: {name} does not price the other side of a bet that fits, in the markets "
+        f"{LIST_NAME} has for it there."
+    )
 
 
 # What a boosted price is told beside the bets that fit a name given in part.
@@ -334,8 +423,13 @@ def _boosted_game(
     events: Mapping[str, Sequence[Event]],
     now: datetime,
     method: MarginMethod,
+    offered: PaMarkets | None,
 ) -> Recommendation:
     """A boosted price on its one game, however many of its team's games are listed."""
+    if offered is not None:
+        left_out = offered.unlisted(promotion.book, promotion.sports, promotion.market_keys)
+        if len(left_out) == len(promotion.market_keys):
+            return Recommendation(promotion, remarks=(_none_listed_boost(promotion, left_out),))
     game = promotion.its_game(
         [event for sport in promotion.sports for event in events.get(sport, ())]
     )
@@ -343,10 +437,23 @@ def _boosted_game(
         return Recommendation(promotion, remarks=(NO_GAME,))
     if game.started(now):
         return Recommendation(promotion, remarks=(KICKED_OFF,))
-    return _boosted(promotion, game, method)
+    return _boosted(promotion, game, method, offered)
 
 
-def _boosted(promotion: BoostedPrice, game: Event, method: MarginMethod) -> Recommendation:
+def _none_listed_boost(promotion: BoostedPrice, left_out: Sequence[tuple[str, str]]) -> str:
+    """What a boosted price is told when the list has none of its markets at its book."""
+    book = BOOK_NAMES.get(promotion.book, promotion.book)
+    (sport,) = promotion.sports
+    markets = ", ".join(market for _, market in left_out)
+    return (
+        f"Its market is not on {LIST_NAME} at {book} for {sport}: {markets}. Add it to "
+        "pa-markets.toml once you have seen it offered there in Pennsylvania."
+    )
+
+
+def _boosted(
+    promotion: BoostedPrice, game: Event, method: MarginMethod, offered: PaMarkets | None
+) -> Recommendation:
     """The promotion's own bet at its own price, against the books' fair chance for it."""
     quotes = _quotes(promotion, [game])
     if not quotes:
@@ -381,9 +488,11 @@ def _boosted(promotion: BoostedPrice, game: Event, method: MarginMethod) -> Reco
         promotion.max_stake, promotion.max_stake * (promotion.price - 1.0), -promotion.max_stake
     )
     unhedged = Option((leg,), played.stake, played.expected_value(chance.probability))
-    return Recommendation(
-        promotion, unhedged, _boosted_hedge(promotion, leg, played, used), (elsewhere,)
-    )
+    hedged = _boosted_hedge(promotion, leg, played, used, offered)
+    no_hedge = None
+    if hedged is None and offered is not None:
+        no_hedge = _hedge_unlisted(promotion, promotion.market_keys, offered)
+    return Recommendation(promotion, unhedged, hedged, (elsewhere,), no_hedge)
 
 
 def _counted(quotes: Sequence[_Quote], method: MarginMethod) -> list[tuple[BookChance, _Quote]]:
@@ -404,11 +513,19 @@ def _counted(quotes: Sequence[_Quote], method: MarginMethod) -> list[tuple[BookC
 
 
 def _boosted_hedge(
-    promotion: BoostedPrice, leg: Leg, played: Position, quotes: Sequence[_Quote]
+    promotion: BoostedPrice,
+    leg: Leg,
+    played: Position,
+    quotes: Sequence[_Quote],
+    offered: PaMarkets | None = None,
 ) -> Option | None:
     """The boosted bet with the other side staked at the owner's other book."""
     for quote in quotes:
         if quote.book != promotion.other_book:
+            continue
+        if offered is not None and not offered.offers(
+            quote.book, quote.event.sport, quote.market.key
+        ):
             continue
         other = opposite(quote.market, quote.outcome)
         if other is None:
@@ -428,9 +545,11 @@ def _boosted_hedge(
     return None
 
 
-def _hedge_leg(promotion: AnyPromotion, leg: Leg) -> Leg | None:
-    """The opposite side of `leg` at the owner's other book, if it prices the same line."""
+def _hedge_leg(promotion: AnyPromotion, leg: Leg, offered: PaMarkets | None = None) -> Leg | None:
+    """The opposite side of `leg` at the owner's other book, if it offers the same line."""
     event = leg.event
+    if offered is not None and not offered.offers(promotion.other_book, event.sport, leg.market):
+        return None
     own_market = _market(event, promotion.book, leg.market)
     other_market = _market(event, promotion.other_book, leg.market)
     if own_market is None or other_market is None:

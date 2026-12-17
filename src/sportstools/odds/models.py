@@ -14,6 +14,8 @@ from typing import Protocol
 FANDUEL = "fanduel"
 DRAFTKINGS = "draftkings"
 OWNER_BOOKS = (FANDUEL, DRAFTKINGS)
+# How the reports name them.
+BOOK_NAMES = {FANDUEL: "FanDuel", DRAFTKINGS: "DraftKings"}
 
 # The markets a provider returns for every game of a sport in one call.
 MONEYLINE = "h2h"

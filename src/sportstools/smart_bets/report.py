@@ -7,9 +7,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from sportstools.odds.models import Usage
+from sportstools.odds.models import BOOK_NAMES, Usage
+from sportstools.odds.pa_markets import LIST_NAME
+from sportstools.odds.the_odds_api import NFL
 from sportstools.promos.report import (
-    BOOK_NAMES,
     age,
     american,
     game,
@@ -74,6 +75,14 @@ class SmartBetReport:
     # The numbers of the open bets in the log that could be on a game listed here but name
     # no game at the odds provider, so no game's maximum stake counts them.
     uncounted: Sequence[int] = ()
+    # The sport looked through, by The Odds API's name for it.
+    sport: str = NFL
+    # Each book and market asked for that the Pennsylvania markets list does not have for
+    # the sport, so no price in it was listed.
+    unlisted: Sequence[tuple[str, str]] = ()
+    # Whether any prices were read. None are when the list has none of the markets asked
+    # for at either book.
+    read: bool = True
 
 
 def percent(share: float) -> str:
@@ -87,6 +96,13 @@ def _games(count: int) -> str:
 
 def _summary(report: SmartBetReport) -> str:
     floor = f"the fair price by {percent(report.min_edge)} or more"
+    if not report.read:
+        books = " or ".join(BOOK_NAMES.values())
+        return (
+            f"None of the markets asked for is on {LIST_NAME} for {report.sport} at "
+            f"{books}, so no prices were read. Add a market to pa-markets.toml once you "
+            "have seen it offered there in Pennsylvania."
+        )
     if not report.games:
         return "The odds provider shows no upcoming games with prices."
     if not report.bets:
@@ -123,6 +139,27 @@ def _limits(report: SmartBetReport) -> str | None:
         f"{_pot(report)} of {money(limits.budget)}, with at most {money(limits.max_stake)} "
         f"on one game{in_all}. Together they come to {money(total)}."
     )
+
+
+def _unlisted(report: SmartBetReport) -> str | None:
+    """Which markets were left out at which book, when some were and others were read."""
+    if not report.read or not report.unlisted:
+        return None
+    by_book: dict[str, list[str]] = {}
+    for book, market in report.unlisted:
+        by_book.setdefault(book, []).append(market)
+    left_out = ", ".join(
+        f"{_and(markets)} at {BOOK_NAMES.get(book, book)}" for book, markets in by_book.items()
+    )
+    return (
+        f"Left out, because {LIST_NAME} (pa-markets.toml) does not have them for "
+        f"{report.sport}: {left_out}."
+    )
+
+
+def _and(names: Sequence[str]) -> str:
+    """The names joined as a sentence would join them: "a", "a and b", "a, b and c"."""
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
 def _uncounted(report: SmartBetReport) -> str | None:
@@ -219,6 +256,8 @@ def summary(report: SmartBetReport) -> list[str]:
     lines = [_summary(report)]
     if (limits := _limits(report)) is not None:
         lines.append(limits)
+    if (unlisted := _unlisted(report)) is not None:
+        lines.append(unlisted)
     if (uncounted := _uncounted(report)) is not None:
         lines.append(uncounted)
     return lines

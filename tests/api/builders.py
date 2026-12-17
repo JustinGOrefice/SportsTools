@@ -17,6 +17,7 @@ from sportstools.config import Settings
 from sportstools.projections.models import Dataset
 from sportstools.sleeper import SleeperClient
 from tests.fakes import USER_ID, FakeSleeper
+from tests.markets import write_markets
 from tests.waivers.builders import waiver_dataset
 
 # The Thursday before week 15's games, which kick off on Sunday 2026-12-20.
@@ -80,9 +81,11 @@ def make_settings(
     The promotions, the bet log and the bankroll rules default to names in the working
     directory, which in a clone of the repository is where the owner's real ones are. A
     test must never read those, so each is pointed at a file the test makes or leaves out.
-    Nothing names a data directory, so no test writes to the owner's store.
+    Nothing names a data directory, so no test writes to the owner's store. The
+    Pennsylvania markets list is a made-up one with every market the tests read.
     """
     values: dict[str, Any] = {
+        "markets_file": write_markets(tmp_path / "pa-markets.toml"),
         "sleeper_username": username,
         "cache_dir": tmp_path / "cache",
         "promos_file": tmp_path / "promos.toml",

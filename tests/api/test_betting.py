@@ -28,6 +28,7 @@ from sportstools.sleeper.cache import MemoryCache
 from sportstools.smart_bets.report import HELPLINE
 from tests.api.builders import FROM_APP, Recorder, make_client, make_engine, make_settings
 from tests.bets.builders import bet, settled
+from tests.markets import entry, write_markets
 from tests.odds.fakes import (
     API_KEY,
     EVENT_ODDS_PATH,
@@ -150,6 +151,11 @@ def command_line(
 def said(lines: list[str]) -> list[str]:
     """Lines as they are compared: without their indent, and without the blank ones."""
     return [line.strip() for line in lines if line.strip()]
+
+
+def query(request: str) -> dict[str, str]:
+    _, _, text = request.partition("?")
+    return dict(part.split("=", 1) for part in text.split("&"))
 
 
 def flat(items: list[dict[str, Any]]) -> list[str]:
@@ -703,3 +709,54 @@ def test_the_betting_pages_can_be_switched_off(
 def test_the_betting_pages_are_never_kept_by_a_browser(client: TestClient) -> None:
     for path in GETS[1:]:
         assert client.get(path).headers["cache-control"] == "no-store"
+
+
+# The Pennsylvania markets list
+
+
+def test_the_pages_read_only_the_markets_on_the_pennsylvania_list(
+    client: TestClient, settings: Settings, odds_api: FakeOddsApi, command_line: Any
+) -> None:
+    write_markets(settings.markets_file, entry(("fanduel",), "americanfootball_nfl", ("h2h",)))
+    write_promos(settings)
+
+    smart = client.post("/api/smart-bets/prices", headers=FROM_APP).json()
+    promos = client.post("/api/promos/prices", headers=FROM_APP).json()
+
+    assert [query(request)["markets"] for request in odds_api.requests] == ["h2h"]
+    assert [smart["heading"], *smart["summary"], *flat(smart["bets"]), *smart["notes"]] == (
+        command_line("smart-bets")
+    )
+    assert smart["summary"][1] == (
+        "Left out, because your Pennsylvania markets list (pa-markets.toml) does not have "
+        "them for americanfootball_nfl: spreads and totals at FanDuel, h2h, spreads and "
+        "totals at DraftKings."
+    )
+    assert promos["prices"]["read"] is True
+
+
+def test_with_no_market_on_the_list_the_smart_bets_page_has_nothing_to_read(
+    client: TestClient, settings: Settings, odds_api: FakeOddsApi
+) -> None:
+    write_markets(settings.markets_file, entry(("fanduel",), "basketball_nba", ("h2h",)))
+
+    page = client.get("/api/smart-bets").json()
+    read = client.post("/api/smart-bets/prices", headers=FROM_APP).json()
+
+    assert odds_api.requests == []
+    assert page["prices"]["credits"] == 0
+    assert read["summary"][0].startswith(
+        "None of the markets asked for is on your Pennsylvania markets list"
+    )
+
+
+def test_a_missing_pennsylvania_list_is_an_error(
+    client: TestClient, settings: Settings, odds_api: FakeOddsApi
+) -> None:
+    write_promos(settings)
+    settings.markets_file.unlink()
+
+    for response in (client.get("/api/promos"), client.get("/api/smart-bets")):
+        assert response.status_code == 409
+        assert response.json()["detail"].startswith("There is no Pennsylvania markets list at ")
+    assert odds_api.requests == []
