@@ -1048,6 +1048,16 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   was worth. A longer parlay than the schedule's largest is not tried. Each leg comes from
   a sport already being read, so the search costs no more credits. `promos --list` and the
   web app's Promotions page show the schedule.
+- **Same-game parlays are not priced.** A parlay is built with one leg from each of its
+  games, though a parlay token may also cover several legs from one game. Legs from one
+  game move together, so the chance that they all win is not their separate chances
+  multiplied, and a book sets its own price for the combination, which is not its prices
+  for the legs multiplied either. The Odds API gives only each leg's price, so there is
+  nothing to set a fair chance against. A few other providers document a book's own price
+  for a same-game parlay, but each would need a new key and a check against the rules in
+  `ROADMAP.md`, and a fair chance would still need to know how far the legs move together.
+  `ROADMAP.md` records what was checked
+  ([#52](https://github.com/JustinGOrefice/SportsTools/issues/52)).
 - **A boosted price** is the one kind that does not look for its bet. You name it: the
   game, the market by The Odds API's key, the side, the line and, for a prop, the player.
   The tool reads that one game, at a credit for each market named, and sets the boosted

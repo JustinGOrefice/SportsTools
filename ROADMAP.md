@@ -906,6 +906,39 @@ The parlay boost that grows with each leg
 - `promos --list` and the web app's Promotions page show the schedule, and
   `promos.example.toml` has an example. It was tested on made-up prices only.
 
+Same-game parlays ([#52](https://github.com/JustinGOrefice/SportsTools/issues/52)) were
+looked into on 2026-12-17, from each provider's own documentation:
+
+- **The Odds API gives no price for a combination.** Its v4 guide lists the endpoints for
+  sports, events, odds, an event's markets, participants and scores, and their historical
+  versions, and every market it names is one outcome's price. Its list of betting markets
+  does not mention parlays. A book sets its own price for a same-game parlay, so without
+  that price there is nothing to set a fair chance against, and the tool keeps pricing a
+  parlay with one leg from each of its games.
+- **Three other providers document a book's own price for one.** OddsPapi's same-game
+  parlay endpoint returns the bookmaker's price for a set of legs from one game and names
+  FanDuel in its examples, but not DraftKings, and its pricing page does not say which
+  plan includes it. OpticOdds' parlay pricer lists DraftKings among its books and not
+  FanDuel, and Phase 0 found no usable free tier there. OddsBlaze's same-game parlay
+  endpoint takes the book in its address and lists no books. SportsGameOdds, the backup
+  provider, says on its parlay page that it does not return a same-game parlay price,
+  because the books price the correlation themselves.
+- **Those prices come from the book.** OddsPapi's guide says a same-game parlay call can
+  "round-trip the bookmaker", and that a book left out of the answer is one whose "own
+  pricing service could not resolve the parlay". Whether reading a book's price that way,
+  through a provider, keeps to the rule against automated access to a sportsbook is the
+  owner's to judge, after reading that provider's terms. Each would also be a new key, on
+  a plan the owner would have to choose.
+- **A fair chance would need more than the price.** It needs how far two outcomes of one
+  game move together, for the pairs that are offered most. The backtest measures it for
+  two players' fantasy scores in one game, which is a start for player props. For a
+  game's result with its total, the nflverse schedules the tool already reads give each
+  game's spread and total lines, and both teams' scores are in the same schedules, so it
+  could be measured from past seasons. Neither has been done for a same-game parlay.
+
+So a parlay token is valued on parlays with one leg from each game, and the README says
+so under Promotions.
+
 ### Phase 6: Smart bets and tracking
 
 - The fair price for a market is the consensus across books with the margin removed. FanDuel
