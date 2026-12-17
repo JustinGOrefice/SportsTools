@@ -504,6 +504,90 @@ def test_a_large_parlay_boost_moves_to_longer_legs() -> None:
     )
 
 
+def test_a_boost_that_grows_with_the_legs_takes_the_number_worth_the_most() -> None:
+    # A big step up at three legs pays for the third leg's margin.
+    entry = promotion("parlay_boost", boost_by_legs={2: 5, 3: 60}, max_stake=25)
+
+    recommendation = one(entry)
+
+    by_brute_force = {
+        legs: best_boost_by_brute_force(slate(), "fanduel", legs, boost)
+        for legs, boost in ((2, 0.05), (3, 0.6))
+    }
+    assert [legs for legs, _ in recommendation.by_legs] == [2, 3]
+    for legs, value in recommendation.by_legs:
+        assert value == pytest.approx(by_brute_force[legs])
+    unhedged = recommendation.unhedged
+    assert unhedged is not None
+    assert len(unhedged.legs) == 3
+    assert unhedged.expected_value == pytest.approx(max(by_brute_force.values()))
+    prices = [leg.price for leg in unhedged.legs]
+    chances = [leg.probability for leg in unhedged.legs]
+    assert unhedged.expected_value == pytest.approx(
+        valuation.parlay_boost(25.0, prices, chances, 0.6)
+    )
+    assert recommendation.hedged is None
+
+
+def test_a_boost_that_barely_grows_stays_at_fewer_legs() -> None:
+    # One more point of boost does not pay for another leg's margin.
+    entry = promotion("parlay_boost", boost_by_legs={2: 5, 3: 6}, max_stake=25)
+
+    recommendation = one(entry)
+
+    two, three = (value for _, value in recommendation.by_legs)
+    assert two is not None
+    assert three is not None
+    assert two > three
+    assert recommendation.unhedged is not None
+    assert len(recommendation.unhedged.legs) == 2
+    assert recommendation.unhedged.expected_value == pytest.approx(
+        best_boost_by_brute_force(slate(), "fanduel", 2, 0.05)
+    )
+
+
+def test_a_number_of_legs_with_too_few_games_is_tried_and_skipped() -> None:
+    # The slate has three games, so a parlay of four cannot be made.
+    entry = promotion("parlay_boost", boost_by_legs={2: 5, 4: 200}, max_stake=25)
+
+    recommendation = one(entry)
+
+    assert recommendation.by_legs[1] == (4, None)
+    assert recommendation.unhedged is not None
+    assert len(recommendation.unhedged.legs) == 2
+
+
+def test_a_growing_boost_with_no_number_of_legs_that_fits_has_no_play() -> None:
+    entry = promotion("parlay_boost", boost_by_legs={4: 20, 5: 30}, max_stake=25)
+
+    recommendation = one(entry)
+
+    assert recommendation.unhedged is None
+    assert recommendation.by_legs == ()
+    assert not recommendation.worth_using
+
+
+def test_a_boost_for_one_number_of_legs_lists_no_numbers() -> None:
+    recommendation = one(promotion("parlay_boost", boost=25, legs=2, max_stake=25))
+
+    assert recommendation.by_legs == ()
+
+
+def test_a_growing_boost_searches_each_number_of_legs(monkeypatch: pytest.MonkeyPatch) -> None:
+    # With too many parlays to try, each number of legs is searched with its own boost.
+    monkeypatch.setattr(optimizer, "MAX_PARLAYS_TRIED", 1)
+    entry = promotion("parlay_boost", boost_by_legs={2: 5, 3: 60}, max_stake=25)
+
+    searched = one(entry)
+
+    assert [legs for legs, _ in searched.by_legs] == [2, 3]
+    assert searched.unhedged is not None
+    assert len(searched.unhedged.legs) == 3
+    assert searched.unhedged.expected_value == pytest.approx(
+        best_boost_by_brute_force(slate(), "fanduel", 3, 0.6)
+    )
+
+
 def test_parlay_insurance_is_tried_on_every_parlay() -> None:
     unhedged = one(promotion("parlay_insurance", legs=2, max_stake=25)).unhedged
 
