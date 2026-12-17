@@ -724,8 +724,9 @@ uv run python scripts/backtest_stash.py --week 4 --ahead 3
 For each season from `--first` to `--last` it values the players near the starters of a
 12-team league at `--week`, sets the later value projected for the `--ahead` seasons after
 against what they added, and for each margin prints how often a stash of at least that much
-paid off, on the seasons before `--held-out-from` and on the ones from it. It takes about
-half a minute once the statistics are cached.
+paid off, on the seasons before `--held-out-from` and on the ones from it. `--last` plus
+`--ahead` has to be a season played in full, so a season still being played is refused. It
+takes about half a minute once the statistics are cached.
 
 ## Review
 

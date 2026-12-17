@@ -32,6 +32,7 @@ import random
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
 from sportstools.projections.nflverse import POSITION_NAMES, STAT_FRAME_COLUMNS, stat_line
@@ -45,6 +46,7 @@ from sportstools.values.ages import (
     season_games,
     season_lines,
 )
+from sportstools.values.fit import FIRST_SEASON, last_finished_season
 from sportstools.values.worth import Later, later_value
 
 STARTERS = {"QB": 12, "RB": 30, "WR": 42, "TE": 12, "K": 12}
@@ -225,7 +227,18 @@ def main() -> None:
     )
     args = parser.parse_args()
     last_data = args.last + args.ahead
-    lines, weekly = load(1999, last_data, args.cache_dir)
+    finished = last_finished_season(datetime.now(UTC).astimezone().date())
+    if args.ahead < 1:
+        parser.error("--ahead must be at least 1")
+    if args.first <= FIRST_SEASON:
+        parser.error(f"--first must be after {FIRST_SEASON}, so the curves have a season to fit")
+    if args.last < args.first:
+        parser.error("--last must not be before --first")
+    if last_data > finished:
+        parser.error(
+            f"--last plus --ahead must be at most {finished}, the last season played in full"
+        )
+    lines, weekly = load(FIRST_SEASON, last_data, args.cache_dir)
     margins = [int(margin) for margin in args.margins.split(",")]
     fitted: tuple[list[Valued], list[Pair]] = ([], [])
     held: tuple[list[Valued], list[Pair]] = ([], [])
@@ -238,8 +251,8 @@ def main() -> None:
         into[1].extend(pairs)
         print(f"{season}: {len(valued)} players, {len(pairs)} pairs")
     print(
-        f"\nWeek {args.week}, {args.ahead} seasons on; curves fitted on 1999 to the season "
-        "before each one."
+        f"\nWeek {args.week}, {args.ahead} seasons on; curves fitted on {FIRST_SEASON} to the "
+        "season before each one."
     )
     report(
         f"Seasons {args.first} to {args.held_out_from - 1} (margin chosen on these)",
