@@ -923,6 +923,47 @@ A bet-and-get whose reward is not a bonus bet
   stake. It cannot be given with `requires_win`, which is for one bet.
 - `promos.example.toml` has an example. It was tested on made-up prices only.
 
+Futures ([#51](https://github.com/JustinGOrefice/SportsTools/issues/51)) were built on
+2026-12-17:
+
+- **The data.** The Odds API lists each competition with futures, such as
+  `americanfootball_nfl_super_bowl_winner` or a golf major, as a sport of its own, with one
+  event and one market, `outrights`
+  ([outrights release notes](https://the-odds-api.com/releases/outrights.html),
+  [v4 guide](https://the-odds-api.com/liveapi/guides/v4/),
+  [betting markets](https://the-odds-api.com/sports-odds-data/betting-markets.html)).
+  The free list of sports marks the ones with futures (`has_outrights`), and reading one
+  costs a credit for up to ten books in a region, like any other market. The event's start
+  is the start of what decides it, and it has no home or away team. The documentation shows
+  the market in the US region but does not say whether FanDuel prices it; its World Series
+  page shows DraftKings. So `sportstools futures` lists the competitions for free, and
+  `sportstools futures KEY` reads one, for a credit, and says which books price its whole
+  field. The owner runs it before relying on a competition.
+- **A promotion for futures** names the competition as its `sport` and gives
+  `markets = ["outrights"]`, which is how it names the market it is for. A part of a
+  competition, such as a conference title, can be named only where The Odds API lists it
+  as a competition of its own, and the list from `sportstools futures` shows which it
+  does. `games` takes parts of the outcomes' names. Only a profit boost, a bonus bet and a
+  no-sweat bet take futures; the other kinds, a kickoff window and futures mixed with other
+  markets are refused.
+- **The fair chance** is the consensus of the books that price the whole field, the
+  outcomes that more than half of the books pricing the competition price. A book that
+  leaves part of it out is not counted, since its margin cannot be taken out of a cut-down
+  list. The margin is taken out with the power method, as everywhere else, which puts more
+  of it on the longer prices; nothing was fitted to choose it for futures, since no record
+  of settled futures prices is in the data. The choice moves a long price's chance more
+  than anything else, so the report also gives the chance and the expected value with the
+  same share taken from every price.
+- **No hedge** is worked out, and the report says why: no one bet at the other book covers
+  every way a futures bet loses.
+- **Settling.** The report says the bet settles once the competition is decided, no sooner
+  than its event's start, and that until then the stake is held back under the bankroll
+  rules, or the bonus bet's winnings wait.
+- A competition is read only once `pa-markets.toml` has `outrights` for it at the
+  promotion's book. The list does not have any yet: a competition is added once the
+  owner has seen its futures in the book's app in Pennsylvania.
+- It was tested on made-up prices only.
+
 Same-game parlays ([#52](https://github.com/JustinGOrefice/SportsTools/issues/52)) were
 looked into on 2026-12-17, from each provider's own documentation:
 

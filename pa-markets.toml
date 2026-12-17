@@ -12,9 +12,10 @@
 #
 # Each [[market]] entry has:
 #   books    "fanduel", "draftkings" or both
-#   sport    The Odds API's name for the sport, as in promos.toml: "americanfootball_nfl"
+#   sport    The Odds API's name for the sport, as in promos.toml: "americanfootball_nfl",
+#            or for a competition's futures: "americanfootball_nfl_super_bowl_winner"
 #   markets  The Odds API's names for the markets: "h2h" (moneyline), "spreads",
-#            "totals", or a player prop such as "player_pass_tds"
+#            "totals", a player prop such as "player_pass_tds", or "outrights" for futures
 #   note     how and when the entry was confirmed. The tool does not read it
 
 [[market]]

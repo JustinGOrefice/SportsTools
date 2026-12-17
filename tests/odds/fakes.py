@@ -133,7 +133,8 @@ class FakeOddsApi:
             return failure
         if path not in self.routes:
             return httpx.Response(404, json=error_json("EVENT_NOT_FOUND"))
-        cost = 0 if path.endswith("/events") else self._cost(request)
+        # Listing events and sports is free.
+        cost = 0 if path.endswith("/events") or path == "/sports" else self._cost(request)
         self.remaining -= cost
         self.used += cost
         return httpx.Response(
@@ -173,3 +174,61 @@ def standard_odds_api() -> FakeOddsApi:
         EVENT_ODDS_PATH: event_odds_json(),
     }
     return fake
+
+
+FUTURES = "americanfootball_nfl_super_bowl_winner"
+FUTURES_PATH = f"/sports/{FUTURES}/odds"
+
+
+def sports_json() -> list[dict[str, Any]]:
+    """The free list of sports, with a made-up competition that has futures."""
+    return [
+        {
+            "key": SPORT,
+            "group": "American Football",
+            "title": "NFL",
+            "description": "US Football",
+            "active": True,
+            "has_outrights": False,
+        },
+        {
+            "key": FUTURES,
+            "group": "American Football",
+            "title": "NFL Super Bowl Winner",
+            "description": "Super Bowl Winner 2026/2027",
+            "active": True,
+            "has_outrights": True,
+        },
+        {
+            "key": "golf_masters_tournament_winner",
+            "group": "Golf",
+            "title": "Masters Tournament Winner",
+            "description": "2027 Winner",
+            "active": True,
+            "has_outrights": True,
+        },
+    ]
+
+
+def outrights_json(*prices: tuple[str, float]) -> dict[str, Any]:
+    return market_json("outrights", [{"name": name, "price": price} for name, price in prices])
+
+
+def futures_json() -> list[dict[str, Any]]:
+    """One competition's futures. Two books price the whole field and one leaves part out."""
+    field = (("Alpha Team", 3.5), ("Bravo Team", 5.0), ("Charlie Team", 7.0))
+    return [
+        {
+            "id": "abcdef0123456789abcdef0123456789",
+            "sport_key": FUTURES,
+            "sport_title": "NFL Super Bowl Winner",
+            "commence_time": "2027-02-07T23:30:00Z",
+            "home_team": None,
+            "away_team": None,
+            "bookmakers": [
+                book_json("fanduel", "FanDuel", [outrights_json(*field)]),
+                book_json("betmgm", "BetMGM", [outrights_json(*field)]),
+                book_json("lowvig", "LowVig.ag", [outrights_json(*field[:2])]),
+            ],
+        }
+    ]

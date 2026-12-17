@@ -31,6 +31,7 @@ def test_the_example_file_shows_every_kind() -> None:
     assert [type(entry) for entry in promotions] == [
         BonusBet,
         ProfitBoost,
+        ProfitBoost,
         NoSweat,
         DepositMatch,
         BetAndGet,
@@ -43,6 +44,7 @@ def test_the_example_file_shows_every_kind() -> None:
     # The examples are made up, and none of them lapses while the file is being read.
     assert all(entry.name.startswith("Example") for entry in promotions)
     assert all(entry.active(datetime.now(UTC)) for entry in promotions)
+    assert [entry.name for entry in promotions if entry.futures] == ["Example futures boost"]
 
 
 def test_a_promotion_with_only_what_it_needs() -> None:
@@ -451,7 +453,7 @@ def test_an_empty_file_has_no_promotions() -> None:
         ),
         (
             {"kind": "bonus_bet", "amount": 5, "markets": ["player_pass_yds"]},
-            "markets: only these markets are priced so far: h2h, spreads, totals",
+            "markets: only these markets are priced so far: h2h, outrights, spreads, totals",
         ),
         ({"kind": "bonus_bet", "amount": 5, "markets": []}, "markets: only these markets"),
         ({"kind": "bonus_bet", "amount": 5, "expires": "soon"}, "expires: "),

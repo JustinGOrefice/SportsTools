@@ -11,7 +11,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from sportstools.odds.maths import MIN_OUTCOMES, MarginMethod, fair_probabilities
-from sportstools.odds.models import OWNER_BOOKS, BookOdds, Event, Market, Outcome
+from sportstools.odds.models import OUTRIGHTS, OWNER_BOOKS, BookOdds, Event, Market, Outcome
 
 # A fair chance from fewer books than this is thin: a consensus of the owner's own books
 # and one or two others says little about the market. The smart bets leave such a line
@@ -235,11 +235,19 @@ def fair_chances(
 
     `power` is the default because it takes more of the margin from the longer prices,
     where bookmakers tend to put it. The other method would rate long shots too highly.
+
+    A futures market counts only at the books that price its whole field, as
+    `futures_field` finds it.
     """
     chances: dict[Selection, list[float]] = {}
     for event in events:
+        field = futures_field(event)
         for book in event.books:
             for market in book.markets:
+                if market.key == OUTRIGHTS and not field <= _names(market):
+                    # A futures market's margin is spread over its whole field, so a book
+                    # that leaves part of the field out is not counted: see `futures_field`.
+                    continue
                 for outcome in market.outcomes:
                     sides = line(market, outcome)
                     if sides is None:
@@ -251,3 +259,31 @@ def fair_chances(
     return {
         key: FairChance(sum(values) / len(values), len(values)) for key, values in chances.items()
     }
+
+
+def futures_field(event: Event) -> frozenset[str]:
+    """The field of an event's futures market: every outcome most of its books price.
+
+    A futures market has many outcomes, and its margin is large and spread unevenly over
+    them, more of it on the long shots. Taking a book's margin out of part of the field
+    would hand the chances of the outcomes it leaves out to the ones it shows. So a book
+    counts toward the consensus only when it prices the whole field: every outcome that
+    more than half of the books pricing the market show. Books differ at the edges, such
+    as a long shot one book has already taken off, which is why the field is not every
+    outcome any book shows. An outcome a book shows beyond the field stays in that book's
+    own margin.
+
+    Empty when the event has no futures market.
+    """
+    fields = [
+        _names(market) for book in event.books if (market := book.market(OUTRIGHTS)) is not None
+    ]
+    counts: dict[str, int] = {}
+    for names in fields:
+        for name in names:
+            counts[name] = counts.get(name, 0) + 1
+    return frozenset(name for name, count in counts.items() if count * 2 > len(fields))
+
+
+def _names(market: Market) -> frozenset[str]:
+    return frozenset(outcome.name for outcome in market.outcomes)

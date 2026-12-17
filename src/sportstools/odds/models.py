@@ -7,7 +7,7 @@ Prices are decimal odds. Books and markets are named by short keys, such as `fan
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 # The books the owner has accounts at. Bets are only ever recommended at these; any other
 # book is read for its prices alone.
@@ -22,6 +22,12 @@ MONEYLINE = "h2h"
 SPREADS = "spreads"
 TOTALS = "totals"
 FEATURED_MARKETS = frozenset({MONEYLINE, SPREADS, TOTALS})
+# A futures market: who wins a competition, such as a league's title or a tournament,
+# bet on before it is played. The Odds API lists each competition as a sport of its own,
+# such as "americanfootball_nfl_super_bowl_winner", with one event and this one market.
+OUTRIGHTS = "outrights"
+# The markets a provider returns for every event of a sport in one call.
+SPORT_WIDE_MARKETS = FEATURED_MARKETS | {OUTRIGHTS}
 
 
 class OddsError(Exception):
@@ -95,6 +101,9 @@ class Event:
     # When this was read from the provider. A cached answer keeps its first time.
     fetched_at: datetime
     books: tuple[BookOdds, ...] = ()
+    # The provider's name for the sport or the competition, such as "NFL Super Bowl
+    # Winner". A futures event has no teams, so this is what names it.
+    title: str | None = None
 
     def book(self, key: str) -> BookOdds | None:
         return next((book for book in self.books if book.book == key), None)
@@ -102,6 +111,21 @@ class Event:
     def started(self, now: datetime) -> bool:
         """Whether the game has kicked off, after which its prices are in-play prices."""
         return self.kickoff <= now
+
+
+@dataclass(frozen=True)
+class Competition:
+    """A sport or a competition the provider lists, and whether it has futures."""
+
+    # The provider's key, as a promotion names it in `sport`.
+    key: str
+    title: str
+    # The sport it is part of, such as "American Football".
+    group: str
+    # Whether its prices are futures: who wins it, rather than single games.
+    has_outrights: bool
+    # Whether it is in season, so that its prices can be read.
+    active: bool
 
 
 @dataclass(frozen=True)
@@ -115,6 +139,14 @@ class Usage:
     as_of: datetime
 
 
+@runtime_checkable
+class ListsCompetitions(Protocol):
+    """A provider that lists its sports and competitions, for free."""
+
+    def competitions(self) -> list[Competition]:
+        """Every sport and competition in season, futures among them."""
+
+
 class OddsSource(Protocol):
     """A provider of odds. The Odds API is the first; the rest of the tool sees only this."""
 
@@ -122,7 +154,8 @@ class OddsSource(Protocol):
         """The sport's upcoming and in-play games, without prices."""
 
     def odds(self, sport: str, markets: Sequence[str], books: Sequence[str]) -> list[Event]:
-        """Every game of the sport, with the featured `markets` at each of the `books`."""
+        """Every event of the sport, with the sport-wide `markets` at each of the `books`:
+        the featured markets for games, and outrights for a competition's futures."""
 
     def event_odds(
         self, sport: str, event_id: str, markets: Sequence[str], books: Sequence[str]
