@@ -1696,13 +1696,14 @@ rough order of value for the effort:
    two rules: the best seed left against the worst, and the bracket as drawn. In nine
    re-seeding leagues with a bracket played, three rounds paired differently under the two
    rules, and Sleeper paired the best seed left with the worst in all three; no round
-   fitted neither rule. Two games among first-round losers did the same. In twelve leagues
-   sending 0, the five such rounds all kept the bracket as drawn. In the re-seeding leagues
-   counted, the first round was drawn as usual, with byes for the best seeds, and Sleeper
-   set a later round's teams once the round before ended, with no sources. Three deciding
-   rounds is a small sample, so the rule rests on it and on what the owner saw in the
-   Sleeper app, not on any documentation. The script prints only counts and anonymous
-   labels, and none of its output is recorded here.
+   fitted neither rule. Two games among teams that had lost, where the rules differed, did
+   the same. In twelve leagues sending 0 with a bracket played, the five such rounds all
+   kept the bracket as drawn. In the re-seeding leagues counted, the first round was drawn
+   as usual, with byes for the best seeds, and Sleeper set a later round's teams once the
+   round before ended, with no sources. Three deciding rounds is a small sample, so the
+   rule rests on it and on what the owner saw in the Sleeper app, not on any documentation.
+   The script prints only counts and anonymous labels, and none of its output is recorded
+   here.
 
    With that rule, the title chance in a re-seeding league of more than two rounds
    follows the re-seeding: the first round is played as Sleeper drew it, and each round
