@@ -236,6 +236,11 @@ def test_a_bonus_bet_puts_none_of_your_own_money_at_risk() -> None:
     assert to_win(bet(odds=-200, stake=30)) == 15.0
 
 
+def test_a_boosted_bet_would_win_its_boosted_profit() -> None:
+    assert to_win(bet(odds=-200, stake=30, boost=50)) == 22.5
+    assert to_win(bet(odds=-200, stake=30, boost=50, boost_cap=5)) == 20.0
+
+
 def test_without_the_bet_log_no_bet_is_counted() -> None:
     found = tally(report(), SCHEDULE, None)
 

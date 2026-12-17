@@ -19,10 +19,14 @@ from tests.api.builders import (
     make_engine,
     make_settings,
 )
-from tests.fakes import league_json, standard_dataset
+from tests.fakes import LEAGUE_ID, OTHER_LEAGUE_ID, league_json, standard_dataset
 from tests.review.builders import review_dataset, review_sleeper
 
 REVIEW = "/api/review"
+LEAGUES = [
+    {"league_id": LEAGUE_ID, "name": "Synthetic League"},
+    {"league_id": OTHER_LEAGUE_ID, "name": "Commissioner Only"},
+]
 SOURCE = "Projections: the baseline, an average of each player's recent games."
 
 
@@ -41,7 +45,10 @@ def test_the_review_grades_every_finished_week(client: TestClient) -> None:
     assert body["source"] == SOURCE
     assert body["message"] is None
     assert body["notes"] == [*NOTES, ATTRIBUTION]
-    team, other = body["teams"]
+    assert body["leagues"] == LEAGUES
+    # The season's first league is the one reviewed when none is asked for.
+    assert body["league"] == LEAGUE_ID
+    [team] = body["teams"]
     assert team["league"]["team_name"] == "Synthetic Squad"
     assert team["skipped"] is None
     weeks, best, tool, record = team["summary"]
@@ -79,8 +86,53 @@ def test_the_review_grades_every_finished_week(client: TestClient) -> None:
         "Week 13: you set the best lineup there was, and the tool would have set the same one."
     )
     assert fourteen["text"] == "Week 14"
+
+
+def test_another_league_is_reviewed_alone(recorder: ReviewRecorder, client: TestClient) -> None:
+    body = client.get(REVIEW, params={"league": OTHER_LEAGUE_ID}).json()
+
+    assert (body["league"], body["leagues"]) == (OTHER_LEAGUE_ID, LEAGUES)
+    [other] = body["teams"]
+    assert other["league"]["name"] == "Commissioner Only"
     assert (other["skipped"], other["summary"], other["weeks"]) == (NO_TEAM, [], [])
     assert other["table"]["rows"] == []
+    # The league not chosen is not read, so it is not reviewed.
+    assert not [path for path in recorder.sleeper.requests if f"/league/{LEAGUE_ID}/" in path]
+
+
+def test_only_the_chosen_league_is_read(recorder: ReviewRecorder, client: TestClient) -> None:
+    client.get(REVIEW, params={"league": LEAGUE_ID})
+
+    assert not [path for path in recorder.sleeper.requests if OTHER_LEAGUE_ID in path]
+
+
+@pytest.mark.parametrize("league", ["900000000000000009", "not a league", ""])
+def test_a_league_not_in_the_season_falls_back_to_the_first(
+    client: TestClient, league: str
+) -> None:
+    body = client.get(REVIEW, params={"league": league}).json()
+
+    assert body["league"] == LEAGUE_ID
+    assert [team["league"]["league_id"] for team in body["teams"]] == [LEAGUE_ID]
+
+
+def test_a_league_of_another_season_falls_back_to_that_seasons_first(
+    recorder: ReviewRecorder, client: TestClient
+) -> None:
+    earlier = [league_json(league_id="800000000000002024", name="Older League", season="2024")]
+    recorder.sleeper.routes[leagues_path(2024)] = earlier
+
+    body = client.get(REVIEW, params={"season": 2024, "league": OTHER_LEAGUE_ID}).json()
+
+    assert body["leagues"] == [{"league_id": "800000000000002024", "name": "Older League"}]
+    assert body["league"] == "800000000000002024"
+
+
+def test_a_league_is_kept_with_a_week(client: TestClient) -> None:
+    body = client.get(REVIEW, params={"week": 13, "league": OTHER_LEAGUE_ID}).json()
+
+    assert (body["week"], body["league"]) == (13, OTHER_LEAGUE_ID)
+    assert [team["league"]["league_id"] for team in body["teams"]] == [OTHER_LEAGUE_ID]
 
 
 def item(text: str, *items: dict[str, Any]) -> dict[str, Any]:
@@ -138,6 +190,8 @@ def test_a_season_with_no_finished_week_has_nothing_to_review(
 
     assert body["message"] == "No week of 2026 is finished yet, so there is nothing to review."
     assert (body["teams"], body["finished"]) == ([], [])
+    # The leagues are still there to choose from.
+    assert (body["leagues"], body["league"]) == (LEAGUES, LEAGUE_ID)
     assert not [path for path in recorder.sleeper.requests if "/matchups/" in path]
 
 

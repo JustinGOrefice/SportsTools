@@ -352,6 +352,14 @@ export const playoffsPage: PlayoffsPage = {
         ["Third Team", "26%", "13%"],
       ],
     },
+    bracket_lead: "Each match on the way to the title:",
+    bracket: [
+      "Round 1, in weeks 14 and 15: Synthetic Squad (you) beat Sixth Team, 241.30 to 230.12.",
+      "Round 1, in weeks 14 and 15: Rival Squad against Third Team, 118.40 to 120.02 so far, " +
+        "from week 14. Chance to win it: Rival Squad 56%, Third Team 44%.",
+      "Round 2, in weeks 16 and 17: Synthetic Squad (you) against Rival Squad or Third Team. " +
+        "Chance to win it: Synthetic Squad (you) 41%, Rival Squad 33%, Third Team 26%.",
+    ],
     cautions: ["A round over two weeks goes to the team that scores more over both of them."],
   },
   skipped: null,
@@ -730,6 +738,8 @@ export const racePage: PlayoffsPage = {
         ["Fifth Team", "16%", "3%"],
       ],
     },
+    bracket_lead: "Each match on the way to the title:",
+    bracket: [],
     cautions: [
       "The playoffs start in week 15. The chance to win the title takes in every bracket the " +
         "games before then may seed, each as often as the runs of those games seed it.",
@@ -738,10 +748,18 @@ export const racePage: PlayoffsPage = {
   skipped: null,
 };
 
-/** The review of the lineups set in 2026, with an earlier season to choose. */
+/**
+ * The review of the lineups set in 2026 in the first of two leagues, with an earlier season
+ * to choose.
+ */
 export const reviewPage: ReviewPage = {
   season: 2026,
   seasons: [2026, 2025],
+  leagues: [
+    { league_id: "800000000000000001", name: "Synthetic League" },
+    { league_id: "800000000000000002", name: "Commissioner Only" },
+  ],
+  league: "800000000000000001",
   finished: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
   week: null,
   title: "Review of the lineups you set in weeks 1 to 14 of 2026",
@@ -783,6 +801,21 @@ export const reviewPage: ReviewPage = {
         item("Week 13: you set the best lineup there was, and the tool would have set the same one."),
       ],
     },
+  ],
+  message: null,
+  notes: [
+    "A stated percentage is the probability the tool gave that its pick would outscore yours. " +
+      "One season of calls is too few to judge those figures by: `sportstools backtest` " +
+      "checks them on many more.",
+    "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
+  ],
+};
+
+/** The review of the 2026 lineups in the league the user has no team in. */
+export const otherLeagueReview: ReviewPage = {
+  ...reviewPage,
+  league: "800000000000000002",
+  teams: [
     {
       league: {
         league_id: "800000000000000002",
@@ -796,13 +829,6 @@ export const reviewPage: ReviewPage = {
       table: { header: [], rows: [] },
       weeks: [],
     },
-  ],
-  message: null,
-  notes: [
-    "A stated percentage is the probability the tool gave that its pick would outscore yours. " +
-      "One season of calls is too few to judge those figures by: `sportstools backtest` " +
-      "checks them on many more.",
-    "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
   ],
 };
 

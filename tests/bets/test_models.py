@@ -115,6 +115,12 @@ def test_a_payout_overrides_what_the_odds_would_pay() -> None:
         ({"player": "Quinn Backer"}, "a moneyline, a spread or a total is on a team"),
         ({"market": "h2h", "point": None, "player": "Quinn Backer"}, "is on a team"),
         ({"market": "player_pass_yds", "player": ""}, "at least 1 character"),
+        ({"boost_cap": 25}, "boost_cap caps a boost: give the boost too"),
+        ({"boost": 0}, "greater than 0"),
+        ({"boost": -10}, "greater than 0"),
+        ({"boost": 5000}, "less than or equal to 1000"),
+        ({"boost": 50, "boost_cap": 0}, "greater than 0"),
+        ({"boost": "fifty"}, "valid number"),
     ],
 )
 def test_a_bet_that_does_not_add_up_is_rejected(changes: dict[str, object], message: str) -> None:
@@ -140,3 +146,54 @@ def test_a_prop_names_its_player() -> None:
 
     assert prop.player == "Quinn Backer"
     assert bet().player is None
+
+
+def test_a_profit_boost_adds_to_what_a_win_pays_beyond_the_stake() -> None:
+    plain = bet(market="h2h", point=None, odds=150, stake=20)
+    boosted = bet(market="h2h", point=None, odds=150, stake=20, boost=50)
+
+    assert plain.to_win == 30
+    assert plain.boost_extra == 0
+    assert boosted.boost_extra == 15
+    assert boosted.to_win == 45
+    # The listed price stays as it was. The boosted price is what a win pays at.
+    assert boosted.price == 2.5
+    assert boosted.boosted_price == 3.25
+
+
+def test_a_boost_s_cap_limits_the_extra_winnings() -> None:
+    capped = bet(market="h2h", point=None, odds=150, stake=100, boost=50, boost_cap=25)
+    under = bet(market="h2h", point=None, odds=150, stake=20, boost=50, boost_cap=25)
+
+    assert capped.boost_extra == 25
+    assert capped.to_win == 175
+    assert capped.boosted_price == 2.75
+    assert under.boost_extra == 15
+
+
+def test_a_boosted_bet_that_wins_pays_the_boosted_profit_without_a_payout() -> None:
+    won = settled("won", odds=-110, stake=22, boost=25)
+
+    assert won.returned == pytest.approx(22 + 20 * 1.25)
+    assert won.profit == pytest.approx(25)
+
+
+def test_a_boost_does_not_change_a_bet_that_did_not_win() -> None:
+    assert settled("lost", boost=50).profit == -20
+    assert settled("push", boost=50).profit == 0
+    assert settled("cash_out", boost=50, payout=30).profit == 10
+
+
+def test_a_boosted_bonus_bet_wins_the_boosted_profit() -> None:
+    won = settled("won", odds=150, stake=40, bonus_bet=True, boost=50)
+
+    assert (won.returned, won.profit) == (90, 90)
+
+
+def test_a_payout_overrides_a_boost_too() -> None:
+    assert settled("won", odds=150, stake=20, boost=50, payout=60).profit == 40
+
+
+@pytest.mark.parametrize("typed", ["50", "50%", " 50 % ", 50])
+def test_a_boost_is_read_with_or_without_its_percent_sign(typed: object) -> None:
+    assert bet(boost=typed).boost == 50

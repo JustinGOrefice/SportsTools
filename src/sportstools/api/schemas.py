@@ -252,6 +252,11 @@ class PlayoffsOut(Schema):
     # it, and the line that leads into them. No rows once the title is decided.
     table_lead: str
     table: TableOut
+    # Each match on the way to the title in words, every team's, with its result, its points
+    # so far and its chances, and the line that leads into them. Empty before the playoffs
+    # while the regular season's games left can still seed the bracket.
+    bracket_lead: str
+    bracket: list[str]
     # What the figures rest on, for this league.
     cautions: list[str]
 
@@ -604,6 +609,8 @@ def playoffs_out(outlook: PlayoffOutlook) -> PlayoffsOut:
             header=list(playoffs_report.TABLE_HEADER),
             rows=[list(row) for row in playoffs_report.table_rows(outlook)],
         ),
+        bracket_lead=playoffs_report.BRACKET_LEAD,
+        bracket=playoffs_report.bracket(outlook),
         cautions=playoffs_report.cautions(outlook),
     )
 

@@ -29,7 +29,7 @@ COLUMNS = tuple(Bet.model_fields)
 REQUIRED = ("placed", "book", "event", "market", "selection", "odds", "stake")
 
 _YES_NO = {True: "yes", False: "no"}
-_MONEY = frozenset({"stake", "payout"})
+_MONEY = frozenset({"stake", "payout", "boost_cap"})
 
 
 class BetLogError(BetsError):
@@ -196,6 +196,7 @@ def _identity(bet: Bet) -> tuple[object, ...]:
         (bet.player or "").casefold(),
         bet.point,
         bet.odds,
+        bet.boost,
         bet.stake,
         bet.bonus_bet,
     )

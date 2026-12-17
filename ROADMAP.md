@@ -491,6 +491,15 @@ width for the owner's league in its last regular-season week, which showed the t
 column wider than the screen; its gaps were narrowed the same day so that every column
 fits. No result of that run is recorded here.
 
+The tab gained the bracket on 2026-12-17, after the owner's test of week 14 found that it
+only showed his own next match, and nothing once his team missed the playoffs
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). Under the table it lists
+every match on the way to the title, every team's, with its result, Sleeper's points so
+far and each team's chance to win it, as `sportstools playoffs` prints them. A team outside
+the bracket, or knocked out of it, now sees the bracket and the table too, where the tab
+used to say only that the team was not in it. It has only been tested against made-up
+data so far.
+
 A Review page followed on 2026-12-12, in the main links, for the first part of
 [#74](https://github.com/JustinGOrefice/SportsTools/issues/74). It shows what
 `sportstools review` prints, from `/api/review`: in each league, the season in a few
@@ -813,9 +822,26 @@ The fair chance for a line with one side was built on 2026-12-11, in `odds/conse
 
 Left out so far: one game is a small sample, and all but one of the 21 lines were a point
 from the book's main line. An estimate further out is less sure than the figure says, and
-nothing limits how far out one is made. It should be measured again on more games and other
-markets, which costs a credit for each market in each game
-([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)). The search for the best
+nothing limited how far out one was made. On 2026-12-17 the owner chose to build a limit
+and to spend about 40 credits measuring the estimate again
+([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)). Built that day:
+
+- A line whose price's implied chance is more than `MAX_ESTIMATE_GAP`, 10 points, from
+  that of the same side of the book's line in full gets no estimate from that book. How
+  far the 21 lines were in chance was not recorded, so 10 is a judgment, to be set from
+  the check below. When every book that shows the bet is left out this way, the report
+  says so in place of saying that no line for the player is priced in full.
+- `sportstools check-estimate` reads games that have not kicked off, each for one player
+  prop market and its alternate lines, the markets taken in turn, and stops before the
+  next read could pass a cap on credits: 40 by default, about 20 games across two
+  markets. It sets each estimate against the other books' fair chance for the same line
+  and prints the miss in bands of distance (under 5, 5 to 10, 10 to 20 and 20 or more
+  points of chance), inside the limit and outside it, by market, beside taking nothing
+  out of the price and beside how far books that price a line in full differ from each
+  other. It was tested on made-up prices only; the owner runs it against real ones.
+
+Still open on #83: running the check and setting `MAX_ESTIMATE_GAP` and
+`TYPICAL_ESTIMATE_MISS` from what it finds, and the bonus bet's 70%. The search for the best
 prop under a profit boost ([#49](https://github.com/JustinGOrefice/SportsTools/issues/49))
 still reads no props, and the smart bets still count a line only when books price both of
 its sides.
@@ -936,9 +962,11 @@ Left out so far: closing prices are read only when the owner runs the command, a
 parlays and bets logged in the owner's own words get no closing price. A prop names its
 player in the `player` column since 2026-12-11, which the provider's prop prices name him
 by too, so a closing price for one could be read by the same match later
-([#78](https://github.com/JustinGOrefice/SportsTools/issues/78)). A profit boost cannot be
-recorded when a bet is logged, so the log's to-win leaves it out until the bet is settled
-with `--payout` ([#72](https://github.com/JustinGOrefice/SportsTools/issues/72)).
+([#78](https://github.com/JustinGOrefice/SportsTools/issues/78)). A profit boost has been
+recorded when a bet is logged since [#72](https://github.com/JustinGOrefice/SportsTools/issues/72):
+`bets add --boost` and `--boost-cap` keep it beside the listed odds, the to-win counts it,
+a won bet settles at the boosted payout without `--payout`, and closing-line value compares
+the price before the boost with the close, with the boost's worth shown apart.
 
 The owner logged a first real bet on 2026-12-11 and set his bankroll rules the same day.
 The bet was a player prop in a sport other than the NFL, found with the free game lookup
@@ -1543,6 +1571,20 @@ rough order of value for the effort:
      earlier weeks are over, so its figures do not change.
 
    The Matchup tab shows it with no change of its own, since it shows the command's lines.
+
+   The owner's test after week 14 of a round over two weeks found the first week's points
+   added up nowhere in the round's view, so on 2026-12-17 (#76):
+
+   - `matchups` gives the round's score so far, Sleeper's points for every starter whose
+     game has kicked off in either week, and says which week is still to play. It is left
+     out until a game of the round has kicked off.
+   - It gives the projected round total too: the two weeks' projected scores added, their
+     spreads added as squares, since the weeks are independent.
+   - `playoffs` gives each match's points so far, over the weeks of its round that have
+     kicked off, in the next match of the headline and in the bracket.
+
+   The Matchup and Playoffs tabs show the same lines. Neither has been run against the
+   owner's leagues yet.
 
    The chance to win the title followed the same day, in
    `src/sportstools/lineup/playoffs.py`, with `sportstools playoffs` to show it:

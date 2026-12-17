@@ -1,12 +1,14 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { draftReview, overview, reviewPage, tradesReview } from "./fixtures";
+import { draftReview, otherLeagueReview, overview, reviewPage, tradesReview } from "./fixtures";
 import { links } from "./router";
 import { follow, open, Refusal, serve } from "./testing";
 
 const REVIEW = "/api/review";
 const TRADES = "/api/review/trades";
+const FIRST = "800000000000000001";
+const OTHER = "800000000000000002";
 
 /** The text of each row of a table, its header first. */
 function rows(table: HTMLElement): string[][] {
@@ -82,10 +84,11 @@ describe("the review page", () => {
       ),
     ).toBeTruthy();
 
-    const other = screen.getByRole("heading", { name: "Commissioner Only", level: 2 }).parentElement;
-    if (other === null) throw new Error("the other league has a section");
-    expect(within(other).getByText("You have no team in this league.")).toBeTruthy();
-    expect(within(other).queryByRole("table")).toBeNull();
+    // One league is reviewed at a time: the season's first, with the others to choose from.
+    expect(options(picker("League"))).toEqual(["Synthetic League", "Commissioner Only"]);
+    expect(picker("League")).toHaveProperty("value", FIRST);
+    expect(screen.queryByRole("option", { name: /All leagues/ })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Commissioner Only", level: 2 })).toBeNull();
     // The note that one season is too few calls to judge by, with the command as code.
     expect(screen.getByText("sportstools backtest").tagName).toBe("CODE");
     expect(screen.getByText(/nflverse \(CC BY 4.0\)/)).toBeTruthy();
@@ -114,18 +117,21 @@ describe("the review page", () => {
     serve({
       [`${REVIEW}?season=2025`]: { ...reviewPage, season: 2025 },
       [`${REVIEW}?season=2025&week=13`]: { ...reviewPage, season: 2025, week: 13 },
+      [`${REVIEW}?season=2025&league=${FIRST}`]: { ...reviewPage, season: 2025 },
+      [`${REVIEW}?season=2025&week=13&league=${FIRST}`]: { ...reviewPage, season: 2025, week: 13 },
+      [`${REVIEW}?league=${FIRST}`]: reviewPage,
     });
     open(links.review(2025));
     await screen.findByText("Review of the lineups you set in weeks 1 to 14 of 2026");
 
-    // A week keeps the season it is in.
+    // A week keeps the season it is in, and the league shown.
     fireEvent.change(picker("Week"), { target: { value: "13" } });
-    expect(window.location.hash).toBe("#/review?season=2025&week=13");
+    expect(window.location.hash).toBe(`#/review?season=2025&week=13&league=${FIRST}`);
     await waitFor(() => {
       expect(picker("Week")).toHaveProperty("value", "13");
     });
     fireEvent.change(picker("Week"), { target: { value: "" } });
-    expect(window.location.hash).toBe("#/review?season=2025");
+    expect(window.location.hash).toBe(`#/review?season=2025&league=${FIRST}`);
     await waitFor(() => {
       expect(picker("Week")).toHaveProperty("value", "");
     });
@@ -136,7 +142,72 @@ describe("the review page", () => {
       expect(picker("Week")).toHaveProperty("value", "13");
     });
     fireEvent.change(picker("Season"), { target: { value: "2026" } });
-    expect(window.location.hash).toBe("#/review");
+    expect(window.location.hash).toBe(`#/review?league=${FIRST}`);
+  });
+
+  it("asks for the league in the address, and shows that league alone", async () => {
+    const asked = serve({ [`${REVIEW}?league=${OTHER}`]: otherLeagueReview });
+
+    open(links.review(undefined, undefined, OTHER));
+
+    const other = await screen.findByRole("heading", { name: "Commissioner Only", level: 2 });
+    expect(asked).toEqual([`${REVIEW}?league=${OTHER}`]);
+    expect(picker("League")).toHaveProperty("value", OTHER);
+    const section = other.parentElement;
+    if (section === null) throw new Error("the league has a section");
+    expect(within(section).getByText("You have no team in this league.")).toBeTruthy();
+    expect(within(section).queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Synthetic League", level: 2 })).toBeNull();
+  });
+
+  it("goes to the league picked, keeping the season and the week", async () => {
+    const asked = serve({
+      [`${REVIEW}?season=2025&week=13`]: { ...reviewPage, season: 2025, week: 13 },
+      [`${REVIEW}?season=2025&week=13&league=${OTHER}`]: {
+        ...otherLeagueReview,
+        season: 2025,
+        week: 13,
+      },
+      [`${REVIEW}?season=2025&league=${OTHER}`]: { ...otherLeagueReview, season: 2025 },
+      [`${REVIEW}?league=${OTHER}`]: otherLeagueReview,
+    });
+    open(links.review(2025, 13));
+    await screen.findByRole("heading", { name: "Synthetic League", level: 2 });
+
+    fireEvent.change(picker("League"), { target: { value: OTHER } });
+    expect(window.location.hash).toBe(`#/review?season=2025&week=13&league=${OTHER}`);
+    await screen.findByRole("heading", { name: "Commissioner Only", level: 2 });
+    expect(picker("League")).toHaveProperty("value", OTHER);
+
+    // A week keeps the league chosen.
+    fireEvent.change(picker("Week"), { target: { value: "" } });
+    expect(window.location.hash).toBe(`#/review?season=2025&league=${OTHER}`);
+    await waitFor(() => {
+      expect(picker("Week")).toHaveProperty("value", "");
+    });
+
+    // So does a season: the service answers with that season's first league instead when
+    // the user is not in this one there.
+    fireEvent.change(picker("Season"), { target: { value: "2026" } });
+    expect(window.location.hash).toBe(`#/review?league=${OTHER}`);
+    await waitFor(() => {
+      expect(picker("Season")).toHaveProperty("value", "2026");
+    });
+    expect(asked.at(-1)).toBe(`${REVIEW}?league=${OTHER}`);
+  });
+
+  it("shows the season's first league when the one asked for is not in it", async () => {
+    serve({
+      [`${REVIEW}?league=900000000000000009`]: reviewPage,
+      [`${REVIEW}?week=5&league=${FIRST}`]: { ...reviewPage, week: 5 },
+    });
+    open(links.review(undefined, undefined, "900000000000000009"));
+    await screen.findByRole("heading", { name: "Synthetic League", level: 2 });
+
+    expect(picker("League")).toHaveProperty("value", FIRST);
+    // What is picked next goes by the league shown, not the one the address asked for.
+    fireEvent.change(picker("Week"), { target: { value: "5" } });
+    expect(window.location.hash).toBe(`#/review?week=5&league=${FIRST}`);
   });
 
   it("says why nothing is reviewed, and offers no week when none is finished", async () => {
@@ -156,6 +227,7 @@ describe("the review page", () => {
       await screen.findByText("No week of 2026 is finished yet, so there is nothing to review."),
     ).toBeTruthy();
     expect(picker("Season")).toBeTruthy();
+    expect(options(picker("League"))).toEqual(["Synthetic League", "Commissioner Only"]);
     expect(screen.queryByRole("combobox", { name: "Week" })).toBeNull();
     expect(screen.queryByText(/^Projections:/)).toBeNull();
   });

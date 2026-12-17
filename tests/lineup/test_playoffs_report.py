@@ -6,23 +6,28 @@ import pytest
 
 from sportstools.lineup.playoffs import title_odds, title_path
 from sportstools.lineup.playoffs_report import (
+    BRACKET_LEAD,
     IN_FINAL,
     NAME_WIDTH,
     NO_BRACKET,
     NO_TEAM,
+    NOT_IN,
     NOT_IN_YET,
     NOTES,
     OUT,
     RACE_LEAD,
     RACE_LEAD_BYE,
     RACE_SEEDS,
+    RESEEDED_BRACKET,
     TABLE_LEAD,
     TWO_WEEKS,
     YOU_WON,
+    MatchScore,
     PlayoffOutlook,
     PlayoffRace,
     PlayoffsReport,
     TeamPlayoffs,
+    bracket,
     cautions,
     chance_text,
     headline,
@@ -162,6 +167,112 @@ def test_the_cautions_say_when_the_bracket_may_change_and_when_rounds_last_two_w
     assert cautions(outlook()) == []
 
 
+def test_the_bracket_gives_every_match_with_who_may_play_in_it_and_the_chances() -> None:
+    assert bracket(outlook()) == [
+        (
+            "Round 1, in week 15: Synthetic Squad (you) against Sixth Team. Chance to win it: "
+            "Synthetic Squad (you) 75%, Sixth Team 25%."
+        ),
+        (
+            "Round 1, in week 15: Fourth Team against Fifth Team. Chance to win it: Fourth Team "
+            "75%, Fifth Team 25%."
+        ),
+        (
+            "Round 2, in week 16: First Seed against Synthetic Squad (you) or Sixth Team. Chance "
+            "to win it: First Seed 75%, Synthetic Squad (you) 19%, Sixth Team 6%."
+        ),
+        (
+            "Round 2, in week 16: Second Seed against Fourth Team or Fifth Team. Chance to win "
+            "it: Second Seed 75%, Fourth Team 19%, Fifth Team 6%."
+        ),
+        (
+            "The final, in week 17: First Seed or Synthetic Squad (you) or Sixth Team against "
+            "Second Seed or Fourth Team or Fifth Team. Chance to win it: First Seed 56%, Second "
+            "Seed 28%, Synthetic Squad (you) 7%, Fourth Team 5%, Fifth Team 2%, Sixth Team 2%."
+        ),
+    ]
+
+
+def test_the_bracket_still_shows_the_results_and_points_once_the_user_is_out() -> None:
+    knocked_out = replace(
+        outlook(m1={"w": 6, "l": 3}),
+        scores={1: MatchScore((15,), 101.5, 110.25), 2: MatchScore((15,), 50.0, 40.0)},
+    )
+
+    assert headline(knocked_out) == [OUT]
+    assert bracket(knocked_out)[:3] == [
+        "Round 1, in week 15: Sixth Team beat Synthetic Squad (you), 110.25 to 101.50.",
+        (
+            "Round 1, in week 15: Fourth Team against Fifth Team, 50.00 to 40.00 so far. Chance "
+            "to win it: Fourth Team 75%, Fifth Team 25%."
+        ),
+        (
+            "Round 2, in week 16: First Seed against Sixth Team. Chance to win it: First Seed "
+            "75%, Sixth Team 25%."
+        ),
+    ]
+    # Each team that can still win it stays in the table.
+    assert [row[0] for row in table_rows(knocked_out)][:2] == ["First Seed", "Second Seed"]
+
+
+@pytest.mark.parametrize(("week", "expected"), [(15, NOT_IN), (14, NOT_IN_YET)])
+def test_a_team_outside_the_bracket_still_sees_it(week: int, expected: str) -> None:
+    outside = PlayoffOutlook(7, NAMES, outlook().odds, week, first_week=15)
+
+    assert headline(outside) == [expected]
+    assert [line.replace(" (you)", "") for line in bracket(outlook())] == bracket(outside)
+    assert len(table_rows(outside)) == 6
+
+
+def test_a_round_of_two_weeks_gives_its_points_so_far_and_the_week_they_are_from() -> None:
+    weeks = {1: (14, 15), 2: (16, 17), 3: (18, 19)}
+    found = replace(outlook(week=15, weeks=weeks), scores={1: MatchScore((14,), 120.34, 110.2)})
+
+    assert headline(found)[1] == (
+        "Next: round 1, in weeks 14 and 15, against Sixth Team, 120.34 to 110.20 so far, from "
+        "week 14. Chance to win it: 75%."
+    )
+    assert bracket(found)[0].startswith(
+        "Round 1, in weeks 14 and 15: Synthetic Squad (you) against Sixth Team, 120.34 to 110.20 "
+        "so far, from week 14. Chance to win it: "
+    )
+    # From the second team's side, its own points come first.
+    theirs = replace(found, mine=6)
+    assert ", against Synthetic Squad, 110.20 to 120.34 so far, " in headline(theirs)[1]
+
+
+def test_a_side_with_nobody_in_it_goes_through_without_a_game() -> None:
+    lone = [match(1, 1, t1=3), match(2, 2, t1_from={"w": 1}, t2=1)]
+    odds = title_odds(title_path(lone), {1: (15,), 2: (16,)}, lower_wins)
+    decided = [match(1, 1, t1=3, w=3), match(2, 2, t1_from={"w": 1}, t2=1)]
+    after = title_odds(title_path(decided), {1: (15,), 2: (16,)}, lower_wins)
+
+    assert bracket(PlayoffOutlook(3, NAMES, odds, 15, first_week=15))[0] == (
+        "Round 1, in week 15: Synthetic Squad (you) goes through without a game."
+    )
+    assert bracket(PlayoffOutlook(3, NAMES, after, 15, first_week=15))[0] == (
+        "Round 1, in week 15: Synthetic Squad (you) went through without a game."
+    )
+
+
+def test_a_re_seeding_bracket_leaves_out_the_matches_whose_teams_are_not_set() -> None:
+    reseeded = replace(outlook(6, m1={"w": 3, "l": 6}), reseeds=True)
+
+    assert [line.split(":")[0] for line in bracket(reseeded)] == [
+        "Round 1, in week 15",
+        "Round 1, in week 15",
+        "Round 2, in week 16",
+    ]
+    assert table_rows(reseeded) == []
+    assert cautions(reseeded) == [RESEEDED_BRACKET]
+
+
+def test_before_the_playoffs_are_seeded_the_bracket_is_left_out() -> None:
+    seeded = SeededTitle({3: 0.2}, {3: 0.1})
+
+    assert bracket(replace(outlook(), seeded=seeded)) == []
+
+
 def test_the_report_shows_each_league() -> None:
     league = League.model_validate(league_json())
     lineup = team_lineup([("QB", player("Quinn", "QB", 20.0))])
@@ -186,6 +297,8 @@ def test_the_report_shows_each_league() -> None:
             "  Next: round 1, in week 15, against Sixth Team. Chance to win it: 75%.",
             f"  {TABLE_LEAD}",
             *(f"    {row}" for row in table(outlook())),
+            f"  {BRACKET_LEAD}",
+            *(f"    {line}" for line in bracket(outlook())),
             "",
             "Commissioner Only (2026)",
             f"  {NO_TEAM}",

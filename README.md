@@ -46,6 +46,7 @@ uv run sportstools review trades # what each side of your trades got afterwards
 uv run sportstools review waivers  # what the players you picked up and dropped did next
 uv run sportstools promos        # the best play for each sportsbook promotion you have
 uv run sportstools smart-bets    # the prices at your books that beat the fair price
+uv run sportstools check-estimate  # measure the estimate for a line with one side (spends credits)
 uv run sportstools bets report   # the return and closing-line value of the bets you log
 uv run sportstools backtest      # how the projections and the confidence figures did on past weeks
 scripts/serve.sh                  # the web app at http://127.0.0.1:8000 (needs Node.js)
@@ -323,9 +324,13 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
     Chance to win the round of weeks 15 and 16: 41% with your lineup as set, >99% with the start/sit changes.
     Final score in week 15: 100.00 against 98.00, so you start week 16 2.00 points ahead.
     Projected score in week 16: 55.3 ± 1.0 as set and 66.2 ± 1.4 with the changes, against 57.6 ± 1.2.
+    Round score so far, from week 15: 100.00 against 98.00. Week 16 is still to play.
+    Projected round total: 155.3 ± 1.0 as set and 166.2 ± 1.4 with the changes, against 155.6 ± 1.2.
   ```
 
-  The other week counts at Sleeper's points once its games are over, as set with the points
+  The round's score so far adds Sleeper's points for every starter whose game has kicked
+  off, in either week, and is left out until one has. The projected round total adds the
+  two weeks' projected scores. The other week counts at Sleeper's points once its games are over, as set with the points
   so far while they are on, and, before anyone has set a lineup for it, with the lineup
   `start-sit` would set for each team, with today's injury statuses. When Sleeper pairs
   other teams in the round's other week, the chance is for this week alone, and the report
@@ -373,6 +378,24 @@ Synthetic League (2026): Synthetic Squad
   the team that scores more over both, and the report says so.
 - The games for third and fifth place are left out: the title game is the last match a
   team reaches by winning. A team with a bye is sure of its next round.
+- Under the table comes the bracket, every team's: each match on the way to the title, with
+  its result once it is decided, Sleeper's points so far once its round has kicked off, and
+  each team's chance to win it. The next match in the headline gives its points so far too,
+  and in a round of two weeks says which weeks they are from. A team outside the bracket,
+  or knocked out of it, still sees the bracket and the table. With made-up teams, once
+  yours is out:
+
+  ```
+    Your team is out of the running for the title.
+    ...
+    Each match on the way to the title:
+      Round 1, in week 15: Sixth Team beat Synthetic Squad (you), 110.25 to 101.50.
+      Round 1, in week 15: Fourth Team against Fifth Team, 50.00 to 40.00 so far. Chance to win it: Fourth Team 75%, Fifth Team 25%.
+      Round 2, in week 16: First Seed against Sixth Team. Chance to win it: First Seed 75%, Sixth Team 25%.
+  ```
+
+  Before the playoffs, while the regular season's games left can still seed it, the
+  bracket is left out.
 - Before the playoffs start, the chance to win the title takes in every bracket the
   regular season's games left may seed, as the chance to make the playoffs below
   describes. Where that chance is left out, it uses the bracket Sleeper has filled from
@@ -384,7 +407,8 @@ Synthetic League (2026): Synthetic Squad
   final, that changes no game, so the chance is given. With more rounds the title chance
   is left out while it is open, with the reason, and the chance to make the playoffs below
   is still given. A team that is out, and the winner once the final is played, are named
-  as before.
+  as before; for them the table is left out, and so is each match of the bracket whose
+  teams are not set yet.
   Following the re-seeding is
   [#66](https://github.com/JustinGOrefice/SportsTools/issues/66).
 - `--league` looks at one league and `--source baseline` uses the baseline's projections.
@@ -851,9 +875,12 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   chance were counted like that. It is a rougher figure than a full line gives: on real
   lines where the answer was known from other books it was about 2.8 points out on
   average, and a little high, against about 1 point between books that price both sides.
-  When no book prices any line for the player in full, there is no fair chance, and the
-  report gives the chance at which the boosted price breaks even beside the chances the
-  ordinary prices imply.
+  That was one game, with lines near the main one, so a line whose price is more than 10
+  points of chance from the book's line in full gets no estimate from that book.
+  `sportstools check-estimate` measures it on more games (see [Odds](#odds)). When no book
+  prices any line for the player in full, or every such line is too far away, there is no
+  fair chance, and the report says which and gives the chance at which the boosted price
+  breaks even beside the chances the ordinary prices imply.
 - **Fair chance** is the average, across up to ten books that show the same line, of each
   book's prices with its margin removed. **Expected value** is what the promotion is worth
   on average at that chance. Both are estimates.
@@ -986,8 +1013,15 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   log keeps your own words for any market but a moneyline, a spread or a total, which are
   on a team and take no player. A file to import can carry a `player` column too, and a
   log from before that column reads as it did.
+- **Profit boosts.** Give `--odds` as the book listed them, before the boost, and the boost
+  in `--boost`: `--boost 50` for a 50% boost on the profit. When the book caps the extra
+  winnings, `--boost-cap 25` gives the most it adds, in dollars. The log keeps both beside
+  the odds, in the `boost` and `boost_cap` columns, which a file to import can carry too;
+  a log from before them reads as it did. While the bet is open, `bets list` shows what it
+  would win with the boost.
 - **Settling.** The result is `won`, `lost`, `push`, `void` or `cash_out`. What the bet paid
-  is worked out from the odds unless `--payout` gives it, which a cash-out needs.
+  is worked out from the odds and any profit boost unless `--payout` gives it, which a
+  cash-out needs.
 - **Closing-line value.** `bets close` reads the price at your own book for each open bet
   whose game kicks off within the hour, or the minutes `--within` gives, and the fair
   chance across the books at that moment. It costs one credit for each kind of market,
@@ -996,7 +1030,9 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   later price replaces the earlier one. The report then shows how often your price beat the
   close, which says whether your picks beat the market long before the win-loss record
   means anything. Parlays, props, bets logged with `--event` and a spread or total with no
-  line get no closing price.
+  line get no closing price. A boosted bet is compared at its price before the boost, since
+  the boosted price beats the close by the boost alone, and what the boost added is shown
+  beside it.
 - **Return.** Profit as a share of your own money staked on settled bets, overall and at
   each book. A bonus bet's stake is not your money, so it is not counted as staked.
 - **Year-end summary.** The winnings, losses and net of the bets that settled in a year,
@@ -1223,6 +1259,30 @@ weekly commands see an earlier one.
   of each book's prices with its margin removed, as [Promotions](#promotions) and
   [Smart bets](#smart-bets) describe.
 
+### Checking the estimate for a line with one side
+
+`sportstools check-estimate` measures the estimate that [Promotions](#promotions) make for
+a line a book shows with one side. It reads games that have not kicked off, in kickoff
+order, each for one player prop market and its alternate lines, taking the markets in
+turn. Wherever one book shows a line with one side and another book prices the same line
+in full, it sets the estimate against the other books' fair chance, and prints the miss
+by how far the line's price is from the book's line in full, inside the limit in use and
+outside it, beside what taking nothing out of the price would miss and how far books that
+price a line in full differ from each other.
+
+```bash
+uv run sportstools check-estimate                       # 20 NFL games, two markets, 40 credits at most
+uv run sportstools check-estimate --max-credits 20      # spend less
+uv run sportstools check-estimate --sport basketball_nba --markets player_points player_rebounds
+```
+
+Each game read costs a credit for each of its two markets: about two credits a game. The
+reads stop before the next one could take the credits used past `--max-credits` (default
+40), and the command prints the credits used and what The Odds API reports is left. Its
+answers are kept for ten minutes like any other, so running it again at once costs
+nothing. `--max-games` (default 20) sets the most games, and `--markets` takes player prop
+markets that have alternate lines at The Odds API.
+
 To use the client, create a key on The Odds API's free plan, which gives 500 credits a
 month, and set `ODDS_API_KEY` in `.env`. The key is sent in a request header, so it never
 appears in a URL, the cache, a log or an error message. The tool only ever reads prices.
@@ -1277,14 +1337,19 @@ code the command line runs, so the two cannot disagree:
 - **Bets.** What `bets report`, `bets list`, `bets bankroll` and `bets summary` print, on
   three tabs: the log with its return and closing-line value, the bankroll rules and where
   they stand, and the year's record. The log can be narrowed to the open bets.
-- **Review.** What `review` prints, on four tabs. Lineups has, in each league, the lineups
-  you set against the best there was each week and the tool's own, with the season in a
-  few sentences, the table week by week and what each lineup would have changed. Draft,
-  Trades and Waivers have what `review draft`, `review trades` and `review waivers` print:
-  each pick against its going rate and what was still on the board, what each side of a
-  trade got, and what each pickup and drop did next. Each tab reviews the latest season
-  you have leagues in, and keeps the season you pick as you change tabs. Lineups also
-  reviews one finished week alone.
+- **Review.** What `review` prints, on four tabs. Lineups has, for one league at a time,
+  the lineups you set against the best there was each week and the tool's own, with the
+  season in a few sentences, the table week by week and what each lineup would have
+  changed. Its League dropdown lists your leagues in the season and starts on the first;
+  only the league picked is read and reviewed. The league stays in the address, as
+  `#/review?season=2026&week=8&league=8001`, so a reload or a shared link keeps it, and
+  it stays as you change the season or the week. A league you are not in that season
+  falls back to the season's first. Draft, Trades and Waivers have what `review draft`,
+  `review trades` and `review waivers` print, for every league: each pick against its
+  going rate and what was still on the board, what each side of a trade got, and what
+  each pickup and drop did next. Each tab reviews the latest season you have leagues in,
+  and keeps the season you pick as you change tabs. Lineups also reviews one finished
+  week alone.
 - **Backtest.** The last backtest run, from this page or from the command line, with its
   calibration chart and tables. "Run the backtest" runs it with the defaults, which takes
   a few minutes.
@@ -1462,7 +1527,7 @@ under `/api`, described at `/api/openapi.json`:
 | `/api/leagues/{league_id}/waivers` | One league's waiver targets |
 | `/api/leagues/{league_id}/playoffs` | The chance to make one league's playoffs and to win its title |
 | `/api/exposure` | What rides on each game, across leagues and open bets |
-| `/api/review` | The lineups you set in a season, against the best and the tool's own |
+| `/api/review` | The lineups you set in one league of a season (`?league=`, the first if left out), against the best and the tool's own |
 | `/api/review/draft` | The picks your teams made in a season's drafts |
 | `/api/review/trades` | What each side of your teams' trades got afterwards |
 | `/api/review/waivers` | What the players your teams picked up and dropped did next |

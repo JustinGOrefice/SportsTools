@@ -416,6 +416,34 @@ describe("a league's playoffs", () => {
     expect(screen.getByText(/nflverse \(CC BY 4.0\)/)).toBeTruthy();
   });
 
+  it("draws every team's bracket, with each match's result and points so far", async () => {
+    serve({ [PLAYOFFS]: playoffsPage });
+
+    open(links.playoffs(LEAGUE));
+
+    const bracket = await screen.findByRole("region", {
+      name: "Each match on the way to the title:",
+    });
+    expect(within(bracket).getAllByRole("listitem").map((item) => item.textContent)).toEqual(
+      playoffsPage.playoffs?.bracket,
+    );
+  });
+
+  it("still draws the bracket once the user's team is out of it", async () => {
+    if (playoffsPage.playoffs === null) throw new Error("the fixture has playoffs");
+    const out = "Your team is not in the playoff bracket.";
+    const final =
+      "The final, in week 17: Top Seed against Fourth Team. Chance to win it: Top Seed 62%, " +
+      "Fourth Team 38%.";
+    const playoffs = { ...playoffsPage.playoffs, headline: [out], bracket: [final] };
+    serve({ [PLAYOFFS]: { ...playoffsPage, playoffs } });
+
+    open(links.playoffs(LEAGUE));
+
+    expect(await screen.findByText(out)).toBeTruthy();
+    expect(screen.getByText(final)).toBeTruthy();
+  });
+
   it("leaves out the table once the title is won", async () => {
     if (playoffsPage.playoffs === null) throw new Error("the fixture has playoffs");
     const { table } = playoffsPage.playoffs;

@@ -196,6 +196,13 @@ export interface Playoffs {
    * title is decided.
    */
   table: Table;
+  /** The line that leads into the bracket. */
+  bracket_lead: string;
+  /**
+   * Each match on the way to the title in words, every team's, with its result, its points
+   * so far and its chances. Empty before the playoffs while the bracket can still change.
+   */
+  bracket: string[];
   /** What the figures rest on, for this league. */
   cautions: string[];
 }
@@ -417,11 +424,24 @@ export interface TeamReview {
   weeks: Item[];
 }
 
-/** The review of the lineups set in a season, with the seasons and the weeks to choose from. */
+/** A league of the user's that the review of the lineups can be asked for, by its name. */
+export interface LeagueChoice {
+  league_id: string;
+  name: string;
+}
+
+/**
+ * The review of the lineups set in one league of a season, with the seasons, the leagues
+ * and the weeks to choose from.
+ */
 export interface ReviewPage {
   season: number;
   /** Every season with leagues of the user's, the latest first. */
   seasons: number[];
+  /** The user's leagues in the season, in Sleeper's order. */
+  leagues: LeagueChoice[];
+  /** The id of the league reviewed: the one asked for, or the season's first. */
+  league: string;
   /** The season's finished weeks, any of which can be reviewed alone. */
   finished: number[];
   /** The week reviewed alone, or null for every finished week. */
