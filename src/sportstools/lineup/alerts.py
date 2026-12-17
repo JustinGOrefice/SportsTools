@@ -23,9 +23,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
-from sportstools.lineup.advice import RULED_OUT
 from sportstools.projections.models import Schedule
 from sportstools.projections.nflverse import ATTRIBUTION
+from sportstools.projections.outlook import RULED_OUT
 from sportstools.promos.report import when
 from sportstools.sleeper.lineup import LeagueLineup, LineupPlayer, TeamLineup
 from sportstools.sleeper.models import Matchup, RosterSlots

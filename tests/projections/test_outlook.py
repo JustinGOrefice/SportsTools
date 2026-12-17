@@ -1,5 +1,5 @@
 import math
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from datetime import UTC, datetime
 
 import pytest
@@ -156,11 +156,17 @@ class FixedSource:
 
     def __init__(self) -> None:
         self.teams: list[Mapping[str, str | None] | None] = []
+        self.absent: list[Collection[str] | None] = []
 
     def project_week(
-        self, season: int, week: int, teams: Mapping[str, str | None] | None = None
+        self,
+        season: int,
+        week: int,
+        teams: Mapping[str, str | None] | None = None,
+        absent: Collection[str] | None = None,
     ) -> Mapping[str, StatProjection]:
         self.teams.append(teams)
+        self.absent.append(absent)
         return {"103": StatProjection("103", "WR", {"rec": 4.0}, games=3, opponent="KC")}
 
 
@@ -182,3 +188,65 @@ def test_any_projection_source_can_stand_in_for_the_baseline() -> None:
     # The week asked for gets every player's current team; the past weeks do not.
     assert source.teams[0] == {key: player.team for key, player in players.items()}
     assert source.teams[1:] == [None] * 11
+    # The runner on injured reserve is not expected to play.
+    assert source.absent[0] == frozenset({"107"})
+
+
+class CoveringSource(FixedSource):
+    """A source whose receiver is handed 2 catches by a running back and a stranger."""
+
+    def project_week(
+        self,
+        season: int,
+        week: int,
+        teams: Mapping[str, str | None] | None = None,
+        absent: Collection[str] | None = None,
+    ) -> Mapping[str, StatProjection]:
+        self.absent.append(absent)
+        return {
+            "103": StatProjection(
+                "103",
+                "WR",
+                {"rec": 6.0},
+                games=3,
+                covering=("102", "555"),
+                covering_stats={"rec": 2.0, "rec_yd": 15.0},
+            )
+        }
+
+
+def test_an_outlook_names_the_absent_teammates_whose_chances_it_counts() -> None:
+    players = {key: Player.model_validate(row) for key, row in players_json().items()}
+    league = League.model_validate(league_json())
+
+    (receiver,) = Projector(standard_dataset(), source=CoveringSource()).outlooks(
+        league, ["103"], players, 2026, WEEK
+    )
+
+    # A point a catch and a tenth of a point a yard.
+    assert receiver.covering == ("Rush Carrier", "555")
+    assert receiver.covering_points == pytest.approx(3.5)
+
+
+@pytest.mark.parametrize(("week", "absent"), [(WEEK, {"107", "108"}), (WEEK + 1, {"107"})])
+def test_out_and_doubtful_rule_a_player_out_of_the_next_week_only(
+    week: int, absent: set[str]
+) -> None:
+    players = {key: Player.model_validate(row) for key, row in players_json().items()}
+    players["108"] = players["108"].model_copy(update={"injury_status": "Out"})
+    players["106"] = players["106"].model_copy(update={"injury_status": "Questionable"})
+    projector = Projector(standard_dataset())
+
+    # Week 15 is the next to be played, and injured reserve lasts beyond it.
+    assert projector.absent(players, 2026, week) == absent
+
+
+def test_today_s_statuses_are_not_applied_to_a_week_already_played() -> None:
+    source = FixedSource()
+    players = {key: Player.model_validate(row) for key, row in players_json().items()}
+    league = League.model_validate(league_json())
+    projector = Projector(standard_dataset(), source=source)
+
+    projector.outlooks(league, ["103"], players, 2026, WEEK - 1)
+
+    assert source.absent[0] is None

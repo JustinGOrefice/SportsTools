@@ -38,7 +38,8 @@ FOOTER = (
     "with each game's betting line as it stood near kickoff.\n"
     "Projections assume the player plays, and do not know about snap counts or the "
     "opposing defence.\n"
-    "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess."
+    "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+    "Player ids: DynastyProcess."
 )
 
 
@@ -277,7 +278,7 @@ def test_the_html_report_is_one_well_formed_page_that_loads_nothing() -> None:
     assert page.count("<code>sportstools backtest</code>") == 2
     assert "Projected points: 37.4 now, 43.4 with these changes (+6.0)." in text
     assert "Start Backup (RB, KC) at RB in place of Resting (RB, SEA) (+6.0)" in text
-    assert "Player statistics and schedules: nflverse (CC BY 4.0)." in text
+    assert "Player statistics, schedules and injury reports: nflverse (CC BY 4.0)." in text
 
 
 def test_the_html_report_marks_changes_coin_flips_and_injuries() -> None:
@@ -360,9 +361,10 @@ def test_a_report_shows_the_notes_it_was_given() -> None:
     page = render_html(shown)
 
     assert text.endswith(
-        "Projections are from the usage model. They assume the player plays, and do not know "
-        "who is injured, so an absent teammate's chances are not handed to anyone.\n"
-        "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess."
+        "Projections are from the usage model. They assume the player plays, and hand part of "
+        "the chances of a teammate his injury status rules out to the players left.\n"
+        "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+        "Player ids: DynastyProcess."
     )
     assert "do not know about snap counts" not in text
     assert f"<p>{MODEL_NOTE.replace(chr(39), '&#x27;')}</p>" in page

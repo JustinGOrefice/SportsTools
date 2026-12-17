@@ -22,7 +22,10 @@ SOURCE_NOTE = (
     "Projections assume the player plays, and do not know about snap counts or the opposing "
     "defence."
 )
-ATTRIBUTION = "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess."
+ATTRIBUTION = (
+    "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+    "Player ids: DynastyProcess."
+)
 FOOT = "\n".join([*NOTES, SOURCE_NOTE, ATTRIBUTION]) + "\n"
 HEADER = "    Slot        Player                                      Opp   Points   +/-"
 

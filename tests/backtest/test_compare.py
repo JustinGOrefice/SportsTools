@@ -335,7 +335,8 @@ def test_render_text() -> None:
     assert "Your own rosters are not used." in text
     assert "so this is a fair test.\n" in text
     assert text.endswith(
-        "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess."
+        "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+        "Player ids: DynastyProcess."
     )
 
 

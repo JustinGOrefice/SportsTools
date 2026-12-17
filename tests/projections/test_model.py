@@ -455,4 +455,113 @@ def test_the_settings_are_the_ones_fitted_on_the_seasons_named() -> None:
     # The backtest warns when it replays these seasons, so they move with the settings.
     assert FITTED_SEASONS == (2013, 2019)
     assert ModelConfig().baseline_weight == 0.2
+    assert ModelConfig().handoff == 0.4
     assert 0.0 <= ModelConfig().snap_weight <= 1.0
+
+
+def receivers(weeks_played: dict[str, range]) -> dict[str, list[GameLog]]:
+    """KC's receivers: 10 targets a game for 1, 20 for 2 and 10 for 3, the tight end."""
+    targets = {"1": 10.0, "2": 20.0, "3": 10.0}
+    return {
+        player_id: [
+            catches(week, targets[player_id]) for week in weeks_played.get(player_id, (1, 2))
+        ]
+        for player_id in targets
+    }
+
+
+POSITIONS = {"1": "WR", "2": "WR", "3": "TE"}
+
+
+def test_an_absent_player_s_chances_go_to_the_teammates_left_at_his_position() -> None:
+    model = UsageModel(dataset(receivers({}), weeks(3), POSITIONS), PLAIN)
+
+    projections = model.project_week(2026, 3, absent={"2"})
+
+    # 40% of his 20 targets, all to the other receiver, and none to the tight end.
+    assert projections["1"].stats["rec_tgt"] == pytest.approx(18.0)
+    assert projections["1"].covering == ("2",)
+    assert projections["1"].covering_stats == pytest.approx(
+        {"rec_tgt": 8.0, "rec": 4.8, "rec_yd": 64.0, "bonus_rec_wr": 4.8}
+    )
+    assert projections["3"].stats["rec_tgt"] == pytest.approx(10.0)
+    assert projections["3"].covering == ()
+    # He is still projected, for whoever wants to know what he would have scored.
+    assert projections["2"].stats["rec_tgt"] == pytest.approx(20.0)
+
+
+def test_with_nobody_left_at_his_position_every_teammate_shares_his_chances() -> None:
+    logs = receivers({})
+    del logs["1"]
+    logs["4"] = [catches(week, 5.0) for week in (1, 2)]
+    model = UsageModel(dataset(logs, weeks(3), POSITIONS | {"4": "RB"}), PLAIN)
+
+    projections = model.project_week(2026, 3, absent={"2"})
+
+    # His 8 targets go 2 to 1, as the tight end expects twice the running back's.
+    assert projections["3"].covering_stats["rec_tgt"] == pytest.approx(8.0 * 2 / 3)
+    assert projections["4"].covering_stats["rec_tgt"] == pytest.approx(8.0 / 3)
+    assert projections["4"].covering == ("2",)
+
+
+def test_less_is_handed_on_for_each_game_he_has_already_missed() -> None:
+    config = replace(PLAIN, usage_decay=0.5)
+    model = UsageModel(
+        dataset(receivers({"2": range(1, 2), "1": range(1, 3)}), weeks(3), POSITIONS), config
+    )
+
+    alone = model.project_week(2026, 3, absent=set())
+    covering = model.project_week(2026, 3, absent={"2"})
+
+    # His teammates' usage in week 2 already shows his absence, so half as much is left.
+    handed = covering["1"].stats["rec_tgt"] - alone["1"].stats["rec_tgt"]
+    assert handed == pytest.approx(0.4 * 0.5 * alone["2"].stats["rec_tgt"])
+
+
+def test_the_injury_report_in_the_dataset_decides_who_is_absent_by_default() -> None:
+    data = replace(
+        dataset(receivers({}), weeks(3), POSITIONS), absences={(2026, 3): frozenset({"2"})}
+    )
+    model = UsageModel(data, PLAIN)
+
+    assert model.project_week(2026, 3)["1"].covering == ("2",)
+    # Saying who is absent overrides the report.
+    assert model.project_week(2026, 3, absent=())["1"].covering == ()
+    assert model.project_week(2026, 3)["1"].stats["rec_tgt"] == pytest.approx(18.0)
+
+
+def test_without_a_handoff_an_absence_changes_nothing() -> None:
+    model = UsageModel(dataset(receivers({}), weeks(3), POSITIONS), replace(PLAIN, handoff=0.0))
+
+    projection = model.project_week(2026, 3, absent={"2"})["1"]
+
+    assert projection.stats["rec_tgt"] == pytest.approx(10.0)
+    assert (projection.covering, projection.covering_stats) == ((), {})
+
+
+def test_an_absence_on_another_team_hands_nothing_to_this_one() -> None:
+    logs = receivers({})
+    logs["9"] = [catches(week, 20.0, team="DAL") for week in (1, 2)]
+    model = UsageModel(dataset(logs, weeks(3), POSITIONS | {"9": "WR"}), PLAIN)
+
+    assert model.project_week(2026, 3, absent={"9"})["1"].covering == ()
+
+
+def throws(week: int, attempts: float) -> GameLog:
+    """A quarterback's game: 0.6 completions and 7 yards for each attempt."""
+    return log(week, "KC", "DAL", pass_att=attempts, pass_cmp=attempts * 0.6, pass_yd=attempts * 7)
+
+
+def test_with_no_passer_left_an_absent_quarterback_s_passes_go_to_nobody() -> None:
+    logs = receivers({})
+    logs["5"] = [throws(week, 34.0) for week in (1, 2)]
+    # The receiver threw once, so he has a passing share of his own.
+    logs["1"][0] = replace(logs["1"][0], stats={**logs["1"][0].stats, "pass_att": 1.0})
+    model = UsageModel(dataset(logs, weeks(3), POSITIONS | {"5": "QB"}), PLAIN)
+
+    alone = model.project_week(2026, 3, absent=set())["1"]
+    covering = model.project_week(2026, 3, absent={"5"})["1"]
+
+    assert alone.stats["pass_att"] > 0.0
+    assert covering.stats == alone.stats
+    assert covering.covering == ()

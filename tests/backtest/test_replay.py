@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import replace
 
 import pytest
@@ -190,11 +190,17 @@ class Flat:
         self.baseline = Baseline(dataset)
 
     def project_week(
-        self, season: int, week: int, teams: Mapping[str, str | None] | None = None
+        self,
+        season: int,
+        week: int,
+        teams: Mapping[str, str | None] | None = None,
+        absent: Collection[str] | None = None,
     ) -> Mapping[str, StatProjection]:
         return {
             player_id: replace(projection, stats={"rec_yd": 100.0})
-            for player_id, projection in self.baseline.project_week(season, week, teams).items()
+            for player_id, projection in self.baseline.project_week(
+                season, week, teams, absent
+            ).items()
         }
 
 
