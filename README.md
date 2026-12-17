@@ -523,10 +523,13 @@ Synthetic League (2026), week 15: Synthetic Squad
     New Signing (RB, KC): 700 adds in the last 24 hours. He has no projection.
 ```
 
-- **The points** are what the move adds to your best lineup, summed from this week to week
-  17. That covers this week and the rest of the season, favours your weakest positions,
-  because a pickup there takes a slot from your weakest starter, and counts byes on both
-  sides. A free agent who would only sit on your bench adds nothing.
+- **The points** are what the move adds to your best lineup, summed from this week to the
+  last week of the league's playoffs. That week comes from the league's settings: week 17
+  in most leagues, 16 in one whose four-team playoffs start in week 15, and 18 in one whose
+  final lasts two weeks. Where the settings do not say, it is week 17. The sum covers this
+  week and the rest of the season, favours your weakest positions, because a pickup there
+  takes a slot from your weakest starter, and counts byes on both sides. A free agent who
+  would only sit on your bench adds nothing.
 - **The drop** is the player whose loss costs your lineup least over those weeks. With an
   open roster spot nobody is dropped. A player with no projection, one ruled out by
   injury and one whose game has started are never suggested as the drop.

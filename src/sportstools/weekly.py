@@ -17,7 +17,14 @@ from sportstools.lineup.alerts import AlertReport, GameWeek, team_alerts
 from sportstools.lineup.freshness import DEFAULT_STATUS_MAX_AGE, DataAge
 from sportstools.lineup.matchup import GAME_LENGTH, Counted, OtherWeek, Side, assess, gap, side
 from sportstools.lineup.matchup_report import MatchupReport, TeamMatchup
-from sportstools.lineup.playoffs import round_chance, round_weeks, scored, title_odds, title_path
+from sportstools.lineup.playoffs import (
+    last_playoff_week,
+    round_chance,
+    round_weeks,
+    scored,
+    title_odds,
+    title_path,
+)
 from sportstools.lineup.playoffs_report import (
     PlayoffOutlook,
     PlayoffRace,
@@ -60,6 +67,7 @@ from sportstools.sleeper.models import (
 from sportstools.waivers.pool import budget_left, free_agents, open_spots
 from sportstools.waivers.report import TeamWaivers, WaiverReport
 from sportstools.waivers.targets import (
+    FINAL_WEEK,
     TRENDING_HOURS,
     WaiverAdvice,
     WeekOutlooks,
@@ -143,7 +151,12 @@ def team_waivers(
     league, lineup = entry.league, entry.lineup
     if lineup is None:
         return None
-    ahead = horizon(context.projector.dataset.schedule, context.season, context.week)
+    ahead = horizon(
+        context.projector.dataset.schedule,
+        context.season,
+        context.week,
+        last_playoff_week(league.settings) or FINAL_WEEK,
+    )
     if not has_players(lineup):
         # Nothing is projected for a team that can claim nobody.
         return without_players(ahead)

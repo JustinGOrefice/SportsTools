@@ -929,6 +929,37 @@ def test_waivers_for_another_week(settings: Settings, capsys: pytest.CaptureFixt
     assert not any("past game" in line for line in lines)
 
 
+@pytest.mark.usefixtures("friday")
+def test_waivers_count_the_weeks_to_the_league_s_last_playoff_week(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = waiver_sleeper()
+    leagues = fake.routes[f"/user/{USER_ID}/leagues/nfl/2026"]
+    # Four teams from week 15 play two rounds, so the season ends in week 16.
+    leagues[0]["settings"] = {**leagues[0]["settings"], "playoff_teams": 4}
+
+    code = main(
+        ["waivers", "--league", LEAGUE_ID],
+        settings=settings,
+        client=fake.client(),
+        dataset=waiver_dataset(),
+    )
+
+    lines = capsys.readouterr().out.splitlines()
+    assert code == 0
+    # Wire Wonder's team has a bye in week 16, so only week 15 counts for him.
+    first_target = (
+        "    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): +7.5 points, >99% to "
+        "add points"
+    )
+    assert lines[:3] == [
+        "Synthetic League (2026), week 15: Synthetic Squad",
+        "  Waiver targets for weeks 15 to 16",
+        first_target,
+    ]
+    assert not any("Week 17" in line for line in lines)
+
+
 def test_waivers_need_a_week_with_games(
     settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -6,13 +6,20 @@ from pydantic import ValidationError
 from sportstools.lineup.confidence import chance_to_outscore
 from sportstools.lineup.matchup import Basis, Entry, Side
 from sportstools.lineup.playoffs import (
+    last_playoff_week,
+    playoff_rounds,
     round_chance,
     round_weeks,
     scored,
     title_odds,
     title_path,
 )
-from sportstools.sleeper.models import TWO_WEEK_FINAL, TWO_WEEK_ROUNDS, BracketMatch
+from sportstools.sleeper.models import (
+    TWO_WEEK_FINAL,
+    TWO_WEEK_ROUNDS,
+    BracketMatch,
+    LeagueSettings,
+)
 
 WEEKS = {1: (15,), 2: (16,), 3: (17,)}
 
@@ -60,6 +67,46 @@ def test_a_round_lasts_one_week_or_two(
     round_type: int | None, expected: dict[int, tuple[int, ...]]
 ) -> None:
     assert round_weeks(15, round_type, 3) == expected
+
+
+@pytest.mark.parametrize(
+    ("teams", "rounds"),
+    [(0, 0), (1, 0), (2, 1), (3, 2), (4, 2), (5, 3), (6, 3), (8, 3), (10, 4), (12, 4), (16, 4)],
+)
+def test_a_bracket_takes_enough_rounds_for_its_teams(teams: int, rounds: int) -> None:
+    assert playoff_rounds(teams) == rounds
+
+
+@pytest.mark.parametrize(
+    ("settings", "last"),
+    [
+        ({"playoff_week_start": 15, "playoff_teams": 6}, 17),
+        ({"playoff_week_start": 15, "playoff_teams": 4}, 16),
+        ({"playoff_week_start": 14, "playoff_teams": 12}, 17),
+        ({"playoff_week_start": 15, "playoff_teams": 6, "playoff_round_type": 0}, 17),
+        ({"playoff_week_start": 15, "playoff_teams": 6, "playoff_round_type": TWO_WEEK_FINAL}, 18),
+        ({"playoff_week_start": 13, "playoff_teams": 6, "playoff_round_type": TWO_WEEK_ROUNDS}, 18),
+    ],
+)
+def test_the_last_playoff_week_comes_from_the_league_s_settings(
+    settings: dict[str, int], last: int
+) -> None:
+    assert last_playoff_week(LeagueSettings.model_validate(settings)) == last
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        {},
+        {"playoff_week_start": 0, "playoff_teams": 6},
+        {"playoff_week_start": 15},
+        {"playoff_week_start": 15, "playoff_teams": 1},
+    ],
+)
+def test_the_last_playoff_week_is_unknown_when_the_settings_do_not_say(
+    settings: dict[str, int],
+) -> None:
+    assert last_playoff_week(LeagueSettings.model_validate(settings)) is None
 
 
 def test_the_title_path_leaves_out_the_games_teams_reach_by_losing() -> None:
