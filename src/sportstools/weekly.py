@@ -67,6 +67,7 @@ from sportstools.sleeper.models import (
     Roster,
     User,
 )
+from sportstools.values.ages import age_on
 from sportstools.values.curves import fitted_curves
 from sportstools.values.report import TeamValues, ValuesReport
 from sportstools.values.worth import Later, league_values
@@ -245,12 +246,28 @@ def later_seasons(context: Week, league: League) -> Later | None:
     any other league, whose rosters do not all carry over."""
     if league.settings.type != DYNASTY_LEAGUE_TYPE:
         return None
-    ages = {
-        player_id: player.age
-        for player_id, player in context.players.items()
-        if player.age is not None
-    }
-    return Later(context.season, ages, fitted_curves(), context.later_cap)
+    return Later(
+        context.season,
+        season_ages(context.players, context.season),
+        fitted_curves(),
+        context.later_cap,
+    )
+
+
+def season_ages(players: Mapping[str, Player], season: int) -> dict[str, int]:
+    """Each player's age as `season` started, the age the age curves are indexed by.
+
+    It comes from his birth date. Sleeper's age is his age today, a year more for a player
+    whose birthday has passed since the season started, so it is used only for a player
+    without a birth date.
+    """
+    ages = {}
+    for player_id, player in players.items():
+        if player.birth_date is not None:
+            ages[player_id] = age_on(player.birth_date, season)
+        elif player.age is not None:
+            ages[player_id] = player.age
+    return ages
 
 
 def player_values(context: Week, lineups: Sequence[LeagueLineup], top: int) -> ValuesReport:

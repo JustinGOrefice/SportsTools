@@ -1477,8 +1477,10 @@ Then, also on 2026-12-17, worth in later seasons for the dynasty league:
   replacement player's, for every game, or nothing when he would not start. Later seasons
   are not discounted. His projected seasons, the sum of those chances, run to the oldest
   age at which a player at his position had a season that counts (QB 45, RB 37, WR 41,
-  TE 37, K 47). `--seasons N` caps the seasons counted. Sleeper's age is used; a player
-  without one has no later value.
+  TE 37, K 47). `--seasons N` caps the seasons counted. His age is his age as the season
+  started, from Sleeper's birth date, the age the curves are indexed by; Sleeper's age
+  today stands in when there is no birth date, and a player with neither has no later
+  value.
 - The age curves (`values/ages.py`, `values/curves.py`) are fitted on nflverse's regular
   seasons from 1999 to 2025, over every player-season of at least 6 games and 5 half-PPR
   points a game, each age pooled with the ages either side. Survival is the share, weighted
