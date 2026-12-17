@@ -109,6 +109,7 @@ export const paths = {
   reviewWaivers: "/api/review/waivers",
   promos: "/api/promos",
   promoPrices: "/api/promos/prices",
+  promoSameGame: "/api/promos/same-game",
   smartBets: "/api/smart-bets",
   smartBetPrices: "/api/smart-bets/prices",
   bets: "/api/bets",

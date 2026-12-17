@@ -1043,8 +1043,15 @@ That was built the same day:
   worth taking, it prints the `bets add` command that logs it as a parlay.
 - **Left out.** Two sides of one game, such as a moneyline with its spread, move almost as
   one and were not measured. Parlays of three legs or more from one game, other sports,
-  props and parlay insurance are not listed. The web app shows the list but not the
-  check, which is on the command line.
+  props and parlay insurance are not listed.
+- **The check in the web app** ([#129](https://github.com/JustinGOrefice/SportsTools/issues/129)).
+  The Promotions page has a box under each pair listed for the price the app offers, and
+  `GET /api/promos/same-game` answers with the check's own lines and, when the price is
+  worth taking, the `bets add` command that logs it. It checks against the prices the page
+  shows and reads none, so it spends no credits and needs no cap of its own, and it says
+  to read prices first when there are none to check against. It refuses a pair that is no
+  longer the one the page named, since a new read can list other pairs under the same
+  numbers. Logging the bet from the page is left out: the page shows the command.
 
 A moneyline with a spread from one game
 ([#128](https://github.com/JustinGOrefice/SportsTools/issues/128)) was added on 2026-12-17:

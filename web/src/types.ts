@@ -331,12 +331,33 @@ export interface Prices {
   per_game: number;
 }
 
+/** A same-game parlay listed under a parlay boost, whose price the owner can check. */
+export interface SameGamePair {
+  /** Where the promotion it is listed under is in the page's `promotions`. */
+  section: number;
+  promotion: string;
+  /** Its number in the report, from 1. */
+  number: number;
+  /** The pair as the report names it. */
+  pair: string;
+}
+
 export interface PromosPage {
   heading: string;
   promotions: Item[];
   remarks: string[];
   notes: string[];
   prices: Prices;
+  /** The same-game parlays whose price can be checked. Empty when there are none. */
+  same_game: SameGamePair[];
+}
+
+/** What the price typed is worth for a same-game parlay, in the engine's words. */
+export interface SameGameCheck {
+  lines: Item[];
+  worth_taking: boolean;
+  /** When it is worth taking, the command that logs it once placed. */
+  log: { text: string; command: string } | null;
 }
 
 export interface SmartBetsPage {
