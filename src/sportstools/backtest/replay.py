@@ -33,7 +33,8 @@ def season_window(dataset: Dataset, season: int) -> Dataset:
             logs[player_id] = kept
     positions = {player_id: dataset.positions[player_id] for player_id in logs}
     games = [game for game in dataset.schedule.games if game.season in keep]
-    return Dataset(logs, positions, Schedule(games), dataset.unmatched)
+    absences = {when: out for when, out in dataset.absences.items() if when[0] in keep}
+    return Dataset(logs, positions, Schedule(games), dataset.unmatched, absences=absences)
 
 
 def finished_weeks(schedule: Schedule, season: int, first_week: int = 1) -> list[int]:

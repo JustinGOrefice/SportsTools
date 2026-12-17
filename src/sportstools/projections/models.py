@@ -5,7 +5,7 @@ league's scoring settings use, so a stat line can be scored under any league's r
 """
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 # The positions the projections cover. Team defences and individual defenders are not yet.
@@ -80,3 +80,6 @@ class Dataset:
     # When the dataset was built from nflverse's data. None when that is not known, as for
     # a dataset made in a test.
     fetched_at: datetime | None = None
+    # The players not expected to play each week, by season and week: those the injury
+    # report listed as out or doubtful before the game. Empty when not known.
+    absences: Mapping[tuple[int, int], frozenset[str]] = field(default_factory=dict)

@@ -651,3 +651,56 @@ def test_a_change_with_nobody_to_compare_has_no_chance_and_is_no_coin_flip() -> 
     assert (filled.start.name, filled.sit, filled.chance) == ("Wide", None, None)
     assert (emptied.start, emptied.sit.name, emptied.chance) == (None, "Gone", None)
     assert not any(change.coin_flip for change in advice.changes)
+
+
+def test_a_starter_covering_for_an_absent_teammate_says_so() -> None:
+    covering = player("Covering", "WR", 14.0, covering=("Absent Receiver",), covering_points=3.2)
+    backup = player("Backup", "WR", 12.0)
+
+    advice = recommend([("WR", covering)], [backup])
+
+    (call,) = advice.calls
+    assert call.player == covering
+    assert call.reasons[1:] == (
+        "3.2 of Covering's projected points come from chances left by Absent Receiver, "
+        "not expected to play.",
+        "This call rests on those absences: without them Backup would be projected "
+        "ahead of Covering.",
+    )
+    # Backup's own card names whose points they are.
+    (bench,) = advice.bench
+    assert bench.reasons[-2:] == call.reasons[1:]
+
+
+def test_an_absence_that_does_not_decide_the_call_is_only_mentioned() -> None:
+    covering = player(
+        "Covering", "WR", 14.0, covering=("First", "Second", "Third"), covering_points=1.5
+    )
+
+    advice = recommend([("WR", covering)], [player("Backup", "WR", 9.0)])
+
+    assert advice.calls[0].reasons[-1] == (
+        "1.5 of Covering's projected points come from chances left by First, Second and "
+        "Third, not expected to play."
+    )
+
+
+def test_a_small_lift_from_an_absent_teammate_is_left_out() -> None:
+    covering = player("Covering", "WR", 14.0, covering=("Absent",), covering_points=0.9)
+
+    advice = recommend([("WR", covering)], [player("Backup", "WR", 9.0)])
+
+    assert not any("absent" in reason.casefold() for reason in advice.calls[0].reasons)
+    assert not any("chances left" in reason for reason in advice.calls[0].reasons)
+
+
+def test_a_bench_player_covering_for_an_absent_teammate_says_so() -> None:
+    starter = player("Starter", "WR", 12.0)
+    covering = player("Covering", "WR", 10.0, covering=("Absent",), covering_points=2.0)
+
+    advice = recommend([("WR", starter)], [covering])
+
+    (bench,) = advice.bench
+    assert bench.reasons[-1] == (
+        "2.0 of Covering's projected points come from chances left by Absent, not expected to play."
+    )

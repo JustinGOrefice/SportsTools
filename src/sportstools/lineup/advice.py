@@ -33,13 +33,9 @@ from enum import StrEnum
 
 from sportstools.lineup.confidence import SAME_GAME_LINK, chance_to_outscore, is_coin_flip
 from sportstools.lineup.optimizer import Option, best_lineup
-from sportstools.projections.outlook import PlayerOutlook
+from sportstools.projections.outlook import RULED_OUT, PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, TeamLineup
 from sportstools.sleeper.models import RosterSlots
-
-# Sleeper's injury statuses for a player who will not play, compared without case.
-# "Doubtful" is included because players listed as doubtful very rarely play.
-RULED_OUT = frozenset({"out", "doubtful", "ir", "pup", "sus", "cov", "na", "dnr"})
 
 # A projection resting on fewer past games than this is called out as uncertain.
 THIN_HISTORY = 4
@@ -294,6 +290,27 @@ def _close_call(first: Candidate, second: Candidate) -> str:
     )
 
 
+def _covering_reasons(ahead: Candidate, behind: Candidate | None) -> list[str]:
+    """What absent teammates add to either player's projection, and whether the call
+    between them turns on it."""
+    reasons = [
+        reason
+        for candidate in (ahead, behind)
+        if candidate is not None and (reason := candidate.outlook.covering_reason())
+    ]
+    if reasons and behind is not None and _alone(ahead) < _alone(behind):
+        reasons.append(
+            f"This call rests on those absences: without them {behind.name} would be "
+            f"projected ahead of {ahead.name}."
+        )
+    return reasons
+
+
+def _alone(candidate: Candidate) -> float:
+    """His expected points without the chances of absent teammates."""
+    return candidate.expected - (candidate.outlook.covering_points if candidate.expected else 0.0)
+
+
 @dataclass(frozen=True)
 class _Arrival:
     """How a player coming into the lineup fits."""
@@ -505,6 +522,7 @@ class _Plan:
             )
             if confidence is not None and is_coin_flip(confidence):
                 reasons.append(_close_call(starter, alternative))
+        reasons += _covering_reasons(starter, alternative)
         status = starter.outlook.injury_status
         if status:
             fallback = f" If he is not, start {alternative.name}." if alternative else ""
@@ -572,6 +590,7 @@ class _Plan:
         ]
         if is_coin_flip(chance):
             reasons.append(_close_call(candidate, starter))
+        reasons += _covering_reasons(starter, candidate)
         return BenchCall(
             candidate.outlook, candidate.status, starter.outlook, slot, chance, tuple(reasons)
         )

@@ -484,6 +484,20 @@ def test_free_agents_without_a_projection_or_an_outlook_are_not_targets() -> Non
     assert advice.pool == 2
 
 
+def test_a_target_covering_for_an_absent_teammate_says_so() -> None:
+    starter, scrub = player("Starter", "WR", 8.0), player("Scrub", "WR", 1.0)
+    wire = player("Wire", "WR", 15.0, covering=("Absent",), covering_points=4.0)
+
+    advice = find_targets(
+        one_receiver_team(starter, [scrub]), ["Wire"], weeks([starter, scrub, wire]), BEFORE
+    )
+
+    assert advice.targets[0].reasons[-1] == (
+        "Week 15: 4.0 of Wire's projected points come from chances left by Absent, "
+        "not expected to play."
+    )
+
+
 def test_a_questionable_target_carries_a_warning() -> None:
     starter, scrub = player("Starter", "WR", 8.0), player("Scrub", "WR", 1.0)
     wire = player("Wire", "WR", 15.0, injury_status="Questionable")

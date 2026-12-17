@@ -33,8 +33,8 @@ Sleeper's trending adds are not points, so they are not mixed into the ranking. 
 settle a tie, they are given as a reason, and the most-added free agents the projections
 do not rate are listed separately, because the projections can be slow to notice a change
 in a player's role and a wave of adds is often the first sign of one. The baseline is
-slowest. The usage model reads snap counts, but it does not know who is injured, so it
-misses a role that opens when a teammate is out.
+slowest. The usage model reads snap counts and hands on part of the chances of a teammate
+ruled out by his injury status, but it is slow to see a role that opens in full.
 """
 
 import math
@@ -53,7 +53,7 @@ from sportstools.lineup.advice import (
 )
 from sportstools.lineup.confidence import chance_to_outscore, is_coin_flip
 from sportstools.projections.models import Schedule
-from sportstools.projections.outlook import PlayerOutlook
+from sportstools.projections.outlook import SHORT_TERM, PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, LineupSlot, TeamLineup
 
 # The last week counted when a league's settings do not say when its playoffs end: the
@@ -68,9 +68,6 @@ MAX_WATCHED = 5
 
 # The window Sleeper's trending adds are counted over, in hours.
 TRENDING_HOURS = 24
-
-# Injury statuses that rule a player out this week and say nothing about the weeks after.
-SHORT_TERM = frozenset({"out", "doubtful"})
 
 # A bid is the share of the budget left that matches the pickup's share of the lineup's
 # expected points, times this. A pickup that adds 4% to the lineup is worth 20% of it.
@@ -572,6 +569,8 @@ class _Roster:
             _gain(alone) - gain,
             _DropNote(counts_later=self.counts_later, passed_over=passed_over),
         )
+        if covering := outlook.covering_reason():
+            reasons.append(f"Week {self.weeks[0].week}: {covering}")
         if self.counts_later:
             reasons.append(self._later_reason(player_id, drop, later))
         if stash:

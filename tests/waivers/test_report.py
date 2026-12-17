@@ -47,7 +47,8 @@ FOOTER = (
     "The projections are slow to notice a change in a player's role, which is often why a "
     "player is being added. Check the news on the most-added players.\n"
     "Trending adds: Sleeper.\n"
-    "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess."
+    "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+    "Player ids: DynastyProcess."
 )
 
 STARTER, SCRUB = player("Starter", "WR", 8.0), player("Scrub", "WR", 1.0)

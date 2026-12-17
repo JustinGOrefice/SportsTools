@@ -42,12 +42,9 @@ from dataclasses import dataclass, replace
 
 from sportstools.lineup.advice import is_ruled_out
 from sportstools.projections.models import POSITIONS
-from sportstools.projections.outlook import PlayerOutlook
+from sportstools.projections.outlook import SHORT_TERM, PlayerOutlook
 from sportstools.sleeper.models import RosterSlots
 from sportstools.values.ages import AgeCurve, season_games
-
-# Injury statuses that rule a player out this week and say nothing about the weeks after.
-SHORT_TERM = frozenset({"out", "doubtful"})
 
 
 @dataclass(frozen=True)

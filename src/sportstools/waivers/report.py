@@ -83,12 +83,13 @@ CHECKS = (
 FOOTNOTES = (*NOTES[:2], CHECKS, *NOTES[2:])
 
 # The note on a change of role when the usage model made the projections, in place of
-# `ROLE_NOTE`. The model reads snap counts, so it sees a new role sooner, but it does not
-# know who is injured.
+# `ROLE_NOTE`. The model reads snap counts and injury statuses, so it sees a new role
+# sooner, but it hands on only part of an absent teammate's chances.
 MODEL_ROLE_NOTE = (
-    "The projections do not know who is injured, so they are slow to notice a role that "
-    "opens when a teammate is out, which is often why a player is being added. Check the "
-    "news on the most-added players."
+    "The projections hand on only part of the chances of a teammate ruled out by his "
+    "injury status, the share players usually take, so they can be slow to notice a role "
+    "that opens in full, which is often why a player is being added. Check the news on the "
+    "most-added players."
 )
 
 

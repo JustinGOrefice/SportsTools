@@ -39,8 +39,8 @@ NOTES = (
 
 # The last note when the usage model made the projections, in place of the baseline's.
 MODEL_NOTE = (
-    "Projections are from the usage model. They assume the player plays, and do not know "
-    "who is injured, so an absent teammate's chances are not handed to anyone."
+    "Projections are from the usage model. They assume the player plays, and hand part of "
+    "the chances of a teammate his injury status rules out to the players left."
 )
 
 
