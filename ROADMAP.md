@@ -1404,6 +1404,32 @@ A further feature, asked for by the owner on 2026-12-11 and not built:
   rating made before the season can give. It would also supply the decision as it stood
   on draft day, which the review leaves out now.
 
+### Player values
+
+[#1](https://github.com/JustinGOrefice/SportsTools/issues/1). The owner chose on
+2026-12-17 to value players for the rest of this season above a replacement player, and to
+add their worth in later seasons, from age curves fitted on past seasons, for the dynasty
+league.
+
+Built on 2026-12-17 in `src/sportstools/values/`, with `sportstools values` to show it:
+
+- A player's value is the expected points he scores from the current week to the league's
+  last week of playoffs, minus the replacement player's at his position over the same weeks.
+- The replacement player is the best one the league leaves out of its lineups when every
+  team fills every starting slot: the slots that take one position first, then the flex
+  slots, the narrowest first, each with the best player left at any position it takes.
+- Each league's scoring, starting slots and number of teams go in. Byes, and this week's
+  out or doubtful, count nothing; injured reserve counts nothing in any week.
+
+Still to do:
+
+- Worth in later seasons, from age curves, for keeper and dynasty leagues. With it, the
+  waiver wire's drop in a dynasty league can count what a player is worth beyond this
+  season ([#82](https://github.com/JustinGOrefice/SportsTools/issues/82)).
+- The trade analyzer, draft day against today, and a pick's worth beyond this season in
+  the reviews, which build on these values.
+- Team defences and individual defenders, which have no projections.
+
 ## Suggested order against the calendar
 
 The first plan expected Phases 0 to 2 to be a tight target for this season, and left the
@@ -1724,6 +1750,7 @@ src/sportstools/
                  the chance to win a matchup, and the chances to make the playoffs and
                  win the title
   waivers/       free-agent ranking, drop candidates, bid suggestions
+  values/        each player's worth above a replacement player in a league
   exposure/      what rides on each game across the leagues and the open bets
   review/        past lineups graded against the best there were and the tool's own,
                  the draft's picks against the going rate, the trades and the waiver moves,
@@ -1736,7 +1763,7 @@ src/sportstools/
   api/           FastAPI service
   cli.py         the command line
   config.py      settings from the environment and `.env`
-  weekly.py      one week's lineup, waiver, alert, matchup, playoff and exposure work,
+  weekly.py      one week's lineup, waiver, value, alert, matchup, playoff and exposure work,
                  shared by the CLI and the service
   betting.py     the promotions and smart bets work, shared the same way
   store.py       SQLite, for the backtest runs the web app shows
