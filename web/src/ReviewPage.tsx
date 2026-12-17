@@ -76,7 +76,39 @@ function SeasonPicker({
   );
 }
 
-/** Every finished week of the season together, or one of them alone. */
+/**
+ * The user's leagues in the season, one reviewed at a time. The service reads only the one
+ * chosen, so another is a new request, with the season and the week kept.
+ */
+function LeaguePicker({
+  page,
+  season,
+  week,
+}: {
+  page: Review;
+  season: number | undefined;
+  week: number | undefined;
+}) {
+  return (
+    <label className="week">
+      League{" "}
+      <select
+        value={page.league}
+        onChange={(event) => {
+          go(links.review(season, week, event.target.value));
+        }}
+      >
+        {page.leagues.map((league) => (
+          <option key={league.league_id} value={league.league_id}>
+            {league.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+/** Every finished week of the season together, or one of them alone, in the league chosen. */
 function WeekChoice({ page, season }: { page: Review; season: number | undefined }) {
   return (
     <label className="week">
@@ -85,7 +117,7 @@ function WeekChoice({ page, season }: { page: Review; season: number | undefined
         value={page.week ?? ""}
         onChange={(event) => {
           const chosen = event.target.value;
-          go(links.review(season, chosen === "" ? undefined : Number(chosen)));
+          go(links.review(season, chosen === "" ? undefined : Number(chosen), page.league));
         }}
       >
         <option value="">Every finished week</option>
@@ -201,13 +233,23 @@ function Lead({ message, title, under }: { message: string | null; title: string
 }
 
 /**
- * Looks back at the lineups set in a season, as `sportstools review` does: against the
- * best there was each week and the tool's own. `season` and `week` are what the address
- * asks for, and left out for the latest season and every finished week of it.
+ * Looks back at the lineups set in one league of a season, as `sportstools review` does:
+ * against the best there was each week and the tool's own. `season`, `week` and `league`
+ * are what the address asks for, and left out for the latest season, every finished week
+ * of it and its first league. A league not in the season is the service's to replace with
+ * the season's first, so the pickers go by the league it answers with.
  */
-function LineupsReview({ season, week }: { season?: number; week?: number }) {
-  const { report, reloading, reload } = useReport<Review>(paths.review, { season, week });
-  const chosen = season !== undefined || week !== undefined;
+function LineupsReview({
+  season,
+  week,
+  league,
+}: {
+  season?: number;
+  week?: number;
+  league?: string;
+}) {
+  const { report, reloading, reload } = useReport<Review>(paths.review, { season, week, league });
+  const chosen = season !== undefined || week !== undefined || league !== undefined;
   return (
     <Loaded
       report={report}
@@ -219,8 +261,11 @@ function LineupsReview({ season, week }: { season?: number; week?: number }) {
           <SeasonPicker
             seasons={page.seasons}
             season={page.season}
-            link={(year) => links.review(year)}
+            // The league chosen goes along to another season, which falls back to its own
+            // first league when the user is not in this one there.
+            link={(year) => links.review(year, undefined, page.league)}
           />
+          {page.leagues.length > 0 && <LeaguePicker page={page} season={season} week={week} />}
           {page.finished.length > 0 && <WeekChoice page={page} season={season} />}
           <Lead message={page.message} title={page.title} under={page.source} />
           {page.teams.map((team) => (
@@ -304,17 +349,20 @@ function RosterReview({ tab, season }: { tab: RosterTab; season?: number }) {
 }
 
 /**
- * The review of a season: the lineups, a week at a time or all together, and the draft,
- * the trades and the waiver moves. A season chosen stays as the tabs change.
+ * The review of a season: the lineups, a league at a time and a week at a time or all
+ * together, and the draft, the trades and the waiver moves. A season chosen stays as the
+ * tabs change.
  */
 export function ReviewPage({
   tab,
   season,
   week,
+  league,
 }: {
   tab: ReviewTab;
   season?: number;
   week?: number;
+  league?: string;
 }) {
   return (
     <main>
@@ -326,7 +374,7 @@ export function ReviewPage({
         ))}
       </nav>
       {tab === "lineups" ? (
-        <LineupsReview season={season} week={week} />
+        <LineupsReview season={season} week={week} league={league} />
       ) : (
         <RosterReview key={tab} tab={tab} season={season} />
       )}

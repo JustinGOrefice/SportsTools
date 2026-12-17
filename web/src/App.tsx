@@ -34,7 +34,9 @@ function Page({ route }: { route: Route }) {
     case "exposure":
       return <ExposurePage week={route.week} />;
     case "review":
-      return <ReviewPage tab={route.tab} season={route.season} week={route.week} />;
+      return (
+        <ReviewPage tab={route.tab} season={route.season} week={route.week} league={route.league} />
+      );
     case "promos":
       return <PromosPage />;
     case "smart-bets":
