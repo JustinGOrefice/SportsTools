@@ -15,6 +15,7 @@ from sportstools.api.app import create_app
 from sportstools.api.engine import FIRST_SEASON, Engine
 from sportstools.config import Settings
 from sportstools.projections.models import Dataset
+from sportstools.projections.sources import BASELINE
 from sportstools.sleeper import SleeperClient
 from tests.fakes import USER_ID, FakeSleeper
 from tests.waivers.builders import waiver_dataset
@@ -80,10 +81,12 @@ def make_settings(
     The promotions, the bet log and the bankroll rules default to names in the working
     directory, which in a clone of the repository is where the owner's real ones are. A
     test must never read those, so each is pointed at a file the test makes or leaves out.
-    Nothing names a data directory, so no test writes to the owner's store.
+    Nothing names a data directory, so no test writes to the owner's store. The figures
+    the tests check were worked out with the baseline's projections, so it is named here.
     """
     values: dict[str, Any] = {
         "sleeper_username": username,
+        "projection_source": BASELINE,
         "cache_dir": tmp_path / "cache",
         "promos_file": tmp_path / "promos.toml",
         "bets_file": tmp_path / "bets.csv",

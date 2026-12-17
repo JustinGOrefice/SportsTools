@@ -49,7 +49,8 @@ class Projector:
 
     `dataset` supplies the schedule and the past results the spread is measured against.
     The projections come from `source`, which is the nflverse baseline unless another
-    source is given; `config` only applies to the baseline.
+    source is given; `config` only applies to the baseline. Each spread is widened by the
+    source's own spread setting.
     """
 
     def __init__(
@@ -67,7 +68,8 @@ class Projector:
         key = (season, week, *sorted(scoring.weights.items()))
         if key not in self._spreads:
             weeks = backtest_weeks(self.dataset.schedule, season, week)
-            self._spreads[key] = SpreadModel(backtest(self.source, self.dataset, scoring, weeks))
+            samples = backtest(self.source, self.dataset, scoring, weeks)
+            self._spreads[key] = SpreadModel(samples, self.source.spread_scale)
         return self._spreads[key]
 
     def outlooks(

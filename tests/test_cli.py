@@ -10,6 +10,7 @@ from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.projections.models import Dataset
 from sportstools.projections.nflverse import NflverseError
+from sportstools.projections.sources import BASELINE
 from sportstools.sleeper.cache import FileCache
 from sportstools.sleeper.lineup import LineupPlayer
 from tests.fakes import (
@@ -25,7 +26,10 @@ from tests.waivers.builders import waiver_dataset, waiver_sleeper
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
-    return Settings(sleeper_username="test_manager", cache_dir=tmp_path / "cache")
+    # The figures these tests check were worked out with the baseline's projections.
+    return Settings(
+        sleeper_username="test_manager", cache_dir=tmp_path / "cache", projection_source=BASELINE
+    )
 
 
 def test_version(capsys: pytest.CaptureFixture[str]) -> None:
@@ -510,6 +514,9 @@ def test_the_weekly_commands_use_the_source_asked_for(
     assert run("start-sit", using=chosen) == model
     assert run("start-sit", "--source", "baseline", using=chosen) == baseline
     assert run("projections", using=chosen) != run("projections")
+    # With no setting at all, the usage model is used.
+    unset = Settings(sleeper_username="test_manager", cache_dir=settings.cache_dir)
+    assert run("start-sit", using=unset) == model
 
 
 @pytest.mark.usefixtures("friday")

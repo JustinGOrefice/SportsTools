@@ -12,6 +12,7 @@ from sportstools.config import Settings
 from sportstools.lineup.matchup import Counted
 from sportstools.lineup.matchup_report import ROUND
 from sportstools.projections.outlook import Projector
+from sportstools.projections.sources import BASELINE
 from sportstools.sleeper.lineup import LeagueLineup, fetch_leagues, fetch_lineups
 from sportstools.sleeper.models import TWO_WEEK_FINAL, TWO_WEEK_ROUNDS
 from sportstools.weekly import Week, exposure, team_matchup, team_playoffs
@@ -33,7 +34,10 @@ ADVISED = (
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
-    return Settings(sleeper_username="test_manager", cache_dir=tmp_path / "cache")
+    # The figures these tests check were worked out with the baseline's projections.
+    return Settings(
+        sleeper_username="test_manager", cache_dir=tmp_path / "cache", projection_source=BASELINE
+    )
 
 
 @pytest.fixture(autouse=True)

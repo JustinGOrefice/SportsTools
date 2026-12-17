@@ -88,15 +88,14 @@ Synthetic League (2026), week 15: Synthetic Squad
 ```
 
 - **Points** are what the player is expected to score under that league's own scoring
-  rules, if he plays. The projection is a baseline built here from past results: the
-  average of his games this season and last, weighted towards the latest, pulled a little
-  towards the average for his position, and adjusted by up to 10% for the points the
-  betting lines expect from his team. It does not know about injuries, snap counts or the
-  opposing defence, so it is slow to notice a change in a player's role.
+  rules, if he plays. The projection comes from the
+  [usage model](#the-usage-model-and-the-baseline) built here from past results: his share
+  of his team's chances and snaps, what he does with each chance, the opposing defence and
+  the points the betting lines expect from his team. It does not know about injuries.
 - **+/-** is one standard deviation: how far past projections of that size, for that
-  position, missed under the same scoring, made 6% wider. The miss is measured by
-  projecting each earlier week from only what was known before it, and the 6% is the
-  setting that the [backtest](#backtest) fitted best.
+  position, missed under the same scoring, made 1% narrower. The miss is measured by
+  projecting each earlier week from only what was known before it, and the 1% is the
+  setting that the [backtest](#backtest) fitted best for the usage model.
 - **Games** is how many past games the projection rests on.
 
 These figures are estimates. The [backtest](#backtest) checks them against past seasons,
@@ -105,14 +104,19 @@ near kickoff, so it says nothing about injuries or late scratches.
 Quarterbacks, running backs, receivers, tight ends and kickers are projected. Team
 defences and individual defenders are not.
 
-### A second source: the usage model
+### The usage model and the baseline
 
+The usage model is the default. The baseline it replaced is still there:
 `projections`, `start-sit`, `waivers`, `matchups`, `playoffs`, `exposure`, `review` and
-`backtest` take `--source model`, and `SPORTSTOOLS_PROJECTIONS=model` in `.env` sets it
-for every command and for the web app's service. The baseline stays the default.
+`backtest` take `--source baseline`, and `SPORTSTOOLS_PROJECTIONS=baseline` in `.env` sets
+it for every command and for the web app's service. The baseline is the average of a
+player's games this season and last, weighted towards the latest, pulled a little towards
+the average for his position, and adjusted by up to 10% for the points the betting lines
+expect from his team. It knows nothing of snap counts or the opposing defence, so it is
+slow to notice a change in a player's role.
 
 ```bash
-uv run sportstools start-sit --source model
+uv run sportstools start-sit --source baseline
 ```
 
 - **Usage.** The model takes a player's share of his team's pass attempts, carries and
@@ -131,11 +135,13 @@ uv run sportstools start-sit --source model
   chances are not handed to anyone. It does not use player prop lines, which need a paid
   odds plan.
 
-Its settings were fitted on the 2013 to 2019 seasons and on no later one.
-`sportstools backtest --compare` scores it beside the baseline on the same players and
-weeks: see [Backtest](#backtest). The +/- figures are measured from the model's own past
-misses, with the 6% that was fitted for the baseline, and the backtest says whether that
-setting still fits.
+Its settings were fitted on the 2013 to 2019 seasons and on no later one. On the 2020 to
+2026 seasons it missed by less than the baseline and its lineups scored more, which is why
+it is the default (ROADMAP.md, Phase 7). `sportstools backtest --compare` scores it beside
+the baseline on the same players and weeks: see [Backtest](#backtest). Each source's +/-
+figures are measured from its own past misses and widened by its own spread setting, 0.99
+for the model and 1.06 for the baseline, and the backtest says whether that setting still
+fits.
 
 The statistics and schedules come from [nflverse](https://github.com/nflverse), which
 publishes them under [CC BY 4.0](https://github.com/nflverse/nflverse-data/blob/main/LICENSE.md),
@@ -185,8 +191,8 @@ committed or posted anywhere.
   in the same game can be linked by a named setting, which is zero because the
   [backtest](#backtest) found no link between them. A call within 5 percentage points of
   50% is a coin flip, and the report says so. The +/-
-  figures hold the 6% that the [backtest](#backtest) of the 2025 and 2026 seasons fitted
-  best. The confidence figures are estimates. The backtest checks them against past
+  figures hold the usage model's spread setting, 0.99, which the [backtest](#backtest) of
+  the 2013 to 2026 seasons fitted best. The confidence figures are estimates. The backtest checks them against past
   seasons on made-up leagues, counting only players who went on to play and using each
   game's betting line as it stood near kickoff. It does not check them on your own
   rosters, and it does not check the waiver percentages or bids at all.
@@ -328,8 +334,8 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
   exit in the league's playoffs, or a league without head-to-head games. So is everything
   once the week's last game has kicked off. A league that also plays each team against the
   median score says that game is left out.
-- `--league` looks at one league, `--week` at another week and `--source model` uses the
-  usage model's projections.
+- `--league` looks at one league, `--week` at another week and `--source baseline` uses the
+  baseline's projections in place of the usage model's.
 - The backtest checks the start/sit calls against past seasons, not this chance to win.
   The output is real league data, opponents included, so it stays out of the repository.
 - The web app's league page shows the same figures and words on its Matchup tab.
@@ -381,7 +387,7 @@ Synthetic League (2026): Synthetic Squad
   as before.
   Following the re-seeding is
   [#66](https://github.com/JustinGOrefice/SportsTools/issues/66).
-- `--league` looks at one league and `--source model` uses the usage model's projections.
+- `--league` looks at one league and `--source baseline` uses the baseline's projections.
   It has no `--week`: it looks ahead from the week it is now.
 - The output is real league data, other teams included, so it stays out of the
   repository.
@@ -487,7 +493,7 @@ Leagues left out
   own words and names no team, such as `--event "Passing yards"`, is tied to the game
   through its player, when it kicks off that day. A prop on a player in no lineup, or on a
   name two starters share, counts on its game alone.
-- `--league`, `--week` and `--source model` work as for `matchups`.
+- `--league`, `--week` and `--source baseline` work as for `matchups`.
 - It shows what rides where and gives no advice on it. The output is real league and bet
   data, so it stays out of the repository.
 
@@ -547,7 +553,7 @@ out:
 
 ```
 Review of the lineups you set in weeks 1 to 14 of 2026
-Projections: the baseline, an average of each player's recent games.
+Projections: the usage model, built from snaps, targets, carries, the matchup and team totals.
 
 Synthetic League (2026): Synthetic Squad
   3 weeks reviewed, from week 5 to week 14.
@@ -570,8 +576,9 @@ Synthetic League (2026): Synthetic Squad
   Week 13: you set the best lineup there was, and the tool would have set the same one.
 ```
 
-`--week 13` reviews that week alone, `--season 2025` another season, and `--source model`
-picks the tool's lineups with the [usage model](#a-second-source-the-usage-model).
+`--week 13` reviews that week alone, `--season 2025` another season, and `--source baseline`
+picks the tool's lineups with the [baseline](#the-usage-model-and-the-baseline) in place of
+the usage model.
 `--html reports/review.html` also writes the review as one HTML page, laid out as the web
 app's Review page: a section for each league, with its table, and a card for each week.
 `review draft`, `review trades` and `review waivers` take `--html` too, and their pages
@@ -1042,7 +1049,7 @@ uv run sportstools backtest --seasons 2024 2025      # other seasons
 uv run sportstools backtest --seasons 2021 2022 2023 2024 2025 2026   # more weeks, steadier figures
 uv run sportstools backtest --league dynasty         # under one league's scoring and lineup
 uv run sportstools backtest --html reports/backtest.html   # with a calibration chart
-uv run sportstools backtest --source model           # grade the usage model in place of the baseline
+uv run sportstools backtest --source baseline        # grade the baseline in place of the usage model
 uv run sportstools backtest --compare --seasons 2020 2021 2022 2023 2024 2025 2026   # the two side by side
 ```
 
@@ -1052,9 +1059,9 @@ With made-up seasons, and some rows left out:
 Backtest of the projections and the start/sit confidence
 Season 2026: 17 finished weeks replayed, 476 projections graded.
 Scoring: standard, with 0.5 points for each reception.
-Projections: the baseline, an average of each player's recent games.
+Projections: the usage model, built from snaps, targets, carries, the matchup and team totals.
 Made-up leagues: 5 a week, each of 2 teams starting QB, RB, RB, WR, WR, TE, FLEX, K with a bench of 6 (seed 1).
-Spreads: the typical past miss times 1.06, the setting the weekly commands use (SPREAD_SCALE).
+Spreads: the typical past miss times 0.99, the setting the weekly commands use with these projections (MODEL_SPREAD_SCALE).
 
 Start/sit calls: 1,190 graded
   Stated          Calls   Average    Right   Difference      Verdict
@@ -1063,7 +1070,7 @@ Start/sit calls: 1,190 graded
   All calls       1,190     71.5%    78.9%   +7.4 ± 3.6      too cautious
 
   Brier score: 0.169. A 50% guess on every call scores 0.250, and lower is better.
-  Best-fitting spread: 0.82 times the spreads used. Anything from 0.71 to 0.96 fits these 17 weeks about as well, so the calls would have fitted better with narrower spreads. The spreads used already hold the setting of 1.06 (SPREAD_SCALE), so the setting that fits best is 0.87, and 0.75 to 1.02 would do about as well. That range is wide because the weeks are few: more seasons narrow it, and more leagues hardly do.
+  Best-fitting spread: 0.82 times the spreads used. Anything from 0.71 to 0.96 fits these 17 weeks about as well, so the calls would have fitted better with narrower spreads. The spreads used already hold the setting of 0.99 (MODEL_SPREAD_SCALE), so the setting that fits best is 0.81, and 0.70 to 0.95 would do about as well. That range is wide because the weeks are few: more seasons narrow it, and more leagues hardly do.
   Calls stated at 80% or more: across 289 calls the starter was projected 6.1 points ahead and finished 6.0 ahead (-0.1 ± 0.6), which is inside its margin, so the projected gaps held up.
   Two players in the same game: 499 calls, stated 71.7%, right 78.6% (+6.9 ± 5.6, too cautious).
   Link between two players in the same game: -0.02 ± 0.03 across 1,564 pairs who could meet in one call (teammates -0.11 and opponents +0.05). 0 is no link, and 1 is two scores that rise and fall as one. The calls use a link of 0.00 (SAME_GAME_LINK), which fits the pairs taken together but not the teammates and opponents alone, so one setting may not be enough for both.
@@ -1087,15 +1094,18 @@ Projections against results, for players projected for 5 points or more
   and steady the figures only a little. More `--seasons` are what narrow a margin: two
   seasons are about 30 weeks, and a setting fitted on them is good to about one part in
   ten either way.
-- **The spread setting.** Every +/- figure is the typical past miss times `SPREAD_SCALE`,
-  a named setting in `src/sportstools/projections/spread.py`. It is 1.06, because a run
-  over the 2025 and 2026 seasons on 2026-12-10 fitted best with every spread 6% wider.
-  Those two seasons are 31 weeks, which could not tell 1.06 from 1.08. The same measure
-  over the 2016 to 2026 seasons, 188 weeks, came out between 1.07 and 1.08, with 1.02 to
-  1.12 fitting about as well, so 1.06 stands. The backtest grades the spreads with that
-  setting in them, so a range that holds 1.00 means the setting still fits. The same line
-  gives the setting that would fit best and the range around it. Change `SPREAD_SCALE`
-  only when it falls outside that range on a run over many seasons.
+- **The spread setting.** Every +/- figure is the typical past miss times its source's
+  spread setting, a named setting in `src/sportstools/projections/spread.py`.
+  `MODEL_SPREAD_SCALE`, for the usage model, is 0.99: on 2026-12-17 a run over the 2013 to
+  2026 seasons under half-point scoring, 240 weeks, fitted best with every spread about 1%
+  narrower, at 0.99 with 20 leagues a week and 1.00 with 60. Anything from 0.96 to 1.03
+  fitted about as well, a range that leaves out the 1.06 the model had used until then.
+  The held-out 2020 to 2026 seasons alone gave 0.98 and 0.99. `BASELINE_SPREAD_SCALE`, for
+  the baseline, is 1.06: over the 2016 to 2026 seasons, 188 weeks, it fitted best between
+  1.07 and 1.08, with 1.02 to 1.12 fitting about as well. The backtest grades the spreads
+  with the setting in them, so a range that holds 1.00 means the setting still fits. The
+  same line gives the setting that would fit best and the range around it. Change a
+  setting only when it falls outside that range on a run over many seasons.
 - **The gaps behind the confident calls.** A call is confident when the starter is
   projected well ahead of the other player. For the calls stated at 80% or more, the
   backtest compares that projected gap with the gap the two players finished with. When
@@ -1168,8 +1178,9 @@ Result: the model did not beat the baseline. Its projections were further off by
   those seasons flatter it and the report says so. Replay 2020 or later to grade it
   fairly. Snap counts start in 2012, so earlier seasons run the model without them.
 
-`--source model` prints the ordinary report for the model alone: its calibration bands,
-the spread that fits its calls best and the check on the gaps behind its confident calls.
+Without `--compare` the report grades the usage model alone, and `--source baseline` grades
+the baseline alone: its calibration bands, the spread that fits its calls best and the
+check on the gaps behind its confident calls.
 
 `--ppr 1` changes the points for a reception under standard scoring. `--league` takes the
 scoring, the starting slots, the bench and the number of teams from one of your Sleeper

@@ -3,11 +3,13 @@ import math
 import pytest
 
 from sportstools.projections.baseline import Baseline, BaselineConfig
+from sportstools.projections.model import UsageModel
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.spread import (
+    BASELINE_SPREAD_SCALE,
     DEFAULT_SPREAD,
     MIN_SAMPLES,
-    SPREAD_SCALE,
+    MODEL_SPREAD_SCALE,
     Sample,
     SpreadModel,
     backtest,
@@ -80,17 +82,28 @@ def test_the_default_spread_when_there_is_too_little_history() -> None:
     assert SpreadModel(samples("WR", 10.0, 2.0, count=5)).typical_miss("QB", 10.0) == DEFAULT_SPREAD
 
 
-def test_every_spread_is_the_typical_miss_widened_by_the_setting() -> None:
-    # The backtest of the 2025 and 2026 seasons fitted best with every spread 6% wider.
-    assert SPREAD_SCALE == 1.06
-    model = SpreadModel([*samples("WR", 3.0, 2.0), *samples("QB", 12.0, 9.0)])
+def test_each_source_has_its_own_spread_setting() -> None:
+    # The backtest fitted the baseline's calls best with every spread 6% wider, and the
+    # usage model's with every spread 1% narrower, each over many seasons.
+    assert BASELINE_SPREAD_SCALE == 1.06
+    assert MODEL_SPREAD_SCALE == 0.99
+    assert Baseline.spread_scale == BASELINE_SPREAD_SCALE
+    assert UsageModel.spread_scale == MODEL_SPREAD_SCALE
 
-    assert model.scale == SPREAD_SCALE
+
+def test_every_spread_is_the_typical_miss_widened_by_the_setting() -> None:
+    model = SpreadModel([*samples("WR", 3.0, 2.0), *samples("QB", 12.0, 9.0)], 1.06)
+
+    assert model.scale == 1.06
     assert model.spread("WR", 3.0) == pytest.approx(2.0 * 1.06)
     assert model.spread("QB", 12.0) == pytest.approx(9.0 * 1.06)
     # A position with no history of its own, and a model with none at all, are widened too.
-    assert model.spread("K", 8.0) == pytest.approx(SPREAD_SCALE * model.typical_miss("K", 8.0))
-    assert SpreadModel([]).spread("WR", 10.0) == pytest.approx(SPREAD_SCALE * DEFAULT_SPREAD)
+    assert model.spread("K", 8.0) == pytest.approx(1.06 * model.typical_miss("K", 8.0))
+    assert SpreadModel([], 1.06).spread("WR", 10.0) == pytest.approx(1.06 * DEFAULT_SPREAD)
+
+
+def test_without_a_setting_a_spread_is_the_typical_miss() -> None:
+    assert SpreadModel(samples("WR", 8.0, 3.0)).spread("WR", 8.0) == pytest.approx(3.0)
 
 
 def test_a_spread_model_can_be_given_another_scale() -> None:

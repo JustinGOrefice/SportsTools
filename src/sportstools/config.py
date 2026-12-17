@@ -5,6 +5,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from sportstools.projections.sources import DEFAULT_SOURCE
+
 APP_DIR = "sportstools"
 LEGACY_APP_DIR = "sports-tools"
 
@@ -22,7 +24,7 @@ class Settings:
     bankroll_file: Path = Path("bankroll.toml")
     # Which projection source the weekly commands and the web service use, by its name
     # in `projections/sources.py`.
-    projection_source: str = "baseline"
+    projection_source: str = DEFAULT_SOURCE
     # Where the tool keeps what it stores between runs, such as backtest results. It is
     # outside the repository. None keeps nothing, which is what tests want.
     data_dir: Path | None = None
@@ -101,7 +103,7 @@ def load_settings(
         promos_file=Path(promos_file) if promos_file else Path("promos.toml"),
         bets_file=Path(bets_file) if bets_file else Path("bets.csv"),
         bankroll_file=Path(bankroll_file) if bankroll_file else Path("bankroll.toml"),
-        projection_source=(_setting(environ, file_values, "PROJECTIONS") or "baseline")
+        projection_source=(_setting(environ, file_values, "PROJECTIONS") or DEFAULT_SOURCE)
         .strip()
         .lower(),
         data_dir=Path(data_dir) if data_dir else default_data_dir(environ),

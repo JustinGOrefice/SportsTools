@@ -7,7 +7,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sportstools.cli import main
-from sportstools.config import Settings
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.review.report import NOTES, TABLE_HEADER
@@ -97,7 +96,7 @@ def test_the_review_says_what_the_command_says(
     recorder: ReviewRecorder, client: TestClient, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     body = client.get(REVIEW).json()
-    settings = Settings(sleeper_username="test_manager", cache_dir=tmp_path / "cli")
+    settings = make_settings(tmp_path / "cli")
     main(["review"], settings=settings, client=recorder.sleeper.client(), dataset=review_dataset())
     printed = capsys.readouterr().out
 

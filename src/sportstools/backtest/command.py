@@ -37,6 +37,7 @@ from sportstools.projections.models import Dataset
 from sportstools.projections.nflverse import load_dataset
 from sportstools.projections.sources import (
     BASELINE,
+    DEFAULT_SOURCE,
     MODEL,
     SOURCES,
     UnknownSourceError,
@@ -209,7 +210,8 @@ def add_backtest_command(commands: argparse._SubParsersAction[argparse.ArgumentP
     backtest.add_argument(
         "--source",
         choices=SOURCES,
-        help=f"the projection source to replay (default: SPORTSTOOLS_PROJECTIONS, or {BASELINE})",
+        help="the projection source to replay "
+        f"(default: SPORTSTOOLS_PROJECTIONS, or {DEFAULT_SOURCE})",
     )
     backtest.add_argument(
         "--compare",
