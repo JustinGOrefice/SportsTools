@@ -31,13 +31,19 @@ OUT = "Your team is out of the running for the title."
 YOU_WON = "Your team won the title."
 TWO_WEEKS = "A round over two weeks goes to the team that scores more over both of them."
 RESEEDS = (
-    "This league re-seeds its bracket after each round, which the chance to win the title "
-    "does not follow yet, so that chance is left out."
+    "This league re-seeds its bracket after each round, and its bracket does not follow the "
+    "standings by record and then points scored, so the chance to win the title is left out."
 )
 IN_FINAL = "You are in the final."
 TABLE_LEAD = "Each team that can still win it, with its chance to reach the final and to win it:"
 BRACKET_LEAD = "Each match on the way to the title:"
 RESEEDED_BRACKET = (
+    "This league re-seeds its bracket after each round: the best seed left plays the worst. "
+    "The chances take in every way each round may end, and a match whose teams are not set "
+    "yet is left out of the bracket."
+)
+# When the seeds cannot be read from the standings, only who is out and who won is told.
+RESEEDED_UNFOLLOWED = (
     "This league re-seeds its bracket after each round, so a match whose teams are not set "
     "yet is left out of the bracket."
 )
@@ -115,8 +121,13 @@ class PlayoffOutlook:
     # whose round has started.
     scores: Mapping[int, MatchScore] = field(default_factory=dict)
     # Whether the league re-seeds its bracket after each round in a way the path through
-    # the bracket as drawn does not follow. Then a match whose teams are not set is unknown.
+    # the bracket as drawn does not follow. Then who plays in a match whose teams are not
+    # set waits on the round before, and the odds stand for its whole round.
     reseeds: bool = False
+    # In a league that re-seeds, whether the odds follow the re-seeding. They do not when
+    # the seeds cannot be read from the standings; then only who is out and who won the
+    # title is told, and no team's chance.
+    follows_reseeding: bool = True
 
     @property
     def in_bracket(self) -> bool:
@@ -216,6 +227,9 @@ def headline(outlook: PlayoffOutlook) -> list[str]:
     reach = IN_FINAL if final == 1.0 else f"Chance to reach the final: {chance_text(final)}."
     lines = [f"Chance to win the title: {chance_text(odds.title(mine))}. {reach}"]
     upcoming = odds.next_match(mine)
+    # In a bracket that re-seeds, the next match is named once Sleeper has set its teams.
+    if upcoming is not None and upcoming.whole_round:
+        upcoming = None
     chance = upcoming.chance(mine) if upcoming else None
     if upcoming is not None and chance is not None and upcoming.opponents(mine):
         against = f"against {_opponents(outlook, upcoming)}"
@@ -252,7 +266,7 @@ def table_rows(outlook: PlayoffOutlook) -> list[tuple[str, str, str]]:
     if outlook.seeded is not None:
         seeded = outlook.seeded
         found = [(team, seeded.final[team], seeded.title[team]) for team in seeded.contenders()]
-    elif outlook.reseeds:
+    elif outlook.reseeds and not outlook.follows_reseeding:
         # The path through the bracket as drawn is not the one a re-seeded bracket takes.
         return []
     else:
@@ -410,7 +424,7 @@ def cautions(outlook: PlayoffOutlook) -> list[str]:
     if any(len(match.weeks) > 1 for match in odds.matches if not match.decided):
         lines.append(TWO_WEEKS)
     if outlook.reseeds:
-        lines.append(RESEEDED_BRACKET)
+        lines.append(RESEEDED_BRACKET if outlook.follows_reseeding else RESEEDED_UNFOLLOWED)
     return lines
 
 

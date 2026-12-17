@@ -19,7 +19,7 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
-from sportstools.lineup.playoffs import Duel, title_odds
+from sportstools.lineup.playoffs import Duel, reseeded_odds, title_odds
 from sportstools.sleeper.models import BracketMatch
 
 # How many times the rest of the season is played out. A chance near one half is then
@@ -257,23 +257,30 @@ def reseed(
     ]
 
 
-def seeded_title(
+def seeded_title(  # noqa: PLR0913 - the bracket, its seedings and how to play them
     path: Sequence[BracketMatch],
     slots: Mapping[int, int],
     odds: RaceOdds,
     weeks: Mapping[int, tuple[int, ...]],
     duel: Duel,
+    *,
+    reseeds: bool = False,
 ) -> SeededTitle:
     """The chance to reach the final and to win the title, over every seeding to come.
 
-    Through each seeding the chance is exact, as `title_odds` works it out, and each counts
+    Through each seeding the chance is exact, as `title_odds` works it out, or
+    `reseeded_odds` in a league that re-seeds its bracket after each round, and each counts
     by the share of the runs that end in it. A team whose wins leave it out of the playoffs
     has no chance; any other is kept off 0 and 1, as its chance to make them is.
     """
     final = dict.fromkeys(odds.made, 0.0)
     title = dict.fromkeys(odds.made, 0.0)
     for seeding, share in odds.seedings.items():
-        found = title_odds(reseed(path, slots, seeding), weeks, duel)
+        filled = reseed(path, slots, seeding)
+        if reseeds:
+            found = reseeded_odds(filled, seeding, weeks, duel)
+        else:
+            found = title_odds(filled, weeks, duel)
         for team in seeding:
             final[team] += share * found.reach_final(team)
             title[team] += share * found.title(team)

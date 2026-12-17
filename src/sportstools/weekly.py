@@ -19,6 +19,7 @@ from sportstools.lineup.matchup import GAME_LENGTH, Counted, OtherWeek, Side, as
 from sportstools.lineup.matchup_report import MatchupReport, TeamMatchup
 from sportstools.lineup.playoffs import (
     last_playoff_week,
+    reseeded_odds,
     round_chance,
     round_weeks,
     scored,
@@ -690,19 +691,28 @@ def _title(  # noqa: PLR0913, PLR0917 - what `team_playoffs` has read, passed on
     rounds = max(match.round_number for match in bracket)
     round_type = entry.league.settings.playoff_round_type
     played = round_weeks(first_week, round_type, rounds)
-    odds = title_odds(path, played, weeks.chance)
     # Re-seeding pairs the best seed left with the worst after each round, which the path
-    # through the bracket as drawn does not follow. It leaves alone who has won the title
-    # and who is out. Before the playoffs, a team outside the bracket now may still make it.
+    # through the bracket as drawn does not follow, so each round's pairings come from the
+    # seeds of the teams left in it.
     reseeds = entry.league.settings.playoff_seed_type == RESEEDED and rounds > SAME_RESEEDED
-    if reseeds and not odds.final.decided and (race is not None or odds.alive(roster.roster_id)):
-        return TeamPlayoffs(entry, skipped=playoffs_report.RESEEDS)
     seeded = None
-    if race is not None:
-        order = seeds(race.records)
-        slots = {team: order.index(team) for team in teams}
-        seeded = seeded_title(path, slots, race.odds, played, weeks.chance)
-        teams |= set(seeded.title)
+    try:
+        if reseeds:
+            records = {roster_id: _record(found) for roster_id, found in weeks.rosters.items()}
+            order = _reseeded_order(entry.league, records, bracket)
+            if order is None:
+                return _unfollowed(context, entry, roster, path, played, weeks, race=race)
+            odds = reseeded_odds(path, order, played, weeks.chance)
+        else:
+            odds = title_odds(path, played, weeks.chance)
+        if race is not None:
+            order = seeds(race.records)
+            slots = {team: order.index(team) for team in teams}
+            seeded = seeded_title(path, slots, race.odds, played, weeks.chance, reseeds=reseeds)
+            teams |= set(seeded.title)
+    except ValueError:
+        # A re-seeding bracket whose rounds do not pair the teams left in them.
+        return TeamPlayoffs(entry, skipped=playoffs_report.RESEEDS)
     names = {team: weeks.names.get(team, f"Team {team}") for team in teams}
     scores = _match_scores(context, path, played, weeks) if seeded is None else {}
     outlook = PlayoffOutlook(
@@ -716,6 +726,59 @@ def _title(  # noqa: PLR0913, PLR0917 - what `team_playoffs` has read, passed on
         reseeds=reseeds,
     )
     return TeamPlayoffs(entry, outlook)
+
+
+def _unfollowed(  # noqa: PLR0913, PLR0917 - what `_title` has read, passed on whole
+    context: Week,
+    entry: LeagueLineup,
+    roster: Roster,
+    path: Sequence[BracketMatch],
+    played: Mapping[int, tuple[int, ...]],
+    weeks: _LeagueWeeks,
+    *,
+    race: PlayoffRace | None,
+) -> TeamPlayoffs:
+    """A re-seeding league whose seeds the standings do not give.
+
+    Re-seeding leaves alone who has won the title and who is out, so those are still told;
+    any chance at the title is left out.
+    """
+    odds = title_odds(path, played, weeks.chance)
+    if race is not None or odds.alive(roster.roster_id):
+        return TeamPlayoffs(entry, skipped=playoffs_report.RESEEDS)
+    teams = {team for match in path for team in match.teams}
+    outlook = PlayoffOutlook(
+        roster.roster_id,
+        {team: weeks.names.get(team, f"Team {team}") for team in teams},
+        odds,
+        context.week,
+        entry.league.settings.playoff_week_start or 0,
+        scores=_match_scores(context, path, played, weeks),
+        reseeds=True,
+        follows_reseeding=False,
+    )
+    return TeamPlayoffs(entry, outlook)
+
+
+def _reseeded_order(
+    league: League, records: Mapping[int, Record], bracket: Sequence[BracketMatch]
+) -> list[int] | None:
+    """The playoff teams in seed order, for a bracket that re-seeds after each round.
+
+    Sleeper seeds by record and then points scored, which the bracket's first round checks:
+    its teams and byes must be the best of the standings, paired as those seeds pair. None
+    when they are not, or when the league has divisions, whose seeding is not documented.
+    """
+    settings = league.settings
+    spots = settings.playoff_teams
+    if settings.divisions or not spots:
+        return None
+    order = seeds(records)[:spots]
+    first = {team for match in bracket if match.round_number == 1 for team in match.teams}
+    byes = [team for team in order if team not in first]
+    if not first <= set(order) or byes != order[: len(byes)]:
+        return None
+    return order if seeded_in_order(bracket, order) else None
 
 
 def _match_scores(

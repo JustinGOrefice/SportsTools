@@ -359,6 +359,81 @@ def test_a_re_seeding_bracket_still_says_who_is_out_and_who_won(
     ]
 
 
+def six_reseeding(sleeper: FakeSleeper) -> None:
+    """Six made-up teams in the first round of a bracket that re-seeds.
+
+    Teams 3 and 4 lead the standings with nobody on them, then the rival on points, then the
+    user, then teams 5 and 6, so Sleeper's first round is the rival against team 6 and the
+    user against team 5, with byes for teams 3 and 4.
+    """
+    league_settings(sleeper, playoff_teams=6, playoff_seed_type=RESEEDED)
+    rosters = sleeper.routes[f"/league/{LEAGUE_ID}/rosters"]
+    rosters[1]["settings"] = rosters[1]["settings"] | {"fpts": 1460, "fpts_decimal": 0}
+    for roster_id, wins, points in ((3, 12, 1600), (4, 11, 1550), (5, 6, 1300), (6, 5, 1250)):
+        rosters.append(
+            roster_json(
+                roster_id=roster_id,
+                owner_id=None,
+                starters=[],
+                players=[],
+                reserve=[],
+                settings={"wins": wins, "losses": 14 - wins, "ties": 0, "fpts": points},
+            )
+        )
+    sleeper.routes[BRACKET] = [
+        {"r": 1, "m": 1, "t1": 2, "t2": 6},
+        {"r": 1, "m": 2, "t1": 1, "t2": 5},
+        {"r": 2, "m": 3, "t1": 3, "t2": None, "t2_from": {"w": 2}},
+        {"r": 2, "m": 4, "t1": 4, "t2": None, "t2_from": {"w": 1}},
+        {"r": 2, "m": 5, "t1_from": {"l": 1}, "t2_from": {"l": 2}, "p": 5},
+        {"r": 3, "m": 6, "t1_from": {"w": 3}, "t2_from": {"w": 4}, "p": 1},
+        {"r": 3, "m": 7, "t1_from": {"l": 3}, "t2_from": {"l": 4}, "p": 3},
+    ]
+
+
+def test_a_re_seeding_bracket_gives_the_title_chance_through_the_re_seeding(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    six_reseeding(sleeper)
+
+    assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
+
+    out = capsys.readouterr().out
+    # Teams 3 to 6 have nobody to score. The next match is the user's in round 1; the
+    # semifinal is not named, since the re-seeding sets its teams once round 1 is over.
+    assert "  Chance to win the title: >99%. Chance to reach the final: >99%.\n" in out
+    assert "  Next: round 1, in week 15, against Team 5. Chance to win it: >99%.\n" in out
+    assert f"  {TABLE_LEAD}\n" in out
+    assert f"  {playoffs_report.RESEEDED_BRACKET}\n" in out
+    assert "Round 2" not in out
+
+
+@pytest.mark.parametrize(
+    "standings",
+    [
+        # The user falls below teams 5 and 6, so the standings would pair the rival with
+        # the user and team 5 with team 6.
+        {0: {"wins": 4, "losses": 9}},
+        # Team 3 falls to the bottom, so its bye belongs to the rival.
+        {2: {"wins": 1, "losses": 13}},
+    ],
+)
+def test_a_re_seeding_bracket_the_standings_do_not_seed_gives_no_title_chance(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    standings: dict[int, dict[str, int]],
+) -> None:
+    six_reseeding(sleeper)
+    rosters = sleeper.routes[f"/league/{LEAGUE_ID}/rosters"]
+    for index, record in standings.items():
+        rosters[index]["settings"] = rosters[index]["settings"] | record
+
+    assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
+
+    assert f"  {playoffs_report.RESEEDS}\n" in capsys.readouterr().out
+
+
 def test_a_team_without_players_has_no_chance_to_give(
     sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
