@@ -45,8 +45,12 @@ def team_lineup(
 
 
 def recommend(
-    starters: Starters, bench: Sequence[PlayerOutlook] = (), now: datetime = BEFORE
+    starters: Starters,
+    bench: Sequence[PlayerOutlook] = (),
+    now: datetime = BEFORE,
+    *,
+    stale_statuses: bool = False,
 ) -> Advice:
     everyone = [*(item for _, item in starters if item is not None), *bench]
     outlooks = {item.player_id: item for item in everyone}
-    return advise(team_lineup(starters, bench), outlooks, now)
+    return advise(team_lineup(starters, bench), outlooks, now, stale_statuses=stale_statuses)

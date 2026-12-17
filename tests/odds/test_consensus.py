@@ -5,14 +5,17 @@ import pytest
 
 from sportstools.odds.consensus import (
     CONSENSUS_BOOKS,
+    MAX_ESTIMATE_GAP,
     BookChance,
     FairChance,
+    OneSidedEstimate,
     Selection,
     book_chance,
     fair_chances,
     family,
     line,
     one_sided_chance,
+    one_sided_estimate,
     opposite,
     selection,
 )
@@ -232,3 +235,32 @@ def test_a_book_s_chance_is_its_full_line_s_or_else_an_estimate() -> None:
     assert estimate.probability == pytest.approx(one_sided_chance(book, alternates, alone))
     lonely = BookOdds("fanduel", "FanDuel", (alternates,))
     assert book_chance(lonely, alternates, alone) is None
+
+
+def test_an_estimate_says_how_far_its_price_is_from_the_line_its_margin_came_from() -> None:
+    near = over("Scorer", 24.5, 1.65)
+    far = over("Scorer", 30.5, 3.5)
+    main = market("player_points", over("Scorer", 25.5, 1.8), under("Scorer", 25.5, 1.95))
+    alternates = market("player_points_alternate", near, far)
+    book = BookOdds("fanduel", "FanDuel", (main, alternates))
+
+    close = one_sided_estimate(book, alternates, near)
+    distant = one_sided_estimate(book, alternates, far)
+
+    # 1/1.65 is 60.6% and 1/1.8 is 55.6%: 5.1 points apart. 1/3.5 is 28.6%: 27.0 apart.
+    assert close == OneSidedEstimate(
+        pytest.approx(one_sided_chance(book, alternates, near)),
+        pytest.approx((1 / 1.65 - 1 / 1.8) * 100),
+    )
+    assert distant is not None
+    assert distant.gap == pytest.approx((1 / 1.8 - 1 / 3.5) * 100)
+    assert distant.gap > MAX_ESTIMATE_GAP
+    # The far line is past the limit, so it gets no chance unless the limit is lifted.
+    assert one_sided_chance(book, alternates, far) is None
+    assert book_chance(book, alternates, far) is None
+    assert one_sided_chance(book, alternates, far, max_gap=None) == distant.probability
+    lifted = book_chance(book, alternates, far, max_gap=None)
+    assert lifted == BookChance(distant.probability, estimated=True)
+    # A limit is kept to exactly: a line right at it still gets its estimate.
+    assert one_sided_chance(book, alternates, far, max_gap=distant.gap) == distant.probability
+    assert one_sided_estimate(book, alternates, Outcome("Over", 2.0)) is None

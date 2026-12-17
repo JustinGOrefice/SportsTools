@@ -11,7 +11,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict
 
 from sportstools.lineup import alerts as lineup_alerts
-from sportstools.lineup import matchup_report, playoffs_report
+from sportstools.lineup import freshness, matchup_report, playoffs_report
 from sportstools.lineup import report as lineup_report
 from sportstools.lineup.advice import Advice, BenchCall, Call, Change, Status
 from sportstools.lineup.alerts import Alert, AlertReport, TeamAlerts
@@ -143,6 +143,14 @@ class LineupPage(Schema):
     # None when the user has no team in the league, or the team has no players.
     lineup: LineupOut | None
     notes: list[str]
+    # How old the injury statuses and the projections' data are, in the report's words.
+    data_age: list[str]
+    # Whether the injury statuses cannot be shown as current: past the freshness limit,
+    # of unknown age, or kept after a fetch that failed. `data_age` then warns.
+    stale: bool
+    # When Sleeper's player list, and the nflverse data, were read. None when not known.
+    statuses_as_of: datetime | None
+    projections_as_of: datetime | None
 
 
 class TargetOut(Schema):
@@ -252,6 +260,11 @@ class PlayoffsOut(Schema):
     # it, and the line that leads into them. No rows once the title is decided.
     table_lead: str
     table: TableOut
+    # Each match on the way to the title in words, every team's, with its result, its points
+    # so far and its chances, and the line that leads into them. Empty before the playoffs
+    # while the regular season's games left can still seed the bracket.
+    bracket_lead: str
+    bracket: list[str]
     # What the figures rest on, for this league.
     cautions: list[str]
 
@@ -485,6 +498,10 @@ def lineup_page(report: Report, weeks: Weeks) -> LineupPage:
         generated=report.generated,
         lineup=lineup_out(team.advice),
         notes=[*report.notes, ATTRIBUTION],
+        data_age=[*report.freshness, *([freshness.TEAM_WARNING] if report.stale else [])],
+        stale=report.stale,
+        statuses_as_of=report.data_age.statuses_as_of if report.data_age else None,
+        projections_as_of=report.data_age.projections_as_of if report.data_age else None,
     )
 
 
@@ -604,6 +621,8 @@ def playoffs_out(outlook: PlayoffOutlook) -> PlayoffsOut:
             header=list(playoffs_report.TABLE_HEADER),
             rows=[list(row) for row in playoffs_report.table_rows(outlook)],
         ),
+        bracket_lead=playoffs_report.BRACKET_LEAD,
+        bracket=playoffs_report.bracket(outlook),
         cautions=playoffs_report.cautions(outlook),
     )
 

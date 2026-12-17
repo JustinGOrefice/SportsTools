@@ -106,7 +106,24 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         help='for a player prop: the player\'s full name, such as "Patrick Mahomes"',
     )
     add.add_argument("--point", type=float, help="the line: -6.5 for a spread, 44.5 for a total")
-    add.add_argument("--odds", required=True, type=float, help="American odds: -110 or +150")
+    add.add_argument(
+        "--odds",
+        required=True,
+        type=float,
+        help="American odds as the book listed them, before any boost: -110 or +150",
+    )
+    add.add_argument(
+        "--boost",
+        type=float,
+        metavar="PERCENT",
+        help="a profit boost taken on the bet, in percent: 50 for a 50%% boost",
+    )
+    add.add_argument(
+        "--boost-cap",
+        type=float,
+        metavar="DOLLARS",
+        help="with --boost: the most the boost adds to a win, when the book caps it",
+    )
     add.add_argument("--stake", required=True, type=float, help="the stake in dollars")
     add.add_argument("--bonus-bet", action="store_true", help="the stake was a bonus bet")
     add.add_argument("--placed", metavar="WHEN", help="when it was placed (default: now)")
@@ -129,7 +146,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         type=float,
         metavar="DOLLARS",
         help="what the book paid back, stake included. A cash-out needs it; otherwise it "
-        "is worked out from the odds",
+        "is worked out from the odds and any profit boost",
     )
     settle.add_argument("--on", metavar="WHEN", help="when it settled (default: now)")
 
@@ -355,6 +372,8 @@ def _add(
             "player": args.player,
             "point": args.point,
             "odds": args.odds,
+            "boost": args.boost,
+            "boost_cap": args.boost_cap,
             "stake": args.stake,
             "bonus_bet": args.bonus_bet,
             "event_id": event.event_id if event else None,

@@ -12,6 +12,10 @@ Four things limit the choice:
   to compare him with. A bench player without one only fills a slot that would be empty.
 - A player listed as questionable stays eligible at his full projection, with a warning.
 
+When the injury statuses are out of date, the same rules apply, because an old status is
+still the best guess there is, but every reason that rests on a status says it is out of
+date, so a call never presents an old status as a current fact.
+
 The confidence in a call is the probability that the starter outscores the best
 alternative: the player who would come into the lineup if the starter were taken out.
 Two players in the same game are linked by `SAME_GAME_LINK`.
@@ -167,6 +171,8 @@ class Advice:
     # The expected points of the lineup as it is now, and as recommended.
     current_points: float
     recommended_points: float
+    # Whether the injury statuses the calls rest on are out of date.
+    stale_statuses: bool = False
 
     @property
     def gain(self) -> float:
@@ -195,15 +201,25 @@ def classify(outlook: PlayerOutlook, now: datetime) -> Status:
     return Status.AVAILABLE
 
 
-def advise(lineup: TeamLineup, outlooks: Mapping[str, PlayerOutlook], now: datetime) -> Advice:
-    """The recommended lineup for a team, given each player's outlook for the week."""
-    plan = _Plan(lineup, outlooks, now)
+def advise(
+    lineup: TeamLineup,
+    outlooks: Mapping[str, PlayerOutlook],
+    now: datetime,
+    *,
+    stale_statuses: bool = False,
+) -> Advice:
+    """The recommended lineup for a team, given each player's outlook for the week.
+
+    `stale_statuses` says that the injury statuses in the outlooks are out of date.
+    """
+    plan = _Plan(lineup, outlooks, now, stale_statuses=stale_statuses)
     return Advice(
         calls=plan.calls(),
         bench=plan.bench_calls(),
         changes=plan.changes(),
         current_points=sum(candidate.expected for candidate in plan.current.values()),
         recommended_points=sum(plan.candidates[item].expected for item in plan.chosen.values()),
+        stale_statuses=stale_statuses,
     )
 
 
@@ -229,12 +245,20 @@ def _outlook(player: LineupPlayer, outlooks: Mapping[str, PlayerOutlook]) -> Pla
     )
 
 
-def _unavailable(candidate: Candidate) -> str | None:
-    """Why a player cannot be started, as the end of a sentence about him."""
+def _unavailable(candidate: Candidate, *, stale: bool = False) -> str | None:
+    """Why a player cannot be started, as the end of a sentence about him.
+
+    `stale` says that his injury status is out of date.
+    """
     if candidate.status is Status.STARTED:
         return "is locked, because his game has started"
     if candidate.status is Status.OUT:
-        return f"is listed {candidate.outlook.injury_status}"
+        status = candidate.outlook.injury_status
+        return (
+            f"is listed {status}, by a status that is out of date"
+            if stale
+            else (f"is listed {status}")
+        )
     if candidate.status is Status.BYE:
         return "is on a bye"
     if candidate.status is Status.UNPROJECTED:
@@ -284,8 +308,14 @@ class _Plan:
     """The best lineup for one team, and the comparisons behind each call."""
 
     def __init__(
-        self, lineup: TeamLineup, outlooks: Mapping[str, PlayerOutlook], now: datetime
+        self,
+        lineup: TeamLineup,
+        outlooks: Mapping[str, PlayerOutlook],
+        now: datetime,
+        *,
+        stale_statuses: bool = False,
     ) -> None:
+        self.stale = stale_statuses
         self.slots = tuple(item.slot for item in lineup.starters)
         # The current starters by slot index. An empty slot has no entry.
         self.current = {
@@ -442,7 +472,7 @@ class _Plan:
     def _empty_reasons(self, was: Candidate | None) -> tuple[str, ...]:
         reasons = ["Nobody available can fill this slot."]
         if was is not None and was.player_id not in self.slot_of:
-            reasons.append(f"{was.name} {_unavailable(was)}.")
+            reasons.append(f"{was.name} {_unavailable(was, stale=self.stale)}.")
         return tuple(reasons)
 
     def _held_reasons(self, starter: Candidate) -> tuple[str, ...]:
@@ -478,7 +508,12 @@ class _Plan:
         status = starter.outlook.injury_status
         if status:
             fallback = f" If he is not, start {alternative.name}." if alternative else ""
-            reasons.append(f"Listed {status}: check that he is active before kickoff.{fallback}")
+            listed = (
+                f"Listed {status} by a status that is out of date"
+                if self.stale
+                else (f"Listed {status}")
+            )
+            reasons.append(f"{listed}: check that he is active before kickoff.{fallback}")
         if starter.outlook.games < THIN_HISTORY:
             games = starter.outlook.games
             reasons.append(
@@ -494,7 +529,9 @@ class _Plan:
             return "Comes in with nobody going out, because a slot is empty now."
         if leaver is None:
             return "Fills a slot that is empty now."
-        why = _unavailable(leaver) or f"is projected for {leaver.expected:.1f} points"
+        why = _unavailable(leaver, stale=self.stale) or (
+            f"is projected for {leaver.expected:.1f} points"
+        )
         return f"Replaces {leaver.name}, who {why}."
 
     def bench_calls(self) -> tuple[BenchCall, ...]:
@@ -509,9 +546,12 @@ class _Plan:
         return tuple(calls)
 
     def _bench_call(self, candidate: Candidate) -> BenchCall:
-        why = _unavailable(candidate)
+        why = _unavailable(candidate, stale=self.stale)
         if why is not None:
-            return BenchCall(candidate.outlook, candidate.status, None, None, None, (f"He {why}.",))
+            reasons = [f"He {why}."]
+            if self.stale and candidate.status is Status.OUT:
+                reasons.append("Check his status before kickoff: he may be able to play.")
+            return BenchCall(candidate.outlook, candidate.status, None, None, None, tuple(reasons))
         starter = self._displaced_by(candidate.player_id)
         # A starter without a projection cannot be compared with him either.
         if starter is None or starter.status is not Status.AVAILABLE:

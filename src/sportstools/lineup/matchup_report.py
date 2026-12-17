@@ -6,6 +6,7 @@ Everything shown comes from the owner's leagues, opponents included, so the outp
 real league data and belongs outside the repository.
 """
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -160,11 +161,56 @@ def _other_score(other: OtherWeek) -> str:
     return f"Projected score in week {week}, {how}: {_score(mine)} against {_score(theirs)}."
 
 
+def _total(*weeks: Side) -> str:
+    """A team's projected score over the round's weeks, which are independent of each other."""
+    points = sum(team.points for team in weeks)
+    spread = math.sqrt(sum(team.spread**2 for team in weeks))
+    return f"{points:.1f} ± {spread:.1f}"
+
+
+def round_total(outlook: MatchupOutlook) -> list[str]:
+    """Over a playoff round of two weeks: the points scored so far, and the projected total.
+
+    The points so far are Sleeper's, to the hundredth, for the starters whose games have
+    kicked off in either week. Empty outside such a round.
+    """
+    other = outlook.other
+    if other is None:
+        return []
+    weeks = {
+        other.this_week: (outlook.mine, outlook.opponent),
+        other.week: (other.mine, other.opponent),
+    }
+    lines = []
+    started = [week for week in other.weeks if any(team.started for team in weeks[week])]
+    if started:
+        mine = sum(weeks[week][0].so_far for week in started)
+        theirs = sum(weeks[week][1].so_far for week in started)
+        line = f"Round score so far, from {'week' if len(started) == 1 else 'weeks'} "
+        line += f"{_weeks(started)}: {mine:.2f} against {theirs:.2f}."
+        to_come = [week for week in other.weeks if week not in started]
+        if to_come:
+            line += f" Week {to_come[0]} is still to play."
+        lines.append(line)
+    theirs_total = _total(outlook.opponent, other.opponent)
+    if outlook.recommended is None:
+        lines.append(
+            f"Projected round total: {_total(outlook.mine, other.mine)} against {theirs_total}."
+        )
+    else:
+        lines.append(
+            f"Projected round total: {_total(outlook.mine, other.mine)} as set and "
+            f"{_total(outlook.recommended, other.mine)} with the changes, against {theirs_total}."
+        )
+    return lines
+
+
 def headline(outlook: MatchupOutlook) -> list[str]:
     """The chance to win and the projected scores, as set and with the changes.
 
     In a playoff round over two weeks the chance is for the round, and the other week's score
-    follows this week's in the order the weeks are played.
+    follows this week's in the order the weeks are played, then the round's score so far and
+    its projected total.
     """
     other = outlook.other
     what = (
@@ -188,8 +234,8 @@ def headline(outlook: MatchupOutlook) -> list[str]:
     if other is None:
         return lines
     if other.week < other.this_week:
-        return [lines[0], _other_score(other), lines[1]]
-    return [*lines, _other_score(other)]
+        return [lines[0], _other_score(other), lines[1], *round_total(outlook)]
+    return [*lines, _other_score(other), *round_total(outlook)]
 
 
 def describe_swap(swap: Swap, chance: float) -> str:

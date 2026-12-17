@@ -21,6 +21,7 @@ from datetime import datetime
 from itertools import combinations, permutations, product
 
 from sportstools.odds.consensus import (
+    MAX_ESTIMATE_GAP,
     BookChance,
     FairChance,
     Selection,
@@ -62,6 +63,14 @@ NOT_FOUND = (
 ONE_SIDED = (
     "No book read prices both sides of this line, or of another line for the same player "
     "to take its margin from, so there is no fair chance to set the boosted price against."
+)
+# And when a book does price another line for the player in full, but this one is too far
+# from it for an estimate: see `MAX_ESTIMATE_GAP`.
+TOO_FAR = (
+    "No book read prices both sides of this line. Where a book prices another line for the "
+    f"same player in full, this one's price is more than {MAX_ESTIMATE_GAP:g} points of "
+    "chance from it, too far out to estimate a fair chance from its margin, so there is no "
+    "fair chance to set the boosted price against."
 )
 
 # Every parlay is tried when there are no more than this many, which takes about a second.
@@ -361,7 +370,8 @@ def _boosted(promotion: BoostedPrice, game: Event, method: MarginMethod) -> Reco
     elsewhere = _elsewhere(promotion, quotes)
     counted = _counted(quotes, method)
     if not counted:
-        remarks = (ONE_SIDED, elsewhere, _break_even(promotion, quotes))
+        why = TOO_FAR if _too_far(quotes, method) else ONE_SIDED
+        remarks = (why, elsewhere, _break_even(promotion, quotes))
         return Recommendation(promotion, remarks=remarks)
     chance = FairChance(
         sum(found.probability for found, _ in counted) / len(counted),
@@ -401,6 +411,15 @@ def _counted(quotes: Sequence[_Quote], method: MarginMethod) -> list[tuple[BookC
         if found is not None and (held is None or (held[0].estimated and not found.estimated)):
             counted[quote.book] = (found, quote)
     return list(counted.values())
+
+
+def _too_far(quotes: Sequence[_Quote], method: MarginMethod) -> bool:
+    """Whether some book would give an estimate for the bet, if its line were not so far out."""
+    for quote in quotes:
+        book = quote.event.book(quote.book)
+        if book and book_chance(book, quote.market, quote.outcome, method, max_gap=None):
+            return True
+    return False
 
 
 def _boosted_hedge(

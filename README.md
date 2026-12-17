@@ -47,6 +47,7 @@ uv run sportstools review trades # what each side of your trades got afterwards
 uv run sportstools review waivers  # what the players you picked up and dropped did next
 uv run sportstools promos        # the best play for each sportsbook promotion you have
 uv run sportstools smart-bets    # the prices at your books that beat the fair price
+uv run sportstools check-estimate  # measure the estimate for a line with one side (spends credits)
 uv run sportstools bets report   # the return and closing-line value of the bets you log
 uv run sportstools backtest      # how the projections and the confidence figures did on past weeks
 scripts/serve.sh                  # the web app at http://127.0.0.1:8000 (needs Node.js)
@@ -69,7 +70,9 @@ only documented endpoints and stays far below Sleeper's limit of 1,000 calls a m
 Responses are cached in your user cache directory, outside the repository: rosters,
 matchups and playoff brackets for five minutes, transactions for fifteen, leagues and
 drafts for up to an hour, and the player list for a day, as Sleeper asks. `--refresh`
-fetches everything again except the player list. Set `SPORTSTOOLS_CACHE_DIR` to keep the
+fetches everything again except the player list. If the player list is due to be fetched
+again and Sleeper cannot give it, a copy up to a week old is used instead, and `start-sit`
+says so. Set `SPORTSTOOLS_CACHE_DIR` to keep the
 cache somewhere else. The old `SPORTS_TOOLS_*` setting names are still accepted during
 the rename. If only the old `sports-tools` cache or data directory exists, it is reused;
 new directories are used once they are created.
@@ -153,9 +156,12 @@ rest.
 
 `sportstools start-sit` picks the lineup with the most expected points in each league,
 filling every starting slot, flex and superflex included. It lists the changes from your
-current lineup first, then each call. With made-up players, and some rows left out:
+current lineup first, then each call, under a line on how old its injury statuses are.
+With made-up players, and some rows left out:
 
 ```
+Injury statuses are current: Sleeper's player list was fetched Fri Dec 18, 10:00 AM UTC, 2 h 0 min ago. Sleeper asks for it at most once a day.
+
 Synthetic League (2026), week 15: Synthetic Squad
   Projected points: 55.3 now, 66.2 with these changes (+10.9).
   Changes from your current lineup
@@ -210,6 +216,16 @@ committed or posted anywhere.
   player stays in the running at his full projection, with a warning.
 - A starter with no projection, such as a team defence, is left where you have him.
   Players on your reserve and taxi lists are not considered.
+- The report, its HTML page and the web app's league page say when Sleeper's player list,
+  which holds the injury statuses, was fetched. Past 24 hours the statuses are marked out of
+  date, with a warning at the top and under each team: each confidence then assumes that
+  every player shown as able to play does play. A player listed as out is still not
+  started, but the call says his status is out of date, so check it before kickoff. The
+  same warning shows when the list's age is not known, or when an older copy is used
+  because Sleeper could not give it. Set `SPORTSTOOLS_STATUS_MAX_AGE_HOURS` in `.env` to
+  change the 24-hour limit. When the projections were built from nflverse's data more
+  than an hour before, the report says when too. Rosters and lineups are read again
+  within minutes, so their age is not shown.
 
 The tool only recommends. Sleeper's API is read-only, so you make the changes in Sleeper.
 
@@ -318,9 +334,13 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
     Chance to win the round of weeks 15 and 16: 41% with your lineup as set, >99% with the start/sit changes.
     Final score in week 15: 100.00 against 98.00, so you start week 16 2.00 points ahead.
     Projected score in week 16: 55.3 ± 1.0 as set and 66.2 ± 1.4 with the changes, against 57.6 ± 1.2.
+    Round score so far, from week 15: 100.00 against 98.00. Week 16 is still to play.
+    Projected round total: 155.3 ± 1.0 as set and 166.2 ± 1.4 with the changes, against 155.6 ± 1.2.
   ```
 
-  The other week counts at Sleeper's points once its games are over, as set with the points
+  The round's score so far adds Sleeper's points for every starter whose game has kicked
+  off, in either week, and is left out until one has. The projected round total adds the
+  two weeks' projected scores. The other week counts at Sleeper's points once its games are over, as set with the points
   so far while they are on, and, before anyone has set a lineup for it, with the lineup
   `start-sit` would set for each team, with today's injury statuses. When Sleeper pairs
   other teams in the round's other week, the chance is for this week alone, and the report
@@ -368,6 +388,24 @@ Synthetic League (2026): Synthetic Squad
   the team that scores more over both, and the report says so.
 - The games for third and fifth place are left out: the title game is the last match a
   team reaches by winning. A team with a bye is sure of its next round.
+- Under the table comes the bracket, every team's: each match on the way to the title, with
+  its result once it is decided, Sleeper's points so far once its round has kicked off, and
+  each team's chance to win it. The next match in the headline gives its points so far too,
+  and in a round of two weeks says which weeks they are from. A team outside the bracket,
+  or knocked out of it, still sees the bracket and the table. With made-up teams, once
+  yours is out:
+
+  ```
+    Your team is out of the running for the title.
+    ...
+    Each match on the way to the title:
+      Round 1, in week 15: Sixth Team beat Synthetic Squad (you), 110.25 to 101.50.
+      Round 1, in week 15: Fourth Team against Fifth Team, 50.00 to 40.00 so far. Chance to win it: Fourth Team 75%, Fifth Team 25%.
+      Round 2, in week 16: First Seed against Sixth Team. Chance to win it: First Seed 75%, Sixth Team 25%.
+  ```
+
+  Before the playoffs, while the regular season's games left can still seed it, the
+  bracket is left out.
 - Before the playoffs start, the chance to win the title takes in every bracket the
   regular season's games left may seed, as the chance to make the playoffs below
   describes. Where that chance is left out, it uses the bracket Sleeper has filled from
@@ -379,7 +417,8 @@ Synthetic League (2026): Synthetic Squad
   final, that changes no game, so the chance is given. With more rounds the title chance
   is left out while it is open, with the reason, and the chance to make the playoffs below
   is still given. A team that is out, and the winner once the final is played, are named
-  as before.
+  as before; for them the table is left out, and so is each match of the bracket whose
+  teams are not set yet.
   Following the re-seeding is
   [#66](https://github.com/JustinGOrefice/SportsTools/issues/66).
 - `--league` looks at one league and `--source model` uses the usage model's projections.
@@ -894,9 +933,12 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   chance were counted like that. It is a rougher figure than a full line gives: on real
   lines where the answer was known from other books it was about 2.8 points out on
   average, and a little high, against about 1 point between books that price both sides.
-  When no book prices any line for the player in full, there is no fair chance, and the
-  report gives the chance at which the boosted price breaks even beside the chances the
-  ordinary prices imply.
+  That was one game, with lines near the main one, so a line whose price is more than 10
+  points of chance from the book's line in full gets no estimate from that book.
+  `sportstools check-estimate` measures it on more games (see [Odds](#odds)). When no book
+  prices any line for the player in full, or every such line is too far away, there is no
+  fair chance, and the report says which and gives the chance at which the boosted price
+  breaks even beside the chances the ordinary prices imply.
 - **Fair chance** is the average, across up to ten books that show the same line, of each
   book's prices with its margin removed. **Expected value** is what the promotion is worth
   on average at that chance. Both are estimates.
@@ -1029,8 +1071,15 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   log keeps your own words for any market but a moneyline, a spread or a total, which are
   on a team and take no player. A file to import can carry a `player` column too, and a
   log from before that column reads as it did.
+- **Profit boosts.** Give `--odds` as the book listed them, before the boost, and the boost
+  in `--boost`: `--boost 50` for a 50% boost on the profit. When the book caps the extra
+  winnings, `--boost-cap 25` gives the most it adds, in dollars. The log keeps both beside
+  the odds, in the `boost` and `boost_cap` columns, which a file to import can carry too;
+  a log from before them reads as it did. While the bet is open, `bets list` shows what it
+  would win with the boost.
 - **Settling.** The result is `won`, `lost`, `push`, `void` or `cash_out`. What the bet paid
-  is worked out from the odds unless `--payout` gives it, which a cash-out needs.
+  is worked out from the odds and any profit boost unless `--payout` gives it, which a
+  cash-out needs.
 - **Closing-line value.** `bets close` reads the price at your own book for each open bet
   whose game kicks off within the hour, or the minutes `--within` gives, and the fair
   chance across the books at that moment. It costs one credit for each kind of market,
@@ -1039,7 +1088,9 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   later price replaces the earlier one. The report then shows how often your price beat the
   close, which says whether your picks beat the market long before the win-loss record
   means anything. Parlays, props, bets logged with `--event` and a spread or total with no
-  line get no closing price.
+  line get no closing price. A boosted bet is compared at its price before the boost, since
+  the boosted price beats the close by the boost alone, and what the boost added is shown
+  beside it.
 - **Return.** Profit as a share of your own money staked on settled bets, overall and at
   each book. A bonus bet's stake is not your money, so it is not counted as staked.
 - **Year-end summary.** The winnings, losses and net of the bets that settled in a year,
@@ -1261,6 +1312,30 @@ weekly commands see an earlier one.
 - **The consensus fair chance.** The average, across the books that show the same line,
   of each book's prices with its margin removed, as [Promotions](#promotions) and
   [Smart bets](#smart-bets) describe.
+
+### Checking the estimate for a line with one side
+
+`sportstools check-estimate` measures the estimate that [Promotions](#promotions) make for
+a line a book shows with one side. It reads games that have not kicked off, in kickoff
+order, each for one player prop market and its alternate lines, taking the markets in
+turn. Wherever one book shows a line with one side and another book prices the same line
+in full, it sets the estimate against the other books' fair chance, and prints the miss
+by how far the line's price is from the book's line in full, inside the limit in use and
+outside it, beside what taking nothing out of the price would miss and how far books that
+price a line in full differ from each other.
+
+```bash
+uv run sportstools check-estimate                       # 20 NFL games, two markets, 40 credits at most
+uv run sportstools check-estimate --max-credits 20      # spend less
+uv run sportstools check-estimate --sport basketball_nba --markets player_points player_rebounds
+```
+
+Each game read costs a credit for each of its two markets: about two credits a game. The
+reads stop before the next one could take the credits used past `--max-credits` (default
+40), and the command prints the credits used and what The Odds API reports is left. Its
+answers are kept for ten minutes like any other, so running it again at once costs
+nothing. `--max-games` (default 20) sets the most games, and `--markets` takes player prop
+markets that have alternate lines at The Odds API.
 
 To use the client, create a key on The Odds API's free plan, which gives 500 credits a
 month, and set `ODDS_API_KEY` in `.env`. The key is sent in a request header, so it never

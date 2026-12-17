@@ -286,6 +286,20 @@ function PlayoffsSection({ playoffs }: { playoffs: Playoffs }) {
           <DataTable table={playoffs.table} label={playoffs.table_lead} className="chances" />
         </section>
       )}
+      {playoffs.bracket.length > 0 && (
+        <section aria-label={playoffs.bracket_lead}>
+          <p>
+            <Prose text={playoffs.bracket_lead} />
+          </p>
+          <ul>
+            {playoffs.bracket.map((match) => (
+              <li key={match}>
+                <Prose text={match} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </>
   );
 }
@@ -318,6 +332,17 @@ function Team({ league, week }: { league: League; week: number }) {
   );
 }
 
+/** How old the injury statuses and projections are, as a warning when the statuses are not current. */
+function DataAge({ lines, stale }: { lines: string[]; stale: boolean }) {
+  if (lines.length === 0) return null;
+  if (!stale) return <Lines lines={lines} soft />;
+  return (
+    <div className="card warning">
+      <Lines lines={lines} />
+    </div>
+  );
+}
+
 interface TabProps {
   leagueId: string;
   /** The week the address asks for, or undefined for this week. */
@@ -344,6 +369,7 @@ function LineupTab({ leagueId, week }: TabProps) {
             week={page.week}
             to={(chosen) => links.lineup(leagueId, chosen)}
           />
+          <DataAge lines={page.data_age} stale={page.stale} />
           {page.lineup !== null && <LineupSection lineup={page.lineup} />}
           {page.lineup === null && page.league.team_name !== null && (
             <p>This team has no players.</p>

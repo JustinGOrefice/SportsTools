@@ -181,6 +181,12 @@ export const lineupPage: LineupPage = {
     "A call within 5 percentage points of 50% is a coin flip.",
     "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
   ],
+  data_age: [
+    "Injury statuses are current: Sleeper's player list was fetched Thu Dec 17, 10:00 AM UTC, 2 h 0 min ago. Sleeper asks for it at most once a day.",
+  ],
+  stale: false,
+  statuses_as_of: "2026-12-17T10:00:00Z",
+  projections_as_of: "2026-12-17T11:30:00Z",
 };
 
 export const waiversPage: WaiversPage = {
@@ -352,6 +358,14 @@ export const playoffsPage: PlayoffsPage = {
         ["Third Team", "26%", "13%"],
       ],
     },
+    bracket_lead: "Each match on the way to the title:",
+    bracket: [
+      "Round 1, in weeks 14 and 15: Synthetic Squad (you) beat Sixth Team, 241.30 to 230.12.",
+      "Round 1, in weeks 14 and 15: Rival Squad against Third Team, 118.40 to 120.02 so far, " +
+        "from week 14. Chance to win it: Rival Squad 56%, Third Team 44%.",
+      "Round 2, in weeks 16 and 17: Synthetic Squad (you) against Rival Squad or Third Team. " +
+        "Chance to win it: Synthetic Squad (you) 41%, Rival Squad 33%, Third Team 26%.",
+    ],
     cautions: ["A round over two weeks goes to the team that scores more over both of them."],
   },
   skipped: null,
@@ -730,6 +744,8 @@ export const racePage: PlayoffsPage = {
         ["Fifth Team", "16%", "3%"],
       ],
     },
+    bracket_lead: "Each match on the way to the title:",
+    bracket: [],
     cautions: [
       "The playoffs start in week 15. The chance to win the title takes in every bracket the " +
         "games before then may seed, each as often as the runs of those games seed it.",
