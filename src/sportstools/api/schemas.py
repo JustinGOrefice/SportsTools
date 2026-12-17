@@ -159,6 +159,12 @@ class TargetOut(Schema):
     gain: float
     chance: float
     chance_text: str
+    # What the move adds after this season, in a dynasty league, and whether it is a stash:
+    # a move for those seasons that does not clearly add points in this one.
+    later: float
+    stash: bool
+    # The command line's verdict on the move, word for word.
+    verdict: str
     trending: bool
     reasons: list[str]
 
@@ -170,9 +176,12 @@ class WatchedOut(Schema):
 
 class WaiversOut(Schema):
     heading: str
+    # What the figures beside each target are.
+    intro: str
     targets: list[TargetOut]
     # Why there are no targets. None when there are some.
     no_move: str | None
+    # What the targets leave out, or count, in a keeper or dynasty league. None elsewhere.
     keeper_note: str | None
     # The most-added free agents the projections do not rate. Sleeper is credited in `notes`.
     watched: list[WatchedOut]
@@ -513,6 +522,9 @@ def target_out(target: Target, budget_left: int | None) -> TargetOut:
         gain=target.gain,
         chance=target.chance,
         chance_text=lineup_report.percent(target.chance),
+        later=target.later,
+        stash=target.stash,
+        verdict=waiver_report.verdict(target),
         trending=target.adds is not None,
         reasons=[*([bid] if bid else []), *target.reasons],
     )
@@ -528,12 +540,13 @@ def waivers_out(team: TeamWaivers) -> WaiversOut | None:
     advice: WaiverAdvice | None = team.advice
     if advice is None:
         return None
-    keeper = bool(advice.targets) and team.entry.league.settings.type in waiver_report.KEEPER_TYPES
+    note = waiver_report.league_note(team.entry.league, advice) if advice.targets else None
     return WaiversOut(
         heading=f"Waiver targets for {waiver_report.weeks_label(advice.weeks)}",
+        intro=waiver_report.intro(advice),
         targets=[target_out(target, advice.budget_left) for target in advice.targets],
         no_move=None if advice.targets else advice.note or waiver_report.NO_MOVE,
-        keeper_note=waiver_report.KEEPER_NOTE if keeper else None,
+        keeper_note=note,
         watched=[watched_out(watched) for watched in advice.watched],
     )
 

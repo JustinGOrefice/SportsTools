@@ -66,6 +66,8 @@ from sportstools.smart_bets.finder import (
     DEFAULT_MIN_EDGE,
 )
 from sportstools.smart_bets.report import render_text as render_smart_bets
+from sportstools.values.curves import FITTED_SEASONS
+from sportstools.values.fit import FIRST_SEASON, last_finished_season, load_fit, render_fit
 from sportstools.values.report import DEFAULT_TOP
 from sportstools.values.report import render_text as render_values
 from sportstools.waivers import report as waiver_report
@@ -143,8 +145,9 @@ def build_parser() -> argparse.ArgumentParser:
     values = commands.add_parser(
         "values",
         parents=[shared, one_league],
-        help="each player's value for the rest of the season: expected points above a "
-        "replacement player, under each league's scoring, slots and size",
+        help="each player's value for the rest of the season, and in a dynasty league the "
+        "next seasons: expected points above a replacement player, under each league's "
+        "scoring, slots and size",
     )
     values.add_argument(
         "--top",
@@ -152,6 +155,30 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_TOP,
         metavar="N",
         help="how many of each league's most valuable players to list (default: %(default)s)",
+    )
+    for dynasty in (waivers, values):
+        dynasty.add_argument(
+            "--seasons",
+            type=whole_number,
+            metavar="N",
+            help="in a dynasty league, count at most N seasons after this one (default: as "
+            "many as each player is projected to play)",
+        )
+    age_curves = commands.add_parser(
+        "age-curves",
+        help="fit again from nflverse the age curves a dynasty league's values use, and print them",
+    )
+    age_curves.add_argument(
+        "--first",
+        type=int,
+        default=FITTED_SEASONS[0],
+        help="the first season to fit on (default: %(default)s)",
+    )
+    age_curves.add_argument(
+        "--last",
+        type=int,
+        default=FITTED_SEASONS[1],
+        help="the last season to fit on (default: %(default)s)",
     )
     alerts_command = commands.add_parser(
         "alerts",
@@ -482,9 +509,12 @@ def run_with_dataset(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passe
     context = week_context(args, client, user, Projector(dataset, source=source), season)
     if context is None:
         return 1
-    return run_week(
-        args, replace(context, status_max_age=settings.status_max_age), lineups, settings
+    context = replace(
+        context,
+        status_max_age=settings.status_max_age,
+        later_cap=getattr(args, "seasons", None),
     )
+    return run_week(args, context, lineups, settings)
 
 
 def run(
@@ -514,6 +544,32 @@ def run(
     state = client.state()
     print(f"Week {state.display_week or state.week} of the {state.season} season\n")
     print("\n\n".join(format_lineup(entry) for entry in lineups))
+    return 0
+
+
+def run_age_curves(args: argparse.Namespace, settings: Settings) -> int:
+    """The age-curves command. It needs no Sleeper account."""
+    if not FIRST_SEASON <= args.first < args.last:
+        print(
+            f"error: --first must be {FIRST_SEASON} or later, and before --last.",
+            file=sys.stderr,
+        )
+        return 2
+    finished = last_finished_season(current_time().date())
+    if args.last > finished:
+        print(
+            f"error: --last must be {finished} or earlier: the {finished + 1} regular season "
+            "is not over.",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        found = load_fit(args.first, args.last, settings.cache_dir / "nflverse")
+    except NflverseError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    print(render_fit(found, args.first, args.last))
+    print("\nPlayer statistics and birth dates: nflverse (CC BY 4.0).")
     return 0
 
 
@@ -692,8 +748,10 @@ def main(
     except UnknownSourceError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
-    if args.command == "serve":
-        return run_serve(args, settings)
+    # The commands that need neither Sleeper nor the odds.
+    alone = {"serve": run_serve, "age-curves": run_age_curves}
+    if args.command in alone:
+        return alone[args.command](args, settings)
     betting = {
         "promos": run_promos,
         "smart-bets": run_smart_bets,

@@ -196,6 +196,9 @@ export const waiversPage: WaiversPage = {
   ...weeks,
   waivers: {
     heading: "Waiver targets for weeks 15 to 17",
+    intro:
+      "The points each move adds to your best lineup this season and the probability that it " +
+      "adds any, what it adds after this season, and the stashes for later seasons.",
     targets: [
       {
         player: player("Wire Wonder", { team: "DET", game: "GB" }),
@@ -203,6 +206,9 @@ export const waiversPage: WaiversPage = {
         gain: 15.04,
         chance: 0.999,
         chance_text: ">99%",
+        later: 0,
+        stash: false,
+        verdict: "+15.0 points, >99% to add points",
         trending: false,
         reasons: ["Suggested bid: $25 of the $63 you have left."],
       },
@@ -212,8 +218,23 @@ export const waiversPage: WaiversPage = {
         gain: 7.08,
         chance: 0.91,
         chance_text: "91%",
+        later: 0,
+        stash: false,
+        verdict: "+7.1 points, 91% to add points",
         trending: true,
         reasons: ["Trending on Sleeper: added 2,600 times in the last 24 hours."],
+      },
+      {
+        player: player("Young Stash", { position: "WR", team: "MIA", game: "NYJ" }),
+        drop: null,
+        gain: -2.0,
+        chance: 0.45,
+        chance_text: "45%",
+        later: 40.0,
+        stash: true,
+        verdict: "stash for later seasons, +40.0 after this season and -2.0 points in it",
+        trending: false,
+        reasons: [],
       },
     ],
     no_move: null,
@@ -232,6 +253,7 @@ export const noMovePage: WaiversPage = {
   ...waiversPage,
   waivers: {
     heading: "Waiver targets for week 17",
+    intro: "The points each move adds to your best lineup, and the probability that it adds any.",
     targets: [],
     no_move: "No move this week: nobody available clearly beats your bench.",
     keeper_note: null,

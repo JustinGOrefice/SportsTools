@@ -355,12 +355,10 @@ What the waiver engine leaves out:
   targets can share a drop.
 - Whether a free agent is on waivers or free to add at once. Sleeper's API does not say.
 - How the league bids, and what a waiver priority is worth in leagues without a budget.
-- Next season. Keeper and dynasty leagues get a warning that a drop can cost more than
-  it shows.
-
-[#82](https://github.com/JustinGOrefice/SportsTools/issues/82) tracks all but the last,
-which waits on the player values of
-[#1](https://github.com/JustinGOrefice/SportsTools/issues/1).
+- Next season in a keeper league, which gets a warning that a drop can cost more than it
+  shows. A dynasty league's moves count the next seasons from the player values of
+  [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) (2026-12-17).
+[#82](https://github.com/JustinGOrefice/SportsTools/issues/82) tracks the rest.
 
 The owner ran it against his leagues on 2026-12-11. The sums held: a target's points are
 the sum of its weeks, and a week in which the starter it replaces was already locked did
@@ -1470,11 +1468,60 @@ Built on 2026-12-17 in `src/sportstools/values/`, with `sportstools values` to s
 - Each league's scoring, starting slots and number of teams go in. Byes, and this week's
   out or doubtful, count nothing; injured reserve counts nothing in any week.
 
+Then, also on 2026-12-17, worth in later seasons for the dynasty league:
+
+- In a league of Sleeper's type 2, a player's value adds the seasons he is projected to
+  play after this one. Each season carries forward his points a game if he plays, as
+  projected now, by the growth at his position and age, and the chance that he still plays
+  by the survival there, and counts that chance times the points a game he adds over the
+  replacement player's, in the share of the season's games players at his position and age
+  went on to play, or nothing when he would not start. Later seasons are not discounted. His projected seasons, the sum of those chances, run to the oldest
+  age at which a player at his position had a season that counts (QB 45, RB 37, WR 41,
+  TE 37, K 47). `--seasons N` caps the seasons counted. His age is his age as the season
+  started, from Sleeper's birth date, the age the curves are indexed by; Sleeper's age
+  today stands in when there is no birth date, and a player with neither has no later
+  value.
+- The age curves (`values/ages.py`, `values/curves.py`) are fitted on nflverse's regular
+  seasons from 1999 to 2025, over every player-season of at least 6 games and 5 half-PPR
+  points a game, each age pooled with the ages either side. Survival is the share, weighted
+  by points a game, who played the next season; growth is next season's points a game
+  played over this season's points a game among them, carried from season to season; and
+  availability is the share of their team's games they played next season, weighted by
+  their points a game then, taken once in each season so missed games are not counted again
+  the next. Only the ages with at least 40
+  player-seasons of their own are kept (QB 22-34, RB 21-31, WR 21-33, TE 22-29, K 23-32);
+  a younger player takes the youngest, and the older player-seasons are pooled into one
+  row for every older age (QB 35+, 114; RB 32+, 53; WR 34+, 77; TE 30+, 122; K 33+, 213).
+  `sportstools age-curves` fits them again and prints each age's sample and standard error.
+- The waiver wire in a dynasty league counts the target's later value less the drop's: the
+  drop is the player who costs least now and later together among the moves worth listing
+  (a cheaper drop that leaves no clear gain is passed over, and the reason says so), a move
+  that costs more later than it adds now is left out, and the targets are ranked by both
+  ([#82](https://github.com/JustinGOrefice/SportsTools/issues/82)). A player who does not
+  clearly add points this season is suggested as a stash when the move adds at least 17
+  points this season and after it together, a point a game over a 17-game season. Checked
+  on 2005-2015 with curves fitted only on the seasons before each one (valued at week 8,
+  12 teams, the five seasons after), 63% of such moves of at least 17 paid off (90% range
+  56% to 70%), and 68% on 2016-2020 held out; any margin from 10 up had more than half pay
+  off, so 17 stays as a default the seasons support.
+- The owner chose on 2026-12-17 to project how many seasons each player has left rather
+  than look a set number ahead, to allow stash picks that truly help, to fit on every
+  season since 1999 and to value keeper leagues, where only some players carry over, for
+  this season alone. Fitted on 1999-2012 against 2012-2025, ages 22 to 26 agree, and from
+  27 on the recent seasons fall off faster for running backs and receivers (an RB at 29:
+  0.61 then 0.46; a WR at 30: 0.74 then 0.56).
+
 Still to do:
 
-- Worth in later seasons, from age curves, for keeper and dynasty leagues. With it, the
-  waiver wire's drop in a dynasty league can count what a player is worth beyond this
-  season ([#82](https://github.com/JustinGOrefice/SportsTools/issues/82)).
+- Later values lean low, most for players near the replacement level, because a season
+  counts what his expected rate adds and not the spread of how he may score around it. On
+  2016-2020 held out, the top half of the starters were projected 76.9 points over the five
+  seasons after against 114.0 scored, and the rest of the starters 6.6 against 41.2.
+  Counting that spread is the next change.
+- Growth is fitted on players picked by one season's scoring, so each season's step holds
+  some regression to the mean. Fitting each season ahead from now instead overshot the top
+  half of the starters on 2016-2020 (134.5 projected against 114.0), so the step is carried
+  from season to season.
 - The trade analyzer, draft day against today, and a pick's worth beyond this season in
   the reviews, which build on these values.
 - Team defences and individual defenders, which have no projections.
@@ -1828,7 +1875,8 @@ src/sportstools/
                  the chance to win a matchup, and the chances to make the playoffs and
                  win the title
   waivers/       free-agent ranking, drop candidates, bid suggestions
-  values/        each player's worth above a replacement player in a league
+  values/        each player's worth above a replacement player in a league, and the age
+                 curves a dynasty league's later seasons use
   exposure/      what rides on each game across the leagues and the open bets
   review/        past lineups graded against the best there were and the tool's own,
                  the draft's picks against the going rate, the trades and the waiver moves,

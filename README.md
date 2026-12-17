@@ -41,6 +41,7 @@ uv run sportstools playoffs      # the chance to make each league's playoffs and
 uv run sportstools exposure      # what rides on each game: your starters, your opponents' and your bets
 uv run sportstools waivers       # the free agents worth picking up, and who to drop
 uv run sportstools values        # each player's worth above a replacement player, by league
+uv run sportstools age-curves    # fit again the age curves a dynasty league's values use
 uv run sportstools review        # how the lineups you set did, week by week
 uv run sportstools review draft  # how the picks you drafted have turned out
 uv run sportstools review trades # what each side of your trades got afterwards
@@ -565,15 +566,32 @@ Synthetic League (2026), week 15: Synthetic Squad
   open roster spot nobody is dropped. A player with no projection, one ruled out by
   injury and one whose game has started are never suggested as the drop.
 - **No move this week** is a normal result. A target is listed only when the move adds
-  points and the probability that it does is more than 5 percentage points from 50%.
+  points and the probability that it does is more than 5 percentage points from 50%, or,
+  in a dynasty league, when it is a stash.
 - **The bid**, in leagues with a waiver budget, is a rule of thumb from the size of the
-  gain: at most half of what you have left. It knows nothing about how your league bids.
+  gain this season: at most half of what you have left. It knows nothing about how your
+  league bids, or about the seasons after this one.
 - **Sleeper's trending adds** are not mixed into the points. They settle ties and are given
   as a reason. The most-added free agents the projections do not rate are listed apart,
   because a wave of adds is often the first sign of a change in a player's role.
+- **In a dynasty league** each move also counts what the players are worth after this
+  season, from `sportstools values`: the target's later value less the drop's, shown after
+  the points as "+12.5 after this season". The drop is the player who costs least this
+  season and after it together among the moves worth listing: a cheaper drop that would
+  leave the move without a clear gain is passed over, and the reason says so. A move that
+  costs more later than it adds now is left out, and the targets are ranked by both. A
+  free agent is kept among those looked at unless enough others are projected for as many
+  points each week and are worth as much later. A player who does not clearly add points
+  this season is suggested as a stash, shown as "stash for later seasons", only when the
+  move adds at least 17 points this season and after it together (a point a game over a
+  17-game season) and more after this season than it costs in it. A free agent ruled out
+  by injury is not suggested as a stash. A player with no later value (no birth date or
+  age from Sleeper, or a position the age curves do not cover) counts as 0 after this
+  season, and the reason says so. With `--seasons N` the note says how many seasons are
+  counted. The HTML page and the web app show the same verdict as the terminal.
 - Each target is judged alone, against your roster as it is now. A dropped player's worth
-  as cover for an injury, and his worth next season in a keeper or dynasty league, are
-  not counted, so look at the drop before you make it.
+  as cover for an injury, and his worth next season in a keeper league, are not counted,
+  so look at the drop before you make it.
 - A team with no players gets no targets. In a league that drops a team each week, Sleeper
   shows a team that is out without players, and such a team can claim nobody.
 
@@ -622,11 +640,77 @@ Synthetic League (2026): Synthetic Squad
   Injured reserve and the other statuses that rule a player out count nothing in any week.
 - Team defences and individual defenders have no projections, so they are not valued and
   their slots are left out of the count.
-- The values cover this season only. In a keeper or dynasty league a player can be worth
-  more than he shows.
+- Outside a dynasty league the values cover this season only, so in a keeper league a
+  player can be worth more than he shows.
 
 `--top N` lists that many of each league's most valuable players (20 by default). The
 same values are what the trade analyzer is to set both sides of a trade against.
+
+### Later seasons, in a dynasty league
+
+In a dynasty league (Sleeper's league type 2) the values add the seasons after this one,
+for as long as each player is projected to play. `Seasons` is how many seasons he is
+expected to play after this one, `Later` is what he is expected to add over the
+replacement player in them, and `Total` is that and this season's value together; the list
+is sorted by `Total`:
+
+```
+      Your players                             Points   Value  Plays Seasons    Later    Total
+      Quinn Backer (QB, KC)                      54.5   +54.5   3 wk     8.9  +1124.3  +1178.8
+      Last Man (WR, DAL)                         10.3    +0.0   3 wk       -        -     +0.0
+```
+
+- Each season carries forward his points a game if he plays, as projected now, by the
+  growth at his position and age, and the chance that he still plays by the survival
+  there. It counts that chance times the points a game he adds over the replacement
+  player's, for the share of its games (16 before 2021, 17 since) that players at his
+  position and age went on to play. A season he would not start counts nothing, and later
+  seasons are not discounted.
+- `Seasons` is the sum of those chances, up to the oldest age at which a player at his
+  position has had a season that counts in the data: QB 45, RB 37, WR 41, TE 37 and K 47.
+- The replacement player's points a game are found the same way as this season's
+  replacement level, from every player's points a game.
+- His age is his age as the season started, from Sleeper's birth date, the age the curves
+  are indexed by. Sleeper's age stands in when it has no birth date, and a player with
+  neither, or with an age under 18 that can only be wrong, has no later value, shown as
+  `-`.
+- `--seasons N` counts at most N seasons after this one, for `values` and `waivers`.
+  `Seasons` still shows the whole projection.
+
+```bash
+uv run sportstools values --seasons 3   # count at most three seasons after this one
+```
+
+The age curves are fitted on nflverse's regular seasons from 1999 to 2025 and kept in
+`src/sportstools/values/curves.py`. For each position (QB, RB, WR, TE, K) and age, they
+take every player-season of at least 6 games and 5 half-PPR points a game, with each age
+pooled with the ages either side, and split next season's points into three:
+
+- Survival: the share of those players who played at least one game the next season, each
+  counted with his points a game, so the better players weigh more.
+- Growth: among them, next season's points a game played over this season's points a game:
+  how well they played in the games they played. It is carried from season to season.
+- Availability: among them, the share of their team's games they played the next season,
+  weighted by their points a game then. It takes in injuries and lost jobs, and is taken
+  once in each season, so the games a player misses are not counted again the next.
+
+Only the ages with at least 40 player-seasons of their own are kept: QB 22 to 34, RB 21 to
+31, WR 21 to 33, TE 22 to 29 and K 23 to 32. A younger player takes the youngest kept age.
+The player-seasons older than the oldest kept age are pooled into one row used for every
+older age: QB 35 and older (114 player-seasons), RB 32 and older (53), WR 34 and older
+(77), TE 30 and older (122) and K 33 and older (213).
+
+```bash
+uv run sportstools age-curves                          # fit them again, 1999 to 2025
+uv run sportstools age-curves --first 2012 --last 2025 # on the recent seasons alone
+```
+
+It prints every position and age with its player-seasons, survival, growth, availability,
+their product and its standard error, marks the rows kept and gives the oldest age at each
+position, so a new season can be compared before `curves.py` is changed. `--last` has to
+be a season whose regular season is over, so a season still being played is refused. It
+downloads about 27 seasons of statistics from nflverse on the first run, then reads them
+from the cache.
 
 ## Review
 
@@ -1701,7 +1785,8 @@ src/sportstools/   the package
                     alerts on the lineup as it is set, the chance to win the matchup, the
                     chance to make the playoffs and the chance to win the title
   waivers/          the free-agent pool, the ranked targets with drops and bids
-  values/           each player's worth above a replacement player in a league
+  values/           each player's worth above a replacement player in a league, and the
+                    age curves a dynasty league's later seasons use
   exposure/         what rides on each game across the leagues and the open bets
   review/           past weeks' lineups against the best there were and the tool's own,
                     the draft's picks against the going rate, the trades and the waiver

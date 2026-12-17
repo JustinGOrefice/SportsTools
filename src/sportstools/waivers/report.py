@@ -23,7 +23,13 @@ from sportstools.projections.model import UsageModel
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.sleeper.lineup import LeagueLineup
 from sportstools.sleeper.models import League
-from sportstools.waivers.targets import TRENDING_HOURS, Target, WaiverAdvice, Watched
+from sportstools.waivers.targets import (
+    STASH_MARGIN,
+    TRENDING_HOURS,
+    Target,
+    WaiverAdvice,
+    Watched,
+)
 
 # Sleeper's league types whose rosters carry over to the next season.
 KEEPER_TYPES = frozenset({1, 2})
@@ -33,6 +39,17 @@ NO_MOVE = "No move this week: nobody available clearly beats your bench."
 KEEPER_NOTE = (
     "This is a keeper or dynasty league. The values only cover these weeks, so a drop can "
     "cost more than it shows."
+)
+
+# Shown in a league whose moves count the seasons after this one, with the cap on the
+# seasons counted where one is set.
+DYNASTY_NOTE = (
+    "This is a dynasty league, so each move also counts what the players are worth after "
+    "this season, from `sportstools values`: the target's later value less the drop's. The "
+    "drop is the player who costs least this season and after it together, and the targets "
+    "are ranked by both. A player who does not clearly add points this season is suggested "
+    f"as a stash only when the move adds at least {STASH_MARGIN:.0f} points this season and "
+    "after it together, a point a game over a 17-game season."
 )
 
 # What the baseline's projections are slow to notice. The usage model has its own below.
@@ -46,11 +63,12 @@ NOTES = (
     "A target's points are the expected points the move adds to your best lineup over the "
     "weeks shown. Each target is judged alone, against your roster as it is now.",
     "The percentage is the probability that the move adds points. A move within 5 percentage "
-    "points of 50% is left out, so no move is a normal result.",
+    "points of 50% is left out, except a stash in a dynasty league, so no move is a normal "
+    "result.",
     "A dropped player's worth as cover for an injury is not counted, so look at the drop "
     "before you make it.",
-    "A bid is a rule of thumb from the size of the gain. It knows nothing about how your "
-    "league bids.",
+    "A bid is a rule of thumb from the size of the gain this season. It knows nothing about "
+    "how your league bids, or about the seasons after this one.",
     ROLE_NOTE,
     "Trending adds: Sleeper.",
 )
@@ -109,7 +127,15 @@ def describe_move(target: Target) -> str:
 
 
 def verdict(target: Target) -> str:
-    return f"{target.gain:+.1f} points, {percent(target.chance)} to add points"
+    if target.stash:
+        return (
+            f"stash for later seasons, {target.later:+.1f} after this season and "
+            f"{target.gain:+.1f} points in it"
+        )
+    found = f"{target.gain:+.1f} points, {percent(target.chance)} to add points"
+    if target.later:
+        found += f"; {target.later:+.1f} after this season"
+    return found
 
 
 def describe_bid(target: Target, budget_left: int | None) -> str | None:
@@ -133,8 +159,32 @@ def _target_reasons(target: Target, budget_left: int | None) -> list[str]:
     return [*([bid] if bid else []), *target.reasons]
 
 
-def _is_keeper(league: League) -> bool:
-    return league.settings.type in KEEPER_TYPES
+# What the targets are, above them.
+INTRO = "The points each move adds to your best lineup, and the probability that it adds any."
+DYNASTY_INTRO = (
+    "The points each move adds to your best lineup this season and the probability that it "
+    "adds any, what it adds after this season, and the stashes for later seasons."
+)
+
+
+def intro(advice: WaiverAdvice) -> str:
+    """What the figures beside each target are."""
+    return DYNASTY_INTRO if advice.counts_later else INTRO
+
+
+def dynasty_note(cap: int | None) -> str:
+    """The dynasty note, with the cap on the seasons counted where one is set."""
+    if cap is None:
+        return DYNASTY_NOTE
+    seasons = "season" if cap == 1 else "seasons"
+    return f"{DYNASTY_NOTE} The later values count up to {cap} {seasons} after this one."
+
+
+def league_note(league: League, advice: WaiverAdvice) -> str | None:
+    """What the targets leave out, or count, in a league whose rosters carry over."""
+    if advice.counts_later:
+        return dynasty_note(advice.later_cap)
+    return KEEPER_NOTE if league.settings.type in KEEPER_TYPES else None
 
 
 def _text_team(team: TeamWaivers, week: int) -> str:
@@ -151,8 +201,8 @@ def _text_team(team: TeamWaivers, week: int) -> str:
             lines += [
                 f"         - {reason}" for reason in _target_reasons(target, advice.budget_left)
             ]
-        if _is_keeper(team.entry.league):
-            lines.append(f"  {KEEPER_NOTE}")
+        if note := league_note(team.entry.league, advice):
+            lines.append(f"  {note}")
     if advice.watched:
         lines.append("  Most added on Sleeper and free in this league")
         lines += [
@@ -171,10 +221,7 @@ def render_text(report: WaiverReport) -> str:
 
 def _html_target(rank: int, target: Target, budget_left: int | None) -> str:
     tags = [html_tag("Trending", "new")] if target.adds is not None else []
-    figures = (
-        f'<span class="figures">{target.gain:+.1f} points · '
-        f"<strong>{escape(percent(target.chance))}</strong></span>"
-    )
+    figures = f'<span class="figures">{escape(verdict(target))}</span>'
     drop = f"Drop {describe(target.drop)}." if target.drop else None
     reasons = [*([drop] if drop else []), *_target_reasons(target, budget_left)]
     return html_card(f"Add {rank}", html_player(target.player, tags) + figures, reasons)
@@ -191,16 +238,13 @@ def html_section(league: League, advice: WaiverAdvice) -> str:
     if not advice.targets:
         parts.append(f"<p>{html_prose(advice.note or NO_MOVE)}</p>")
     else:
-        parts.append(
-            '<p class="soft">The points each move adds to your best lineup, and the '
-            "probability that it adds any.</p>"
-        )
+        parts.append(f'<p class="soft">{html_prose(intro(advice))}</p>')
         parts += [
             _html_target(rank, target, advice.budget_left)
             for rank, target in enumerate(advice.targets, start=1)
         ]
-        if _is_keeper(league):
-            parts.append(f'<p class="soft">{html_prose(KEEPER_NOTE)}</p>')
+        if note := league_note(league, advice):
+            parts.append(f'<p class="soft">{html_prose(note)}</p>')
     if advice.watched:
         parts.append("<h3>Most added on Sleeper and free in this league</h3>")
         parts += [_html_watched(watched) for watched in advice.watched]

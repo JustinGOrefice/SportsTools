@@ -12,7 +12,7 @@ import {
   Tag,
   WeekPicker,
 } from "./components";
-import { describe, points, signed } from "./format";
+import { describe, points } from "./format";
 import { links } from "./router";
 import type { LeagueTab } from "./router";
 import type {
@@ -137,8 +137,7 @@ function WaiverSection({ waivers }: { waivers: Waivers }) {
         ) : (
           <>
             <p className="soft">
-              The points each move adds to your best lineup, and the probability that it adds
-              any.
+              <Prose text={waivers.intro} />
             </p>
             <ul className="cards">
               {waivers.targets.map((target, index) => (
@@ -153,9 +152,7 @@ function WaiverSection({ waivers }: { waivers: Waivers }) {
                   <PlayerName player={target.player}>
                     {target.trending && <Tag kind="new">Trending</Tag>}
                   </PlayerName>
-                  <span className="figures">
-                    {signed(target.gain)} points · <strong>{target.chance_text}</strong>
-                  </span>
+                  <span className="figures">{target.verdict}</span>
                 </Card>
               ))}
             </ul>

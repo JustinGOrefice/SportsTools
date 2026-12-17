@@ -274,6 +274,7 @@ def test_waivers_rank_the_targets_with_a_drop_and_a_bid(client: TestClient) -> N
 
     waivers = body["waivers"]
     assert waivers["heading"] == "Waiver targets for weeks 15 to 17"
+    assert waivers["intro"] == waiver_report.INTRO
     assert waivers["no_move"] is None
     assert waivers["keeper_note"] is None
     first, second = waivers["targets"][:2]
@@ -281,6 +282,8 @@ def test_waivers_rank_the_targets_with_a_drop_and_a_bid(client: TestClient) -> N
     assert first["drop"]["name"] == "Tad Ender"
     assert first["gain"] > second["gain"] > 0
     assert first["chance_text"] == ">99%"
+    assert (first["later"], first["stash"]) == (0, False)
+    assert first["verdict"] == f"{first['gain']:+.1f} points, >99% to add points"
     assert not first["trending"]
     assert first["reasons"][0] == "Suggested bid: $25 of the $63 you have left."
     assert second["player"]["name"] == "Spare Back"
@@ -323,13 +326,30 @@ def test_waivers_for_a_team_without_players_say_why_there_are_none(
 def test_waivers_warn_about_drops_in_a_keeper_league(
     recorder: Recorder, client: TestClient
 ) -> None:
-    keeper = league_json(settings={"type": 2, "waiver_type": 2, "waiver_budget": 100})
+    keeper = league_json(settings={"type": 1, "waiver_type": 2, "waiver_budget": 100})
     recorder.sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"] = [keeper]
 
     waivers = client.get(WAIVERS).json()["waivers"]
 
     assert waivers["targets"]
     assert waivers["keeper_note"].startswith("This is a keeper or dynasty league.")
+
+
+def test_waivers_count_the_later_seasons_in_a_dynasty_league(
+    recorder: Recorder, client: TestClient
+) -> None:
+    dynasty = league_json(settings={"type": 2, "waiver_type": 2, "waiver_budget": 100})
+    recorder.sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"] = [dynasty]
+
+    waivers = client.get(WAIVERS).json()["waivers"]
+
+    assert waivers["targets"]
+    assert waivers["keeper_note"].startswith("This is a dynasty league, so each move also")
+    assert waivers["intro"] == waiver_report.DYNASTY_INTRO
+    assert all(
+        any(reason.startswith("After this season: ") for reason in target["reasons"])
+        for target in waivers["targets"]
+    )
 
 
 def test_waivers_for_a_league_without_a_team(client: TestClient) -> None:

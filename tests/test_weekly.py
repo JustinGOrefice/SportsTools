@@ -1,7 +1,7 @@
 import pytest
 
-from sportstools.sleeper.models import NflState
-from sportstools.weekly import week_over
+from sportstools.sleeper.models import NflState, Player
+from sportstools.weekly import season_ages, week_over
 
 
 def state(season: str = "2026", week: int = 15) -> NflState:
@@ -34,3 +34,26 @@ def test_every_week_of_an_earlier_season_is_over() -> None:
 def test_a_later_season_is_not_over() -> None:
     """In the offseason Sleeper's leagues run a season ahead of its calendar."""
     assert week_over(state(season="2026", week=0), 2027, 1) is None
+
+
+def test_ages_are_taken_as_the_season_started_from_the_birth_date() -> None:
+    """The age curves are indexed by the age on 1 September, so a birthday since then
+    does not move a player on a year, as Sleeper's age today does."""
+    players = {
+        "1": Player(player_id="1", age=30, birth_date="1996-10-01"),
+        "2": Player(player_id="2", age=30, birth_date="1996-08-01"),
+        "3": Player(player_id="3", age=24, birth_date=""),
+        "4": Player(player_id="4", age=None, birth_date=None),
+    }
+
+    assert season_ages(players, 2026) == {"1": 29, "2": 30, "3": 24}
+
+
+def test_an_age_too_young_to_be_right_is_left_out() -> None:
+    players = {
+        "1": Player(player_id="1", age=None, birth_date="2026-01-01"),
+        "2": Player(player_id="2", age=-3, birth_date=None),
+        "3": Player(player_id="3", age=None, birth_date="2008-08-31"),
+    }
+
+    assert season_ages(players, 2026) == {"3": 18}

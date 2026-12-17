@@ -1,4 +1,4 @@
-"""What each player is worth in one league for the rest of this season.
+"""What each player is worth in one league for the rest of this season, and after it.
 
 A player's value is the expected points he scores over the weeks left, from this week to
 the league's last week of playoffs, minus what a replacement player at his position would
@@ -22,18 +22,56 @@ that only covers this week (out or doubtful), count nothing; he counts in full i
 later weeks. A player on injured reserve, or with another status that rules him out,
 counts nothing in any week. Positions without projections, such as team defences and
 individual defenders, are not valued, and their slots are left out of the count.
+
+In a dynasty league a player is also worth what he is expected to add in the seasons after
+this one, for as long as he is projected to play. With the age curve at his position
+(`ages.py`), each season carries forward his points a game if he plays, as projected now,
+by the growth at his age, and the chance that he is still playing by the survival at his
+age. A season counts that chance times what his rate adds over the replacement player's
+rate at his position, for the share of the season's games he is expected to play (the
+availability at his age, taken once in each season), or nothing when it adds nothing,
+because a team would not start him. Later seasons are not discounted. The replacement
+player's rate is found as above, from every player's points a game. His projected seasons
+are the sum of those chances: the seasons he is expected to play after this one, up to the
+oldest age at which a player at his position has had a season that counts. A cap on the
+seasons counted, where one is set, limits the value and not the projected seasons.
 """
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from sportstools.lineup.advice import is_ruled_out
 from sportstools.projections.models import POSITIONS
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.models import RosterSlots
+from sportstools.values.ages import AgeCurve, season_games
 
 # Injury statuses that rule a player out this week and say nothing about the weeks after.
 SHORT_TERM = frozenset({"out", "doubtful"})
+
+
+@dataclass(frozen=True)
+class Later:
+    """What the values beyond this season need: each player's age, and the age curves."""
+
+    # This season, which the later seasons follow.
+    season: int
+    # Each player's age as the season started, by Sleeper id. A player without one gets no
+    # later value.
+    ages: Mapping[str, int]
+    curves: Mapping[str, AgeCurve]
+    # The most seasons after this one the values count. None: as many as he may play.
+    cap: int | None = None
+
+
+@dataclass(frozen=True)
+class LaterWorth:
+    """What a player is expected to add after this season, and for how many seasons."""
+
+    # The points he adds over a replacement player, summed over the seasons counted.
+    points: float
+    # The seasons he is expected to play after this one.
+    seasons: float
 
 
 @dataclass(frozen=True)
@@ -54,7 +92,7 @@ class Replacement:
 
 @dataclass(frozen=True)
 class PlayerValue:
-    """One player's worth in a league for the rest of this season."""
+    """One player's worth in a league for the rest of this season, and after it."""
 
     outlook: PlayerOutlook
     # His expected points over the weeks.
@@ -63,6 +101,13 @@ class PlayerValue:
     weeks: int
     # The replacement player's expected points over the same weeks.
     replacement: float
+    # His expected points a game if he plays: the projections' average over the weeks.
+    rate: float = 0.0
+    # What he adds over a replacement player in the seasons after this one. None where
+    # they are not counted, or he has no age or no curve at his position.
+    later: float | None = None
+    # The seasons he is expected to play after this one, where `later` is counted.
+    seasons: float | None = None
 
     @property
     def player_id(self) -> str:
@@ -72,6 +117,11 @@ class PlayerValue:
     def value(self) -> float:
         """The expected points he adds over a replacement player at his position."""
         return self.points - self.replacement
+
+    @property
+    def total(self) -> float:
+        """His value this season and in the seasons after it."""
+        return self.value + (self.later or 0.0)
 
 
 @dataclass(frozen=True)
@@ -83,9 +133,28 @@ class LeagueValues:
     teams: int
     values: tuple[PlayerValue, ...]
     replacements: Mapping[str, Replacement]
+    # Whether the values count the seasons after this one, and the most they count.
+    counts_later: bool = False
+    later_cap: int | None = None
 
     def get(self, player_id: str) -> PlayerValue | None:
         return next((value for value in self.values if value.player_id == player_id), None)
+
+    def later(self) -> dict[str, float]:
+        """Each player's value after this season, by Sleeper id, where it is counted."""
+        return {value.player_id: value.later for value in self.values if value.later is not None}
+
+
+@dataclass(frozen=True)
+class SeasonPoints:
+    """What one player is expected to score over the weeks."""
+
+    outlook: PlayerOutlook
+    points: float
+    # How many of the weeks he is expected to play.
+    weeks: int
+    # His expected points a game if he plays, whether or not he is hurt now.
+    rate: float
 
 
 def healed(outlooks: Mapping[str, PlayerOutlook]) -> dict[str, PlayerOutlook]:
@@ -105,10 +174,8 @@ def _expected(outlook: PlayerOutlook | None) -> float | None:
     return 0.0 if is_ruled_out(outlook) else outlook.points
 
 
-def season_points(
-    weeks: Sequence[Mapping[str, PlayerOutlook]],
-) -> dict[str, tuple[PlayerOutlook, float, int]]:
-    """Each player's outlook, expected points over the weeks and the weeks he plays.
+def season_points(weeks: Sequence[Mapping[str, PlayerOutlook]]) -> dict[str, SeasonPoints]:
+    """What each player is expected to score over the weeks.
 
     `weeks` holds each week's outlooks, the current week first, as `Projector.outlooks`
     gives them. The later weeks are read without the statuses that only cover this week.
@@ -118,14 +185,41 @@ def season_points(
         return {}
     first, *later = weeks
     readings = [first, *(healed(week) for week in later)]
-    totals: dict[str, tuple[PlayerOutlook, float, int]] = {}
+    totals = {}
     for player_id in first:
-        expected = [_expected(week.get(player_id)) for week in readings]
-        if all(points is None for points in expected):
+        found = [week[player_id] for week in readings if player_id in week]
+        projected = [item.points for item in found if item.points is not None]
+        if not projected:
             continue
-        played = [points for points in expected if points]
-        totals[player_id] = (first[player_id], sum(played), len(played))
+        played = [points for item in found if (points := _expected(item))]
+        totals[player_id] = SeasonPoints(
+            first[player_id], sum(played), len(played), sum(projected) / len(projected)
+        )
     return totals
+
+
+def later_value(
+    rate: float, age: int, curve: AgeCurve, replacement: float, later: Later
+) -> LaterWorth:
+    """What a player scoring `rate` a game now, at `age`, adds over a replacement player
+    scoring `replacement` a game in the seasons after `later.season`, and how many of them
+    he is expected to play.
+
+    Each season up to the oldest age on the curve counts the chance that he still plays
+    times what he adds then in the games he is expected to play; a season in which he would
+    add nothing counts nothing. His rate stays in points a game played from season to
+    season, and the games he misses are taken off once in each.
+    """
+    chance, total, seasons = 1.0, 0.0, 0.0
+    for ahead in range(1, curve.oldest - age + 1):
+        survival, growth, availability = curve.step(age + ahead - 1)
+        chance *= survival
+        rate *= growth
+        seasons += chance
+        if later.cap is None or ahead <= later.cap:
+            games = availability * season_games(later.season + ahead)
+            total += chance * max(rate - replacement, 0.0) * games
+    return LaterWorth(total, seasons)
 
 
 def _valued_positions(slot: str) -> frozenset[str]:
@@ -167,29 +261,54 @@ def replacement_levels(
     }
 
 
+def _by_position(
+    found: Iterable[SeasonPoints],
+    startable: Iterable[str],
+    measure: Callable[[SeasonPoints], float],
+) -> dict[str, list[float]]:
+    by_position: dict[str, list[float]] = {position: [] for position in startable}
+    for item in found:
+        if item.outlook.position in by_position:
+            by_position[item.outlook.position].append(measure(item))
+    return by_position
+
+
 def league_values(
     slots: Sequence[str],
     teams: int,
     weeks: Sequence[int],
     outlooks: Sequence[Mapping[str, PlayerOutlook]],
+    later: Later | None = None,
 ) -> LeagueValues:
-    """Each player's value for the rest of the season in a league.
+    """Each player's value for the rest of the season in a league, and after it if
+    `later` is given.
 
     `slots` are the league's starting slots and `teams` its number of teams. `outlooks`
     holds each of `weeks`' outlooks for every player to value, and for the players the
     replacement level is found among: a whole league's worth, free agents included.
     """
-    totals = season_points(outlooks)
+    totals = season_points(outlooks).values()
     startable = {position for slot in slots for position in _valued_positions(slot)}
-    by_position: dict[str, list[float]] = {}
-    for outlook, points, _ in totals.values():
-        if outlook.position in startable:
-            by_position.setdefault(outlook.position, []).append(points)
-    replacements = replacement_levels(slots, teams, by_position)
-    values = [
-        PlayerValue(outlook, points, played, replacements[outlook.position].points)
-        for outlook, points, played in totals.values()
-        if outlook.position in replacements
-    ]
-    values.sort(key=lambda found: (-found.value, found.outlook.name, found.player_id))
-    return LeagueValues(tuple(weeks), teams, tuple(values), replacements)
+    replacements = replacement_levels(
+        slots, teams, _by_position(totals, startable, lambda item: item.points)
+    )
+    rates = replacement_levels(
+        slots, teams, _by_position(totals, startable, lambda item: item.rate)
+    )
+    values = []
+    for item in totals:
+        position = item.outlook.position
+        if position not in replacements:
+            continue
+        found = PlayerValue(
+            item.outlook, item.points, item.weeks, replacements[position].points, item.rate
+        )
+        if later is not None:
+            age, curve = later.ages.get(found.player_id), later.curves.get(position)
+            if age is not None and curve is not None:
+                worth = later_value(item.rate, age, curve, rates[position].points, later)
+                found = replace(found, later=worth.points, seasons=worth.seasons)
+        values.append(found)
+    values.sort(key=lambda found: (-found.total, found.outlook.name, found.player_id))
+    cap = later.cap if later is not None else None
+    return LeagueValues(tuple(weeks), teams, tuple(values), replacements, later is not None, cap)

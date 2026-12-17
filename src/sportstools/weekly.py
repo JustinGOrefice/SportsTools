@@ -54,6 +54,7 @@ from sportstools.sleeper.lineup import (
     find_roster,
 )
 from sportstools.sleeper.models import (
+    DYNASTY_LEAGUE_TYPE,
     EMPTY_SLOT,
     RESEEDED,
     TWO_WEEK_FINAL,
@@ -66,8 +67,10 @@ from sportstools.sleeper.models import (
     Roster,
     User,
 )
+from sportstools.values.ages import age_on
+from sportstools.values.curves import fitted_curves
 from sportstools.values.report import TeamValues, ValuesReport
-from sportstools.values.worth import league_values
+from sportstools.values.worth import Later, league_values
 from sportstools.waivers.pool import budget_left, free_agents, open_spots, rostered
 from sportstools.waivers.report import TeamWaivers, WaiverReport, footnotes_for
 from sportstools.waivers.targets import (
@@ -80,6 +83,10 @@ from sportstools.waivers.targets import (
     horizon,
     without_players,
 )
+
+# The youngest age taken as a player's own. A younger one comes from a wrong birth date or
+# age, and is treated as unknown.
+YOUNGEST_PLAYER = 18
 
 # How many of Sleeper's most-added players are asked for. Many are taken in any one league.
 TRENDING_LIMIT = 50
@@ -102,6 +109,9 @@ class Week:
     now: datetime
     # How old the injury statuses may be before the start/sit calls show them as out of date.
     status_max_age: timedelta = DEFAULT_STATUS_MAX_AGE
+    # The most seasons after this one a dynasty league's values count. None: as many as
+    # each player is projected to play.
+    later_cap: int | None = None
 
     def game_week(self) -> GameWeek:
         """The week as the lineup alerts check it: its games, without projections."""
@@ -179,6 +189,11 @@ def team_waivers(
         )
         for week in ahead
     ]
+    # A dynasty league's moves also count what the players are worth after this season.
+    later = None
+    if later_seasons(context, league) is not None:
+        values = team_values(context, entry).values
+        later = values.later() if values is not None else None
     return find_targets(
         lineup,
         pool,
@@ -187,6 +202,8 @@ def team_waivers(
         open_spots=open_spots(league, lineup),
         trending=trending,
         budget_left=budget_left(league, find_roster(rosters, context.user.user_id)),
+        later=later,
+        later_cap=context.later_cap,
     )
 
 
@@ -199,7 +216,8 @@ def waiver_targets(context: Week, lineups: Sequence[LeagueLineup]) -> WaiverRepo
 
 
 def team_values(context: Week, entry: LeagueLineup) -> TeamValues:
-    """Each player's value in a league for the rest of the season, the owner's marked."""
+    """Each player's value in a league for the rest of the season, and in a dynasty league
+    the seasons after it, the owner's marked."""
     league, lineup = entry.league, entry.lineup
     if lineup is None:
         return TeamValues(entry, None)
@@ -223,8 +241,40 @@ def team_values(context: Week, entry: LeagueLineup) -> TeamValues:
         for week in ahead
     ]
     teams = league.total_rosters or len(rosters)
-    values = league_values(league.roster_slots.starting, teams, ahead, outlooks)
+    later = later_seasons(context, league)
+    values = league_values(league.roster_slots.starting, teams, ahead, outlooks, later)
     return TeamValues(entry, values, frozenset(places(entry)), taken)
+
+
+def later_seasons(context: Week, league: League) -> Later | None:
+    """What a dynasty league's values need to count the seasons after this one. None in
+    any other league, whose rosters do not all carry over."""
+    if league.settings.type != DYNASTY_LEAGUE_TYPE:
+        return None
+    return Later(
+        context.season,
+        season_ages(context.players, context.season),
+        fitted_curves(),
+        context.later_cap,
+    )
+
+
+def season_ages(players: Mapping[str, Player], season: int) -> dict[str, int]:
+    """Each player's age as `season` started, the age the age curves are indexed by.
+
+    It comes from his birth date. Sleeper's age is his age today, a year more for a player
+    whose birthday has passed since the season started, so it is used only for a player
+    without a birth date. An age under `YOUNGEST_PLAYER` is left out as wrong.
+    """
+    ages = {}
+    for player_id, player in players.items():
+        if player.birth_date is not None:
+            age: int | None = age_on(player.birth_date, season)
+        else:
+            age = player.age
+        if age is not None and age >= YOUNGEST_PLAYER:
+            ages[player_id] = age
+    return ages
 
 
 def player_values(context: Week, lineups: Sequence[LeagueLineup], top: int) -> ValuesReport:

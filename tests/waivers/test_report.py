@@ -1,9 +1,15 @@
+from dataclasses import replace
+
+from sportstools.lineup.report import html_prose
 from sportstools.projections.baseline import Baseline
 from sportstools.projections.model import UsageModel
 from sportstools.sleeper.lineup import LeagueLineup
 from sportstools.sleeper.models import League
 from sportstools.waivers.report import (
+    DYNASTY_INTRO,
+    DYNASTY_NOTE,
     FOOTNOTES,
+    INTRO,
     KEEPER_NOTE,
     MODEL_ROLE_NOTE,
     NO_MOVE,
@@ -12,6 +18,7 @@ from sportstools.waivers.report import (
     WaiverReport,
     describe_bid,
     describe_move,
+    dynasty_note,
     footnotes_for,
     html_section,
     render_text,
@@ -29,13 +36,14 @@ FOOTER = (
     "A target's points are the expected points the move adds to your best lineup over the "
     "weeks shown. Each target is judged alone, against your roster as it is now.\n"
     "The percentage is the probability that the move adds points. A move within 5 percentage "
-    "points of 50% is left out, so no move is a normal result.\n"
+    "points of 50% is left out, except a stash in a dynasty league, so no move is a normal "
+    "result.\n"
     "These figures are estimates. `sportstools backtest` checks the projections behind them "
     "against past seasons, but not the waiver percentages or the bids.\n"
     "A dropped player's worth as cover for an injury is not counted, so look at the drop "
     "before you make it.\n"
-    "A bid is a rule of thumb from the size of the gain. It knows nothing about how your "
-    "league bids.\n"
+    "A bid is a rule of thumb from the size of the gain this season. It knows nothing about "
+    "how your league bids, or about the seasons after this one.\n"
     "The projections are slow to notice a change in a player's role, which is often why a "
     "player is being added. Check the news on the most-added players.\n"
     "Trending adds: Sleeper.\n"
@@ -51,6 +59,7 @@ def advise(
     open_spots: int = 0,
     trending: dict[str, int] | None = None,
     budget_left: int | None = None,
+    later: dict[str, float] | None = None,
 ) -> WaiverAdvice:
     """The advice for a team with one receiver slot, given free-agent receivers by name."""
     outlooks = [player("Passer", "QB", 27.0), STARTER, SCRUB]
@@ -63,6 +72,7 @@ def advise(
         open_spots=open_spots,
         trending=trending,
         budget_left=budget_left,
+        later=later,
     )
 
 
@@ -104,6 +114,12 @@ def test_a_move_is_described_with_its_drop() -> None:
     assert describe_move(with_drop) == "Add Wire (WR, MIA), drop Scrub (WR, KC)"
     assert describe_move(without) == "Add Wire (WR, MIA)"
     assert verdict(with_drop) == "+7.0 points, 84% to add points"
+
+
+def test_a_move_in_a_dynasty_league_gives_what_it_adds_after_this_season() -> None:
+    target = advise(("Wire", 15.0), later={"Wire": 12.5}).targets[0]
+
+    assert verdict(target) == "+7.0 points, 84% to add points; +12.5 after this season"
 
 
 def test_a_bid_is_described_against_the_budget_left() -> None:
@@ -179,7 +195,8 @@ def test_the_html_section_shows_each_target_as_a_card() -> None:
 
     assert section.startswith("<h3>Waiver targets for week 15</h3>\n")
     assert '<span class="slot">Add 1</span><span class="name">Wire ' in section
-    assert '<span class="figures">+7.0 points · <strong>84%</strong></span>' in section
+    assert '<span class="figures">+7.0 points, 84% to add points</span>' in section
+    assert f'<p class="soft">{INTRO}</p>' in section
     assert "<li>Drop Scrub (WR, KC).</li>" in section
     assert "<li>Suggested bid: $32 of the $63 you have left.</li>" in section
     # Names are escaped, and a target who is not trending carries no tag.
@@ -194,7 +211,7 @@ def test_the_html_section_shows_each_target_as_a_card() -> None:
 def test_the_html_section_escapes_a_near_certain_chance() -> None:
     section = html_section(LEAGUE, advise(("Wire", 60.0)))
 
-    assert "<strong>&gt;99%</strong>" in section
+    assert "+52.0 points, &gt;99% to add points" in section
 
 
 def test_the_html_section_without_a_drop_or_a_budget() -> None:
@@ -212,7 +229,43 @@ def test_the_html_section_says_when_there_is_no_move() -> None:
     assert section == f"<h3>Waiver targets for week 15</h3>\n<p>{NO_MOVE}</p>"
 
 
+def test_a_dynasty_league_s_targets_say_they_count_the_seasons_after() -> None:
+    counted = render_text(report(advise(("Wire", 15.0), later={}), DYNASTY))
+    section = html_section(DYNASTY, advise(("Wire", 15.0), later={}))
+
+    assert f"  {DYNASTY_NOTE}\n" in counted
+    assert KEEPER_NOTE not in counted
+    assert f'<p class="soft">{html_prose(DYNASTY_NOTE)}</p>' in section
+    assert f'<p class="soft">{DYNASTY_INTRO}</p>' in section
+
+
+def test_a_stash_shows_its_verdict_on_the_page() -> None:
+    section = html_section(DYNASTY, advise(("Young", 3.0), later={"Young": 40.0, "Scrub": 2.0}))
+
+    figures = "stash for later seasons, +38.0 after this season and +0.0 points in it"
+    assert f'<span class="figures">{figures}</span>' in section
+
+
+def test_the_dynasty_note_gives_the_cap_on_the_seasons_counted() -> None:
+    assert dynasty_note(None) == DYNASTY_NOTE
+    assert (
+        dynasty_note(1) == f"{DYNASTY_NOTE} The later values count up to 1 season after this one."
+    )
+    assert dynasty_note(3).endswith("The later values count up to 3 seasons after this one.")
+    capped = advise(("Wire", 15.0), later={})
+    assert render_text(report(replace(capped, later_cap=2), DYNASTY)).count(dynasty_note(2)) == 1
+
+
 def test_the_html_section_warns_about_a_keeper_league() -> None:
     section = html_section(DYNASTY, advise(("Wire", 15.0)))
 
     assert f'<p class="soft">{KEEPER_NOTE}</p>' in section
+
+
+def test_a_stash_says_it_is_for_the_seasons_after_this_one() -> None:
+    target = advise(("Young", 3.0), later={"Young": 40.0}).targets[0]
+
+    assert target.stash
+    assert (
+        verdict(target) == "stash for later seasons, +40.0 after this season and +0.0 points in it"
+    )

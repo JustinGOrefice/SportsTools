@@ -6,7 +6,7 @@ parsing. Fields Sleeper sends as null, or leaves out, have defaults.
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
@@ -63,10 +63,22 @@ def _none_to_empty_dict(value: object) -> object:
     return {} if value is None else value
 
 
+def _date_or_none(value: object) -> object:
+    """A date from Sleeper's ISO text, or None for an empty or unreadable one."""
+    if isinstance(value, str):
+        try:
+            return date.fromisoformat(value[:10])
+        except ValueError:
+            return None
+    return value
+
+
 # Sleeper sends null where a list or an object would be empty.
 StrList = Annotated[list[str], BeforeValidator(_none_to_empty_list)]
 FloatList = Annotated[list[float], BeforeValidator(_none_to_empty_list)]
 FloatMap = Annotated[dict[str, float], BeforeValidator(_none_to_empty_dict)]
+# Sleeper sends a date as ISO text, and sometimes as empty text or null.
+OptionalDate = Annotated[date | None, BeforeValidator(_date_or_none)]
 
 
 class SleeperModel(BaseModel):
@@ -492,6 +504,7 @@ class Player(SleeperModel):
     active: bool | None = None
     injury_status: str | None = None
     age: int | None = None
+    birth_date: OptionalDate = None
     years_exp: int | None = None
     depth_chart_position: str | None = None
     depth_chart_order: int | None = None

@@ -7,8 +7,9 @@ from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.projections.sources import BASELINE
-from sportstools.values.report import NOTES
-from tests.fakes import LEAGUE_ID, FakeSleeper
+from sportstools.values.report import NOTES, THIS_SEASON_NOTE, later_note
+from sportstools.waivers.report import dynasty_note
+from tests.fakes import LEAGUE_ID, USER_ID, FakeSleeper
 from tests.waivers.builders import waiver_dataset, waiver_sleeper
 
 
@@ -65,6 +66,8 @@ def test_values_lists_your_players_and_the_leagues_best(
     assert "Commissioner Only (2026)\n  You have no team in this league." in out
     for note in NOTES:
         assert note in out
+    assert THIS_SEASON_NOTE in out
+    assert "In a dynasty league" not in out
 
 
 def test_a_player_on_another_team_is_marked_as_taken(
@@ -91,3 +94,123 @@ def test_top_must_be_a_whole_number_of_one_or_more(
 
     assert exc.value.code == 2
     assert "is not a whole number of 1 or more" in capsys.readouterr().err
+
+
+def test_a_dynasty_league_adds_the_next_seasons(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sleeper = waiver_sleeper()
+    sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"][0]["settings"] |= {"type": 2}
+    players = sleeper.routes["/players/nfl"]
+    players["201"]["age"] = 22
+    players["204"]["age"] = 31
+
+    assert run(sleeper, settings, "--league", "Synthetic", "--top", "5") == 0
+
+    out = capsys.readouterr().out
+    assert out.splitlines()[:21] == [
+        "Synthetic League (2026): Synthetic Squad",
+        "  Values for weeks 15 to 17 and the seasons after this one, with 2 teams.",
+        (
+            "  Replacement level: QB 0.0 (the 3rd best); RB 0.0 (the 3rd best); TE 0.0 (the"
+            " 3rd best); WR 10.3 (the 5th best)."
+        ),
+        "",
+        (
+            "      Your players                             Points   Value  Plays Seasons   "
+            " Later    Total"
+        ),
+        (
+            "      Quinn Backer (QB, KC)                      54.5   +54.5   3 wk     8.9 "
+            " +1124.3  +1178.8"
+        ),
+        (
+            "      Sam Signal (QB, BUF)                       45.0   +45.0   3 wk     8.9  "
+            " +928.8   +973.8"
+        ),
+        (
+            "      Wade Receiver (WR, MIA)                    52.4   +42.0   3 wk     7.7  "
+            " +549.6   +591.6"
+        ),
+        (
+            "      Tad Ender (TE, DET)                        19.3   +19.3   2 wk     6.8  "
+            " +481.7   +500.9"
+        ),
+        (
+            "      Flex Option (WR, GB) [Questionable]        21.9   +11.6   2 wk     7.7  "
+            " +237.6   +249.2"
+        ),
+        (
+            "      Rush Carrier (RB, DAL)                     14.9   +14.9   3 wk     5.5  "
+            " +181.0   +195.9"
+        ),
+        # Sleeper gives him no age.
+        (
+            "      Last Man (WR, DAL)                         10.3    +0.0   3 wk       -     "
+            "   -     +0.0"
+        ),
+        "      Not valued: 2 with no projection or no slot to start in.",
+        "",
+        (
+            "      The 5 most valuable in the league        Points   Value  Plays Seasons   "
+            " Later    Total"
+        ),
+        (
+            "   1. Quinn Backer (QB, KC)                      54.5   +54.5   3 wk     8.9 "
+            " +1124.3  +1178.8  yours"
+        ),
+        # The young receiver passes players worth more this season, one of them 31.
+        (
+            "   2. Wire Wonder (WR, DET)                      37.0   +26.7   2 wk    10.2  "
+            " +978.3  +1005.0  free agent"
+        ),
+        (
+            "   3. Sam Signal (QB, BUF)                       45.0   +45.0   3 wk     8.9  "
+            " +928.8   +973.8  yours"
+        ),
+        (
+            "   4. Wade Receiver (WR, MIA)                    52.4   +42.0   3 wk     7.7  "
+            " +549.6   +591.6  yours"
+        ),
+        (
+            "   5. Sore Catcher (WR, BUF) [Out]               45.8   +35.5   2 wk     4.5  "
+            " +539.8   +575.3  free agent"
+        ),
+        "",
+    ]
+    assert later_note(None) in out
+    assert THIS_SEASON_NOTE not in out
+
+
+def test_seasons_caps_the_later_seasons_counted(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sleeper = waiver_sleeper()
+    sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"][0]["settings"] |= {"type": 2}
+    sleeper.routes["/players/nfl"]["201"]["age"] = 22
+
+    assert run(sleeper, settings, "--league", "Synthetic", "--seasons", "1") == 0
+
+    out = capsys.readouterr().out
+    assert "Values for weeks 15 to 17 and up to 1 season after this one" in out
+    # One season counts, and the seasons he may play are still projected in full.
+    assert "Quinn Backer (QB, KC)                      54.5   +54.5   3 wk     8.9" in out
+    assert later_note(1) in out
+
+
+def test_waivers_in_a_dynasty_league_say_the_cap_on_the_seasons_counted(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sleeper = waiver_sleeper()
+    sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"][0]["settings"] |= {"type": 2}
+
+    code = main(
+        ["waivers", "--league", "Synthetic", "--seasons", "2"],
+        settings=settings,
+        client=sleeper.client(),
+        dataset=waiver_dataset(),
+    )
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert dynasty_note(2) in out
