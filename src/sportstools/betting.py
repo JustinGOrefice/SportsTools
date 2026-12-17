@@ -12,7 +12,8 @@ from sportstools.bets.bankroll import Standing, find_rules, standing
 from sportstools.bets.log import read_log
 from sportstools.config import Settings
 from sportstools.odds.consensus import CONSENSUS_BOOKS
-from sportstools.odds.models import FEATURED_MARKETS, Event, OddsSource
+from sportstools.odds.models import FEATURED_MARKETS, OWNER_BOOKS, Event, OddsSource
+from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.the_odds_api import NFL
 from sportstools.promos.models import AnyPromotion, BoostedPrice
 from sportstools.promos.optimizer import recommend
@@ -37,24 +38,32 @@ def split_promotions(
     return active, expired
 
 
-def promo_markets(active: Sequence[AnyPromotion]) -> dict[str, list[str]]:
+def promo_markets(active: Sequence[AnyPromotion], offered: PaMarkets) -> dict[str, list[str]]:
     """The markets to read for each sport the active promotions are for.
 
-    Each market costs a credit, so only the ones a promotion can use are asked for. A
-    boosted price is left out: its one game is read apart, by `boosted_reads`.
+    Each market costs a credit, so only the ones a promotion can use are asked for: a
+    market the Pennsylvania markets list does not have at the promotion's book, for that
+    sport, is not. A boosted price is left out: its one game is read apart, by
+    `boosted_reads`.
     """
     searching = [promotion for promotion in active if not isinstance(promotion, BoostedPrice)]
-    return {
-        sport: sorted(
-            {
+    wanted: dict[str, set[str]] = {}
+    for promotion in searching:
+        for sport in promotion.sports:
+            listed = {
                 market
-                for promotion in searching
-                if sport in promotion.sports
                 for market in promotion.markets
+                if offered.offers(promotion.book, sport, market)
             }
-        )
-        for sport in sorted({sport for promotion in searching for sport in promotion.sports})
-    }
+            if listed:
+                wanted.setdefault(sport, set()).update(listed)
+    return {sport: sorted(markets) for sport, markets in sorted(wanted.items())}
+
+
+def boosted_listed(promotion: BoostedPrice, offered: PaMarkets) -> bool:
+    """Whether the Pennsylvania markets list has any of a boosted price's markets."""
+    (sport,) = promotion.sports
+    return any(offered.offers(promotion.book, sport, market) for market in promotion.market_keys)
 
 
 @dataclass(frozen=True)
@@ -67,7 +76,7 @@ class GameRead:
 
 
 def boosted_reads(
-    active: Sequence[AnyPromotion], source: OddsSource, now: datetime
+    active: Sequence[AnyPromotion], source: OddsSource, now: datetime, offered: PaMarkets
 ) -> list[GameRead]:
     """The one-game reads the boosted prices need, each game once.
 
@@ -77,12 +86,13 @@ def boosted_reads(
 
     A market the sport-wide read already brings for that sport is left out, so a game is
     never read twice for it and no book's line is counted twice. A boosted price whose
-    markets are all brought that way needs no read of its own.
+    markets are all brought that way needs no read of its own, and nor does one that the
+    Pennsylvania markets list has none of the markets of.
     """
-    covered = promo_markets(active)
+    covered = promo_markets(active, offered)
     wanted: dict[tuple[str, str], set[str]] = {}
     for promotion in active:
-        if not isinstance(promotion, BoostedPrice):
+        if not isinstance(promotion, BoostedPrice) or not boosted_listed(promotion, offered):
             continue
         # It is on one game, so it has one sport.
         (sport,) = promotion.sports
@@ -101,14 +111,14 @@ def boosted_reads(
 
 
 def read_promo_prices(
-    active: Sequence[AnyPromotion], source: OddsSource, now: datetime
+    active: Sequence[AnyPromotion], source: OddsSource, now: datetime, offered: PaMarkets
 ) -> dict[str, list[Event]]:
     """The prices the active promotions need, by sport."""
     prices = {
         sport: source.odds(sport, markets, CONSENSUS_BOOKS)
-        for sport, markets in promo_markets(active).items()
+        for sport, markets in promo_markets(active, offered).items()
     }
-    for read in boosted_reads(active, source, now):
+    for read in boosted_reads(active, source, now, offered):
         game = source.event_odds(read.sport, read.event_id, read.markets, CONSENSUS_BOOKS)
         prices[read.sport] = with_game(prices.get(read.sport, ()), game)
     return prices
@@ -152,20 +162,26 @@ def rules_standing(settings: Settings, now: datetime) -> Standing | None:
     return standing(rules, read_log(settings.bets_file, missing_ok=True), now)
 
 
-def promo_report(
+def promo_report(  # noqa: PLR0913, PLR0917 - the list and the rules sit beside the prices
     active: Sequence[AnyPromotion],
     expired: Sequence[AnyPromotion],
     source: OddsSource,
     now: datetime,
+    offered: PaMarkets,
     rules: Standing | None = None,
 ) -> PromoReport:
     """Read the prices the active promotions need, and find the best use of each.
 
-    With `rules`, a stake or a hedge of the owner's own money that is over them is marked.
+    Only markets on the Pennsylvania markets list, `offered`, are recommended or hedged
+    in. With `rules`, a stake or a hedge of the owner's own money that is over them is
+    marked.
     """
-    events: Mapping[str, Sequence[Event]] = read_promo_prices(active, source, now) if active else {}
+    events: Mapping[str, Sequence[Event]] = (
+        read_promo_prices(active, source, now, offered) if active else {}
+    )
     usage = source.usage() if active else None
-    return PromoReport(now, recommend(active, events, now), expired, usage, rules)
+    recommendations = recommend(active, events, now, offered=offered)
+    return PromoReport(now, recommendations, expired, usage, rules)
 
 
 @dataclass(frozen=True)
@@ -180,12 +196,37 @@ class SmartBetChoices:
     min_edge: float = DEFAULT_MIN_EDGE
 
 
+def smart_bet_markets(choices: SmartBetChoices, offered: PaMarkets) -> list[str]:
+    """The markets to read: those asked for that the Pennsylvania markets list has, for
+    the sport, at one of the owner's books or both."""
+    return [
+        market
+        for market in sorted(set(choices.markets))
+        if any(offered.offers(book, choices.sport, market) for book in OWNER_BOOKS)
+    ]
+
+
 def smart_bet_report(
-    choices: SmartBetChoices, plan: StakePlan, source: OddsSource, now: datetime
+    choices: SmartBetChoices,
+    plan: StakePlan,
+    source: OddsSource,
+    now: datetime,
+    offered: PaMarkets,
 ) -> SmartBetReport:
-    """Read the prices, and list the bets that beat the fair price."""
-    events = source.odds(choices.sport, sorted(set(choices.markets)), CONSENSUS_BOOKS)
-    bets = find_bets(events, now, min_edge=choices.min_edge)
+    """Read the prices, and list the bets that beat the fair price.
+
+    A price counts only in a market the Pennsylvania markets list, `offered`, has at its
+    book for the sport. A market that neither book has there is not read at all.
+    """
+    markets = smart_bet_markets(choices, offered)
+    events = source.odds(choices.sport, markets, CONSENSUS_BOOKS) if markets else []
+    bets = find_bets(events, now, min_edge=choices.min_edge, offered=offered)
+    asked = tuple(sorted(set(choices.markets)))
+    unlisted = tuple(
+        (book, market)
+        for book in OWNER_BOOKS
+        for _, market in offered.unlisted(book, (choices.sport,), asked)
+    )
     if plan.limits is not None:
         bets = size_stakes(bets, plan.limits, choices.kelly)
     games = sum(1 for event in events if event.books and not event.started(now))
@@ -206,6 +247,9 @@ def smart_bet_report(
         plan.withheld,
         plan.from_rules,
         uncounted,
+        choices.sport,
+        unlisted,
+        read=bool(markets),
     )
 
 

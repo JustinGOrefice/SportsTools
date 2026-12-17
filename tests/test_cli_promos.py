@@ -12,6 +12,7 @@ from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.odds.consensus import CONSENSUS_BOOKS
 from sportstools.odds.maths import fair_probabilities
+from tests.markets import entry, write_markets
 from tests.odds.fakes import (
     API_KEY,
     EVENT_ODDS_PATH,
@@ -81,6 +82,7 @@ def settings(tmp_path: Path, promos: Path) -> Settings:
         promos_file=promos,
         bets_file=tmp_path / "bets.csv",
         bankroll_file=tmp_path / "bankroll.toml",
+        markets_file=write_markets(tmp_path / "pa-markets.toml"),
     )
 
 
@@ -684,3 +686,52 @@ def test_promos_leaves_out_a_game_that_has_kicked_off(
     assert main(["promos"], settings=settings, odds=odds_api.client()) == 0
 
     assert "  No current market fits this promotion's limits." in capsys.readouterr().out
+
+
+def test_promos_read_only_the_markets_on_the_pennsylvania_list(
+    odds_api: FakeOddsApi, settings: Settings, promos: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    promos.write_text(BONUS_BET + 'markets = ["spreads", "h2h"]\n', encoding="utf-8")
+    write_markets(settings.markets_file, entry(("fanduel",), "americanfootball_nfl", ("h2h",)))
+
+    assert main(["promos"], settings=settings, odds=odds_api.client()) == 0
+
+    (request,) = odds_api.requests
+    assert query(request)["markets"] == "h2h"
+    assert (
+        "Left out, because your Pennsylvania markets list does not have them at FanDuel: spreads."
+    ) in capsys.readouterr().out
+
+
+def test_promos_with_no_listed_market_read_no_prices(
+    odds_api: FakeOddsApi, settings: Settings, promos: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    promos.write_text(BONUS_BET + 'markets = ["totals"]\n', encoding="utf-8")
+    write_markets(settings.markets_file, entry(("fanduel",), "americanfootball_nfl", ("h2h",)))
+
+    assert main(["promos"], settings=settings, odds=odds_api.client()) == 0
+
+    assert odds_api.requests == []
+    assert (
+        "None of its markets is on your Pennsylvania markets list at FanDuel for "
+        "americanfootball_nfl: totals."
+    ) in capsys.readouterr().out
+
+
+def test_promos_stop_at_a_pennsylvania_list_with_a_problem(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_markets(settings.markets_file, entry(("fanduel",), "", ("h2h",)))
+
+    assert main(["promos"], settings=settings, odds=odds_api.client()) == 1
+
+    assert odds_api.requests == []
+    assert capsys.readouterr().err.startswith("error: the Pennsylvania markets list has problems:")
+
+
+def test_promos_list_needs_no_pennsylvania_list(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings.markets_file.unlink()
+
+    assert main(["promos", "--list"], settings=settings) == 0

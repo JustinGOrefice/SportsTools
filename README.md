@@ -1107,6 +1107,31 @@ The tool only reports. You place every bet yourself, and prices move, so check t
 at the book first. Bet only what you can afford to lose: 1-800-GAMBLER is free and
 confidential.
 
+## Pennsylvania markets list
+
+`pa-markets.toml` lists the markets you have seen offered in Pennsylvania at FanDuel and
+DraftKings. `promos`, `smart-bets` and the web app recommend a bet or a hedge only in a
+market on the list, at that book and for that sport, and say which markets they left out.
+The fair chance still uses every book's prices. The list comes with the repository and
+holds no personal data, so edit it in place:
+
+```toml
+[[market]]
+books = ["fanduel", "draftkings"]     # the books you have seen it at in Pennsylvania
+sport = "americanfootball_nfl"        # The Odds API's key for the sport
+markets = ["h2h", "spreads", "totals"]
+note = "Where and when you checked."  # optional
+```
+
+`markets` takes The Odds API's market keys, so a player prop such as `player_points`
+goes on the list the same way. It starts with the NFL's moneyline, spread and total at
+both books. Pennsylvania's rules let the Gaming Control Board approve those wagers on
+professional games (58 Pa. Code § 1401a.6), but neither book publishes its list of
+Pennsylvania wagers, so check each market in the book's app before you rely on it, and
+add others as you see them. A market that is not on the list is never read, which also
+saves credits. A list that is missing or cannot be read stops `promos` and `smart-bets`,
+and `SPORTSTOOLS_MARKETS_FILE` points to another file.
+
 ## Bet log
 
 `sportstools bets` keeps a log of the bets you place, and reports on it. You enter each
@@ -1750,8 +1775,8 @@ src/sportstools/   the package
                     the draft's picks against the going rate, the trades and the waiver
                     moves, the `review` command, and the layout and HTML pages that the
                     web app and `review --html` share
-  odds/             odds maths, the client for The Odds API, the consensus fair chance and
-                    the NFL's team names
+  odds/             odds maths, the client for The Odds API, the consensus fair chance,
+                    the NFL's team names and the Pennsylvania markets list
   promos/           promotion types, their valuation, the best-play search and the report
   smart_bets/       the prices that beat the fair price, their stakes and the list
   bets/             the bet log, closing-line value, bankroll rules and the year-end summary

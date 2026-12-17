@@ -72,7 +72,8 @@ advertising rules, redistribution terms for odds data, app store review) and is 
 
 The owner bets in Pennsylvania, where online sports betting is legal for people aged 21 and
 over who are physically in the state, and where FanDuel and DraftKings both operate. Only
-promotions and markets offered in Pennsylvania are considered.
+promotions and markets offered in Pennsylvania are considered: the markets are the ones on
+`pa-markets.toml`, a list the owner keeps by hand, which Phase 5 describes.
 
 Paid services start on their free tiers: odds data, projections and hosting. Each is upgraded
 only when a limit named under "Decisions" is reached.
@@ -874,6 +875,21 @@ bigger boost against a longer parlay. The others that day were futures
 ([#52](https://github.com/JustinGOrefice/SportsTools/issues/52)) and a bet-and-get paid in
 a subscription ([#53](https://github.com/JustinGOrefice/SportsTools/issues/53)), which
 have issues already.
+
+Asked on 2026-12-17 whether recommending only FanDuel and DraftKings was enough to keep to
+Pennsylvania's markets ([#7](https://github.com/JustinGOrefice/SportsTools/issues/7)),
+the owner chose to keep a list. Built that day:
+
+- `pa-markets.toml`, in the repository, lists by book and sport the markets the owner has
+  seen offered in Pennsylvania. `promos`, `smart-bets` and the web app recommend a bet or
+  a hedge only in a market on it, read no other market, and name the markets they left
+  out. The consensus fair chance still uses every book.
+- The list starts with the NFL's moneyline, spread and total at both books. Pennsylvania's
+  rules let the Gaming Control Board approve point spread, money line and total wagers on
+  professional games (58 Pa. Code § 1401a.6), and its list of sportsbooks shows FanDuel
+  and DraftKings online in the state since 2019. Neither book's own list of Pennsylvania
+  wagers is public, so the owner confirms each market in the book's app. Player props and
+  other sports wait until the owner has seen them offered there.
 
 ### Phase 6: Smart bets and tracking
 
@@ -2029,6 +2045,10 @@ When to move a service off its free tier:
 - [Sleeper General Terms of Use](https://support.sleeper.com/en/articles/5486620-general-terms-of-use)
 - [Pennsylvania Gaming Control Board guidance on proxy wagering](https://gamingcontrolboard.pa.gov/sites/default/files/2026-09/PGCB%20Ltr%20to%20iGaming%20and%20Sports%20Wagering%20Holders-Operators%20RE%20Guidance%20on%20Monitoring%20Accounts%20for%20Proxy%20Wagering%20-%2010.3.2023.pdf)
 - [58 Pa. Code § 1408a.4](https://regulations.justia.com/states/pennsylvania/title-58/part-vii/subpart-q/chapter-1408a/section-1408a-4)
+- [The Gaming Control Board's sports wagering regulations](https://pgcb.pa.gov/files/legislation/125-220_temp_Sports_Wagering.pdf),
+  whose § 1401.6, now 58 Pa. Code § 1401a.6, names the wagers the Board may approve, and
+  its [list of sportsbooks](https://gamingcontrolboard.pa.gov/sites/default/files/licensure/Expanded%20Gaming%20Information%20and%20Links/Sportsbook_Master_List.pdf),
+  updated 2024-12-20
 - [Pennsylvania Department of Revenue on gambling and lottery winnings](https://www.pa.gov/agencies/revenue/forms-and-publications/pa-personal-income-tax-guide/gambling-and-lottery-winnings)
 - [Kiplinger on the federal limit on gambling loss deductions](https://www.kiplinger.com/taxes/new-gambling-loss-deduction-limit)
 - [IRS Topic 419, gambling income and losses](https://www.irs.gov/taxtopics/tc419) and

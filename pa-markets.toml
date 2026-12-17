@@ -1,0 +1,31 @@
+# The markets offered in Pennsylvania at FanDuel and DraftKings, kept by hand by the owner.
+#
+# Every bet that smart-bets, promos and the web app recommend is checked against this list,
+# and so is every hedge. A market that is not here, at that book and for that sport, is
+# left out of the recommendations, and the report names it. Prices for it are not read.
+#
+# No odds provider says which state a price is offered in, and each book's list of the
+# events and wagers it takes in Pennsylvania is approved by the Gaming Control Board
+# without being published. So add a market here only once you have seen it offered in
+# the book's app while in Pennsylvania, and take one out if it goes. See "Pennsylvania
+# markets list" in README.md.
+#
+# Each [[market]] entry has:
+#   books    "fanduel", "draftkings" or both
+#   sport    The Odds API's name for the sport, as in promos.toml: "americanfootball_nfl"
+#   markets  The Odds API's names for the markets: "h2h" (moneyline), "spreads",
+#            "totals", or a player prop such as "player_pass_tds"
+#   note     how and when the entry was confirmed. The tool does not read it
+
+[[market]]
+books = ["fanduel", "draftkings"]
+sport = "americanfootball_nfl"
+markets = ["h2h", "spreads", "totals"]
+note = """
+Checked 2026-12-17 from public sources. 58 Pa. Code § 1401a.6 lets the Gaming Control
+Board permit straight wagers on professional events, decided by a point spread, a money
+line or a total score. The Board's list of sports wagering certificate holders (updated
+2024-12-20) shows FanDuel online through Valley Forge Casino Resort since 2019-07-25 and
+DraftKings online through The Meadows since 2019-11-07. Neither book's Pennsylvania list
+of wagers is public, so the owner confirms these markets in each book's app.
+"""

@@ -7,6 +7,7 @@ import pytest
 from sportstools.odds.consensus import fair_chances, selection
 from sportstools.odds.maths import fair_probabilities
 from sportstools.odds.models import Event, Market, Outcome
+from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.the_odds_api import NFL
 from sportstools.promos import optimizer, valuation
 from sportstools.promos.models import AnyPromotion
@@ -1032,3 +1033,168 @@ def test_a_side_is_spelled_out_where_a_team_is_named_by_part_of_its_name() -> No
 
     assert one(over, [rovers]).remarks == (optimizer.NOT_FOUND,)
     assert one(team, [rovers]).remarks != (optimizer.NOT_FOUND,)
+
+
+def listed(*entries: tuple[str, str, str]) -> PaMarkets:
+    """A Pennsylvania markets list with the given book, sport and market of each."""
+    return PaMarkets(frozenset(entries))
+
+
+def checked(
+    entry: AnyPromotion, offered: PaMarkets, games: list[Event] | None = None
+) -> Recommendation:
+    (recommendation,) = recommend(
+        [entry], {NFL: slate() if games is None else games}, NOW, offered=offered
+    )
+    return recommendation
+
+
+def test_a_promotion_bets_only_in_the_markets_on_the_pennsylvania_list() -> None:
+    offered = listed(("fanduel", NFL, "spreads"), ("draftkings", NFL, "spreads"))
+
+    found = checked(promotion("profit_boost", boost=50, max_stake=25), offered)
+    unchecked = one(promotion("profit_boost", boost=50, max_stake=25))
+
+    # Without the list the boost goes on a moneyline; with it, on the spread.
+    assert only_leg(unchecked).market == "h2h"
+    assert only_leg(found).market == "spreads"
+    assert found.hedged is not None
+    assert found.hedged.hedge_leg is not None
+    assert found.hedged.hedge_leg.market == "spreads"
+    assert found.remarks == (
+        "Left out, because your Pennsylvania markets list does not have them at FanDuel: "
+        "h2h, totals.",
+    )
+    assert found.no_hedge is None
+
+
+def test_a_promotion_with_none_of_its_markets_on_the_list_is_not_played() -> None:
+    offered = listed(("draftkings", NFL, "h2h"))
+
+    found = checked(promotion("bonus_bet", amount=25, markets=["h2h", "totals"]), offered)
+
+    assert found.unhedged is None
+    assert found.hedged is None
+    assert found.remarks == (
+        "None of its markets is on your Pennsylvania markets list at FanDuel for "
+        "americanfootball_nfl: h2h, totals. Add one to pa-markets.toml once you have seen "
+        "it offered there in Pennsylvania.",
+    )
+
+
+def test_a_promotion_that_fits_no_listed_market_says_both() -> None:
+    offered = listed(("fanduel", NFL, "h2h"))
+
+    found = checked(promotion("bonus_bet", amount=25, min_odds=1000), offered)
+
+    assert found.unhedged is None
+    assert found.remarks == (
+        optimizer.NO_FIT,
+        "Left out, because your Pennsylvania markets list does not have them at FanDuel: "
+        "spreads, totals.",
+    )
+
+
+def test_no_hedge_when_the_list_has_none_of_the_markets_at_the_other_book() -> None:
+    found = checked(promotion("bonus_bet", amount=25), listed(("fanduel", NFL, "h2h")))
+
+    assert found.unhedged is not None
+    assert found.hedged is None
+    assert found.no_hedge == (
+        "No hedge: your Pennsylvania markets list has none of these markets at DraftKings."
+    )
+
+
+def test_no_hedge_when_the_other_book_s_listed_markets_have_no_matching_line() -> None:
+    games = [
+        event(
+            book("fanduel", moneyline(-250, 205), spread(-110, -110, -3.5)),
+            book("draftkings", moneyline(-245, 200), spread(-110, -110, -4.0)),
+        )
+    ]
+    offered = listed(
+        ("fanduel", NFL, "h2h"), ("fanduel", NFL, "spreads"), ("draftkings", NFL, "spreads")
+    )
+
+    found = checked(promotion("bonus_bet", amount=25, markets=["h2h", "spreads"]), offered, games)
+
+    assert found.hedged is None
+    assert found.no_hedge == (
+        "No hedge: DraftKings does not price the other side of a bet that fits, in the "
+        "markets your Pennsylvania markets list has for it there."
+    )
+    # With every market on the list there is a hedge, on the moneyline.
+    assert one(promotion("bonus_bet", amount=25, markets=["h2h", "spreads"]), games).hedged
+
+
+def test_a_promotion_over_several_sports_names_the_sport_of_each_market_left_out() -> None:
+    entry = promotion(
+        "bonus_bet", amount=25, sport=["mma_mixed_martial_arts", "boxing_boxing"], markets=["h2h"]
+    )
+    offered = listed(("fanduel", "mma_mixed_martial_arts", "h2h"))
+
+    (found,) = recommend([entry], {}, NOW, offered=offered)
+
+    assert found.remarks == (
+        optimizer.NO_FIT,
+        "Left out, because your Pennsylvania markets list does not have them at FanDuel: "
+        "h2h for boxing_boxing.",
+    )
+
+
+def test_a_parlay_takes_its_legs_from_the_listed_markets_only() -> None:
+    offered = listed(("fanduel", NFL, "spreads"), ("fanduel", NFL, "totals"))
+    games = [
+        event(
+            book("fanduel", moneyline(-110, -110), spread(-110, -110), total(-110, -110)),
+            book("draftkings", moneyline(-110, -110), spread(-110, -110), total(-110, -110)),
+            event_id=f"game-{number}",
+        )
+        for number in range(1, 4)
+    ]
+
+    found = checked(promotion("parlay_boost", boost=25, legs=3, max_stake=10), offered, games)
+
+    assert found.unhedged is not None
+    assert {leg.market for leg in found.unhedged.legs} <= {"spreads", "totals"}
+    assert found.remarks == (
+        "Left out, because your Pennsylvania markets list does not have them at FanDuel: h2h.",
+    )
+
+
+def test_a_boosted_price_whose_market_is_off_the_list_is_not_valued() -> None:
+    game = event(
+        book("draftkings", points("Star Scorer", 29.5, -120, -106)),
+        book("fanduel", points("Star Scorer", 29.5, -118, -108)),
+    )
+
+    found = checked(boosted(), listed(("fanduel", NFL, "player_points")), [game])
+
+    assert found.unhedged is None
+    assert found.remarks == (
+        "Its market is not on your Pennsylvania markets list at DraftKings for "
+        "americanfootball_nfl: player_points. Add it to pa-markets.toml once you have seen "
+        "it offered there in Pennsylvania.",
+    )
+
+
+def test_a_boosted_price_is_not_hedged_in_a_market_off_the_list() -> None:
+    game = event(
+        book("draftkings", points("Star Scorer", 29.5, -120, -106)),
+        book("fanduel", points("Star Scorer", 29.5, -118, -108)),
+    )
+
+    found = checked(boosted(), listed(("draftkings", NFL, "player_points")), [game])
+    both = checked(
+        boosted(),
+        listed(("draftkings", NFL, "player_points"), ("fanduel", NFL, "player_points")),
+        [game],
+    )
+
+    assert found.unhedged is not None
+    assert found.hedged is None
+    assert found.no_hedge == (
+        "No hedge: your Pennsylvania markets list has none of these markets at FanDuel."
+    )
+    assert both.hedged is not None
+    assert both.no_hedge is None
