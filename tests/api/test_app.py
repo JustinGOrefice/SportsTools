@@ -615,7 +615,8 @@ def test_playoffs_say_why_a_re_seeded_bracket_has_no_chance_to_give(
 
     body = client.get(PLAYOFFS).json()
 
-    assert (body["playoffs"], body["skipped"]) == (None, playoffs_report.RESEEDS)
+    # The made-up league does not say how many teams make the playoffs.
+    assert (body["playoffs"], body["skipped"]) == (None, playoffs_report.RESEEDS_NO_SPOTS)
 
 
 def test_playoffs_for_a_league_without_a_team(client: TestClient) -> None:

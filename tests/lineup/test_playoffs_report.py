@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from sportstools.lineup.playoffs import title_odds, title_path
+from sportstools.lineup.playoffs import reseeded_odds, title_odds, title_path
 from sportstools.lineup.playoffs_report import (
     BRACKET_LEAD,
     IN_FINAL,
@@ -19,6 +19,7 @@ from sportstools.lineup.playoffs_report import (
     RACE_LEAD_BYE,
     RACE_SEEDS,
     RESEEDED_BRACKET,
+    RESEEDED_UNFOLLOWED,
     TABLE_LEAD,
     TWO_WEEKS,
     YOU_WON,
@@ -255,16 +256,49 @@ def test_a_side_with_nobody_in_it_goes_through_without_a_game() -> None:
     )
 
 
-def test_a_re_seeding_bracket_leaves_out_the_matches_whose_teams_are_not_set() -> None:
-    reseeded = replace(outlook(6, m1={"w": 3, "l": 6}), reseeds=True)
+def reseeded(mine: int = 3, **decided: dict[str, Any]) -> PlayoffOutlook:
+    odds = reseeded_odds(title_path(six_teams(**decided)), [1, 2, 3, 4, 5, 6], WEEKS, lower_wins)
+    return PlayoffOutlook(mine, NAMES, odds, 15, first_week=15, reseeds=True)
 
-    assert [line.split(":")[0] for line in bracket(reseeded)] == [
+
+def test_a_re_seeding_bracket_gives_each_team_s_chance_through_the_re_seeding() -> None:
+    found = reseeded(1)
+
+    # The first seed's semifinal is left unnamed until Sleeper sets its teams.
+    assert headline(found) == [
+        f"Chance to win the title: {chance_text(0.75 * 0.75)}. Chance to reach the final: 75%."
+    ]
+    assert table_rows(found)[0] == ("First Seed (you)", "75%", "56%")
+    assert len(table_rows(found)) == 6
+    assert cautions(found) == [RESEEDED_BRACKET]
+
+
+def test_a_re_seeding_bracket_names_a_first_round_match_whose_teams_are_set() -> None:
+    assert headline(reseeded(3))[1] == (
+        "Next: round 1, in week 15, against Sixth Team. Chance to win it: 75%."
+    )
+
+
+def test_a_re_seeding_bracket_leaves_out_the_matches_whose_teams_are_not_set() -> None:
+    found = reseeded(6, m1={"w": 3, "l": 6})
+
+    assert [line.split(":")[0] for line in bracket(found)] == [
+        "Round 1, in week 15",
+        "Round 1, in week 15",
+    ]
+    assert headline(found) == [OUT]
+
+
+def test_a_re_seeding_bracket_it_cannot_follow_gives_no_team_s_chance() -> None:
+    unfollowed = replace(outlook(6, m1={"w": 3, "l": 6}), reseeds=True, follows_reseeding=False)
+
+    assert [line.split(":")[0] for line in bracket(unfollowed)] == [
         "Round 1, in week 15",
         "Round 1, in week 15",
         "Round 2, in week 16",
     ]
-    assert table_rows(reseeded) == []
-    assert cautions(reseeded) == [RESEEDED_BRACKET]
+    assert table_rows(unfollowed) == []
+    assert cautions(unfollowed) == [RESEEDED_UNFOLLOWED]
 
 
 def test_before_the_playoffs_are_seeded_the_bracket_is_left_out() -> None:

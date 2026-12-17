@@ -13,11 +13,17 @@ so a round over two weeks adds them, and so are the rounds. With that, the chanc
 the title is exact without a simulation: the chance that a team reaches a match, times the
 chance that it beats each team that may meet it there, weighted by the chance that team
 does.
+
+A league that re-seeds its bracket after each round pairs the best seed left with the worst
+in every round after the first, so who meets whom in a round depends on how the whole round
+before ended, not on each match alone. `reseeded_odds` goes over every way each round may
+end instead, which is exact too.
 """
 
+import itertools
 import math
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
 
 from sportstools.lineup.confidence import chance_to_outscore
 from sportstools.lineup.matchup import Basis, Entry, Side, gap
@@ -76,13 +82,19 @@ def title_path(bracket: Sequence[BracketMatch]) -> list[BracketMatch]:
     """The matches a team reaches by winning, in the order they are played.
 
     The last of them is the title game. The games for third and fifth place, and any other
-    match a team reaches by losing, are left out.
+    match a team reaches by losing, are left out: by their sources, by the place they are
+    played for, and, in a bracket that re-seeds and names no sources, by their teams.
     """
     path: dict[int, BracketMatch] = {}
+    lost: set[int] = set()
     for match in sorted(bracket, key=lambda found: (found.round_number, found.number)):
         sources = [source for source in (match.team1_from, match.team2_from) if source]
-        if all(source.loser is None and source.winner in path for source in sources):
+        from_winners = all(source.loser is None and source.winner in path for source in sources)
+        for_title = match.place is None or match.place == 1
+        if from_winners and for_title and not lost & set(match.teams):
             path[match.number] = match
+            if match.loser is not None:
+                lost.add(match.loser)
     return list(path.values())
 
 
@@ -95,13 +107,24 @@ class MatchOdds:
     # The chance each team plays on each side of the match, and the chance each wins it.
     sides: tuple[Mapping[int, float], Mapping[int, float]]
     winning: Mapping[int, float]
+    # In a bracket that re-seeds, a round whose teams Sleeper has not set yet: the chance
+    # each team plays each other in it. Then `match` is the round's first match and stands
+    # for the whole round, and `sides` are empty, since a team may land on either side.
+    meets: Mapping[int, Mapping[int, float]] = field(default_factory=dict)
 
     @property
     def decided(self) -> bool:
         return self.match.winner is not None
 
     @property
+    def whole_round(self) -> bool:
+        """Whether it stands for a round whose pairings are not known yet."""
+        return bool(self.meets)
+
+    @property
     def playing(self) -> dict[int, float]:
+        if self.meets:
+            return {team: sum(found.values()) for team, found in self.meets.items()}
         first, second = self.sides
         return {**first, **second}
 
@@ -111,7 +134,11 @@ class MatchOdds:
         return self.winning.get(team, 0.0) / playing if playing > 0 else None
 
     def opponents(self, team: int) -> dict[int, float]:
-        """Who may meet a team in the match, each with the chance of being there."""
+        """Who may meet a team in the match, each with the chance of it if the team plays."""
+        if self.meets:
+            found = self.meets.get(team, {})
+            there = sum(found.values())
+            return {other: chance / there for other, chance in found.items()} if there else {}
         first, second = self.sides
         if team in first:
             return dict(second)
@@ -195,6 +222,151 @@ def title_odds(
             winning = _winning(played, first, second, duel)
         found[match.number] = MatchOdds(match, played, (first, second), winning)
     return TitleOdds(tuple(found.values()))
+
+
+def _rounds(path: Sequence[BracketMatch]) -> dict[int, list[BracketMatch]]:
+    rounds: dict[int, list[BracketMatch]] = {}
+    for match in path:
+        rounds.setdefault(match.round_number, []).append(match)
+    return rounds
+
+
+def _filled(matches: Sequence[BracketMatch]) -> bool:
+    """Whether Sleeper has set both teams of every match in a round."""
+    return all(match.team1 is not None and match.team2 is not None for match in matches)
+
+
+def best_against_worst(teams: Iterable[int], seed: Mapping[int, int]) -> list[tuple[int, int]]:
+    """A re-seeded round's pairs: the best seed left against the worst, and so on inwards."""
+    ordered = sorted(teams, key=lambda team: (seed[team], team))
+    return [(ordered[index], ordered[-1 - index]) for index in range(len(ordered) // 2)]
+
+
+def _playing(
+    first: Sequence[BracketMatch], following: Sequence[BracketMatch] | None, order: Sequence[int]
+) -> frozenset[int]:
+    """The teams in the bracket: those in the first round, and the best seeds left on byes.
+
+    Every round after the first is full, so the teams that reach the second round are twice
+    its matches, and those the first round's winners do not make up have byes.
+    """
+    first_teams = {team for match in first for team in match.teams}
+    if following is None:
+        return frozenset(first_teams)
+    byes = 2 * len(following) - len(first)
+    waiting = [team for team in order if team not in first_teams]
+    if byes < 0 or len(waiting) < byes:
+        msg = "the bracket's rounds do not fit a bracket of byes and full rounds"
+        raise ValueError(msg)
+    return frozenset(first_teams | set(waiting[:byes]))
+
+
+# A round's pairs: two teams, or one team and nobody, a bye.
+Pair = tuple[int | None, int | None]
+
+
+@dataclass
+class _Round:
+    """A round, added up over every set of teams that may be left in it."""
+
+    played: tuple[int, ...]
+    duel: Duel
+    # Who wins each match already decided, by its two teams.
+    decided: Mapping[frozenset[int], int]
+    meets: dict[int, dict[int, float]] = field(default_factory=dict)
+    winning: dict[int, float] = field(default_factory=dict)
+    # Who is still in after the round, each set of teams with the chance of it.
+    after: dict[frozenset[int], float] = field(default_factory=dict)
+
+    def play(self, still: frozenset[int], chance: float, pairs: Sequence[Pair]) -> None:
+        """Every way the round may end for one set of teams left, each with its chance."""
+        paired = {team for pair in pairs for team in pair if team is not None}
+        outcomes = [self._outcomes(pair, chance) for pair in pairs]
+        for result in itertools.product(*(found for found in outcomes if found)):
+            share = chance * math.prod(part for _, part in result)
+            for team, _ in result:
+                self.winning[team] = self.winning.get(team, 0.0) + share
+            key = frozenset((still - paired) | {team for team, _ in result})
+            self.after[key] = self.after.get(key, 0.0) + share
+
+    def _outcomes(self, pair: Pair, chance: float) -> list[tuple[int, float]]:
+        """Who may win one match, each with the chance of it if the match is played."""
+        one, other = pair
+        if one is None or other is None:
+            # A side with nobody to fill it is a bye: the other team goes through.
+            alone = one if one is not None else other
+            return [(alone, 1.0)] if alone is not None else []
+        for team, against in ((one, other), (other, one)):
+            met = self.meets.setdefault(team, {})
+            met[against] = met.get(against, 0.0) + chance
+        won = self.decided.get(frozenset((one, other)))
+        if won is not None:
+            return [(won, 1.0)]
+        first = self.duel(self.played, one, other)
+        return [(one, first), (other, 1.0 - first)]
+
+
+def reseeded_odds(
+    path: Sequence[BracketMatch],
+    order: Sequence[int],
+    weeks: Mapping[int, tuple[int, ...]],
+    duel: Duel,
+) -> TitleOdds:
+    """The chance each team plays in and wins each round, in a bracket that re-seeds.
+
+    The first round is played as Sleeper draws it, and every round after it pairs the best
+    seed left with the worst, the second best with the second worst, and so on. `order` is
+    the teams in seed order, the best first. A round Sleeper has filled is played as it
+    stands, match by match. A round it has not filled yet goes over every way the round
+    before may end, each with its chance, and stands as one entry for the whole round, as
+    `MatchOdds.meets` describes. `path` and `weeks` are as `title_odds` takes them.
+
+    It raises ValueError when the bracket's rounds do not fit byes in the first round and
+    full rounds after it, or a team in it has no seed.
+    """
+    seed = {team: index for index, team in enumerate(order)}
+    rounds = _rounds(path)
+    numbers = sorted(rounds)
+    second = rounds[numbers[1]] if len(numbers) > 1 else None
+    teams = _playing(rounds[numbers[0]], second, order)
+    if not teams <= set(seed):
+        msg = "a team in the bracket has no seed"
+        raise ValueError(msg)
+    left: dict[frozenset[int], float] = {teams: 1.0}
+    found: list[MatchOdds] = []
+    for number in numbers:
+        matches = rounds[number]
+        filled = number == numbers[0] or _filled(matches)
+        decided = {frozenset(match.teams): match.winner for match in matches if match.winner}
+        played = _Round(weeks.get(number, ()), duel, decided)
+        for still, chance in left.items():
+            pairs: list[Pair] = [(match.team1, match.team2) for match in matches]
+            if not filled:
+                if 2 * len(matches) != len(still):
+                    msg = "a round's matches do not pair the teams left in it"
+                    raise ValueError(msg)
+                pairs = list(best_against_worst(still, seed))
+            played.play(still, chance, pairs)
+        left = played.after
+        if filled:
+            found += [_set_match(match, played.played, played.winning) for match in matches]
+        else:
+            entry = MatchOdds(matches[0], played.played, ({}, {}), played.winning, played.meets)
+            found.append(entry)
+    return TitleOdds(tuple(found))
+
+
+def _set_match(
+    match: BracketMatch, played: tuple[int, ...], winning: Mapping[int, float]
+) -> MatchOdds:
+    """A match whose teams are set, with each team's chance to win it."""
+    first = {match.team1: 1.0} if match.team1 is not None else {}
+    second = {match.team2: 1.0} if match.team2 is not None else {}
+    if match.winner is not None:
+        won = {match.winner: 1.0}
+    else:
+        won = {team: winning.get(team, 0.0) for team in match.teams}
+    return MatchOdds(match, played, (first, second), won)
 
 
 def scored(team_name: str, points: float) -> Side:

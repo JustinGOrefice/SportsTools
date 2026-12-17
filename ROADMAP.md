@@ -1735,10 +1735,40 @@ rough order of value for the effort:
    re-seeding does not change who makes them. A team that is out, and the winner of a
    final already played, are named as before.
 
+   The re-seeding rule was then checked against Sleeper's brackets
+   ([#66](https://github.com/JustinGOrefice/SportsTools/issues/66)). On 2026-12-17 the
+   owner ran `scripts/check_reseeding.py`, which reads only Sleeper's documented read-only
+   endpoints, over the other leagues of the people in his leagues, his own left out, from
+   the 2022 to 2026 seasons, with brackets of six or eight teams. It seeds each league from
+   its standings, by record and then points, and compares each round after the first with
+   two rules: the best seed left against the worst, and the bracket as drawn. In nine
+   re-seeding leagues with a bracket played, three rounds paired differently under the two
+   rules, and Sleeper paired the best seed left with the worst in all three; no round
+   fitted neither rule. Two games among teams that had lost, where the rules differed, did
+   the same. In twelve leagues sending 0 with a bracket played, the five such rounds all
+   kept the bracket as drawn. In the re-seeding leagues counted, the first round was drawn
+   as usual, with byes for the best seeds, and Sleeper set a later round's teams once the
+   round before ended, with no sources. Three deciding rounds is a small sample, so the
+   rule rests on it and on what the owner saw in the Sleeper app, not on any documentation.
+   The script prints only counts and anonymous labels, and none of its output is recorded
+   here.
+
+   With that rule, the title chance in a re-seeding league of more than two rounds follows
+   the re-seeding: the first round is played as Sleeper drew it, and each round after it
+   goes over every set of teams that may be left, each with its chance, paired best against
+   worst, which is still exact. A round Sleeper has filled is played as it stands. The
+   seeds are the standings by record and then points, and the bracket's first round must
+   match them, teams, byes and pairs. The title chance is left out, each time with its own
+   reason, when it does not, when the league has divisions, when Sleeper does not say how
+   many teams make the playoffs, and when the bracket's rounds do not pair the teams left
+   in them, as in a ladder. A round whose teams are not set yet has no match to name, so
+   the next match and the bracket's lines wait for Sleeper to set them; the table of each
+   team's chance is given. Before the playoffs, each seeding the regular season may end
+   with is re-seeded the same way.
+
    Left out so far: tiebreakers other than points and leagues with divisions
-   ([#77](https://github.com/JustinGOrefice/SportsTools/issues/77)), and the title chance
-   in a re-seeding league of more than two rounds
-   ([#66](https://github.com/JustinGOrefice/SportsTools/issues/66)).
+   ([#77](https://github.com/JustinGOrefice/SportsTools/issues/77)), which leaves out the
+   title chance in a re-seeding league with divisions too.
 
    It was run against the owner's leagues on 2026-12-11, the Friday of week 14, the last
    week of one league's regular season. The chances added up to the number of playoff

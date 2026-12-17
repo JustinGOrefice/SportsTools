@@ -260,6 +260,9 @@ class BracketMatch(SleeperModel):
     loser: int | None = Field(default=None, alias="l")
     team1_from: BracketSource | None = Field(default=None, alias="t1_from")
     team2_from: BracketSource | None = Field(default=None, alias="t2_from")
+    # The place a placement game is played for: 1 for the final, 3 for third place and so
+    # on. The documentation's example sends it and its field table leaves it out.
+    place: int | None = Field(default=None, alias="p")
 
     @model_validator(mode="before")
     @classmethod
