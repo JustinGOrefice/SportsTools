@@ -81,19 +81,21 @@ ALTERNATE = "_alternate"
 # all of it high. Books that price both sides of a line differ from their own consensus by
 # 0.9, so the estimate is some three times rougher than a full line. One game is a small
 # sample, and all but one of those lines were a point from the book's main line: an
-# estimate further from it is less sure than this figure says. Measure it again on more
-# games before leaning on it.
+# estimate further from it is less sure than this figure says. Measured again on
+# 2026-12-17 with `sportstools check-estimate`: 132 lines from 20 games on two receiving
+# markets missed by 2.7 on average and ran 0.8 high, so 2.8 stays.
 TYPICAL_ESTIMATE_MISS = 2.8
 
 # How far out a line with one side may be and still get an estimate: the most its price's
 # implied chance may differ from that of the same side of the line the book prices in
-# full, which its margin is taken from, in percentage points. The one game measured on
-# 2026-12-11 had all but one of its lines a point from the main line, and how far that
-# was in chance was not recorded, and nothing limited how far out an estimate was made.
-# This keeps to lines near the main one. It is a judgment, not a measurement, until
-# `sportstools check-estimate` measures the miss by this distance on more games: set it
-# from that command's output, which shows the miss inside and outside it.
-MAX_ESTIMATE_GAP = 10.0
+# full, which its margin is taken from, in percentage points. Set from
+# `sportstools check-estimate` on 2026-12-17: 132 lines from 20 games on two receiving
+# markets. Lines 10 to 20 points out missed by 2.1 on average (31 lines), no worse than
+# those under 5 (2.0, 72 lines); lines 20 or more out missed by 4.0 (19 lines), near the
+# 4.2 that taking nothing out of the price missed by across all lines. The 10 lines 5 to
+# 10 points out missed by 6.5, too few to read much into. Run the check again on other
+# markets before moving it.
+MAX_ESTIMATE_GAP = 20.0
 
 
 def selection(event: Event, market: Market, outcome: Outcome) -> Selection:
