@@ -34,6 +34,7 @@ def test_the_example_file_shows_every_kind() -> None:
         NoSweat,
         DepositMatch,
         BetAndGet,
+        BetAndGet,
         ParlayBoost,
         ParlayBoost,
         BoostedPrice,
@@ -316,6 +317,55 @@ def test_a_bet_and_get_counts_its_bonus_bets_at_a_discount() -> None:
     assert isinstance(entry, BetAndGet)
     assert entry.bonus_value == pytest.approx(105.0)
     assert not entry.requires_win
+
+
+def test_a_bet_and_get_whose_reward_is_not_a_bonus_bet_is_counted_at_your_own_value() -> None:
+    entry = promotion(
+        "bet_and_get", stake=50, reward="a month of a streaming service", reward_value=8
+    )
+
+    assert isinstance(entry, BetAndGet)
+    assert entry.reward == "a month of a streaming service"
+    # Not 70% of anything: the owner's own figure, whole.
+    assert entry.bonus_value == 8.0
+    assert entry.bonus is None
+    assert not entry.over_several_bets
+
+
+def test_a_bet_and_get_can_be_wagered_over_several_bets() -> None:
+    entry = promotion("bet_and_get", stake=100, bonus=25, over_several_bets=True)
+
+    assert isinstance(entry, BetAndGet)
+    assert entry.over_several_bets
+
+
+@pytest.mark.parametrize(
+    ("settings", "problem"),
+    [
+        ({}, "give bonus, the bonus bets it earns, or reward and reward_value"),
+        (
+            {"bonus": 25, "reward": "a subscription", "reward_value": 8},
+            "reward and reward_value take the place of bonus",
+        ),
+        ({"reward": "a subscription"}, "give reward_value: what the reward is worth to you"),
+        ({"reward_value": 8}, "reward_value needs the reward it is for"),
+        ({"reward": " ", "reward_value": 8}, "say what the reward is"),
+        ({"reward": "a subscription", "reward_value": 0}, "reward_value"),
+        (
+            {"reward": "a subscription", "reward_value": 8, "bonus_bet_value": 70},
+            "bonus_bet_value is for bonus bets",
+        ),
+        (
+            {"bonus": 25, "requires_win": True, "over_several_bets": True},
+            "requires_win is for one qualifying bet",
+        ),
+    ],
+)
+def test_a_bet_and_get_that_does_not_say_what_it_pays_is_a_problem(
+    settings: dict[str, object], problem: str
+) -> None:
+    with pytest.raises(PromoFileError, match=problem):
+        promotion("bet_and_get", stake=50, **settings)
 
 
 def test_parlays() -> None:

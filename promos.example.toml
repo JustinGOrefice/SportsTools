@@ -89,6 +89,19 @@ stake = 5
 bonus = 150
 requires_win = false
 
+# A bet-and-get whose reward is not a bonus bet, such as a subscription. reward says what
+# it is, and reward_value what it is worth to you in dollars, in place of bonus. That
+# figure is yours: a reward you would not have bought is worth less to you than its price.
+# Set over_several_bets = true when the terms count the amount wagered and not one bet.
+[[promotion]]
+name = "Example bet and get with a subscription"
+book = "draftkings"
+kind = "bet_and_get"
+stake = 50
+reward = "a month of a streaming service"
+reward_value = 5
+over_several_bets = true
+
 # A boost to the winnings of a parlay. legs is how many it needs, and min_leg_odds is
 # the shortest odds a leg may have. Only parlays across different games are priced.
 [[promotion]]
