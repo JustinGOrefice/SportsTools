@@ -1418,9 +1418,9 @@ league's own scoring, so only the spread settings and `SAME_GAME_LINK` needed th
 - The link between two players in the same game came out at 0.00 under all three
   scorings for both sources, with teammates between -0.03 and -0.02 and opponents at
   +0.02. `SAME_GAME_LINK` is 0.
-- The calls as a whole were in line under every scoring. The model's stated 61.9% and
-  were right 62.2% of the time with no points, 62.3% and 62.5% with half a point, and
-  62.7% and 62.6% with a full point. More points for a catch made the calls a little
+- The calls as a whole were in line under every scoring. The model's calls stated 61.9%
+  and were right 62.2% of the time with no points, 62.3% and 62.5% with half a point,
+  and 62.7% and 62.6% with a full point. More points for a catch made the calls a little
   surer on average, and they stayed right as often as they said.
 - So one value of each setting fits all three scorings, and none moved. The model's fit
   leans wider as the points for a catch rise, from 0.98 to 1.02, but the ranges overlap
