@@ -1066,32 +1066,37 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   legs from one game, so it does not pick one. For a parlay boost that gives a boost on
   two legs, it lists up to three NFL games' best pair, from the prices it already reads:
   a side (moneyline or spread) with the total, or a team's moneyline with a half-point
-  spread from the same game. Each comes with its fair chance, what the two legs' prices
-  multiply to and the shortest price that is still worth taking with the boost. A
-  moneyline with a spread also says where the app's price is likelier to be, since the
-  book prices the two as one. Look them up in the app, and check the price it offers for
-  one:
+  spread from the same game. For one that gives a boost on three legs, it lists up to
+  three games' moneyline, half-point spread and total together. Each comes with its fair
+  chance, what the legs' prices multiply to and the shortest price that is still worth
+  taking with the boost. A parlay with a moneyline and a spread also says where the app's
+  price is likelier to be, since the book prices the two as one. Look them up in the app,
+  and check the price it offers for one:
 
   ```bash
   uv run sportstools promos --promotion "Two-leg boost" --same-game 1 --price +250
   ```
 
-  That says what the price is worth with the boost and, when it is worth taking, prints
-  the `bets add` command that logs it once you place it. `--promotion` alone reports one
-  promotion. The web app's Promotions page has a box under each pair for the same check.
-  For a side with the total, the fair chance is the two legs' chances
-  multiplied: on nflverse's schedules for 1999 to 2025, a game's side and its total were
-  measured as unlinked, and `scripts/same_game_link.py` measures it again
-  ([#52](https://github.com/JustinGOrefice/SportsTools/issues/52)). For a moneyline with a
-  spread, the final margin settles both: for one team the fair chance is the less likely
-  leg's, and for the favourite's moneyline with the underdog's spread it is the chance the
-  favourite wins by less than the points, the two chances added less 1. The underdog's
-  moneyline with the favourite's spread never wins and is not listed, and neither is a
-  spread on a whole number, where a push changes what the parlay pays.
+  That says what the price is worth with the boost for that many legs and, when it is
+  worth taking, prints the `bets add` command that logs it once you place it.
+  `--promotion` alone reports one promotion. The web app's Promotions page has a box
+  under each parlay for the same check. For a side with the total, the fair chance is
+  the two legs' chances multiplied: on nflverse's schedules for 1999 to 2025, a game's
+  side and its total were measured as unlinked, and `scripts/same_game_link.py` measures
+  it again ([#52](https://github.com/JustinGOrefice/SportsTools/issues/52)). For a
+  moneyline with a spread, the final margin settles both: for one team the fair chance is
+  the less likely leg's, and for the favourite's moneyline with the underdog's spread it
+  is the chance the favourite wins by less than the points, the two chances added less 1.
+  The underdog's moneyline with the favourite's spread never wins and is not listed, and
+  neither is a spread on a whole number, where a push changes what the parlay pays.
   `scripts/same_game_sides.py` checks these chances on past games
-  ([#128](https://github.com/JustinGOrefice/SportsTools/issues/128)), and `ROADMAP.md`
-  has the figures. A book may refuse to combine a moneyline with a spread; if the app
-  refuses a pair, try the next. Three legs or more, and props, are not listed.
+  ([#128](https://github.com/JustinGOrefice/SportsTools/issues/128)). Three legs put the
+  two together: the chance on the margin, from the moneyline and the spread, times the
+  total's, since on 2006 to 2025 the margin and the total were again measured as
+  unlinked, and `scripts/same_game_three_legs.py` measures it again
+  ([#127](https://github.com/JustinGOrefice/SportsTools/issues/127)). `ROADMAP.md` has the
+  figures. A book may refuse to combine a moneyline with a spread; if the app refuses a
+  parlay, try the next. Four legs or more, and props, are not listed.
 - **A boosted price** is the one kind that does not look for its bet. You name it: the
   game, the market by The Odds API's key, the side, the line and, for a prop, the player.
   The tool reads that one game, at a credit for each market named, and sets the boosted
