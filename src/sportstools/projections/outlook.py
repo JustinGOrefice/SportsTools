@@ -59,8 +59,8 @@ class PlayerOutlook:
         names = self.covering
         listed = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
         return (
-            f"{self.covering_points:.1f} of his projected points come from chances left by "
-            f"{listed}, not expected to play."
+            f"{self.covering_points:.1f} of {self.name}'s projected points come from chances "
+            f"left by {listed}, not expected to play."
         )
 
     def same_game(self, other: PlayerOutlook) -> bool:

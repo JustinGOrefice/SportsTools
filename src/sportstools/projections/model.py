@@ -326,7 +326,9 @@ class UsageModel:
 
         An absent player's chances go to the teammates left at his position, in proportion
         to the chances each already expects, or to every teammate left when none at his
-        position has any.
+        position has any. Pass attempts are the exception: with no passer left to take
+        them, they go to nobody, because every player's passing share is pulled a little
+        towards his position's and a receiver's small share is not a passer's.
         """
         handoff = self.config.handoff
         pools: dict[tuple[str, str], dict[str, float]] = defaultdict(lambda: defaultdict(float))
@@ -354,7 +356,9 @@ class UsageModel:
                     (player_id, usage.chances[name])
                     for player_id, usage in left
                     if usage.simple.position == position and usage.chances[name]
-                ] or [(player_id, usage.chances[name]) for player_id, usage in left]
+                ]
+                if not takers and name != PASSING.name:
+                    takers = [(player_id, usage.chances[name]) for player_id, usage in left]
                 total = sum(chances for _, chances in takers)
                 for player_id, chances in takers:
                     if total and chances and amount:

@@ -545,3 +545,23 @@ def test_an_absence_on_another_team_hands_nothing_to_this_one() -> None:
     model = UsageModel(dataset(logs, weeks(3), POSITIONS | {"9": "WR"}), PLAIN)
 
     assert model.project_week(2026, 3, absent={"9"})["1"].covering == ()
+
+
+def throws(week: int, attempts: float) -> GameLog:
+    """A quarterback's game: 0.6 completions and 7 yards for each attempt."""
+    return log(week, "KC", "DAL", pass_att=attempts, pass_cmp=attempts * 0.6, pass_yd=attempts * 7)
+
+
+def test_with_no_passer_left_an_absent_quarterback_s_passes_go_to_nobody() -> None:
+    logs = receivers({})
+    logs["5"] = [throws(week, 34.0) for week in (1, 2)]
+    # The receiver threw once, so he has a passing share of his own.
+    logs["1"][0] = replace(logs["1"][0], stats={**logs["1"][0].stats, "pass_att": 1.0})
+    model = UsageModel(dataset(logs, weeks(3), POSITIONS | {"5": "QB"}), PLAIN)
+
+    alone = model.project_week(2026, 3, absent=set())["1"]
+    covering = model.project_week(2026, 3, absent={"5"})["1"]
+
+    assert alone.stats["pass_att"] > 0.0
+    assert covering.stats == alone.stats
+    assert covering.covering == ()

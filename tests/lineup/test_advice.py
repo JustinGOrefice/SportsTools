@@ -662,11 +662,12 @@ def test_a_starter_covering_for_an_absent_teammate_says_so() -> None:
     (call,) = advice.calls
     assert call.player == covering
     assert call.reasons[1:] == (
-        "3.2 of his projected points come from chances left by Absent Receiver, "
+        "3.2 of Covering's projected points come from chances left by Absent Receiver, "
         "not expected to play.",
         "This call rests on those absences: without them Backup would be projected "
         "ahead of Covering.",
     )
+    # Backup's own card names whose points they are.
     (bench,) = advice.bench
     assert bench.reasons[-2:] == call.reasons[1:]
 
@@ -679,8 +680,8 @@ def test_an_absence_that_does_not_decide_the_call_is_only_mentioned() -> None:
     advice = recommend([("WR", covering)], [player("Backup", "WR", 9.0)])
 
     assert advice.calls[0].reasons[-1] == (
-        "1.5 of his projected points come from chances left by First, Second and Third, "
-        "not expected to play."
+        "1.5 of Covering's projected points come from chances left by First, Second and "
+        "Third, not expected to play."
     )
 
 
@@ -701,5 +702,5 @@ def test_a_bench_player_covering_for_an_absent_teammate_says_so() -> None:
 
     (bench,) = advice.bench
     assert bench.reasons[-1] == (
-        "2.0 of his projected points come from chances left by Absent, not expected to play."
+        "2.0 of Covering's projected points come from chances left by Absent, not expected to play."
     )

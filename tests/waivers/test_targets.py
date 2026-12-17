@@ -493,7 +493,7 @@ def test_a_target_covering_for_an_absent_teammate_says_so() -> None:
     )
 
     assert advice.targets[0].reasons[-1] == (
-        "Week 15: 4.0 of his projected points come from chances left by Absent, "
+        "Week 15: 4.0 of Wire's projected points come from chances left by Absent, "
         "not expected to play."
     )
 
