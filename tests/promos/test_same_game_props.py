@@ -15,8 +15,12 @@ from sportstools.promos.optimizer import recommend
 from sportstools.promos.players import Players
 from sportstools.promos.report import PromoReport, render_text
 from sportstools.promos.same_game import (
+    OPPONENTS,
     PROP_LINKS,
+    PROP_PAIR_LINKS,
     PROP_POSITIONS,
+    SAME_PLAYER,
+    TEAMMATES,
     SameGameParlay,
     candidates,
     latent_joint,
@@ -36,6 +40,7 @@ PLAYERS = Players(
     [
         ("Pat Passer", "Home Team", "QB"),
         ("Rex Runner", "Home Team", "RB"),
+        ("Hal Hands", "Home Team", "WR"),
         ("Cal Catcher", "Away Team", "WR"),
         ("Quinn Scrambler", "Away Team", "QB"),
     ]
@@ -273,7 +278,7 @@ def test_the_report_names_the_props_market_and_its_link() -> None:
 
     assert "1. Over 44.5 + Pat Passer passing yards: Over 250.5" in text
     assert "with their link counted" in text
-    assert "A player prop was measured as linked with its game's total and its sides" in text
+    assert "A player prop was measured as linked with its game's total, its sides" in text
     assert "a game's side and its total were measured as unlinked" not in text
 
 
@@ -290,3 +295,96 @@ def test_a_report_with_both_kinds_of_pair_says_how_each_is_priced() -> None:
 
     assert "so a side with the total has a fair chance of the two legs' chances" in text
     assert "A player prop was measured as linked" in text
+
+
+def test_every_measured_prop_pair_is_of_measured_props_in_order() -> None:
+    for (first, second, relation), link in PROP_PAIR_LINKS.items():
+        assert first <= second
+        assert {first, second} <= set(PROP_LINKS)
+        assert relation in {SAME_PLAYER, TEAMMATES, OPPONENTS}
+        assert -1.0 < link < 1.0
+        if relation == SAME_PLAYER:
+            assert first != second
+            assert PROP_POSITIONS[first] & PROP_POSITIONS[second]
+
+
+def test_two_passers_props_go_together() -> None:
+    found = only(prop("player_pass_yds", "Pat Passer"), prop("player_pass_yds", "Quinn Scrambler"))
+
+    assert found.has_prop
+    assert {leg.outcome.description for leg in found.legs} == {"Pat Passer", "Quinn Scrambler"}
+    assert found.probability == pytest.approx(latent_joint(0.5, 0.5, 0.093))
+    assert found.likely_price < found.separate_price
+
+
+def test_one_players_two_props_take_the_link_measured_for_the_same_player() -> None:
+    found = only(prop("player_pass_tds", "Pat Passer"), prop("player_pass_yds", "Pat Passer"))
+
+    assert found.probability == pytest.approx(latent_joint(0.5, 0.5, 0.471))
+
+
+def test_a_passer_and_a_teammates_receiving_yards_go_together() -> None:
+    found = only(
+        prop("player_pass_yds", "Pat Passer"),
+        prop("player_reception_yds", "Hal Hands", chance=0.4),
+    )
+
+    assert found.probability == pytest.approx(latent_joint(0.5, 0.4, 0.387))
+
+
+def test_a_prop_pairs_link_turns_with_an_under() -> None:
+    found = only(
+        prop("player_pass_yds", "Pat Passer", "Under"),
+        prop("player_reception_yds", "Hal Hands"),
+    )
+
+    assert found.probability == pytest.approx(latent_joint(0.5, 0.5, -0.387))
+    assert found.likely_price == found.separate_price
+
+
+def test_a_prop_pair_measured_as_unlinked_is_priced_apart() -> None:
+    found = only(
+        prop("player_pass_attempts", "Pat Passer"), prop("player_reception_yds", "Cal Catcher")
+    )
+
+    assert found.probability == pytest.approx(0.25)
+
+
+def test_a_prop_pair_with_an_alternate_line_takes_its_markets_link() -> None:
+    found = only(
+        prop("player_pass_yds_alternate", "Pat Passer"),
+        prop("player_pass_yds", "Quinn Scrambler"),
+    )
+
+    assert found.probability == pytest.approx(latent_joint(0.5, 0.5, 0.093))
+
+
+@pytest.mark.parametrize(
+    ("first", "second"),
+    [
+        # Two lines of one player's market.
+        (("player_pass_yds", "Pat Passer"), ("player_pass_yds_alternate", "Pat Passer")),
+        # One player's pair with too few games to measure.
+        (("player_rush_yds", "Rex Runner"), ("player_reception_yds", "Rex Runner")),
+        # A player who cannot be placed.
+        (("player_pass_yds", "Pat Passer"), ("player_reception_yds", "Someone Else")),
+    ],
+)
+def test_a_prop_pair_that_was_not_measured_is_not_paired(
+    first: tuple[str, str], second: tuple[str, str]
+) -> None:
+    assert candidates(boost(), [prop(*first), prop(*second)], PLAYERS) == ()
+
+
+def test_a_prop_pair_and_a_prop_with_the_total_are_weighed_together() -> None:
+    legs = [
+        game_total(),
+        prop("player_pass_yds", "Pat Passer"),
+        prop("player_pass_tds", "Pat Passer"),
+    ]
+
+    (found,) = candidates(boost(), legs, PLAYERS)
+
+    # The same player's two passing props are linked the most, so the book would price
+    # them shortest, and with the boost that is worth least.
+    assert found.legs[0].market == "totals"

@@ -1111,7 +1111,11 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   of the game's two teams, or at a position the link was measured for, such as a
   quarterback's rushing yards, is left unpaired; the report names any prop market that
   was not measured at all, and says so when the player list could not be read. Two props
-  from one game are not paired. `ROADMAP.md` has the figures.
+  from one game are paired too, where `scripts/prop_pair_link.py` measured how they go
+  together on the same seasons: one player's two props, such as passing yards and
+  touchdowns, two teammates', such as a quarterback's passing yards and a receiver's
+  receiving yards, or two opponents'. Two lines of one player's market, and a pair with
+  too few games to measure, are not paired. `ROADMAP.md` has the figures.
 - **A boosted price** is the one kind that does not look for its bet. You name it: the
   game, the market by The Odds API's key, the side, the line and, for a prop, the player.
   The tool reads that one game, at a credit for each market named, and sets the boosted

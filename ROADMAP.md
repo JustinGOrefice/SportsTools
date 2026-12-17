@@ -1187,9 +1187,56 @@ Player props were added to the two-leg list the same day too
   price, since it is an estimate. The report names any prop market that was
   not measured, and says when Sleeper's player list could not be read; a player who is not
   found, or is at a position that was not measured, is left out quietly.
-- **Left out.** Two props from one game, whose links with each other were not measured;
-  a quarterback's rushing props and other positions' props; and props in parlays of
-  three legs or more.
+- **Left out.** Two props from one game, whose links with each other were not measured
+  (added below); a quarterback's rushing props and other positions' props; and props in
+  parlays of three legs or more.
+
+Two props from one game were added next
+([#126](https://github.com/JustinGOrefice/SportsTools/issues/126)):
+
+- **What it rests on.** `scripts/prop_pair_link.py` gives each player-game the same proxy
+  line as `scripts/prop_link.py`, for the same regulars, on nflverse's player stats for
+  2006 to 2025 (5,431 games). It pairs every two counted props of a game three ways: one
+  player's two markets, two teammates' and two opponents'. For each pair of markets and
+  each way, it finds the latent correlation of their overs, as for a prop with its game,
+  with errors from resampling whole games. A cell with fewer than 2,000 pairs is not
+  measured, which leaves 94 cells. Some of them:
+
+  | Props | How the players stand | Pairs | Latent link |
+  | --- | --- | --- | --- |
+  | Pass attempts and completions | Same player | 10,270 | +0.865 ± 0.006 |
+  | Receptions and receiving yards | Same player | 33,367 | +0.810 ± 0.004 |
+  | Rushing yards and attempts | Same player | 11,756 | +0.784 ± 0.007 |
+  | Passing yards and touchdowns | Same player | 10,047 | +0.471 ± 0.014 |
+  | Rushing yards and an anytime touchdown | Same player | 10,769 | +0.418 ± 0.014 |
+  | Passing yards and receiving yards | Teammates | 31,981 | +0.387 ± 0.008 |
+  | Passing touchdowns and an anytime touchdown | Teammates | 45,262 | +0.283 ± 0.007 |
+  | Pass attempts and rushing yards | Teammates | 11,769 | -0.217 ± 0.014 |
+  | Two receivers' receiving yards | Teammates | 42,347 | -0.011 ± 0.008 |
+  | Two passers' passing yards | Opponents | 4,640 | +0.093 ± 0.028 |
+  | Two passers' touchdowns | Opponents | 5,633 | +0.117 ± 0.022 |
+  | Two backs' rushing attempts | Opponents | 8,178 | -0.253 ± 0.016 |
+
+- **Held out.** Fitted on 2006 to 2017 and checked on 2018 to 2025, the fitted link was
+  nearer how often both won than unlinked chances were in 78 of the 94 cells. A
+  quarterback's passing yards with a teammate's receiving yards, for one: both won
+  29.13% ± 0.40% of the 12,797 held-out times, the fitted link says 29.14% and unlinked
+  chances 22.84%.
+- **What is used.** `PROP_PAIR_LINKS` in `src/sportstools/promos/same_game.py` keeps the
+  whole-sample figure for the 70 cells where it is more than two standard errors from
+  zero and the held-out seasons agree, and 0 for the other 24: 74 were that far from
+  zero, and the held-out seasons agreed better with no link for 4 of them. A cell that
+  was not measured, such as a running back's rushing and receiving yards, is not paired,
+  and neither are two lines of one player's market.
+- **What it does not show.** The proxy line's noise is the same as for a prop with its
+  game, so the links are more likely too small than too large. For one player's two
+  markets built on the same plays, such as receptions and receiving yards, a book's
+  price will show a strong link, and books may refuse some of these pairs outright.
+- **What is listed.** Beside the pairs above, a parlay boost on two legs pairs every two
+  of a game's measured props whose players are placed, and lists the best pair from
+  each game, ranked as a prop with its game is. A link that makes a pair less likely is
+  not counted on to lengthen a book's price.
+- **Left out.** Props in parlays of three legs or more, and pairs that were not measured.
 
 ### Phase 6: Smart bets and tracking
 
