@@ -268,6 +268,25 @@ def test_markets_are_put_in_order() -> None:
     assert entry.markets == ("h2h", "totals")
 
 
+def test_a_profit_boost_can_name_player_prop_markets() -> None:
+    entry = promotion(
+        "profit_boost",
+        boost=50,
+        max_stake=25,
+        markets=["player_pass_yds_alternate", "spreads", "player_pass_yds", "spreads"],
+    )
+
+    assert isinstance(entry, ProfitBoost)
+    assert entry.markets == ("player_pass_yds", "player_pass_yds_alternate", "spreads")
+    assert entry.prop_markets == ("player_pass_yds", "player_pass_yds_alternate")
+    assert entry.main_markets == ("spreads",)
+    # The usual three are main markets, with no props to read.
+    plain = promotion("profit_boost", boost=50, max_stake=25)
+    assert isinstance(plain, ProfitBoost)
+    assert plain.prop_markets == ()
+    assert plain.main_markets == ("h2h", "spreads", "totals")
+
+
 def test_a_no_sweat_refund_in_bonus_bets_is_discounted() -> None:
     bonus = promotion("no_sweat", max_stake=100)
     cash = promotion("no_sweat", max_stake=100, refund_as="cash", refund=50)
@@ -404,6 +423,14 @@ def test_an_empty_file_has_no_promotions() -> None:
             "markets: only these markets are priced so far: h2h, spreads, totals",
         ),
         ({"kind": "bonus_bet", "amount": 5, "markets": []}, "markets: only these markets"),
+        (
+            {"kind": "profit_boost", "boost": 30, "max_stake": 10, "markets": []},
+            "markets: a market needs a name",
+        ),
+        (
+            {"kind": "profit_boost", "boost": 30, "max_stake": 10, "markets": ["h2h", " "]},
+            "markets: a market needs a name",
+        ),
         ({"kind": "bonus_bet", "amount": 5, "expires": "soon"}, "expires: "),
         ({"kind": "no_sweat", "max_stake": 50, "refund": 120}, "refund: Input should be less"),
         ({"kind": "no_sweat", "max_stake": 50, "refund_as": "points"}, "refund_as: "),

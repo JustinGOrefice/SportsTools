@@ -7,7 +7,7 @@ prices it is worked out from.
 """
 
 import math
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 
 from sportstools.odds.maths import MIN_OUTCOMES, MarginMethod, fair_probabilities
@@ -148,6 +148,49 @@ class OneSidedEstimate:
     gap: float
 
 
+# One line a book prices in full, as an estimate for a line with one side starts from:
+# its threshold, the implied chance of the side with the margin in, and its fair chance.
+type _FullLine = tuple[float, float, float]
+
+
+def _full_lines(
+    book: BookOdds, market_family: str, method: MarginMethod
+) -> dict[tuple[str, str | None], list[_FullLine]]:
+    """Every line the book prices in full in a market family, by side and player."""
+    found: dict[tuple[str, str | None], list[_FullLine]] = {}
+    for other in book.markets:
+        if family(other.key) != market_family:
+            continue
+        for side in other.outcomes:
+            sides = line(other, side)
+            if side.point is None or sides is None:
+                continue
+            fair = fair_probabilities([each.price for each in sides], method)[sides.index(side)]
+            found.setdefault((side.name, side.description), []).append(
+                (side.point, 1.0 / side.price, fair)
+            )
+    return found
+
+
+def _estimate(
+    full: Iterable[_FullLine], point: float, price: float, method: MarginMethod
+) -> OneSidedEstimate | None:
+    """The estimate for a price at `point` from the nearest of the book's full lines for
+    its side."""
+    nearest = min(
+        ((abs(other - point), implied, fair) for other, implied, fair in full), default=None
+    )
+    if nearest is None:
+        return None
+    _, implied, fair = nearest
+    quoted = 1.0 / price
+    gap = abs(quoted - implied) * 100.0
+    if method == "power":
+        # The power method raises every implied chance to one exponent. This is his.
+        return OneSidedEstimate(float(quoted ** (math.log(fair) / math.log(implied))), gap)
+    return OneSidedEstimate(quoted * fair / implied, gap)
+
+
 def one_sided_estimate(
     book: BookOdds, market: Market, outcome: Outcome, method: MarginMethod = "power"
 ) -> OneSidedEstimate | None:
@@ -166,28 +209,9 @@ def one_sided_estimate(
     """
     if outcome.point is None:
         return None
-    nearest: tuple[float, float, float] | None = None
-    for other in book.markets:
-        if family(other.key) != family(market.key):
-            continue
-        for side in other.outcomes:
-            if (side.name, side.description) != (outcome.name, outcome.description):
-                continue
-            sides = line(other, side)
-            if side.point is None or sides is None:
-                continue
-            fair = fair_probabilities([each.price for each in sides], method)[sides.index(side)]
-            found = (abs(side.point - outcome.point), 1.0 / side.price, fair)
-            nearest = found if nearest is None else min(nearest, found)
-    if nearest is None:
-        return None
-    _, implied, fair = nearest
-    quoted = 1.0 / outcome.price
-    gap = abs(quoted - implied) * 100.0
-    if method == "power":
-        # The power method raises every implied chance to one exponent. This is his.
-        return OneSidedEstimate(float(quoted ** (math.log(fair) / math.log(implied))), gap)
-    return OneSidedEstimate(quoted * fair / implied, gap)
+    full = _full_lines(book, family(market.key), method)
+    sides = full.get((outcome.name, outcome.description), ())
+    return _estimate(sides, outcome.point, outcome.price, method)
 
 
 def one_sided_chance(
@@ -251,3 +275,76 @@ def fair_chances(
     return {
         key: FairChance(sum(values) / len(values), len(values)) for key, values in chances.items()
     }
+
+
+def family_chances(
+    events: Iterable[Event],
+    markets: Collection[str],
+    method: MarginMethod = "power",
+    max_gap: float | None = MAX_ESTIMATE_GAP,
+) -> dict[Selection, FairChance]:
+    """The consensus fair chance of every outcome in `markets`, across a market and its
+    alternate.
+
+    It is the fair chance a player prop is searched with. Books show a player's main line
+    in full and the rest of his lines, in the alternate market, with one side. So a line
+    is keyed by the market family, as in `player_points`, and each book counts once: by
+    the line in full where it shows one in either market, or else by an estimate taken
+    from the nearest line it prices in full, as `book_chance` does. A book with neither
+    is left out. `FairChance.estimated` counts the books that were estimates.
+    """
+    found: dict[Selection, dict[str, BookChance]] = {}
+    for event in events:
+        for book in event.books:
+            full: dict[str, dict[tuple[str, str | None], list[_FullLine]]] = {}
+            for market in book.markets:
+                if market.key not in markets:
+                    continue
+                key_family = family(market.key)
+                for outcome in market.outcomes:
+                    chance = _book_chance(book, market, outcome, method, max_gap, full)
+                    if chance is None:
+                        continue
+                    key = Selection(
+                        event.event_id,
+                        key_family,
+                        outcome.name,
+                        outcome.point,
+                        outcome.description,
+                    )
+                    held = found.setdefault(key, {}).get(book.book)
+                    if held is None or (held.estimated and not chance.estimated):
+                        found[key][book.book] = chance
+    return {
+        key: FairChance(
+            sum(chance.probability for chance in books.values()) / len(books),
+            len(books),
+            sum(chance.estimated for chance in books.values()),
+        )
+        for key, books in found.items()
+    }
+
+
+def _book_chance(  # noqa: PLR0913, PLR0917 - the index of full lines is kept between calls
+    book: BookOdds,
+    market: Market,
+    outcome: Outcome,
+    method: MarginMethod,
+    max_gap: float | None,
+    full: dict[str, dict[tuple[str, str | None], list[_FullLine]]],
+) -> BookChance | None:
+    """`book_chance`, with the book's full lines worked out once for each market family."""
+    sides = line(market, outcome)
+    if sides is not None:
+        fair = fair_probabilities([side.price for side in sides], method)
+        return BookChance(fair[sides.index(outcome)])
+    if outcome.point is None:
+        return None
+    key_family = family(market.key)
+    if key_family not in full:
+        full[key_family] = _full_lines(book, key_family, method)
+    sides_full = full[key_family].get((outcome.name, outcome.description), ())
+    found = _estimate(sides_full, outcome.point, outcome.price, method)
+    if found is None or (max_gap is not None and found.gap > max_gap):
+        return None
+    return BookChance(found.probability, estimated=True)

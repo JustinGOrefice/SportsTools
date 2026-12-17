@@ -18,6 +18,7 @@ from sportstools.bets.models import BetsError
 from sportstools.betting import (
     SmartBetChoices,
     promo_report,
+    read_cost,
     rules_standing,
     smart_bet_report,
     split_promotions,
@@ -31,6 +32,7 @@ from sportstools.lineup.matchup_report import render_text as render_matchups
 from sportstools.lineup.playoffs_report import render_text as render_playoffs
 from sportstools.lineup.report import Report, render_html, render_text
 from sportstools.odds import OddsError, OddsSource, TheOddsApiClient, estimate_check
+from sportstools.odds.metered import MeteredSource
 from sportstools.odds.models import FEATURED_MARKETS
 from sportstools.odds.pa_markets import MarketsListError, load_pa_markets
 from sportstools.odds.the_odds_api import NFL
@@ -46,7 +48,13 @@ from sportstools.projections.sources import (
 )
 from sportstools.promos.models import PENNSYLVANIA, PromoFileError
 from sportstools.promos.prune import prune_promotions
-from sportstools.promos.report import PromoReport, render_list
+from sportstools.promos.report import (
+    DEFAULT_MAX_GAME_CREDITS,
+    PromoReport,
+    over_the_cap,
+    render_cost,
+    render_list,
+)
 from sportstools.promos.report import render_text as render_promos
 from sportstools.review.command import add_review_command, run_review
 from sportstools.review.season import past_weeks
@@ -246,6 +254,20 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="read prices again, which costs credits, instead of reusing recent ones",
     )
+    promos.add_argument(
+        "--cost",
+        action="store_true",
+        help="say what reading the prices would cost and stop. It lists the games, which is "
+        "free, and reads no prices",
+    )
+    promos.add_argument(
+        "--max-credits",
+        type=whole_number_or_zero,
+        default=DEFAULT_MAX_GAME_CREDITS,
+        metavar="N",
+        help="the most the games read one at a time, for player props and boosted prices, "
+        f"may cost. Past it nothing is read (default: {DEFAULT_MAX_GAME_CREDITS})",
+    )
     add_review_command(commands, [shared, one_league])
     add_smart_bets_command(commands)
     estimate_check.add_check_command(commands)
@@ -263,6 +285,17 @@ def whole_number(text: str) -> int:
         number = 0
     if number < 1:
         raise argparse.ArgumentTypeError(f"{text!r} is not a whole number of 1 or more")
+    return number
+
+
+def whole_number_or_zero(text: str) -> int:
+    """A count of nought or more on the command line."""
+    try:
+        number = int(text)
+    except ValueError:
+        number = -1
+    if number < 0:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a whole number of 0 or more")
     return number
 
 
@@ -591,8 +624,18 @@ def run_promos(args: argparse.Namespace, settings: Settings, odds: OddsSource | 
         rules = rules_standing(settings, now)
         offered = load_pa_markets(settings.markets_file)
         with odds_source(settings, odds, args.refresh) as source:
-            report = promo_report(active, expired, source, now, offered, rules)
-            print(render_promos(replace(report, removed=pruned.removed)))
+            # Listing the games is free, so the cost is known before a credit is spent.
+            cost = read_cost(active, source, now, offered)
+            if args.cost:
+                print(render_cost(cost.sport_wide, len(cost.games), cost.one_game))
+                return 0
+            if cost.one_game > args.max_credits:
+                print(render_cost(cost.sport_wide, len(cost.games), cost.one_game))
+                print(over_the_cap(cost.one_game, args.max_credits))
+                return 1
+            metered = MeteredSource(source)
+            report = promo_report(active, expired, metered, now, offered, rules)
+            print(render_promos(replace(report, removed=pruned.removed, spent=metered.spent)))
             return 0
     except (PromoFileError, MarketsListError, BetsError, OddsError) as error:
         print(f"error: {error}", file=sys.stderr)

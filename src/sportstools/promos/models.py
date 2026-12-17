@@ -196,7 +196,15 @@ class BonusBet(Promotion):
 
 
 class ProfitBoost(Promotion):
-    """A boost to the winnings of one bet."""
+    """A boost to the winnings of one bet.
+
+    Besides the moneyline, the spread and the total, a profit boost can name player prop
+    markets by The Odds API's keys, such as `player_pass_yds` and its alternate lines,
+    `player_pass_yds_alternate`, for a boost on any player prop. The three main markets
+    are read for every game at once. A prop market is read one game at a time, at a
+    credit for each market in each game the promotion covers, so `games` and the kickoff
+    window keep the cost down.
+    """
 
     kind: Literal["profit_boost"]
     # 30 is a 30% profit boost.
@@ -204,6 +212,24 @@ class ProfitBoost(Promotion):
     max_stake: Dollars
     # The most the boost can add to the winnings, where the promotion caps it.
     max_extra: Dollars | None = None
+
+    @field_validator("markets")
+    @classmethod
+    def _featured_markets(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        # The same name as the check every other kind keeps, so this one takes its place.
+        if not value or any(not name.strip() for name in value):
+            raise ValueError("a market needs a name, as The Odds API spells it")
+        return tuple(sorted(set(value)))
+
+    @property
+    def prop_markets(self) -> tuple[str, ...]:
+        """The markets it names that are read one game at a time: its player props."""
+        return tuple(market for market in self.markets if market not in FEATURED_MARKETS)
+
+    @property
+    def main_markets(self) -> tuple[str, ...]:
+        """The markets it names that are read for every game of a sport at once."""
+        return tuple(market for market in self.markets if market in FEATURED_MARKETS)
 
 
 class NoSweat(_PaysInBonusBets):

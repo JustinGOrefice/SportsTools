@@ -271,9 +271,10 @@ def test_a_boosted_price_reads_only_the_markets_the_sport_wide_read_lacks(
 
     assert main(["promos"], settings=settings, odds=odds_api.client()) == 0
 
+    # The free list of games comes first, so the cost is known before a credit is spent.
     assert [request.partition("?")[0] for request in odds_api.requests] == [
-        ODDS_PATH,
         EVENTS_PATH,
+        ODDS_PATH,
         EVENT_ODDS_PATH,
     ]
     assert query(odds_api.requests[2])["markets"] == "player_pass_yds"
@@ -735,3 +736,79 @@ def test_promos_list_needs_no_pennsylvania_list(
     settings.markets_file.unlink()
 
     assert main(["promos", "--list"], settings=settings) == 0
+
+
+PROP_BOOST = """
+[[promotion]]
+name = "Prop boost"
+book = "fanduel"
+kind = "profit_boost"
+boost = 50
+max_stake = 25
+markets = ["player_pass_yds"]
+games = ["Chiefs"]
+expires = 2026-12-27
+"""
+
+
+def test_a_profit_boost_on_props_reads_its_game_and_says_what_the_read_used(
+    odds_api: FakeOddsApi, settings: Settings, promos: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    promos.write_text(PROP_BOOST, encoding="utf-8")
+
+    assert main(["promos"], settings=settings, odds=odds_api.client()) == 0
+
+    # The games are listed, which is free, and only the game it names is read for its prop.
+    assert [request.partition("?")[0] for request in odds_api.requests] == [
+        EVENTS_PATH,
+        EVENT_ODDS_PATH,
+    ]
+    assert query(odds_api.requests[1])["markets"] == "player_pass_yds"
+    out = capsys.readouterr().out.splitlines()
+    assert "    Quinn Backer: Under 251.5 -105 at FanDuel" in out
+    assert "    Its player props (player_pass_yds) were priced in 1 of 1 game it covers." in out
+    assert "This read used 1 credit of The Odds API." in out
+
+
+def test_promos_cost_says_what_a_read_would_cost_and_reads_no_prices(
+    odds_api: FakeOddsApi, settings: Settings, promos: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    promos.write_text(BONUS_BET + PROP_BOOST.replace('games = ["Chiefs"]\n', ""), encoding="utf-8")
+
+    assert main(["promos", "--cost"], settings=settings, odds=odds_api.client()) == 0
+
+    assert [request.partition("?")[0] for request in odds_api.requests] == [EVENTS_PATH]
+    # The bonus bet reads the three main markets for every game, and the prop boost reads
+    # its one market in each of the two games.
+    assert capsys.readouterr().out.splitlines() == [
+        "Reading the prices these promotions need costs at most 5 credits of The Odds API:",
+        "  3 credits for the main markets of every game at once",
+        "  2 credits for 2 games read one at a time, for player props or a boosted price",
+        "Prices read in the last ten minutes are reused at no cost.",
+    ]
+
+
+def test_promos_read_nothing_when_the_games_would_cost_more_than_allowed(
+    odds_api: FakeOddsApi, settings: Settings, promos: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    promos.write_text(PROP_BOOST.replace('games = ["Chiefs"]\n', ""), encoding="utf-8")
+
+    assert main(["promos", "--max-credits", "1"], settings=settings, odds=odds_api.client()) == 1
+
+    assert [request.partition("?")[0] for request in odds_api.requests] == [EVENTS_PATH]
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        "Nothing was read: the games read one at a time could cost 2 credits, more than the "
+        "1 credit allowed. Name fewer games or markets in the promotion, or allow it with "
+        "--max-credits 2."
+    )
+
+
+@pytest.mark.parametrize("value", ["-1", "two"])
+def test_promos_max_credits_is_a_whole_number(
+    value: str, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as raised:
+        main(["promos", "--max-credits", value], settings=settings)
+
+    assert raised.value.code == 2
+    assert f"{value!r} is not a whole number of 0 or more" in capsys.readouterr().err

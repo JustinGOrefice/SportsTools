@@ -1003,6 +1003,7 @@ bet that makes the most of it. You enter your promotions in `promos.toml`:
 cp promos.example.toml promos.toml    # then replace the examples with your own
 uv run sportstools promos --list     # check the file; reads no prices and needs no key
 uv run sportstools promos            # the best play for each promotion
+uv run sportstools promos --cost     # what reading the prices would cost; reads none
 ```
 
 `promos.toml` is ignored by git. `--file` reads another file, and `SPORTSTOOLS_PROMOS_FILE`
@@ -1103,8 +1104,28 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   `sport = ["mma_mixed_martial_arts", "boxing_boxing"]`. A parlay can then take its legs
   from more than one of them. Each sport is read apart, so each costs a credit for each
   market: name the markets a promotion can use, as in `markets = ["h2h"]` for fights.
-- Only moneylines, spreads and totals are priced, each market a promotion needs costs one
-  credit, and a promotion's own terms still decide what qualifies. Read them before you bet.
+- **A profit boost on player props.** A profit boost's `markets` can name player prop
+  markets by The Odds API's keys, as in `markets = ["player_pass_yds",
+  "player_pass_yds_alternate"]`, beside `h2h`, `spreads` and `totals`. The main markets are
+  read for every game at once; each prop market is read one game at a time, for each game
+  the promotion covers that has not kicked off, at a credit a market a game. So `games`,
+  `kickoff_from` and `kickoff_to` keep the cost down. Every prop your book prices is valued
+  under the boost against the fair chance across the market and its alternate lines, with
+  each book counted once, by its line in full or else by an estimate (see the line with one
+  side, above). The report says how many books price both sides of the play's line, and in
+  how many of the games the props were priced. A prop market is read only where the
+  Pennsylvania markets list has it at the promotion's book, so add it there first (see
+  [Odds](#odds)).
+- **What a read costs.** `promos --cost` says what reading the prices would cost and stops:
+  it lists the games, which is free, and reads no prices. `promos` reads no game one at a
+  time when those reads, for player props and boosted prices, could cost more than
+  `--max-credits` (20 by default); it says what they would cost instead. Both `promos` and
+  the web app's Promotions page say what credits a read used. The page reads nothing until
+  you press its button, so until the list of games has been read it gives the cost of each
+  game whose props are read beside the rest.
+- Other kinds price moneylines, spreads and totals only, each market a promotion needs costs
+  one credit, and a promotion's own terms still decide what qualifies. Read them before you
+  bet.
 
 The tool only reports. You place every bet yourself, and prices move, so check the price
 at the book first. Every time is shown in Eastern time.

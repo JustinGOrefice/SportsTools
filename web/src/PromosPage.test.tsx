@@ -81,7 +81,7 @@ describe("the promotions page", () => {
     const asked = serve({
       "/api/promos": {
         ...promosUnread,
-        prices: { read: false, lines: ["No key for The Odds API is set."], can_read: false, credits: 0 },
+        prices: { read: false, lines: ["No key for The Odds API is set."], can_read: false, credits: 0, per_game: 0 },
       },
     });
 

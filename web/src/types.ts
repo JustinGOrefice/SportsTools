@@ -324,6 +324,11 @@ export interface Prices {
   can_read: boolean;
   /** What a read costs, in credits of The Odds API. 0 when recent prices are reused. */
   credits: number;
+  /**
+   * What each game whose player props are read adds to `credits`, when the games cannot be
+   * counted before the read. 0 when `credits` is the whole cost.
+   */
+  per_game: number;
 }
 
 export interface PromosPage {

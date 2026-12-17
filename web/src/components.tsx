@@ -214,6 +214,16 @@ export function Outline({ items }: { items: Item[] }) {
   );
 }
 
+/** What the button says a read costs: nothing when recent prices are reused. */
+function readCost(prices: Prices): string {
+  const whole = plural(prices.credits, "credit", "credits");
+  if (prices.per_game > 0) {
+    const each = `${plural(prices.per_game, "credit", "credits")} a game`;
+    return prices.credits > 0 ? ` (${whole}, plus ${each})` : ` (${each})`;
+  }
+  return prices.credits > 0 ? ` (${whole})` : "";
+}
+
 /**
  * Where the page's prices stand, and the one button that reads them. Reading prices
  * spends credits of The Odds API, so it only ever happens when this button is pressed.
@@ -230,7 +240,7 @@ export function PricesBar({
   read: () => void;
 }) {
   const action = prices.read ? "Read prices again" : "Read prices";
-  const cost = prices.credits > 0 ? ` (${plural(prices.credits, "credit", "credits")})` : "";
+  const cost = readCost(prices);
   return (
     <section className="prices" aria-label="Prices">
       <div>
