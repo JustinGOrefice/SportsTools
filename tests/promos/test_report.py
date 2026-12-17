@@ -202,6 +202,16 @@ def test_game_names_the_teams_and_the_kickoff() -> None:
             "if the bet wins",
         ),
         (
+            promotion("bet_and_get", stake=50, reward="a month of a magazine", reward_value=8),
+            "FanDuel bet $50.00, get a month of a magazine (not a bonus bet), counted at "
+            "$8.00, your own value for it",
+        ),
+        (
+            promotion("bet_and_get", stake=100, bonus=25, over_several_bets=True),
+            "FanDuel wager $100.00 over one bet or more, get $25.00 in bonus bets (counted at "
+            "70% of face value)",
+        ),
+        (
             promotion("parlay_boost", boost=25, legs=3, max_stake=25, max_extra=50),
             "FanDuel 25% boost on a parlay of 3 legs, stake up to $25.00, extra winnings up "
             "to $50.00",
@@ -477,6 +487,63 @@ def test_a_deposit_match_is_spread_over_many_bets_so_it_is_not_held_to_one_stake
 
     assert "    Stake: the $500.00 of wagering, on bets priced like this one" in text
     assert "over your bankroll rules" not in text
+
+
+def test_a_bet_and_get_wagered_over_several_bets_is_not_held_to_one_stake() -> None:
+    text = report(
+        promotion("bet_and_get", stake=100, bonus=25, over_several_bets=True), rules=TIGHT
+    )
+
+    assert "    Stake: the $100.00 of wagering, on bets priced like this one" in text
+    assert "over your bankroll rules" not in text
+
+
+def test_a_bet_and_get_for_one_bet_is_held_to_the_rules() -> None:
+    text = report(promotion("bet_and_get", stake=100, bonus=25), rules=TIGHT)
+
+    assert "    Stake: $100.00" in text
+    assert "    This stake is over your bankroll rules: the maximum stake allows $10.00." in text
+
+
+def test_a_reward_that_is_not_a_bonus_bet_is_shown_for_what_it_is() -> None:
+    entry = promotion(
+        "bet_and_get",
+        name="Bet and get a subscription",
+        stake=50,
+        reward="a month of a streaming service",
+        reward_value=8,
+    )
+
+    lines = report(entry).splitlines()
+
+    assert lines[2] == (
+        "Bet and get a subscription: FanDuel bet $50.00, get a month of a streaming service "
+        "(not a bonus bet), counted at $8.00, your own value for it"
+    )
+    assert "bonus bets" not in "\n".join(lines)
+    assert "    Expected value: $6.79, counting the reward at your own value of $8.00" in lines
+    locks = next(index for index, line in enumerate(lines) if line.startswith("    Locks in "))
+    assert lines[locks + 1] == "    $8.00 of each figure is the reward at your value, not cash."
+
+
+def test_a_reward_paid_only_on_a_win_is_not_cash_only_when_the_bet_wins() -> None:
+    entry = promotion(
+        "bet_and_get", stake=50, reward="a subscription", reward_value=8, requires_win=True
+    )
+
+    lines = report(entry).splitlines()
+
+    locks = next(index for index, line in enumerate(lines) if line.startswith("    Locks in "))
+    assert lines[locks + 1] == (
+        "    If the first bet wins, $8.00 of it is the reward at your value, not cash."
+    )
+
+
+def test_bonus_bets_from_a_bet_and_get_carry_no_line_about_cash() -> None:
+    text = report(promotion("bet_and_get", stake=5, bonus=150))
+
+    assert "not cash" not in text
+    assert "your own value" not in text
 
 
 def test_a_stake_inside_the_rules_or_with_no_rules_carries_no_warning() -> None:
