@@ -9,18 +9,26 @@ from sportstools.bets.closing import (
     BEHIND,
     LEVEL,
     ClosingValue,
+    PropRead,
+    Target,
     capturable,
     capture,
     closing_value,
     due,
+    is_prop,
     lead_time,
     line_gain,
     next_due,
+    parlay_close,
+    parlay_waiting,
+    prop_reads,
+    targets,
 )
-from sportstools.odds.models import BookOdds, Event, Market
+from sportstools.bets.models import Bet
+from sportstools.odds.models import BookOdds, Event, Market, Outcome
 from tests.bets.builders import KICKOFF, NOW, bet, settled
 from tests.odds.fakes import EVENT_ID
-from tests.promos.builders import book, event, moneyline, spread, total
+from tests.promos.builders import book, event, moneyline, price, spread, total
 
 SEEN = NOW - timedelta(minutes=2)
 
@@ -34,6 +42,10 @@ def game(*books: BookOdds, **overrides: Any) -> Event:
         "fetched_at": SEEN,
     }
     return event(*books, **(values | overrides))
+
+
+def wanted(bets: list[Bet]) -> list[Target]:
+    return [Target(each) for each in bets]
 
 
 def chiefs(market: Market) -> Market:
@@ -60,8 +72,8 @@ def test_a_spread_or_a_total_without_its_line_is_not_captured(market: str) -> No
 def test_a_bet_is_due_when_its_game_kicks_off_inside_the_window() -> None:
     soon, later = bet(), bet(id=2, kickoff=KICKOFF + timedelta(hours=3))
 
-    assert due([soon, later], NOW) == [soon]
-    assert due([soon, later], NOW, timedelta(hours=4)) == [soon, later]
+    assert due([soon, later], NOW) == [Target(soon)]
+    assert due([soon, later], NOW, timedelta(hours=4)) == [Target(soon), Target(later)]
     assert due([soon], KICKOFF) == []
     assert due([soon], NOW - timedelta(hours=2)) == []
 
@@ -69,7 +81,7 @@ def test_a_bet_is_due_when_its_game_kicks_off_inside_the_window() -> None:
 def test_the_next_bet_due_is_the_one_that_kicks_off_first() -> None:
     later = bet(id=2, kickoff=KICKOFF + timedelta(hours=3))
 
-    assert next_due([later, bet(), bet(id=3, event_id=None)], NOW) == bet()
+    assert next_due([later, bet(), bet(id=3, event_id=None)], NOW) == Target(bet())
     assert next_due([bet()], KICKOFF) is None
 
 
@@ -82,9 +94,9 @@ def test_a_capture_records_the_book_s_line_the_fair_chance_and_when_it_was_seen(
         )
     ]
 
-    result = capture(log, log, events, NOW)
+    result = capture(log, wanted(log), events, NOW)
 
-    first, second = result.captured
+    first, second = (target.bet for target in result.captured)
     assert result.bets == [first, second]
     assert result.missed == []
     assert (first.closing_odds, first.closing_point, first.closing_seen) == (-105, -7.5, SEEN)
@@ -98,7 +110,8 @@ def test_a_later_capture_replaces_an_earlier_one() -> None:
     earlier = bet(closing_odds=-120, closing_point=-6.5, closing_seen=NOW - timedelta(minutes=40))
     events = [game(book("fanduel", chiefs(spread(-105, -115, -6.5))))]
 
-    (latest,) = capture([earlier], [earlier], events, NOW).captured
+    (target,) = capture([earlier], [Target(earlier)], events, NOW).captured
+    latest = target.bet
 
     assert (latest.closing_odds, latest.closing_seen) == (-105, SEEN)
 
@@ -110,7 +123,7 @@ def test_a_moneyline_and_a_total_are_captured_by_their_side() -> None:
     ]
     events = [game(book("fanduel", chiefs(moneyline(-200, 170)), total(-110, -110, 45.5)))]
 
-    first, second = capture(log, log, events, NOW).captured
+    first, second = (target.bet for target in capture(log, wanted(log), events, NOW).captured)
 
     assert (first.closing_odds, first.closing_point) == (170, None)
     assert (second.closing_odds, second.closing_point) == (-110, 45.5)
@@ -120,9 +133,9 @@ def test_only_the_wanted_bets_are_captured_and_the_rest_of_the_log_is_kept() -> 
     other = bet(id=2, event_id="another-game")
     events = [game(book("fanduel", chiefs(spread(-110, -110, -6.5))))]
 
-    result = capture([bet(), other], [bet()], events, NOW)
+    result = capture([bet(), other], [Target(bet())], events, NOW)
 
-    assert [changed.id for changed in result.captured] == [1]
+    assert [target.bet.id for target in result.captured] == [1]
     assert result.bets[1] is other
 
 
@@ -151,7 +164,7 @@ def test_only_the_wanted_bets_are_captured_and_the_rest_of_the_log_is_kept() -> 
     ],
 )
 def test_a_bet_without_a_closing_price_says_why(events: list[Event], reason: str) -> None:
-    result = capture([bet()], [bet()], events, NOW)
+    result = capture([bet()], [Target(bet())], events, NOW)
 
     assert result.captured == []
     assert result.bets == [bet()]
@@ -273,3 +286,253 @@ def test_a_bet_without_a_boost_has_no_boost_to_show() -> None:
 
     assert value is not None
     assert (value.boost_gain, value.boosted_edge) == (None, None)
+
+
+# Player props and parlays. The players, games and prices are made up.
+
+OTHER_GAME = "fedcba9876543210fedcba9876543210"
+LATER = KICKOFF + timedelta(hours=3)
+
+
+def passing(*lines: tuple[float, int, int], player: str = "Quinn Backer") -> Market:
+    """A passing yards market: each line's point, then its over and under in American odds."""
+    outcomes = []
+    for point, over, under in lines:
+        outcomes += [
+            Outcome("Over", price(over), point, player),
+            Outcome("Under", price(under), point, player),
+        ]
+    return Market("player_pass_yds", SEEN, tuple(outcomes))
+
+
+def prop(**overrides: Any) -> Bet:
+    """An open bet on a made-up passer's over."""
+    values: dict[str, Any] = {
+        "market": "player_pass_yds",
+        "selection": "Over",
+        "player": "Quinn Backer",
+        "point": 250.5,
+        "odds": -115,
+    }
+    return bet(**(values | overrides))
+
+
+def leg(**overrides: Any) -> dict[str, Any]:
+    values: dict[str, Any] = {
+        "event": "Dallas Cowboys at Kansas City Chiefs",
+        "event_id": EVENT_ID,
+        "kickoff": KICKOFF,
+        "market": "h2h",
+        "selection": "Kansas City Chiefs",
+    }
+    return values | overrides
+
+
+def lions(**overrides: Any) -> dict[str, Any]:
+    """A leg on the other made-up game, which kicks off three hours later."""
+    values = {
+        "event": "Green Bay Packers at Detroit Lions",
+        "event_id": OTHER_GAME,
+        "kickoff": LATER,
+        "selection": "Detroit Lions",
+    }
+    return leg(**(values | overrides))
+
+
+def parlay(*legs: dict[str, Any], count: int = 2, **overrides: Any) -> Bet:
+    values: dict[str, Any] = {
+        "event": "Two-leg parlay",
+        "event_id": None,
+        "kickoff": None,
+        "market": "parlay",
+        "selection": "Chiefs and Lions",
+        "point": None,
+        "odds": 264,
+        "leg_count": count,
+        "legs": list(legs),
+    }
+    return bet(**(values | overrides))
+
+
+def test_a_player_prop_on_a_looked_up_game_can_be_captured() -> None:
+    assert capturable(prop())
+    assert is_prop(prop())
+    # An over or an under needs its line; a yes on a player needs none.
+    assert not capturable(prop(point=None))
+    assert capturable(prop(market="player_anytime_td", selection="Yes", point=None))
+    # Without the player, the words are the owner's own and nothing can be matched.
+    assert not capturable(prop(player=None))
+
+
+def test_a_prop_is_captured_for_its_player_and_side() -> None:
+    other = passing((230.5, -110, -110), player="Made-up Backup")
+    events = [
+        game(
+            book(
+                "fanduel",
+                Market(other.key, SEEN, passing((250.5, -120, 100)).outcomes + other.outcomes),
+            )
+        )
+    ]
+
+    (target,) = capture([prop()], [Target(prop())], events, NOW).captured
+
+    assert (target.bet.closing_odds, target.bet.closing_point) == (-120, 250.5)
+    assert target.bet.closing_fair == pytest.approx(0.523, abs=0.001)
+    assert closing_value(target.bet) is not None
+
+
+def test_a_prop_whose_own_line_is_gone_takes_the_nearest_one_as_a_moved_line() -> None:
+    events = [game(book("fanduel", passing((240.5, -105, -115), (270.5, 150, -180))))]
+
+    (target,) = capture([prop()], [Target(prop())], events, NOW).captured
+
+    assert target.bet.closing_point == 240.5
+    # An over at 250.5 when the close is 240.5 is ten yards harder to win.
+    assert line_gain(target.bet) == -10.0
+    value = closing_value(target.bet)
+    assert value is not None
+    assert value.verdict == BEHIND
+
+
+def test_a_prop_whose_player_the_book_does_not_show_says_so() -> None:
+    events = [game(book("fanduel", passing((230.5, -110, -110), player="Made-up Backup")))]
+
+    result = capture([prop()], [Target(prop())], events, NOW)
+
+    assert [miss.reason for miss in result.missed] == [
+        "your book's market has no Over for Quinn Backer"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("side", "closing_point", "gain"),
+    [("Over", 260.5, 10.0), ("Under", 260.5, -10.0), ("under", 240.5, 10.0)],
+)
+def test_a_player_line_is_better_when_it_is_easier_to_win(
+    side: str, closing_point: float, gain: float
+) -> None:
+    moved = prop(selection=side, closing_odds=-110, closing_point=closing_point, closing_seen=SEEN)
+
+    assert line_gain(moved) == gain
+
+
+def test_props_are_read_one_game_at_a_time_with_every_market_on_it() -> None:
+    wanted = [
+        Target(prop()),
+        Target(prop(id=2, market="player_rush_yds")),
+        Target(prop(id=3, event_id=OTHER_GAME)),
+        Target(bet(id=4)),
+    ]
+
+    assert prop_reads(wanted) == [
+        PropRead("americanfootball_nfl", EVENT_ID, ("player_pass_yds", "player_rush_yds")),
+        PropRead("americanfootball_nfl", OTHER_GAME, ("player_pass_yds",)),
+    ]
+
+
+def test_each_matched_leg_of_an_open_parlay_is_read_before_its_own_kickoff() -> None:
+    two = parlay(leg(), lions())
+
+    assert targets(two) == [Target(two, 0), Target(two, 1)]
+    assert due([two], NOW) == [Target(two, 0)]
+    assert due([two], KICKOFF + timedelta(minutes=150)) == [Target(two, 1)]
+    assert next_due([two], KICKOFF) == Target(two, 1)
+    # A leg is read though the rest of the parlay is not in yet.
+    assert targets(parlay(leg(), count=3)) == [Target(parlay(leg(), count=3), 0)]
+    assert targets(parlay(leg(), lions(), result="won", settled=LATER)) == []
+
+
+def test_a_parlay_can_be_given_a_closing_price_once_every_leg_is_matched() -> None:
+    assert capturable(parlay(leg(), lions()))
+    assert not capturable(parlay(leg(), lions(), count=3))
+    assert not capturable(parlay(leg(), lions(market="spreads")))
+    assert not capturable(parlay())
+
+
+def test_a_same_game_parlay_gets_no_closing_price_from_its_legs() -> None:
+    same = parlay(leg(), leg(market="totals", selection="Over", point=44.5))
+
+    assert not capturable(same)
+    assert targets(same) == []
+    assert parlay_waiting(same) == (
+        "Two of its legs are on one game. A book prices a same-game parlay as a whole, so "
+        "the closes of its legs do not make its closing price."
+    )
+
+
+def test_a_capture_of_a_leg_keeps_its_close_on_the_leg() -> None:
+    two = parlay(leg(), lions())
+    events = [game(book("fanduel", chiefs(moneyline(-170, 150))))]
+
+    (target,) = capture([two], [Target(two, 0)], events, NOW).captured
+
+    first, second = target.bet.legs
+    assert (first.closing_odds, first.closing_seen) == (-170, SEEN)
+    assert second.closing_odds is None
+    assert target.bet.closing_odds is None
+    assert parlay_close(target.bet) is None
+    assert parlay_waiting(target.bet) == (
+        "Closing prices read for 1 of its 2 legs. Each is read within an hour of its own "
+        "game's kickoff."
+    )
+
+
+def test_a_parlay_s_close_is_its_legs_closes_multiplied() -> None:
+    closed = {"closing_seen": SEEN}
+    two = parlay(
+        leg(closing_odds=-170, closing_fair=0.615, **closed),
+        lions(closing_odds=-140, closing_fair=0.565, **closed),
+    )
+
+    close = parlay_close(two)
+
+    assert close is not None
+    # 1.588 times 1.714 is 2.723, which is +172.
+    assert close.price == pytest.approx(2.7227, abs=0.0001)
+    assert close.odds == 172
+    assert close.fair == pytest.approx(0.615 * 0.565)
+    value = closing_value(two)
+    assert value is not None
+    # +264 pays 3.64, a third more than the close.
+    assert value.price_gain == pytest.approx(3.64 / 2.7227 - 1.0, abs=0.0001)
+    assert value.fair_edge == pytest.approx(3.64 * 0.615 * 0.565 - 1.0)
+    assert value.verdict == AHEAD
+    assert lead_time(two) is None
+
+
+def test_a_parlay_without_every_fair_chance_has_no_edge_at_the_close() -> None:
+    closed = {"closing_seen": SEEN}
+    two = parlay(leg(closing_odds=-170, **closed), lions(closing_odds=-140, **closed))
+
+    close = parlay_close(two)
+    value = closing_value(two)
+
+    assert close is not None
+    assert close.fair is None
+    assert value is not None
+    assert value.fair_edge is None
+
+
+def test_a_parlay_whose_leg_s_line_moved_has_no_closing_price() -> None:
+    closed = {"closing_seen": SEEN, "closing_odds": -110}
+    moved = parlay(
+        leg(market="spreads", point=-6.5, closing_point=-7.5, **closed),
+        lions(market="totals", selection="Over", point=44.5, closing_point=44.5, **closed),
+    )
+
+    assert parlay_close(moved) is None
+    assert closing_value(moved) is None
+    assert parlay_waiting(moved) == (
+        "The line moved on leg 1, so the closes of its legs are prices for another parlay "
+        "and give it no closing price."
+    )
+
+
+def test_a_parlay_still_to_be_matched_says_how_many_legs_are_in() -> None:
+    assert parlay_waiting(parlay(leg(), count=3)) == (
+        "1 of its 3 legs are matched to a game. Add the rest with `sportstools bets leg` so "
+        "it can get a closing price."
+    )
+    assert parlay_waiting(parlay(leg_count=None)) is None
+    assert parlay_waiting(bet()) is None

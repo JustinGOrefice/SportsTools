@@ -1,8 +1,8 @@
 """The `sportstools bets` commands.
 
 Each one returns the text to print, so the command line stays a thin layer: it prints
-the text, or the error. Only `add --game` and `close` read from the odds provider, and
-only `close` costs credits.
+the text, or the error. Only `add --game`, `link`, `leg` and `close` read from the odds
+provider, and only `close` costs credits.
 """
 
 import argparse
@@ -14,7 +14,19 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from sportstools.bets.bankroll import BankrollError, load_rules, standing
-from sportstools.bets.closing import CLOSING_WINDOW, capturable, capture, due, next_due
+from sportstools.bets.closing import (
+    CLOSING_WINDOW,
+    PropRead,
+    Target,
+    capturable,
+    capture,
+    complete,
+    due,
+    next_due,
+    parlay_waiting,
+    prop_reads,
+    same_game,
+)
 from sportstools.bets.log import (
     BetLogError,
     find,
@@ -25,9 +37,10 @@ from sportstools.bets.log import (
     replace,
     write_log,
 )
-from sportstools.bets.models import RESULTS, Bet, BetsError, parse_moment
+from sportstools.bets.models import OVER_UNDER, RESULTS, Bet, BetsError, parse_moment
 from sportstools.bets.report import (
     count,
+    leg_side,
     pick,
     render_bankroll,
     render_capture,
@@ -35,17 +48,20 @@ from sportstools.bets.report import (
     render_report,
 )
 from sportstools.bets.summary import render_summary, summarize
+from sportstools.betting import with_game
 from sportstools.config import Settings
 from sportstools.odds.consensus import CONSENSUS_BOOKS
 from sportstools.odds.models import (
+    FEATURED_MARKETS,
     MONEYLINE,
     OWNER_BOOKS,
     SPREADS,
     TOTALS,
     Event,
+    OddsNotFoundError,
     OddsSource,
 )
-from sportstools.odds.the_odds_api import NFL
+from sportstools.odds.the_odds_api import NFL, credit_cost
 from sportstools.promos.models import PENNSYLVANIA
 from sportstools.promos.report import money, when
 
@@ -107,6 +123,12 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     )
     add.add_argument("--point", type=float, help="the line: -6.5 for a spread, 44.5 for a total")
     add.add_argument(
+        "--legs",
+        type=int,
+        metavar="COUNT",
+        help="for a parlay: how many legs it has. Each is matched to its game with `bets leg`",
+    )
+    add.add_argument(
         "--odds",
         required=True,
         type=float,
@@ -150,6 +172,8 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     )
     settle.add_argument("--on", metavar="WHEN", help="when it settled (default: now)")
 
+    _add_matching(actions, shared)
+
     close = actions.add_parser(
         "close",
         parents=[shared],
@@ -166,6 +190,12 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "--refresh",
         action="store_true",
         help="read prices again instead of reusing ones up to ten minutes old",
+    )
+    close.add_argument(
+        "--props",
+        action="store_true",
+        help="read the player props too. They are read one game at a time, at up to a "
+        "credit for each prop market on the game: run without it first to see the cost",
     )
 
     actions.add_parser(
@@ -188,6 +218,63 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     )
 
 
+def _add_matching(
+    actions: argparse._SubParsersAction[argparse.ArgumentParser],
+    shared: argparse.ArgumentParser,
+) -> None:
+    """`link` and `leg`, which match a bet or a parlay's leg to its game after it is logged."""
+    link = actions.add_parser(
+        "link",
+        parents=[shared],
+        help="match a bet logged with --event to its game, which is free, so it can get a "
+        "closing price",
+    )
+    link.add_argument("id", type=int, help="the bet's number, from `bets list`")
+    _game_options(link, "the bet")
+    link.add_argument(
+        "--pick", help="the side as the book names it, when the bet was logged in other words"
+    )
+    link.add_argument(
+        "--player", metavar="NAME", help="for a player prop logged without it: the player"
+    )
+    link.add_argument(
+        "--point", type=float, help="the line, for a spread or a total logged without it"
+    )
+
+    leg = actions.add_parser(
+        "leg",
+        parents=[shared],
+        help="match one leg of a parlay to its game, which is free, so the parlay can get a "
+        "closing price",
+    )
+    leg.add_argument("id", type=int, help="the parlay's number, from `bets list`")
+    _game_options(leg, "the leg")
+    leg.add_argument("--market", required=True, help="h2h (moneyline), spreads, totals or a prop")
+    leg.add_argument("--pick", required=True, help="the side: a team, over or under")
+    leg.add_argument("--player", metavar="NAME", help="for a player prop: the player's full name")
+    leg.add_argument("--point", type=float, help="the line: -6.5 for a spread, 44.5 for a total")
+    leg.add_argument(
+        "--legs",
+        type=int,
+        metavar="COUNT",
+        help="how many legs the parlay has, when it was logged without --legs",
+    )
+
+
+def _game_options(parser: argparse.ArgumentParser, what: str) -> None:
+    parser.add_argument(
+        "--game",
+        required=True,
+        metavar="TEAM",
+        help=f"part of a team's name in the game {what} is on, looked up at the odds provider",
+    )
+    parser.add_argument(
+        "--kickoff",
+        metavar="DAY",
+        help="the day of the game, 2026-12-13, which a bet placed a while ago needs",
+    )
+
+
 def run(args: argparse.Namespace, settings: Settings, now: datetime, odds: OpenOdds) -> str:
     """Run one `bets` command and return what it has to say."""
     path: Path = args.file or settings.bets_file
@@ -196,6 +283,8 @@ def run(args: argparse.Namespace, settings: Settings, now: datetime, odds: OpenO
         "import": lambda: _import(args.csv, path),
         "settle": lambda: _settle(args, path, now),
         "close": lambda: _close(args, path, now, odds),
+        "link": lambda: _link(args, path, now, odds),
+        "leg": lambda: _leg(args, path, now, odds),
     }
     if args.action in changes:
         return changes[args.action]()
@@ -351,11 +440,7 @@ def _add(
     kickoff = _moment(args.kickoff, "--kickoff") if args.kickoff else None
     placed = _moment(args.placed, "--placed") if args.placed else now.replace(microsecond=0)
     if args.game:
-        if args.market in (SPREADS, TOTALS) and args.point is None:
-            # Without the line, the closing price could be for another line altogether.
-            raise BetLogError(
-                "a spread or a total on a game needs its line. Add --point, such as --point -6.5."
-            )
+        _check_line(args.market, args.pick, args.player, args.point)
         day = _day(kickoff) if kickoff else None
         with odds() as source:
             event = find_game(source.events(args.sport), args.game, placed, now, day)
@@ -377,23 +462,70 @@ def _add(
             "stake": args.stake,
             "bonus_bet": args.bonus_bet,
             "event_id": event.event_id if event else None,
+            "leg_count": args.legs,
             "notes": args.note,
         }
     )
     warning = _over_the_rules(bet, bets, settings, now)
     write_log(path, [*bets, bet])
     game = bet.event if bet.kickoff is None else f"{bet.event}, {when(bet.kickoff, now.tzinfo)}"
-    if event is not None and event.started(now):
-        closing = "It will not get a closing price: the game has kicked off."
-    elif capturable(bet):
-        closing = (
-            "Run `sportstools bets close` within an hour of kickoff to read its closing price."
-        )
-    else:
-        closing = (
-            "It will not get a closing price: that needs --game and a moneyline, spread or total."
-        )
+    closing = _closing_hint(bet, event, now)
     return f"Logged bet #{bet.id}: {pick(bet)}\n    {game}\n{closing}{warning}"
+
+
+def _check_line(market: str, side: str, player: str | None, point: float | None) -> None:
+    """A spread, a total or a player's over or under on a game needs its line.
+
+    Without it, the closing price could be for another line altogether.
+    """
+    over_under = player is not None and side.casefold() in OVER_UNDER
+    if point is None and (market in (SPREADS, TOTALS) or over_under):
+        raise BetLogError(
+            "a spread, a total or an over or under on a player needs its line. Add --point, "
+            "such as --point -6.5."
+        )
+
+
+def _closing_hint(bet: Bet, event: Event | None, now: datetime) -> str:
+    """Whether and how the bet can be given a closing price, for the owner to read."""
+    if event is not None and event.started(now):
+        return "It will not get a closing price: the game has kicked off."
+    if bet.is_parlay:
+        return (
+            "It can get a closing price once each leg is matched to its game with "
+            f"`sportstools bets leg {bet.id}`."
+        )
+    if capturable(bet):
+        if bet.market in FEATURED_MARKETS:
+            return (
+                "Run `sportstools bets close` within an hour of kickoff to read its closing price."
+            )
+        return (
+            "Run `sportstools bets close --props` within an hour of kickoff to read its "
+            "closing price. A prop is read one game at a time, at up to a credit for each "
+            "prop market on the game."
+        )
+    return _no_close_yet(bet)
+
+
+def _no_close_yet(bet: Bet) -> str:
+    """Why a bet that is not a parlay cannot be given a closing price as it is logged."""
+    on_a_player = bet.player is not None or bet.market.startswith("player_")
+    if bet.event_id is None and (bet.market in FEATURED_MARKETS or on_a_player):
+        player = " --player NAME" if bet.player is None and on_a_player else ""
+        return (
+            "It will not get a closing price until it is matched to its game: "
+            f"`sportstools bets link {bet.id} --game TEAM{player}`."
+        )
+    if bet.event_id is not None and on_a_player and bet.player is None:
+        return (
+            "It will not get a closing price: a player prop needs its player, with --player, "
+            "and its side as the book names it, such as over or under, with --pick."
+        )
+    return (
+        "It will not get a closing price: that needs a moneyline, a spread, a total or a "
+        "player prop, on a game and with its line, or a parlay whose legs are matched."
+    )
 
 
 def _import(source: Path, path: Path) -> str:
@@ -432,23 +564,192 @@ def _close(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) 
     if not wanted:
         text = f"No open bet kicks off in the next {args.within} minutes, so no price was read."
         upcoming = next_due(bets, now)
-        if upcoming is not None and upcoming.kickoff is not None:
+        if upcoming is not None and upcoming.pick.kickoff is not None:
             text += (
-                f"\nThe next is bet #{upcoming.id}, {upcoming.event}, "
-                f"{when(upcoming.kickoff, now.tzinfo)}."
+                f"\nThe next is {_what(upcoming)}, {upcoming.pick.event}, "
+                f"{when(upcoming.pick.kickoff, now.tzinfo)}."
             )
         return text
-    events: list[Event] = []
+    featured = [target for target in wanted if not target.is_prop]
+    props = [target for target in wanted if target.is_prop]
+    reads = prop_reads(props)
+    most = sum(credit_cost(read.markets, CONSENSUS_BOOKS) for read in reads)
+    reading = featured + props if args.props else featured
+    unread = [] if args.props else _props_unread(props, len(reads), most)
+    if not reading:
+        return "\n".join(unread)
     with odds() as source:
-        for sport in sorted({bet.sport for bet in wanted}):
-            # Each market costs a credit, so only the ones an open bet is on are read.
-            markets = sorted({bet.market for bet in wanted if bet.sport == sport})
-            events += source.odds(sport, markets, CONSENSUS_BOOKS)
+        events = _read_prices(source, featured, reads if args.props else [])
+        if args.props and reads:
+            unread = [
+                f"Reading the props on {count(len(reads), 'game')} could cost up to "
+                f"{count(most, 'credit')}. A game read in the last ten minutes costs none."
+            ]
         usage = source.usage()
-    result = capture(bets, wanted, events, now)
+    result = capture(bets, reading, events, now)
     if result.captured:
         write_log(path, result.bets)
-    return render_capture(result, now, usage)
+    return render_capture(result, now, usage, unread)
+
+
+def _read_prices(
+    source: OddsSource, featured: Sequence[Target], reads: Sequence[PropRead]
+) -> list[Event]:
+    """Every game with the markets the wanted bets and legs are on.
+
+    The three main markets are read for every game of a sport at once, and each market
+    costs a credit, so only the ones an open bet is on are read. Props are read one game
+    at a time, and added to that game's event so it is one event.
+    """
+    events: list[Event] = []
+    for sport in sorted({target.bet.sport for target in featured}):
+        markets = sorted({target.pick.market for target in featured if target.bet.sport == sport})
+        events += source.odds(sport, markets, CONSENSUS_BOOKS)
+    for read in reads:
+        try:
+            game = source.event_odds(read.sport, read.event_id, read.markets, CONSENSUS_BOOKS)
+        except OddsNotFoundError:
+            # The game is gone from the provider's list, which the capture then says.
+            continue
+        events = with_game(events, game)
+    return events
+
+
+def _what(target: Target) -> str:
+    """A bet, or a parlay's leg, by its number."""
+    if target.leg is None:
+        return f"bet #{target.bet.id}"
+    return f"leg {target.leg + 1} of bet #{target.bet.id}"
+
+
+def _props_unread(props: list[Target], games: int, most: int) -> list[str]:
+    """What `close` says about the props it did not read: how many, and what they cost."""
+    if not props:
+        return []
+    return [
+        f"Not read: {count(len(props), 'player prop')} on {count(games, 'game')}. Props "
+        f"are read one game at a time, and these could cost up to {count(most, 'credit')}. "
+        "Run `sportstools bets close --props` to read them."
+    ]
+
+
+def _matching_game(
+    events: Sequence[Event],
+    args: argparse.Namespace,
+    placed: datetime,
+    now: datetime,
+    known: datetime | None = None,
+) -> Event:
+    """The game `--game` names, on the day `--kickoff` gives or the bet already holds."""
+    kickoff = _moment(args.kickoff, "--kickoff") if args.kickoff else known
+    day = _day(kickoff) if kickoff else None
+    return find_game(events, args.game, placed, now, day)
+
+
+def _open_bet(bets: list[Bet], bet_id: int) -> Bet:
+    bet = find(bets, bet_id)
+    if not bet.is_open:
+        raise BetLogError(f"bet #{bet.id} has settled, so it needs no closing price")
+    return bet
+
+
+def _link(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) -> str:
+    bets = read_log(path)
+    bet = _open_bet(bets, args.id)
+    if bet.is_parlay:
+        raise BetLogError(
+            f"bet #{bet.id} is a parlay. Match each of its legs to its game with "
+            f"`sportstools bets leg {bet.id}`."
+        )
+    if bet.event_id is not None:
+        raise BetLogError(f"bet #{bet.id} is matched to its game already: {bet.event}")
+    if args.point is not None and bet.point is not None:
+        raise BetLogError(f"bet #{bet.id} has its line already: {bet.point:g}")
+    if args.player is not None and bet.player is not None:
+        raise BetLogError(f"bet #{bet.id} names its player already: {bet.player}")
+    point = bet.point if args.point is None else args.point
+    player = bet.player if args.player is None else args.player
+    selection = args.pick or bet.selection
+    _check_line(bet.market, selection, player, point)
+    with odds() as source:
+        event = _matching_game(source.events(bet.sport), args, bet.placed, now, bet.kickoff)
+    try:
+        side = _side(bet.market, selection, event)
+    except BetLogError as error:
+        text = str(error).removesuffix(" Name one of the teams.")
+        raise BetLogError(f"{text} Name one of the teams with --pick.") from None
+    changed = _new_bet(
+        bet.model_dump()
+        | {
+            "event": _game_text(event),
+            "kickoff": event.kickoff,
+            "event_id": event.event_id,
+            "selection": side,
+            "player": player,
+            "point": point,
+        }
+    )
+    write_log(path, replace(bets, changed))
+    game = f"{changed.event}, {when(event.kickoff, now.tzinfo)}"
+    closing = _closing_hint(changed, event, now)
+    return f"Matched bet #{changed.id} to its game: {pick(changed)}\n    {game}\n{closing}"
+
+
+def _leg(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) -> str:
+    bets = read_log(path)
+    bet = _open_bet(bets, args.id)
+    if not bet.is_parlay:
+        raise BetLogError(
+            f"bet #{bet.id} is not a parlay. A bet of its own is matched to its game with "
+            f"`sportstools bets link {bet.id}`."
+        )
+    if args.legs is not None and bet.leg_count is not None and args.legs != bet.leg_count:
+        raise BetLogError(f"bet #{bet.id} was logged with {bet.leg_count} legs")
+    legs = args.legs or bet.leg_count
+    if legs is None:
+        raise BetLogError(
+            f"say how many legs bet #{bet.id} has with --legs, so it is known when all are in"
+        )
+    if len(bet.legs) >= legs:
+        raise BetLogError(f"all {legs} legs of bet #{bet.id} are matched already")
+    market = args.market
+    _check_line(market, args.pick, args.player, args.point)
+    with odds() as source:
+        event = _matching_game(source.events(bet.sport), args, bet.placed, now)
+    leg = {
+        "event": _game_text(event),
+        "event_id": event.event_id,
+        "kickoff": event.kickoff,
+        "market": market,
+        "selection": _side(market, args.pick, event),
+        "player": args.player,
+        "point": args.point,
+    }
+    held = [each.model_dump(exclude_none=True) for each in bet.legs]
+    changed = _new_bet(bet.model_dump() | {"leg_count": legs, "legs": [*held, leg]})
+    write_log(path, replace(bets, changed))
+    number = len(changed.legs)
+    added = changed.legs[-1]
+    lines = [
+        f"Matched leg {number} of {legs} of bet #{changed.id}: {leg_side(added)}",
+        f"    {added.event}, {when(added.kickoff, now.tzinfo)}",
+    ]
+    if same_game(changed):
+        lines.append(parlay_waiting(changed) or "")
+    elif event.started(now):
+        lines.append(
+            "This leg's game has kicked off, so neither it nor the parlay gets a closing price."
+        )
+    else:
+        text = (
+            "Run `sportstools bets close` within an hour of each leg's kickoff to read its "
+            "closing price."
+        )
+        if not complete(changed):
+            left = legs - number
+            text += f" {count(left, 'more leg')} to match before the parlay can get one."
+        lines.append(text)
+    return "\n".join(lines)
 
 
 __all__ = ["BetsError", "add_parser", "run"]

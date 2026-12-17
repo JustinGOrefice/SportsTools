@@ -14,11 +14,16 @@ from sportstools.bets.closing import (
     LEVEL,
     Capture,
     ClosingValue,
+    Pick,
+    Target,
     capturable,
     closing_value,
     lead_time,
+    parlay_close,
+    parlay_waiting,
+    targets,
 )
-from sportstools.bets.models import Bet
+from sportstools.bets.models import Bet, Leg
 from sportstools.odds.models import BOOK_NAMES, MONEYLINE, OWNER_BOOKS, SPREADS, TOTALS, Usage
 from sportstools.promos.report import age, money, when
 
@@ -173,21 +178,28 @@ def points(number: float) -> str:
     return f"{abs(number):g} point" + ("" if abs(number) == 1 else "s")
 
 
+def side(market: str, selection: str, point: float | None, player: str | None = None) -> str:
+    """A side and its line, as they would be read out, after a prop's player."""
+    if player is not None:
+        selection = f"{player} {selection}"
+    if market == MONEYLINE:
+        return f"{selection} moneyline"
+    if point is None:
+        return f"{selection} ({market})"
+    number = f"{point:+g}" if market == SPREADS else f"{point:g}"
+    known = market in (SPREADS, TOTALS)
+    return f"{selection} {number}" if known else f"{selection} {number} ({market})"
+
+
 def line(
     market: str, selection: str, point: float | None, odds: float, player: str | None = None
 ) -> str:
     """A side, its line and its odds, as they would be read out, after a prop's player."""
-    if player is not None:
-        selection = f"{player} {selection}"
-    if market == MONEYLINE:
-        side = f"{selection} moneyline"
-    elif point is None:
-        side = f"{selection} ({market})"
-    else:
-        number = f"{point:+g}" if market == SPREADS else f"{point:g}"
-        known = market in (SPREADS, TOTALS)
-        side = f"{selection} {number}" if known else f"{selection} {number} ({market})"
-    return f"{side} {odds:+g}"
+    return f"{side(market, selection, point, player)} {odds:+g}"
+
+
+def leg_side(leg: Leg) -> str:
+    return side(leg.market, leg.selection, leg.point, leg.player)
 
 
 def boost_text(bet: Bet) -> str:
@@ -219,18 +231,33 @@ def outcome(bet: Bet) -> str:
     return name if profit is None else f"{name} {signed(profit)}"
 
 
-def closing_line(bet: Bet) -> str | None:
-    """A bet's closing price and how the bet compares with it. None when there is none."""
-    value = closing_value(bet)
-    if value is None or bet.closing_odds is None:
-        return None
-    text = f"Closing price: {bet.closing_odds:+g}"
-    if bet.closing_point is not None:
-        number = f"{bet.closing_point:+g}" if bet.market == SPREADS else f"{bet.closing_point:g}"
-        text = f"Closing line: {number} at {bet.closing_odds:+g}"
-    before = lead_time(bet)
+def _close_seen(pick: Pick) -> str:
+    """A bet's or a leg's closing line or price, and how long before kickoff it was seen."""
+    text = f"Closing price: {pick.closing_odds:+g}"
+    if pick.closing_point is not None:
+        number = f"{pick.closing_point:+g}" if pick.market == SPREADS else f"{pick.closing_point:g}"
+        text = f"Closing line: {number} at {pick.closing_odds:+g}"
+    before = lead_time(pick)
     if before is not None:
         text += f", seen {age(before)} before kickoff"
+    return text
+
+
+def closing_line(bet: Bet) -> str | None:
+    """A bet's closing price and how the bet compares with it. None when there is none.
+
+    A parlay's closing price is the one its legs' closes make.
+    """
+    value = closing_value(bet)
+    if value is None:
+        return None
+    close = parlay_close(bet)
+    if close is not None:
+        text = f"Closing price from its {count(len(bet.legs), 'leg')}: {close.odds:+d}"
+    elif bet.closing_odds is not None:
+        text = _close_seen(bet)
+    else:
+        return None
     if value.price_gain is None:
         way = "better" if value.line_gain > 0 else "worse"
         text += f". Your line is {points(value.line_gain)} {way} than the close."
@@ -246,6 +273,18 @@ def closing_line(bet: Bet) -> str | None:
     if value.fair_edge is not None:
         text += f", an edge of {value.fair_edge:+.1%} at the closing fair chance"
     return text + "." + _boost_worth(value)
+
+
+def leg_lines(bet: Bet, now: datetime) -> list[str]:
+    """A parlay's matched legs, each with its game and any close read for it."""
+    lines = []
+    for number, leg in enumerate(bet.legs, 1):
+        lines.append(
+            f"    Leg {number}: {leg_side(leg)}, {leg.event}, {when(leg.kickoff, now.tzinfo, now)}"
+        )
+        if leg.closing_odds is not None:
+            lines.append(f"      {_close_seen(leg)}")
+    return lines
 
 
 def _boost_worth(value: ClosingValue) -> str:
@@ -269,8 +308,11 @@ def bet_lines(bet: Bet, now: datetime) -> list[str]:
         f"#{bet.id} {outcome(bet)}: {pick(bet)}",
         f"    {game}. Placed {when(bet.placed, zone, now)}.",
     ]
+    lines += leg_lines(bet, now)
     if close := closing_line(bet):
         lines.append(f"    {close}")
+    elif bet.is_open and (waiting := parlay_waiting(bet)):
+        lines.append(f"    {waiting}")
     if bet.notes:
         lines.append(f"    Note: {bet.notes}")
     return lines
@@ -332,14 +374,15 @@ NO_CLOSE_YET = (
 )
 NO_CLOSE_TO_READ = (
     "  No bet has a closing price, and no open bet can be given one: that takes a "
-    "moneyline, a spread or a total logged with --game."
+    "moneyline, a spread, a total or a player prop matched to its game, with --game or "
+    "`sportstools bets link`, or a parlay whose legs are matched with `sportstools bets leg`."
 )
 
 
 def _closing(bets: Sequence[Bet]) -> list[str]:
     total = closing_tally(bets)
     if not total.bets:
-        waiting = any(capturable(bet) for bet in bets)
+        waiting = any(capturable(bet) or targets(bet) for bet in bets)
         return ["Closing-line value", NO_CLOSE_YET if waiting else NO_CLOSE_TO_READ]
     seen = ""
     if total.timed:
@@ -414,13 +457,44 @@ def usage_line(usage: Usage, zone: tzinfo | None) -> str:
     )
 
 
-def render_capture(result: Capture, now: datetime, usage: Usage | None) -> str:
-    """What a closing-price capture read, and what it could not."""
+def _heading(target: Target) -> str:
+    """The bet, or the parlay's leg, a closing price was read or missed for."""
+    bet = target.bet
+    if target.leg is None:
+        return f"#{bet.id} {pick(bet)}"
+    leg = bet.legs[target.leg]
+    of = f" of {bet.leg_count}" if bet.leg_count is not None else ""
+    book = BOOK_NAMES.get(bet.book, bet.book)
+    return f"#{bet.id} leg {target.leg + 1}{of}: {leg_side(leg)} at {book}"
+
+
+def render_capture(
+    result: Capture, now: datetime, usage: Usage | None, unread: Sequence[str] = ()
+) -> str:
+    """What a closing-price capture read, and what it could not.
+
+    `unread` is what the capture left for another run, such as props not asked for.
+    """
     lines = [f"Closing prices at {when(now, now.tzinfo)}"]
-    for bet in result.captured:
-        lines += [f"#{bet.id} {pick(bet)}", f"    {bet.event}", f"    {closing_line(bet)}"]
+    for number, target in enumerate(result.captured):
+        bet = target.bet
+        lines.append(_heading(target))
+        if target.leg is None:
+            lines += [f"    {bet.event}", f"    {closing_line(bet)}"]
+            continue
+        leg = bet.legs[target.leg]
+        lines += [f"    {leg.event}", f"    {_close_seen(leg)}"]
+        later = result.captured[number + 1 :]
+        if not any(other.bet.id == bet.id for other in later):
+            # Once, under the last leg read for the parlay.
+            if close := closing_line(bet):
+                lines.append(f"    The parlay: {close}")
+            elif waiting := parlay_waiting(bet):
+                lines.append(f"    The parlay: {waiting}")
     for miss in result.missed:
-        lines += [f"#{miss.bet.id} {pick(miss.bet)}", f"    No closing price: {miss.reason}."]
+        lines += [_heading(miss.target), f"    No closing price: {miss.reason}."]
+    if unread:
+        lines += ["", *unread]
     if usage is not None:
         lines += ["", usage_line(usage, now.tzinfo)]
     return "\n".join(lines)

@@ -3,7 +3,7 @@ from datetime import timedelta
 import pytest
 
 from sportstools.bets.bankroll import HELPLINE, BankrollRules, standing
-from sportstools.bets.closing import Capture, Missed
+from sportstools.bets.closing import Capture, Missed, Target
 from sportstools.bets.report import (
     ClosingTally,
     Tally,
@@ -265,7 +265,8 @@ def test_the_report_says_so_when_there_is_nothing_to_report_yet() -> None:
 
 
 def test_the_report_does_not_send_you_to_read_a_closing_price_no_open_bet_can_have() -> None:
-    # A prop gets no closing price, and neither does a bet logged in the owner's own words.
+    # A prop without its player gets no closing price, and nor does a bet logged in the
+    # owner's own words until it is matched to its game.
     prop = bet(market="player_points", selection="Made-up Player 30+ points", point=None)
     own_words = bet(id=2, event_id=None)
     waiting = bet(id=3)
@@ -274,7 +275,9 @@ def test_the_report_does_not_send_you_to_read_a_closing_price_no_open_bet_can_ha
         text = render_report(unreadable, NOW)
         assert (
             "  No bet has a closing price, and no open bet can be given one: that takes a "
-            "moneyline, a spread or a total logged with --game."
+            "moneyline, a spread, a total or a player prop matched to its game, with --game or "
+            "`sportstools bets link`, or a parlay whose legs are matched with "
+            "`sportstools bets leg`."
         ) in text
         assert "Run `sportstools bets close`" not in text
     assert "  No bet has a closing price yet. Run `sportstools bets close`" in render_report(
@@ -291,10 +294,10 @@ def test_a_return_is_left_out_when_only_bonus_bets_have_settled() -> None:
 
 def test_a_capture_lists_what_it_read_and_what_it_could_not() -> None:
     captured = bet(**closed(odds=100))
-    missed = Missed(bet(id=2, book="draftkings"), "the game has kicked off")
+    missed = Missed(Target(bet(id=2, book="draftkings")), "the game has kicked off")
     usage = Usage(remaining=499, used=1, last_cost=1, as_of=NOW)
 
-    text = render_capture(Capture([captured], [captured], [missed]), NOW, usage)
+    text = render_capture(Capture([captured], [Target(captured)], [missed]), NOW, usage)
 
     assert text.splitlines() == [
         "Closing prices at Sun Dec 13, 12:30 PM EST",
@@ -365,3 +368,46 @@ def test_the_bankroll_names_the_rule_that_binds() -> None:
     assert "$0.00. The open bets could take you to the loss limit, so no stake" in over
     assert "$0.00. The loss limit is reached, so no stake is suggested." in spent
     assert "which leaves $0.00 before the loss limit\n" in spent
+
+
+def test_a_parlay_is_listed_with_its_legs_and_its_close_from_them() -> None:
+    def leg(event_id: str, selection: str, odds: int) -> dict[str, object]:
+        return {
+            "event": "A made-up game",
+            "event_id": event_id,
+            "kickoff": KICKOFF,
+            "market": "h2h",
+            "selection": selection,
+            "closing_odds": odds,
+            "closing_fair": 0.6,
+            "closing_seen": KICKOFF - timedelta(minutes=20),
+        }
+
+    parlay = bet(
+        event="Two-leg parlay",
+        event_id=None,
+        kickoff=None,
+        market="parlay",
+        selection="Chiefs and Lions",
+        point=None,
+        odds=264,
+        leg_count=2,
+        legs=[leg("a" * 32, "Kansas City Chiefs", -150), leg("b" * 32, "Detroit Lions", -150)],
+    )
+
+    assert closing_line(parlay) == (
+        "Closing price from its 2 legs: +178. Your price pays 31.0% more, an edge of +31.0% "
+        "at the closing fair chance."
+    )
+    assert render_list([parlay], NOW).splitlines() == [
+        "#1 open: Chiefs and Lions (parlay) +264 at FanDuel, $20.00",
+        "    Two-leg parlay. Placed Thu Dec 10, 4:00 PM EST.",
+        "    Leg 1: Kansas City Chiefs moneyline, A made-up game, Sun Dec 13, 1:00 PM EST",
+        "      Closing price: -150, seen 20 min before kickoff",
+        "    Leg 2: Detroit Lions moneyline, A made-up game, Sun Dec 13, 1:00 PM EST",
+        "      Closing price: -150, seen 20 min before kickoff",
+        (
+            "    Closing price from its 2 legs: +178. Your price pays 31.0% more, an edge of "
+            "+31.0% at the closing fair chance."
+        ),
+    ]

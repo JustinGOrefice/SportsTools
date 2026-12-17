@@ -5,18 +5,22 @@ bet, is the best early sign that picks are good, long before a win-loss record m
 anything. The Odds API sells past prices on paid plans only, so the closing price is read
 shortly before kickoff and kept in the log.
 
-Only moneylines, spreads and totals are captured. One call covers every game of a sport
-and costs one credit for each of those markets that an open bet is on.
+A moneyline, a spread or a total is read for every game of a sport in one call, which
+costs one credit for each of those markets that an open bet is on. A player prop is read
+one game at a time, at up to a credit for each prop market on that game, so its read is
+asked for apart. A parlay's closing price is worked out from the closes of its legs, each
+read before its own game kicks off, once every leg is matched to a game.
 """
 
+import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sportstools.bets.models import Bet
-from sportstools.odds.consensus import FairChance, Selection, fair_chances
+from sportstools.bets.models import OVER_UNDER, Bet, Leg
+from sportstools.odds.consensus import FairChance, Selection, fair_chances, selection
 from sportstools.odds.maths import american_from_decimal, decimal_from_american, edge
-from sportstools.odds.models import FEATURED_MARKETS, SPREADS, TOTALS, Event
+from sportstools.odds.models import FEATURED_MARKETS, SPREADS, TOTALS, Event, Outcome
 
 # How long before kickoff a price is still read as the closing price.
 CLOSING_WINDOW = timedelta(minutes=60)
@@ -28,21 +32,48 @@ AHEAD = "ahead"
 LEVEL = "level"
 BEHIND = "behind"
 
+# A bet or a parlay's leg: what a closing price is read for. Both carry the same fields.
+Pick = Bet | Leg
+
+
+@dataclass(frozen=True)
+class Target:
+    """A bet, or one leg of a parlay, whose closing price is to be read."""
+
+    bet: Bet
+    # The leg's place among the parlay's legs, counted from 0. None for a bet of its own.
+    leg: int | None = None
+
+    @property
+    def pick(self) -> Pick:
+        return self.bet if self.leg is None else self.bet.legs[self.leg]
+
+    @property
+    def is_prop(self) -> bool:
+        return is_prop(self.pick)
+
 
 @dataclass(frozen=True)
 class Missed:
-    """A bet whose closing price could not be read, and why."""
+    """A bet or a leg whose closing price could not be read, and why."""
 
-    bet: Bet
+    target: Target
     reason: str
+
+    @property
+    def bet(self) -> Bet:
+        return self.target.bet
 
 
 @dataclass(frozen=True)
 class Capture:
-    """The log after a capture, with the bets that got a closing price and the rest."""
+    """The log after a capture, with what got a closing price and what did not.
+
+    Each captured target carries its bet as the log now holds it.
+    """
 
     bets: list[Bet]
-    captured: list[Bet]
+    captured: list[Target]
     missed: list[Missed]
 
 
@@ -77,108 +108,288 @@ class ClosingValue:
         return AHEAD if gain > 0 else BEHIND
 
 
-def capturable(bet: Bet) -> bool:
-    """Whether a closing price can be read for the bet at all.
+@dataclass(frozen=True)
+class ParlayClose:
+    """A parlay's closing price, from the closes of its legs at the parlay's book."""
 
-    A spread or a total needs its line, because the close is compared with it.
+    # The legs' closing prices multiplied, as a decimal price.
+    price: float
+    # The legs' closing fair chances multiplied. None unless every leg has one.
+    fair: float | None
+
+    @property
+    def odds(self) -> int:
+        """The price as American odds, to the nearest whole number."""
+        return american_from_decimal(self.price)
+
+
+def is_prop(pick: Pick) -> bool:
+    """Whether the pick is a player prop: on a player, in a market other than the three."""
+    return pick.player is not None and pick.market not in FEATURED_MARKETS
+
+
+def _line_missing(pick: Pick) -> bool:
+    """A spread, a total or an over or under on a player needs its line: the close is
+    compared with it."""
+    needs_line = pick.market in (SPREADS, TOTALS) or (
+        is_prop(pick) and pick.selection.casefold() in OVER_UNDER
+    )
+    return needs_line and pick.point is None
+
+
+def matched(pick: Pick) -> bool:
+    """Whether a closing price can be read for a bet or a leg on its own.
+
+    It needs the odds provider's game, a moneyline, a spread, a total or a player prop,
+    and the line where the market has one.
     """
     return (
-        bet.is_open
-        and bet.event_id is not None
-        and bet.kickoff is not None
-        and bet.market in FEATURED_MARKETS
-        and not _line_missing(bet)
+        pick.event_id is not None
+        and pick.kickoff is not None
+        and (pick.market in FEATURED_MARKETS or is_prop(pick))
+        and not _line_missing(pick)
     )
 
 
-def _line_missing(bet: Bet) -> bool:
-    return bet.market in (SPREADS, TOTALS) and bet.point is None
+def complete(bet: Bet) -> bool:
+    """Whether every leg of a parlay is matched to a game."""
+    return (
+        bet.leg_count is not None
+        and len(bet.legs) == bet.leg_count
+        and all(matched(leg) for leg in bet.legs)
+    )
 
 
-def due(bets: Iterable[Bet], now: datetime, window: timedelta = CLOSING_WINDOW) -> list[Bet]:
-    """The open bets whose games kick off within the window, and have not started."""
+def same_game(bet: Bet) -> bool:
+    """Whether two legs of a parlay are on one game.
+
+    A book prices a same-game parlay as a whole, for how its legs go together, so the
+    closes of the legs do not make its closing price.
+    """
+    games = [leg.event_id for leg in bet.legs]
+    return len(set(games)) < len(games)
+
+
+def capturable(bet: Bet) -> bool:
+    """Whether a closing price can be read for the bet at all.
+
+    A parlay can be given one once every leg is matched to a game, unless two legs are on
+    the same game.
+    """
+    if not bet.is_open:
+        return False
+    if bet.is_parlay:
+        return complete(bet) and not same_game(bet)
+    return matched(bet)
+
+
+def targets(bet: Bet) -> list[Target]:
+    """What a closing price is read for on an open bet: the bet, or each matched leg.
+
+    A leg is read before its own game kicks off, whether or not the rest of the parlay's
+    legs are in yet, because its game may be the first to start.
+    """
+    if not bet.is_open:
+        return []
+    if bet.is_parlay:
+        if same_game(bet):
+            return []
+        return [Target(bet, index) for index, leg in enumerate(bet.legs) if matched(leg)]
+    return [Target(bet)] if matched(bet) else []
+
+
+def due(bets: Iterable[Bet], now: datetime, window: timedelta = CLOSING_WINDOW) -> list[Target]:
+    """The bets and legs whose games kick off within the window, and have not started."""
     return [
-        bet
+        target
         for bet in bets
-        if capturable(bet) and bet.kickoff is not None and now < bet.kickoff <= now + window
+        for target in targets(bet)
+        if (kickoff := target.pick.kickoff) is not None and now < kickoff <= now + window
     ]
 
 
-def next_due(bets: Iterable[Bet], now: datetime) -> Bet | None:
-    """The open bet whose game kicks off next, among those a price can be read for."""
-    waiting = [bet for bet in bets if capturable(bet) and bet.kickoff and bet.kickoff > now]
-    return min(waiting, key=lambda bet: bet.kickoff or now, default=None)
+def next_due(bets: Iterable[Bet], now: datetime) -> Target | None:
+    """The bet or leg whose game kicks off next, among those a price can be read for."""
+    waiting = [
+        target
+        for bet in bets
+        for target in targets(bet)
+        if (kickoff := target.pick.kickoff) is not None and kickoff > now
+    ]
+    return min(waiting, key=lambda target: target.pick.kickoff or now, default=None)
+
+
+@dataclass(frozen=True)
+class PropRead:
+    """One game whose player props are to be read, and the markets to read on it."""
+
+    sport: str
+    event_id: str
+    markets: tuple[str, ...]
+
+
+def prop_reads(wanted: Iterable[Target]) -> list[PropRead]:
+    """The one-game reads the wanted props need, each game once with all its markets."""
+    games: dict[tuple[str, str], set[str]] = {}
+    for target in wanted:
+        pick = target.pick
+        if target.is_prop and pick.event_id is not None:
+            games.setdefault((target.bet.sport, pick.event_id), set()).add(pick.market)
+    return [
+        PropRead(sport, event_id, tuple(sorted(markets)))
+        for (sport, event_id), markets in sorted(games.items())
+    ]
 
 
 def capture(
-    bets: Sequence[Bet], wanted: Sequence[Bet], events: Iterable[Event], now: datetime
+    bets: Sequence[Bet], wanted: Sequence[Target], events: Iterable[Event], now: datetime
 ) -> Capture:
-    """Read the closing price of each wanted bet from the events, and put it in the log.
+    """Read the closing price of each wanted bet or leg from the events, and keep it.
 
-    A later capture replaces an earlier one, so the last one before kickoff stands.
+    A game read more than once must come as one event, with every market it was read
+    for. A later capture replaces an earlier one, so the last one before kickoff stands.
     """
     games = {event.event_id: event for event in events}
     chances = fair_chances(games.values())
-    captured: list[Bet] = []
+    changed: dict[int, Bet] = {}
+    done: list[tuple[int, int | None]] = []
     missed: list[Missed] = []
-    for bet in wanted:
-        event = games.get(bet.event_id or "")
-        result = _closing(bet, event, chances, now)
+    for target in wanted:
+        pick = target.pick
+        result = _closing(target.bet.book, pick, games.get(pick.event_id or ""), chances, now)
         if isinstance(result, str):
-            missed.append(Missed(bet, result))
+            missed.append(Missed(target, result))
+            continue
+        bet = changed.get(target.bet.id, target.bet)
+        if target.leg is None:
+            bet = bet.model_copy(update=result)
         else:
-            captured.append(result)
-    changed = {bet.id: bet for bet in captured}
+            legs = list(bet.legs)
+            legs[target.leg] = legs[target.leg].model_copy(update=result)
+            bet = bet.model_copy(update={"legs": tuple(legs)})
+        changed[bet.id] = bet
+        done.append((bet.id, target.leg))
+    captured = [Target(changed[bet_id], leg) for bet_id, leg in done]
     return Capture([changed.get(bet.id, bet) for bet in bets], captured, missed)
 
 
 def _closing(
-    bet: Bet, event: Event | None, chances: Mapping[Selection, FairChance], now: datetime
-) -> Bet | str:
-    """The bet with its closing price filled in, or the reason there is none."""
+    book_key: str,
+    pick: Pick,
+    event: Event | None,
+    chances: Mapping[Selection, FairChance],
+    now: datetime,
+) -> dict[str, object] | str:
+    """The closing fields for the bet or leg, or the reason there are none."""
     if event is None:
         return "the odds provider no longer lists this game"
     if event.started(now) or event.started(event.fetched_at):
         return "the game has kicked off"
-    book = event.book(bet.book)
-    market = book.market(bet.market) if book else None
+    book = event.book(book_key)
+    market = book.market(pick.market) if book else None
     if market is None:
         return "your book shows no price for this market now"
-    outcome = next(
-        (
-            outcome
-            for outcome in market.outcomes
-            if outcome.name.casefold() == bet.selection.casefold() and not outcome.description
-        ),
-        None,
-    )
+    outcome = _outcome(pick, market.outcomes)
     if outcome is None:
-        return f"your book's market has no side called {bet.selection}"
-    fair = chances.get(Selection(event.event_id, market.key, outcome.name, outcome.point))
-    return bet.model_copy(
-        update={
-            "closing_odds": float(american_from_decimal(outcome.price)),
-            "closing_point": outcome.point,
-            "closing_fair": fair.probability if fair else None,
-            "closing_seen": event.fetched_at,
-        }
-    )
+        if pick.player is not None:
+            return f"your book's market has no {pick.selection} for {pick.player}"
+        return f"your book's market has no side called {pick.selection}"
+    fair = chances.get(selection(event, market, outcome))
+    return {
+        "closing_odds": float(american_from_decimal(outcome.price)),
+        "closing_point": outcome.point,
+        "closing_fair": fair.probability if fair else None,
+        "closing_seen": event.fetched_at,
+    }
 
 
-def line_gain(bet: Bet) -> float:
-    """How many points better than the closing line the bet's line is.
+def _outcome(pick: Pick, outcomes: Sequence[Outcome]) -> Outcome | None:
+    """The book's outcome for the pick's side, and for a prop its player.
+
+    A book may show a player on more than one line in a market. The pick's own line is
+    taken when it is there, and otherwise the nearest one, as a moved line.
+    """
+    player = (pick.player or "").casefold()
+    sides = [
+        outcome
+        for outcome in outcomes
+        if outcome.name.casefold() == pick.selection.casefold()
+        and (outcome.description or "").casefold() == player
+    ]
+    if len(sides) <= 1 or pick.point is None:
+        return sides[0] if sides else None
+    point = pick.point
+    return min(sides, key=lambda outcome: abs((outcome.point or 0.0) - point))
+
+
+def line_gain(pick: Pick) -> float:
+    """How many points better than the closing line the bet's or leg's line is.
 
     A spread is better with a larger handicap: +7.5 beats +6.5, and -6.5 beats -7.5. An
-    over is better with a lower total, and an under with a higher one.
+    over is better with a lower total or player line, and an under with a higher one.
     """
-    if bet.point is None or bet.closing_point is None:
+    if pick.point is None or pick.closing_point is None:
         return 0.0
-    if bet.market == SPREADS:
-        return bet.point - bet.closing_point
-    if bet.market == TOTALS:
-        moved = bet.point - bet.closing_point
-        return -moved if bet.selection.casefold() == "over" else moved
+    if pick.market == SPREADS:
+        return pick.point - pick.closing_point
+    if pick.market == TOTALS or (is_prop(pick) and pick.selection.casefold() in OVER_UNDER):
+        moved = pick.point - pick.closing_point
+        return -moved if pick.selection.casefold() == "over" else moved
     return 0.0
+
+
+def _moved(leg: Leg) -> bool:
+    return (
+        leg.point is not None and leg.closing_point is not None and leg.closing_point != leg.point
+    )
+
+
+def parlay_close(bet: Bet) -> ParlayClose | None:
+    """A parlay's closing price, from the closes of its legs at its book.
+
+    A book prices a parlay of legs on different games at their prices multiplied, so
+    the legs' closing prices multiplied are what the parlay would have paid at the close.
+    None until every leg is matched and has its close, when two legs are on one game, and
+    when a leg's line moved: the close is then a price for another parlay.
+    """
+    if not complete(bet) or same_game(bet):
+        return None
+    closes = [leg.closing_odds for leg in bet.legs]
+    if any(odds is None for odds in closes) or any(_moved(leg) for leg in bet.legs):
+        return None
+    price = math.prod(decimal_from_american(odds) for odds in closes if odds is not None)
+    fairs = [leg.closing_fair for leg in bet.legs]
+    fair = math.prod(chance for chance in fairs if chance is not None)
+    return ParlayClose(price, fair if None not in fairs else None)
+
+
+def parlay_waiting(bet: Bet) -> str | None:
+    """Why a parlay has no closing price yet, in words. None when it has one, or for a bet
+    that is not a parlay or a parlay logged without its legs."""
+    if not bet.is_parlay or bet.leg_count is None or parlay_close(bet) is not None:
+        return None
+    if same_game(bet):
+        return (
+            "Two of its legs are on one game. A book prices a same-game parlay as a whole, "
+            "so the closes of its legs do not make its closing price."
+        )
+    if len(bet.legs) < bet.leg_count:
+        return (
+            f"{len(bet.legs)} of its {bet.leg_count} legs are matched to a game. Add the "
+            "rest with `sportstools bets leg` so it can get a closing price."
+        )
+    moved = [str(number) for number, leg in enumerate(bet.legs, 1) if _moved(leg)]
+    if moved:
+        legs = "leg " + moved[0] if len(moved) == 1 else "legs " + ", ".join(moved)
+        return (
+            f"The line moved on {legs}, so the closes of its legs are prices for another "
+            "parlay and give it no closing price."
+        )
+    read = sum(leg.closing_odds is not None for leg in bet.legs)
+    return (
+        f"Closing prices read for {read} of its {bet.leg_count} legs. Each is read within an "
+        "hour of its own game's kickoff."
+    )
 
 
 def closing_value(bet: Bet) -> ClosingValue | None:
@@ -187,26 +398,35 @@ def closing_value(bet: Bet) -> ClosingValue | None:
     A boosted bet is compared at its price before the boost, which the book listed: the
     boosted price beats the close by the boost alone. The boost's worth is kept apart.
 
-    None when none was captured, and for a spread or a total logged without its line:
-    the closing price may be for another line, so there is nothing to compare.
+    None when none was captured, and for a spread, a total or a player's over or under
+    logged without its line: the closing price may be for another line, so there is
+    nothing to compare. A parlay is compared with the close its legs make.
     """
-    if bet.closing_odds is None or _line_missing(bet):
-        return None
     boost_gain = bet.boosted_price / bet.price - 1.0 if bet.boost is not None else None
-    gain = line_gain(bet)
-    if gain:
-        return ClosingValue(gain, None, None, boost_gain)
-    price_gain = bet.price / decimal_from_american(bet.closing_odds) - 1.0
+    if bet.is_parlay:
+        close = parlay_close(bet)
+        if close is None:
+            return None
+        closing_price, closing_fair = close.price, close.fair
+    else:
+        if bet.closing_odds is None or _line_missing(bet):
+            return None
+        gain = line_gain(bet)
+        if gain:
+            return ClosingValue(gain, None, None, boost_gain)
+        closing_price, closing_fair = decimal_from_american(bet.closing_odds), bet.closing_fair
+    price_gain = bet.price / closing_price - 1.0
     fair_edge = boosted_edge = None
-    if bet.closing_fair is not None:
-        fair_edge = edge(bet.price, bet.closing_fair)
+    if closing_fair is not None:
+        fair_edge = edge(bet.price, closing_fair)
         if bet.boost is not None:
-            boosted_edge = edge(bet.boosted_price, bet.closing_fair)
+            boosted_edge = edge(bet.boosted_price, closing_fair)
     return ClosingValue(0.0, price_gain, fair_edge, boost_gain, boosted_edge)
 
 
-def lead_time(bet: Bet) -> timedelta | None:
-    """How long before kickoff the closing price was seen."""
-    if bet.closing_seen is None or bet.kickoff is None:
+def lead_time(pick: Pick) -> timedelta | None:
+    """How long before kickoff the closing price was seen. None for a parlay, whose legs
+    each have their own."""
+    if pick.closing_seen is None or pick.kickoff is None:
         return None
-    return bet.kickoff - bet.closing_seen
+    return pick.kickoff - pick.closing_seen

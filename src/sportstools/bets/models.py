@@ -9,6 +9,7 @@ Odds are American odds here, as the books show them and as the owner types them.
 arithmetic uses the decimal price.
 """
 
+import json
 from datetime import date, datetime
 from typing import Annotated, Literal, Self
 
@@ -26,6 +27,11 @@ from sportstools.odds.maths import decimal_from_american
 from sportstools.odds.models import FEATURED_MARKETS
 from sportstools.odds.the_odds_api import NFL
 from sportstools.promos.models import PENNSYLVANIA
+
+# The market a parlay is logged under. Its legs can be matched to games one at a time.
+PARLAY = "parlay"
+# The two sides of a total, and of a player prop with a line.
+OVER_UNDER = frozenset({"over", "under"})
 
 # How a bet ended. A push and a void both return the stake. A cash-out pays whatever the
 # book offered, so it needs the amount.
@@ -73,6 +79,55 @@ Text = Annotated[str, Field(min_length=1)]
 MAX_BOOST = 1000.0
 
 
+def parse_legs(value: object) -> object:
+    """A parlay's legs as the log keeps them: a JSON list in one cell."""
+    if isinstance(value, str):
+        try:
+            return json.loads(value)
+        except ValueError:
+            raise ValueError("legs is a JSON list, as `sportstools bets leg` writes it") from None
+    return value
+
+
+class Leg(BaseModel):
+    """One leg of a parlay, matched to the odds provider's game so it can get a close.
+
+    A leg carries the same closing fields as a bet: the leg's own price at its book
+    shortly before its game kicks off. The parlay's closing price is worked out from them.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=True)
+
+    event: Text
+    event_id: Text
+    kickoff: Moment
+    market: Text
+    selection: Text
+    player: Text | None = None
+    point: Annotated[float, Field(allow_inf_nan=False)] | None = None
+    closing_odds: Annotated[float, Field(allow_inf_nan=False)] | None = None
+    closing_point: Annotated[float, Field(allow_inf_nan=False)] | None = None
+    closing_fair: Annotated[float, Field(gt=0, lt=1)] | None = None
+    closing_seen: Moment | None = None
+
+    @field_validator("closing_odds")
+    @classmethod
+    def _american(cls, value: float | None) -> float | None:
+        if value is not None:
+            decimal_from_american(value)
+        return value
+
+    @model_validator(mode="after")
+    def _consistent(self) -> Self:
+        if (self.closing_odds is None) != (self.closing_seen is None):
+            raise ValueError("closing_odds and closing_seen go together")
+        if self.player is not None and self.market in FEATURED_MARKETS:
+            raise ValueError(
+                "a moneyline, a spread or a total is on a team: a player is for a prop"
+            )
+        return self
+
+
 class Bet(BaseModel):
     """One bet. The closing fields are filled in later, by the closing-price capture."""
 
@@ -88,7 +143,9 @@ class Bet(BaseModel):
     event: Text
     kickoff: Moment | None = None
     # The kind of wager: "h2h" for a moneyline, "spreads", "totals", or any other name,
-    # such as "parlay". Only the first three can be given a closing price.
+    # such as "parlay". A moneyline, a spread, a total and a player prop on a game looked
+    # up at the odds provider can be given a closing price, and so can a parlay whose
+    # every leg is.
     market: Text
     # The side taken: a team, "Over" or "Under", or whatever describes another kind of bet.
     selection: Text
@@ -120,6 +177,10 @@ class Bet(BaseModel):
     closing_point: Annotated[float, Field(allow_inf_nan=False)] | None = None
     closing_fair: Annotated[float, Field(gt=0, lt=1)] | None = None
     closing_seen: Moment | None = None
+    # How many legs a parlay has, and the ones matched to a game so far. A parlay gets a
+    # closing price only once every leg is in, from the closes of its legs.
+    leg_count: Annotated[int, Field(ge=2)] | None = None
+    legs: Annotated[tuple[Leg, ...], BeforeValidator(parse_legs)] = ()
     notes: str = ""
 
     @field_validator("book", "result", mode="before")
@@ -161,7 +222,17 @@ class Bet(BaseModel):
             raise ValueError(
                 "a moneyline, a spread or a total is on a team: a player is for a prop"
             )
+        if (self.leg_count is not None or self.legs) and not self.is_parlay:
+            raise ValueError(f"only a bet logged with the market {PARLAY} has legs")
+        if self.legs and self.leg_count is None:
+            raise ValueError("a parlay with legs needs leg_count, the number of its legs")
+        if self.leg_count is not None and len(self.legs) > self.leg_count:
+            raise ValueError(f"the parlay has {self.leg_count} legs, and more are logged")
         return self
+
+    @property
+    def is_parlay(self) -> bool:
+        return self.market.casefold() == PARLAY
 
     @property
     def price(self) -> float:
