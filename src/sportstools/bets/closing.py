@@ -60,6 +60,13 @@ class ClosingValue:
     # profit for each dollar staked, had it been placed at the close. None when the line
     # moved, or when no fair chance was read.
     fair_edge: float | None
+    # A boosted bet is compared with the close at its price before the boost, so the
+    # verdict says whether that price was any good. The boost is worth this much more on
+    # top, as a share of that price: 0.2 pays 20% more. None for a bet without a boost.
+    boost_gain: float | None = None
+    # The edge at the closing fair chance once the boost is counted. None as `fair_edge`
+    # is, and for a bet without a boost.
+    boosted_edge: float | None = None
 
     @property
     def verdict(self) -> str:
@@ -177,17 +184,25 @@ def line_gain(bet: Bet) -> float:
 def closing_value(bet: Bet) -> ClosingValue | None:
     """How the bet compares with its closing price.
 
+    A boosted bet is compared at its price before the boost, which the book listed: the
+    boosted price beats the close by the boost alone. The boost's worth is kept apart.
+
     None when none was captured, and for a spread or a total logged without its line:
     the closing price may be for another line, so there is nothing to compare.
     """
     if bet.closing_odds is None or _line_missing(bet):
         return None
+    boost_gain = bet.boosted_price / bet.price - 1.0 if bet.boost is not None else None
     gain = line_gain(bet)
     if gain:
-        return ClosingValue(gain, None, None)
+        return ClosingValue(gain, None, None, boost_gain)
     price_gain = bet.price / decimal_from_american(bet.closing_odds) - 1.0
-    fair_edge = None if bet.closing_fair is None else edge(bet.price, bet.closing_fair)
-    return ClosingValue(0.0, price_gain, fair_edge)
+    fair_edge = boosted_edge = None
+    if bet.closing_fair is not None:
+        fair_edge = edge(bet.price, bet.closing_fair)
+        if bet.boost is not None:
+            boosted_edge = edge(bet.boosted_price, bet.closing_fair)
+    return ClosingValue(0.0, price_gain, fair_edge, boost_gain, boosted_edge)
 
 
 def lead_time(bet: Bet) -> timedelta | None:

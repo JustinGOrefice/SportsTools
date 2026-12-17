@@ -21,6 +21,32 @@ from tests.bets.builders import NOW, bet, settled
 
 EXAMPLE = Path(__file__).parents[2] / "bets.example.csv"
 
+# The columns of a log written before a boost could be logged.
+OLD_COLUMNS = [
+    "id",
+    "placed",
+    "book",
+    "sport",
+    "event",
+    "kickoff",
+    "market",
+    "selection",
+    "player",
+    "point",
+    "odds",
+    "stake",
+    "bonus_bet",
+    "result",
+    "payout",
+    "settled",
+    "event_id",
+    "closing_odds",
+    "closing_point",
+    "closing_fair",
+    "closing_seen",
+    "notes",
+]
+
 IMPORT = """\
 Placed,Book,Event,Market,Selection,Point,Odds,Stake,Bonus Bet,Result
 2026-12-10 16:00,fanduel,Cowboys at Chiefs,spreads,Kansas City Chiefs,-6.5,-110,20,no,
@@ -35,6 +61,7 @@ def test_the_example_file_is_a_log_that_shows_every_result() -> None:
     assert {bet.result for bet in bets} == {"open", "won", "lost", "push", "cash_out"}
     assert any(bet.bonus_bet for bet in bets)
     assert any(bet.closing_odds is not None for bet in bets)
+    assert any(bet.boost is not None and bet.boost_cap is not None for bet in bets)
     # The examples are made up, and are dated in a year no real bet is in.
     assert {bet.placed.year for bet in bets} == {2030}
     assert EXAMPLE.read_text(encoding="utf-8") == render_csv(bets)
@@ -64,7 +91,7 @@ def test_the_log_is_written_and_read_back_unchanged(tmp_path: Path) -> None:
     lines = path.read_text(encoding="utf-8").splitlines()
     assert lines[0] == ",".join(COLUMNS)
     assert lines[2].startswith("2,2026-12-10T16:00:00-05:00,fanduel,americanfootball_nfl,")
-    assert ",+152.5,20.00,yes,cash_out,14.50,2026-12-13T16:00:00-05:00," in lines[2]
+    assert ",+152.5,,,20.00,yes,cash_out,14.50,2026-12-13T16:00:00-05:00," in lines[2]
     assert [path.name for path in path.parent.iterdir()] == ["bets.csv"]
 
 
@@ -210,7 +237,7 @@ def test_props_on_two_players_are_two_bets() -> None:
 
 
 def test_a_log_from_before_the_player_column_still_reads() -> None:
-    header = ",".join(name for name in COLUMNS if name != "player")
+    header = ",".join(name for name in OLD_COLUMNS if name != "player")
     row = "1,2026-12-10T16:00:00-05:00,fanduel,americanfootball_nfl,Cowboys at Chiefs,,h2h,"
     row += "Kansas City Chiefs,,-110,20.00,no,open,,,,,,,,"
 
@@ -218,6 +245,46 @@ def test_a_log_from_before_the_player_column_still_reads() -> None:
 
     assert only.player is None
     assert "player" in render_csv([only]).splitlines()[0].split(",")
+
+
+def test_a_log_from_before_the_boost_columns_still_reads() -> None:
+    header = ",".join(OLD_COLUMNS)
+    row = "1,2026-12-10T16:00:00-05:00,fanduel,americanfootball_nfl,Cowboys at Chiefs,,h2h,"
+    row += "Kansas City Chiefs,,,+150,20.00,no,won,,2026-12-13T16:00:00-05:00,,,,,,"
+
+    (only,) = parse_bets(f"{header}\n{row}\n")
+
+    assert only.boost is None
+    assert only.boost_cap is None
+    assert only.returned == 50.0
+    header_written = render_csv([only]).splitlines()[0].split(",")
+    assert header_written.index("boost") == header_written.index("odds") + 1
+    assert header_written.index("boost_cap") == header_written.index("boost") + 1
+
+
+def test_an_imported_file_takes_a_boost_and_its_cap() -> None:
+    text = (
+        "Placed,Book,Event,Market,Selection,Odds,Boost,Boost Cap,Stake,Result\n"
+        "2026-12-10 16:00,fanduel,Cowboys at Chiefs,h2h,Kansas City Chiefs,+150,50%,25,20,\n"
+        "2026-12-10 16:05,fanduel,Cowboys at Chiefs,h2h,Dallas Cowboys,-110,,,20,\n"
+    )
+
+    boosted, plain = parse_bets(text, number=True)
+
+    assert (boosted.boost, boosted.boost_cap) == (50.0, 25.0)
+    assert boosted.to_win == pytest.approx(45.0)
+    assert (plain.boost, plain.boost_cap) == (None, None)
+    written = render_csv([boosted]).splitlines()[1]
+    assert ",+150,50,25.00,20.00," in written
+
+
+def test_the_same_bet_with_and_without_a_boost_is_two_bets() -> None:
+    log_bets = [bet()]
+
+    result = merge(log_bets, [bet(boost=25)])
+
+    assert result.duplicates == 0
+    assert [added.boost for added in result.added] == [25]
 
 
 def test_bets_are_found_numbered_and_replaced_by_id() -> None:

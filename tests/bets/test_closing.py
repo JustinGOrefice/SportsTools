@@ -228,3 +228,48 @@ def test_a_moved_line_decides_the_verdict_and_no_price_is_compared() -> None:
     assert ahead.verdict == AHEAD
     assert behind is not None
     assert behind.verdict == BEHIND
+
+
+def test_a_boosted_bet_is_compared_at_its_price_before_the_boost() -> None:
+    boosted = bet(
+        odds=100,
+        boost=50,
+        closing_odds=-110,
+        closing_point=-6.5,
+        closing_fair=0.51,
+        closing_seen=SEEN,
+    )
+
+    value = closing_value(boosted)
+
+    assert value is not None
+    # The listed +100 is what beats the close, as it would without the boost.
+    assert value.price_gain == pytest.approx(0.0476, abs=0.0001)
+    assert value.fair_edge == pytest.approx(0.02)
+    # The boost turns 2.0 into 2.5, a quarter more, and the edge with it is 27.5%.
+    assert value.boost_gain == pytest.approx(0.25)
+    assert value.boosted_edge == pytest.approx(0.275)
+    assert value.verdict == AHEAD
+
+
+def test_a_boost_does_not_put_a_worse_price_ahead_of_the_close() -> None:
+    value = closing_value(bet(odds=-120, boost=100, closing_odds=-110, closing_seen=SEEN))
+
+    assert value is not None
+    assert value.verdict == BEHIND
+    assert value.boost_gain is not None
+    assert value.boost_gain > 0
+    assert value.boosted_edge is None
+
+
+def test_a_boosted_bet_on_a_moved_line_keeps_the_boost_apart() -> None:
+    moved = bet(odds=100, boost=50, closing_odds=-105, closing_point=-7.5, closing_seen=SEEN)
+
+    assert closing_value(moved) == ClosingValue(1.0, None, None, 0.25)
+
+
+def test_a_bet_without_a_boost_has_no_boost_to_show() -> None:
+    value = closing_value(bet(odds=100, closing_odds=-110, closing_fair=0.51, closing_seen=SEEN))
+
+    assert value is not None
+    assert (value.boost_gain, value.boosted_edge) == (None, None)

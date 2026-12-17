@@ -95,6 +95,72 @@ def test_a_pick_names_the_book_and_the_stake() -> None:
     assert pick(bet(book="draftkings", bonus_bet=True)).endswith("at DraftKings, $20.00 bonus bet")
 
 
+def test_a_boosted_pick_names_its_boost_and_what_it_would_win() -> None:
+    boosted = bet(market="h2h", point=None, odds=150, boost=50)
+    capped = bet(market="h2h", point=None, odds=150, stake=100, boost=50, boost_cap=25)
+
+    assert pick(boosted) == (
+        "Kansas City Chiefs moneyline +150 with a 50% profit boost at FanDuel, $20.00 to win $45.00"
+    )
+    assert pick(capped) == (
+        "Kansas City Chiefs moneyline +150 with a 50% profit boost (at most $25.00 extra) "
+        "at FanDuel, $100.00 to win $175.00"
+    )
+    assert pick(bet(boost=25, bonus_bet=True)).endswith("$20.00 bonus bet to win $22.73")
+
+
+def test_the_closing_line_shows_a_boost_apart_from_the_price_before_it() -> None:
+    boosted = bet(**closed(odds=100, boost=50, closing_fair=0.51))
+    level = bet(**closed(boost=20))
+    moved = bet(**closed(odds=100, boost=50, closing_point=-7.5))
+
+    assert closing_line(boosted) == (
+        "Closing line: -6.5 at -110, seen 20 min before kickoff. Your price before the boost "
+        "pays 4.8% more, an edge of +2.0% at the closing fair chance. The boost pays 25.0% "
+        "more on top, an edge of +27.5% with it."
+    )
+    assert closing_line(level) == (
+        "Closing line: -6.5 at -110, seen 20 min before kickoff. Your price before the boost "
+        "was the same. The boost pays 9.5% more on top."
+    )
+    assert closing_line(moved) == (
+        "Closing line: -7.5 at -110, seen 20 min before kickoff. Your line is 1 point better "
+        "than the close. The boost pays 25.0% more on top."
+    )
+
+
+def test_the_closing_tally_counts_the_boosts_apart() -> None:
+    bets = [
+        settled("won", **closed(odds=100, boost=50)),
+        settled("lost", id=2, **closed(odds=-120, boost=100)),
+        settled("won", id=3, **closed(odds=100)),
+    ]
+
+    result = closing_tally(bets)
+
+    assert (result.ahead, result.level, result.behind) == (2, 0, 1)
+    assert result.boosted == 2
+    assert result.boost_gain == pytest.approx(0.25 + 1 / 1.2 / (1 + 1 / 1.2))
+    assert closing_tally(season()).boosted == 0
+
+
+def test_the_report_says_how_much_the_boosts_paid() -> None:
+    bets = [
+        settled("won", **closed(odds=100, boost=50)),
+        settled("won", id=2, **closed(odds=100, boost=30)),
+    ]
+
+    report = render_report(bets, EVENING)
+
+    assert (
+        "  2 bets had a profit boost, compared above at the price before it. The boosts "
+        "paid +20.0% more on average."
+    ) in report
+    assert "Ahead of the close: 2. Level: 0. Behind: 0." in report
+    assert "profit +$56.00" in report
+    assert "2 bets had a profit boost" not in render_report(season(), EVENING)
+
+
 def test_the_closing_line_says_how_the_bet_compares() -> None:
     assert closing_line(bet()) is None
     assert closing_line(bet(**closed(odds=100, closing_fair=0.51))) == (

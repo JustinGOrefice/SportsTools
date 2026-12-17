@@ -13,6 +13,7 @@ from sportstools.bets.closing import (
     BEHIND,
     LEVEL,
     Capture,
+    ClosingValue,
     capturable,
     closing_value,
     lead_time,
@@ -36,9 +37,10 @@ NOTES = (
     "Return is the profit as a share of your own money staked on settled bets. A handful "
     "of bets says little: it takes hundreds for a win-loss record to mean anything.",
     "Closing-line value compares the price you took with the last price read at the same "
-    "book before kickoff. A bet whose line moved is counted by the line alone.",
+    "book before kickoff. A bet whose line moved is counted by the line alone. A boosted "
+    "bet is compared at the price before its boost, and the boost is shown apart.",
     "The fair chance at the close is the average across the books read, with each book's "
-    "margin removed. It is an estimate, and a boosted price beats the close by the boost.",
+    "margin removed. It is an estimate.",
     "Every bet is placed by you, by hand, in your own account, while in Pennsylvania.",
 )
 
@@ -83,6 +85,9 @@ class ClosingTally:
     line_moved: int = 0
     lead: timedelta = timedelta(0)
     timed: int = 0
+    # The boosted bets among them, and how much more their boosts paid, summed.
+    boosted: int = 0
+    boost_gain: float = 0.0
 
 
 def tally(bets: Iterable[Bet]) -> Tally:
@@ -115,13 +120,17 @@ def closing_tally(bets: Iterable[Bet]) -> ClosingTally:
     """Compare every bet that has a closing price with it."""
     verdicts = {AHEAD: 0, LEVEL: 0, BEHIND: 0}
     same_line = with_fair = moved = timed = 0
-    price_gain = fair_edge = 0.0
+    price_gain = fair_edge = boost_gain = 0.0
+    boosted = 0
     lead = timedelta(0)
     for bet in bets:
         value = closing_value(bet)
         if value is None:
             continue
         verdicts[value.verdict] += 1
+        if value.boost_gain is not None:
+            boosted += 1
+            boost_gain += value.boost_gain
         if value.price_gain is None:
             moved += 1
         else:
@@ -146,6 +155,8 @@ def closing_tally(bets: Iterable[Bet]) -> ClosingTally:
         moved,
         lead,
         timed,
+        boosted,
+        boost_gain,
     )
 
 
@@ -179,10 +190,25 @@ def line(
     return f"{side} {odds:+g}"
 
 
+def boost_text(bet: Bet) -> str:
+    """A bet's profit boost and its cap, after its odds. Empty for a bet without one."""
+    if bet.boost is None:
+        return ""
+    text = f" with a {bet.boost:g}% profit boost"
+    if bet.boost_cap is not None:
+        text += f" (at most {money(bet.boost_cap)} extra)"
+    return text
+
+
 def pick(bet: Bet) -> str:
-    """A bet in one line: the side, the line, the odds, the book and the stake."""
+    """A bet in one line: the side, the line, the odds, the book and the stake.
+
+    A boosted bet adds its boost, and what a win pays beyond the stake with it.
+    """
     stake = f"{money(bet.stake)} bonus bet" if bet.bonus_bet else money(bet.stake)
-    side = line(bet.market, bet.selection, bet.point, bet.odds, bet.player)
+    side = line(bet.market, bet.selection, bet.point, bet.odds, bet.player) + boost_text(bet)
+    if bet.boost is not None:
+        stake += f" to win {money(bet.to_win)}"
     return f"{side} at {BOOK_NAMES.get(bet.book, bet.book)}, {stake}"
 
 
@@ -207,14 +233,28 @@ def closing_line(bet: Bet) -> str | None:
         text += f", seen {age(before)} before kickoff"
     if value.price_gain is None:
         way = "better" if value.line_gain > 0 else "worse"
-        return f"{text}. Your line is {points(value.line_gain)} {way} than the close."
+        text += f". Your line is {points(value.line_gain)} {way} than the close."
+        return text + _boost_worth(value)
+    # A boosted bet is compared at its price before the boost.
+    boosted = value.boost_gain is not None
+    yours = "Your price before the boost" if boosted else "Your price"
     if value.verdict == LEVEL:
-        text += ". You took the same price"
+        text += f". {yours} was the same" if boosted else ". You took the same price"
     else:
         way = "more" if value.price_gain > 0 else "less"
-        text += f". Your price pays {abs(value.price_gain):.1%} {way}"
+        text += f". {yours} pays {abs(value.price_gain):.1%} {way}"
     if value.fair_edge is not None:
         text += f", an edge of {value.fair_edge:+.1%} at the closing fair chance"
+    return text + "." + _boost_worth(value)
+
+
+def _boost_worth(value: ClosingValue) -> str:
+    """What a boost added, apart from the closing-line value. Empty without a boost."""
+    if value.boost_gain is None:
+        return ""
+    text = f" The boost pays {value.boost_gain:.1%} more on top"
+    if value.boosted_edge is not None:
+        text += f", an edge of {value.boosted_edge:+.1%} with it"
     return text + "."
 
 
@@ -322,6 +362,12 @@ def _closing(bets: Sequence[Bet]) -> list[str]:
         )
     if total.line_moved:
         lines.append(f"  The line itself moved on {count(total.line_moved, 'bet')}.")
+    if total.boosted:
+        lines.append(
+            f"  {count(total.boosted, 'bet')} had a profit boost, compared above at the price "
+            f"before it. The boosts paid {total.boost_gain / total.boosted:+.1%} more on "
+            "average."
+        )
     return lines
 
 
