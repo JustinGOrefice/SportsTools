@@ -1046,6 +1046,49 @@ That was built the same day:
   props and parlay insurance are not listed. The web app shows the list but not the
   check, which is on the command line.
 
+A moneyline with a spread from one game
+([#128](https://github.com/JustinGOrefice/SportsTools/issues/128)) was added on 2026-12-17:
+
+- **The margin settles both, so nothing is fitted.** For one team, covering a spread it
+  gives means it has won, and winning means it has covered a spread it gets, so both win
+  at the less likely leg's chance. A favourite's moneyline with the underdog's spread wins
+  only when the favourite wins by less than the points, and one of the two always wins, so
+  both win at the two chances added less 1. The underdog's moneyline with the favourite's
+  spread never wins. Each follows from the two legs' own fair chances, with no link to
+  measure.
+- **Checked on past games.** `scripts/same_game_sides.py` reads nflverse's schedules for
+  every finished game from 2006, the first season with all four prices, to 2025 with a
+  half-point spread and prices for both sides of both markets, 2,402 games, with the
+  margin removed by the power method as the tool does. How often both won, against the
+  chance from the margin and the chances multiplied:
+
+  | Pairing | Both won | From the margin | Multiplied |
+  | --- | --- | --- | --- |
+  | Favourite's moneyline + its spread | 48.5% ± 1.0 | 49.9% | 34.1% |
+  | Underdog's moneyline + its spread | 32.6% ± 1.0 | 31.5% | 15.8% |
+  | Favourite's moneyline + underdog's spread | 19.0% ± 0.8 | 18.6% | 34.4% |
+  | Underdog's moneyline + favourite's spread | 0% | 0% | 15.7% |
+
+  By band of spreads (3.5 points or less, 3.5 to 7, more than 7) and by third of the
+  seasons, the favourite's moneyline with the underdog's spread is within about one
+  standard error every time, and 2020 to 2025 is within about one for all three. Of the
+  other 12 figures, one is past two standard errors, underdogs in 2006 to 2012 at 2.3,
+  about what 21 figures give by chance. What gap there is comes from the single legs' own
+  chances, such as favourites covering a little under half the time, which every bet the
+  tool prices shares, not from how the two legs go together. The sample does not support
+  a correction, so none is made. Multiplying the chances would claim 34% where 19%
+  happened, or half of what happened for an underdog, which is why #122 left these out.
+- **What is listed.** A team's moneyline with a half-point spread from the same NFL game,
+  either team's, beside the side and total pairs, the best pair of either kind from each
+  game. A spread on a whole number is left out, since a push on it changes what the
+  parlay pays. A tie, rare in the NFL and settled on a moneyline by each book's own rules,
+  is left out of the chance. A book prices linked legs as one, far from what they multiply
+  to, so the pairs are ranked, and held to the promotion's shortest price, at a likely
+  price: the fair price for the pair cut by what each leg's price keeps for the book. For
+  a side with the total that is the legs multiplied, as before. The report shows it for a moneyline
+  with a spread, and says to try the next pair if the app will not combine the two.
+- **Left out.** Other sports, where ties, pushes and run or puck lines need their own look.
+
 ### Phase 6: Smart bets and tracking
 
 - The fair price for a market is the consensus across books with the margin removed. FanDuel
