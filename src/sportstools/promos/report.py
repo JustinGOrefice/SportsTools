@@ -167,14 +167,27 @@ def _offer(promotion: AnyPromotion) -> str:
 def _parlay_offer(promotion: ParlayBoost | ParlayInsurance) -> str:
     stake = f"stake up to {money(promotion.max_stake)}"
     if isinstance(promotion, ParlayBoost):
-        return (
-            f"{promotion.boost:g}% boost on a parlay of {promotion.legs} legs, "
-            f"{stake}{_cap(promotion.max_extra)}"
-        )
+        if promotion.grows:
+            return (
+                f"parlay boost that grows with the legs: {schedule(promotion)}, "
+                f"{stake}{_cap(promotion.max_extra)}"
+            )
+        ((legs, boost),) = promotion.schedule
+        return f"{boost:g}% boost on a parlay of {legs} legs, {stake}{_cap(promotion.max_extra)}"
     return (
         f"insurance on a parlay of {promotion.legs} legs, {stake}, {promotion.refund:g}% "
         f"back in {bonus_bets(promotion)} if exactly one leg loses"
     )
+
+
+def schedule(promotion: ParlayBoost) -> str:
+    """A parlay boost's schedule: 5% on 2 legs, 10% on 3, 20% on 4 or more."""
+    steps = promotion.schedule
+    parts = []
+    for index, (legs, boost) in enumerate(steps):
+        count = f"{legs} or more" if index == len(steps) - 1 else f"{legs}"
+        parts.append(f"{boost:g}% on {count}{' legs' if index == 0 else ''}")
+    return ", ".join(parts)
 
 
 def _cap(max_extra: float | None) -> str:
@@ -358,6 +371,24 @@ def _unhedged(
     return lines
 
 
+def _legs_taken(recommendation: Recommendation) -> list[str]:
+    """For a boost that grows with the legs: how many to take, and what each was worth."""
+    promotion, option = recommendation.promotion, recommendation.unhedged
+    if not recommendation.by_legs or option is None or not isinstance(promotion, ParlayBoost):
+        return []
+    taken = len(option.legs)
+    fewest, most = recommendation.by_legs[0][0], recommendation.by_legs[-1][0]
+    each = []
+    for legs, value in recommendation.by_legs:
+        worth = "no parlay fits" if value is None else money(value)
+        each.append(f"{legs} legs at {promotion.boost_for(legs):g}%, {worth}")
+    return [
+        f"    Take {taken} legs, for the {promotion.boost_for(taken):g}% boost: of {fewest} to "
+        f"{most} legs, it has the highest expected value at these prices.",
+        f"    Expected value by number of legs: {'; '.join(each)}.",
+    ]
+
+
 def _hedged(recommendation: Recommendation, now: datetime, standing: Standing | None) -> list[str]:
     promotion = recommendation.promotion
     if isinstance(promotion, ParlayBoost | ParlayInsurance):
@@ -396,6 +427,7 @@ def _section(recommendation: Recommendation, now: datetime, standing: Standing |
         lines += [f"  {remark}" for remark in said] or [f"  {NO_FIT}"]
     else:
         lines += _unhedged(recommendation.promotion, recommendation.unhedged, now, standing)
+        lines += _legs_taken(recommendation)
         lines += [f"    {remark}" for remark in said]
         lines += _hedged(recommendation, now, standing)
     return "\n".join(lines)

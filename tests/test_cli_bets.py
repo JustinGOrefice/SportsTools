@@ -161,6 +161,47 @@ def test_a_prop_names_its_player(
     assert (bet.player, bet.selection, bet.point) == ("Made-up Passer", "Over", 250.5)
 
 
+def test_an_older_prop_is_given_its_player(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A prop logged with the player only in the owner's words, as before the column.
+    assert (
+        bets(
+            "add",
+            *("--book", "fanduel", "--game", "chiefs", "--market", "player_pass_yds"),
+            *("--pick", "Over", "--point", "249.5", "--odds", "-115", "--stake", "5"),
+            *("--note", "Made-up Passer"),
+        )
+        == 0
+    )
+    capsys.readouterr()
+
+    assert bets("player", "1", "Made-up Passer") == 0
+    assert capsys.readouterr().out.strip() == (
+        "Bet #1 is now on Made-up Passer: Made-up Passer Over 249.5 (player_pass_yds) -115 "
+        "at FanDuel, $5.00"
+    )
+    (bet,) = read_log(settings.bets_file)
+    assert (bet.player, bet.selection, bet.notes) == ("Made-up Passer", "Over", "Made-up Passer")
+
+    assert bets("player", "1", "Made-up Passer") == 0
+    assert capsys.readouterr().out.startswith("Bet #1 is already on Made-up Passer: ")
+    assert bets("player", "1", "Other Passer") == 0
+    assert capsys.readouterr().out.startswith(
+        "Bet #1 is now on Other Passer in place of Made-up Passer: Other Passer Over 249.5"
+    )
+
+
+def test_only_a_prop_in_the_log_is_given_a_player(
+    two_bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert two_bets("player", "1", "Made-up Passer") == 1
+    assert "a moneyline, a spread or a total is on a team" in capsys.readouterr().err
+    assert two_bets("player", "9", "Made-up Passer") == 1
+    assert capsys.readouterr().err.strip() == "error: the log has no bet 9"
+    assert [bet.player for bet in read_log(settings.bets_file)] == [None, None]
+
+
 def test_a_bet_on_a_team_names_no_player(
     bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:

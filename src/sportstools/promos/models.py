@@ -262,9 +262,10 @@ class BetAndGet(_PaysInBonusBets):
         return self.bonus * self.bonus_bet_value / 100.0
 
 
+Legs = Annotated[int, Field(ge=MIN_LEGS)]
+
+
 class _Parlay(Promotion):
-    # How many legs the parlay needs.
-    legs: Annotated[int, Field(ge=MIN_LEGS)]
     # The shortest odds a leg may have, in American odds.
     min_leg_odds: AmericanOdds | None = None
     max_stake: Dollars
@@ -281,17 +282,72 @@ class _Parlay(Promotion):
 
 
 class ParlayBoost(_Parlay):
-    """A boost to the winnings of a parlay."""
+    """A boost to the winnings of a parlay.
+
+    Most boosts are for one number of legs: `boost` and `legs`. Some grow with each leg,
+    such as 5% on two legs up to 105%, and take `boost_by_legs` in their place, as in
+    `{ 2 = 5, 3 = 10, 4 = 20 }`. The largest number given counts for any parlay longer
+    than it.
+    """
 
     kind: Literal["parlay_boost"]
-    boost: Percent
+    # The boost, as a percentage, and how many legs the parlay needs.
+    boost: Percent | None = None
+    legs: Legs | None = None
+    # The boost for each number of legs, for a boost that grows with the legs.
+    boost_by_legs: dict[Legs, Percent] | None = None
     max_extra: Dollars | None = None
+
+    @field_validator("boost_by_legs")
+    @classmethod
+    def _some_legs(cls, value: dict[int, float] | None) -> dict[int, float] | None:
+        if value is not None and not value:
+            raise ValueError("give a boost for at least one number of legs, as in { 2 = 5 }")
+        return value if value is None else dict(sorted(value.items()))
+
+    @model_validator(mode="after")
+    def _one_boost(self) -> Self:
+        fixed = (self.boost, self.legs)
+        if self.boost_by_legs is not None:
+            if fixed != (None, None):
+                raise ValueError(
+                    "boost_by_legs takes the place of boost and legs: give one or the other"
+                )
+        elif None in fixed:
+            raise ValueError(
+                "give boost and legs, or boost_by_legs for a boost that grows with the legs"
+            )
+        return self
+
+    @property
+    def schedule(self) -> tuple[tuple[int, float], ...]:
+        """Each number of legs the boost is for, with its boost as a percentage, fewest first."""
+        if self.boost_by_legs is not None:
+            return tuple(self.boost_by_legs.items())
+        return ((self.legs or MIN_LEGS, self.boost or 0.0),)
+
+    @property
+    def grows(self) -> bool:
+        """Whether the boost is given by the number of legs."""
+        return self.boost_by_legs is not None
+
+    def boost_for(self, legs: int) -> float | None:
+        """The boost a parlay of this many legs earns, as a percentage. None for none.
+
+        In a boost that grows with the legs, the largest number given counts for any
+        parlay longer than it.
+        """
+        schedule = dict(self.schedule)
+        most = max(schedule)
+        return schedule[most] if self.grows and legs > most else schedule.get(legs)
 
 
 class ParlayInsurance(_Parlay, _PaysInBonusBets):
     """A parlay that is refunded when exactly one leg loses."""
 
     kind: Literal["parlay_insurance"]
+    # How many legs the parlay needs.
+    legs: Legs
     refund: Share = 100.0
 
     @property

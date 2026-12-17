@@ -891,6 +891,21 @@ the owner chose to keep a list. Built that day:
   wagers is public, so the owner confirms each market in the book's app. Player props and
   other sports wait until the owner has seen them offered there.
 
+The parlay boost that grows with each leg
+([#98](https://github.com/JustinGOrefice/SportsTools/issues/98)) was built on 2026-12-17:
+
+- A `parlay_boost` takes `boost_by_legs`, such as `{ 2 = 5, 3 = 10, 4 = 20 }`, in place of
+  `boost` and `legs`, as the promotion's terms list it. The largest number of legs given
+  counts for any parlay longer than it. A promotion that gives both, or neither, is
+  refused.
+- The parlay search runs once for each number of legs the schedule gives, with that
+  number's boost, and recommends the parlay with the highest expected value. The report
+  says how many legs to take, the boost they earn and what each number of legs was worth.
+  A parlay longer than the schedule's largest number is not tried: it earns no more boost.
+  Every leg comes from a sport already read, so it costs no more credits.
+- `promos --list` and the web app's Promotions page show the schedule, and
+  `promos.example.toml` has an example. It was tested on made-up prices only.
+
 ### Phase 6: Smart bets and tracking
 
 - The fair price for a market is the consensus across books with the margin removed. FanDuel
@@ -1861,12 +1876,30 @@ rough order of value for the effort:
    stays apart. A player in two places, lineups and props, is listed with his open
    bets.
 
-   Left out so far: a prop on a player in none of the week's lineups, which counts on its
-   game alone; a prop logged before the column, whose player is only in the owner's
-   words; how far the chance to win moves with one player's score, which
-   would weigh a player by more than his points; and a game a parlay spans, which is
-   listed apart rather than counted on each of its games
-   ([#81](https://github.com/JustinGOrefice/SportsTools/issues/81)).
+   The rest of [#81](https://github.com/JustinGOrefice/SportsTools/issues/81) followed on
+   2026-12-17:
+
+   - Each starter is weighed by how far the chance to win his matchup moves with his
+     score: the chance if he scores one spread below the points he counts for, and one
+     spread above them, with the spread and the same-game link `matchups` uses, over the
+     round when it lasts two weeks. His score and the gap between the teams are normal
+     together, so the chance once his score is known is exact under those assumptions, and
+     nothing is fitted. Within a game the starters who move the chance most come first,
+     and players in as many places come by it too.
+   - A bet across more than one game, such as a parlay with legs in two games, counts
+     whole on each of its games still to finish, with what it would win if every leg wins,
+     and apart from the bets on the game alone. Every team its game names must play this
+     week, and it must kick off on the day of one of its games, which keeps an open parlay
+     of an earlier week out.
+   - A prop on a player in none of the week's lineups is listed under his name as well as
+     on its game, when it is tied to a game still to finish and no starter of the week
+     has his name.
+   - `bets player` names the player of a prop already in the log, such as one logged
+     before the `player` column.
+
+   Left out so far: a prop in the owner's own words, naming no team, on a player in no
+   lineup, which cannot be tied to a game without his team; and a parlay with a prop leg
+   that names a player but no team, which spans no game it can find.
 
    It was run against the owner's leagues and bet log on 2026-12-11, the Friday of week 14,
    on the command line and on the web page at a phone's width. The Thursday game, which

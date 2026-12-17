@@ -34,12 +34,15 @@ def test_the_report_lists_each_game_the_players_twice_started_and_the_other_bets
                 starter("Shield", "KC", 0.0, basis=Basis.UNPROJECTED, position="DEF"),
                 starter("Wade Receiver", "MIA", 9.0),
             ],
-            [starter("Rival Back", "KC", 12.0, position="RB")],
+            [
+                starter("Rival Back", "KC", 12.0, position="RB"),
+                starter("Rival End", "MIA", 14.0, position="TE"),
+            ],
         ),
         team(
             "Beta League",
             [starter("Quinn Backer", "KC", 18.0, position="QB")],
-            [starter("Twice", "MIA", 7.0)],
+            [starter("Twice", "MIA", 16.0)],
         ),
         skipped("Gamma League", NO_OPPONENT),
     ]
@@ -65,6 +68,7 @@ def test_the_report_lists_each_game_the_players_twice_started_and_the_other_bets
             odds=250,
             stake=5,
         ),
+        prop("Bench Runner", id=4, market="player_rush_yds", point=60.5, odds=-115, stake=10),
     ]
 
     text = render_text(tally(report(*teams), SCHEDULE, bets))
@@ -76,33 +80,54 @@ def test_the_report_lists_each_game_the_players_twice_started_and_the_other_bets
                 "and the bets stand"
             ),
             "",
-            "Open bets: 3, with $25.00 of your own money on them.",
+            "Open bets: 4, with $35.00 of your own money on them.",
             "",
             "Games still to finish",
             "  DAL at KC, Sun Dec 20, 1:00 PM EST",
             "    For you: 37.5 points to come",
-            "      Quinn Backer (QB, KC): 19.5 in Alpha League and 18.0 in Beta League",
+            (
+                "      Quinn Backer (QB, KC): 18.0 in Beta League (chance to win 27% to 92%) "
+                "and 19.5 in Alpha League (chance to win 39% to 81%)"
+            ),
             "      Shield (DEF, KC): no projection in Alpha League",
             "    Against you: 12.0 points to come",
-            "      Rival Back (RB, KC): 12.0 in Alpha League",
-            "    Open bets: $20.00 of your own money, to win $18.18",
+            "      Rival Back (RB, KC): 12.0 in Alpha League (chance to win 81% to 39%)",
+            "    Open bets: $30.00 of your own money, to win $26.88",
             "      #1 Kansas City Chiefs -6.5 -110 at FanDuel, $20.00",
+            "      #4 Bench Runner Over 60.5 (player_rush_yds) -115 at FanDuel, $10.00",
+            (
+                "    Bets across more than one game: $5.00 of your own money, to win $12.50 if "
+                "every leg wins"
+            ),
+            (
+                "      #3 Chiefs ML + Dolphins ML (parlay) +250 at FanDuel, $5.00, across DAL at "
+                "KC and BUF at MIA"
+            ),
             "  BUF at MIA, Sun Dec 20, 4:25 PM EST",
             "    For you: 9.0 points to come",
-            "      Wade Receiver (WR, MIA): 9.0 in Alpha League",
-            "    Against you: 7.0 points to come",
-            "      Twice (WR, MIA): 7.0 in Beta League",
+            "      Wade Receiver (WR, MIA): 9.0 in Alpha League (chance to win 39% to 81%)",
+            "    Against you: 30.0 points to come",
+            "      Twice (WR, MIA): 16.0 in Beta League (chance to win 92% to 27%)",
+            "      Rival End (TE, MIA): 14.0 in Alpha League (chance to win 81% to 39%)",
             "    Open bets: $0.00 of your own money, to win $15.00",
             "      #2 Miami Dolphins moneyline +150 at FanDuel, $10.00 bonus bet",
-            "",
-            "Players in more than one lineup or bet",
-            "  Quinn Backer (QB, KC): for you in Alpha League (19.5) and Beta League (18.0)",
-            "",
-            "Open bets on no game above",
-            "  #3 open: Chiefs ML + Dolphins ML (parlay) +250 at FanDuel, $5.00",
             (
-                "      Parlay: Chiefs and Dolphins, Sun Dec 20, 1:00 PM EST. Placed Thu Dec 10, "
-                "4:00 PM EST."
+                "    Bets across more than one game: $5.00 of your own money, to win $12.50 if "
+                "every leg wins"
+            ),
+            (
+                "      #3 Chiefs ML + Dolphins ML (parlay) +250 at FanDuel, $5.00, across DAL at "
+                "KC and BUF at MIA"
+            ),
+            "",
+            PLAYERS,
+            (
+                "  Quinn Backer (QB, KC): for you in Beta League (18.0; chance to win 27% to "
+                "92%) and Alpha League (19.5; chance to win 39% to 81%)"
+            ),
+            (
+                "  Bench Runner, in no lineup, in DAL at KC: 1 open bet on him (#4): $10.00 of "
+                "your own money, to win $8.70"
             ),
             "",
             "Leagues left out",

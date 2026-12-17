@@ -11,14 +11,21 @@ from datetime import tzinfo
 
 from sportstools.bets.bankroll import HELPLINE
 from sportstools.bets.report import bet_lines, count, open_line, pick
-from sportstools.exposure.tally import Exposure, GameStakes, PlayerStakes, Stake
+from sportstools.exposure.tally import (
+    Exposure,
+    GameStakes,
+    PlayerStakes,
+    Spanning,
+    Stake,
+    Unstarted,
+)
 from sportstools.lineup.matchup import Basis
-from sportstools.lineup.report import describe
+from sportstools.lineup.report import describe, percent
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.promos.report import money, when
 
 GAMES = "Games still to finish"
-PLAYERS = "Players in more than one lineup or bet"
+PLAYERS = "Players in more than one lineup or bet, and props on players in no lineup"
 OTHER_BETS = "Open bets on no game above"
 LEFT_OUT = "Leagues left out"
 
@@ -35,13 +42,21 @@ NOTES = (
     "`matchups` counts it. A starter on a bye, ruled out or without an NFL team is left out, "
     "and so is a game that is over.",
     "A league is left out for the reason `matchups` gives.",
+    "The two chances after a starter's points are your chance to win that matchup if he "
+    "scores one spread below his points and one spread above them, the spread the chance to "
+    "win counts for him. The further apart they are, the more his score moves the matchup, "
+    "and the starters who move it most come first.",
     "A bet counts on a game that kicks off on the bet's day when every team its game names "
-    "plays in it. One on a game that is over, on another week or sport or on more than one "
-    "game, or logged without a kickoff, is listed apart. To win is the profit a bet pays, "
-    "without the stake back.",
+    "plays in it. One on a game that is over, on another week or sport, or logged without a "
+    "kickoff, is listed apart. To win is the profit a bet pays, without the stake back.",
+    "A bet across more than one game, such as a parlay, counts whole on each of its games "
+    "still to finish, since losing any leg loses it all: every team its game names must play "
+    "this week, and it must kick off on the day of one of its games. Its money is counted "
+    "apart from the game's own bets, and once in the open bets above.",
     "A prop logged with `--player` counts on him too when he starts in one of the week's "
-    "lineups in the bet's game, matched by his full name. A prop on anyone else counts on "
-    "its game alone.",
+    "lineups in the bet's game, matched by his full name. A prop on a player in no lineup is "
+    "listed under his name as well as on its game. `bets player` names the player of a prop "
+    "logged without one.",
 )
 
 
@@ -68,14 +83,32 @@ def _points(stake: Stake) -> str:
     return f"{stake.to_come:.1f}"
 
 
+def _chances(stake: Stake) -> str:
+    """The chance to win the matchup as a starter scores low and high.
+
+    Empty without a swing, or when the two chances read the same, as in a matchup all but
+    decided.
+    """
+    if stake.swing is None:
+        return ""
+    low, high = percent(stake.swing.low), percent(stake.swing.high)
+    return "" if low == high else f"chance to win {low} to {high}"
+
+
+def _in_league(stake: Stake) -> str:
+    """What a starter has to score in one league, and how far it moves the matchup there."""
+    chances = _chances(stake)
+    text = f"{_points(stake)} in {stake.league}"
+    return f"{text} ({chances})" if chances else text
+
+
 def _by_player(held: Sequence[Stake]) -> list[str]:
     """Each player on one side of a game, with what he has to score in each league."""
     grouped: dict[str, list[Stake]] = {}
     for stake in held:
         grouped.setdefault(stake.player.player_id, []).append(stake)
     return [
-        f"{describe(group[0].player)}: "
-        + _listing([f"{_points(stake)} in {stake.league}" for stake in group])
+        f"{describe(group[0].player)}: " + _listing([_in_league(stake) for stake in group])
         for group in grouped.values()
     ]
 
@@ -102,11 +135,29 @@ def game_lines(stakes: GameStakes, zone: tzinfo | None) -> list[str]:
             f"  Open bets: {money(stakes.staked)} of your own money, to win {money(stakes.to_win)}"
         )
         lines += [f"    #{bet.id} {pick(bet)}" for bet in stakes.bets]
+    if stakes.spanning:
+        lines.append(
+            f"  Bets across more than one game: {money(stakes.spanning_staked)} of your own "
+            f"money, to win {money(stakes.spanning_to_win)} if every leg wins"
+        )
+        lines += [f"    {_spanning(item)}" for item in stakes.spanning]
     return lines
 
 
+def _spanning(item: Spanning) -> str:
+    """A bet across more than one game, with every game it spans."""
+    games = _listing([f"{game.away} at {game.home}" for game in item.games])
+    return f"#{item.bet.id} {pick(item.bet)}, across {games}"
+
+
 def _leagues(held: Sequence[Stake]) -> str:
-    return _listing([f"{stake.league} ({_points(stake)})" for stake in held])
+    """Each league a player starts in, with his points and the chances there."""
+    return _listing([f"{stake.league} ({_both(stake)})" for stake in held])
+
+
+def _both(stake: Stake) -> str:
+    chances = _chances(stake)
+    return f"{_points(stake)}; {chances}" if chances else _points(stake)
 
 
 def player_line(stakes: PlayerStakes) -> str:
@@ -126,6 +177,16 @@ def player_line(stakes: PlayerStakes) -> str:
     return f"{describe(stakes.player)}: {'; '.join(sides)}"
 
 
+def unstarted_line(item: Unstarted) -> str:
+    """A player in no lineup, with the props on him in one game."""
+    ids = _listing([f"#{bet.id}" for bet in item.bets])
+    game = f"{item.game.away} at {item.game.home}"
+    return (
+        f"{item.name}, in no lineup, in {game}: {count(len(item.bets), 'open bet')} on him "
+        f"({ids}): {money(item.staked)} of your own money, to win {money(item.to_win)}"
+    )
+
+
 def sections(exposure: Exposure) -> list[tuple[str, list[str]]]:
     """Each section with something in it: its title, and its lines, indented as an outline."""
     now = exposure.generated
@@ -133,8 +194,14 @@ def sections(exposure: Exposure) -> list[tuple[str, list[str]]]:
     found = []
     if exposure.games:
         found.append((GAMES, [line for game in exposure.games for line in game_lines(game, zone)]))
-    if exposure.players:
-        found.append((PLAYERS, [player_line(player) for player in exposure.players]))
+    if exposure.players or exposure.unstarted:
+        found.append(
+            (
+                PLAYERS,
+                [player_line(player) for player in exposure.players]
+                + [unstarted_line(item) for item in exposure.unstarted],
+            )
+        )
     if other := exposure.other_bets:
         found.append((OTHER_BETS, [line for bet in other for line in bet_lines(bet, now)]))
     if exposure.left_out:

@@ -483,31 +483,34 @@ your log on it. With made-up players and bets, on a Thursday:
 ```
 Exposure in week 15 of 2026: what rides on each game, as the lineups are set and the bets stand
 
-Open bets: 3, with $25.00 of your own money on them.
+Open bets: 4, with $35.00 of your own money on them.
 
 Games still to finish
   DAL at KC, Sun Dec 20, 1:00 PM EST
     For you: 37.5 points to come
-      Quinn Backer (QB, KC): 19.5 in Synthetic League and 18.0 in Second League
+      Quinn Backer (QB, KC): 18.0 in Second League (chance to win 27% to 92%) and 19.5 in Synthetic League (chance to win 39% to 81%)
       Kick Booter (K, KC): no projection in Synthetic League
     Against you: 12.0 points to come
-      Rival Back (RB, KC): 12.0 in Synthetic League
-    Open bets: $20.00 of your own money, to win $18.18
+      Rival Back (RB, KC): 12.0 in Synthetic League (chance to win 81% to 39%)
+    Open bets: $30.00 of your own money, to win $26.88
       #1 Kansas City Chiefs -6.5 -110 at FanDuel, $20.00
+      #4 Bench Runner Over 60.5 (player_rush_yds) -115 at FanDuel, $10.00
+    Bets across more than one game: $5.00 of your own money, to win $12.50 if every leg wins
+      #3 Chiefs ML + Dolphins ML (parlay) +250 at FanDuel, $5.00, across DAL at KC and BUF at MIA
   BUF at MIA, Sun Dec 20, 4:25 PM EST
     For you: 9.0 points to come
-      Wade Receiver (WR, MIA): 9.0 in Synthetic League
-    Against you: 7.0 points to come
-      Rival Wideout (WR, MIA): 7.0 in Second League
+      Wade Receiver (WR, MIA): 9.0 in Synthetic League (chance to win 39% to 81%)
+    Against you: 30.0 points to come
+      Rival Wideout (WR, MIA): 16.0 in Second League (chance to win 92% to 27%)
+      Rival End (TE, MIA): 14.0 in Synthetic League (chance to win 81% to 39%)
     Open bets: $0.00 of your own money, to win $15.00
       #2 Miami Dolphins moneyline +150 at FanDuel, $10.00 bonus bet
+    Bets across more than one game: $5.00 of your own money, to win $12.50 if every leg wins
+      #3 Chiefs ML + Dolphins ML (parlay) +250 at FanDuel, $5.00, across DAL at KC and BUF at MIA
 
-Players in more than one lineup or bet
-  Quinn Backer (QB, KC): for you in Synthetic League (19.5) and Second League (18.0)
-
-Open bets on no game above
-  #3 open: Chiefs ML + Dolphins ML (parlay) +250 at FanDuel, $5.00
-      Parlay: Chiefs and Dolphins, Sun Dec 20, 1:00 PM EST. Placed Thu Dec 10, 4:00 PM EST.
+Players in more than one lineup or bet, and props on players in no lineup
+  Quinn Backer (QB, KC): for you in Second League (18.0; chance to win 27% to 92%) and Synthetic League (19.5; chance to win 39% to 81%)
+  Bench Runner, in no lineup, in DAL at KC: 1 open bet on him (#4): $10.00 of your own money, to win $8.70
 
 Leagues left out
   Third League: Sleeper lists no opponent for this team this week.
@@ -518,22 +521,36 @@ Leagues left out
   the time left. Both lineups count as they are set now. A starter on a bye, ruled out or
   without an NFL team rides on nothing and is left out, as is a game that is over. A
   league that `matchups` skips is left out for the same reason.
+- **Chance to win.** The two chances after a starter's points are your chance to win
+  that matchup if he scores one spread below his points, then one spread above them, the
+  spread `matchups` counts for him. The further apart they are, the more his score moves
+  the matchup, so within a game the starters who move it most come first. For a starter
+  against you the first is the higher. A starter without a projection moves nothing, and
+  where both chances read the same, as in a matchup all but decided, they are left out.
 - **Players in more than one lineup or bet** lists anyone in two places or more: the
   week's lineups, yours or your opponents', and the props on him. Each shows the leagues
-  he starts in for you and against you, and his open bets with your money on them.
+  he starts in for you and against you, with the two chances in each, and his open bets
+  with your money on them. A prop on a player in no lineup is listed there too, under his
+  name and the game it is on.
 - **Bets.** An open bet counts on a game that kicks off on the bet's day when every team
   its game names, by nickname such as "Chiefs", plays in that game. A bet logged with
-  `bets add --game` always does. One logged without a kickoff, on another week or sport or
-  on more than one game, such as a parlay with legs in two games, is listed apart, and so
-  is one on a game that is over and not yet settled. "Of your own money" leaves out bonus
-  bets, which put none at risk; "to win" is the profit, without the stake back. The log is
-  `SPORTSTOOLS_BETS_FILE`, as for `bets`; without one, only the lineups count.
+  `bets add --game` always does. One logged without a kickoff, or on another week or
+  sport, is listed apart, and so is one on a game that is over and not yet settled. "Of
+  your own money" leaves out bonus bets, which put none at risk; "to win" is the profit,
+  without the stake back. The log is `SPORTSTOOLS_BETS_FILE`, as for `bets`; without one,
+  only the lineups count.
+- **Parlays.** A bet across more than one game, such as a parlay with legs in two games,
+  counts whole on each of its games still to finish, since losing any leg loses it all,
+  with what it would win if every leg wins. Every team its game names must play this week,
+  and it must kick off on the day of one of its games, so log it with the first or the last
+  leg's kickoff. Its money is listed apart from the bets on the game alone.
 - **Props.** A prop logged with `--player` counts on its player as well as on its game,
   when he starts in one of the week's lineups in that game. His name is matched in full,
   whatever its case, punctuation or a suffix such as Jr. An NFL prop whose game is in your
   own words and names no team, such as `--event "Passing yards"`, is tied to the game
-  through its player, when it kicks off that day. A prop on a player in no lineup, or on a
-  name two starters share, counts on its game alone.
+  through its player, when it kicks off that day. A prop on a name two starters share
+  counts on its game alone. For a prop logged without `--player`,
+  `bets player 3 "First Last"` names the player of bet 3.
 - `--league`, `--week` and `--source baseline` work as for `matchups`.
 - It shows what rides where and gives no advice on it. The output is real league and bet
   data, so it stays out of the repository.
@@ -1021,6 +1038,16 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
 - **Kinds.** Bonus bets, profit boosts, no-sweat bets, deposit matches, bet-and-get offers,
   parlay boosts, parlay insurance and a boosted price on one named bet.
   `promos.example.toml` shows the settings for each.
+- **A parlay boost that grows with each leg**, such as 5% on two legs up to 105%, takes
+  `boost_by_legs = { 2 = 5, 3 = 10, 4 = 20 }` in place of `boost` and `legs`, as the
+  promotion's terms list it. The largest number of legs given counts for any parlay
+  longer than it, and a promotion that gives both is refused. Each leg added raises the
+  boost and lowers the chance that the parlay wins, so the tool finds the best parlay at
+  each number of legs the schedule gives, recommends the one with the highest expected
+  value, and says how many legs that is, the boost it earns and what each number of legs
+  was worth. A longer parlay than the schedule's largest is not tried. Each leg comes from
+  a sport already being read, so the search costs no more credits. `promos --list` and the
+  web app's Promotions page show the schedule.
 - **A boosted price** is the one kind that does not look for its bet. You name it: the
   game, the market by The Odds API's key, the side, the line and, for a prop, the player.
   The tool reads that one game, at a credit for each market named, and sets the boosted
@@ -1180,6 +1207,7 @@ uv run sportstools bets close --props                    # props too, a game at 
 uv run sportstools bets link 2 --game chiefs             # match a bet logged with --event
 uv run sportstools bets leg 3 --game lions --market h2h --pick lions   # a parlay's leg
 uv run sportstools bets settle 1 won                     # record how bet 1 ended
+uv run sportstools bets player 2 "First Last"            # name the player of prop 2
 uv run sportstools bets report                           # return and closing-line value
 uv run sportstools bets summary --year 2026              # a year's winnings and losses
 uv run sportstools bets bankroll                         # your rules, and what they allow now
@@ -1207,7 +1235,8 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   as in `--market player_pass_yds --player "First Last" --pick over --point 249.5`. The
   log keeps your own words for any market but a moneyline, a spread or a total, which are
   on a team and take no player. A file to import can carry a `player` column too, and a
-  log from before that column reads as it did.
+  log from before that column reads as it did. `bets player 2 "First Last"` names the
+  player of a prop already in the log, such as one logged before that column.
 - **Profit boosts.** Give `--odds` as the book listed them, before the boost, and the boost
   in `--boost`: `--boost 50` for a 50% boost on the profit. When the book caps the extra
   winnings, `--boost-cap 25` gives the most it adds, in dollars. The log keeps both beside

@@ -292,6 +292,68 @@ def win_chance(
     return chance_to_outscore(expected, math.sqrt(variance), 0.0, 0.0)
 
 
+@dataclass(frozen=True)
+class Swing:
+    """How far the chance to win moves with one starter's score.
+
+    `low` is the chance to win when he scores one spread below the points he counts for,
+    and `high` when he scores one spread above them. For a starter against the owner, a
+    high score lowers the chance, so `high` is below `low`.
+    """
+
+    low: float
+    high: float
+
+    @property
+    def size(self) -> float:
+        """How far apart the two chances are, whichever way he moves them."""
+        return abs(self.high - self.low)
+
+
+def swing(
+    mine: Side,
+    opponent: Side,
+    player_id: str,
+    link: float = SAME_GAME_LINK,
+    other: OtherWeek | None = None,
+) -> Swing | None:
+    """How far the chance to win moves with one starter's score, over the round with `other`.
+
+    The gap between the teams' scores and his own score are normal together, so once his
+    score is known the gap is still normal: its mean moves by how far the two vary together,
+    and its variance drops by what his score explains. A starter who counts at fixed points,
+    because his game is over or he has no projection, moves nothing, and neither does one
+    in no lineup here: each gives None.
+    """
+    signed = [(1.0, entry) for entry in mine.entries] + [
+        (-1.0, entry) for entry in opponent.entries
+    ]
+    found = [
+        (sign, entry)
+        for sign, entry in signed
+        if entry.player is not None and entry.player.player_id == player_id
+    ]
+    if len(found) != 1 or not found[0][1].spread:
+        return None
+    sign, his = found[0]
+    # How far the gap and his score vary together: his own variance, and what moves with it.
+    together = sign * his.spread * his.spread + sum(
+        other_sign * _covariance(his, entry, link)
+        for other_sign, entry in signed
+        if entry is not his
+    )
+    expected, variance = gap(mine, opponent, link)
+    if other is not None:
+        more, spread = gap(other.mine, other.opponent, link)
+        expected += more
+        variance += spread
+    left = math.sqrt(max(variance - together * together / (his.spread * his.spread), 0.0))
+    shift = together / his.spread
+    low = chance_to_outscore(expected - shift, left, 0.0, 0.0)
+    high = chance_to_outscore(expected + shift, left, 0.0, 0.0)
+    return Swing(low, high)
+
+
 def _swaps(  # noqa: PLR0913, PLR0917 - the matchup as `assess` has it, passed on whole
     advice: Advice,
     best: Side,

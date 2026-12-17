@@ -144,6 +144,9 @@ class Recommendation:
     remarks: tuple[str, ...] = ()
     # Why there is no hedge, when the Pennsylvania markets list is the reason.
     no_hedge: str | None = None
+    # For a parlay boost that grows with the legs: each number of legs tried, with the
+    # expected value of its best parlay, or None when no parlay of that many fits.
+    by_legs: tuple[tuple[int, float | None], ...] = ()
 
     @property
     def worth_using(self) -> bool:
@@ -189,7 +192,7 @@ def recommend(
         chances = fair_chances(games, method)
         legs = _legs(promotion, games, chances, offered)
         if isinstance(promotion, ParlayBoost | ParlayInsurance):
-            found = Recommendation(promotion, _best_parlay(promotion, legs))
+            found = _parlay_recommendation(promotion, legs)
         else:
             found = _best_single(promotion, legs, offered)
         if left_out:
@@ -595,8 +598,37 @@ def _market(event: Event, book_key: str, market_key: str) -> Market | None:
     return book.market(market_key) if book else None
 
 
-def _best_parlay(promotion: ParlayBoost | ParlayInsurance, legs: Sequence[Leg]) -> Option | None:
-    """The best parlay with one leg from each of its games.
+def _parlay_recommendation(
+    promotion: ParlayBoost | ParlayInsurance, legs: Sequence[Leg]
+) -> Recommendation:
+    """The best parlay for the promotion, at the number of legs that is worth the most.
+
+    A boost that grows with the legs is tried at each number of legs it gives a boost
+    for. Each leg added raises the boost and lowers the chance that the parlay wins, so
+    the best number depends on the prices, and the report says which was taken and what
+    each was worth.
+    """
+    if isinstance(promotion, ParlayInsurance):
+        return Recommendation(promotion, _best_parlay(promotion, legs, promotion.legs))
+    if not promotion.grows:
+        ((count, _),) = promotion.schedule
+        return Recommendation(promotion, _best_parlay(promotion, legs, count))
+    tried = [(count, _best_parlay(promotion, legs, count)) for count, _ in promotion.schedule]
+    found = [option for _, option in tried if option is not None]
+    if not found:
+        return Recommendation(promotion)
+    # The fewest legs win a tie: a shorter parlay is less to get right.
+    best = max(found, key=lambda option: option.expected_value)
+    by_legs = tuple(
+        (count, None if option is None else option.expected_value) for count, option in tried
+    )
+    return Recommendation(promotion, best, by_legs=by_legs)
+
+
+def _best_parlay(
+    promotion: ParlayBoost | ParlayInsurance, legs: Sequence[Leg], count: int
+) -> Option | None:
+    """The best parlay of `count` legs with one leg from each of its games.
 
     Legs from one game move together, so a same-game parlay cannot be priced from their
     separate chances. Every parlay is tried when there are few enough to try, which
@@ -608,23 +640,23 @@ def _best_parlay(promotion: ParlayBoost | ParlayInsurance, legs: Sequence[Leg]) 
     for leg in legs:
         if floor is None or leg.price >= floor:
             by_game.setdefault(leg.event.event_id, []).append(leg)
-    if len(by_game) < promotion.legs:
+    if len(by_game) < count:
         return None
     most = max(len(options) for options in by_game.values())
-    if math.comb(len(by_game), promotion.legs) * most**promotion.legs <= MAX_PARLAYS_TRIED:
+    if math.comb(len(by_game), count) * most**count <= MAX_PARLAYS_TRIED:
         return _best_of(
             promotion,
             (
                 parlay
-                for games in combinations(by_game.values(), promotion.legs)
+                for games in combinations(by_game.values(), count)
                 for parlay in product(*games)
             ),
         )
-    return _search(promotion, by_game)
+    return _search(promotion, by_game, count)
 
 
 def _search(
-    promotion: ParlayBoost | ParlayInsurance, by_game: Mapping[str, Sequence[Leg]]
+    promotion: ParlayBoost | ParlayInsurance, by_game: Mapping[str, Sequence[Leg]], count: int
 ) -> Option | None:
     """A good parlay, found without trying them all.
 
@@ -642,7 +674,7 @@ def _search(
     """
     allowed = [leg for options in by_game.values() for leg in options]
     found = [
-        _climb(promotion, [max(options, key=start) for options in by_game.values()], allowed)
+        _climb(promotion, [max(options, key=start) for options in by_game.values()], allowed, count)
         for start in (_least_given_away, _longest, _shortest)
     ]
     inside = [candidate.option for candidate in found if candidate.outside == 0.0]
@@ -662,12 +694,15 @@ def _shortest(leg: Leg) -> float:
 
 
 def _climb(
-    promotion: ParlayBoost | ParlayInsurance, starts: Sequence[Leg], allowed: Sequence[Leg]
+    promotion: ParlayBoost | ParlayInsurance,
+    starts: Sequence[Leg],
+    allowed: Sequence[Leg],
+    count: int,
 ) -> _Candidate:
-    """The parlay a climb from these legs, one from each game, ends on."""
-    pool = sorted(starts, key=lambda leg: -leg.fair_return)[: max(PARLAY_POOL, promotion.legs)]
+    """The parlay of `count` legs a climb from these legs, one from each game, ends on."""
+    pool = sorted(starts, key=lambda leg: -leg.fair_return)[: max(PARLAY_POOL, count)]
     best = max(
-        (_candidate(promotion, legs) for legs in combinations(pool, promotion.legs)),
+        (_candidate(promotion, legs) for legs in combinations(pool, count)),
         key=_rank,
     )
     while True:
@@ -776,7 +811,8 @@ def _parlay_value(
     if isinstance(promotion, ParlayInsurance):
         stake = promotion.max_stake
         return stake, valuation.parlay_insurance(stake, prices, chances, promotion.refund_value)
-    boost = promotion.boost / 100.0
+    # The legs are always a number the promotion gives a boost for.
+    boost = (promotion.boost_for(len(prices)) or 0.0) / 100.0
     stake = valuation.largest_boosted_stake(
         valuation.parlay_price(prices), boost, promotion.max_stake, promotion.max_extra
     )
