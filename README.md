@@ -1266,14 +1266,19 @@ code the command line runs, so the two cannot disagree:
 - **Bets.** What `bets report`, `bets list`, `bets bankroll` and `bets summary` print, on
   three tabs: the log with its return and closing-line value, the bankroll rules and where
   they stand, and the year's record. The log can be narrowed to the open bets.
-- **Review.** What `review` prints, on four tabs. Lineups has, in each league, the lineups
-  you set against the best there was each week and the tool's own, with the season in a
-  few sentences, the table week by week and what each lineup would have changed. Draft,
-  Trades and Waivers have what `review draft`, `review trades` and `review waivers` print:
-  each pick against its going rate and what was still on the board, what each side of a
-  trade got, and what each pickup and drop did next. Each tab reviews the latest season
-  you have leagues in, and keeps the season you pick as you change tabs. Lineups also
-  reviews one finished week alone.
+- **Review.** What `review` prints, on four tabs. Lineups has, for one league at a time,
+  the lineups you set against the best there was each week and the tool's own, with the
+  season in a few sentences, the table week by week and what each lineup would have
+  changed. Its League dropdown lists your leagues in the season and starts on the first;
+  only the league picked is read and reviewed. The league stays in the address, as
+  `#/review?season=2026&week=8&league=8001`, so a reload or a shared link keeps it, and
+  it stays as you change the season or the week. A league you are not in that season
+  falls back to the season's first. Draft, Trades and Waivers have what `review draft`,
+  `review trades` and `review waivers` print, for every league: each pick against its
+  going rate and what was still on the board, what each side of a trade got, and what
+  each pickup and drop did next. Each tab reviews the latest season you have leagues in,
+  and keeps the season you pick as you change tabs. Lineups also reviews one finished
+  week alone.
 - **Backtest.** The last backtest run, from this page or from the command line, with its
   calibration chart and tables. "Run the backtest" runs it with the defaults, which takes
   a few minutes.
@@ -1451,7 +1456,7 @@ under `/api`, described at `/api/openapi.json`:
 | `/api/leagues/{league_id}/waivers` | One league's waiver targets |
 | `/api/leagues/{league_id}/playoffs` | The chance to make one league's playoffs and to win its title |
 | `/api/exposure` | What rides on each game, across leagues and open bets |
-| `/api/review` | The lineups you set in a season, against the best and the tool's own |
+| `/api/review` | The lineups you set in one league of a season (`?league=`, the first if left out), against the best and the tool's own |
 | `/api/review/draft` | The picks your teams made in a season's drafts |
 | `/api/review/trades` | What each side of your teams' trades got afterwards |
 | `/api/review/waivers` | What the players your teams picked up and dropped did next |
