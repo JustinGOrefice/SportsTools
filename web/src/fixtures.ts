@@ -15,6 +15,7 @@ import type {
   Overview,
   Player,
   PromosPage,
+  SameGameCheck,
   ReviewPage,
   RosterReviewPage,
   Settings,
@@ -443,6 +444,7 @@ export const promosUnread: PromosPage = {
     credits: 20,
     per_game: 0,
   },
+  same_game: [],
 };
 
 /** The same page once the button has read prices. */
@@ -465,6 +467,17 @@ export const promosRead: PromosPage = {
       item("With a hedge, on the same bet:", "Hedge: $31.25 on Kansas City Chiefs moneyline -160 at DraftKings. Price seen 2 min ago."),
     ),
     item("Parlay cover: DraftKings insurance on a parlay of 3 legs", "No hedge is worked out for a parlay."),
+    item(
+      "Two-leg boost: FanDuel 50% boost on a parlay of 2 legs",
+      item(
+        "Same-game parlays to look up in the app: the book sets its own price for these, which the tool cannot see.",
+        item(
+          "1. Kansas City Chiefs -6.5 + Under 47.5",
+          "Dallas Cowboys at Kansas City Chiefs, Sun Dec 20, 1:00 PM EST",
+          "Fair chance 26.1%. Apart, the legs make +269. Worth taking at +219 or longer. Prices seen 2 min ago.",
+        ),
+      ),
+    ),
   ],
   remarks: ["1 promotion has expired and is left out."],
   notes: [
@@ -478,6 +491,41 @@ export const promosRead: PromosPage = {
     credits: 0,
     per_game: 0,
   },
+  same_game: [
+    { section: 2, promotion: "Two-leg boost", number: 1, pair: "Kansas City Chiefs -6.5 + Under 47.5" },
+  ],
+};
+
+/** A price checked for the same-game parlay above, and worth taking. */
+export const sameGameWorth: SameGameCheck = {
+  lines: [
+    item(
+      "Two-leg boost: FanDuel 50% boost on a parlay of 2 legs",
+      "Kansas City Chiefs -6.5 + Under 47.5, offered at +300",
+      "Stake: $6.67, with the 50% boost",
+      "Expected value: $1.42",
+      "Worth taking at this price.",
+    ),
+  ],
+  worth_taking: true,
+  log: {
+    text: "If you place it, log it with:",
+    command:
+      "uv run sportstools bets add --book fanduel --event 'Dallas Cowboys at Kansas City Chiefs' --kickoff 2026-12-20T13:00 --market parlay --legs 2 --pick 'Kansas City Chiefs -6.5 + Under 47.5' --odds +300 --boost 50 --boost-cap 10 --stake 6.67 --note 'same-game parlay'",
+  },
+};
+
+/** The same parlay at a price too short to take. */
+export const sameGameShort: SameGameCheck = {
+  lines: [
+    item(
+      "Two-leg boost: FanDuel 50% boost on a parlay of 2 legs",
+      "Kansas City Chiefs -6.5 + Under 47.5, offered at +150",
+      "Not worth taking: the price is shorter than +219, so it loses money on average even with the boost.",
+    ),
+  ],
+  worth_taking: false,
+  log: null,
 };
 
 export const smartBetsUnread: SmartBetsPage = {
