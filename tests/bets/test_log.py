@@ -302,3 +302,59 @@ def test_bets_are_found_numbered_and_replaced_by_id() -> None:
 def test_the_log_s_columns_are_the_bet_s_fields() -> None:
     assert set(log.REQUIRED) < set(COLUMNS)
     assert COLUMNS[0] == "id"
+
+
+def a_parlay() -> Bet:
+    """A made-up two-leg parlay with a close on its first leg."""
+    return bet(
+        event="Two-leg parlay",
+        event_id=None,
+        kickoff=None,
+        market="parlay",
+        selection="Chiefs and Lions",
+        point=None,
+        odds=264,
+        leg_count=2,
+        legs=[
+            {
+                "event": "Dallas Cowboys at Kansas City Chiefs",
+                "event_id": "0123456789abcdef0123456789abcdef",
+                "kickoff": NOW,
+                "market": "h2h",
+                "selection": "Kansas City Chiefs",
+                "closing_odds": -170,
+                "closing_fair": 0.615,
+                "closing_seen": NOW,
+            },
+            {
+                "event": "Green Bay Packers at Detroit Lions",
+                "event_id": "fedcba9876543210fedcba9876543210",
+                "kickoff": NOW,
+                "market": "spreads",
+                "selection": "Detroit Lions",
+                "point": -3.5,
+            },
+        ],
+    )
+
+
+def test_a_parlay_s_legs_are_written_in_one_cell_and_read_back(tmp_path: Path) -> None:
+    path = tmp_path / "bets.csv"
+    parlay = a_parlay()
+
+    write_log(path, [parlay])
+    text = path.read_text(encoding="utf-8")
+
+    assert read_log(path) == [parlay]
+    # Empty fields are left out of the cell, and times are written in Eastern time.
+    assert '""closing_point""' not in text
+    assert "2026-12-13T12:30:00-05:00" in text
+    assert render_csv([bet()]).splitlines()[1].endswith(",,")
+
+
+def test_a_legs_cell_that_is_not_a_list_is_reported_with_its_line() -> None:
+    header = ",".join(COLUMNS)
+    row = render_csv([a_parlay()]).splitlines()[1].replace('[{""', '{""', 1)
+
+    with pytest.raises(BetLogError, match=r"line 2.*legs is a JSON list"):
+        parse_bets(f"{header}\n{row}\n")

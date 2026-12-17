@@ -444,7 +444,7 @@ def bets_page(bets: Sequence[Bet], now: datetime, notice: str | None = None) -> 
     return BetsPage(
         heading=bets_report.report_title(bets, now),
         notice=None,
-        sections=sections(bets_report.report_sections(bets)),
+        sections=sections(bets_report.report_sections(bets, now)),
         open=bets_report.open_line(bets),
         bets=[
             BetItemOut(

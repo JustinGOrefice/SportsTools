@@ -11,6 +11,7 @@ leaves the old log as it was.
 import contextlib
 import csv
 import io
+import json
 import tempfile
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
@@ -241,6 +242,8 @@ def _row(bet: Bet) -> dict[str, str]:
 
 
 def _cell(name: str, value: object) -> str:
+    if name == "legs" and isinstance(value, list | tuple):
+        return _legs(value)
     if value is None:
         return ""
     if isinstance(value, bool):
@@ -248,6 +251,27 @@ def _cell(name: str, value: object) -> str:
     if isinstance(value, datetime):
         return value.astimezone(PENNSYLVANIA).isoformat(timespec="seconds")
     return _number(name, value) if isinstance(value, float) else str(value)
+
+
+def _legs(legs: Sequence[object]) -> str:
+    """A parlay's legs as one cell: a JSON list, with times in Eastern time like the rest."""
+    if not legs:
+        return ""
+    rows = [
+        {key: _leg_value(value) for key, value in leg.items() if value is not None}
+        for leg in legs
+        if isinstance(leg, Mapping)
+    ]
+    return json.dumps(rows, ensure_ascii=False)
+
+
+def _leg_value(value: object) -> object:
+    """A time in Eastern time, and a whole number, such as odds of -170, without a decimal."""
+    if isinstance(value, datetime):
+        return value.astimezone(PENNSYLVANIA).isoformat(timespec="seconds")
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
 
 
 def _number(name: str, value: float) -> str:

@@ -1203,6 +1203,9 @@ uv run sportstools bets add --book fanduel --game chiefs --market spreads \
 uv run sportstools bets import ~/Documents/my-bets.csv   # or add a whole file of them
 uv run sportstools bets list                             # every bet, newest first
 uv run sportstools bets close                            # read closing prices before kickoff
+uv run sportstools bets close --props                    # props too, a game at a time
+uv run sportstools bets link 2 --game chiefs             # match a bet logged with --event
+uv run sportstools bets leg 3 --game lions --market h2h --pick lions   # a parlay's leg
 uv run sportstools bets settle 1 won                     # record how bet 1 ended
 uv run sportstools bets player 2 "First Last"            # name the player of prop 2
 uv run sportstools bets report                           # return and closing-line value
@@ -1250,10 +1253,31 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   The Odds API sells past prices on paid plans only. Run it again nearer kickoff and the
   later price replaces the earlier one. The report then shows how often your price beat the
   close, which says whether your picks beat the market long before the win-loss record
-  means anything. Parlays, props, bets logged with `--event` and a spread or total with no
-  line get no closing price. A boosted bet is compared at its price before the boost, since
-  the boosted price beats the close by the boost alone, and what the boost added is shown
-  beside it.
+  means anything. A boosted bet is compared at its price before the boost, since the
+  boosted price beats the close by the boost alone, and what the boost added is shown
+  beside it. A spread or total with no line gets no closing price.
+- **Props.** A player prop on a looked-up game, with its player in `--player` and its line,
+  gets a closing price too, but only with `bets close --props`. Props are read one game at
+  a time, at up to a credit for each prop market on the game, so `bets close` alone lists
+  the props it left and what they could cost, and `--props` says the cost as it reads them.
+  A game read in the last ten minutes costs nothing again, unless `--refresh` is given.
+  When your line has gone, the nearest one is taken and the report says how far it moved.
+  Its `--market` must be The Odds API's key, such as `player_pass_yds`. A game whose props
+  the provider will not read, such as for a misspelled key, is reported with the reason,
+  and every other closing price is still saved.
+- **Bets in your own words.** A bet logged with `--event` gets a closing price once it is
+  matched to its game: `bets link 2 --game chiefs` looks the game up, which is free, and
+  replaces your words with the game's. `--pick` gives the side as the book names it when
+  your words name no team, `--player` the player of a prop, `--point` a missing line, and
+  `--kickoff` the day of a game placed a while ago.
+- **Parlays.** Log a parlay with `--market parlay` and how many legs it has in `--legs`,
+  then match each leg to its game with `bets leg`, giving its `--game`, `--market`,
+  `--pick` and, where it needs them, `--player` and `--point`. The legs are kept in the
+  log's `legs` column, and `bets close` reads each leg's close within the hour before its
+  own game. Once every leg has a close, the parlay's closing price is the closes of its
+  legs multiplied together. A same-game parlay gets none, since a book prices it as a
+  whole, and nor does a parlay where a leg's line moved, since the closes are then prices
+  for another bet.
 - **Return.** Profit as a share of your own money staked on settled bets, overall and at
   each book. A bonus bet's stake is not your money, so it is not counted as staked.
 - **Year-end summary.** The winnings, losses and net of the bets that settled in a year,

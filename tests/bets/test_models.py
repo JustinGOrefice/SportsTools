@@ -197,3 +197,42 @@ def test_a_payout_overrides_a_boost_too() -> None:
 @pytest.mark.parametrize("typed", ["50", "50%", " 50 % ", 50])
 def test_a_boost_is_read_with_or_without_its_percent_sign(typed: object) -> None:
     assert bet(boost=typed).boost == 50
+
+
+LEG = {
+    "event": "Dallas Cowboys at Kansas City Chiefs",
+    "event_id": "0123456789abcdef0123456789abcdef",
+    "kickoff": KICKOFF,
+    "market": "h2h",
+    "selection": "Kansas City Chiefs",
+}
+PARLAY = {"market": "Parlay", "selection": "Chiefs and Lions", "point": None, "odds": 264}
+
+
+def test_a_parlay_keeps_its_legs_and_how_many_it_has() -> None:
+    parlay = bet(**PARLAY, leg_count=2, legs=[LEG])
+
+    assert parlay.is_parlay
+    assert parlay.legs[0].selection == "Kansas City Chiefs"
+    assert not bet().is_parlay
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"leg_count": 2}, "only a bet logged with the market parlay has legs"),
+        ({"legs": [LEG]}, "only a bet logged with the market parlay has legs"),
+        (PARLAY | {"legs": [LEG]}, "needs leg_count"),
+        (PARLAY | {"leg_count": 1}, "greater than or equal to 2"),
+        (PARLAY | {"leg_count": 2, "legs": [LEG] * 3}, "more are logged"),
+        (PARLAY | {"leg_count": 2, "legs": [LEG | {"odds": 5}]}, "extra"),
+        (PARLAY | {"leg_count": 2, "legs": [LEG | {"closing_odds": -110}]}, "closing_seen"),
+        (PARLAY | {"leg_count": 2, "legs": [LEG | {"player": "Quinn Backer"}]}, "is on a team"),
+        (PARLAY | {"leg_count": 2, "legs": "not json"}, "legs is a JSON list"),
+    ],
+)
+def test_a_parlay_that_does_not_add_up_is_rejected(
+    changes: dict[str, object], message: str
+) -> None:
+    with pytest.raises(ValidationError, match=message):
+        bet(**changes)

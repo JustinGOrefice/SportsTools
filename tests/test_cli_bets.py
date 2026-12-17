@@ -3,6 +3,7 @@
 from datetime import datetime
 from pathlib import Path
 
+import httpx
 import pytest
 
 from sportstools import cli
@@ -15,10 +16,12 @@ from sportstools.promos.models import PENNSYLVANIA
 from tests.odds.fakes import (
     API_KEY,
     EVENT_ID,
+    EVENT_ODDS_PATH,
     EVENTS_PATH,
     ODDS_PATH,
     OTHER_EVENT_ID,
     FakeOddsApi,
+    error_json,
     event_json,
     standard_odds_api,
 )
@@ -112,7 +115,10 @@ def test_a_bet_in_your_own_words_needs_no_lookup_and_gets_no_closing_price(
     assert capsys.readouterr().out.splitlines() == [
         "Logged bet #1: Three legs (parlay) +595 at FanDuel, $5.00 bonus bet",
         "    Three-leg parlay, Sun Dec 13, 4:25 PM EST",
-        "It will not get a closing price: that needs --game and a moneyline, spread or total.",
+        (
+            "It can get a closing price once each leg is matched to its game with "
+            "`sportstools bets leg 1`."
+        ),
     ]
     (bet,) = read_log(settings.bets_file)
     assert (bet.event_id, bet.bonus_bet, bet.notes) == (None, True, "Made up")
@@ -131,7 +137,8 @@ def test_a_prop_on_a_looked_up_game_keeps_your_own_words(
 
     assert code == 0
     assert capsys.readouterr().out.splitlines()[2] == (
-        "It will not get a closing price: that needs --game and a moneyline, spread or total."
+        "It will not get a closing price: a player prop needs its player, with --player, "
+        "and its side as the book names it, such as over or under, with --pick."
     )
     (bet,) = read_log(settings.bets_file)
     assert (bet.selection, bet.event_id) == ("Made-up Passer Over 249.5", EVENT_ID)
@@ -219,7 +226,8 @@ def test_a_spread_or_a_total_on_a_game_needs_its_line(
 
     assert code == 1
     assert capsys.readouterr().err.strip() == (
-        "error: a spread or a total on a game needs its line. Add --point, such as --point -6.5."
+        "error: a spread, a total or an over or under on a player needs its line. Add "
+        "--point, such as --point -6.5."
     )
     assert not settings.bets_file.exists()
     assert bets.odds_api.requests == []
@@ -803,3 +811,381 @@ def test_without_a_key_the_commands_that_read_no_prices_still_work(
         main(["bets", "add", *MONEYLINE, "--odds", "+180", "--stake", "10"], settings=settings) == 1
     )
     assert "ODDS_API_KEY" in capsys.readouterr().err
+
+
+# Matching a bet logged in the owner's own words, and a parlay's legs, to their games.
+
+OWN_WORDS = (
+    *("--book", "fanduel", "--event", "Sunday's early game", "--kickoff", "2026-12-13T13:00"),
+    *("--odds", "-110", "--stake", "10"),
+)
+PARLAY = (
+    *("--book", "fanduel", "--event", "Two-leg parlay", "--market", "parlay"),
+    *("--pick", "Chiefs and Lions", "--odds", "+264", "--stake", "5"),
+)
+
+
+def test_a_bet_in_your_own_words_is_linked_to_its_game_later(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert bets("add", *OWN_WORDS, "--market", "spreads", "--pick", "KC", "--point", "-6.5") == 0
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        "It will not get a closing price until it is matched to its game: "
+        "`sportstools bets link 1 --game TEAM`."
+    )
+
+    assert bets("link", "1", "--game", "chiefs", "--point", "-7") == 1
+    assert capsys.readouterr().err.strip() == "error: bet #1 has its line already: -6.5"
+    assert bets("link", "1", "--game", "chiefs") == 1
+    assert capsys.readouterr().err.strip() == (
+        "error: KC does not pick one side of Dallas Cowboys at Kansas City Chiefs. Name one "
+        "of the teams with --pick."
+    )
+    assert bets("link", "1", "--game", "chiefs", "--pick", "kansas") == 0
+
+    assert capsys.readouterr().out.splitlines() == [
+        "Matched bet #1 to its game: Kansas City Chiefs -6.5 -110 at FanDuel, $10.00",
+        "    Dallas Cowboys at Kansas City Chiefs, Sun Dec 13, 1:00 PM EST",
+        "Run `sportstools bets close` within an hour of kickoff to read its closing price.",
+    ]
+    (linked,) = read_log(settings.bets_file)
+    assert (linked.event_id, linked.event, linked.selection) == (
+        EVENT_ID,
+        "Dallas Cowboys at Kansas City Chiefs",
+        "Kansas City Chiefs",
+    )
+    assert bets("link", "1", "--game", "chiefs") == 1
+    assert capsys.readouterr().err.strip() == (
+        "error: bet #1 is matched to its game already: Dallas Cowboys at Kansas City Chiefs"
+    )
+    # Matching is free: only the list of games was read.
+    assert bets.odds_api.used == 0
+
+
+def test_a_link_can_add_the_line_and_the_player_a_prop_needs(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    prop = ("--market", "player_pass_yds", "--pick", "over")
+    assert bets("add", *OWN_WORDS, *prop) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        "It will not get a closing price until it is matched to its game: "
+        "`sportstools bets link 1 --game TEAM --player NAME`."
+    )
+
+    assert bets("link", "1", "--game", "chiefs", "--player", "Quinn Backer") == 1
+    assert "needs its line" in capsys.readouterr().err
+    code = bets("link", "1", "--game", "chiefs", "--player", "Quinn Backer", "--point", "250.5")
+
+    assert code == 0
+    assert (
+        capsys.readouterr()
+        .out.splitlines()[-1]
+        .startswith("Run `sportstools bets close --props` within an hour of kickoff")
+    )
+    (linked,) = read_log(settings.bets_file)
+    assert (linked.player, linked.point, linked.selection) == ("Quinn Backer", 250.5, "over")
+    assert bets("settle", "1", "void") == 0
+    assert bets("add", *OWN_WORDS, *prop, "--player", "Quinn Backer", "--point", "250.5") == 0
+    capsys.readouterr()
+    assert bets("link", "2", "--game", "chiefs", "--player", "Another Name") == 1
+    assert capsys.readouterr().err.strip() == (
+        "error: bet #2 names its player already: Quinn Backer"
+    )
+
+
+def test_a_settled_bet_or_a_parlay_is_not_linked(
+    bets: Bets, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert bets("add", *OWN_WORDS, "--market", "h2h", "--pick", "Chiefs") == 0
+    assert bets("add", *PARLAY) == 0
+    assert bets("settle", "1", "won") == 0
+    capsys.readouterr()
+
+    assert bets("link", "1", "--game", "chiefs") == 1
+    assert bets("link", "2", "--game", "chiefs") == 1
+    errors = capsys.readouterr().err.splitlines()
+
+    assert errors[1] == (
+        "error: bet #2 is a parlay. Match each of its legs to its game with "
+        "`sportstools bets leg 2`."
+    )
+    assert bets("leg", "1", "--game", "chiefs", "--market", "h2h", "--pick", "chiefs") == 1
+    assert "bet #1" in capsys.readouterr().err
+
+
+def test_a_parlay_s_legs_are_matched_one_at_a_time(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    chiefs = ("--game", "chiefs", "--market", "h2h", "--pick", "chiefs")
+    lions = ("--game", "lions", "--market", "h2h", "--pick", "lions")
+    assert bets("add", *PARLAY) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        "It can get a closing price once each leg is matched to its game with "
+        "`sportstools bets leg 1`."
+    )
+
+    assert bets("leg", "1", *chiefs) == 1
+    assert capsys.readouterr().err.strip() == (
+        "error: say how many legs bet #1 has with --legs, so it is known when all are in"
+    )
+    assert bets("leg", "1", *chiefs, "--legs", "2") == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "Matched leg 1 of 2 of bet #1: Kansas City Chiefs moneyline",
+        "    Dallas Cowboys at Kansas City Chiefs, Sun Dec 13, 1:00 PM EST",
+        (
+            "Run `sportstools bets close` within an hour of each leg's kickoff to read its "
+            "closing price. 1 more leg to match before the parlay can get one."
+        ),
+    ]
+    assert bets("leg", "1", *lions, "--legs", "3") == 1
+    assert capsys.readouterr().err.strip() == "error: bet #1 was logged with 2 legs"
+    assert bets("leg", "1", *lions) == 0
+    assert bets("leg", "1", *lions) == 1
+    assert capsys.readouterr().err.strip() == "error: all 2 legs of bet #1 are matched already"
+
+    (parlay,) = read_log(settings.bets_file)
+    assert parlay.leg_count == 2
+    assert [(leg.event_id, leg.selection) for leg in parlay.legs] == [
+        (EVENT_ID, "Kansas City Chiefs"),
+        (OTHER_EVENT_ID, "Detroit Lions"),
+    ]
+    assert bets("list") == 0
+    assert capsys.readouterr().out.splitlines()[2:5] == [
+        (
+            "    Leg 1: Kansas City Chiefs moneyline, Dallas Cowboys at Kansas City Chiefs, "
+            "Sun Dec 13, 1:00 PM EST"
+        ),
+        (
+            "    Leg 2: Detroit Lions moneyline, Green Bay Packers at Detroit Lions, "
+            "Sun Dec 13, 1:00 PM EST"
+        ),
+        (
+            "    Closing prices read for 0 of its 2 legs. Each is read within an hour of its "
+            "own game's kickoff."
+        ),
+    ]
+
+
+def test_a_parlay_logged_with_its_count_reads_each_leg_s_close(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert bets("add", *PARLAY, "--legs", "2") == 0
+    assert bets("leg", "1", "--game", "chiefs", "--market", "h2h", "--pick", "chiefs") == 0
+    assert bets("leg", "1", "--game", "lions", "--market", "h2h", "--pick", "lions") == 0
+    capsys.readouterr()
+    bets.at(SUNDAY)
+
+    assert bets("close") == 0
+
+    # The fake provider has no prices on the second game yet.
+    assert capsys.readouterr().out.splitlines()[1:7] == [
+        "#1 leg 1 of 2: Kansas City Chiefs moneyline at FanDuel",
+        "    Dallas Cowboys at Kansas City Chiefs",
+        "    Closing price: -208, seen 30 min before kickoff",
+        (
+            "    The parlay: Closing prices read for 1 of its 2 legs. Each is read within an "
+            "hour of its own game's kickoff."
+        ),
+        "#1 leg 2 of 2: Detroit Lions moneyline at FanDuel",
+        "    No closing price: your book shows no price for this market now.",
+    ]
+    (parlay,) = read_log(settings.bets_file)
+    assert parlay.legs[0].closing_odds == -208
+    assert parlay.legs[1].closing_odds is None
+    assert bets.odds_api.used == 1
+    # Once the second game has started, its close can no longer be read.
+    bets.at(SUNDAY.replace(hour=13, minute=5))
+    assert bets("list") == 0
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        "    The game of leg 2 started before its closing price was read, so the parlay gets "
+        "no closing price."
+    )
+
+
+def test_a_prop_s_close_is_read_only_when_asked_and_its_cost_is_said_first(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    prop = ("--market", "player_pass_yds", "--player", "Quinn Backer", "--pick", "over")
+    assert (
+        bets(
+            "add",
+            "--book",
+            "fanduel",
+            "--game",
+            "chiefs",
+            *prop,
+            "--point",
+            "250.5",
+            "--odds",
+            "-115",
+            "--stake",
+            "5",
+        )
+        == 0
+    )
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        "Run `sportstools bets close --props` within an hour of kickoff to read its closing "
+        "price. A prop is read one game at a time, at up to a credit for each prop market on "
+        "the game."
+    )
+    bets.at(SUNDAY)
+
+    assert bets("close") == 0
+    assert capsys.readouterr().out.strip() == (
+        "Not read: 1 player prop on 1 game. Props are read one game at a time, and these could "
+        "cost up to 1 credit. Run `sportstools bets close --props` to read them."
+    )
+    assert bets.odds_api.used == 0
+
+    assert bets("close", "--props") == 0
+    assert capsys.readouterr().out.splitlines()[1:5] == [
+        "#1 Quinn Backer over 250.5 (player_pass_yds) -115 at FanDuel, $5.00",
+        "    Dallas Cowboys at Kansas City Chiefs",
+        (
+            "    Closing line: 251.5 at -115, seen 30 min before kickoff. Your line is 1 point "
+            "better than the close."
+        ),
+        "",
+    ]
+    assert bets.odds_api.requests[-1].startswith(f"{EVENT_ODDS_PATH}?markets=player_pass_yds&")
+    assert bets.odds_api.used == 1
+    assert bets("close", "--props", "--refresh") == 0
+    assert capsys.readouterr().out.splitlines()[-3] == (
+        "Reading the props on 1 game could cost up to 1 credit. --refresh reads every game again."
+    )
+    (closed,) = read_log(settings.bets_file)
+    assert (closed.closing_odds, closed.closing_point) == (-115, 251.5)
+
+
+def test_a_same_game_parlay_or_a_leg_already_kicked_off_is_told_it_gets_no_close(
+    bets: Bets, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert bets("add", *PARLAY, "--legs", "2") == 0
+    assert bets("add", *PARLAY, "--legs", "2") == 0
+    assert bets("leg", "1", "--game", "chiefs", "--market", "h2h", "--pick", "chiefs") == 0
+    capsys.readouterr()
+
+    total = ("--market", "totals", "--pick", "over", "--point", "44.5")
+    assert bets("leg", "1", "--game", "chiefs", *total) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        "Two of its legs are on one game. A book prices a same-game parlay as a whole, so "
+        "the closes of its legs do not make its closing price."
+    )
+    bets.at(SUNDAY.replace(hour=13, minute=30))
+    leg = ("--game", "lions", "--kickoff", "2026-12-13", "--market", "h2h", "--pick", "lions")
+    assert bets("leg", "2", *leg) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        "This leg's game has kicked off, so neither it nor the parlay gets a closing price."
+    )
+
+
+@pytest.mark.parametrize(
+    ("market", "problem"),
+    [
+        (
+            ("--market", "player_pass_yds", "--pick", "over", "--point", "250.5"),
+            "a player prop leg needs its player. Add --player with the player's full name.",
+        ),
+        (
+            ("--market", "Passing Yards", "--player", "Quinn Backer", "--pick", "over"),
+            "a player prop's --market is the odds provider's name for it, in lower case "
+            "with underscores, such as player_pass_yds",
+        ),
+        (
+            ("--market", "moneyline", "--pick", "chiefs"),
+            "--market for a leg is h2h, spreads, totals or a player prop with --player, so "
+            "the parlay can get a closing price, and moneyline is none of them",
+        ),
+    ],
+)
+def test_a_leg_that_could_never_get_a_close_is_not_kept(
+    bets: Bets,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    market: tuple[str, ...],
+    problem: str,
+) -> None:
+    assert bets("add", *PARLAY, "--legs", "2") == 0
+    capsys.readouterr()
+
+    assert bets("leg", "1", "--game", "chiefs", *market) == 1
+
+    assert capsys.readouterr().err.strip() == f"error: {problem}"
+    assert read_log(settings.bets_file)[0].legs == ()
+    # Refused before the game was looked up.
+    assert bets.odds_api.requests == []
+
+
+def test_close_reads_nothing_for_a_parlay_whose_leg_started_unread(
+    bets: Bets, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A made-up late game, three hours after the first.
+    late = event_json(
+        NEXT_EVENT_ID,
+        commence_time="2026-12-13T21:00:00Z",
+        home_team="Miami Dolphins",
+        away_team="Buffalo Bills",
+    )
+    bets.odds_api.routes[EVENTS_PATH] = [*bets.odds_api.routes[EVENTS_PATH], late]
+    assert bets("add", *PARLAY, "--legs", "2") == 0
+    assert bets("leg", "1", "--game", "chiefs", "--market", "h2h", "--pick", "chiefs") == 0
+    assert bets("leg", "1", "--game", "bills", "--market", "h2h", "--pick", "bills") == 0
+    capsys.readouterr()
+    # Nobody ran `bets close` before the first game, and the late game is half an hour off.
+    bets.at(SUNDAY.replace(hour=15, minute=30))
+
+    assert bets("close") == 0
+
+    assert capsys.readouterr().out.strip() == (
+        "No open bet kicks off in the next 60 minutes, so no price was read."
+    )
+    assert bets.odds_api.used == 0
+
+
+def test_a_prop_market_the_provider_refuses_leaves_the_other_closes_standing(
+    two_bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A misspelled market, written as a key, which the provider refuses to read.
+    prop = ("--market", "player_pass_yard", "--player", "Quinn Backer", "--pick", "over")
+    stake = ("--point", "250.5", "--odds", "-115", "--stake", "5")
+    assert two_bets("add", "--book", "fanduel", "--game", "chiefs", *prop, *stake) == 0
+    capsys.readouterr()
+    answer = two_bets.odds_api.handler
+
+    def refuse_the_misspelling(request: httpx.Request) -> httpx.Response:
+        if request.url.params.get("markets") == "player_pass_yard":
+            two_bets.odds_api.requests.append(request.url.raw_path.decode())
+            return httpx.Response(422, json=error_json("INVALID_MARKET"))
+        return answer(request)
+
+    two_bets.odds_api.handler = refuse_the_misspelling  # type: ignore[method-assign]
+    two_bets.at(SUNDAY)
+
+    assert two_bets("close", "--props") == 0
+
+    out = capsys.readouterr().out.splitlines()
+    assert out[1] == "#1 Dallas Cowboys moneyline +180 at FanDuel, $10.00"
+    (refused,) = (line for line in out if "No closing price" in line)
+    assert refused.startswith(
+        "    No closing price: the props on this game (player_pass_yard) could not be read: "
+        "The Odds API answered HTTP 422"
+    )
+    moneyline, spread, unread = read_log(settings.bets_file)
+    assert (moneyline.closing_odds, spread.closing_odds) == (180, -110)
+    assert unread.closing_odds is None
+
+
+def test_a_prop_whose_market_is_not_the_provider_s_key_is_told_it_gets_no_close(
+    bets: Bets, capsys: pytest.CaptureFixture[str]
+) -> None:
+    prop = ("--market", "Passing Yards", "--player", "Quinn Backer", "--pick", "over")
+    stake = ("--point", "250.5", "--odds", "-115", "--stake", "5")
+    assert bets("add", "--book", "fanduel", "--game", "chiefs", *prop, *stake) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        "It will not get a closing price: a player prop's --market is the odds provider's "
+        "name for it, in lower case with underscores, such as player_pass_yds"
+    )
+    bets.at(SUNDAY)
+
+    assert bets("close", "--props") == 0
+    assert bets.odds_api.used == 0

@@ -991,11 +991,21 @@ winnings from every source, lets the cost of wagers be deducted from winnings of
 year, and asks for detailed records of those costs. The log holds each of those fields.
 None of this is tax advice, and the books' own statements remain the supporting proof.
 
-Left out so far: closing prices are read only when the owner runs the command, and props,
-parlays and bets logged in the owner's own words get no closing price. A prop names its
-player in the `player` column since 2026-12-11, which the provider's prop prices name him
-by too, so a closing price for one could be read by the same match later
-([#78](https://github.com/JustinGOrefice/SportsTools/issues/78)). A profit boost has been
+Props, parlays and bets in the owner's own words get a closing price since
+[#78](https://github.com/JustinGOrefice/SportsTools/issues/78). A prop on a looked-up game,
+with its player and line, is read with `bets close --props`, one game at a time on the
+provider's per-game call, which costs up to a credit for each prop market on the game, so
+the command says what the props it left could cost before any is read. A bet logged with
+`--event` is matched to its game later with `bets link`, which costs nothing. A parlay keeps
+its number of legs in `leg_count` and the legs matched with `bets leg` in a `legs` column,
+as a JSON list in one cell, and each leg's close is read before its own game. The parlay's
+closing price is the product of its legs' closing prices at its book, and the same for the
+fair chance, which assumes the legs are independent; a same-game parlay, whose legs are
+not, gets none, and nor does one where a leg's line moved.
+
+Left out so far: closing prices are read only when the owner runs the command. A read near
+each kickoff without him waits on the scheduled jobs and hosting in
+[#6](https://github.com/JustinGOrefice/SportsTools/issues/6). A profit boost has been
 recorded when a bet is logged since [#72](https://github.com/JustinGOrefice/SportsTools/issues/72):
 `bets add --boost` and `--boost-cap` keep it beside the listed odds, the to-win counts it,
 a won bet settles at the boosted payout without `--payout`, and closing-line value compares
