@@ -46,7 +46,8 @@ from sportstools.projections.models import Schedule
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, LineupSlot, TeamLineup
 
-# The last week of the fantasy season in most leagues. Later weeks are not counted.
+# The last week counted when a league's settings do not say when its playoffs end: the
+# last week of the fantasy season in most leagues.
 FINAL_WEEK = 17
 
 # The most targets listed for a team.
@@ -167,12 +168,15 @@ def without_players(weeks: Iterable[int]) -> WaiverAdvice:
     )
 
 
-def horizon(schedule: Schedule, season: int, week: int) -> tuple[int, ...]:
-    """The weeks a pickup is valued over: from `week` to the end of the fantasy season.
+def horizon(
+    schedule: Schedule, season: int, week: int, last_week: int = FINAL_WEEK
+) -> tuple[int, ...]:
+    """The weeks a pickup is valued over: from `week` to `last_week`, the league's last
+    week of playoffs.
 
     Weeks without games in the schedule are left out. The first week is always kept.
     """
-    weeks = range(week, max(week, FINAL_WEEK) + 1)
+    weeks = range(week, max(week, last_week) + 1)
     return tuple(w for w in weeks if w == week or schedule.has_games(season, w))
 
 

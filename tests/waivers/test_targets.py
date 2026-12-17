@@ -63,6 +63,14 @@ def test_the_horizon_runs_to_the_last_week_of_the_fantasy_season() -> None:
     assert horizon(schedule, 2026, 15) == (15, 16, 17)
 
 
+def test_the_horizon_runs_to_the_league_s_last_playoff_week() -> None:
+    schedule = Schedule([game(week, "KC", "DAL") for week in (14, 15, 16, 17, 18)])
+
+    assert horizon(schedule, 2026, 14, last_week=16) == (14, 15, 16)
+    assert horizon(schedule, 2026, 15, last_week=18) == (15, 16, 17, 18)
+    assert horizon(schedule, 2026, 17, last_week=16) == (17,)
+
+
 def test_the_horizon_leaves_out_weeks_without_games() -> None:
     schedule = Schedule([game(week, "KC", "DAL") for week in (15, 17)])
 
