@@ -6,6 +6,7 @@ import pytest
 from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
+from sportstools.projections.sources import BASELINE
 from sportstools.values.report import NOTES
 from tests.fakes import LEAGUE_ID, FakeSleeper
 from tests.waivers.builders import waiver_dataset, waiver_sleeper
@@ -13,7 +14,10 @@ from tests.waivers.builders import waiver_dataset, waiver_sleeper
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
-    return Settings(sleeper_username="test_manager", cache_dir=tmp_path / "cache")
+    # The figures these tests check were worked out with the baseline's projections.
+    return Settings(
+        sleeper_username="test_manager", cache_dir=tmp_path / "cache", projection_source=BASELINE
+    )
 
 
 @pytest.fixture(autouse=True)

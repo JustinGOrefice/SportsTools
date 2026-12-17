@@ -21,6 +21,7 @@ from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.projections.models import Dataset
 from sportstools.projections.nflverse import NflverseError
+from sportstools.projections.sources import BASELINE
 from sportstools.sleeper.cache import FileCache
 from sportstools.store import FILE_NAME
 from tests.backtest.builders import season_dataset
@@ -36,7 +37,10 @@ def december(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
-    return Settings(sleeper_username="test_manager", cache_dir=tmp_path / "cache")
+    # The figures these tests check were worked out with the baseline's projections.
+    return Settings(
+        sleeper_username="test_manager", cache_dir=tmp_path / "cache", projection_source=BASELINE
+    )
 
 
 @pytest.fixture
@@ -70,7 +74,7 @@ def test_backtest_replays_the_latest_season_and_the_one_before(
     )
     spreads = (
         "Spreads: the typical past miss times 1.06, the setting the weekly commands use "
-        "(SPREAD_SCALE)."
+        "with these projections (BASELINE_SPREAD_SCALE)."
     )
     assert lines[:6] == [
         "Backtest of the projections and the start/sit confidence",
@@ -84,7 +88,9 @@ def test_backtest_replays_the_latest_season_and_the_one_before(
     assert lines[7].endswith(" graded")
     assert "  Best-fitting spread: " in captured.out
     assert "fits these 12 weeks about as well" in captured.out
-    assert "The spreads used already hold the setting of 1.06 (SPREAD_SCALE)" in captured.out
+    assert (
+        "The spreads used already hold the setting of 1.06 (BASELINE_SPREAD_SCALE)" in captured.out
+    )
     assert "  Calls stated at 80% or more: across " in captured.out
     assert "More seasons, with --seasons, are what narrow a margin." in captured.out
     assert "  All calls " in captured.out

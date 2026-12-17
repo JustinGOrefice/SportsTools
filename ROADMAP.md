@@ -113,7 +113,8 @@ Every start/sit call carries a percentage, so it needs a definition that can be 
 - The confidence in "start A over B" is the probability that A outscores B that week. A call
   near 50% is a coin flip and the tool says so.
 - In version 1 the spread comes from how wrong past projections have been, by position and
-  projection size, times a setting that the Phase 7 backtest fits. The setting is 1.06.
+  projection size, times a setting that the Phase 7 backtest fits for each projection
+  source. The setting is 0.99 for the usage model, the default, and 1.06 for the baseline.
 - Two players in the same game are linked by a second setting, the correlation between
   their scores. The Phase 7 backtest measures it, and it is 0: their scores are
   independent.
@@ -1038,12 +1039,13 @@ one.
 The owner ran it on 2026-12-10 over the 2025 and 2026 seasons. The calls fitted best with
 every spread 6% wider, and the owner asked for that to be applied:
 
-- `SPREAD_SCALE` in `src/sportstools/projections/spread.py` is 1.06. Every spread is the
+- `SPREAD_SCALE` in `src/sportstools/projections/spread.py` is 1.06 (it is now
+  `BASELINE_SPREAD_SCALE`, the baseline's own setting). Every spread is the
   typical past miss times that setting, so the +/- figures and the confidence in the
   weekly commands hold it.
 - The backtest grades the spreads with the setting in them. Its best-fitting spread is
   measured against the applied one, and the same line names the setting that would fit
-  best and the range around it. `SPREAD_SCALE` should move only when it falls outside
+  best and the range around it. A setting should move only when it falls outside
   that range on a run over many seasons.
 
 In that run the calls between two players in the same game were right more often than
@@ -1123,10 +1125,10 @@ a second source behind the interface the baseline uses:
   and its snap counts, which start in 2012 and are matched through nflverse's own table
   of players. Both are in the table of sources under "Phase 0 findings". No dependency
   was added.
-- The baseline stays the default. `SPORTSTOOLS_PROJECTIONS=model`, or `--source model` on
-  `projections`, `start-sit`, `waivers`, `matchups`, `playoffs`, `exposure`, `review` and
-  `backtest`, selects the model, and the start/sit report then says which source its
-  projections came from.
+- The baseline stayed the default at first. `SPORTSTOOLS_PROJECTIONS=model`, or
+  `--source model` on `projections`, `start-sit`, `waivers`, `matchups`, `playoffs`,
+  `exposure`, `review` and `backtest`, selected the model, and the start/sit report then
+  says which source its projections came from.
 - `sportstools backtest --compare` replays the same weeks with both sources and scores
   them on the same players: typical miss, average miss and bias by position, and the
   points scored by the lineups each source picks from the same made-up rosters. Each
@@ -1171,6 +1173,33 @@ So the model beat the Phase 2 source on the held-out seasons, by a margin that i
 and small: about one part in a hundred of the typical miss, and two thirds of a point a
 lineup each week. Switching the default to it is the owner's decision. If it becomes the
 default, `SPREAD_SCALE` should be fitted again for it, on many seasons.
+
+On 2026-12-17 the owner chose to make the usage model the default, with its spread setting
+fitted again in the same change
+([#9](https://github.com/JustinGOrefice/SportsTools/issues/9)):
+
+- `DEFAULT_SOURCE` in `src/sportstools/projections/sources.py` is the model, so the weekly
+  commands, `review`, `backtest` and the web app's service use it unless
+  `SPORTSTOOLS_PROJECTIONS=baseline` or `--source baseline` says otherwise.
+- Each source now carries its own spread setting. `SPREAD_SCALE` became
+  `BASELINE_SPREAD_SCALE`, still 1.06, and the model has `MODEL_SPREAD_SCALE`. The
+  backtest's setup line and spread line name the setting of the source replayed.
+- The fit was run on nflverse's public results for the 2012 to 2026 seasons, with the
+  2012 season used only as history, under half-point scoring, with stand-in ids in place
+  of DynastyProcess's table and none of the owner's leagues. Each season was replayed with
+  the model at the old 1.06 and graded with the default lineup, 12 teams and seed 1.
+- Over the 2013 to 2026 seasons, 240 weeks, the setting that fitted best was 0.99 with 20
+  leagues a week and 1.00 with 60, with 0.96 to 1.03 fitting about as well. That range
+  leaves out 1.06. The 2020 to 2026 seasons alone, 121 weeks the model was not fitted on,
+  gave 0.98 and 0.99, the 2016 to 2026 seasons 0.98 and 0.99, and the 2013 to 2019
+  seasons 1.01 and 1.00. Single seasons ranged from 0.93 to 1.14, which is why the fit
+  rests on all of them. So `MODEL_SPREAD_SCALE` is 0.99.
+- Replayed again with 0.99 in place, the 2013 to 2026 calls stated 62.3% and were right
+  62.5% of the time, inside the margin of 0.4 points. The calls stated above 90% on the
+  2020 to 2026 seasons were still too confident: stated 92.1%, right 86.7%, across 562
+  calls, with a margin of 5.4. In the calls stated at 80% or more the starter was
+  projected 10.0 points ahead and finished 9.7 ahead, so the projected gaps held up.
+- Player prop lines are left for later, as the owner asked.
 
 Left out of the model:
 
@@ -1461,8 +1490,7 @@ is built:
   ([#31](https://github.com/JustinGOrefice/SportsTools/issues/31)). The player values of
   [#1](https://github.com/JustinGOrefice/SportsTools/issues/1), which the trade analyzer
   and "draft day against today" wait for. Week 1 of a season, which the baseline cannot
-  project yet ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)). And the
-  owner's decision on making the usage model the default.
+  project yet ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)).
 - **August 2027.** Draft tools from the extras list.
 - **September 2027.** The first full season on the complete tool.
 

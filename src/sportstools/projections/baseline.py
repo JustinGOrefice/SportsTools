@@ -19,6 +19,7 @@ from dataclasses import dataclass
 
 from sportstools.projections.base import StatProjection
 from sportstools.projections.models import Dataset, Game, GameLog
+from sportstools.projections.spread import BASELINE_SPREAD_SCALE
 
 # Statistics that do not grow with the points a team is expected to score.
 UNSCALED_STATS = frozenset(
@@ -46,6 +47,9 @@ class Baseline:
 
     It is a `ProjectionSource`.
     """
+
+    # How much wider its spreads are than its typical past miss.
+    spread_scale = BASELINE_SPREAD_SCALE
 
     def __init__(self, dataset: Dataset, config: BaselineConfig | None = None) -> None:
         self.dataset = dataset

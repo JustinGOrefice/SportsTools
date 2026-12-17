@@ -34,6 +34,7 @@ from dataclasses import dataclass
 from sportstools.projections.base import StatProjection
 from sportstools.projections.baseline import Baseline
 from sportstools.projections.models import Dataset, Game, GameLog
+from sportstools.projections.spread import MODEL_SPREAD_SCALE
 
 # The first and last seasons the settings were fitted on. A backtest of these seasons
 # flatters the model, because its settings were chosen to suit them.
@@ -253,6 +254,9 @@ class UsageModel:
 
     It is a `ProjectionSource`.
     """
+
+    # How much wider its spreads are than its typical past miss.
+    spread_scale = MODEL_SPREAD_SCALE
 
     def __init__(self, dataset: Dataset, config: ModelConfig | None = None) -> None:
         self.dataset = dataset

@@ -19,6 +19,7 @@ from sportstools.lineup.playoffs_report import (
 )
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.outlook import Projector
+from sportstools.projections.sources import BASELINE
 from sportstools.sleeper.lineup import fetch_leagues, fetch_lineups
 from sportstools.sleeper.models import RESEEDED, TWO_WEEK_FINAL
 from sportstools.weekly import Week, team_matchup, team_playoffs
@@ -60,7 +61,10 @@ TWO_ROUNDS = [
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
-    return Settings(sleeper_username="test_manager", cache_dir=tmp_path / "cache")
+    # The figures these tests check were worked out with the baseline's projections.
+    return Settings(
+        sleeper_username="test_manager", cache_dir=tmp_path / "cache", projection_source=BASELINE
+    )
 
 
 @pytest.fixture(autouse=True)

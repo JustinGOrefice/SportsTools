@@ -10,8 +10,10 @@ from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.projections.models import Dataset
 from sportstools.projections.nflverse import NflverseError
+from sportstools.projections.sources import BASELINE
 from sportstools.sleeper.cache import FileCache
 from sportstools.sleeper.lineup import LineupPlayer
+from sportstools.waivers import report as waiver_report
 from tests.fakes import (
     LEAGUE_ID,
     USER_ID,
@@ -26,7 +28,10 @@ from tests.waivers.builders import waiver_dataset, waiver_sleeper
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
-    return Settings(sleeper_username="test_manager", cache_dir=tmp_path / "cache")
+    # The figures these tests check were worked out with the baseline's projections.
+    return Settings(
+        sleeper_username="test_manager", cache_dir=tmp_path / "cache", projection_source=BASELINE
+    )
 
 
 def test_version(capsys: pytest.CaptureFixture[str]) -> None:
@@ -520,6 +525,9 @@ def test_the_weekly_commands_use_the_source_asked_for(
     assert run("start-sit", using=chosen) == model
     assert run("start-sit", "--source", "baseline", using=chosen) == baseline
     assert run("projections", using=chosen) != run("projections")
+    # With no setting at all, the usage model is used.
+    unset = Settings(sleeper_username="test_manager", cache_dir=settings.cache_dir)
+    assert run("start-sit", using=unset) == model
 
 
 @pytest.mark.usefixtures("friday")
@@ -534,6 +542,27 @@ def test_the_weekly_page_carries_the_note_for_the_source(
     page = target.read_text(encoding="utf-8")
     assert "<p>Projections are from the usage model." in page
     assert "do not know about snap counts" not in page
+    # The waiver notes under the calls follow the source too.
+    assert "a role that opens when a teammate is out" in page
+    assert "slow to notice a change in a player" not in page
+
+
+@pytest.mark.usefixtures("friday")
+def test_the_waiver_notes_follow_the_source(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def run(*argv: str) -> str:
+        client = sleeper.client(clock=clock_at(FETCHED))
+        assert main(list(argv), settings=settings, client=client, dataset=standard_dataset()) == 0
+        return capsys.readouterr().out
+
+    baseline = run("waivers", "--source", "baseline")
+    model = run("waivers", "--source", "model")
+
+    assert waiver_report.ROLE_NOTE in baseline
+    assert waiver_report.MODEL_ROLE_NOTE not in baseline
+    assert waiver_report.MODEL_ROLE_NOTE in model
+    assert waiver_report.ROLE_NOTE not in model
 
 
 @pytest.mark.parametrize("command", ["leagues", "start-sit", "backtest", "serve"])
