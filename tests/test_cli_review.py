@@ -28,8 +28,10 @@ from tests.waivers.builders import waiver_dataset
 FOOTER = "\n".join(
     (
         *NOTES,
-        "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
-        "Player ids: DynastyProcess.",
+        (
+            "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+            "Player ids: DynastyProcess."
+        ),
     )
 )
 
@@ -215,8 +217,10 @@ def test_review_names_each_kind_in_its_help(capsys: pytest.CaptureFixture[str]) 
 DRAFT_FOOTER = "\n".join(
     (
         *draft_report.NOTES,
-        "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
-        "Player ids: DynastyProcess.",
+        (
+            "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+            "Player ids: DynastyProcess."
+        ),
     )
 )
 
@@ -435,8 +439,10 @@ def test_review_takes_no_other_kind(capsys: pytest.CaptureFixture[str]) -> None:
 TRADE_FOOTER = "\n".join(
     (
         *trade_report.NOTES,
-        "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
-        "Player ids: DynastyProcess.",
+        (
+            "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+            "Player ids: DynastyProcess."
+        ),
     )
 )
 
@@ -558,8 +564,10 @@ def test_review_trades_needs_a_finished_week(
 WAIVER_FOOTER = "\n".join(
     (
         *waiver_report.NOTES,
-        "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
-        "Player ids: DynastyProcess.",
+        (
+            "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+            "Player ids: DynastyProcess."
+        ),
     )
 )
 

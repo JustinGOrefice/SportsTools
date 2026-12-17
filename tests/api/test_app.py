@@ -67,8 +67,10 @@ def test_settings_say_whether_a_key_is_set_and_never_send_it(
         "odds_api_key_set": True,
         "credits": [
             "Leagues, rosters and trending adds: Sleeper.",
-            "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
-            "Player ids: DynastyProcess.",
+            (
+                "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+                "Player ids: DynastyProcess."
+            ),
         ],
     }
     assert "made-up-key" not in response.text
