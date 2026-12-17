@@ -1393,3 +1393,15 @@ def test_a_profit_boost_with_props_off_the_list_does_not_count_the_games_they_we
     assert only_leg(found).market == "h2h"
     assert not any("player props" in remark for remark in found.remarks)
     assert any("player_points" in remark for remark in found.remarks)
+
+
+def test_a_profit_boost_on_props_with_no_play_still_says_nothing_fits() -> None:
+    game = event(book("fanduel", points("Star Scorer", 29.5, -110, -110)))
+
+    found = one(prop_boost(markets=["player_points"], min_odds=500), [game])
+
+    assert found.unhedged is None
+    assert found.remarks == (
+        optimizer.NO_FIT,
+        "Its player props (player_points) were priced in 1 of 1 game it covers.",
+    )

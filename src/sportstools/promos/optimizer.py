@@ -203,7 +203,9 @@ def recommend(
             found = _best_single(promotion, legs, offered)
         props_left_out = [market for _, market in left_out if market in props]
         if props and len(props_left_out) < len(promotion.sports) * len(props):
-            found = replace(found, remarks=(*found.remarks, _props_read(games, props)))
+            # A promotion with no play still says why, before what was read for it.
+            said = found.remarks or (() if found.unhedged else (NO_FIT,))
+            found = replace(found, remarks=(*said, _props_read(games, props)))
         if left_out:
             # A promotion with no play says why in place of the usual line, so it is kept.
             said = found.remarks or (() if found.unhedged else (NO_FIT,))
