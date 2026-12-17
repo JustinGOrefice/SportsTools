@@ -318,7 +318,7 @@ def load_dataset(
 ) -> Dataset:
     """Download, or read from the cache, what the projections need for these seasons.
 
-    The dataset says when it was downloaded. Raises NflverseError if a download fails or
+    The dataset says when it was built. Raises NflverseError if a download fails or
     cannot be read.
     """
     # The 2 marks the cached shape that holds snap shares.

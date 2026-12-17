@@ -472,15 +472,13 @@ def test_a_cached_dataset_is_read_without_loading_nflreadpy(
     assert same(dataset, standard_dataset())
 
 
-def test_a_dataset_says_when_it_was_downloaded(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_a_dataset_says_when_it_was_built(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     FakeNflverse(monkeypatch)
     now = [86_400.0]
     cache = MemoryCache(clock=lambda: now[0])
 
     fresh = load_dataset([2025, 2026], tmp_path, cache, clock=lambda: now[0])
-    # Read again from the cache two hours on, it keeps the time it was downloaded.
+    # Read again from the cache two hours on, it keeps the time it was built.
     now[0] += 7_200.0
     cached = load_dataset([2025, 2026], tmp_path, cache, clock=lambda: now[0])
 

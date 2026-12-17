@@ -388,8 +388,9 @@ def test_the_text_report_starts_with_how_current_the_statuses_are() -> None:
     assert text.startswith(
         "Injury statuses are current: Sleeper's player list was fetched Fri Dec 18, 4:00 PM "
         "UTC, 2 h 0 min ago. Sleeper asks for it at most once a day.\n"
-        "Projections are built from nflverse's past games and schedule, downloaded Fri Dec "
-        "18, 3:00 PM UTC, 3 h 0 min ago. Past games say nothing about who is active today.\n"
+        "Projections were built Fri Dec 18, 3:00 PM UTC, 3 h 0 min ago, from nflverse's past "
+        "games and schedule, which are downloaded again after a day. Past games say nothing "
+        "about who is active today.\n"
         "\n"
         "Synthetic League (2026), week 15: Synthetic Squad\n"
     )
@@ -449,7 +450,7 @@ def test_the_html_report_warns_when_the_statuses_are_out_of_date() -> None:
 
     header = page.split("</header>")[0]
     assert '<p class="stale">Injury statuses are out of date:' in header
-    assert '<p class="soft">Projections are built from nflverse' in header
+    assert '<p class="soft">Projections were built Fri Dec 18' in header
     section = page.split("<section>")[1]
     assert f'<p class="stale">{freshness.TEAM_WARNING}</p>' in section
     text = page_text(page)

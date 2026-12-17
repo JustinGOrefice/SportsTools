@@ -221,8 +221,8 @@ committed or posted anywhere.
   started, but the call says his status is out of date, so check it before kickoff. The
   same warning shows when the list's age is not known, or when an older copy is used
   because Sleeper could not give it. Set `SPORTSTOOLS_STATUS_MAX_AGE_HOURS` in `.env` to
-  change the 24-hour limit. When the nflverse data behind the projections was downloaded
-  more than an hour before, the report says when too. Rosters and lineups are read again
+  change the 24-hour limit. When the projections were built from nflverse's data more
+  than an hour before, the report says when too. Rosters and lineups are read again
   within minutes, so their age is not shown.
 
 The tool only recommends. Sleeper's API is read-only, so you make the changes in Sleeper.

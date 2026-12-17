@@ -5,10 +5,10 @@ The calls rest on inputs that are read again at different paces:
 - The injury statuses come from Sleeper's player list, which Sleeper asks to be fetched at
   most once a day. They are held to a freshness limit, 24 hours unless it is set otherwise,
   and past it they are shown as out of date rather than as current.
-- The projections are built from nflverse's past games and schedule, which are read again
-  after six hours. Past games are what the projections learn from. They say nothing about
-  whether a player is active today, so they are not held to the status limit; their age is
-  shown when it is more than an hour.
+- The projections are built from nflverse's past games and schedule, which are downloaded
+  again after a day and built again after six hours. Past games are what the projections
+  learn from. They say nothing about whether a player is active today, so they are not held
+  to the status limit; their age is shown when it is more than an hour.
 - Rosters, matchups and the lineups as they are set are read again within minutes, and on
   every `--refresh`, so their age is not shown.
 """
@@ -47,7 +47,7 @@ class DataAge:
     now: datetime
     # When Sleeper's player list, and so the injury statuses, was fetched.
     statuses_as_of: datetime | None
-    # When the nflverse data the projections are built from was downloaded.
+    # When the projections' dataset was built from nflverse's data.
     projections_as_of: datetime | None = None
     status_max_age: timedelta = DEFAULT_STATUS_MAX_AGE
     # Whether the player list was due to be fetched again and Sleeper could not give it,
@@ -115,7 +115,7 @@ def statuses_line(data: DataAge) -> str:
 
 
 def projections_line(data: DataAge) -> str | None:
-    """When the projections' data was downloaded. None when that is recent or not known."""
+    """When the projections' dataset was built. None when that is recent or not known."""
     projections_age = data.projections_age
     if (
         data.projections_as_of is None
@@ -123,11 +123,11 @@ def projections_line(data: DataAge) -> str | None:
         or projections_age < PROJECTIONS_SHOWN_AFTER
     ):
         return None
-    downloaded = when(data.projections_as_of, data.now.tzinfo, data.now)
+    built = when(data.projections_as_of, data.now.tzinfo, data.now)
     return (
-        f"Projections are built from nflverse's past games and schedule, downloaded "
-        f"{downloaded}, {age(projections_age)} ago. Past games say nothing about who is "
-        "active today."
+        f"Projections were built {built}, {age(projections_age)} ago, from nflverse's past "
+        "games and schedule, which are downloaded again after a day. Past games say nothing "
+        "about who is active today."
     )
 
 

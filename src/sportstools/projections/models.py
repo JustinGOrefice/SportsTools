@@ -77,6 +77,6 @@ class Dataset:
     schedule: Schedule
     # Players with statistics that could not be matched to a Sleeper id.
     unmatched: int = 0
-    # When the data was downloaded from nflverse. None when it was not downloaded, as for
-    # a dataset built in a test.
+    # When the dataset was built from nflverse's data. None when that is not known, as for
+    # a dataset made in a test.
     fetched_at: datetime | None = None

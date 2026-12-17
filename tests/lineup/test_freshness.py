@@ -111,8 +111,9 @@ def test_the_projections_age_is_shown_only_when_it_differs_meaningfully() -> Non
     assert projections_line(recent) is None
     assert projections_line(ages(timedelta(hours=1))) is None
     assert projections_line(older) == (
-        "Projections are built from nflverse's past games and schedule, downloaded Fri Dec "
-        "18, 6:30 AM UTC, 5 h 30 min ago. Past games say nothing about who is active today."
+        "Projections were built Fri Dec 18, 6:30 AM UTC, 5 h 30 min ago, from nflverse's "
+        "past games and schedule, which are downloaded again after a day. Past games say "
+        "nothing about who is active today."
     )
     assert lines(recent) == [statuses_line(recent)]
     assert lines(older) == [statuses_line(older), projections_line(older)]

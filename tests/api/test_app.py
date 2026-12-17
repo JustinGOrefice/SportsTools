@@ -220,7 +220,7 @@ def test_lineup_says_how_current_the_injury_statuses_are(
         "Injury statuses are current: Sleeper's player list was fetched Thu Dec 17, 9:00 AM "
         "UTC, 3 h 0 min ago. Sleeper asks for it at most once a day."
     ]
-    # The made-up data was not downloaded, so its age is not known and not shown.
+    # The made-up dataset says nothing of when it was built, so its age is not shown.
     assert body["projections_as_of"] is None
 
 
