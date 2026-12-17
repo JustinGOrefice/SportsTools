@@ -207,6 +207,16 @@ def test_game_names_the_teams_and_the_kickoff() -> None:
             "to $50.00",
         ),
         (
+            promotion("parlay_boost", boost_by_legs={2: 5, 3: 10, 4: 20}, max_stake=10),
+            "FanDuel parlay boost that grows with the legs: 5% on 2 legs, 10% on 3, 20% on 4 "
+            "or more, stake up to $10.00",
+        ),
+        (
+            promotion("parlay_boost", boost_by_legs={3: 15}, max_stake=10, max_extra=100),
+            "FanDuel parlay boost that grows with the legs: 15% on 3 or more legs, stake up to "
+            "$10.00, extra winnings up to $100.00",
+        ),
+        (
             promotion("parlay_insurance", legs=4, max_stake=25),
             "FanDuel insurance on a parlay of 4 legs, stake up to $25.00, 100% back in bonus "
             "bets (counted at 70% of face value) if exactly one leg loses",
@@ -367,6 +377,26 @@ def test_a_parlay_lists_its_legs_and_has_no_hedge() -> None:
         "    Together +822 before the promotion, fair chance 9.3%",
         "    Stake: $25.00",
         "    Expected value: $6.10",
+        "  No hedge is worked out for a parlay.",
+    ]
+
+
+def test_a_boost_that_grows_with_the_legs_says_how_many_to_take() -> None:
+    # Two games, so a parlay of three cannot be made.
+    entry = promotion("parlay_boost", boost_by_legs={2: 50, 3: 100}, max_stake=25)
+
+    lines = report(entry).splitlines()
+
+    start = lines.index("    Expected value: $6.10")
+    assert lines[start + 1 : start + 4] == [
+        (
+            "    Take 2 legs, for the 50% boost: of 2 to 3 legs, it has the highest expected "
+            "value at these prices."
+        ),
+        (
+            "    Expected value by number of legs: 2 legs at 50%, $6.10; 3 legs at 100%, no "
+            "parlay fits."
+        ),
         "  No hedge is worked out for a parlay.",
     ]
 

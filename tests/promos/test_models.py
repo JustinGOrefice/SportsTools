@@ -35,6 +35,7 @@ def test_the_example_file_shows_every_kind() -> None:
         DepositMatch,
         BetAndGet,
         ParlayBoost,
+        ParlayBoost,
         BoostedPrice,
         ParlayInsurance,
     ]
@@ -307,6 +308,68 @@ def test_parlays() -> None:
     assert boost.min_leg_price == pytest.approx(4 / 3)
     assert insurance.min_leg_price is None
     assert insurance.refund_value == pytest.approx(0.7)
+
+
+def test_a_parlay_boost_that_grows_with_the_legs() -> None:
+    entry = promotion("parlay_boost", boost_by_legs={4: 20, 2: 5, 3: 10}, max_stake=10)
+
+    assert isinstance(entry, ParlayBoost)
+    assert entry.grows
+    # The schedule is kept fewest legs first, however it was typed.
+    assert entry.schedule == ((2, 5.0), (3, 10.0), (4, 20.0))
+    assert entry.boost_for(2) == 5.0
+    assert entry.boost_for(4) == 20.0
+    # The largest number given counts for any parlay longer than it.
+    assert entry.boost_for(7) == 20.0
+    assert entry.boost_for(1) is None
+    assert entry.boost is None
+    assert entry.legs is None
+
+
+def test_a_parlay_boost_for_one_number_of_legs() -> None:
+    entry = promotion("parlay_boost", boost=25, legs=3, max_stake=25)
+
+    assert isinstance(entry, ParlayBoost)
+    assert not entry.grows
+    assert entry.schedule == ((3, 25.0),)
+    assert entry.boost_for(3) == 25.0
+    # It is for that number of legs alone.
+    assert entry.boost_for(4) is None
+    assert entry.boost_for(2) is None
+
+
+def test_a_schedule_with_gaps_boosts_only_the_numbers_it_gives() -> None:
+    entry = promotion("parlay_boost", boost_by_legs={2: 5, 4: 20}, max_stake=10)
+
+    assert isinstance(entry, ParlayBoost)
+    assert entry.boost_for(3) is None
+    assert entry.boost_for(5) == 20.0
+
+
+@pytest.mark.parametrize(
+    ("settings", "problem"),
+    [
+        (
+            {"boost": 5, "legs": 2, "boost_by_legs": {2: 5}},
+            "boost_by_legs takes the place of boost and legs: give one or the other",
+        ),
+        ({"boost": 5, "boost_by_legs": {2: 5}}, "boost_by_legs takes the place of boost and legs"),
+        ({"legs": 2, "boost_by_legs": {2: 5}}, "boost_by_legs takes the place of boost and legs"),
+        ({"boost": 5}, "give boost and legs, or boost_by_legs"),
+        ({"legs": 3}, "give boost and legs, or boost_by_legs"),
+        ({}, "give boost and legs, or boost_by_legs"),
+        ({"boost_by_legs": {}}, "boost_by_legs: give a boost for at least one number of legs"),
+        ({"boost_by_legs": {1: 5}}, "boost_by_legs.1.[key]: Input should be greater than or equal"),
+        ({"boost_by_legs": {2: 0}}, "boost_by_legs.2: Input should be greater than 0"),
+    ],
+)
+def test_a_parlay_boost_gives_one_boost_or_a_schedule(
+    settings: dict[str, object], problem: str
+) -> None:
+    with pytest.raises(PromoFileError) as error:
+        promotion("parlay_boost", max_stake=10, **settings)
+
+    assert problem in str(error.value)
 
 
 def test_a_profit_boost() -> None:

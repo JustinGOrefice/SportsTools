@@ -97,6 +97,17 @@ legs = 3
 min_leg_odds = -300
 max_stake = 25
 
+# A parlay boost that grows with each leg. boost_by_legs gives the boost for each number
+# of legs, as the promotion's terms list them, and takes the place of boost and legs. The
+# largest number given counts for any parlay longer than it. The tool tries each number
+# of legs and recommends the one with the highest expected value.
+[[promotion]]
+name = "Example growing parlay boost"
+book = "fanduel"
+kind = "parlay_boost"
+boost_by_legs = { 2 = 5, 3 = 10, 4 = 20, 5 = 30 }
+max_stake = 10
+
 # One named bet at a price the book has raised. The tool does not choose it: it sets the
 # boosted price against what the books pay for the same bet. games names its game, market
 # is The Odds API's key for the market, pick is the side and point is the line, so 29.5
