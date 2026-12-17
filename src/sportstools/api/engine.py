@@ -19,7 +19,7 @@ import threading
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from sportstools.api import reports
 from sportstools.api.reports import PriceState
@@ -83,6 +83,7 @@ from sportstools.sleeper.client import MAX_CALLS_PER_MINUTE, MINUTE
 from sportstools.sleeper.lineup import LeagueLineup, fetch_leagues, fetch_lineups
 from sportstools.sleeper.models import League, User
 from sportstools.sleeper.ratelimit import RateLimiter
+from sportstools.smart_bets.pushes import LazyPushes, PushChances, load_push_chances
 from sportstools.waivers.report import WaiverReport
 from sportstools.weekly import (
     Week,
@@ -100,6 +101,9 @@ ClientFactory = Callable[[bool], AbstractContextManager[SleeperClient]]
 
 # Loads the nflverse data for the given seasons.
 DatasetLoader = Callable[[list[int]], Dataset]
+
+# Loads the past results the chance of a push is taken from, for the season of a day.
+PushLoader = Callable[[date], PushChances]
 
 # Opens the odds provider over the cache its answers are kept in. Reading from it can
 # cost credits, so only a request the owner made by hand opens one.
@@ -296,11 +300,13 @@ class Engine:
         clock: Callable[[], datetime] = current_time,
         prices: Cache | None = None,
         odds: OddsFactory | None = None,
+        pushes: PushLoader | None = None,
     ) -> None:
         """Every argument but `settings` is for tests, which read no outside service."""
         self.settings = settings
         self._clients = clients or self._open_client
         self._datasets = datasets or self._load_dataset
+        self._pushes = pushes or self._load_pushes
         self._clock = clock
         # Where the odds provider's answers are kept: the cache the command line shares.
         self._prices: Cache = prices if prices is not None else FileCache(settings.cache_dir)
@@ -563,7 +569,8 @@ class Engine:
         markets = smart_bet_markets(choices, offered)
         kept = KeptPrices(self._prices)
         try:
-            report = smart_bet_report(choices, plan, kept, now, offered)
+            pushes = LazyPushes(lambda: self._pushes(now.date()))
+            report = smart_bet_report(choices, plan, kept, now, offered, pushes=pushes)
         except OddsNotKeptError:
             report = None
         fresh = not markets or kept.holds(choices.sport, markets, CONSENSUS_BOOKS, ODDS_MAX_AGE)
@@ -734,6 +741,10 @@ class Engine:
     def _open_odds(self, cache: Cache) -> Iterator[OddsSource]:
         with TheOddsApiClient(self.settings.odds_api_key, cache=cache) as source:
             yield source
+
+    def _load_pushes(self, today: date) -> PushChances:
+        cache_dir = self.settings.cache_dir
+        return load_push_chances(cache_dir / "nflverse", FileCache(cache_dir), today)
 
     def _load_dataset(self, seasons: list[int]) -> Dataset:
         cache_dir = self.settings.cache_dir
