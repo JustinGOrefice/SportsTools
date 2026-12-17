@@ -3,9 +3,12 @@ from collections.abc import Mapping
 import pytest
 
 from sportstools.projections.outlook import PlayerOutlook
+from sportstools.values.ages import AgeCurve
 from sportstools.values.worth import (
+    Later,
     Replacement,
     healed,
+    later_value,
     league_values,
     replacement_levels,
     season_points,
@@ -94,17 +97,21 @@ def test_season_points_count_the_weeks_a_player_can_play() -> None:
 
     totals = season_points(weeks)
 
-    assert totals["1"][1:] == (21, 2)
-    # Out this week, and back in the weeks after.
-    assert totals["2"][1:] == (16, 2)
+    assert (totals["1"].points, totals["1"].weeks, totals["1"].rate) == (21, 2, 10.5)
+    # Out this week, and back in the weeks after. His rate is what he scores if he plays.
+    assert (totals["2"].points, totals["2"].weeks, totals["2"].rate) == (16, 2, 8)
     # A status that is not only this week's still counts in the week it is given for.
-    assert totals["3"][1:] == (18, 2)
+    assert (totals["3"].points, totals["3"].weeks) == (18, 2)
 
 
 def test_injured_reserve_counts_nothing_in_any_week() -> None:
     weeks = [week(outlook("1", "RB", 12, injury="IR")), week(outlook("1", "RB", 12, injury="IR"))]
 
-    assert season_points(weeks)["1"][1:] == (0, 0)
+    found = season_points(weeks)["1"]
+
+    assert (found.points, found.weeks) == (0, 0)
+    # What he would score if he played still counts toward the seasons after this one.
+    assert found.rate == 12
 
 
 def test_a_player_never_projected_is_left_out() -> None:
@@ -151,3 +158,70 @@ def test_a_league_with_no_players_has_no_values(teams: int) -> None:
 
     assert values.values == ()
     assert values.replacements == {"QB": Replacement("QB", 0, 0.0)}
+
+
+def flat(factor: float, position: str = "WR") -> AgeCurve:
+    return AgeCurve(position, {25: factor})
+
+
+def test_later_value_counts_each_later_season_he_would_start() -> None:
+    later = Later(2026, {}, {})
+
+    # Ten points a game over the replacement player, for three seasons of 17 games.
+    assert later_value(20, 25, flat(1.0), 10, later) == pytest.approx(510)
+    # 16, 12.8 and 10.24 a game: 6, 2.8 and 0.24 over the replacement player.
+    assert later_value(20, 25, flat(0.8), 10, later) == pytest.approx(153.68)
+    # A season he would not start counts nothing, not less than nothing.
+    assert later_value(20, 25, flat(0.4), 10, later) == 0
+
+
+def test_later_value_follows_the_curve_by_age_and_the_season_lengths() -> None:
+    curve = AgeCurve("RB", {24: 1.0, 25: 0.5})
+    later = Later(2019, {}, {}, seasons=2)
+
+    # At 24 he keeps his rate into 2020, of 16 games; at 25 he halves it into 2021, of 17.
+    assert later_value(20, 24, curve, 0, later) == pytest.approx(20 * 16 + 10 * 17)
+
+
+def test_league_values_add_the_later_seasons_in_a_dynasty_league() -> None:
+    weeks = [
+        week(
+            outlook("1", "WR", 20),
+            outlook("2", "WR", 18),
+            outlook("3", "WR", 10),
+            outlook("4", "QB", 15),
+        )
+    ]
+    curves = {"WR": AgeCurve("WR", {22: 1.0, 30: 0.5})}
+    later = Later(2026, {"1": 30, "2": 22, "3": 22, "4": 27}, curves, seasons=1)
+
+    values = league_values(["WR", "QB"], 2, (15,), weeks, later)
+
+    # The older receiver is worth more this season and less after it.
+    found = {value.player_id: value for value in values.values}
+    assert (found["1"].value, found["1"].later) == (10, 0)
+    assert (found["2"].value, found["2"].later) == (8, 8 * 17)
+    assert found["2"].total == 8 + 8 * 17
+    # No curve at his position: nothing is counted after this season.
+    assert found["4"].later is None
+    assert found["4"].total == found["4"].value
+    assert [value.player_id for value in values.values] == ["2", "4", "1", "3"]
+    assert values.later() == {"1": 0, "2": 136, "3": 0}
+    assert values.later_seasons == 1
+
+
+def test_a_player_without_an_age_has_no_later_value() -> None:
+    weeks = [week(outlook("1", "WR", 20), outlook("2", "WR", 10))]
+    later = Later(2026, {}, {"WR": flat(1.0)})
+
+    values = league_values(["WR"], 1, (15,), weeks, later)
+
+    assert values.get("1") is not None
+    assert values.later() == {}
+
+
+def test_league_values_count_no_later_seasons_unless_asked() -> None:
+    values = league_values(["WR"], 1, (15,), [week(outlook("1", "WR", 20))])
+
+    assert values.later_seasons == 0
+    assert values.later() == {}

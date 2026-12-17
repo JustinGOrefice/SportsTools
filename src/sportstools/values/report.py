@@ -1,4 +1,4 @@
-"""Player values for the rest of the season, as text for the terminal.
+"""Player values for the rest of the season, and after it, as text for the terminal.
 
 Everything shown comes from the owner's leagues, so the output is real league data and
 belongs outside the repository.
@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from sportstools.lineup.report import describe
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.sleeper.lineup import LeagueLineup
+from sportstools.values.curves import FITTED_SEASONS
 from sportstools.values.worth import LeagueValues, PlayerValue
 from sportstools.waivers.report import weeks_label
 
@@ -30,11 +31,29 @@ NOTES = (
     "Each league's own scoring, starting slots and number of teams go in. A week on a bye, "
     "or ruled out this week as out or doubtful, counts nothing; injured reserve counts "
     "nothing in any week. Team defences and individual defenders are not valued.",
-    "The values only cover this season. A keeper or dynasty league's players can be worth "
-    "more than they show.",
     "These figures are estimates from the projections, which `sportstools backtest` checks "
     "against past seasons.",
 )
+
+
+# Shown when a league's values only cover this season.
+THIS_SEASON_NOTE = (
+    "Outside a dynasty league the values only cover this season, so a keeper league's "
+    "players can be worth more than they show."
+)
+
+
+def later_note(seasons: int) -> str:
+    """How a dynasty league's values count the seasons after this one."""
+    return (
+        f"In a dynasty league, Later is what a player is expected to add over the replacement "
+        f"player in the next {seasons} seasons: his points a game now, carried forward a season "
+        "at a time by how players at his position and age scored the next season, from "
+        f"{FITTED_SEASONS[0]} to {FITTED_SEASONS[1]}. A season counts only the points a game he "
+        "adds, for every game, and nothing if he would not start. Total is the two values "
+        "together, and the players are listed by it. A player Sleeper gives no age has no "
+        "later value."
+    )
 
 
 @dataclass(frozen=True)
@@ -69,15 +88,20 @@ def _holder(team: TeamValues, player_id: str) -> str:
     return TAKEN if player_id in team.taken else FREE_AGENT
 
 
-def _row(value: PlayerValue) -> str:
+def _row(value: PlayerValue, later: bool) -> str:
     weeks = f"{value.weeks} wk"
-    return (
+    row = (
         f"{describe(value.outlook):<{NAME_WIDTH}}{value.points:>7.1f}{value.value:>+8.1f}{weeks:>7}"
     )
+    if later:
+        after = "-" if value.later is None else f"{value.later:+.1f}"
+        row += f"{after:>8}{value.total:>+8.1f}"
+    return row
 
 
-def _header(first: str) -> str:
-    return f"{first:<{NAME_WIDTH}}{'Points':>7}{'Value':>8}{'Plays':>7}"
+def _header(first: str, later: bool) -> str:
+    header = f"{first:<{NAME_WIDTH}}{'Points':>7}{'Value':>8}{'Plays':>7}"
+    return header + (f"{'Later':>8}{'Total':>8}" if later else "")
 
 
 def _replacement_line(values: LeagueValues) -> str:
@@ -95,29 +119,45 @@ def _text_team(team: TeamValues, report: ValuesReport) -> str:
         title += f": {entry.lineup.team_name}"
     if values is None:
         return f"{title}\n  You have no team in this league."
+    later = values.later_seasons > 0
+    covers = f"Values for {weeks_label(values.weeks)}"
+    if later:
+        covers += f" and the next {values.later_seasons} seasons"
     lines = [
         title,
-        f"  Values for {weeks_label(values.weeks)}, with {values.teams} teams.",
+        f"  {covers}, with {values.teams} teams.",
         _replacement_line(values),
         "",
-        f"{'':6}{_header('Your players')}",
+        f"{'':6}{_header('Your players', later)}",
     ]
     valued = {value.player_id: value for value in values.values}
     yours = [valued[player_id] for player_id in team.mine if player_id in valued]
-    yours.sort(key=lambda value: (-value.value, value.outlook.name))
-    lines += [f"{'':6}{_row(value)}" for value in yours]
+    yours.sort(key=lambda value: (-value.total, value.outlook.name))
+    lines += [f"{'':6}{_row(value, later)}" for value in yours]
     unvalued = sorted(player_id for player_id in team.mine if player_id not in valued)
     if unvalued:
         lines.append(
             f"{'':6}Not valued: {len(unvalued)} with no projection or no slot to start in."
         )
-    lines += ["", f"{'':6}{_header(f'The {report.top} most valuable in the league')}"]
+    best = f"The {report.top} most valuable in the league"
+    lines += ["", f"{'':6}{_header(best, later)}"]
     for rank, value in enumerate(values.values[: report.top], start=1):
-        lines.append(f"  {rank:>2}. {_row(value)}  {_holder(team, value.player_id)}")
+        lines.append(f"  {rank:>2}. {_row(value, later)}  {_holder(team, value.player_id)}")
     return "\n".join(lines)
+
+
+def notes_for(report: ValuesReport) -> list[str]:
+    """The notes, with how each kind of league among them counts the seasons ahead."""
+    found = [team.values for team in report.teams if team.values is not None]
+    seasons = {values.later_seasons for values in found}
+    notes = list(NOTES)
+    if 0 in seasons:
+        notes.insert(2, THIS_SEASON_NOTE)
+    notes[2:2] = [later_note(count) for count in sorted(seasons - {0})]
+    return notes
 
 
 def render_text(report: ValuesReport) -> str:
     sections = [_text_team(team, report) for team in report.teams]
-    notes = "\n".join(NOTES)
+    notes = "\n".join(notes_for(report))
     return "\n\n".join([*sections, f"{notes}\n{ATTRIBUTION}"])

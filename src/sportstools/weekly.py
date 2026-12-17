@@ -53,6 +53,7 @@ from sportstools.sleeper.lineup import (
     find_roster,
 )
 from sportstools.sleeper.models import (
+    DYNASTY_LEAGUE_TYPE,
     EMPTY_SLOT,
     RESEEDED,
     TWO_WEEK_FINAL,
@@ -65,8 +66,9 @@ from sportstools.sleeper.models import (
     Roster,
     User,
 )
+from sportstools.values.curves import fitted_curves
 from sportstools.values.report import TeamValues, ValuesReport
-from sportstools.values.worth import league_values
+from sportstools.values.worth import Later, league_values
 from sportstools.waivers.pool import budget_left, free_agents, open_spots, rostered
 from sportstools.waivers.report import TeamWaivers, WaiverReport
 from sportstools.waivers.targets import (
@@ -178,6 +180,11 @@ def team_waivers(
         )
         for week in ahead
     ]
+    # A dynasty league's moves also count what the players are worth after this season.
+    later = None
+    if later_seasons(context, league) is not None:
+        values = team_values(context, entry).values
+        later = values.later() if values is not None else None
     return find_targets(
         lineup,
         pool,
@@ -186,6 +193,7 @@ def team_waivers(
         open_spots=open_spots(league, lineup),
         trending=trending,
         budget_left=budget_left(league, find_roster(rosters, context.user.user_id)),
+        later=later,
     )
 
 
@@ -197,7 +205,8 @@ def waiver_targets(context: Week, lineups: Sequence[LeagueLineup]) -> WaiverRepo
 
 
 def team_values(context: Week, entry: LeagueLineup) -> TeamValues:
-    """Each player's value in a league for the rest of the season, the owner's marked."""
+    """Each player's value in a league for the rest of the season, and in a dynasty league
+    the seasons after it, the owner's marked."""
     league, lineup = entry.league, entry.lineup
     if lineup is None:
         return TeamValues(entry, None)
@@ -221,8 +230,22 @@ def team_values(context: Week, entry: LeagueLineup) -> TeamValues:
         for week in ahead
     ]
     teams = league.total_rosters or len(rosters)
-    values = league_values(league.roster_slots.starting, teams, ahead, outlooks)
+    later = later_seasons(context, league)
+    values = league_values(league.roster_slots.starting, teams, ahead, outlooks, later)
     return TeamValues(entry, values, frozenset(places(entry)), taken)
+
+
+def later_seasons(context: Week, league: League) -> Later | None:
+    """What a dynasty league's values need to count the seasons after this one. None in
+    any other league, whose rosters do not all carry over."""
+    if league.settings.type != DYNASTY_LEAGUE_TYPE:
+        return None
+    ages = {
+        player_id: player.age
+        for player_id, player in context.players.items()
+        if player.age is not None
+    }
+    return Later(context.season, ages, fitted_curves())
 
 
 def player_values(context: Week, lineups: Sequence[LeagueLineup], top: int) -> ValuesReport:

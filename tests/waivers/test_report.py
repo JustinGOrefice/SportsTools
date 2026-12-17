@@ -1,6 +1,8 @@
+from sportstools.lineup.report import html_prose
 from sportstools.sleeper.lineup import LeagueLineup
 from sportstools.sleeper.models import League
 from sportstools.waivers.report import (
+    DYNASTY_NOTE,
     KEEPER_NOTE,
     NO_MOVE,
     TeamWaivers,
@@ -45,6 +47,7 @@ def advise(
     open_spots: int = 0,
     trending: dict[str, int] | None = None,
     budget_left: int | None = None,
+    later: dict[str, float] | None = None,
 ) -> WaiverAdvice:
     """The advice for a team with one receiver slot, given free-agent receivers by name."""
     outlooks = [player("Passer", "QB", 27.0), STARTER, SCRUB]
@@ -57,6 +60,7 @@ def advise(
         open_spots=open_spots,
         trending=trending,
         budget_left=budget_left,
+        later=later,
     )
 
 
@@ -77,6 +81,12 @@ def test_a_move_is_described_with_its_drop() -> None:
     assert describe_move(with_drop) == "Add Wire (WR, MIA), drop Scrub (WR, KC)"
     assert describe_move(without) == "Add Wire (WR, MIA)"
     assert verdict(with_drop) == "+7.0 points, 84% to add points"
+
+
+def test_a_move_in_a_dynasty_league_gives_what_it_adds_after_this_season() -> None:
+    target = advise(("Wire", 15.0), later={"Wire": 12.5}).targets[0]
+
+    assert verdict(target) == "+7.0 points, 84% to add points; +12.5 after this season"
 
 
 def test_a_bid_is_described_against_the_budget_left() -> None:
@@ -183,6 +193,15 @@ def test_the_html_section_says_when_there_is_no_move() -> None:
     section = html_section(DYNASTY, advise(("Depth", 6.0)))
 
     assert section == f"<h3>Waiver targets for week 15</h3>\n<p>{NO_MOVE}</p>"
+
+
+def test_a_dynasty_league_s_targets_say_they_count_the_seasons_after() -> None:
+    counted = render_text(report(advise(("Wire", 15.0), later={}), DYNASTY))
+    section = html_section(DYNASTY, advise(("Wire", 15.0), later={}))
+
+    assert f"  {DYNASTY_NOTE}\n" in counted
+    assert KEEPER_NOTE not in counted
+    assert f'<p class="soft">{html_prose(DYNASTY_NOTE)}</p>' in section
 
 
 def test_the_html_section_warns_about_a_keeper_league() -> None:

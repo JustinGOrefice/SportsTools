@@ -65,6 +65,8 @@ from sportstools.smart_bets.finder import (
     DEFAULT_MIN_EDGE,
 )
 from sportstools.smart_bets.report import render_text as render_smart_bets
+from sportstools.values.curves import FITTED_SEASONS
+from sportstools.values.fit import FIRST_SEASON, load_steps, render_steps
 from sportstools.values.report import DEFAULT_TOP
 from sportstools.values.report import render_text as render_values
 from sportstools.waivers import report as waiver_report
@@ -142,8 +144,9 @@ def build_parser() -> argparse.ArgumentParser:
     values = commands.add_parser(
         "values",
         parents=[shared, one_league],
-        help="each player's value for the rest of the season: expected points above a "
-        "replacement player, under each league's scoring, slots and size",
+        help="each player's value for the rest of the season, and in a dynasty league the "
+        "next seasons: expected points above a replacement player, under each league's "
+        "scoring, slots and size",
     )
     values.add_argument(
         "--top",
@@ -151,6 +154,22 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_TOP,
         metavar="N",
         help="how many of each league's most valuable players to list (default: %(default)s)",
+    )
+    age_curves = commands.add_parser(
+        "age-curves",
+        help="fit again from nflverse the age curves a dynasty league's values use, and print them",
+    )
+    age_curves.add_argument(
+        "--first",
+        type=int,
+        default=FITTED_SEASONS[0],
+        help="the first season to fit on (default: %(default)s)",
+    )
+    age_curves.add_argument(
+        "--last",
+        type=int,
+        default=FITTED_SEASONS[1],
+        help="the last season to fit on (default: %(default)s)",
     )
     alerts_command = commands.add_parser(
         "alerts",
@@ -516,6 +535,24 @@ def run(
     return 0
 
 
+def run_age_curves(args: argparse.Namespace, settings: Settings) -> int:
+    """The age-curves command. It needs no Sleeper account."""
+    if not FIRST_SEASON <= args.first < args.last:
+        print(
+            f"error: --first must be {FIRST_SEASON} or later, and before --last.",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        steps = load_steps(args.first, args.last, settings.cache_dir / "nflverse")
+    except NflverseError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    print(render_steps(steps, args.first, args.last))
+    print("\nPlayer statistics and birth dates: nflverse (CC BY 4.0).")
+    return 0
+
+
 def run_promos(args: argparse.Namespace, settings: Settings, odds: OddsSource | None) -> int:
     """The promos command. It needs no Sleeper account, and no API key until prices are read."""
     # Times are shown in Eastern time, which the owner's books use. The local time comes
@@ -689,8 +726,10 @@ def main(
     except UnknownSourceError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
-    if args.command == "serve":
-        return run_serve(args, settings)
+    # The commands that need neither Sleeper nor the odds.
+    alone = {"serve": run_serve, "age-curves": run_age_curves}
+    if args.command in alone:
+        return alone[args.command](args, settings)
     betting = {
         "promos": run_promos,
         "smart-bets": run_smart_bets,

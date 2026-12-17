@@ -323,13 +323,29 @@ def test_waivers_for_a_team_without_players_say_why_there_are_none(
 def test_waivers_warn_about_drops_in_a_keeper_league(
     recorder: Recorder, client: TestClient
 ) -> None:
-    keeper = league_json(settings={"type": 2, "waiver_type": 2, "waiver_budget": 100})
+    keeper = league_json(settings={"type": 1, "waiver_type": 2, "waiver_budget": 100})
     recorder.sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"] = [keeper]
 
     waivers = client.get(WAIVERS).json()["waivers"]
 
     assert waivers["targets"]
     assert waivers["keeper_note"].startswith("This is a keeper or dynasty league.")
+
+
+def test_waivers_count_the_later_seasons_in_a_dynasty_league(
+    recorder: Recorder, client: TestClient
+) -> None:
+    dynasty = league_json(settings={"type": 2, "waiver_type": 2, "waiver_budget": 100})
+    recorder.sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"] = [dynasty]
+
+    waivers = client.get(WAIVERS).json()["waivers"]
+
+    assert waivers["targets"]
+    assert waivers["keeper_note"].startswith("This is a dynasty league, so each move also")
+    assert all(
+        any(reason.startswith("After this season: ") for reason in target["reasons"])
+        for target in waivers["targets"]
+    )
 
 
 def test_waivers_for_a_league_without_a_team(client: TestClient) -> None:

@@ -21,6 +21,13 @@ A target is listed only when he clearly beats the bench: the move has to add poi
 the probability that it does has to be outside the coin-flip range the start/sit calls use.
 "No move" is a normal result.
 
+In a dynasty league each player's value in the seasons after this one can be given (from
+`values/worth.py`). A move then also counts what it adds beyond this season: the target's
+later value less the drop's. The drop is the player whose loss costs least this season and
+after it together, a move that costs more later than it adds now is not listed, and the
+targets are ranked by both together. A target still has to clearly add points this season,
+so a free agent worth stashing for next season alone is not suggested.
+
 Sleeper's trending adds are not points, so they are not mixed into the ranking. They
 settle a tie, they are given as a reason, and the most-added free agents the projections
 do not rate are listed separately, because the baseline is slow to notice a change in a
@@ -115,6 +122,14 @@ class Target:
     # A suggested bid in the league's waiver budget. None when the league has no budget.
     bid: int | None
     reasons: tuple[str, ...]
+    # What the move adds in the seasons after this one: his later value less the drop's.
+    # Zero where later seasons are not counted.
+    later: float = 0.0
+
+    @property
+    def total(self) -> float:
+        """What the move adds this season and after it."""
+        return self.gain + self.later
 
 
 @dataclass(frozen=True)
@@ -149,6 +164,8 @@ class WaiverAdvice:
     pool: int
     # Why no targets were looked for. None when they were.
     note: str | None = None
+    # Whether the moves count the seasons after this one, as in a dynasty league.
+    counts_later: bool = False
 
 
 def has_players(lineup: TeamLineup) -> bool:
@@ -202,19 +219,22 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     open_spots: int = 0,
     trending: Mapping[str, int] | None = None,
     budget_left: int | None = None,
+    later: Mapping[str, float] | None = None,
 ) -> WaiverAdvice:
     """The free agents worth picking up for a team, best first, with a drop for each.
 
     `weeks` holds the outlooks for the week being looked at and then each later week to
     count, for the team's players and the free agents alike. `trending` gives Sleeper's
-    add counts by player id. `now` must carry a time zone.
+    add counts by player id. `later` gives each player's value in the seasons after this
+    one, by player id, where they count; a player it leaves out is worth nothing then.
+    `now` must carry a time zone.
     """
     if not weeks:
         raise ValueError("at least one week is needed")
     if not has_players(lineup):
         return without_players(week.week for week in weeks)
     pool = list(free_agents)
-    roster = _Roster(lineup, weeks, now)
+    roster = _Roster(lineup, weeks, now, later or {})
     trending = trending or {}
     targets = roster.targets(pool, open_spots, trending, budget_left)
     return WaiverAdvice(
@@ -224,6 +244,7 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
         open_spots=open_spots,
         budget_left=budget_left,
         pool=len(pool),
+        counts_later=later is not None,
     )
 
 
@@ -306,9 +327,17 @@ def _week_gain(
 class _Roster:
     """One team over the weeks looked at, and what each possible move does to its lineups."""
 
-    def __init__(self, lineup: TeamLineup, weeks: Sequence[WeekOutlooks], now: datetime) -> None:
+    def __init__(
+        self,
+        lineup: TeamLineup,
+        weeks: Sequence[WeekOutlooks],
+        now: datetime,
+        later_values: Mapping[str, float],
+    ) -> None:
         self.lineup = lineup
         self.now = now
+        # Each player's value in the seasons after this one, where they count.
+        self.later = later_values
         first, *later = weeks
         self.weeks = (first, *(WeekOutlooks(week.week, _healed(week.outlooks)) for week in later))
         # The best lineup each week with the roster as it is.
@@ -402,34 +431,44 @@ class _Roster:
     def targets(
         self, pool: Iterable[str], open_spots: int, trending: Mapping[str, int], budget: int | None
     ) -> tuple[Target, ...]:
-        # What each free agent adds if nobody has to be dropped: the most he can add.
+        # What each free agent adds if nobody has to be dropped: the most he can add, this
+        # season and, with his later value, after it.
         alone = [(self.swap(player_id, None), player_id) for player_id in self._shortlist(pool)]
         promising = sorted(
-            ((_gain(weeks), player_id, weeks) for weeks, player_id in alone if _gain(weeks) > 0),
+            (
+                (_gain(weeks) + self.later.get(player_id, 0.0), player_id, weeks)
+                for weeks, player_id in alone
+                if _gain(weeks) > 0
+            ),
             key=lambda item: (-item[0], item[1]),
         )
         droppable = None if open_spots > 0 else self._droppable()
         found: list[Target] = []
         for ceiling, player_id, weeks in promising:
-            if len(found) == MAX_TARGETS and ceiling <= found[-1].gain:
+            if len(found) == MAX_TARGETS and ceiling <= found[-1].total:
                 break  # nobody further down the list can add more than the targets found
             target = self._target(player_id, weeks, droppable, trending, budget)
             if target is not None:
                 found.append(target)
-                found.sort(key=lambda item: (-item.gain, -(item.adds or 0), item.player.name))
+                found.sort(key=lambda item: (-item.total, -(item.adds or 0), item.player.name))
                 del found[MAX_TARGETS:]
         return tuple(found)
 
     def _best_drop(
         self, player_id: str, ceiling: float, droppable: Sequence[Candidate]
     ) -> tuple[Candidate, tuple[WeekGain, ...]] | None:
-        """The player to drop for a target, and what the move then does each week."""
+        """The player to drop for a target, and what the move then does each week.
+
+        He is the one whose loss costs least this season and after it together.
+        """
         best: tuple[Candidate, tuple[WeekGain, ...]] | None = None
+        best_kept = -math.inf
         for candidate in droppable:
             weeks = self.swap(player_id, candidate.player_id)
-            if best is None or _gain(weeks) > _gain(best[1]):
-                best = (candidate, weeks)
-            if _gain(weeks) >= ceiling:
+            kept = _gain(weeks) - self.later.get(candidate.player_id, 0.0)
+            if kept > best_kept:
+                best, best_kept = (candidate, weeks), kept
+            if kept >= ceiling:
                 break  # dropping him costs nothing, and the rest are projected for more
         return best
 
@@ -451,10 +490,15 @@ class _Roster:
         gain = _gain(weeks)
         spread = math.sqrt(sum(week.variance for week in weeks))
         chance = chance_to_outscore(gain, spread, 0.0, 0.0)
-        if gain <= 0 or is_coin_flip(chance):
+        later = self.later.get(player_id, 0.0) - (
+            self.later.get(drop.player_id, 0.0) if drop else 0.0
+        )
+        if gain <= 0 or is_coin_flip(chance) or gain + later <= 0:
             return None
         adds = trending.get(player_id)
         reasons = _reasons(self._rated(player_id), drop, weeks, _gain(alone) - gain)
+        if self.later:
+            reasons.append(self._later_reason(player_id, drop, later))
         if classify(outlook, self.now) is Status.STARTED:
             reasons.append("His game this week has started, so he adds nothing until next week.")
         if adds is not None:
@@ -470,6 +514,18 @@ class _Roster:
             adds=adds,
             bid=None if budget is None else suggested_bid(gain, self.points, budget),
             reasons=tuple(reasons),
+            later=later,
+        )
+
+    def _later_reason(self, player_id: str, drop: Candidate | None, later: float) -> str:
+        """What the move does beyond this season, in a league that counts it."""
+        name = self.weeks[0].outlooks[player_id].name
+        his = f"{name} is worth {self.later.get(player_id, 0.0):.1f} points"
+        if drop is None:
+            return f"After this season: {his} over a replacement player ({later:+.1f})."
+        return (
+            f"After this season: {his} over a replacement player, and "
+            f"{drop.name} {self.later.get(drop.player_id, 0.0):.1f} ({later:+.1f})."
         )
 
     def watched(

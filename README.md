@@ -41,6 +41,7 @@ uv run sportstools playoffs      # the chance to make each league's playoffs and
 uv run sportstools exposure      # what rides on each game: your starters, your opponents' and your bets
 uv run sportstools waivers       # the free agents worth picking up, and who to drop
 uv run sportstools values        # each player's worth above a replacement player, by league
+uv run sportstools age-curves    # fit again the age curves a dynasty league's values use
 uv run sportstools review        # how the lineups you set did, week by week
 uv run sportstools review draft  # how the picks you drafted have turned out
 uv run sportstools review trades # what each side of your trades got afterwards
@@ -565,9 +566,15 @@ Synthetic League (2026), week 15: Synthetic Squad
 - **Sleeper's trending adds** are not mixed into the points. They settle ties and are given
   as a reason. The most-added free agents the projections do not rate are listed apart,
   because a wave of adds is often the first sign of a change in a player's role.
+- **In a dynasty league** each move also counts what the players are worth after this
+  season, from `sportstools values`: the target's later value less the drop's, shown after
+  the points as "+12.5 after this season". The drop is the player who costs least this
+  season and after it together, a move that costs more later than it adds now is left out,
+  and the targets are ranked by both. A target still has to add points this season, so a
+  player worth stashing for next season alone is not suggested.
 - Each target is judged alone, against your roster as it is now. A dropped player's worth
-  as cover for an injury, and his worth next season in a keeper or dynasty league, are
-  not counted, so look at the drop before you make it.
+  as cover for an injury, and his worth next season in a keeper league, are not counted,
+  so look at the drop before you make it.
 - A team with no players gets no targets. In a league that drops a team each week, Sleeper
   shows a team that is out without players, and such a team can claim nobody.
 
@@ -616,11 +623,51 @@ Synthetic League (2026): Synthetic Squad
   Injured reserve and the other statuses that rule a player out count nothing in any week.
 - Team defences and individual defenders have no projections, so they are not valued and
   their slots are left out of the count.
-- The values cover this season only. In a keeper or dynasty league a player can be worth
-  more than he shows.
+- Outside a dynasty league the values cover this season only, so in a keeper league a
+  player can be worth more than he shows.
 
 `--top N` lists that many of each league's most valuable players (20 by default). The
 same values are what the trade analyzer is to set both sides of a trade against.
+
+### Later seasons, in a dynasty league
+
+In a dynasty league (Sleeper's league type 2) the values add the next three seasons.
+`Later` is what a player is expected to add over the replacement player in each of them,
+and `Total` is that and this season's value together; the list is sorted by `Total`:
+
+```
+      Your players                             Points   Value  Plays   Later   Total
+      Quinn Backer (QB, KC)                      54.5   +54.5   3 wk  +441.8  +496.3
+      Last Man (WR, DAL)                         10.3    +0.0   3 wk       -    +0.0
+```
+
+- A player's points a game if he plays, as projected now, are carried forward a season at
+  a time by the age curve at his position, and each season counts the points a game he
+  adds over the replacement player's, for every game of it (16 before 2021, 17 since). A
+  season he would not start counts nothing.
+- The replacement player's points a game are found the same way as this season's
+  replacement level, from every player's points a game.
+- His age is Sleeper's. A player Sleeper gives no age has no later value, shown as `-`.
+
+The age curves are fitted on nflverse's regular seasons from 1999 to 2025 and kept in
+`src/sportstools/values/curves.py`. For each position (QB, RB, WR, TE, K) and age, the
+factor is next season's points for each of his team's games over this season's points a
+game, summed over every player-season of at least 6 games and 5 half-PPR points a game, with
+each age pooled with the ages either side. A player who did not play the next season counts
+with nothing, so the factor takes in injuries, lost jobs and retirement as well as aging.
+Only the ages with at least 40 player-seasons of their own are kept: QB 22 to 34, RB 21 to
+31, WR 21 to 33, TE 22 to 29 and K 23 to 32. A younger or older player takes the factor of
+the nearest kept age.
+
+```bash
+uv run sportstools age-curves                          # fit them again, 1999 to 2025
+uv run sportstools age-curves --first 2012 --last 2025 # on the recent seasons alone
+```
+
+It prints every position and age with its player-seasons, factor and standard error, and
+marks the ages kept, so a new season can be compared before `curves.py` is changed. It
+downloads about 27 seasons of statistics from nflverse on the first run, then reads them
+from the cache.
 
 ## Review
 
@@ -1663,7 +1710,8 @@ src/sportstools/   the package
                     alerts on the lineup as it is set, the chance to win the matchup, the
                     chance to make the playoffs and the chance to win the title
   waivers/          the free-agent pool, the ranked targets with drops and bids
-  values/           each player's worth above a replacement player in a league
+  values/           each player's worth above a replacement player in a league, and the
+                    age curves a dynasty league's later seasons use
   exposure/         what rides on each game across the leagues and the open bets
   review/           past weeks' lineups against the best there were and the tool's own,
                     the draft's picks against the going rate, the trades and the waiver

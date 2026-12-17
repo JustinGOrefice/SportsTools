@@ -656,3 +656,77 @@ def test_a_time_without_a_zone_is_refused() -> None:
             weeks([starter, wire]),
             datetime(2026, 12, 18),  # noqa: DTZ001 - the naive time is the point
         )
+
+
+def test_in_a_dynasty_league_the_drop_keeps_the_players_worth_more_later() -> None:
+    starter = player("Starter", "WR", 8.0)
+    bench = [player("Prospect", "WR", 1.0), player("Veteran", "WR", 2.0)]
+    wire = player("Wire", "WR", 15.0)
+    later = {"Prospect": 40.0, "Veteran": 0.0, "Wire": 5.0}
+
+    advice = find_targets(
+        one_receiver_team(starter, bench),
+        ["Wire"],
+        weeks([starter, *bench, wire]),
+        BEFORE,
+        later=later,
+    )
+
+    # Prospect is projected for fewer points, but is worth more after this season.
+    assert targets(advice) == [("Wire", "Veteran")]
+    target = advice.targets[0]
+    assert (target.gain, target.later) == (pytest.approx(7.0), pytest.approx(5.0))
+    assert target.total == pytest.approx(12.0)
+    assert target.reasons[-1] == (
+        "After this season: Wire is worth 5.0 points over a replacement player, and "
+        "Veteran 0.0 (+5.0)."
+    )
+    assert advice.counts_later
+
+
+def test_in_a_dynasty_league_a_move_that_costs_more_later_is_not_a_target() -> None:
+    starter, prospect = player("Starter", "WR", 8.0), player("Prospect", "WR", 1.0)
+    wire = player("Wire", "WR", 15.0)
+
+    advice = find_targets(
+        one_receiver_team(starter, [prospect]),
+        ["Wire"],
+        weeks([starter, prospect, wire]),
+        BEFORE,
+        later={"Prospect": 30.0, "Starter": 30.0},
+    )
+
+    # Seven points this season are not worth thirty after it, whoever is dropped.
+    assert advice.targets == ()
+
+
+def test_in_a_dynasty_league_targets_are_ranked_by_both_seasons() -> None:
+    starter = player("Starter", "WR", 8.0)
+    free = [player("Now", "WR", 15.0), player("Young", "WR", 12.0)]
+
+    advice = find_targets(
+        one_receiver_team(starter),
+        [item.player_id for item in free],
+        weeks([starter, *free]),
+        BEFORE,
+        open_spots=1,
+        later={"Young": 50.0},
+    )
+
+    assert targets(advice) == [("Young", None), ("Now", None)]
+    assert advice.targets[0].reasons[-1] == (
+        "After this season: Young is worth 50.0 points over a replacement player (+50.0)."
+    )
+
+
+def test_outside_a_dynasty_league_no_later_seasons_are_counted() -> None:
+    starter, scrub = player("Starter", "WR", 8.0), player("Scrub", "WR", 1.0)
+    wire = player("Wire", "WR", 15.0)
+
+    advice = find_targets(
+        one_receiver_team(starter, [scrub]), ["Wire"], weeks([starter, scrub, wire]), BEFORE
+    )
+
+    assert advice.targets[0].later == 0
+    assert not advice.counts_later
+    assert not any(reason.startswith("After this season") for reason in advice.targets[0].reasons)

@@ -173,6 +173,7 @@ class WaiversOut(Schema):
     targets: list[TargetOut]
     # Why there are no targets. None when there are some.
     no_move: str | None
+    # What the targets leave out, or count, in a keeper or dynasty league. None elsewhere.
     keeper_note: str | None
     # The most-added free agents the projections do not rate. Sleeper is credited in `notes`.
     watched: list[WatchedOut]
@@ -528,12 +529,12 @@ def waivers_out(team: TeamWaivers) -> WaiversOut | None:
     advice: WaiverAdvice | None = team.advice
     if advice is None:
         return None
-    keeper = bool(advice.targets) and team.entry.league.settings.type in waiver_report.KEEPER_TYPES
+    note = waiver_report.league_note(team.entry.league, advice) if advice.targets else None
     return WaiversOut(
         heading=f"Waiver targets for {waiver_report.weeks_label(advice.weeks)}",
         targets=[target_out(target, advice.budget_left) for target in advice.targets],
         no_move=None if advice.targets else advice.note or waiver_report.NO_MOVE,
-        keeper_note=waiver_report.KEEPER_NOTE if keeper else None,
+        keeper_note=note,
         watched=[watched_out(watched) for watched in advice.watched],
     )
 

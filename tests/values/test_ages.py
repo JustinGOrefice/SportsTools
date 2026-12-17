@@ -1,0 +1,165 @@
+import math
+from datetime import date
+
+import pytest
+
+from sportstools.projections.nflverse import Row
+from sportstools.values.ages import (
+    MIN_GAMES,
+    MIN_PLAYERS,
+    AgeCurve,
+    AgeStep,
+    SeasonLine,
+    age_on,
+    birth_dates,
+    curves,
+    fit_steps,
+    season_games,
+    season_lines,
+)
+from sportstools.values.curves import FITTED_STEPS, fitted_curves
+
+
+def game(player_id: str, season: int, position: str = "WR", **stats: float) -> Row:
+    return {
+        "player_id": player_id,
+        "position": position,
+        "season": season,
+        "season_type": "REG",
+        **stats,
+    }
+
+
+def line(player_id: str, season: int, age: int, points: float, games: int = 10) -> SeasonLine:
+    return SeasonLine(player_id, "WR", season, age, games, points)
+
+
+def test_a_season_has_17_games_from_2021() -> None:
+    assert season_games(2020) == 16
+    assert season_games(2021) == 17
+
+
+@pytest.mark.parametrize(
+    ("birth", "age"),
+    [(date(2000, 1, 5), 26), (date(2000, 9, 1), 26), (date(2000, 9, 2), 25)],
+)
+def test_age_on_is_the_age_as_the_season_starts(birth: date, age: int) -> None:
+    assert age_on(birth, 2026) == age
+
+
+def test_birth_dates_read_dates_and_iso_text_and_skip_the_rest() -> None:
+    rows: list[Row] = [
+        {"gsis_id": "00-1", "birth_date": date(1999, 3, 4)},
+        {"gsis_id": "00-2", "birth_date": "1998-07-21T00:00:00"},
+        {"gsis_id": "00-3", "birth_date": "not a date"},
+        {"gsis_id": "00-4", "birth_date": None},
+        {"gsis_id": None, "birth_date": "1998-07-21"},
+    ]
+
+    assert birth_dates(rows) == {"00-1": date(1999, 3, 4), "00-2": date(1998, 7, 21)}
+
+
+def test_season_lines_total_each_regular_season_in_half_a_point_a_catch() -> None:
+    rows = [
+        game("1", 2024, receptions=4, receiving_yards=50),
+        game("1", 2024, receptions=2, receiving_yards=30, receiving_tds=1),
+        {**game("1", 2024, receptions=9), "season_type": "POST"},
+        game("2", 2024, "FB", carries=10, rushing_yards=40),
+        game("3", 2024, "OL"),
+        game("4", 2024, receptions=1),
+    ]
+    births = {"1": date(2000, 1, 1), "2": date(1995, 12, 1), "3": date(1990, 1, 1)}
+
+    lines = {found.player_id: found for found in season_lines(rows, births)}
+
+    # 6 catches for 80 yards and a touchdown: 3 + 8 + 6.
+    assert lines["1"] == SeasonLine("1", "WR", 2024, 24, 2, 17.0)
+    assert lines["1"].rate == 8.5
+    # A fullback is a running back.
+    assert lines["2"] == SeasonLine("2", "RB", 2024, 28, 1, 4.0)
+    # A position not fitted, and a player without a birth date, are left out.
+    assert set(lines) == {"1", "2"}
+
+
+def test_season_lines_put_a_player_at_his_most_listed_position() -> None:
+    rows = [game("1", 2024, "TE"), game("1", 2024, "WR"), game("1", 2024, "TE")]
+
+    (found,) = season_lines(rows, {"1": date(2000, 1, 1)})
+
+    assert found.position == "TE"
+
+
+def test_fit_steps_set_next_season_against_this_one() -> None:
+    lines = [
+        line("1", 2019, 24, 100),
+        line("1", 2020, 25, 80 * 16 / 10),
+        line("2", 2019, 24, 200),
+        line("2", 2020, 25, 160 * 16 / 10),
+        # Missed the next season: counts as nothing.
+        line("3", 2019, 24, 100),
+        # Too few games, or too few points a game, to count.
+        line("4", 2019, 24, 100, games=MIN_GAMES - 1),
+        line("5", 2019, 24, 40),
+        line("5", 2020, 25, 400),
+    ]
+
+    steps = fit_steps(lines)["WR"]
+
+    # 10, 20 and 10 points a game, then 8, 16 and nothing a team game.
+    assert steps[24].players == 3
+    assert steps[24].factor == pytest.approx(24 / 40)
+    assert steps[24].error > 0
+    # 2020 is the last season, so nothing says what came after it.
+    assert set(steps) == {24}
+
+
+def test_fit_steps_pool_each_age_with_the_ages_either_side() -> None:
+    lines = [
+        line("1", 2019, 23, 100),
+        line("1", 2020, 24, 100 * 16 / 10),
+        line("2", 2019, 25, 100),
+        line("2", 2020, 26, 50 * 16 / 10),
+        line("3", 2019, 30, 100),
+        line("3", 2020, 31, 0.0, games=1),
+    ]
+
+    steps = fit_steps(lines)["WR"]
+
+    assert steps[23].factor == pytest.approx(1.0)
+    assert steps[25].factor == pytest.approx(0.5)
+    assert set(steps) == {23, 25, 30}
+    # One player-season gives no spread.
+    assert math.isinf(steps[30].error)
+    assert steps[30].factor == 0
+
+
+def test_curves_keep_only_the_ages_with_enough_player_seasons() -> None:
+    steps = {
+        "WR": {
+            24: AgeStep("WR", 24, MIN_PLAYERS, 0.8, 0.01),
+            25: AgeStep("WR", 25, MIN_PLAYERS - 1, 0.1, 0.2),
+        },
+        "TE": {30: AgeStep("TE", 30, 3, 0.5, 0.3)},
+    }
+
+    assert curves(steps) == {"WR": AgeCurve("WR", {24: 0.8})}
+
+
+def test_an_age_curve_uses_the_nearest_fitted_age() -> None:
+    curve = AgeCurve("RB", {22: 0.9, 24: 0.7, 30: 0.5})
+
+    assert curve.factor(24) == 0.7
+    assert curve.factor(19) == 0.9
+    assert curve.factor(35) == 0.5
+    # Halfway between two, the younger one.
+    assert curve.factor(23) == 0.9
+
+
+def test_the_fitted_curves_rest_on_enough_player_seasons() -> None:
+    found = fitted_curves()
+
+    assert set(found) == {"QB", "RB", "WR", "TE", "K"}
+    assert all(players >= MIN_PLAYERS for _, _, players, _ in FITTED_STEPS)
+    # Running backs fall away faster with age than receivers.
+    assert found["RB"].factor(29) < found["WR"].factor(29)
+    assert found["RB"].factor(22) > found["RB"].factor(29)

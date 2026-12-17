@@ -33,6 +33,15 @@ KEEPER_NOTE = (
     "cost more than it shows."
 )
 
+# Shown in a league whose moves count the seasons after this one.
+DYNASTY_NOTE = (
+    "This is a dynasty league, so each move also counts what the players are worth after "
+    "this season, from `sportstools values`: the target's later value less the drop's. The "
+    "drop is the player who costs least this season and after it together, and the targets "
+    "are ranked by both. A target still has to add points this season, so a player worth "
+    "stashing for next season alone is not suggested."
+)
+
 # Sleeper asks for the credit in the last line wherever its trending data is shown.
 NOTES = (
     "A target's points are the expected points the move adds to your best lineup over the "
@@ -84,7 +93,10 @@ def describe_move(target: Target) -> str:
 
 
 def verdict(target: Target) -> str:
-    return f"{target.gain:+.1f} points, {percent(target.chance)} to add points"
+    found = f"{target.gain:+.1f} points, {percent(target.chance)} to add points"
+    if target.later:
+        found += f"; {target.later:+.1f} after this season"
+    return found
 
 
 def describe_bid(target: Target, budget_left: int | None) -> str | None:
@@ -108,8 +120,11 @@ def _target_reasons(target: Target, budget_left: int | None) -> list[str]:
     return [*([bid] if bid else []), *target.reasons]
 
 
-def _is_keeper(league: League) -> bool:
-    return league.settings.type in KEEPER_TYPES
+def league_note(league: League, advice: WaiverAdvice) -> str | None:
+    """What the targets leave out, or count, in a league whose rosters carry over."""
+    if advice.counts_later:
+        return DYNASTY_NOTE
+    return KEEPER_NOTE if league.settings.type in KEEPER_TYPES else None
 
 
 def _text_team(team: TeamWaivers, week: int) -> str:
@@ -126,8 +141,8 @@ def _text_team(team: TeamWaivers, week: int) -> str:
             lines += [
                 f"         - {reason}" for reason in _target_reasons(target, advice.budget_left)
             ]
-        if _is_keeper(team.entry.league):
-            lines.append(f"  {KEEPER_NOTE}")
+        if note := league_note(team.entry.league, advice):
+            lines.append(f"  {note}")
     if advice.watched:
         lines.append("  Most added on Sleeper and free in this league")
         lines += [
@@ -174,8 +189,8 @@ def html_section(league: League, advice: WaiverAdvice) -> str:
             _html_target(rank, target, advice.budget_left)
             for rank, target in enumerate(advice.targets, start=1)
         ]
-        if _is_keeper(league):
-            parts.append(f'<p class="soft">{html_prose(KEEPER_NOTE)}</p>')
+        if note := league_note(league, advice):
+            parts.append(f'<p class="soft">{html_prose(note)}</p>')
     if advice.watched:
         parts.append("<h3>Most added on Sleeper and free in this league</h3>")
         parts += [_html_watched(watched) for watched in advice.watched]
