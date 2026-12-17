@@ -111,10 +111,12 @@ def no_sweat(stake: float, price: float, refund_value: float) -> Position:
 def bet_and_get(
     stake: float, price: float, bonus_value: float, *, requires_win: bool = False
 ) -> Position:
-    """A qualifying cash bet that earns a bonus worth `bonus_value` dollars in cash.
+    """A qualifying cash bet that earns a reward worth `bonus_value` dollars.
 
-    Most pay the bonus whatever the result. `requires_win` is the kind that pays it only
-    if the qualifying bet wins.
+    The reward is bonus bets at their share of face value, or something else at the
+    owner's own value for it. Most pay it whatever the result. `requires_win` is the kind
+    that pays it only if the qualifying bet wins. A stake the terms let be wagered over
+    several bets is treated as one bet at `price`, as a deposit match's wagering is.
     """
     _check_amount(stake)
     _check_amount(bonus_value)

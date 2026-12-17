@@ -246,20 +246,80 @@ class DepositMatch(Promotion):
 
 
 class BetAndGet(_PaysInBonusBets):
-    """A qualifying bet that earns bonus bets."""
+    """A qualifying bet that earns a reward: bonus bets, or something else.
+
+    Most pay bonus bets: `bonus`, counted at `bonus_bet_value` of their face value. Some
+    pay in something that is not a bet, such as a subscription. Those take `reward`, what
+    it is, and `reward_value`, what it is worth to the owner in dollars, in place of
+    `bonus`. That figure is the owner's own: a reward he would not have bought is worth
+    less to him than its price, so the tool never guesses it.
+    """
 
     kind: Literal["bet_and_get"]
-    # The qualifying stake in dollars.
+    # The qualifying stake in dollars, or the amount to wager with `over_several_bets`.
     stake: Dollars
     # The bonus bets it earns, in dollars.
-    bonus: Dollars
+    bonus: Dollars | None = None
+    # A reward that is not a bonus bet, in the owner's words, and what it is worth to him.
+    reward: Annotated[str, Field(min_length=1)] | None = None
+    reward_value: Dollars | None = None
     # Whether the bonus is paid only if the qualifying bet wins.
     requires_win: bool = False
+    # Whether the stake may be wagered over more than one bet, as the terms of some count
+    # the amount wagered and not a single bet.
+    over_several_bets: bool = False
+
+    @field_validator("reward")
+    @classmethod
+    def _reward_named(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip():
+            raise ValueError(
+                'say what the reward is, as in reward = "a month of a streaming service"'
+            )
+        return value if value is None else value.strip()
+
+    @model_validator(mode="after")
+    def _one_reward(self) -> Self:
+        if self.reward is not None or self.reward_value is not None:
+            if self.bonus is not None:
+                raise ValueError(
+                    "reward and reward_value take the place of bonus: give one or the other"
+                )
+            if self.reward is None:
+                raise ValueError('reward_value needs the reward it is for: reward = "..."')
+            if self.reward_value is None:
+                raise ValueError(
+                    "give reward_value: what the reward is worth to you in dollars, "
+                    "which can be less than its price"
+                )
+            if "bonus_bet_value" in self.model_fields_set:
+                raise ValueError(
+                    "bonus_bet_value is for bonus bets; a reward that is not one is counted "
+                    "at reward_value"
+                )
+        elif self.bonus is None:
+            raise ValueError(
+                "give bonus, the bonus bets it earns, or reward and reward_value for a "
+                "reward that is not a bonus bet"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _one_bet_to_win(self) -> Self:
+        if self.requires_win and self.over_several_bets:
+            raise ValueError(
+                "requires_win is for one qualifying bet, and over_several_bets spreads the "
+                "stake over more than one: give one or the other"
+            )
+        return self
 
     @property
     def bonus_value(self) -> float:
-        """What the bonus bets are worth in cash."""
-        return self.bonus * self.bonus_bet_value / 100.0
+        """What the reward is worth in dollars: bonus bets at their share of face value, or
+        a reward that is not a bonus bet at the owner's own value for it."""
+        if self.reward_value is not None:
+            return self.reward_value
+        return (self.bonus or 0.0) * self.bonus_bet_value / 100.0
 
 
 Legs = Annotated[int, Field(ge=MIN_LEGS)]
