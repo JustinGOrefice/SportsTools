@@ -516,7 +516,9 @@ def test_a_pair_whose_likely_price_is_shorter_than_the_shortest_allowed_is_left_
         leg("h2h", Outcome("Home Team", price(-200)), 0.66),
         leg("spreads", Outcome("Home Team", price(-105), -3.5), 0.5),
     ]
-    (found,) = candidates(boost(), favourite)
+    listed = candidates(boost(), favourite)
+    assert len(listed) == 1
+    found = listed[0]
 
     assert found.separate_price > price(180)
     assert found.likely_price < price(100)
