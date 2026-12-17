@@ -87,3 +87,27 @@ def points(
     if under is not None:
         sides.append(Outcome("Under", price(under), line, player))
     return Market(key, UPDATED, tuple(sides))
+
+
+SUPER_BOWL = "americanfootball_nfl_super_bowl_winner"
+# When the made-up competition's deciding game is played, which is what The Odds API gives
+# as a futures event's start.
+FINAL = datetime(2027, 2, 7, 23, 30, tzinfo=UTC)
+
+
+def outrights(*prices: tuple[str, float]) -> Market:
+    """A futures market: each outcome with its American price."""
+    return Market("outrights", UPDATED, tuple(Outcome(name, price(odds)) for name, odds in prices))
+
+
+def competition(*books: BookOdds, **overrides: Any) -> Event:
+    """A made-up competition's futures, as The Odds API lists them: one event, no teams."""
+    values: dict[str, Any] = {
+        "event_id": "futures-1",
+        "sport": SUPER_BOWL,
+        "kickoff": FINAL,
+        "home_team": None,
+        "away_team": None,
+        "title": "Made-up Bowl Winner",
+    }
+    return event(*books, **(values | overrides))

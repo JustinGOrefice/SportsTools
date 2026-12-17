@@ -78,6 +78,18 @@ TOO_FAR = (
 # What a promotion is told when nothing fits its limits.
 NO_FIT = "No current market fits this promotion's limits."
 
+# Why a futures bet has no hedge, as a parlay has none.
+FUTURES_NO_HEDGE = (
+    "No hedge is worked out for a futures bet: its market has many outcomes, so no one bet "
+    "at the other book covers every way it can lose."
+)
+
+# How the reports name each way of taking a book's margin out of its prices.
+METHOD_NAMES: dict[MarginMethod, str] = {
+    "power": "more of it from the longer prices",
+    "multiplicative": "the same share from every price",
+}
+
 # Every parlay is tried when there are no more than this many, which takes about a second.
 MAX_PARLAYS_TRIED = 150_000
 
@@ -195,6 +207,8 @@ def recommend(
             found = _parlay_recommendation(promotion, legs)
         else:
             found = _best_single(promotion, legs, offered)
+            if promotion.futures:
+                found = _futures(found, games, method)
         if left_out:
             # A promotion with no play says why in place of the usual line, so it is kept.
             said = found.remarks or (() if found.unhedged else (NO_FIT,))
@@ -271,6 +285,8 @@ def _legs(
         ]
         for market in markets:
             for outcome in market.outcomes:
+                if promotion.futures and not promotion.picks(outcome.name):
+                    continue
                 chance = chances.get(selection(event, market, outcome))
                 if chance is not None:
                     legs.append(
@@ -298,6 +314,8 @@ def _best_single(
         value = played.expected_value(leg.probability)
         if unhedged is None or value > unhedged.expected_value:
             unhedged = Option((leg,), played.stake, value)
+        if promotion.futures:
+            continue
         hedge_leg = _hedge_leg(promotion, leg, offered)
         if hedge_leg is None:
             continue
@@ -309,9 +327,43 @@ def _best_single(
             )
             hedged = Option((leg,), played.stake, both, hedge_leg, hedge)
     no_hedge = None
-    if hedged is None and offered is not None:
+    if promotion.futures:
+        no_hedge = FUTURES_NO_HEDGE
+    elif hedged is None and offered is not None:
         no_hedge = _hedge_unlisted(promotion, promotion.markets, offered)
     return Recommendation(promotion, unhedged, hedged, no_hedge=no_hedge)
+
+
+def _futures(found: Recommendation, games: Sequence[Event], method: MarginMethod) -> Recommendation:
+    """A futures play, with what it would be worth with the margin taken out the other way.
+
+    A futures market's margin is large and spread unevenly over its field, so the way it
+    is taken out moves the fair chance more than it does on a game. The play keeps
+    `method`'s value; the other's is said beside it, so a close call can be seen as one.
+    """
+    option = found.unhedged
+    promotion = found.promotion
+    # Only these kinds take a futures market.
+    if option is None or not isinstance(promotion, BonusBet | ProfitBoost | NoSweat):
+        return found
+    (leg,) = option.legs
+    other: MarginMethod = "multiplicative" if method == "power" else "power"
+    chance = fair_chances(games, other).get(
+        Selection(leg.event.event_id, leg.market, leg.outcome.name)
+    )
+    if chance is None:
+        return found
+    value = position(promotion, leg.price).expected_value(chance.probability)
+    said = (
+        f"With the margin taken out as {METHOD_NAMES[other]}, in place of "
+        f"{METHOD_NAMES[method]}, its fair chance would be {chance.probability:.1%} and its "
+        f"expected value {_dollars(value)}."
+    )
+    return replace(found, remarks=(*found.remarks, said))
+
+
+def _dollars(amount: float) -> str:
+    return f"-${-amount:,.2f}" if amount < 0 else f"${amount:,.2f}"
 
 
 def _hedge_unlisted(

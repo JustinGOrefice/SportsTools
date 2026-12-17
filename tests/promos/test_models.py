@@ -401,7 +401,7 @@ def test_an_empty_file_has_no_promotions() -> None:
         ),
         (
             {"kind": "bonus_bet", "amount": 5, "markets": ["player_pass_yds"]},
-            "markets: only these markets are priced so far: h2h, spreads, totals",
+            "markets: only these markets are priced so far: h2h, outrights, spreads, totals",
         ),
         ({"kind": "bonus_bet", "amount": 5, "markets": []}, "markets: only these markets"),
         ({"kind": "bonus_bet", "amount": 5, "expires": "soon"}, "expires: "),
