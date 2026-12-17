@@ -94,7 +94,14 @@ def test_a_failed_refresh_is_said_and_never_shown_as_current() -> None:
     looser = ages(timedelta(hours=30), statuses_refresh_failed=True, status_max_age=timedelta(2))
     assert looser.statuses is StatusFreshness.CURRENT
     assert looser.statuses_uncertain
-    assert statuses_line(looser).startswith("Sleeper's player list could not be fetched")
+    assert statuses_line(looser) == (
+        "Sleeper's player list could not be fetched again just now, so an older copy is used. "
+        "Injury statuses may be out of date: Sleeper's player list was fetched Thu Dec 17, "
+        "6:00 AM UTC, 1 d 6 h ago, within the 48-hour limit. Check each status before "
+        "kickoff."
+    )
+    assert "are current" not in statuses_line(looser)
+    assert "are current" not in statuses_line(data)
 
 
 def test_a_fetch_time_after_the_report_counts_as_just_now() -> None:

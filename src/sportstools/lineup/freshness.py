@@ -101,10 +101,17 @@ def statuses_line(data: DataAge) -> str:
         if data.statuses_refresh_failed
         else ""
     )
-    if data.statuses is StatusFreshness.CURRENT:
+    if not data.statuses_uncertain:
         return (
-            f"{failed}Injury statuses are current: Sleeper's player list was fetched "
-            f"{fetched}. Sleeper asks for it at most once a day."
+            f"Injury statuses are current: Sleeper's player list was fetched {fetched}. "
+            "Sleeper asks for it at most once a day."
+        )
+    if data.statuses is StatusFreshness.CURRENT:
+        # Within the limit, but kept after a fetch that failed, so not shown as current.
+        return (
+            f"{failed}Injury statuses may be out of date: Sleeper's player list was fetched "
+            f"{fetched}, within the {limit(data.status_max_age)} limit. Check each status "
+            "before kickoff."
         )
     return (
         f"{failed}Injury statuses are out of date: Sleeper's player list was fetched "
