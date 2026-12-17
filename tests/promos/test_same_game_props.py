@@ -66,8 +66,9 @@ def team_spread(team: str, chance: float = 0.5) -> Leg:
 
 
 def only(*legs: Leg, players: Players | None = PLAYERS) -> SameGameParlay:
-    (found,) = candidates(boost(), legs, players)
-    return found
+    found = candidates(boost(), legs, players)
+    assert len(found) == 1
+    return found[0]
 
 
 def test_every_measured_prop_has_its_positions() -> None:
