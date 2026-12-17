@@ -3,8 +3,9 @@
 The service has no login. It is meant to run on the owner's own machine and listens on
 localhost unless told otherwise. Every GET only reads: nothing changes a league, a file or
 a setting, and none reads prices, which cost credits. The few POSTs do what a button in
-the web app asks for: read prices, or run the backtest. They are refused unless they come
-from the web app itself, so no other website can set one off through the owner's browser.
+the web app asks for: read prices, run the backtest, or log a same-game parlay placed.
+They are refused unless they come from the web app itself, so no other website can set
+one off through the owner's browser.
 
 The betting pages show the owner's promotions, bets and bankroll. They can be switched
 off, which the serve command does when it listens beyond this machine.
@@ -233,7 +234,8 @@ def _add_betting_routes(app: FastAPI, engine: Engine, betting: bool) -> None:
 def _add_promo_routes(
     app: FastAPI, engine: Engine, shown: Sequence[Any], acted: Sequence[Any]
 ) -> None:
-    """The promotions page: `shown` guards what only reads, `acted` what can spend credits."""
+    """The promotions page: `shown` guards what only reads, `acted` what can spend credits
+    or change a file."""
 
     @app.get("/api/promos", dependencies=shown)
     def promos() -> reports.PromosPage:
@@ -263,6 +265,14 @@ def _add_promo_routes(
         It reads none, so it costs no credits.
         """
         return engine.check_same_game(promotion, number, price, pair)
+
+    @app.post("/api/promos/same-game/log", dependencies=acted)
+    def log_same_game(placed: reports.SameGameLogIn) -> reports.SameGameLoggedOut:
+        """Log a same-game parlay placed at a price checked as worth taking, with its legs.
+
+        The price is checked again first, so a price not worth taking is not logged.
+        """
+        return engine.log_same_game(placed.promotion, placed.number, placed.price, placed.pair)
 
 
 def _add_backtest_routes(app: FastAPI, engine: Engine) -> None:

@@ -16,6 +16,7 @@ import type {
   Player,
   PromosPage,
   SameGameCheck,
+  SameGameLogged,
   ReviewPage,
   RosterReviewPage,
   Settings,
@@ -513,6 +514,19 @@ export const sameGameWorth: SameGameCheck = {
     command:
       "uv run sportstools bets add --book fanduel --event 'Dallas Cowboys at Kansas City Chiefs' --kickoff 2026-12-20T13:00 --market parlay --legs 2 --pick 'Kansas City Chiefs -6.5 + Under 47.5' --odds +300 --boost 50 --boost-cap 10 --stake 6.67 --note 'same-game parlay'",
   },
+};
+
+/** The parlay above, logged from the page. */
+export const sameGameLogged: SameGameLogged = {
+  lines: [
+    item(
+      "Logged bet #4: Kansas City Chiefs -6.5 + Under 47.5 (parlay) +300 with a 50% profit boost (at most $10.00 extra) at FanDuel, $6.67 to win $30.01",
+      "Dallas Cowboys at Kansas City Chiefs, Sun Dec 20, 1:00 PM EST",
+    ),
+    item(
+      "It will not get a closing price. Two of its legs are on one game. A book prices a same-game parlay as a whole, so the closes of its legs do not make its closing price.",
+    ),
+  ],
 };
 
 /** The same parlay at a price too short to take. */

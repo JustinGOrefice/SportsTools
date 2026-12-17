@@ -671,8 +671,48 @@ def log_command(found: SameGameCheck, promotion: ParlayBoost) -> str:
     ]
     if promotion.max_extra is not None:
         words.append(f"--boost-cap {promotion.max_extra:g}")
-    words += [f"--stake {found.stake:.2f}", "--note 'same-game parlay'"]
+    words += [f"--stake {found.stake:.2f}", f"--note {shlex.quote(SAME_GAME_NOTE)}"]
     return " ".join(words)
+
+
+SAME_GAME_NOTE = "same-game parlay"
+
+
+def log_values(found: SameGameCheck, promotion: ParlayBoost) -> dict[str, object]:
+    """The bet `log_command` logs, as the bet log's fields, with its legs matched.
+
+    The page logs it without the command line, and it knows each leg's game, so the legs
+    go in at once: the log then knows they are on one game, which gets no closing price.
+    """
+    parlay = found.parlay
+    event = parlay.event
+    game = f"{event.away_team or 'Away team'} at {event.home_team or 'home team'}"
+    return {
+        "book": promotion.book,
+        "event": game,
+        # The command gives the kickoff to the minute, so the page does too.
+        "kickoff": event.kickoff.astimezone(PENNSYLVANIA).replace(second=0, microsecond=0),
+        "market": "parlay",
+        "leg_count": len(parlay.legs),
+        "legs": [
+            {
+                "event": game,
+                "event_id": leg.event.event_id,
+                "kickoff": leg.event.kickoff,
+                "market": leg.market,
+                "selection": leg.outcome.name,
+                "player": leg.outcome.description,
+                "point": leg.outcome.point,
+            }
+            for leg in parlay.legs
+        ],
+        "selection": pair_name(parlay),
+        "odds": float(american_from_decimal(found.price)),
+        "boost": boost_for(promotion, parlay) or None,
+        "boost_cap": promotion.max_extra,
+        "stake": round(found.stake, 2),
+        "notes": SAME_GAME_NOTE,
+    }
 
 
 def _bare(leg: Leg) -> str:

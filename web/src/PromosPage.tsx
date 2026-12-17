@@ -1,9 +1,9 @@
 import { useState } from "react";
 import type { SubmitEvent } from "react";
 
-import { get, paths } from "./api";
+import { get, paths, post } from "./api";
 import { Lines, Loaded, Notes, Outline, PricesBar, Prose } from "./components";
-import type { PromosPage as Promos, SameGameCheck, SameGamePair } from "./types";
+import type { PromosPage as Promos, SameGameCheck, SameGameLogged, SameGamePair } from "./types";
 import { useReport } from "./useReport";
 
 /**
@@ -11,7 +11,8 @@ import { useReport } from "./useReport";
  * prices last read allow. Prices are only read when the button is pressed.
  *
  * Under a parlay boost, each same-game parlay listed has a form to check the price the
- * book's app offers for it. A check reads no prices, so it costs nothing.
+ * book's app offers for it. A check reads no prices, so it costs nothing. A price worth
+ * taking can be logged, once placed, with a press.
  */
 export function PromosPage() {
   const { report, acting, actionError, act } = useReport<Promos>(paths.promos);
@@ -53,7 +54,7 @@ export function PromosPage() {
 type Checked =
   | { status: "idle" }
   | { status: "checking" }
-  | { status: "done"; check: SameGameCheck }
+  | { status: "done"; check: SameGameCheck; price: string }
   | { status: "error"; message: string };
 
 /** A form to type the price the app offers for one same-game parlay, and what it is worth. */
@@ -74,7 +75,7 @@ function PriceCheck({ pair }: { pair: SameGamePair }) {
       pair: pair.pair,
     }).then(
       (check) => {
-        setChecked({ status: "done", check });
+        setChecked({ status: "done", check, price: typed });
       },
       (error: unknown) => {
         const message = error instanceof Error ? error.message : "Something went wrong.";
@@ -119,10 +120,65 @@ function PriceCheck({ pair }: { pair: SameGamePair }) {
               <pre>
                 <code>{checked.check.log.command}</code>
               </pre>
+              <LogBet pair={pair} price={checked.price} />
             </>
           )}
         </div>
       )}
     </form>
+  );
+}
+
+type Logging =
+  | { status: "idle" }
+  | { status: "logging" }
+  | { status: "done"; logged: SameGameLogged }
+  | { status: "error"; message: string };
+
+/**
+ * A button that adds the parlay, placed at the price just checked, to the bet log. The
+ * service checks the price again and logs only one worth taking. Once logged, the button
+ * goes, so one press cannot become two bets.
+ */
+function LogBet({ pair, price }: { pair: SameGamePair; price: string }) {
+  const [logging, setLogging] = useState<Logging>({ status: "idle" });
+
+  function press() {
+    setLogging({ status: "logging" });
+    post<SameGameLogged>(paths.promoSameGameLog, {
+      promotion: pair.promotion,
+      number: pair.number,
+      price,
+      pair: pair.pair,
+    }).then(
+      (logged) => {
+        setLogging({ status: "done", logged });
+      },
+      (error: unknown) => {
+        const message = error instanceof Error ? error.message : "Something went wrong.";
+        setLogging({ status: "error", message });
+      },
+    );
+  }
+
+  if (logging.status === "done") {
+    return (
+      <div role="status">
+        <Outline items={logging.logged.lines} />
+      </div>
+    );
+  }
+  const busy = logging.status === "logging";
+  return (
+    <>
+      <button type="button" onClick={press} disabled={busy} aria-busy={busy}>
+        {busy ? "Logging…" : "Log this bet"}
+      </button>
+      {logging.status === "error" && (
+        <p className="error" role="alert">
+          <Prose text={logging.message} />
+        </p>
+      )}
+    </>
   );
 }

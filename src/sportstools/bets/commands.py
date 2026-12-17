@@ -448,7 +448,6 @@ def _over_the_rules(bet: Bet, bets: Sequence[Bet], settings: Settings, now: date
 def _add(
     args: argparse.Namespace, path: Path, settings: Settings, now: datetime, odds: OpenOdds
 ) -> str:
-    bets = read_log(path, missing_ok=True)
     event: Event | None = None
     kickoff = _moment(args.kickoff, "--kickoff") if args.kickoff else None
     placed = _moment(args.placed, "--placed") if args.placed else now.replace(microsecond=0)
@@ -457,9 +456,9 @@ def _add(
         day = _day(kickoff) if kickoff else None
         with odds() as source:
             event = find_game(source.events(args.sport), args.game, placed, now, day)
-    bet = _new_bet(
+    return add_bet(
+        path,
         {
-            "id": next_id(bets),
             "placed": placed,
             "book": args.book,
             "sport": args.sport,
@@ -477,8 +476,27 @@ def _add(
             "event_id": event.event_id if event else None,
             "leg_count": args.legs,
             "notes": args.note,
-        }
+        },
+        settings,
+        now,
+        event,
     )
+
+
+def add_bet(
+    path: Path,
+    values: Mapping[str, object],
+    settings: Settings,
+    now: datetime,
+    event: Event | None = None,
+) -> str:
+    """Add a bet to the log, numbered after the last one, and say what was logged.
+
+    `values` are the bet's fields but its number. `event` is its game, when it was looked
+    up. A stake over the bankroll rules is logged all the same, with a line saying so.
+    """
+    bets = read_log(path, missing_ok=True)
+    bet = _new_bet({"id": next_id(bets), **values})
     warning = _over_the_rules(bet, bets, settings, now)
     write_log(path, [*bets, bet])
     game = bet.event if bet.kickoff is None else f"{bet.event}, {when(bet.kickoff, now.tzinfo)}"
@@ -529,6 +547,8 @@ def _closing_hint(bet: Bet, event: Event | None, now: datetime) -> str:
     """Whether and how the bet can be given a closing price, for the owner to read."""
     if event is not None and event.started(now):
         return "It will not get a closing price: the game has kicked off."
+    if bet.is_parlay and same_game(bet):
+        return f"It will not get a closing price. {parlay_waiting(bet)}"
     if bet.is_parlay:
         return (
             "It can get a closing price once each leg is matched to its game with "

@@ -12,6 +12,9 @@ leagues as well. They are sent to the browser and stored nowhere.
 from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime
+from typing import Annotated
+
+from pydantic import ConfigDict, Field
 
 from sportstools.api.schemas import LeagueOut, Schema, TableOut, Weeks, league_out
 from sportstools.backtest.page import BacktestRun
@@ -121,6 +124,27 @@ class SameGameCheckOut(Schema):
     worth_taking: bool
     # When it is worth taking, the command that logs it once placed. None otherwise.
     log: LogOut | None
+
+
+class SameGameLogIn(Schema):
+    """A same-game parlay to log: the one the page names, placed at the price checked."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    promotion: Annotated[str, Field(min_length=1, description="The promotion's name.")]
+    number: Annotated[
+        int, Field(ge=1, description="The same-game parlay's number, as the page lists it.")
+    ]
+    price: Annotated[str, Field(min_length=1, description="The price taken, such as +250.")]
+    pair: Annotated[
+        str, Field(min_length=1, description="The pair the page named, to check it is the same.")
+    ]
+
+
+class SameGameLoggedOut(Schema):
+    """A same-game parlay logged from the page, in the words `bets add` prints."""
+
+    lines: list[ItemOut]
 
 
 class SmartBetsPage(Schema):
@@ -462,6 +486,11 @@ def same_game_check(
         if worth
         else None,
     )
+
+
+def same_game_logged(text: str) -> SameGameLoggedOut:
+    """What logging a same-game parlay says, as the command line prints it."""
+    return SameGameLoggedOut(lines=outline(text.splitlines()))
 
 
 def promos_unread(

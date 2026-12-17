@@ -82,14 +82,18 @@ export function get<T>(path: string, params: Params = {}): Promise<T> {
 }
 
 /**
- * Ask the service to do something: read prices, which spends credits of The Odds API, or
- * run the backtest. The service refuses a POST without this header, and a page on another
- * site cannot send it, so no other website can set one off through this browser.
+ * Ask the service to do something: read prices, which spends credits of The Odds API, run
+ * the backtest, or log a bet, whose details go as JSON in `body`. The service refuses a
+ * POST without this header, and a page on another site cannot send it, so no other
+ * website can set one off through this browser.
  */
-export function post<T>(path: string): Promise<T> {
+export function post<T>(path: string, body?: unknown): Promise<T> {
+  const headers = { Accept: "application/json", "X-SportsTools": "1" };
+  if (body === undefined) return ask<T>(path, { method: "POST", headers });
   return ask<T>(path, {
     method: "POST",
-    headers: { Accept: "application/json", "X-SportsTools": "1" },
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
   });
 }
 
@@ -110,6 +114,7 @@ export const paths = {
   promos: "/api/promos",
   promoPrices: "/api/promos/prices",
   promoSameGame: "/api/promos/same-game",
+  promoSameGameLog: "/api/promos/same-game/log",
   smartBets: "/api/smart-bets",
   smartBetPrices: "/api/smart-bets/prices",
   bets: "/api/bets",
