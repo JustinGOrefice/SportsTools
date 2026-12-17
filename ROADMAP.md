@@ -667,8 +667,8 @@ Built on 2026-12-10 in `src/sportstools/promos/`, with `sportstools promos` to s
 
 Left out so far: same-game parlays, which since 2026-12-17 are listed to look up but not
 picked ([#52](https://github.com/JustinGOrefice/SportsTools/issues/52)), and player props apart
-from the one a boosted price names since 2026-12-11, below; the search for the best prop
-under a profit boost is [#49](https://github.com/JustinGOrefice/SportsTools/issues/49).
+from the one a boosted price names since 2026-12-11 and those a profit boost names since
+2026-12-17 ([#49](https://github.com/JustinGOrefice/SportsTools/issues/49)), both below.
 Another sport is read when a promotion names one. A bonus bet won from a promotion counts
 at 70% of face value unless the promotion says otherwise, which is an assumption to replace
 with the owner's own results
@@ -734,8 +734,8 @@ issue for each, and for the first to be built:
 - **A boosted price on one named outcome**
   ([#48](https://github.com/JustinGOrefice/SportsTools/issues/48)), built that day and described below.
 - **A profit boost on any player prop**
-  ([#49](https://github.com/JustinGOrefice/SportsTools/issues/49)). It needs a search over a slate's props, which costs a credit for each
-  market in each game.
+  ([#49](https://github.com/JustinGOrefice/SportsTools/issues/49)), built on 2026-12-17 and described below. It needs a search over a
+  slate's props, which costs a credit for each market in each game.
 - **A fair chance for a line with one side**
   ([#50](https://github.com/JustinGOrefice/SportsTools/issues/50)), built that day and described below. Books show a player's alternate
   lines with the over alone, so there is no under to take the margin from, and a
@@ -845,9 +845,27 @@ stays at 2.8. By distance: under 5 points 2.0 (72 lines), 5 to 10 points 6.5 (10
 10 to 20 points 2.1 (31 lines), 20 or more 4.0 (19 lines); taking nothing out of the price
 missed by 4.2. So `MAX_ESTIMATE_GAP` went from 10 to 20 points.
 
-Still open on #83: the bonus bet's 70%. The search for the best prop under a profit boost
-([#49](https://github.com/JustinGOrefice/SportsTools/issues/49)) still reads no props, and
-the smart bets still count a line only when books price both of its sides.
+Still open on #83: the bonus bet's 70%. The smart bets still count a line only when books
+price both of its sides.
+
+On 2026-12-17 a profit boost could name player prop markets
+([#49](https://github.com/JustinGOrefice/SportsTools/issues/49)). `markets` takes any of The
+Odds API's keys for a profit boost, as in `markets = ["player_pass_yds",
+"player_pass_yds_alternate"]`, beside the moneyline, spread and total. The three main
+markets are still read for every game at once; each prop market is read one game at a time,
+for each game the promotion covers that has not kicked off, at a credit a market a game.
+Every prop the owner's book prices is valued under the boost, with its fair chance taken
+across the market and its alternate lines: a book that shows the line in full counts by its
+two sides, and one that shows it with one side counts by the estimate from #50, each book
+once. The report names the books behind each chance, as the other kinds do, and says in how
+many of the games the props were priced. Before reading, `promos --cost` says what the read
+would cost, from the free list of games, and `promos` reads no game one at a time past
+`--max-credits` (20 by default, a judgment: about one market across most of an NFL slate of
+16 games). Both `promos` and the web app say what credits the read used. The web app reads
+nothing unasked, so before its first read it gives the cost of each game whose props are
+read, and the exact cost once the list of games is kept. Only markets the Pennsylvania
+markets list has at the promotion's book are read, and it has no player props yet: the
+owner adds each one once it is seen offered.
 
 When the owner updated `promos.toml` on 2026-12-12, the boosted price from the day before
 was still in it: its game had been played, but it had no `expires`, only the day of its

@@ -441,6 +441,7 @@ export const promosUnread: PromosPage = {
     ],
     can_read: true,
     credits: 20,
+    per_game: 0,
   },
 };
 
@@ -475,6 +476,7 @@ export const promosRead: PromosPage = {
     lines: ["Prices read 2 min ago.", "The Odds API: 480 credits left this month."],
     can_read: true,
     credits: 0,
+    per_game: 0,
   },
 };
 
@@ -491,6 +493,7 @@ export const smartBetsUnread: SmartBetsPage = {
     lines: ["No prices have been read yet.", "Reading them costs 1 of this month's credits."],
     can_read: true,
     credits: 1,
+    per_game: 0,
   },
 };
 
@@ -518,6 +521,7 @@ export const smartBetsRead: SmartBetsPage = {
     lines: ["Prices read 3 min ago.", "The Odds API: 479 credits left this month."],
     can_read: true,
     credits: 0,
+    per_game: 0,
   },
 };
 

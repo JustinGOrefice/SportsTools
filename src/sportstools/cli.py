@@ -16,8 +16,10 @@ from sportstools.bets import commands as bets
 from sportstools.bets.log import read_log
 from sportstools.bets.models import BetsError
 from sportstools.betting import (
+    ReadCost,
     SmartBetChoices,
     promo_report,
+    read_cost,
     rules_standing,
     smart_bet_report,
     split_promotions,
@@ -32,9 +34,10 @@ from sportstools.lineup.playoffs_report import render_text as render_playoffs
 from sportstools.lineup.report import Report, render_html, render_text
 from sportstools.odds import OddsError, OddsSource, TheOddsApiClient, estimate_check, futures_check
 from sportstools.odds.maths import decimal_from_american
+from sportstools.odds.metered import MeteredSource
 from sportstools.odds.models import FEATURED_MARKETS, ListsCompetitions
 from sportstools.odds.pa_markets import MarketsListError, load_pa_markets
-from sportstools.odds.the_odds_api import NFL
+from sportstools.odds.the_odds_api import NFL, KeepsPrices
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.nflverse import ATTRIBUTION, NflverseError, load_dataset
 from sportstools.projections.outlook import PlayerOutlook, Projector
@@ -47,7 +50,15 @@ from sportstools.projections.sources import (
 )
 from sportstools.promos.models import PENNSYLVANIA, AnyPromotion, ParlayBoost, PromoFileError
 from sportstools.promos.prune import prune_promotions
-from sportstools.promos.report import PromoReport, check_lines, log_command, render_list
+from sportstools.promos.report import (
+    DEFAULT_MAX_GAME_CREDITS,
+    PromoReport,
+    check_lines,
+    log_command,
+    over_the_cap,
+    render_cost,
+    render_list,
+)
 from sportstools.promos.report import render_text as render_promos
 from sportstools.promos.same_game import check as same_game_check
 from sportstools.review.command import add_review_command, run_review
@@ -266,6 +277,20 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="ODDS",
         help="with --same-game: the price the app offers, in American odds, such as +250",
     )
+    promos.add_argument(
+        "--cost",
+        action="store_true",
+        help="say what reading the prices would cost and stop. It lists the games, which is "
+        "free, and reads no prices",
+    )
+    promos.add_argument(
+        "--max-credits",
+        type=whole_number_or_zero,
+        default=DEFAULT_MAX_GAME_CREDITS,
+        metavar="N",
+        help="the most the games read one at a time, for player props and boosted prices, "
+        f"may cost. Past it nothing is read (default: {DEFAULT_MAX_GAME_CREDITS})",
+    )
     add_review_command(commands, [shared, one_league])
     add_smart_bets_command(commands)
     estimate_check.add_check_command(commands)
@@ -295,6 +320,17 @@ def american_odds(text: str) -> float:
         raise argparse.ArgumentTypeError(
             f"{text!r} is not American odds, such as +250 or -120"
         ) from None
+
+
+def whole_number_or_zero(text: str) -> int:
+    """A count of nought or more on the command line."""
+    try:
+        number = int(text)
+    except ValueError:
+        number = -1
+    if number < 0:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a whole number of 0 or more")
+    return number
 
 
 def current_time() -> datetime:
@@ -627,15 +663,37 @@ def run_promos(args: argparse.Namespace, settings: Settings, odds: OddsSource | 
         rules = rules_standing(settings, now)
         offered = load_pa_markets(settings.markets_file)
         with odds_source(settings, odds, args.refresh) as source:
-            report = promo_report(active, expired, source, now, offered, rules)
+            # Listing the games is free, so the cost is known before a credit is spent.
+            # Prices kept from the last ten minutes are reused at no cost, so they are left
+            # out of the cost and the cap.
+            kept = source.kept() if isinstance(source, KeepsPrices) else None
+            cost = read_cost(active, source, now, offered, kept)
+            if (stop := stop_at_cost(args, cost)) is not None:
+                return stop
+            metered = MeteredSource(source)
+            report = promo_report(active, expired, metered, now, offered, rules)
         if args.same_game is not None:
-            print(check_same_game(report, args.same_game, args.price))
+            text = check_same_game(report, args.same_game, args.price)
         else:
-            print(render_promos(replace(report, removed=pruned.removed)))
+            text = render_promos(replace(report, removed=pruned.removed, spent=metered.spent))
+        print(text)
         return 0
     except (PromoFileError, MarketsListError, BetsError, OddsError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
+
+
+def stop_at_cost(args: argparse.Namespace, cost: ReadCost) -> int | None:
+    """The exit status when the promos command stops at what reading the prices would cost,
+    having said so: when only the cost was asked for, or it is past the cap. None to read."""
+    if args.cost:
+        print(render_cost(cost.sport_wide, len(cost.games), cost.one_game))
+        return 0
+    if cost.one_game > args.max_credits:
+        print(render_cost(cost.sport_wide, len(cost.games), cost.one_game))
+        print(over_the_cap(cost.one_game, args.max_credits))
+        return 1
+    return None
 
 
 def check_promo_arguments(args: argparse.Namespace) -> str | None:
@@ -646,6 +704,8 @@ def check_promo_arguments(args: argparse.Namespace) -> str | None:
         return "--price goes with --same-game"
     if args.list and args.same_game is not None:
         return "--list reads no prices, so it cannot check one"
+    if args.cost and args.same_game is not None:
+        return "--cost reads no prices, so it cannot check one"
     if args.list and args.promotion is not None:
         return "--list shows every promotion in the file, so it takes no --promotion"
     return None

@@ -13,6 +13,7 @@ from datetime import datetime, time, timedelta, tzinfo
 from sportstools.bets.bankroll import Standing
 from sportstools.odds.consensus import TRUSTED_BOOKS, TYPICAL_ESTIMATE_MISS, FairChance
 from sportstools.odds.maths import EVEN_MONEY, american_from_decimal
+from sportstools.odds.metered import Spent
 from sportstools.odds.models import BOOK_NAMES, MONEYLINE, OUTRIGHTS, SPREADS, Usage
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import (
@@ -43,6 +44,13 @@ NOTES = (
     "Every bet is placed by you, by hand, in your own account, while in Pennsylvania.",
 )
 
+# The most the games read one at a time may cost in one run of `promos`, in credits.
+# Player props are read a game at a time, at a credit for each market, so a profit boost on
+# a full NFL slate's props costs about 16 credits for each market it names, of the 500 the
+# free plan gives a month. Past this nothing is read, and the command says what the read
+# would cost. It is a judgment, set to let one market through on a full slate.
+DEFAULT_MAX_GAME_CREDITS = 20
+
 HOUR = 60
 DAY = 24 * HOUR
 NOON = 12
@@ -63,6 +71,9 @@ class PromoReport:
     standing: Standing | None = None
     # Promotions whose time had passed, taken out of the file before the report was made.
     removed: Sequence[AnyPromotion] = ()
+    # The credits the report's own read used. None when it did not count them, as on a
+    # page made from prices already read.
+    spent: Spent | None = None
 
 
 def money(amount: float) -> str:
@@ -626,6 +637,54 @@ def _section(
     return "\n".join(lines)
 
 
+def spent_note(spent: Spent) -> str:
+    """What the report's own read used."""
+    if spent.credits == 0:
+        return "This read used no credits: every price was reused from the last ten minutes."
+    count = "1 credit" if spent.credits == 1 else f"{spent.credits} credits"
+    return f"This read used {count if spent.exact else 'at most ' + count} of The Odds API."
+
+
+def render_cost(sport_wide: int, games: int, one_game: int) -> str:
+    """What reading the prices would cost, before a credit is spent.
+
+    `sport_wide` is the reads of every game of a sport at once, and `one_game` the reads
+    of `games` games one at a time, leaving out what is kept from the last ten minutes.
+    Each is the most it can cost, as a game is charged only for the markets its books
+    offer.
+    """
+    total = sport_wide + one_game
+    if total == 0:
+        return "Reading the prices these promotions need costs no credits of The Odds API now."
+    lines = [
+        f"Reading the prices these promotions need costs at most {_credits(total)} of The Odds API:"
+    ]
+    lines.append(f"  {_credits(sport_wide)} for the main markets of every game at once")
+    count = "1 game" if games == 1 else f"{games} games"
+    lines.append(
+        f"  {_credits(one_game)} for {count} read one at a time, for player props or a "
+        "boosted price"
+    )
+    lines.append(
+        "Prices read in the last ten minutes are reused at no cost and are not counted here, "
+        "unless --refresh is given."
+    )
+    return "\n".join(lines)
+
+
+def over_the_cap(one_game: int, cap: int) -> str:
+    """Why nothing was read: the games read one at a time would cost more than allowed."""
+    return (
+        f"Nothing was read: the games read one at a time could cost {_credits(one_game)}, "
+        f"more than the {_credits(cap)} allowed. Name fewer games or markets in the "
+        f"promotion, or allow it with --max-credits {one_game}."
+    )
+
+
+def _credits(count: int) -> str:
+    return "1 credit" if count == 1 else f"{count} credits"
+
+
 def usage_note(usage: Usage, zone: tzinfo | None) -> str:
     left = "an unknown number of" if usage.remaining is None else f"{usage.remaining:,}"
     return (
@@ -680,6 +739,8 @@ def footnotes(report: PromoReport) -> list[str]:
     if not report.recommendations:
         return []
     notes = list(NOTES)
+    if report.spent is not None:
+        notes.append(spent_note(report.spent))
     if report.usage is not None:
         notes.append(usage_note(report.usage, report.generated.tzinfo))
     return notes

@@ -14,8 +14,8 @@ from sportstools.config import Settings
 from sportstools.odds.consensus import CONSENSUS_BOOKS
 from sportstools.odds.models import FEATURED_MARKETS, OWNER_BOOKS, Event, OddsSource
 from sportstools.odds.pa_markets import PaMarkets
-from sportstools.odds.the_odds_api import NFL
-from sportstools.promos.models import AnyPromotion, BoostedPrice
+from sportstools.odds.the_odds_api import NFL, ODDS_MAX_AGE, KeptPrices, credit_cost
+from sportstools.promos.models import AnyPromotion, BoostedPrice, ProfitBoost
 from sportstools.promos.optimizer import recommend
 from sportstools.promos.report import PromoReport
 from sportstools.smart_bets.finder import (
@@ -43,8 +43,8 @@ def promo_markets(active: Sequence[AnyPromotion], offered: PaMarkets) -> dict[st
 
     Each market costs a credit, so only the ones a promotion can use are asked for: a
     market the Pennsylvania markets list does not have at the promotion's book, for that
-    sport, is not. A boosted price is left out: its one game is read apart, by
-    `boosted_reads`.
+    sport, is not. A boosted price is left out, and so are a profit boost's player props:
+    they are read one game at a time, by `game_reads`.
     """
     searching = [promotion for promotion in active if not isinstance(promotion, BoostedPrice)]
     wanted: dict[str, set[str]] = {}
@@ -52,7 +52,7 @@ def promo_markets(active: Sequence[AnyPromotion], offered: PaMarkets) -> dict[st
         for sport in promotion.sports:
             listed = {
                 market
-                for market in promotion.markets
+                for market in main_markets(promotion)
                 if offered.offers(promotion.book, sport, market)
             }
             if listed:
@@ -66,48 +66,132 @@ def boosted_listed(promotion: BoostedPrice, offered: PaMarkets) -> bool:
     return any(offered.offers(promotion.book, sport, market) for market in promotion.market_keys)
 
 
+def main_markets(promotion: AnyPromotion) -> tuple[str, ...]:
+    """The markets a promotion reads for every game of a sport at once."""
+    return promotion.main_markets if isinstance(promotion, ProfitBoost) else promotion.markets
+
+
+def prop_markets(promotion: AnyPromotion, sport: str, offered: PaMarkets) -> tuple[str, ...]:
+    """The player prop markets a profit boost reads in each of its games of `sport`.
+
+    Only the ones the Pennsylvania markets list has at the promotion's book for the sport.
+    Every other kind reads none.
+    """
+    if not isinstance(promotion, ProfitBoost):
+        return ()
+    return tuple(
+        market for market in promotion.prop_markets if offered.offers(promotion.book, sport, market)
+    )
+
+
 @dataclass(frozen=True)
 class GameRead:
-    """One game to read for a boosted price: the sport, the game and its markets."""
+    """One game to read on its own: the sport, the game and its markets."""
 
     sport: str
     event_id: str
     markets: tuple[str, ...]
 
+    @property
+    def cost(self) -> int:
+        """The most the read can cost, in credits."""
+        return credit_cost(self.markets, CONSENSUS_BOOKS)
 
-def boosted_reads(
+
+def game_reads(
     active: Sequence[AnyPromotion], source: OddsSource, now: datetime, offered: PaMarkets
 ) -> list[GameRead]:
-    """The one-game reads the boosted prices need, each game once.
+    """The one-game reads the active promotions need, each game once.
 
-    A boosted price names its game, which is found in the list of the sport's games.
-    Listing them is free. The one game is then read, at a credit for each market: the
-    first of the named team's games, unless it has kicked off, and no other.
+    Two kinds read games one at a time. A boosted price names its game, which is found in
+    the list of the sport's games: the first of the named team's games, unless it has
+    kicked off, and no other. A profit boost on player props reads each game of its
+    sport that it covers and that has not kicked off, for each prop market it names.
+    Listing the games is free. Each game read costs a credit for each market.
 
-    A market the sport-wide read already brings for that sport is left out, so a game is
-    never read twice for it and no book's line is counted twice. A boosted price whose
-    markets are all brought that way needs no read of its own, and nor does one that the
-    Pennsylvania markets list has none of the markets of.
+    A game two promotions need is read once, for the markets of both. A market the
+    sport-wide read already brings for that sport is left out, so a game is never read
+    twice for it and no book's line is counted twice. A promotion whose markets are all
+    brought that way needs no read of its own, and nor does one that the Pennsylvania
+    markets list has none of the markets of.
     """
     covered = promo_markets(active, offered)
     wanted: dict[tuple[str, str], set[str]] = {}
     for promotion in active:
-        if not isinstance(promotion, BoostedPrice) or not boosted_listed(promotion, offered):
-            continue
-        # It is on one game, so it has one sport.
-        (sport,) = promotion.sports
-        markets = set(promotion.market_keys) - set(covered.get(sport, ()))
-        if not markets:
-            continue
-        game = promotion.its_game(source.events(sport))
-        # A game that has kicked off has only in-play prices, and the bet can no longer
-        # be made. The team's next game is not this bet's game.
-        if game is not None and not game.started(now):
-            wanted.setdefault((sport, game.event_id), set()).update(markets)
+        for sport in promotion.sports:
+            markets = set(_game_markets(promotion, sport, offered)) - set(covered.get(sport, ()))
+            if not markets:
+                continue
+            for game in _games_read(promotion, source.events(sport), now):
+                wanted.setdefault((sport, game.event_id), set()).update(markets)
     return [
         GameRead(sport, event_id, tuple(sorted(markets)))
         for (sport, event_id), markets in sorted(wanted.items())
     ]
+
+
+def _game_markets(promotion: AnyPromotion, sport: str, offered: PaMarkets) -> tuple[str, ...]:
+    """The markets a promotion reads one game at a time, for a sport."""
+    if isinstance(promotion, BoostedPrice):
+        return promotion.market_keys if boosted_listed(promotion, offered) else ()
+    return prop_markets(promotion, sport, offered)
+
+
+def _games_read(promotion: AnyPromotion, events: Sequence[Event], now: datetime) -> list[Event]:
+    """The games a promotion reads one at a time, from the list of its sport's games."""
+    if isinstance(promotion, BoostedPrice):
+        game = promotion.its_game(events)
+        # A game that has kicked off has only in-play prices, and the bet can no longer
+        # be made. The team's next game is not this bet's game.
+        return [game] if game is not None and not game.started(now) else []
+    return [event for event in events if not event.started(now) and promotion.names(event)]
+
+
+@dataclass(frozen=True)
+class ReadCost:
+    """What reading the prices the active promotions need costs, at most, in credits."""
+
+    # The reads of every game of a sport at once.
+    sport_wide: int
+    # The reads of one game at a time.
+    games: tuple[GameRead, ...]
+
+    @property
+    def one_game(self) -> int:
+        return sum(read.cost for read in self.games)
+
+    @property
+    def total(self) -> int:
+        return self.sport_wide + self.one_game
+
+
+def read_cost(
+    active: Sequence[AnyPromotion],
+    source: OddsSource,
+    now: datetime,
+    offered: PaMarkets,
+    kept: KeptPrices | None = None,
+) -> ReadCost:
+    """What a read would cost now, before it is made. It reads only the free lists of games.
+
+    It is the most each call can cost, as a game is charged only for the markets its books
+    offer. With `kept`, the prices the source would reuse, a read whose answer is kept from
+    the last ten minutes costs nothing and is left out.
+    """
+    sport_wide = sum(
+        credit_cost(markets, CONSENSUS_BOOKS)
+        for sport, markets in promo_markets(active, offered).items()
+        if kept is None or not kept.holds(sport, markets, CONSENSUS_BOOKS, ODDS_MAX_AGE)
+    )
+    games = tuple(
+        read
+        for read in game_reads(active, source, now, offered)
+        if kept is None
+        or not kept.holds_event(
+            read.sport, read.event_id, read.markets, CONSENSUS_BOOKS, ODDS_MAX_AGE
+        )
+    )
+    return ReadCost(sport_wide, games)
 
 
 def read_promo_prices(
@@ -118,7 +202,7 @@ def read_promo_prices(
         sport: source.odds(sport, markets, CONSENSUS_BOOKS)
         for sport, markets in promo_markets(active, offered).items()
     }
-    for read in boosted_reads(active, source, now, offered):
+    for read in game_reads(active, source, now, offered):
         game = source.event_odds(read.sport, read.event_id, read.markets, CONSENSUS_BOOKS)
         prices[read.sport] = with_game(prices.get(read.sport, ()), game)
     return prices

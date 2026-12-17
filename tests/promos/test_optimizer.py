@@ -1302,3 +1302,107 @@ def test_a_boosted_price_is_not_hedged_in_a_market_off_the_list() -> None:
     )
     assert both.hedged is not None
     assert both.no_hedge is None
+
+
+def prop_boost(**settings: object) -> AnyPromotion:
+    values: dict[str, object] = {
+        "boost": 50,
+        "max_stake": 25,
+        "markets": ["player_points", "player_points_alternate"],
+    }
+    return promotion("profit_boost", **(values | settings))
+
+
+def test_a_profit_boost_on_props_finds_the_prop_worth_the_most_under_the_boost() -> None:
+    game = event(
+        book(
+            "fanduel",
+            points("Star Scorer", 29.5, -110, -110),
+            points("Bench Scorer", 9.5, -150, 120),
+        ),
+        book(
+            "draftkings",
+            points("Star Scorer", 29.5, -115, -105),
+            points("Bench Scorer", 9.5, -140, 115),
+        ),
+        book("betmgm", points("Star Scorer", 29.5, -112, -108)),
+    )
+
+    found = one(prop_boost(), [game])
+
+    # Under the boost the long side's extra winnings count for most: Bench Scorer's under.
+    leg = only_leg(found)
+    assert (leg.book, leg.market) == ("fanduel", "player_points")
+    assert (leg.outcome.description, leg.outcome.name, leg.outcome.point) == (
+        "Bench Scorer",
+        "Under",
+        9.5,
+    )
+    # The book count is the books that price both sides of the line: BetMGM does not.
+    chance = fair([(-150, 120), (-140, 115)], 1)
+    assert (leg.probability, leg.chance.books) == (pytest.approx(chance), 2)
+    assert found.unhedged is not None
+    assert found.unhedged.expected_value == pytest.approx(
+        25 * (chance * (price(120) - 1) * 1.5 - (1 - chance))
+    )
+    assert found.remarks[-1] == (
+        "Its player props (player_points, player_points_alternate) were priced in 1 of 1 "
+        "game it covers."
+    )
+
+
+def test_a_profit_boost_values_an_alternate_prop_against_the_main_line_s_consensus() -> None:
+    lone = points("Star Scorer", 24.5, -200, key="player_points_alternate")
+    game = event(
+        book("fanduel", lone),
+        book(
+            "draftkings",
+            points("Star Scorer", 25.5, -110, -110),
+            points("Star Scorer", 24.5, -180, key="player_points_alternate"),
+        ),
+    )
+    # Only the alternate market is named, so the main line only lends its margin.
+    found = one(prop_boost(markets=["player_points_alternate"], min_odds=-250), [game])
+
+    leg = only_leg(found)
+    assert (leg.market, leg.outcome.point) == ("player_points_alternate", 24.5)
+    # FanDuel has no full line to take a margin from, so DraftKings's estimate is the chance.
+    assert leg.chance.books == 1
+    assert leg.chance.estimated == 1
+
+
+def test_a_profit_boost_on_props_says_when_no_book_priced_them() -> None:
+    found = one(prop_boost(markets=["h2h", "player_points"]))
+
+    # The slate has only main markets, so the boost goes on one of those.
+    assert only_leg(found).market == "h2h"
+    assert (
+        "No book read prices its player props (player_points) in the games it covers."
+        in found.remarks
+    )
+
+
+def test_a_profit_boost_with_props_off_the_list_does_not_count_the_games_they_were_read_in() -> (
+    None
+):
+    listed = PaMarkets(frozenset({("fanduel", NFL, "h2h"), ("draftkings", NFL, "h2h")}))
+
+    (found,) = recommend(
+        [prop_boost(markets=["h2h", "player_points"])], {NFL: slate()}, NOW, offered=listed
+    )
+
+    assert only_leg(found).market == "h2h"
+    assert not any("player props" in remark for remark in found.remarks)
+    assert any("player_points" in remark for remark in found.remarks)
+
+
+def test_a_profit_boost_on_props_with_no_play_still_says_nothing_fits() -> None:
+    game = event(book("fanduel", points("Star Scorer", 29.5, -110, -110)))
+
+    found = one(prop_boost(markets=["player_points"], min_odds=500), [game])
+
+    assert found.unhedged is None
+    assert found.remarks == (
+        optimizer.NO_FIT,
+        "Its player props (player_points) were priced in 1 of 1 game it covers.",
+    )

@@ -1,9 +1,16 @@
 """What the command line and the web service share for the promotions' prices."""
 
-from sportstools.betting import with_game
-from sportstools.odds.consensus import fair_chances
-from sportstools.odds.models import Market, Outcome
-from tests.promos.builders import UPDATED, book, event, moneyline, price
+from collections.abc import Sequence
+from datetime import timedelta
+
+from sportstools.betting import GameRead, game_reads, read_cost, with_game
+from sportstools.odds.consensus import CONSENSUS_BOOKS, fair_chances
+from sportstools.odds.models import Event, Market, OddsSource, Outcome, Usage
+from sportstools.odds.pa_markets import PaMarkets
+from sportstools.odds.the_odds_api import NFL, credit_cost
+from sportstools.promos.models import AnyPromotion
+from tests.markets import EVERYTHING
+from tests.promos.builders import NOW, UPDATED, book, event, moneyline, price, promotion
 
 
 def points(player: str, line: float, over: float, under: float) -> Market:
@@ -46,3 +53,101 @@ def test_a_game_the_sport_wide_read_did_not_bring_is_added() -> None:
 
     assert with_game(sport_wide, other) == [*sport_wide, other]
     assert with_game([], other) == [other]
+
+
+class Games(OddsSource):
+    """A made-up list of games, with no prices: all a cost or a plan of reads needs."""
+
+    def __init__(self, *games: Event) -> None:
+        self.games = list(games)
+
+    def events(self, sport: str) -> list[Event]:
+        return [game for game in self.games if game.sport == sport]
+
+    def odds(self, sport: str, markets: Sequence[str], books: Sequence[str]) -> list[Event]:
+        raise AssertionError("a plan of reads reads no prices")
+
+    def event_odds(
+        self, sport: str, event_id: str, markets: Sequence[str], books: Sequence[str]
+    ) -> Event:
+        raise AssertionError("a plan of reads reads no prices")
+
+    def usage(self) -> Usage | None:
+        return None
+
+
+SCHEDULE = Games(
+    event(event_id="game-1"),
+    event(event_id="game-2", home_team="Other Home", away_team="Other Away"),
+    # This one has kicked off, so its props can no longer be bet.
+    event(
+        event_id="game-3",
+        home_team="Early Home",
+        away_team="Early Away",
+        kickoff=NOW - timedelta(minutes=5),
+    ),
+)
+PROPS = ["player_pass_yds", "player_pass_yds_alternate"]
+
+
+def prop_boost(**settings: object) -> AnyPromotion:
+    return promotion("profit_boost", boost=50, max_stake=25, **settings)
+
+
+def test_a_boost_on_props_reads_each_game_it_covers_that_has_not_kicked_off() -> None:
+    boost = prop_boost(markets=["h2h", *PROPS])
+
+    reads = game_reads([boost], SCHEDULE, NOW, EVERYTHING)
+
+    assert reads == [
+        GameRead(NFL, "game-1", tuple(PROPS)),
+        GameRead(NFL, "game-2", tuple(PROPS)),
+    ]
+    # Two markets at nine books, read at a credit a market for each ten books, in two games.
+    cost = read_cost([boost], SCHEDULE, NOW, EVERYTHING)
+    assert cost.sport_wide == credit_cost(["h2h"], CONSENSUS_BOOKS)
+    assert cost.one_game == 2 * credit_cost(PROPS, CONSENSUS_BOOKS)
+    assert cost.total == cost.sport_wide + cost.one_game
+
+
+def test_a_boost_on_props_reads_only_the_games_it_names() -> None:
+    boost = prop_boost(markets=PROPS, games=["Other Home"])
+
+    assert game_reads([boost], SCHEDULE, NOW, EVERYTHING) == [GameRead(NFL, "game-2", tuple(PROPS))]
+    # Nothing is read for every game at once, as it names no main market.
+    assert read_cost([boost], SCHEDULE, NOW, EVERYTHING).sport_wide == 0
+
+
+def test_a_prop_market_off_the_pennsylvania_list_is_not_read() -> None:
+    boost = prop_boost(markets=["player_receptions", "player_pass_yds"])
+
+    assert game_reads([boost], SCHEDULE, NOW, EVERYTHING) == [
+        GameRead(NFL, "game-1", ("player_pass_yds",)),
+        GameRead(NFL, "game-2", ("player_pass_yds",)),
+    ]
+    # With none of its markets on the list, it reads nothing and costs nothing.
+    unlisted = PaMarkets(frozenset())
+    assert game_reads([boost], SCHEDULE, NOW, unlisted) == []
+    assert read_cost([boost], SCHEDULE, NOW, unlisted).total == 0
+
+
+def test_a_game_two_promotions_need_is_read_once_for_both() -> None:
+    boost = prop_boost(markets=["player_pass_yds"], games=["Home Team"])
+    boosted = promotion(
+        "boosted_price",
+        odds=150,
+        max_stake=25,
+        games=["Home Team"],
+        market="player_rush_yds",
+        player="Runner",
+        pick="Over",
+        point=59.5,
+        expires=NOW + timedelta(days=7),
+    )
+
+    reads = game_reads([boost, boosted], SCHEDULE, NOW, EVERYTHING)
+
+    assert reads == [GameRead(NFL, "game-1", ("player_pass_yds", "player_rush_yds"))]
+    assert read_cost([boost, boosted], SCHEDULE, NOW, EVERYTHING).one_game == credit_cost(
+        ["player_pass_yds", "player_rush_yds"], CONSENSUS_BOOKS
+    )

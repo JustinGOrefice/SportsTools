@@ -18,6 +18,7 @@ from sportstools.odds.models import (
 )
 from sportstools.odds.the_odds_api import (
     MAX_RETRY_AFTER,
+    ODDS_MAX_AGE,
     RATE_LIMIT_WAIT,
     TheOddsApiClient,
     credit_cost,
@@ -355,6 +356,17 @@ def test_refresh_fetches_again_and_stores_the_new_answer(api: FakeOddsApi) -> No
     api.client(cache=cache).odds(SPORT, ["h2h"], OWNER_BOOKS)
 
     assert len(api.requests) == 2
+
+
+def test_kept_prices_are_the_cache_unless_every_price_is_read_again(api: FakeOddsApi) -> None:
+    cache = MemoryCache(clock=api.clock)
+    api.client(cache=cache).odds(SPORT, ["h2h"], OWNER_BOOKS)
+
+    kept = api.client(cache=cache).kept()
+
+    assert kept is not None
+    assert kept.holds(SPORT, ["h2h"], OWNER_BOOKS, ODDS_MAX_AGE)
+    assert api.client(cache=cache, refresh=True).kept() is None
 
 
 def test_the_cache_is_shared_between_runs_and_holds_no_key(

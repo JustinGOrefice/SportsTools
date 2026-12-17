@@ -148,6 +148,11 @@ def command_line(
     return run
 
 
+def without_spent(lines: list[str]) -> list[str]:
+    """Lines without the one that says what the run's own read used."""
+    return [line for line in lines if not line.startswith("This read used ")]
+
+
 def said(lines: list[str]) -> list[str]:
     """Lines as they are compared: without their indent, and without the blank ones."""
     return [line.strip() for line in lines if line.strip()]
@@ -219,6 +224,7 @@ def test_opening_the_promotions_page_reads_no_prices(
         "lines": [NOT_READ, "A new read costs 3 credits of The Odds API."],
         "can_read": True,
         "credits": 3,
+        "per_game": 0,
     }
 
 
@@ -281,7 +287,8 @@ def test_the_button_reads_prices_and_the_page_says_what_the_command_line_says(
     # The page took the expired promotion out of the file. Put back, the command line
     # takes it out too, and says so in the same words.
     write_promos(settings)
-    assert lines == command_line("promos")
+    # Each run says what its own read used, and the second reused the first one's prices.
+    assert without_spent(lines) == without_spent(command_line("promos"))
     # The command line reused the prices the page read: no second request was made.
     assert len(odds_api.requests) == 1
     assert "Expected value: $" in "\n".join(lines)
@@ -339,7 +346,8 @@ def test_the_promotions_page_marks_a_hedge_over_the_bankroll_rules_as_the_comman
     lines = [page["heading"], *flat(page["promotions"]), *page["remarks"], *page["notes"]]
     assert "This hedge is over your bankroll rules: the maximum stake allows $10.00." in lines
     write_promos(settings)
-    assert lines == command_line("promos")
+    # Each run says what its own read used, and the second reused the first one's prices.
+    assert without_spent(lines) == without_spent(command_line("promos"))
 
 
 BOOSTED = """
@@ -382,7 +390,8 @@ def test_a_boosted_price_is_read_for_its_one_game_and_the_page_says_what_that_co
         EVENT_ODDS_PATH,
     ]
     lines = [page["heading"], *flat(page["promotions"]), *page["remarks"], *page["notes"]]
-    assert lines == command_line("promos")
+    # Each run says what its own read used, and the second reused the first one's prices.
+    assert without_spent(lines) == without_spent(command_line("promos"))
     assert "The bet, at its boosted price:" in lines
     assert page["prices"]["credits"] == 0
     # The list of games holds no price, so the page gives the age of the prices alone.
@@ -414,9 +423,64 @@ def test_a_boosted_price_on_a_market_the_sport_is_read_for_adds_nothing_to_the_c
     page = client.post("/api/promos/prices", headers=FROM_APP).json()
     assert [request.partition("?")[0] for request in odds_api.requests] == [ODDS_PATH]
     lines = [page["heading"], *flat(page["promotions"]), *page["remarks"], *page["notes"]]
-    assert lines == command_line("promos")
+    # Each run says what its own read used, and the second reused the first one's prices.
+    assert without_spent(lines) == without_spent(command_line("promos"))
     assert "Dallas Cowboys moneyline +120 at DraftKings" in lines
     assert page["prices"]["credits"] == 0
+
+
+PROP_BOOST = """
+[[promotion]]
+name = "Prop boost"
+book = "fanduel"
+kind = "profit_boost"
+boost = 50
+max_stake = 25
+markets = ["player_pass_yds"]
+games = ["Chiefs"]
+expires = 2026-12-27
+"""
+
+
+def test_a_boost_on_player_props_says_what_each_game_adds_until_the_games_are_listed(
+    client: TestClient,
+    settings: Settings,
+    odds_api: FakeOddsApi,
+    recorder: Recorder,
+    command_line: Any,
+) -> None:
+    write_promos(settings, PROP_BOOST)
+
+    unread = client.get("/api/promos").json()
+
+    # The page reads nothing unasked, so the games it covers are not counted yet.
+    assert odds_api.requests == []
+    assert (unread["prices"]["credits"], unread["prices"]["per_game"]) == (0, 1)
+    assert unread["prices"]["lines"] == [
+        NOT_READ,
+        "A new read costs up to 1 credit of The Odds API for each game whose player props "
+        "are read. The games are counted once their list is read, which is free and comes "
+        "with the first read.",
+    ]
+
+    page = client.post("/api/promos/prices", headers=FROM_APP).json()
+
+    assert [request.partition("?")[0] for request in odds_api.requests] == [
+        EVENTS_PATH,
+        EVENT_ODDS_PATH,
+    ]
+    lines = [page["heading"], *flat(page["promotions"]), *page["remarks"], *page["notes"]]
+    assert "This read used 1 credit of The Odds API." in lines
+    assert "Its player props (player_pass_yds) were priced in 1 of 1 game it covers." in lines
+    assert without_spent(lines) == without_spent(command_line("promos"))
+    assert (page["prices"]["credits"], page["prices"]["per_game"]) == (0, 0)
+
+    advance(recorder, odds_api, timedelta(minutes=30))
+    later = client.get("/api/promos").json()
+
+    # With the list of games kept, the one game it covers is counted.
+    assert (later["prices"]["credits"], later["prices"]["per_game"]) == (1, 0)
+    assert later["prices"]["lines"][-1] == "A new read costs 1 credit of The Odds API."
 
 
 def test_with_no_active_promotion_there_is_nothing_to_read(
@@ -437,6 +501,7 @@ def test_with_no_active_promotion_there_is_nothing_to_read(
         "lines": [NOTHING_TO_READ],
         "can_read": False,
         "credits": 0,
+        "per_game": 0,
     }
 
 
@@ -460,6 +525,7 @@ def test_without_a_promotions_file_the_page_says_how_to_make_one(
             "lines": [NOTHING_TO_READ],
             "can_read": False,
             "credits": 0,
+            "per_game": 0,
         }
     assert odds_api.requests == []
 
@@ -513,6 +579,7 @@ def test_opening_the_smart_bets_page_reads_no_prices_and_shows_the_helpline(
             "lines": [NOT_READ, "A new read costs 3 credits of The Odds API."],
             "can_read": True,
             "credits": 3,
+            "per_game": 0,
         },
     }
 
