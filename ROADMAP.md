@@ -825,11 +825,11 @@ nothing limited how far out one was made. On 2026-12-17 the owner chose to build
 and to spend about 40 credits measuring the estimate again
 ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)). Built that day:
 
-- A line whose price's implied chance is more than `MAX_ESTIMATE_GAP`, 10 points, from
-  that of the same side of the book's line in full gets no estimate from that book. How
-  far the 21 lines were in chance was not recorded, so 10 is a judgment, to be set from
-  the check below. When every book that shows the bet is left out this way, the report
-  says so in place of saying that no line for the player is priced in full.
+- A line whose price's implied chance is more than `MAX_ESTIMATE_GAP` from that of the
+  same side of the book's line in full gets no estimate from that book. How far the 21
+  lines were in chance was not recorded, so it started at 10 points, a judgment, to be
+  set from the check below. When every book that shows the bet is left out this way, the
+  report says so in place of saying that no line for the player is priced in full.
 - `sportstools check-estimate` reads games that have not kicked off, each for one player
   prop market and its alternate lines, the markets taken in turn, and stops before the
   next read could pass a cap on credits: 40 by default, about 20 games across two
@@ -839,11 +839,15 @@ and to spend about 40 credits measuring the estimate again
   out of the price and beside how far books that price a line in full differ from each
   other. It was tested on made-up prices only; the owner runs it against real ones.
 
-Still open on #83: running the check and setting `MAX_ESTIMATE_GAP` and
-`TYPICAL_ESTIMATE_MISS` from what it finds, and the bonus bet's 70%. The search for the best
-prop under a profit boost ([#49](https://github.com/JustinGOrefice/SportsTools/issues/49))
-still reads no props, and the smart bets still count a line only when books price both of
-its sides.
+The owner ran the check that day: 20 games on two receiving markets, 32 credits, 132
+lines. The estimate missed by 2.7 on average and ran 0.8 high, so `TYPICAL_ESTIMATE_MISS`
+stays at 2.8. By distance: under 5 points 2.0 (72 lines), 5 to 10 points 6.5 (10 lines),
+10 to 20 points 2.1 (31 lines), 20 or more 4.0 (19 lines); taking nothing out of the price
+missed by 4.2. So `MAX_ESTIMATE_GAP` went from 10 to 20 points.
+
+Still open on #83: the bonus bet's 70%. The search for the best prop under a profit boost
+([#49](https://github.com/JustinGOrefice/SportsTools/issues/49)) still reads no props, and
+the smart bets still count a line only when books price both of its sides.
 
 When the owner updated `promos.toml` on 2026-12-12, the boosted price from the day before
 was still in it: its game had been played, but it had no `expires`, only the day of its

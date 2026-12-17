@@ -830,7 +830,7 @@ def test_a_line_too_far_from_the_book_s_full_line_gets_no_estimate() -> None:
 
     assert found.unhedged is None
     assert found.remarks[0] == optimizer.TOO_FAR
-    assert "more than 10 points of chance" in optimizer.TOO_FAR
+    assert "more than 20 points of chance" in optimizer.TOO_FAR
     # Without a full line for the player at all, the reason is the other one.
     alone = one(boosted(point=30.5), [event(book("fanduel", points("Star Scorer", 30.5, 250)))])
     assert alone.remarks[0] == optimizer.ONE_SIDED
