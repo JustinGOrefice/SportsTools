@@ -274,6 +274,7 @@ def test_waivers_rank_the_targets_with_a_drop_and_a_bid(client: TestClient) -> N
 
     waivers = body["waivers"]
     assert waivers["heading"] == "Waiver targets for weeks 15 to 17"
+    assert waivers["intro"] == waiver_report.INTRO
     assert waivers["no_move"] is None
     assert waivers["keeper_note"] is None
     first, second = waivers["targets"][:2]
@@ -344,6 +345,7 @@ def test_waivers_count_the_later_seasons_in_a_dynasty_league(
 
     assert waivers["targets"]
     assert waivers["keeper_note"].startswith("This is a dynasty league, so each move also")
+    assert waivers["intro"] == waiver_report.DYNASTY_INTRO
     assert all(
         any(reason.startswith("After this season: ") for reason in target["reasons"])
         for target in waivers["targets"]

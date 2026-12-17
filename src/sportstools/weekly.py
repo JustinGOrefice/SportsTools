@@ -84,6 +84,10 @@ from sportstools.waivers.targets import (
     without_players,
 )
 
+# The youngest age taken as a player's own. A younger one comes from a wrong birth date or
+# age, and is treated as unknown.
+YOUNGEST_PLAYER = 18
+
 # How many of Sleeper's most-added players are asked for. Many are taken in any one league.
 TRENDING_LIMIT = 50
 
@@ -199,6 +203,7 @@ def team_waivers(
         trending=trending,
         budget_left=budget_left(league, find_roster(rosters, context.user.user_id)),
         later=later,
+        later_cap=context.later_cap,
     )
 
 
@@ -259,14 +264,16 @@ def season_ages(players: Mapping[str, Player], season: int) -> dict[str, int]:
 
     It comes from his birth date. Sleeper's age is his age today, a year more for a player
     whose birthday has passed since the season started, so it is used only for a player
-    without a birth date.
+    without a birth date. An age under `YOUNGEST_PLAYER` is left out as wrong.
     """
     ages = {}
     for player_id, player in players.items():
         if player.birth_date is not None:
-            ages[player_id] = age_on(player.birth_date, season)
-        elif player.age is not None:
-            ages[player_id] = player.age
+            age: int | None = age_on(player.birth_date, season)
+        else:
+            age = player.age
+        if age is not None and age >= YOUNGEST_PLAYER:
+            ages[player_id] = age
     return ages
 
 

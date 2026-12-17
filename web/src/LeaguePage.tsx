@@ -137,8 +137,7 @@ function WaiverSection({ waivers }: { waivers: Waivers }) {
         ) : (
           <>
             <p className="soft">
-              The points each move adds to your best lineup, and the probability that it adds
-              any.
+              <Prose text={waivers.intro} />
             </p>
             <ul className="cards">
               {waivers.targets.map((target, index) => (

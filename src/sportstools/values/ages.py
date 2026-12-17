@@ -3,23 +3,28 @@ he keeps playing, fitted on past seasons, for what he is worth in the seasons af
 
 The fit takes every player-season in the regular seasons fitted on in which a player at
 QB, RB, WR, TE or K played at least `MIN_GAMES` games and scored at least `MIN_RATE`
-points a game, and sets his points a game that season against his points for each of his
-team's games the next season. The change splits in two:
+points a game, and sets his points a game that season against the next season. The
+change splits in three:
 
 - Survival: the share of the players who played at least one game the next season. Each
   player counts with his points a game this season, so the better players weigh more, as
   they do in the values.
-- Growth: among those who played, their points for each of their team's games the next
-  season over their points a game this season. A player who played a few games counts
-  with what he scored, so growth takes in injuries and lost jobs as well as the change in
-  how well players play.
+- Growth: among those who played, their points a game played the next season over their
+  points a game this season: how well they played, in the games they played.
+- Availability: among them, the share of their team's games they played the next season,
+  each counting with his points a game then. It takes in injuries and lost jobs.
 
-Their product is the factor, next season's points over this season's for everyone:
+Growth keeps a player's rate in points a game played, the unit it starts in, so it can be
+carried from one season to the next; availability is taken once in each season, for the
+games he misses then. Their product is the factor, next season's points a team game over
+this season's points a game for everyone:
 
     survival = sum(this season's points a game, of those who played on) / sum(of all)
-    growth = sum(next season's points / team games) / sum(this season's points a game),
+    growth = sum(next season's points a game played) / sum(this season's points a game),
              both over those who played on
-    factor = survival * growth
+    availability = sum(next season's points / team games)
+                   / sum(next season's points a game played), over those who played on
+    factor = survival * growth * availability
 
 Each age pools the player-seasons at it and at the ages either side, which steadies it.
 Scoring is half a point a catch, the setting the owner's leagues use; the ratios move
@@ -40,6 +45,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
+from typing import NamedTuple
 
 from sportstools.projections.nflverse import POSITION_NAMES, Row, stat_line
 from sportstools.sleeper.models import ScoringSettings
@@ -122,8 +128,11 @@ class AgeStep:
     error: float
     # The share of this season's points a game whose players played the next season.
     survival: float = 1.0
-    # Next season's points a team game over this season's points a game, among them.
+    # Next season's points a game played over this season's points a game, among them.
     growth: float = 1.0
+    # The share of their team's games they played next season, weighted by their points a
+    # game then.
+    availability: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -139,9 +148,17 @@ class Fit:
     oldest: Mapping[str, int]
 
 
-# A player-season against the next: this season's points a game, the next season's
-# points a team game, and whether he played the next season.
-Pair = tuple[float, float, bool]
+class Pair(NamedTuple):
+    """A player-season against the next."""
+
+    # This season's points a game.
+    now: float
+    # The next season's points a team game, 0 if he did not play.
+    then: float
+    # Whether he played the next season.
+    played: bool
+    # The next season's points a game played, 0 if he did not play.
+    per_game: float
 
 
 def season_games(season: int) -> int:
@@ -211,12 +228,12 @@ def season_lines(
 def _ratio(pairs: Sequence[Pair]) -> tuple[float, float]:
     """The ratio of the sums of the next seasons to this one, and its standard error."""
     count = len(pairs)
-    now = sum(first for first, _, _ in pairs)
-    then = sum(second for _, second, _ in pairs)
+    now = sum(pair.now for pair in pairs)
+    then = sum(pair.then for pair in pairs)
     ratio = then / now
     if count < 2:  # noqa: PLR2004 - a spread needs two
         return ratio, math.inf
-    residuals = sum((second - ratio * first) ** 2 for first, second, _ in pairs) / (count - 1)
+    residuals = sum((pair.then - ratio * pair.now) ** 2 for pair in pairs) / (count - 1)
     return ratio, math.sqrt(residuals / count) / (now / count)
 
 
@@ -237,17 +254,22 @@ def _pairs(lines: Sequence[SeasonLine]) -> dict[tuple[str, int], list[Pair]]:
         if line.season + 1 not in seasons or not _counts(line):
             continue
         after = by_player.get((line.player_id, line.season + 1))
-        then = after.points / season_games(after.season) if after else 0.0
-        pairs[(line.position, line.age)].append((line.rate, then, after is not None))
+        if after is None:
+            pair = Pair(line.rate, 0.0, played=False, per_game=0.0)
+        else:
+            pair = Pair(line.rate, after.points / season_games(after.season), True, after.rate)
+        pairs[(line.position, line.age)].append(pair)
     return dict(pairs)
 
 
 def _step(position: str, age: int, players: int, window: Sequence[Pair]) -> AgeStep:
     factor, error = _ratio(window)
-    played = [pair for pair in window if pair[2]]
-    survival = sum(rate for rate, _, _ in played) / sum(rate for rate, _, _ in window)
-    growth = _ratio(played)[0] if played else 0.0
-    return AgeStep(position, age, players, factor, error, survival, growth)
+    played = [pair for pair in window if pair.played]
+    survival = sum(pair.now for pair in played) / sum(pair.now for pair in window)
+    per_game = sum(pair.per_game for pair in played)
+    growth = per_game / sum(pair.now for pair in played) if played else 0.0
+    availability = sum(pair.then for pair in played) / per_game if per_game else 0.0
+    return AgeStep(position, age, players, factor, error, survival, growth, availability)
 
 
 def fit_steps(lines: Iterable[SeasonLine]) -> dict[str, dict[int, AgeStep]]:
@@ -299,18 +321,18 @@ def fit(lines: Iterable[SeasonLine]) -> Fit:
 class AgeCurve:
     """The steps used at one position, by age, and the oldest age a player is counted at.
 
-    Each step is its survival and growth. The ages are those resting on enough
+    Each step is its survival, growth and availability. The ages are those resting on enough
     player-seasons, and the row of every older age where there is one, at the age after
     the oldest of them.
     """
 
     position: str
-    steps: Mapping[int, tuple[float, float]]
+    steps: Mapping[int, tuple[float, float, float]]
     oldest: int
 
-    def step(self, age: int) -> tuple[float, float]:
-        """The survival and growth from `age` to the next season, or at the nearest age
-        with a step: the row of every older age for an older player."""
+    def step(self, age: int) -> tuple[float, float, float]:
+        """The survival, growth and availability from `age` to the next season, or at the
+        nearest age with a step: the row of every older age for an older player."""
         nearest = min(self.steps, key=lambda known: (abs(known - age), known))
         return self.steps[nearest]
 
@@ -324,14 +346,14 @@ def curves(found: Fit) -> dict[str, AgeCurve]:
     kept = {}
     for position, ages in found.steps.items():
         steps = {
-            age: (step.survival, step.growth)
+            age: (step.survival, step.growth, step.availability)
             for age, step in ages.items()
             if step.players >= MIN_PLAYERS
         }
         if not steps:
             continue
         if (older := found.older.get(position)) is not None:
-            steps[older.age] = (older.survival, older.growth)
+            steps[older.age] = (older.survival, older.growth, older.availability)
         oldest = found.oldest.get(position, max(steps))
         kept[position] = AgeCurve(position, steps, oldest)
     return kept

@@ -47,3 +47,13 @@ def test_ages_are_taken_as_the_season_started_from_the_birth_date() -> None:
     }
 
     assert season_ages(players, 2026) == {"1": 29, "2": 30, "3": 24}
+
+
+def test_an_age_too_young_to_be_right_is_left_out() -> None:
+    players = {
+        "1": Player(player_id="1", age=None, birth_date="2026-01-01"),
+        "2": Player(player_id="2", age=-3, birth_date=None),
+        "3": Player(player_id="3", age=None, birth_date="2008-08-31"),
+    }
+
+    assert season_ages(players, 2026) == {"3": 18}

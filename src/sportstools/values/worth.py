@@ -28,7 +28,8 @@ this one, for as long as he is projected to play. With the age curve at his posi
 (`ages.py`), each season carries forward his points a game if he plays, as projected now,
 by the growth at his age, and the chance that he is still playing by the survival at his
 age. A season counts that chance times what his rate adds over the replacement player's
-rate at his position, for every game of the season, or nothing when it adds nothing,
+rate at his position, for the share of the season's games he is expected to play (the
+availability at his age, taken once in each season), or nothing when it adds nothing,
 because a team would not start him. Later seasons are not discounted. The replacement
 player's rate is found as above, from every player's points a game. His projected seasons
 are the sum of those chances: the seasons he is expected to play after this one, up to the
@@ -55,7 +56,8 @@ class Later:
 
     # This season, which the later seasons follow.
     season: int
-    # Each player's age now, by Sleeper id. A player without one gets no later value.
+    # Each player's age as the season started, by Sleeper id. A player without one gets no
+    # later value.
     ages: Mapping[str, int]
     curves: Mapping[str, AgeCurve]
     # The most seasons after this one the values count. None: as many as he may play.
@@ -204,16 +206,19 @@ def later_value(
     he is expected to play.
 
     Each season up to the oldest age on the curve counts the chance that he still plays
-    times what he adds then; a season in which he would add nothing counts nothing.
+    times what he adds then in the games he is expected to play; a season in which he would
+    add nothing counts nothing. His rate stays in points a game played from season to
+    season, and the games he misses are taken off once in each.
     """
     chance, total, seasons = 1.0, 0.0, 0.0
     for ahead in range(1, curve.oldest - age + 1):
-        survival, growth = curve.step(age + ahead - 1)
+        survival, growth, availability = curve.step(age + ahead - 1)
         chance *= survival
         rate *= growth
         seasons += chance
         if later.cap is None or ahead <= later.cap:
-            total += chance * max(rate - replacement, 0.0) * season_games(later.season + ahead)
+            games = availability * season_games(later.season + ahead)
+            total += chance * max(rate - replacement, 0.0) * games
     return LaterWorth(total, seasons)
 
 

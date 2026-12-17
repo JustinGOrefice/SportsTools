@@ -796,3 +796,69 @@ def test_a_free_agent_ruled_out_by_injury_is_not_a_stash() -> None:
     )
 
     assert advice.targets == ()
+
+
+def test_in_a_dynasty_league_a_drop_that_leaves_no_clear_gain_is_passed_over() -> None:
+    starters = [("WR", player("Ace", "WR", 14.5)), ("WR", player("Second", "WR", 10.0))]
+    bench = player("Bench", "WR", 1.0)
+    wire = player("Wire", "WR", 15.0)
+    later = {"Ace": 0.0, "Second": 20.0, "Bench": 10.0, "Wire": 12.0}
+
+    advice = find_targets(
+        team_lineup(starters, [bench]),
+        ["Wire"],
+        weeks([*(item for _, item in starters), bench, wire]),
+        BEFORE,
+        later=later,
+    )
+
+    # Dropping Ace costs least, but leaves half a point this season: too close to call,
+    # and short of a stash. Dropping Second costs more later than the move adds.
+    assert targets(advice) == [("Wire", "Bench")]
+    target = advice.targets[0]
+    assert (target.gain, target.later) == (pytest.approx(5.0), pytest.approx(2.0))
+    assert not target.stash
+    assert (
+        "Dropping a player who costs less after this season would leave the move without a "
+        "clear gain in it."
+    ) in target.reasons
+
+
+def test_in_a_dynasty_league_a_free_agent_worth_more_later_is_not_crowded_out() -> None:
+    starter = player("Starter", "WR", 8.0)
+    now = [player(f"Now {rank}", "WR", 15.0) for rank in range(MAX_TARGETS)]
+    young = player("Young", "WR", 14.0)
+    later = {item.player_id: 0.0 for item in now} | {"Young": 10.0}
+
+    advice = find_targets(
+        one_receiver_team(starter),
+        [*(item.player_id for item in now), "Young"],
+        weeks([starter, *now, young]),
+        BEFORE,
+        open_spots=1,
+        later=later,
+    )
+
+    # Five free agents are projected for more each week, but none is worth as much later.
+    assert advice.targets[0].player.name == "Young"
+    assert advice.targets[0].total == pytest.approx(16.0)
+
+
+def test_in_a_dynasty_league_a_player_with_no_later_value_is_said_to_count_as_none() -> None:
+    starter, scrub = player("Starter", "WR", 8.0), player("Scrub", "WR", 1.0)
+    wire = player("Wire", "WR", 15.0)
+
+    advice = find_targets(
+        one_receiver_team(starter, [scrub]),
+        ["Wire"],
+        weeks([starter, scrub, wire]),
+        BEFORE,
+        later={"Starter": 0.0},
+    )
+
+    assert advice.targets[0].reasons[-1] == (
+        "After this season: Wire has no value counted (Sleeper gives no birth date or age for "
+        "him, or no age curve covers his position), so he counts as 0, and Scrub has no value "
+        "counted (Sleeper gives no birth date or age for him, or no age curve covers his "
+        "position), so he counts as 0 (+0.0)."
+    )

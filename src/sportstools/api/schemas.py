@@ -176,6 +176,8 @@ class WatchedOut(Schema):
 
 class WaiversOut(Schema):
     heading: str
+    # What the figures beside each target are.
+    intro: str
     targets: list[TargetOut]
     # Why there are no targets. None when there are some.
     no_move: str | None
@@ -541,6 +543,7 @@ def waivers_out(team: TeamWaivers) -> WaiversOut | None:
     note = waiver_report.league_note(team.entry.league, advice) if advice.targets else None
     return WaiversOut(
         heading=f"Waiver targets for {waiver_report.weeks_label(advice.weeks)}",
+        intro=waiver_report.intro(advice),
         targets=[target_out(target, advice.budget_left) for target in advice.targets],
         no_move=None if advice.targets else advice.note or waiver_report.NO_MOVE,
         keeper_note=note,

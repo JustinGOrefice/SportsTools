@@ -196,6 +196,9 @@ export const waiversPage: WaiversPage = {
   ...weeks,
   waivers: {
     heading: "Waiver targets for weeks 15 to 17",
+    intro:
+      "The points each move adds to your best lineup this season and the probability that it " +
+      "adds any, what it adds after this season, and the stashes for later seasons.",
     targets: [
       {
         player: player("Wire Wonder", { team: "DET", game: "GB" }),
@@ -250,6 +253,7 @@ export const noMovePage: WaiversPage = {
   ...waiversPage,
   waivers: {
     heading: "Waiver targets for week 17",
+    intro: "The points each move adds to your best lineup, and the probability that it adds any.",
     targets: [],
     no_move: "No move this week: nobody available clearly beats your bench.",
     keeper_note: null,

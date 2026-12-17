@@ -54,10 +54,11 @@ def later_note(cap: int | None) -> str:
         f"what he is expected to add over the replacement player {counted}: his points a game "
         "now, carried forward a season at a time by how players at his position and age "
         f"scored the next season, from {FITTED_SEASONS[0]} to {FITTED_SEASONS[1]}, times the "
-        "chance that he is still playing. A season counts only the points a game he adds, for "
-        "every game, and nothing if he would not start; later seasons are not discounted. "
-        "Total is the two values together, and the players are listed by it. A player Sleeper "
-        "gives no age has no later value."
+        "chance that he is still playing. A season counts only the points a game he adds, in "
+        "the share of its games players at his position and age went on to play, and nothing "
+        "if he would not start; later seasons are not discounted. Total is the two values "
+        "together, and the players are listed by it. A player Sleeper gives no birth date or "
+        "age, or one under 18, has no later value."
     )
 
 
@@ -101,13 +102,14 @@ def _row(value: PlayerValue, later: bool) -> str:
     if later:
         seasons = "-" if value.seasons is None else f"{value.seasons:.1f}"
         after = "-" if value.later is None else f"{value.later:+.1f}"
-        row += f"{seasons:>8}{after:>8}{value.total:>+8.1f}"
+        # Wide enough for a later value of a thousand points or more.
+        row += f"{seasons:>8}{after:>9}{value.total:>+9.1f}"
     return row
 
 
 def _header(first: str, later: bool) -> str:
     header = f"{first:<{NAME_WIDTH}}{'Points':>7}{'Value':>8}{'Plays':>7}"
-    return header + (f"{'Seasons':>8}{'Later':>8}{'Total':>8}" if later else "")
+    return header + (f"{'Seasons':>8}{'Later':>9}{'Total':>9}" if later else "")
 
 
 def _covers(values: LeagueValues) -> str:

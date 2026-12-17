@@ -135,20 +135,44 @@ def test_fit_steps_pool_each_age_with_the_ages_either_side() -> None:
     assert steps[30].factor == 0
 
 
-def test_fit_steps_split_the_factor_into_survival_and_growth() -> None:
+def test_fit_steps_split_the_factor_into_survival_growth_and_availability() -> None:
     lines = [
         line("1", 2019, 24, 100),
-        line("1", 2020, 25, 80 * 16 / 10),
+        # 12 a game in 8 of his team's 16 games: 6 a team game.
+        line("1", 2020, 25, 96, games=8),
         # Missed the next season, with half the first player's points a game.
         line("2", 2019, 24, 50),
     ]
 
     step = fit_steps(lines)["WR"][24]
 
-    # He scored 10 a game of the 15 between them, and went on at 8 a team game.
+    # He scored 10 a game of the 15 between them, and went on at 12 a game in half the games.
     assert step.survival == pytest.approx(10 / 15)
-    assert step.growth == pytest.approx(8 / 10)
-    assert step.factor == pytest.approx(step.survival * step.growth)
+    assert step.growth == pytest.approx(12 / 10)
+    assert step.availability == pytest.approx(0.5)
+    assert step.factor == pytest.approx(step.survival * step.growth * step.availability)
+
+
+def test_availability_weighs_each_player_by_his_points_a_game_then() -> None:
+    lines = [
+        line("1", 2019, 24, 100),
+        line("1", 2020, 25, 160, games=16),
+        line("2", 2019, 24, 100),
+        # A third as good a game, in half the games.
+        line("2", 2020, 25, 40, games=8),
+    ]
+
+    step = fit_steps(lines)["WR"][24]
+
+    # 10 and 5 a game played, 10 and 2.5 a team game.
+    assert step.growth == pytest.approx(15 / 20)
+    assert step.availability == pytest.approx(12.5 / 15)
+
+
+def test_a_step_with_nobody_who_played_on_has_no_growth_or_availability() -> None:
+    step = fit_steps([line("1", 2019, 24, 100), line("2", 2020, 25, 100)])["WR"][24]
+
+    assert (step.survival, step.growth, step.availability) == (0, 0, 0)
 
 
 def test_fit_pools_the_ages_past_the_oldest_kept_one_and_finds_the_oldest_age() -> None:
@@ -166,13 +190,19 @@ def test_fit_pools_the_ages_past_the_oldest_kept_one_and_finds_the_oldest_age() 
     older = found.older["WR"]
     # 31 and 33 together, as the row of every age past 30.
     assert (older.age, older.players) == (31, MIN_PLAYERS)
+    # Half of them played on, at 8 a game in 10 of 16 games.
     assert older.survival == pytest.approx(0.5)
-    assert older.growth == pytest.approx(0.5)
+    assert older.growth == pytest.approx(0.8)
+    assert older.availability == pytest.approx(10 / 16)
     # The pairs of 2020 have no next season, but its seasons still count for the oldest age.
     assert found.oldest == {"WR": 33}
     curve = curves(found)["WR"]
-    # 30 pools in the players at 31 too: 10 a team game from 40 of them, 5 from 20.
-    assert curve.steps == {30: (1.0, pytest.approx(500 / 600)), 31: (0.5, pytest.approx(0.5))}
+    # 30 pools in the players at 31 too: 16 a game played from 40 of them, 8 from 20, each
+    # in 10 of 16 games.
+    assert curve.steps == {
+        30: (1.0, pytest.approx(800 / 600), pytest.approx(10 / 16)),
+        31: (0.5, pytest.approx(0.8), pytest.approx(10 / 16)),
+    }
     assert curve.oldest == 33
 
 
@@ -185,14 +215,14 @@ def test_fit_leaves_out_an_older_row_with_too_few_player_seasons() -> None:
     found = fit(lines)
 
     assert found.older == {}
-    assert curves(found)["WR"].steps == {30: (1.0, pytest.approx(1.0))}
+    assert curves(found)["WR"].steps == {30: (1.0, pytest.approx(1.6), pytest.approx(10 / 16))}
 
 
 def test_curves_keep_only_the_ages_with_enough_player_seasons() -> None:
     found = Fit(
         steps={
             "WR": {
-                24: AgeStep("WR", 24, MIN_PLAYERS, 0.8, 0.01, 0.9, 0.8 / 0.9),
+                24: AgeStep("WR", 24, MIN_PLAYERS, 0.8, 0.01, 0.9, 1.0, 0.8 / 0.9),
                 25: AgeStep("WR", 25, MIN_PLAYERS - 1, 0.1, 0.2, 0.5, 0.2),
             },
             "TE": {30: AgeStep("TE", 30, 3, 0.5, 0.3, 1.0, 0.5)},
@@ -201,17 +231,17 @@ def test_curves_keep_only_the_ages_with_enough_player_seasons() -> None:
         oldest={"WR": 36},
     )
 
-    assert curves(found) == {"WR": AgeCurve("WR", {24: (0.9, 0.8 / 0.9)}, 36)}
+    assert curves(found) == {"WR": AgeCurve("WR", {24: (0.9, 1.0, 0.8 / 0.9)}, 36)}
 
 
 def test_an_age_curve_uses_the_nearest_fitted_age() -> None:
-    curve = AgeCurve("RB", {22: (0.9, 0.8), 24: (0.95, 0.7), 30: (0.8, 0.5)}, 35)
+    curve = AgeCurve("RB", {22: (0.9, 0.8, 0.85), 24: (0.95, 0.7, 0.8), 30: (0.8, 0.5, 0.75)}, 35)
 
-    assert curve.step(24) == (0.95, 0.7)
-    assert curve.step(19) == (0.9, 0.8)
-    assert curve.step(34) == (0.8, 0.5)
+    assert curve.step(24) == (0.95, 0.7, 0.8)
+    assert curve.step(19) == (0.9, 0.8, 0.85)
+    assert curve.step(34) == (0.8, 0.5, 0.75)
     # Halfway between two, the younger one.
-    assert curve.step(23) == (0.9, 0.8)
+    assert curve.step(23) == (0.9, 0.8, 0.85)
 
 
 def test_the_fitted_curves_rest_on_enough_player_seasons() -> None:
@@ -219,15 +249,17 @@ def test_the_fitted_curves_rest_on_enough_player_seasons() -> None:
 
     assert set(found) == {"QB", "RB", "WR", "TE", "K"}
     rows = (*FITTED_STEPS, *FITTED_OLDER)
-    assert all(players >= MIN_PLAYERS for _, _, players, _, _ in rows)
+    assert all(players >= MIN_PLAYERS for _, _, players, *_ in rows)
+    # Every share is a share, and nobody plays more than all his team's games.
+    assert all(0 < survival <= 1 and 0 < share <= 1 for *_, survival, _, share in rows)
     # Each older row follows the oldest kept age at its position.
     for position, age, *_ in FITTED_OLDER:
         assert age == 1 + max(kept for at, kept, *_ in FITTED_STEPS if at == position)
     assert all(curve.oldest == FITTED_OLDEST[position] for position, curve in found.items())
 
     def factor(position: str, age: int) -> float:
-        survival, growth = found[position].step(age)
-        return survival * growth
+        survival, growth, availability = found[position].step(age)
+        return survival * growth * availability
 
     # Running backs fall away faster with age than receivers, and play fewer seasons.
     assert factor("RB", 29) < factor("WR", 29)

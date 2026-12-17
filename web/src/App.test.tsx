@@ -281,6 +281,8 @@ describe("a league's waivers", () => {
       "stash for later seasons, +40.0 after this season and -2.0 points in it",
     );
     expect(screen.getByText("This is a keeper or dynasty league.")).toBeTruthy();
+    // What the figures are comes from the service, worded for the league.
+    expect(screen.getByText(/what it adds after this season, and the stashes/)).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Most added on Sleeper and free in this league" })).toBeTruthy();
     expect(screen.getByText("700 adds in the last 24 hours. He has no projection.")).toBeTruthy();
     expect(screen.getByText("Trending adds: Sleeper.")).toBeTruthy();

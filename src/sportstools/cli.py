@@ -67,7 +67,7 @@ from sportstools.smart_bets.finder import (
 )
 from sportstools.smart_bets.report import render_text as render_smart_bets
 from sportstools.values.curves import FITTED_SEASONS
-from sportstools.values.fit import FIRST_SEASON, load_fit, render_fit
+from sportstools.values.fit import FIRST_SEASON, last_finished_season, load_fit, render_fit
 from sportstools.values.report import DEFAULT_TOP
 from sportstools.values.report import render_text as render_values
 from sportstools.waivers import report as waiver_report
@@ -552,6 +552,14 @@ def run_age_curves(args: argparse.Namespace, settings: Settings) -> int:
     if not FIRST_SEASON <= args.first < args.last:
         print(
             f"error: --first must be {FIRST_SEASON} or later, and before --last.",
+            file=sys.stderr,
+        )
+        return 2
+    finished = last_finished_season(current_time().date())
+    if args.last > finished:
+        print(
+            f"error: --last must be {finished} or earlier: the {finished + 1} regular season "
+            "is not over.",
             file=sys.stderr,
         )
         return 2

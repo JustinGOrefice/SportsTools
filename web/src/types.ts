@@ -119,6 +119,7 @@ export interface Watched {
 
 export interface Waivers {
   heading: string;
+  intro: string;
   targets: Target[];
   no_move: string | null;
   keeper_note: string | null;

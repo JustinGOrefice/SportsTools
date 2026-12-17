@@ -1474,8 +1474,8 @@ Then, also on 2026-12-17, worth in later seasons for the dynasty league:
   play after this one. Each season carries forward his points a game if he plays, as
   projected now, by the growth at his position and age, and the chance that he still plays
   by the survival there, and counts that chance times the points a game he adds over the
-  replacement player's, for every game, or nothing when he would not start. Later seasons
-  are not discounted. His projected seasons, the sum of those chances, run to the oldest
+  replacement player's, in the share of the season's games players at his position and age
+  went on to play, or nothing when he would not start. Later seasons are not discounted. His projected seasons, the sum of those chances, run to the oldest
   age at which a player at his position had a season that counts (QB 45, RB 37, WR 41,
   TE 37, K 47). `--seasons N` caps the seasons counted. His age is his age as the season
   started, from Sleeper's birth date, the age the curves are indexed by; Sleeper's age
@@ -1484,18 +1484,26 @@ Then, also on 2026-12-17, worth in later seasons for the dynasty league:
 - The age curves (`values/ages.py`, `values/curves.py`) are fitted on nflverse's regular
   seasons from 1999 to 2025, over every player-season of at least 6 games and 5 half-PPR
   points a game, each age pooled with the ages either side. Survival is the share, weighted
-  by points a game, who played the next season; growth is next season's points a team game
-  over this season's points a game among them. Only the ages with at least 40
+  by points a game, who played the next season; growth is next season's points a game
+  played over this season's points a game among them, carried from season to season; and
+  availability is the share of their team's games they played next season, weighted by
+  their points a game then, taken once in each season so missed games are not counted again
+  the next. Only the ages with at least 40
   player-seasons of their own are kept (QB 22-34, RB 21-31, WR 21-33, TE 22-29, K 23-32);
   a younger player takes the youngest, and the older player-seasons are pooled into one
   row for every older age (QB 35+, 114; RB 32+, 53; WR 34+, 77; TE 30+, 122; K 33+, 213).
   `sportstools age-curves` fits them again and prints each age's sample and standard error.
 - The waiver wire in a dynasty league counts the target's later value less the drop's: the
-  drop is the player who costs least now and later together, a move that costs more later
-  than it adds now is left out, and the targets are ranked by both
+  drop is the player who costs least now and later together among the moves worth listing
+  (a cheaper drop that leaves no clear gain is passed over, and the reason says so), a move
+  that costs more later than it adds now is left out, and the targets are ranked by both
   ([#82](https://github.com/JustinGOrefice/SportsTools/issues/82)). A player who does not
   clearly add points this season is suggested as a stash when the move adds at least 17
-  points this season and after it together, a point a game over a 17-game season.
+  points this season and after it together, a point a game over a 17-game season. Checked
+  on 2005-2015 with curves fitted only on the seasons before each one (valued at week 8,
+  12 teams, the five seasons after), 63% of such moves of at least 17 paid off (90% range
+  56% to 70%), and 68% on 2016-2020 held out; any margin from 10 up had more than half pay
+  off, so 17 stays as a default the seasons support.
 - The owner chose on 2026-12-17 to project how many seasons each player has left rather
   than look a set number ahead, to allow stash picks that truly help, to fit on every
   season since 1999 and to value keeper leagues, where only some players carry over, for
@@ -1505,10 +1513,15 @@ Then, also on 2026-12-17, worth in later seasons for the dynasty league:
 
 Still to do:
 
-- Growth is applied season after season, so the drop a player shows after a big season is
-  taken again each year and later values lean low. A fit of each player's later seasons
-  against his own record would show how much.
-- The stash margin of 17 points is a default, not a fit.
+- Later values lean low, most for players near the replacement level, because a season
+  counts what his expected rate adds and not the spread of how he may score around it. On
+  2016-2020 held out, the top half of the starters were projected 76.9 points over the five
+  seasons after against 114.0 scored, and the rest of the starters 6.6 against 41.2.
+  Counting that spread is the next change.
+- Growth is fitted on players picked by one season's scoring, so each season's step holds
+  some regression to the mean. Fitting each season ahead from now instead overshot the top
+  half of the starters on 2016-2020 (134.5 projected against 114.0), so the step is carried
+  from season to season.
 - The trade analyzer, draft day against today, and a pick's worth beyond this season in
   the reviews, which build on these values.
 - Team defences and individual defenders, which have no projections.
