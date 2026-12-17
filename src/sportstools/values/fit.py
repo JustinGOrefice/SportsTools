@@ -1,20 +1,19 @@
 """Fit the age curves again from nflverse, for `sportstools age-curves`.
 
 The rows it prints are the ones `curves.py` holds, with each factor's standard error, so a
-new season can be added and the factors compared before they are changed.
+new season can be added and the steps compared before they are changed.
 """
 
-from collections.abc import Mapping
 from pathlib import Path
 
 from sportstools.projections.nflverse import STAT_FRAME_COLUMNS, NflverseError
-from sportstools.values.ages import MIN_PLAYERS, AgeStep, birth_dates, fit_steps, season_lines
+from sportstools.values.ages import MIN_PLAYERS, AgeStep, Fit, birth_dates, fit, season_lines
 
 # The first season nflverse has player statistics for.
 FIRST_SEASON = 1999
 
 
-def load_steps(first: int, last: int, cache_dir: Path) -> dict[str, dict[int, AgeStep]]:
+def load_fit(first: int, last: int, cache_dir: Path) -> Fit:
     """Download nflverse's statistics and birth dates and fit every position and age.
 
     Raises NflverseError if a download fails or cannot be read.
@@ -31,23 +30,36 @@ def load_steps(first: int, last: int, cache_dir: Path) -> dict[str, dict[int, Ag
     except (OSError, ValueError) as error:
         raise NflverseError(f"Could not load the nflverse data: {error}") from error
     births = birth_dates(players.iter_rows(named=True))
-    return fit_steps(season_lines(stats.iter_rows(named=True), births))
+    return fit(season_lines(stats.iter_rows(named=True), births))
 
 
-def render_steps(steps: Mapping[str, Mapping[int, AgeStep]], first: int, last: int) -> str:
-    """Every fitted age, with the rows `curves.py` keeps marked."""
+def _row(step: AgeStep, age: str, kept: str) -> str:
+    return (
+        f"{step.position:<8}  {age:>4}  {step.players:>7}  {step.survival:>8.3f}"
+        f"  {step.growth:>6.3f}  {step.factor:>6.3f}  {step.error:>5.3f}  {kept}"
+    ).rstrip()
+
+
+def render_fit(found: Fit, first: int, last: int) -> str:
+    """Every fitted age, with the rows `curves.py` keeps marked, and how far careers ran."""
     lines = [
         f"Age curves fitted on nflverse's regular seasons {first} to {last}.",
-        "Factor: next season's points a team game over this season's points a game.",
-        f"Kept: the ages with at least {MIN_PLAYERS} player-seasons, which the values use.",
+        "Survival: the share, weighted by points a game, who played the next season.",
+        "Growth: next season's points a team game over this season's points a game, among them.",
+        "Factor: the two together, for everyone.",
+        f"Kept: the ages with at least {MIN_PLAYERS} player-seasons, which the values use, and",
+        "the row of every older age, shown with a +, when it has as many.",
         "",
-        "Position  Age  Seasons  Factor  Error  Kept",
+        "Position   Age  Seasons  Survival  Growth  Factor  Error  Kept",
     ]
-    for position, ages in steps.items():
+    for position, ages in found.steps.items():
         for age, step in sorted(ages.items()):
-            kept = "yes" if step.players >= MIN_PLAYERS else ""
-            lines.append(
-                f"{position:<8}  {age:>3}  {step.players:>7}  {step.factor:>6.3f}"
-                f"  {step.error:>5.3f}  {kept}".rstrip()
-            )
+            lines.append(_row(step, str(age), "yes" if step.players >= MIN_PLAYERS else ""))
+        if (older := found.older.get(position)) is not None:
+            lines.append(_row(older, f"{older.age}+", "yes"))
+    oldest = ", ".join(f"{position} {age}" for position, age in found.oldest.items())
+    lines += [
+        "",
+        f"Oldest age with a season that counts, the last one a player is counted at: {oldest}.",
+    ]
     return "\n".join(lines)

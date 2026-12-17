@@ -8,8 +8,8 @@ import pytest
 
 from sportstools.cli import main
 from sportstools.config import Settings
-from sportstools.values.ages import MIN_PLAYERS, AgeStep
-from sportstools.values.fit import load_steps, render_steps
+from sportstools.values.ages import MIN_PLAYERS, AgeStep, Fit
+from sportstools.values.fit import load_fit, render_fit
 
 
 class Frame:
@@ -63,32 +63,41 @@ class FakeNflverse:
         return Frame(rows)
 
 
-def test_load_steps_fit_the_seasons_asked_for(
+def test_load_fit_fits_the_seasons_asked_for(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     nflverse = FakeNflverse(monkeypatch)
 
-    steps = load_steps(2023, 2024, tmp_path)
+    found = load_fit(2023, 2024, tmp_path)
 
     assert nflverse.seasons == [2023, 2024]
     assert nflverse.config == {"cache_mode": "filesystem", "cache_dir": tmp_path}
     # Born on 1 January 2000, so 23 as 2023 starts.
-    step = steps["WR"][23]
+    step = found.steps["WR"][23]
     assert (step.players, step.factor) == (1, pytest.approx(12.75 / 12))
+    assert (step.survival, step.growth) == (1.0, pytest.approx(12.75 / 12))
+    assert found.oldest == {"WR": 24}
 
 
-def test_render_steps_mark_the_kept_ages() -> None:
-    steps = {
-        "WR": {
-            25: AgeStep("WR", 25, MIN_PLAYERS, 0.7361, 0.0123),
-            21: AgeStep("WR", 21, 3, 0.9, 0.2),
-        }
-    }
+def test_render_fit_marks_the_kept_ages_and_the_older_row() -> None:
+    found = Fit(
+        steps={
+            "WR": {
+                25: AgeStep("WR", 25, MIN_PLAYERS, 0.7361, 0.0123, 0.95, 0.7748),
+                21: AgeStep("WR", 21, 3, 0.9, 0.2, 1.0, 0.9),
+            }
+        },
+        older={"WR": AgeStep("WR", 26, 41, 0.5, 0.05, 0.8, 0.625)},
+        oldest={"WR": 38},
+    )
 
-    assert render_steps(steps, 1999, 2025).splitlines()[4:] == [
-        "Position  Age  Seasons  Factor  Error  Kept",
-        "WR         21        3   0.900  0.200",
-        "WR         25       40   0.736  0.012  yes",
+    assert render_fit(found, 1999, 2025).splitlines()[7:] == [
+        "Position   Age  Seasons  Survival  Growth  Factor  Error  Kept",
+        "WR          21        3     1.000   0.900   0.900  0.200",
+        "WR          25       40     0.950   0.775   0.736  0.012  yes",
+        "WR         26+       41     0.800   0.625   0.500  0.050  yes",
+        "",
+        "Oldest age with a season that counts, the last one a player is counted at: WR 38.",
     ]
 
 
@@ -106,7 +115,7 @@ def test_the_age_curves_command_prints_the_fit(
     out = capsys.readouterr().out
     assert code == 0
     assert out.startswith("Age curves fitted on nflverse's regular seasons 2023 to 2024.")
-    assert "WR         23        1   1.062    inf" in out
+    assert "WR          23        1     1.000   1.062   1.062    inf" in out
     assert out.endswith("Player statistics and birth dates: nflverse (CC BY 4.0).\n")
 
 

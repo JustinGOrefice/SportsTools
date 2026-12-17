@@ -105,46 +105,89 @@ def test_a_dynasty_league_adds_the_next_seasons(
     out = capsys.readouterr().out
     assert out.splitlines()[:21] == [
         "Synthetic League (2026): Synthetic Squad",
-        "  Values for weeks 15 to 17 and the next 3 seasons, with 2 teams.",
+        "  Values for weeks 15 to 17 and the seasons after this one, with 2 teams.",
         (
             "  Replacement level: QB 0.0 (the 3rd best); RB 0.0 (the 3rd best); "
             "TE 0.0 (the 3rd best); WR 10.3 (the 5th best)."
         ),
         "",
-        "      Your players                             Points   Value  Plays   Later   Total",
-        "      Quinn Backer (QB, KC)                      54.5   +54.5   3 wk  +441.8  +496.3",
-        "      Sam Signal (QB, BUF)                       45.0   +45.0   3 wk  +365.0  +410.0",
-        "      Wade Receiver (WR, MIA)                    52.4   +42.0   3 wk  +270.1  +312.1",
-        "      Tad Ender (TE, DET)                        19.3   +19.3   2 wk  +250.2  +269.5",
-        "      Rush Carrier (RB, DAL)                     14.9   +14.9   3 wk  +114.4  +129.2",
-        "      Flex Option (WR, GB) [Questionable]        21.9   +11.6   2 wk  +104.4  +116.0",
+        (
+            "      Your players                             Points   Value  Plays Seasons "
+            "  Later   Total"
+        ),
+        (
+            "      Quinn Backer (QB, KC)                      54.5   +54.5   3 wk     8.9"
+            "  +606.9  +661.4"
+        ),
+        (
+            "      Sam Signal (QB, BUF)                       45.0   +45.0   3 wk     8.9"
+            "  +501.4  +546.4"
+        ),
+        (
+            "      Tad Ender (TE, DET)                        19.3   +19.3   2 wk     6.8"
+            "  +338.3  +357.6"
+        ),
+        (
+            "      Wade Receiver (WR, MIA)                    52.4   +42.0   3 wk     7.7"
+            "  +305.3  +347.3"
+        ),
+        (
+            "      Rush Carrier (RB, DAL)                     14.9   +14.9   3 wk     5.5"
+            "  +136.3  +151.2"
+        ),
+        (
+            "      Flex Option (WR, GB) [Questionable]        21.9   +11.6   2 wk     7.7"
+            "  +120.7  +132.3"
+        ),
         # Sleeper gives him no age.
-        "      Last Man (WR, DAL)                         10.3    +0.0   3 wk       -    +0.0",
+        (
+            "      Last Man (WR, DAL)                         10.3    +0.0   3 wk       -  "
+            "     -    +0.0"
+        ),
         "      Not valued: 2 with no projection or no slot to start in.",
         "",
-        ("      The 5 most valuable in the league        Points   Value  Plays   Later   Total"),
         (
-            "   1. Quinn Backer (QB, KC)                      54.5   +54.5   3 wk  +441.8  "
-            "+496.3  yours"
-        ),
-        # The young receiver passes a quarterback worth more this season.
-        (
-            "   2. Wire Wonder (WR, DET)                      37.0   +26.7   2 wk  +417.4  "
-            "+444.1  free agent"
+            "      The 5 most valuable in the league        Points   Value  Plays Seasons "
+            "  Later   Total"
         ),
         (
-            "   3. Sam Signal (QB, BUF)                       45.0   +45.0   3 wk  +365.0  "
-            "+410.0  yours"
+            "   1. Quinn Backer (QB, KC)                      54.5   +54.5   3 wk     8.9"
+            "  +606.9  +661.4  yours"
         ),
         (
-            "   4. Sore Catcher (WR, BUF) [Out]               45.8   +35.5   2 wk  +322.7  "
-            "+358.2  free agent"
+            "   2. Sam Signal (QB, BUF)                       45.0   +45.0   3 wk     8.9"
+            "  +501.4  +546.4  yours"
+        ),
+        # The young receiver passes one worth more this season, who is 31.
+        (
+            "   3. Wire Wonder (WR, DET)                      37.0   +26.7   2 wk    10.2"
+            "  +513.3  +539.9  free agent"
         ),
         (
-            "   5. Wade Receiver (WR, MIA)                    52.4   +42.0   3 wk  +270.1  "
-            "+312.1  yours"
+            "   4. Sore Catcher (WR, BUF) [Out]               45.8   +35.5   2 wk     4.5"
+            "  +372.1  +407.6  free agent"
+        ),
+        (
+            "   5. Tad Ender (TE, DET)                        19.3   +19.3   2 wk     6.8"
+            "  +338.3  +357.6  yours"
         ),
         "",
     ]
-    assert later_note(3) in out
+    assert later_note(None) in out
     assert THIS_SEASON_NOTE not in out
+
+
+def test_seasons_caps_the_later_seasons_counted(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sleeper = waiver_sleeper()
+    sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"][0]["settings"] |= {"type": 2}
+    sleeper.routes["/players/nfl"]["201"]["age"] = 22
+
+    assert run(sleeper, settings, "--league", "Synthetic", "--seasons", "1") == 0
+
+    out = capsys.readouterr().out
+    assert "Values for weeks 15 to 17 and up to 1 season after this one" in out
+    # One season counts, and the seasons he may play are still projected in full.
+    assert "Quinn Backer (QB, KC)                      54.5   +54.5   3 wk     8.9" in out
+    assert later_note(1) in out

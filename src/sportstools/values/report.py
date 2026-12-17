@@ -43,16 +43,21 @@ THIS_SEASON_NOTE = (
 )
 
 
-def later_note(seasons: int) -> str:
+def later_note(cap: int | None) -> str:
     """How a dynasty league's values count the seasons after this one."""
+    counted = "for as long as he is projected to play"
+    if cap is not None:
+        counted = f"in at most the next {cap} season{'' if cap == 1 else 's'}"
     return (
-        f"In a dynasty league, Later is what a player is expected to add over the replacement "
-        f"player in the next {seasons} seasons: his points a game now, carried forward a season "
-        "at a time by how players at his position and age scored the next season, from "
-        f"{FITTED_SEASONS[0]} to {FITTED_SEASONS[1]}. A season counts only the points a game he "
-        "adds, for every game, and nothing if he would not start. Total is the two values "
-        "together, and the players are listed by it. A player Sleeper gives no age has no "
-        "later value."
+        "In a dynasty league, Seasons is how many seasons a player is expected to play after "
+        "this one, from how long players at his position and age kept playing, and Later is "
+        f"what he is expected to add over the replacement player {counted}: his points a game "
+        "now, carried forward a season at a time by how players at his position and age "
+        f"scored the next season, from {FITTED_SEASONS[0]} to {FITTED_SEASONS[1]}, times the "
+        "chance that he is still playing. A season counts only the points a game he adds, for "
+        "every game, and nothing if he would not start; later seasons are not discounted. "
+        "Total is the two values together, and the players are listed by it. A player Sleeper "
+        "gives no age has no later value."
     )
 
 
@@ -94,14 +99,25 @@ def _row(value: PlayerValue, later: bool) -> str:
         f"{describe(value.outlook):<{NAME_WIDTH}}{value.points:>7.1f}{value.value:>+8.1f}{weeks:>7}"
     )
     if later:
+        seasons = "-" if value.seasons is None else f"{value.seasons:.1f}"
         after = "-" if value.later is None else f"{value.later:+.1f}"
-        row += f"{after:>8}{value.total:>+8.1f}"
+        row += f"{seasons:>8}{after:>8}{value.total:>+8.1f}"
     return row
 
 
 def _header(first: str, later: bool) -> str:
     header = f"{first:<{NAME_WIDTH}}{'Points':>7}{'Value':>8}{'Plays':>7}"
-    return header + (f"{'Later':>8}{'Total':>8}" if later else "")
+    return header + (f"{'Seasons':>8}{'Later':>8}{'Total':>8}" if later else "")
+
+
+def _covers(values: LeagueValues) -> str:
+    covers = f"Values for {weeks_label(values.weeks)}"
+    if not values.counts_later:
+        return covers
+    if values.later_cap is None:
+        return f"{covers} and the seasons after this one"
+    cap = values.later_cap
+    return f"{covers} and up to {cap} season{'' if cap == 1 else 's'} after this one"
 
 
 def _replacement_line(values: LeagueValues) -> str:
@@ -119,13 +135,10 @@ def _text_team(team: TeamValues, report: ValuesReport) -> str:
         title += f": {entry.lineup.team_name}"
     if values is None:
         return f"{title}\n  You have no team in this league."
-    later = values.later_seasons > 0
-    covers = f"Values for {weeks_label(values.weeks)}"
-    if later:
-        covers += f" and the next {values.later_seasons} seasons"
+    later = values.counts_later
     lines = [
         title,
-        f"  {covers}, with {values.teams} teams.",
+        f"  {_covers(values)}, with {values.teams} teams.",
         _replacement_line(values),
         "",
         f"{'':6}{_header('Your players', later)}",
@@ -149,11 +162,11 @@ def _text_team(team: TeamValues, report: ValuesReport) -> str:
 def notes_for(report: ValuesReport) -> list[str]:
     """The notes, with how each kind of league among them counts the seasons ahead."""
     found = [team.values for team in report.teams if team.values is not None]
-    seasons = {values.later_seasons for values in found}
+    caps = {values.later_cap for values in found if values.counts_later}
     notes = list(NOTES)
-    if 0 in seasons:
+    if any(not values.counts_later for values in found):
         notes.insert(2, THIS_SEASON_NOTE)
-    notes[2:2] = [later_note(count) for count in sorted(seasons - {0})]
+    notes[2:2] = [later_note(cap) for cap in sorted(caps, key=lambda cap: (cap is not None, cap))]
     return notes
 
 

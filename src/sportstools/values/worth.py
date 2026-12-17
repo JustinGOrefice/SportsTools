@@ -23,12 +23,17 @@ later weeks. A player on injured reserve, or with another status that rules him 
 counts nothing in any week. Positions without projections, such as team defences and
 individual defenders, are not valued, and their slots are left out of the count.
 
-In a dynasty league a player is also worth what he is expected to add in each of the next
-`LATER_SEASONS` seasons. His points a game if he plays, as projected now, are carried
-forward season by season with the age curve at his position (`ages.py`), and each season
-counts what that rate adds over the replacement player's rate at his position, for every
-game of the season, or nothing when it adds nothing, because a team would not start him.
-The replacement player's rate is found as above, from every player's points a game.
+In a dynasty league a player is also worth what he is expected to add in the seasons after
+this one, for as long as he is projected to play. With the age curve at his position
+(`ages.py`), each season carries forward his points a game if he plays, as projected now,
+by the growth at his age, and the chance that he is still playing by the survival at his
+age. A season counts that chance times what his rate adds over the replacement player's
+rate at his position, for every game of the season, or nothing when it adds nothing,
+because a team would not start him. Later seasons are not discounted. The replacement
+player's rate is found as above, from every player's points a game. His projected seasons
+are the sum of those chances: the seasons he is expected to play after this one, up to the
+oldest age at which a player at his position has had a season that counts. A cap on the
+seasons counted, where one is set, limits the value and not the projected seasons.
 """
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -43,9 +48,6 @@ from sportstools.values.ages import AgeCurve, season_games
 # Injury statuses that rule a player out this week and say nothing about the weeks after.
 SHORT_TERM = frozenset({"out", "doubtful"})
 
-# How many seasons after this one a dynasty league's values count.
-LATER_SEASONS = 3
-
 
 @dataclass(frozen=True)
 class Later:
@@ -56,7 +58,18 @@ class Later:
     # Each player's age now, by Sleeper id. A player without one gets no later value.
     ages: Mapping[str, int]
     curves: Mapping[str, AgeCurve]
-    seasons: int = LATER_SEASONS
+    # The most seasons after this one the values count. None: as many as he may play.
+    cap: int | None = None
+
+
+@dataclass(frozen=True)
+class LaterWorth:
+    """What a player is expected to add after this season, and for how many seasons."""
+
+    # The points he adds over a replacement player, summed over the seasons counted.
+    points: float
+    # The seasons he is expected to play after this one.
+    seasons: float
 
 
 @dataclass(frozen=True)
@@ -91,6 +104,8 @@ class PlayerValue:
     # What he adds over a replacement player in the seasons after this one. None where
     # they are not counted, or he has no age or no curve at his position.
     later: float | None = None
+    # The seasons he is expected to play after this one, where `later` is counted.
+    seasons: float | None = None
 
     @property
     def player_id(self) -> str:
@@ -116,8 +131,9 @@ class LeagueValues:
     teams: int
     values: tuple[PlayerValue, ...]
     replacements: Mapping[str, Replacement]
-    # How many seasons after this one the values count. Zero when only this one.
-    later_seasons: int = 0
+    # Whether the values count the seasons after this one, and the most they count.
+    counts_later: bool = False
+    later_cap: int | None = None
 
     def get(self, player_id: str) -> PlayerValue | None:
         return next((value for value in self.values if value.player_id == player_id), None)
@@ -180,17 +196,25 @@ def season_points(weeks: Sequence[Mapping[str, PlayerOutlook]]) -> dict[str, Sea
     return totals
 
 
-def later_value(rate: float, age: int, curve: AgeCurve, replacement: float, later: Later) -> float:
+def later_value(
+    rate: float, age: int, curve: AgeCurve, replacement: float, later: Later
+) -> LaterWorth:
     """What a player scoring `rate` a game now, at `age`, adds over a replacement player
-    scoring `replacement` a game in each of the seasons after `later.season`.
+    scoring `replacement` a game in the seasons after `later.season`, and how many of them
+    he is expected to play.
 
-    A season in which he would add nothing counts nothing.
+    Each season up to the oldest age on the curve counts the chance that he still plays
+    times what he adds then; a season in which he would add nothing counts nothing.
     """
-    total = 0.0
-    for ahead in range(later.seasons):
-        rate *= curve.factor(age + ahead)
-        total += max(rate - replacement, 0.0) * season_games(later.season + ahead + 1)
-    return total
+    chance, total, seasons = 1.0, 0.0, 0.0
+    for ahead in range(1, curve.oldest - age + 1):
+        survival, growth = curve.step(age + ahead - 1)
+        chance *= survival
+        rate *= growth
+        seasons += chance
+        if later.cap is None or ahead <= later.cap:
+            total += chance * max(rate - replacement, 0.0) * season_games(later.season + ahead)
+    return LaterWorth(total, seasons)
 
 
 def _valued_positions(slot: str) -> frozenset[str]:
@@ -278,8 +302,8 @@ def league_values(
             age, curve = later.ages.get(found.player_id), later.curves.get(position)
             if age is not None and curve is not None:
                 worth = later_value(item.rate, age, curve, rates[position].points, later)
-                found = replace(found, later=worth)
+                found = replace(found, later=worth.points, seasons=worth.seasons)
         values.append(found)
     values.sort(key=lambda found: (-found.total, found.outlook.name, found.player_id))
-    seasons = later.seasons if later is not None else 0
-    return LeagueValues(tuple(weeks), teams, tuple(values), replacements, seasons)
+    cap = later.cap if later is not None else None
+    return LeagueValues(tuple(weeks), teams, tuple(values), replacements, later is not None, cap)

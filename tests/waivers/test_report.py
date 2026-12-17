@@ -208,3 +208,12 @@ def test_the_html_section_warns_about_a_keeper_league() -> None:
     section = html_section(DYNASTY, advise(("Wire", 15.0)))
 
     assert f'<p class="soft">{KEEPER_NOTE}</p>' in section
+
+
+def test_a_stash_says_it_is_for_the_seasons_after_this_one() -> None:
+    target = advise(("Young", 3.0), later={"Young": 40.0}).targets[0]
+
+    assert target.stash
+    assert (
+        verdict(target) == "stash for later seasons, +40.0 after this season and +0.0 points in it"
+    )

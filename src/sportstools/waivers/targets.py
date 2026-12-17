@@ -25,8 +25,9 @@ In a dynasty league each player's value in the seasons after this one can be giv
 `values/worth.py`). A move then also counts what it adds beyond this season: the target's
 later value less the drop's. The drop is the player whose loss costs least this season and
 after it together, a move that costs more later than it adds now is not listed, and the
-targets are ranked by both together. A target still has to clearly add points this season,
-so a free agent worth stashing for next season alone is not suggested.
+targets are ranked by both together. A free agent who does not clearly add points this
+season is listed as a stash only when the move adds at least `STASH_MARGIN` points this
+season and after it together, and more after this season than it costs in it.
 
 Sleeper's trending adds are not points, so they are not mixed into the ranking. They
 settle a tie, they are given as a reason, and the most-added free agents the projections
@@ -75,6 +76,11 @@ BID_FACTOR = 5.0
 
 # The largest share of the budget left that is suggested for one player.
 MAX_BID_SHARE = 0.5
+
+# The fewest points a stash, a pickup for the seasons after this one, has to add this season
+# and after it together: a point a game over a season of 17 games. Later values are
+# estimates from the age curves, so a stash has to add clearly more than nothing.
+STASH_MARGIN = 17.0
 
 # Differences smaller than this come from the order numbers were added in.
 _EPSILON = 1e-9
@@ -125,6 +131,9 @@ class Target:
     # What the move adds in the seasons after this one: his later value less the drop's.
     # Zero where later seasons are not counted.
     later: float = 0.0
+    # Whether he is a stash: picked up for the seasons after this one, because he does not
+    # clearly add points in it.
+    stash: bool = False
 
     @property
     def total(self) -> float:
@@ -413,6 +422,23 @@ class _Roster:
                     shortlist.append(player_id)
         return shortlist
 
+    def _stashes(self, pool: Iterable[str]) -> list[str]:
+        """The free agents worth looking at as a stash, the most valuable later first.
+
+        Each is worth at least `STASH_MARGIN` points after this season. Players ruled out
+        by injury are left out, as from the shortlist.
+        """
+        found = []
+        for player_id in pool:
+            outlook = self._outlook(player_id)
+            worth = self.later.get(player_id, 0.0)
+            if outlook is None or is_ruled_out(outlook):
+                continue
+            if worth >= STASH_MARGIN:
+                found.append((worth, player_id))
+        found.sort(key=lambda item: (-item[0], item[1]))
+        return [player_id for _, player_id in found[: 2 * MAX_TARGETS]]
+
     def _droppable(self) -> list[Candidate]:
         """The players who may be dropped, the one projected for the fewest points first."""
         members = [item.player for item in self.lineup.starters if item.player is not None]
@@ -433,12 +459,19 @@ class _Roster:
     ) -> tuple[Target, ...]:
         # What each free agent adds if nobody has to be dropped: the most he can add, this
         # season and, with his later value, after it.
-        alone = [(self.swap(player_id, None), player_id) for player_id in self._shortlist(pool)]
+        pool = list(pool)
+        shortlist = self._shortlist(pool)
+        stashes = self._stashes(pool)
+        looked_at = [
+            *shortlist,
+            *(player_id for player_id in stashes if player_id not in shortlist),
+        ]
+        alone = [(self.swap(player_id, None), player_id) for player_id in looked_at]
         promising = sorted(
             (
                 (_gain(weeks) + self.later.get(player_id, 0.0), player_id, weeks)
                 for weeks, player_id in alone
-                if _gain(weeks) > 0
+                if _gain(weeks) > 0 or player_id in stashes
             ),
             key=lambda item: (-item[0], item[1]),
         )
@@ -493,12 +526,20 @@ class _Roster:
         later = self.later.get(player_id, 0.0) - (
             self.later.get(drop.player_id, 0.0) if drop else 0.0
         )
-        if gain <= 0 or is_coin_flip(chance) or gain + later <= 0:
+        clear = gain > 0 and not is_coin_flip(chance)
+        stash = not clear and bool(self.later) and later > 0 and gain + later >= STASH_MARGIN
+        if not (clear and gain + later > 0) and not stash:
             return None
         adds = trending.get(player_id)
         reasons = _reasons(self._rated(player_id), drop, weeks, _gain(alone) - gain)
         if self.later:
             reasons.append(self._later_reason(player_id, drop, later))
+        if stash:
+            reasons.append(
+                f"A stash for later seasons: he does not clearly add points this season, but "
+                f"the move adds {gain + later:+.1f} this season and after it together, at "
+                f"least the {STASH_MARGIN:.0f} a stash needs."
+            )
         if classify(outlook, self.now) is Status.STARTED:
             reasons.append("His game this week has started, so he adds nothing until next week.")
         if adds is not None:
@@ -515,6 +556,7 @@ class _Roster:
             bid=None if budget is None else suggested_bid(gain, self.points, budget),
             reasons=tuple(reasons),
             later=later,
+            stash=stash,
         )
 
     def _later_reason(self, player_id: str, drop: Candidate | None, later: float) -> str:

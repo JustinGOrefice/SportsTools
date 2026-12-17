@@ -21,7 +21,13 @@ from sportstools.lineup.report import (
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.sleeper.lineup import LeagueLineup
 from sportstools.sleeper.models import League
-from sportstools.waivers.targets import TRENDING_HOURS, Target, WaiverAdvice, Watched
+from sportstools.waivers.targets import (
+    STASH_MARGIN,
+    TRENDING_HOURS,
+    Target,
+    WaiverAdvice,
+    Watched,
+)
 
 # Sleeper's league types whose rosters carry over to the next season.
 KEEPER_TYPES = frozenset({1, 2})
@@ -38,8 +44,9 @@ DYNASTY_NOTE = (
     "This is a dynasty league, so each move also counts what the players are worth after "
     "this season, from `sportstools values`: the target's later value less the drop's. The "
     "drop is the player who costs least this season and after it together, and the targets "
-    "are ranked by both. A target still has to add points this season, so a player worth "
-    "stashing for next season alone is not suggested."
+    "are ranked by both. A player who does not clearly add points this season is suggested "
+    f"as a stash only when the move adds at least {STASH_MARGIN:.0f} points this season and "
+    "after it together, a point a game over a 17-game season."
 )
 
 # Sleeper asks for the credit in the last line wherever its trending data is shown.
@@ -93,6 +100,11 @@ def describe_move(target: Target) -> str:
 
 
 def verdict(target: Target) -> str:
+    if target.stash:
+        return (
+            f"stash for later seasons, {target.later:+.1f} after this season and "
+            f"{target.gain:+.1f} points in it"
+        )
     found = f"{target.gain:+.1f} points, {percent(target.chance)} to add points"
     if target.later:
         found += f"; {target.later:+.1f} after this season"

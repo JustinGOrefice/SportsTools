@@ -103,6 +103,9 @@ class Week:
     now: datetime
     # How old the injury statuses may be before the start/sit calls show them as out of date.
     status_max_age: timedelta = DEFAULT_STATUS_MAX_AGE
+    # The most seasons after this one a dynasty league's values count. None: as many as
+    # each player is projected to play.
+    later_cap: int | None = None
 
     def game_week(self) -> GameWeek:
         """The week as the lineup alerts check it: its games, without projections."""
@@ -245,7 +248,7 @@ def later_seasons(context: Week, league: League) -> Later | None:
         for player_id, player in context.players.items()
         if player.age is not None
     }
-    return Later(context.season, ages, fitted_curves())
+    return Later(context.season, ages, fitted_curves(), context.later_cap)
 
 
 def player_values(context: Week, lineups: Sequence[LeagueLineup], top: int) -> ValuesReport:

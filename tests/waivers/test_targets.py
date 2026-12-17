@@ -10,6 +10,7 @@ from sportstools.waivers.targets import (
     MAX_TARGETS,
     MAX_WATCHED,
     NO_PLAYERS,
+    STASH_MARGIN,
     WaiverAdvice,
     WeekOutlooks,
     find_targets,
@@ -730,3 +731,68 @@ def test_outside_a_dynasty_league_no_later_seasons_are_counted() -> None:
     assert advice.targets[0].later == 0
     assert not advice.counts_later
     assert not any(reason.startswith("After this season") for reason in advice.targets[0].reasons)
+
+
+def test_in_a_dynasty_league_a_stash_that_clearly_helps_later_is_a_target() -> None:
+    starter, scrub = player("Starter", "WR", 8.0), player("Scrub", "WR", 1.0)
+    young = player("Young", "WR", 3.0)
+
+    advice = find_targets(
+        one_receiver_team(starter, [scrub]),
+        ["Young"],
+        weeks([starter, scrub, young]),
+        BEFORE,
+        later={"Young": 40.0, "Scrub": 2.0},
+    )
+
+    # He would only sit this season, and is worth 38 more than the drop after it.
+    assert targets(advice) == [("Young", "Scrub")]
+    target = advice.targets[0]
+    assert target.stash
+    assert (target.gain, target.later) == (0, pytest.approx(38.0))
+    assert target.reasons[-1] == (
+        "A stash for later seasons: he does not clearly add points this season, but the move "
+        f"adds +38.0 this season and after it together, at least the {STASH_MARGIN:.0f} a "
+        "stash needs."
+    )
+
+
+@pytest.mark.parametrize(
+    "later",
+    [
+        # Worth too little after this season to be worth a roster spot now.
+        {"Young": STASH_MARGIN - 1},
+        # Worth more than the margin, but not that much more than whoever is dropped.
+        {"Young": STASH_MARGIN + 10, "Scrub": 11.0, "Starter": 30.0},
+    ],
+)
+def test_in_a_dynasty_league_a_stash_short_of_the_margin_is_not_a_target(
+    later: dict[str, float],
+) -> None:
+    starter, scrub = player("Starter", "WR", 8.0), player("Scrub", "WR", 1.0)
+    young = player("Young", "WR", 3.0)
+
+    advice = find_targets(
+        one_receiver_team(starter, [scrub]),
+        ["Young"],
+        weeks([starter, scrub, young]),
+        BEFORE,
+        later=later,
+    )
+
+    assert advice.targets == ()
+
+
+def test_a_free_agent_ruled_out_by_injury_is_not_a_stash() -> None:
+    starter, scrub = player("Starter", "WR", 8.0), player("Scrub", "WR", 1.0)
+    young = replace(player("Young", "WR", 3.0), injury_status="IR")
+
+    advice = find_targets(
+        one_receiver_team(starter, [scrub]),
+        ["Young"],
+        weeks([starter, scrub, young]),
+        BEFORE,
+        later={"Young": 100.0},
+    )
+
+    assert advice.targets == ()

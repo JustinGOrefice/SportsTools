@@ -570,8 +570,11 @@ Synthetic League (2026), week 15: Synthetic Squad
   season, from `sportstools values`: the target's later value less the drop's, shown after
   the points as "+12.5 after this season". The drop is the player who costs least this
   season and after it together, a move that costs more later than it adds now is left out,
-  and the targets are ranked by both. A target still has to add points this season, so a
-  player worth stashing for next season alone is not suggested.
+  and the targets are ranked by both. A player who does not clearly add points this
+  season is suggested as a stash, shown as "stash for later seasons", only when the move
+  adds at least 17 points this season and after it together (a point a game over a
+  17-game season) and more after this season than it costs in it. A free agent ruled out
+  by injury is not suggested as a stash.
 - Each target is judged alone, against your roster as it is now. A dropped player's worth
   as cover for an injury, and his worth next season in a keeper league, are not counted,
   so look at the drop before you make it.
@@ -631,43 +634,60 @@ same values are what the trade analyzer is to set both sides of a trade against.
 
 ### Later seasons, in a dynasty league
 
-In a dynasty league (Sleeper's league type 2) the values add the next three seasons.
-`Later` is what a player is expected to add over the replacement player in each of them,
-and `Total` is that and this season's value together; the list is sorted by `Total`:
+In a dynasty league (Sleeper's league type 2) the values add the seasons after this one,
+for as long as each player is projected to play. `Seasons` is how many seasons he is
+expected to play after this one, `Later` is what he is expected to add over the
+replacement player in them, and `Total` is that and this season's value together; the list
+is sorted by `Total`:
 
 ```
-      Your players                             Points   Value  Plays   Later   Total
-      Quinn Backer (QB, KC)                      54.5   +54.5   3 wk  +441.8  +496.3
-      Last Man (WR, DAL)                         10.3    +0.0   3 wk       -    +0.0
+      Your players                             Points   Value  Plays Seasons   Later   Total
+      Quinn Backer (QB, KC)                      54.5   +54.5   3 wk     8.9  +606.9  +661.4
+      Last Man (WR, DAL)                         10.3    +0.0   3 wk       -       -    +0.0
 ```
 
-- A player's points a game if he plays, as projected now, are carried forward a season at
-  a time by the age curve at his position, and each season counts the points a game he
-  adds over the replacement player's, for every game of it (16 before 2021, 17 since). A
-  season he would not start counts nothing.
+- Each season carries forward his points a game if he plays, as projected now, by the
+  growth at his position and age, and the chance that he still plays by the survival
+  there. It counts that chance times the points a game he adds over the replacement
+  player's, for every game of it (16 before 2021, 17 since). A season he would not start
+  counts nothing, and later seasons are not discounted.
+- `Seasons` is the sum of those chances, up to the oldest age at which a player at his
+  position has had a season that counts in the data: QB 45, RB 37, WR 41, TE 37 and K 47.
 - The replacement player's points a game are found the same way as this season's
   replacement level, from every player's points a game.
 - His age is Sleeper's. A player Sleeper gives no age has no later value, shown as `-`.
+- `--seasons N` counts at most N seasons after this one, for `values` and `waivers`.
+  `Seasons` still shows the whole projection.
+
+```bash
+uv run sportstools values --seasons 3   # count at most three seasons after this one
+```
 
 The age curves are fitted on nflverse's regular seasons from 1999 to 2025 and kept in
-`src/sportstools/values/curves.py`. For each position (QB, RB, WR, TE, K) and age, the
-factor is next season's points for each of his team's games over this season's points a
-game, summed over every player-season of at least 6 games and 5 half-PPR points a game, with
-each age pooled with the ages either side. A player who did not play the next season counts
-with nothing, so the factor takes in injuries, lost jobs and retirement as well as aging.
+`src/sportstools/values/curves.py`. For each position (QB, RB, WR, TE, K) and age, they
+take every player-season of at least 6 games and 5 half-PPR points a game, with each age
+pooled with the ages either side, and split next season's points into two:
+
+- Survival: the share of those players who played at least one game the next season, each
+  counted with his points a game, so the better players weigh more.
+- Growth: among them, next season's points for each of his team's games over this
+  season's points a game. It takes in injuries and lost jobs as well as aging.
+
 Only the ages with at least 40 player-seasons of their own are kept: QB 22 to 34, RB 21 to
-31, WR 21 to 33, TE 22 to 29 and K 23 to 32. A younger or older player takes the factor of
-the nearest kept age.
+31, WR 21 to 33, TE 22 to 29 and K 23 to 32. A younger player takes the youngest kept age.
+The player-seasons older than the oldest kept age are pooled into one row used for every
+older age: QB 35 and older (114 player-seasons), RB 32 and older (53), WR 34 and older
+(77), TE 30 and older (122) and K 33 and older (213).
 
 ```bash
 uv run sportstools age-curves                          # fit them again, 1999 to 2025
 uv run sportstools age-curves --first 2012 --last 2025 # on the recent seasons alone
 ```
 
-It prints every position and age with its player-seasons, factor and standard error, and
-marks the ages kept, so a new season can be compared before `curves.py` is changed. It
-downloads about 27 seasons of statistics from nflverse on the first run, then reads them
-from the cache.
+It prints every position and age with its player-seasons, survival, growth, their product
+and its standard error, marks the rows kept and gives the oldest age at each position, so
+a new season can be compared before `curves.py` is changed. It downloads about 27 seasons
+of statistics from nflverse on the first run, then reads them from the cache.
 
 ## Review
 

@@ -356,9 +356,6 @@ What the waiver engine leaves out:
 - Next season in a keeper league, which gets a warning that a drop can cost more than it
   shows. A dynasty league's moves count the next seasons from the player values of
   [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) (2026-12-17).
-- A free agent worth stashing for next season alone, in a dynasty league: a target still
-  has to add points this season.
-
 [#82](https://github.com/JustinGOrefice/SportsTools/issues/82) tracks the rest.
 
 The owner ran it against his leagues on 2026-12-11. The sums held: a target's points are
@@ -1424,31 +1421,43 @@ Built on 2026-12-17 in `src/sportstools/values/`, with `sportstools values` to s
 
 Then, also on 2026-12-17, worth in later seasons for the dynasty league:
 
-- In a league of Sleeper's type 2, a player's value adds the next three seasons. His points
-  a game if he plays, as projected now, are carried forward a season at a time by the age
-  curve at his position, and each season counts the points a game he adds over the
-  replacement player's, for every game, or nothing when he would not start. Sleeper's age
-  is used; a player without one has no later value.
+- In a league of Sleeper's type 2, a player's value adds the seasons he is projected to
+  play after this one. Each season carries forward his points a game if he plays, as
+  projected now, by the growth at his position and age, and the chance that he still plays
+  by the survival there, and counts that chance times the points a game he adds over the
+  replacement player's, for every game, or nothing when he would not start. Later seasons
+  are not discounted. His projected seasons, the sum of those chances, run to the oldest
+  age at which a player at his position had a season that counts (QB 45, RB 37, WR 41,
+  TE 37, K 47). `--seasons N` caps the seasons counted. Sleeper's age is used; a player
+  without one has no later value.
 - The age curves (`values/ages.py`, `values/curves.py`) are fitted on nflverse's regular
-  seasons from 1999 to 2025: next season's points a team game over this season's points a
-  game, over every player-season of at least 6 games and 5 half-PPR points a game, each age
-  pooled with the ages either side. A player who did not play the next season counts with
-  nothing. Only the ages with at least 40 player-seasons of their own are kept (QB 22-34,
-  RB 21-31, WR 21-33, TE 22-29, K 23-32), and others take the nearest kept age.
+  seasons from 1999 to 2025, over every player-season of at least 6 games and 5 half-PPR
+  points a game, each age pooled with the ages either side. Survival is the share, weighted
+  by points a game, who played the next season; growth is next season's points a team game
+  over this season's points a game among them. Only the ages with at least 40
+  player-seasons of their own are kept (QB 22-34, RB 21-31, WR 21-33, TE 22-29, K 23-32);
+  a younger player takes the youngest, and the older player-seasons are pooled into one
+  row for every older age (QB 35+, 114; RB 32+, 53; WR 34+, 77; TE 30+, 122; K 33+, 213).
   `sportstools age-curves` fits them again and prints each age's sample and standard error.
 - The waiver wire in a dynasty league counts the target's later value less the drop's: the
   drop is the player who costs least now and later together, a move that costs more later
   than it adds now is left out, and the targets are ranked by both
-  ([#82](https://github.com/JustinGOrefice/SportsTools/issues/82)).
+  ([#82](https://github.com/JustinGOrefice/SportsTools/issues/82)). A player who does not
+  clearly add points this season is suggested as a stash when the move adds at least 17
+  points this season and after it together, a point a game over a 17-game season.
+- The owner chose on 2026-12-17 to project how many seasons each player has left rather
+  than look a set number ahead, to allow stash picks that truly help, to fit on every
+  season since 1999 and to value keeper leagues, where only some players carry over, for
+  this season alone. Fitted on 1999-2012 against 2012-2025, ages 22 to 26 agree, and from
+  27 on the recent seasons fall off faster for running backs and receivers (an RB at 29:
+  0.61 then 0.46; a WR at 30: 0.74 then 0.56).
 
 Still to do:
 
-- Choices for the owner: how many seasons to look ahead (three), whether to discount later
-  seasons (they are not), and whether to fit on all seasons since 1999 or the recent ones.
-  Fitted on 1999-2012 against 2012-2025, ages 22 to 26 agree, and from 27 on the recent
-  seasons fall off faster for running backs and receivers (an RB at 29: 0.61 then 0.46; a
-  WR at 30: 0.74 then 0.56).
-- Keeper leagues, where only some players carry over, are valued for this season alone.
+- Growth is applied season after season, so the drop a player shows after a big season is
+  taken again each year and later values lean low. A fit of each player's later seasons
+  against his own record would show how much.
+- The stash margin of 17 points is a default, not a fit.
 - The trade analyzer, draft day against today, and a pick's worth beyond this season in
   the reviews, which build on these values.
 - Team defences and individual defenders, which have no projections.

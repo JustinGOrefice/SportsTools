@@ -66,7 +66,7 @@ from sportstools.smart_bets.finder import (
 )
 from sportstools.smart_bets.report import render_text as render_smart_bets
 from sportstools.values.curves import FITTED_SEASONS
-from sportstools.values.fit import FIRST_SEASON, load_steps, render_steps
+from sportstools.values.fit import FIRST_SEASON, load_fit, render_fit
 from sportstools.values.report import DEFAULT_TOP
 from sportstools.values.report import render_text as render_values
 from sportstools.waivers import report as waiver_report
@@ -155,6 +155,14 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="N",
         help="how many of each league's most valuable players to list (default: %(default)s)",
     )
+    for dynasty in (waivers, values):
+        dynasty.add_argument(
+            "--seasons",
+            type=whole_number,
+            metavar="N",
+            help="in a dynasty league, count at most N seasons after this one (default: as "
+            "many as each player is projected to play)",
+        )
     age_curves = commands.add_parser(
         "age-curves",
         help="fit again from nflverse the age curves a dynasty league's values use, and print them",
@@ -500,9 +508,12 @@ def run_with_dataset(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passe
     context = week_context(args, client, user, Projector(dataset, source=source), season)
     if context is None:
         return 1
-    return run_week(
-        args, replace(context, status_max_age=settings.status_max_age), lineups, settings
+    context = replace(
+        context,
+        status_max_age=settings.status_max_age,
+        later_cap=getattr(args, "seasons", None),
     )
+    return run_week(args, context, lineups, settings)
 
 
 def run(
@@ -544,11 +555,11 @@ def run_age_curves(args: argparse.Namespace, settings: Settings) -> int:
         )
         return 2
     try:
-        steps = load_steps(args.first, args.last, settings.cache_dir / "nflverse")
+        found = load_fit(args.first, args.last, settings.cache_dir / "nflverse")
     except NflverseError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
-    print(render_steps(steps, args.first, args.last))
+    print(render_fit(found, args.first, args.last))
     print("\nPlayer statistics and birth dates: nflverse (CC BY 4.0).")
     return 0
 
