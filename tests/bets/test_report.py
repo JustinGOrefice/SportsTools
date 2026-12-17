@@ -283,6 +283,17 @@ def test_the_report_does_not_send_you_to_read_a_closing_price_no_open_bet_can_ha
     assert "  No bet has a closing price yet. Run `sportstools bets close`" in render_report(
         [prop, waiting], NOW
     )
+    # A parlay whose first leg's game started before its close was read can get none.
+    leg = {
+        "event": "A made-up game",
+        "event_id": "a" * 32,
+        "kickoff": KICKOFF,
+        "market": "h2h",
+        "selection": "Kansas City Chiefs",
+    }
+    parlay = bet(id=4, event_id=None, market="parlay", point=None, leg_count=2, legs=[leg])
+    assert "Run `sportstools bets close`" in render_report([parlay], NOW)
+    assert "Run `sportstools bets close`" not in render_report([parlay], KICKOFF)
 
 
 def test_a_return_is_left_out_when_only_bonus_bets_have_settled() -> None:

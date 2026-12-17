@@ -16,7 +16,6 @@ from sportstools.bets.closing import (
     ClosingValue,
     Pick,
     Target,
-    capturable,
     closing_value,
     lead_time,
     parlay_close,
@@ -379,10 +378,10 @@ NO_CLOSE_TO_READ = (
 )
 
 
-def _closing(bets: Sequence[Bet]) -> list[str]:
+def _closing(bets: Sequence[Bet], now: datetime | None = None) -> list[str]:
     total = closing_tally(bets)
     if not total.bets:
-        waiting = any(capturable(bet) or targets(bet) for bet in bets)
+        waiting = any(targets(bet, now) for bet in bets)
         return ["Closing-line value", NO_CLOSE_YET if waiting else NO_CLOSE_TO_READ]
     seen = ""
     if total.timed:
@@ -422,9 +421,13 @@ def report_title(bets: Sequence[Bet], now: datetime) -> str:
     )
 
 
-def report_sections(bets: Sequence[Bet]) -> list[str]:
-    """The results and the closing-line value, each as the lines the terminal shows."""
-    return ["\n".join(_results(bets)), "\n".join(_closing(bets))]
+def report_sections(bets: Sequence[Bet], now: datetime | None = None) -> list[str]:
+    """The results and the closing-line value, each as the lines the terminal shows.
+
+    With `now`, a parlay that can no longer get a closing price is not counted as one
+    waiting for it.
+    """
+    return ["\n".join(_results(bets)), "\n".join(_closing(bets, now))]
 
 
 def open_line(bets: Sequence[Bet]) -> str | None:
@@ -442,7 +445,7 @@ REPORT_NOTES = (*NOTES, HELPLINE)
 
 def render_report(bets: Sequence[Bet], now: datetime) -> str:
     """How the logged bets have done: return on the money staked, and closing-line value."""
-    sections = [report_title(bets, now), *report_sections(bets)]
+    sections = [report_title(bets, now), *report_sections(bets, now)]
     if (waiting := open_line(bets)) is not None:
         sections.append(waiting)
     sections.append("\n".join(REPORT_NOTES))

@@ -183,16 +183,18 @@ def capturable(bet: Bet) -> bool:
     return matched(bet)
 
 
-def targets(bet: Bet) -> list[Target]:
+def targets(bet: Bet, now: datetime | None = None) -> list[Target]:
     """What a closing price is read for on an open bet: the bet, or each matched leg.
 
     A leg is read before its own game kicks off, whether or not the rest of the parlay's
-    legs are in yet, because its game may be the first to start.
+    legs are in yet, because its game may be the first to start. With `now`, a parlay
+    with a leg whose game started before its close was read gives none: it can no longer
+    get a closing price, so reading its other legs would spend credits for nothing.
     """
     if not bet.is_open:
         return []
     if bet.is_parlay:
-        if same_game(bet):
+        if same_game(bet) or (now is not None and _missed_legs(bet, now)):
             return []
         return [Target(bet, index) for index, leg in enumerate(bet.legs) if matched(leg)]
     return [Target(bet)] if matched(bet) else []
@@ -203,7 +205,7 @@ def due(bets: Iterable[Bet], now: datetime, window: timedelta = CLOSING_WINDOW) 
     return [
         target
         for bet in bets
-        for target in targets(bet)
+        for target in targets(bet, now)
         if (kickoff := target.pick.kickoff) is not None and now < kickoff <= now + window
     ]
 
@@ -213,7 +215,7 @@ def next_due(bets: Iterable[Bet], now: datetime) -> Target | None:
     waiting = [
         target
         for bet in bets
-        for target in targets(bet)
+        for target in targets(bet, now)
         if (kickoff := target.pick.kickoff) is not None and kickoff > now
     ]
     return min(waiting, key=lambda target: target.pick.kickoff or now, default=None)

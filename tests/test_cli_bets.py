@@ -1103,3 +1103,29 @@ def test_a_leg_that_could_never_get_a_close_is_not_kept(
     assert read_log(settings.bets_file)[0].legs == ()
     # Refused before the game was looked up.
     assert bets.odds_api.requests == []
+
+
+def test_close_reads_nothing_for_a_parlay_whose_leg_started_unread(
+    bets: Bets, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A made-up late game, three hours after the first.
+    late = event_json(
+        NEXT_EVENT_ID,
+        commence_time="2026-12-13T21:00:00Z",
+        home_team="Miami Dolphins",
+        away_team="Buffalo Bills",
+    )
+    bets.odds_api.routes[EVENTS_PATH] = [*bets.odds_api.routes[EVENTS_PATH], late]
+    assert bets("add", *PARLAY, "--legs", "2") == 0
+    assert bets("leg", "1", "--game", "chiefs", "--market", "h2h", "--pick", "chiefs") == 0
+    assert bets("leg", "1", "--game", "bills", "--market", "h2h", "--pick", "bills") == 0
+    capsys.readouterr()
+    # Nobody ran `bets close` before the first game, and the late game is half an hour off.
+    bets.at(SUNDAY.replace(hour=15, minute=30))
+
+    assert bets("close") == 0
+
+    assert capsys.readouterr().out.strip() == (
+        "No open bet kicks off in the next 60 minutes, so no price was read."
+    )
+    assert bets.odds_api.used == 0

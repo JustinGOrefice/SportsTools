@@ -436,8 +436,9 @@ def test_each_matched_leg_of_an_open_parlay_is_read_before_its_own_kickoff() -> 
 
     assert targets(two) == [Target(two, 0), Target(two, 1)]
     assert due([two], NOW) == [Target(two, 0)]
-    assert due([two], KICKOFF + timedelta(minutes=150)) == [Target(two, 1)]
-    assert next_due([two], KICKOFF) == Target(two, 1)
+    read = parlay(leg(closing_odds=-170, closing_seen=SEEN), lions())
+    assert due([read], KICKOFF + timedelta(minutes=150)) == [Target(read, 1)]
+    assert next_due([read], KICKOFF) == Target(read, 1)
     # A leg is read though the rest of the parlay is not in yet.
     assert targets(parlay(leg(), count=3)) == [Target(parlay(leg(), count=3), 0)]
     assert targets(parlay(leg(), lions(), result="won", settled=LATER)) == []
@@ -555,3 +556,17 @@ def test_a_parlay_whose_leg_kicked_off_unread_will_get_no_close() -> None:
         "The game of leg 1 started before its closing price was read, so the parlay gets "
         "no closing price."
     )
+
+
+def test_no_leg_is_read_for_a_parlay_that_can_no_longer_get_a_close() -> None:
+    # The first leg's game started at one o'clock with no close read for it.
+    three = parlay(leg(), lions(), lions(event_id="a" * 32), count=3)
+    later = KICKOFF + timedelta(minutes=150)
+
+    assert targets(three) == [Target(three, 0), Target(three, 1), Target(three, 2)]
+    assert targets(three, later) == []
+    assert due([three], later) == []
+    assert next_due([three], later) is None
+    # A leg whose close was read before its game is no reason to stop.
+    read = parlay(leg(closing_odds=-170, closing_seen=SEEN), lions(), count=2)
+    assert due([read], later) == [Target(read, 1)]
