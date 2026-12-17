@@ -42,6 +42,11 @@ FIRST_TEST_WEEK = 4
 # 1.02 to 1.12 fitting about as well: measured with the backtest's code on 2026-12-11. So
 # 1.06 stands. The backtest reports the setting that fits best and the range around it,
 # and a later run should move this figure only when it falls outside that range.
+#
+# Both settings hold under other scoring. Over the 2013 to 2026 seasons, 240 weeks, the
+# baseline's calls fitted best at 1.09 with no points for a reception, 1.07 with half a
+# point and 1.08 with a full point, and each range that fitted about as well held 1.06:
+# measured with the backtest's code on 2026-12-17, as was the model's below.
 BASELINE_SPREAD_SCALE = 1.06
 
 # The usage model's. Its calls fitted best with every spread about 1% narrower than the
@@ -50,8 +55,10 @@ BASELINE_SPREAD_SCALE = 1.06
 # came out at 0.99 with 20 made-up leagues a week and 1.00 with 60, with 0.96 to 1.03
 # fitting about as well either way. That range leaves out the baseline's 1.06. The 2020
 # to 2026 seasons, which the model's own settings were not fitted on, gave 0.98 and 0.99.
-# As with the baseline's, move it only when a run over many seasons puts it outside the
-# range the backtest gives.
+# With no points for a reception the same 240 weeks fitted best at 0.98 (0.95 to 1.02),
+# and with a full point at 1.02 (0.99 to 1.06). Each range holds 0.99, so one setting
+# serves every scoring. As with the baseline's, move it only when a run over many seasons
+# puts it outside the range the backtest gives.
 MODEL_SPREAD_SCALE = 0.99
 
 
