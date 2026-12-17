@@ -1071,8 +1071,8 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   the margin, so a three-leg parlay's chance counts that: a team's moneyline with its own
   spread wins as the spread does, and a favourite's moneyline with the underdog's points
   wins only when the favourite wins by less than the points. Because of that, three legs
-  also show what their prices come to once how they go together is counted, which is
-  less than they multiply to, and the parlays are ranked at that price.
+  also show what their prices come to once how they go together is counted, which can
+  be well above or below what they multiply to, and the parlays are ranked at that price.
   `scripts/same_game_link.py` and `scripts/same_game_three_legs.py` measure the links
   again, and `ROADMAP.md` has the figures
   ([#52](https://github.com/JustinGOrefice/SportsTools/issues/52),
