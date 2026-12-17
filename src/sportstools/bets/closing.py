@@ -13,6 +13,7 @@ read before its own game kicks off, once every leg is matched to a game.
 """
 
 import math
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -123,9 +124,18 @@ class ParlayClose:
         return american_from_decimal(self.price)
 
 
+# A market as the odds provider names it. A prop in other words cannot be asked for.
+MARKET_KEY = re.compile(r"[a-z0-9_]+")
+
+
 def is_prop(pick: Pick) -> bool:
-    """Whether the pick is a player prop: on a player, in a market other than the three."""
-    return pick.player is not None and pick.market not in FEATURED_MARKETS
+    """Whether the pick is a player prop the provider can be asked for: on a player, in a
+    market other than the three, named by the provider's key."""
+    return (
+        pick.player is not None
+        and pick.market not in FEATURED_MARKETS
+        and MARKET_KEY.fullmatch(pick.market) is not None
+    )
 
 
 def _line_missing(pick: Pick) -> bool:

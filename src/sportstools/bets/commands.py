@@ -6,7 +6,7 @@ provider, and only `close` costs credits.
 """
 
 import argparse
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -16,6 +16,9 @@ from pydantic import ValidationError
 from sportstools.bets.bankroll import BankrollError, load_rules, standing
 from sportstools.bets.closing import (
     CLOSING_WINDOW,
+    MARKET_KEY,
+    Capture,
+    Missed,
     PropRead,
     Target,
     capturable,
@@ -58,6 +61,7 @@ from sportstools.odds.models import (
     SPREADS,
     TOTALS,
     Event,
+    OddsError,
     OddsNotFoundError,
     OddsSource,
 )
@@ -495,10 +499,21 @@ def _check_line(market: str, side: str, player: str | None, point: float | None)
         )
 
 
+# Why a prop whose market is not written as the odds provider's key gets no closing price.
+PROP_KEY = (
+    "a player prop's --market is the odds provider's name for it, in lower case with "
+    "underscores, such as player_pass_yds"
+)
+
+
 def _check_leg_market(market: str, player: str | None) -> None:
     """A leg is kept only if its close can be read: a parlay with a leg that never gets one
     would wait for it for good, and a leg cannot be taken out again."""
-    if market in FEATURED_MARKETS or player is not None:
+    if market in FEATURED_MARKETS:
+        return
+    if player is not None:
+        if not MARKET_KEY.fullmatch(market):
+            raise BetLogError(PROP_KEY)
         return
     if market.startswith("player_"):
         raise BetLogError(
@@ -534,6 +549,8 @@ def _closing_hint(bet: Bet, event: Event | None, now: datetime) -> str:
 
 def _no_close_yet(bet: Bet) -> str:
     """Why a bet that is not a parlay cannot be given a closing price as it is logged."""
+    if bet.player is not None and not MARKET_KEY.fullmatch(bet.market):
+        return f"It will not get a closing price: {PROP_KEY}"
     on_a_player = bet.player is not None or bet.market.startswith("player_")
     if bet.event_id is None and (bet.market in FEATURED_MARKETS or on_a_player):
         player = " --player NAME" if bet.player is None and on_a_player else ""
@@ -615,7 +632,7 @@ def _close(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) 
     if not reading:
         return "\n".join(unread)
     with odds() as source:
-        events = _read_prices(source, featured, reads if args.props else [])
+        events, failed = _read_prices(source, featured, reads if args.props else [])
         if args.props and reads:
             cache = (
                 "--refresh reads every game again."
@@ -627,7 +644,16 @@ def _close(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) 
                 f"{count(most, 'credit')}. {cache}"
             ]
         usage = source.usage()
-    result = capture(bets, reading, events, now)
+    # A game whose props could not be read leaves those props unread, and the rest stands.
+    result = capture(
+        bets, [target for target in reading if not _failed(target, failed)], events, now
+    )
+    unanswered = [
+        Missed(target, reason)
+        for target in reading
+        if (reason := _failed(target, failed)) is not None
+    ]
+    result = Capture(result.bets, result.captured, [*result.missed, *unanswered])
     if result.captured:
         write_log(path, result.bets)
     return render_capture(result, now, usage, unread)
@@ -635,14 +661,18 @@ def _close(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) 
 
 def _read_prices(
     source: OddsSource, featured: Sequence[Target], reads: Sequence[PropRead]
-) -> list[Event]:
-    """Every game with the markets the wanted bets and legs are on.
+) -> tuple[list[Event], dict[str, str]]:
+    """Every game with the markets the wanted bets and legs are on, and why the props of
+    any game could not be read, by the game's id.
 
     The three main markets are read for every game of a sport at once, and each market
     costs a credit, so only the ones an open bet is on are read. Props are read one game
-    at a time, and added to that game's event so it is one event.
+    at a time, and added to that game's event so it is one event. A game the provider
+    will not answer for, such as for a misspelled market, is left out, so the prices
+    already paid for are still kept.
     """
     events: list[Event] = []
+    failed: dict[str, str] = {}
     for sport in sorted({target.bet.sport for target in featured}):
         markets = sorted({target.pick.market for target in featured if target.bet.sport == sport})
         events += source.odds(sport, markets, CONSENSUS_BOOKS)
@@ -652,8 +682,21 @@ def _read_prices(
         except OddsNotFoundError:
             # The game is gone from the provider's list, which the capture then says.
             continue
+        except OddsError as error:
+            asked = ", ".join(read.markets)
+            failed[read.event_id] = (
+                f"the props on this game ({asked}) could not be read: {str(error).rstrip('.')}"
+            )
+            continue
         events = with_game(events, game)
-    return events
+    return events, failed
+
+
+def _failed(target: Target, failed: Mapping[str, str]) -> str | None:
+    """Why a prop's game could not be read, or None when it was or the target is no prop."""
+    if not target.is_prop or target.pick.event_id is None:
+        return None
+    return failed.get(target.pick.event_id)
 
 
 def _what(target: Target) -> str:

@@ -3,6 +3,7 @@
 from datetime import datetime
 from pathlib import Path
 
+import httpx
 import pytest
 
 from sportstools import cli
@@ -20,6 +21,7 @@ from tests.odds.fakes import (
     ODDS_PATH,
     OTHER_EVENT_ID,
     FakeOddsApi,
+    error_json,
     event_json,
     standard_odds_api,
 )
@@ -1085,6 +1087,11 @@ def test_a_same_game_parlay_or_a_leg_already_kicked_off_is_told_it_gets_no_close
             "a player prop leg needs its player. Add --player with the player's full name.",
         ),
         (
+            ("--market", "Passing Yards", "--player", "Quinn Backer", "--pick", "over"),
+            "a player prop's --market is the odds provider's name for it, in lower case "
+            "with underscores, such as player_pass_yds",
+        ),
+        (
             ("--market", "moneyline", "--pick", "chiefs"),
             "--market for a leg is h2h, spreads, totals or a player prop with --player, so "
             "the parlay can get a closing price, and moneyline is none of them",
@@ -1132,4 +1139,53 @@ def test_close_reads_nothing_for_a_parlay_whose_leg_started_unread(
     assert capsys.readouterr().out.strip() == (
         "No open bet kicks off in the next 60 minutes, so no price was read."
     )
+    assert bets.odds_api.used == 0
+
+
+def test_a_prop_market_the_provider_refuses_leaves_the_other_closes_standing(
+    two_bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A misspelled market, written as a key, which the provider refuses to read.
+    prop = ("--market", "player_pass_yard", "--player", "Quinn Backer", "--pick", "over")
+    stake = ("--point", "250.5", "--odds", "-115", "--stake", "5")
+    assert two_bets("add", "--book", "fanduel", "--game", "chiefs", *prop, *stake) == 0
+    capsys.readouterr()
+    answer = two_bets.odds_api.handler
+
+    def refuse_the_misspelling(request: httpx.Request) -> httpx.Response:
+        if request.url.params.get("markets") == "player_pass_yard":
+            two_bets.odds_api.requests.append(request.url.raw_path.decode())
+            return httpx.Response(422, json=error_json("INVALID_MARKET"))
+        return answer(request)
+
+    two_bets.odds_api.handler = refuse_the_misspelling  # type: ignore[method-assign]
+    two_bets.at(SUNDAY)
+
+    assert two_bets("close", "--props") == 0
+
+    out = capsys.readouterr().out.splitlines()
+    assert out[1] == "#1 Dallas Cowboys moneyline +180 at FanDuel, $10.00"
+    (refused,) = (line for line in out if "No closing price" in line)
+    assert refused.startswith(
+        "    No closing price: the props on this game (player_pass_yard) could not be read: "
+        "The Odds API answered HTTP 422"
+    )
+    moneyline, spread, unread = read_log(settings.bets_file)
+    assert (moneyline.closing_odds, spread.closing_odds) == (180, -110)
+    assert unread.closing_odds is None
+
+
+def test_a_prop_whose_market_is_not_the_provider_s_key_is_told_it_gets_no_close(
+    bets: Bets, capsys: pytest.CaptureFixture[str]
+) -> None:
+    prop = ("--market", "Passing Yards", "--player", "Quinn Backer", "--pick", "over")
+    stake = ("--point", "250.5", "--odds", "-115", "--stake", "5")
+    assert bets("add", "--book", "fanduel", "--game", "chiefs", *prop, *stake) == 0
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        "It will not get a closing price: a player prop's --market is the odds provider's "
+        "name for it, in lower case with underscores, such as player_pass_yds"
+    )
+    bets.at(SUNDAY)
+
+    assert bets("close", "--props") == 0
     assert bets.odds_api.used == 0

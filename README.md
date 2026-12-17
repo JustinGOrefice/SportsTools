@@ -1262,6 +1262,9 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   the props it left and what they could cost, and `--props` says the cost as it reads them.
   A game read in the last ten minutes costs nothing again, unless `--refresh` is given.
   When your line has gone, the nearest one is taken and the report says how far it moved.
+  Its `--market` must be The Odds API's key, such as `player_pass_yds`. A game whose props
+  the provider will not read, such as for a misspelled key, is reported with the reason,
+  and every other closing price is still saved.
 - **Bets in your own words.** A bet logged with `--event` gets a closing price once it is
   matched to its game: `bets link 2 --game chiefs` looks the game up, which is free, and
   replaces your words with the game's. `--pick` gives the side as the book names it when
