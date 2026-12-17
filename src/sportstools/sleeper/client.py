@@ -61,6 +61,10 @@ DRAFT_PICKS_MAX_AGE = HOUR
 TRANSACTIONS_MAX_AGE = 15 * MINUTE
 # Sleeper: the player list "is intended only to be used once per day at most".
 PLAYERS_MAX_AGE = DAY
+# When the player list is due to be fetched again and Sleeper cannot be reached, a cached
+# copy up to this old is used in its place, and the client says so, rather than the run
+# stopping. The injury statuses in it are then out of date, which the reports show.
+PLAYERS_FALLBACK_MAX_AGE = 7 * DAY
 
 RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 MAX_RETRY_AFTER = 60.0
@@ -128,6 +132,7 @@ class SleeperClient:
         self._clock = clock
         self._players: dict[str, Player] | None = None
         self._players_as_of: datetime | None = None
+        self._players_refresh_failed = False
 
     def close(self) -> None:
         self._http.close()
@@ -214,12 +219,12 @@ class SleeperClient:
     def players(self) -> dict[str, Player]:
         """Every NFL player, keyed by player id.
 
-        The response is about 5 MB. It is cached for a day, whatever `refresh` says.
+        The response is about 5 MB. It is cached for a day, whatever `refresh` says. When
+        it is due again and Sleeper cannot give it, an older copy from the cache is used,
+        and `players_refresh_failed` says so.
         """
         if self._players is None:
-            stored_at, data = self._get_entry(
-                f"/players/{SPORT}", max_age=PLAYERS_MAX_AGE, ignore_refresh=True
-            )
+            stored_at, data = self._players_entry()
             if not isinstance(data, dict):
                 raise SleeperError("Sleeper's player list was not in the expected format")
             self._players = _parse_players(data)
@@ -233,6 +238,27 @@ class SleeperClient:
         The injury statuses in it are as of this time.
         """
         return self._players_as_of
+
+    @property
+    def players_refresh_failed(self) -> bool:
+        """Whether an older copy of the player list was used, as Sleeper could not give it."""
+        return self._players_refresh_failed
+
+    def _players_entry(self) -> tuple[float, object]:
+        path = f"/players/{SPORT}"
+        try:
+            return self._get_entry(path, max_age=PLAYERS_MAX_AGE, ignore_refresh=True)
+        except SleeperError as error:
+            older = self._cache.entry(path, PLAYERS_FALLBACK_MAX_AGE)
+            if older is None:
+                raise
+            logger.warning(
+                "Could not fetch Sleeper's player list again (%s); using the copy from %s",
+                error,
+                datetime.fromtimestamp(older[0], UTC).isoformat(timespec="minutes"),
+            )
+            self._players_refresh_failed = True
+            return older
 
     def trending(
         self, kind: Literal["add", "drop"], *, lookback_hours: int = 24, limit: int = 25

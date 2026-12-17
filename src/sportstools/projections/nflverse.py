@@ -6,9 +6,11 @@ committed or passed on: it is cached in the user's cache directory, outside the 
 """
 
 import logging
+import time
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
-from datetime import datetime
+from collections.abc import Callable, Iterable, Mapping
+from dataclasses import replace
+from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
 from zoneinfo import ZoneInfo
@@ -311,16 +313,21 @@ def _load_snap_shares(nflreadpy: ModuleType, seasons: list[int]) -> dict[SnapKey
     return snap_shares(snap_counts.iter_rows(named=True), players.iter_rows(named=True))
 
 
-def load_dataset(seasons: list[int], cache_dir: Path, cache: Cache) -> Dataset:
+def load_dataset(
+    seasons: list[int], cache_dir: Path, cache: Cache, *, clock: Callable[[], float] = time.time
+) -> Dataset:
     """Download, or read from the cache, what the projections need for these seasons.
 
-    Raises NflverseError if a download fails or cannot be read.
+    The dataset says when it was downloaded. Raises NflverseError if a download fails or
+    cannot be read.
     """
     # The 2 marks the cached shape that holds snap shares.
     key = f"nflverse-dataset:2:{','.join(str(season) for season in seasons)}"
-    cached = dataset_from_json(cache.get(key, DATASET_MAX_AGE))
-    if cached is not None:
-        return cached
+    entry = cache.entry(key, DATASET_MAX_AGE)
+    cached = dataset_from_json(entry[1]) if entry is not None else None
+    if entry is not None and cached is not None:
+        return replace(cached, fetched_at=datetime.fromtimestamp(entry[0], UTC))
+    fetched_at = clock()
     # Imported here because polars is slow to load and a cached dataset does not need it.
     import nflreadpy  # noqa: PLC0415
     from nflreadpy.config import update_config  # noqa: PLC0415
@@ -341,4 +348,4 @@ def load_dataset(seasons: list[int], cache_dir: Path, cache: Cache) -> Dataset:
         _load_snap_shares(nflreadpy, seasons),
     )
     cache.set(key, dataset_to_json(dataset))
-    return dataset
+    return replace(dataset, fetched_at=datetime.fromtimestamp(fetched_at, UTC))

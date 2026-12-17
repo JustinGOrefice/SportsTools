@@ -207,6 +207,40 @@ def test_lineup_lists_the_changes_in_words(recorder: Recorder, client: TestClien
     assert "to outscore" in bench["Tad Ender"]["verdict"]
 
 
+def test_lineup_says_how_current_the_injury_statuses_are(
+    recorder: Recorder, client: TestClient
+) -> None:
+    recorder.fetched = NOW - timedelta(hours=3)
+
+    body = client.get(LINEUP).json()
+
+    assert body["stale"] is False
+    assert body["statuses_as_of"] == "2026-12-17T09:00:00Z"
+    assert body["data_age"] == [
+        "Injury statuses are current: Sleeper's player list was fetched Thu Dec 17, 9:00 AM "
+        "UTC, 3 h 0 min ago. Sleeper asks for it at most once a day."
+    ]
+    # The made-up data was not downloaded, so its age is not known and not shown.
+    assert body["projections_as_of"] is None
+
+
+def test_lineup_warns_when_the_injury_statuses_are_past_the_limit(
+    recorder: Recorder, tmp_path: Path
+) -> None:
+    recorder.fetched = NOW - timedelta(hours=3)
+    settings = make_settings(tmp_path, status_max_age=timedelta(hours=2))
+
+    body = make_client(make_engine(recorder, settings)).get(LINEUP).json()
+
+    assert body["stale"] is True
+    first, warning = body["data_age"]
+    assert first.startswith("Injury statuses are out of date:")
+    assert "past the 2-hour limit" in first
+    assert warning.startswith("The injury statuses may be out of date, so each confidence")
+    flex = body["lineup"]["calls"][3]
+    assert flex["reasons"][-1].startswith("Listed Questionable by a status that is out of date")
+
+
 def test_a_player_whose_game_has_started_is_locked(recorder: Recorder, client: TestClient) -> None:
     recorder.now = recorder.now.replace(day=20, hour=19)
 

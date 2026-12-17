@@ -16,7 +16,7 @@ from sportstools.api.engine import FIRST_SEASON, Engine
 from sportstools.config import Settings
 from sportstools.projections.models import Dataset
 from sportstools.sleeper import SleeperClient
-from tests.fakes import USER_ID, FakeSleeper
+from tests.fakes import USER_ID, FakeSleeper, clock_at
 from tests.waivers.builders import waiver_dataset
 
 # The Thursday before week 15's games, which kick off on Sunday 2026-12-20.
@@ -31,11 +31,15 @@ class Recorder:
         self.refreshes: list[bool] = []
         self.seasons: list[list[int]] = []
         self.now = NOW
+        # When the clients fetch what they fetch, the player list among it. None is the
+        # time on the clock of the machine running the tests.
+        self.fetched: datetime | None = None
 
     @contextmanager
     def clients(self, refresh: bool) -> Iterator[SleeperClient]:
         self.refreshes.append(refresh)
-        with self.sleeper.client() as client:
+        clock = {} if self.fetched is None else {"clock": clock_at(self.fetched)}
+        with self.sleeper.client(**clock) as client:
             yield client
 
     def datasets(self, seasons: list[int]) -> Dataset:

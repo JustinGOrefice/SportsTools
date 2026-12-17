@@ -1,4 +1,5 @@
 import os
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -260,3 +261,17 @@ def test_the_projection_source_is_the_baseline_unless_set(tmp_path: Path) -> Non
     assert load_settings({"SPORTSTOOLS_PROJECTIONS": "magic"}, env_file).projection_source == (
         "magic"
     )
+
+
+def test_the_status_limit_defaults_to_a_day(tmp_path: Path) -> None:
+    assert load_settings({}, tmp_path / ".env").status_max_age == timedelta(hours=24)
+
+
+@pytest.mark.parametrize(
+    ("value", "hours"),
+    [("6", 6.0), ("1.5", 1.5), ("0", 24.0), ("-3", 24.0), ("soon", 24.0), ("inf", 24.0)],
+)
+def test_the_status_limit_can_be_set_in_hours(tmp_path: Path, value: str, hours: float) -> None:
+    settings = load_settings({"SPORTSTOOLS_STATUS_MAX_AGE_HOURS": value}, tmp_path / ".env")
+
+    assert settings.status_max_age == timedelta(hours=hours)

@@ -91,6 +91,12 @@ export interface LineupPage {
   generated: string;
   lineup: Lineup | null;
   notes: string[];
+  /** How old the injury statuses and the projections' data are, in the engine's words. */
+  data_age: string[];
+  /** Whether the injury statuses cannot be shown as current, so `data_age` warns. */
+  stale: boolean;
+  statuses_as_of: string | null;
+  projections_as_of: string | null;
 }
 
 export interface Target {

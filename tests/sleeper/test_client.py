@@ -568,3 +568,57 @@ def test_the_player_list_says_when_it_was_fetched(sleeper: FakeSleeper) -> None:
     later.players()
     assert later.players_as_of == datetime(1970, 1, 2, tzinfo=UTC)
     assert sleeper.requests == ["/players/nfl"]
+
+
+def test_an_older_player_list_is_used_when_sleeper_cannot_give_a_new_one(
+    sleeper: FakeSleeper, caplog: pytest.LogCaptureFixture
+) -> None:
+    now = [86_400.0]
+    cache = MemoryCache(clock=lambda: now[0])
+    sleeper.client(cache=cache, clock=lambda: now[0]).players()
+
+    # Two days on, the list is due again, and Sleeper does not answer.
+    now[0] += 2 * 86_400.0
+    sleeper.failures = [httpx.Response(503)]
+    client = sleeper.client(cache=cache, clock=lambda: now[0], max_retries=0)
+
+    with caplog.at_level(logging.WARNING):
+        players = client.players()
+
+    assert players["101"].name == "Quinn Backer"
+    assert client.players_refresh_failed
+    # The statuses are as old as the copy, not as new as the failed fetch.
+    assert client.players_as_of == datetime(1970, 1, 2, tzinfo=UTC)
+    assert "Could not fetch Sleeper's player list again" in caplog.text
+    assert sleeper.requests == ["/players/nfl", "/players/nfl"]
+
+
+def test_a_player_list_older_than_a_week_is_not_used_in_place_of_a_new_one(
+    sleeper: FakeSleeper,
+) -> None:
+    now = [86_400.0]
+    cache = MemoryCache(clock=lambda: now[0])
+    sleeper.client(cache=cache, clock=lambda: now[0]).players()
+
+    now[0] += 7 * 86_400.0
+    sleeper.failures = [httpx.Response(503)]
+    client = sleeper.client(cache=cache, clock=lambda: now[0], max_retries=0)
+
+    with pytest.raises(SleeperError, match="did not answer /players/nfl"):
+        client.players()
+
+
+def test_without_an_older_copy_a_failed_player_list_is_an_error(sleeper: FakeSleeper) -> None:
+    sleeper.failures = [httpx.Response(503)]
+    client = sleeper.client(max_retries=0)
+
+    with pytest.raises(SleeperError, match="did not answer /players/nfl"):
+        client.players()
+    assert not client.players_refresh_failed
+
+
+def test_a_fresh_player_list_is_not_marked_as_a_failed_refresh(sleeper: FakeSleeper) -> None:
+    client = sleeper.client()
+    client.players()
+
+    assert not client.players_refresh_failed
