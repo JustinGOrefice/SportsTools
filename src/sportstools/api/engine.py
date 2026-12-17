@@ -76,7 +76,7 @@ from sportstools.sleeper import SleeperClient
 from sportstools.sleeper.cache import Cache, FileCache
 from sportstools.sleeper.client import MAX_CALLS_PER_MINUTE, MINUTE
 from sportstools.sleeper.lineup import LeagueLineup, fetch_leagues, fetch_lineups
-from sportstools.sleeper.models import User
+from sportstools.sleeper.models import League, User
 from sportstools.sleeper.ratelimit import RateLimiter
 from sportstools.waivers.report import WaiverReport
 from sportstools.weekly import (
@@ -158,6 +158,10 @@ class LineupsReview:
     finished: list[int]
     # The week reviewed alone, or None for every finished week.
     week: int | None
+    # The user's leagues in the season, in Sleeper's order, and the one reviewed: the one
+    # asked for, or the first when none is asked for or it is not one of them.
+    leagues: list[League]
+    league: League
     # Why nothing is reviewed: no finished week, or the week asked for is not finished.
     message: str | None = None
 
@@ -342,28 +346,38 @@ class Engine:
             return ExposureWeek(exposure(context, lineups, log), weeks)
 
     def review(
-        self, season: int | None = None, week: int | None = None, *, refresh: bool = False
+        self,
+        season: int | None = None,
+        week: int | None = None,
+        league_id: str | None = None,
+        *,
+        refresh: bool = False,
     ) -> LineupsReview:
-        """The review of the lineups the user set in a season, every finished week or one.
+        """The review of the lineups the user set in one league of a season.
 
-        It is what `sportstools review` prints, for the season asked for or the current one.
+        It is what `sportstools review` prints for that league, for the season asked for or
+        the current one. Only the league reviewed is read: the season's first one, unless
+        `league_id` names another of the user's leagues in it.
         """
         username = self._username()
         with self._lock, self._clients(refresh) as client:
             user, seasons, year = self._review_season(client, username, season)
+            # The season has leagues of the user's, or `_review_season` would have refused it.
+            leagues = client.leagues(user.user_id, str(year))
+            league = next((found for found in leagues if found.league_id == league_id), leagues[0])
             source = self.settings.projection_source
             past = past_weeks(self._projector(year).dataset, year, source, week)
             empty = SeasonReview(year, past.weeks, source, [])
             finished = list(past.finished)
             if not past.finished:
                 message = sentence(review_report.nothing_finished(year))
-                return LineupsReview(empty, seasons, finished, week, message)
+                return LineupsReview(empty, seasons, finished, week, leagues, league, message)
             if week is not None and not past.weeks:
                 message = sentence(review_report.not_finished(year, week))
-                return LineupsReview(empty, seasons, finished, week, message)
-            lineups = fetch_lineups(client, user, client.leagues(user.user_id, str(year)))
+                return LineupsReview(empty, seasons, finished, week, leagues, league, message)
+            lineups = fetch_lineups(client, user, [league])
             return LineupsReview(
-                review_season(client, user, lineups, past), seasons, finished, week
+                review_season(client, user, lineups, past), seasons, finished, week, leagues, league
             )
 
     def review_draft(

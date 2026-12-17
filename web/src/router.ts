@@ -18,7 +18,7 @@ export type Route =
   | { page: "alerts"; week?: number }
   | { page: "league"; leagueId: string; tab: LeagueTab; week?: number }
   | { page: "exposure"; week?: number }
-  | { page: "review"; tab: ReviewTab; season?: number; week?: number }
+  | { page: "review"; tab: ReviewTab; season?: number; week?: number; league?: string }
   | { page: "promos" }
   | { page: "smart-bets" }
   | { page: "bets"; tab: BetsTab; year?: number }
@@ -57,11 +57,22 @@ function seasonIn(query: string): number | undefined {
   return text !== null && /^\d{4}$/.test(text) ? Number(text) : undefined;
 }
 
-/** The review's tabs: only the lineups are reviewed a week at a time. */
+/**
+ * The league an address asks the lineups' review for: a league id, or nothing. One that is
+ * not the user's in the season is the service's to set aside, for the season's first.
+ */
+function leagueIn(query: string): string | undefined {
+  const text = new URLSearchParams(query).get("league");
+  return text !== null && /^[\w-]{1,64}$/.test(text) ? text : undefined;
+}
+
+/** The review's tabs: only the lineups are reviewed a week at a time, and a league alone. */
 function review(parts: string[], query: string, week: number | undefined): Route {
   const [, second] = parts;
   const season = seasonIn(query);
-  if (parts.length === 1) return { page: "review", tab: "lineups", season, week };
+  if (parts.length === 1) {
+    return { page: "review", tab: "lineups", season, week, league: leagueIn(query) };
+  }
   const tab = ROSTER_TABS.find((name) => name === second);
   if (parts.length === 2 && tab !== undefined) return { page: "review", tab, season };
   return { page: "unknown" };
@@ -135,11 +146,12 @@ export const links = {
   playoffs: (leagueId: string, week?: number) =>
     `#/leagues/${encodeURIComponent(leagueId)}/playoffs${withWeek(week)}`,
   exposure: (week?: number) => `#/exposure${withWeek(week)}`,
-  // The latest season, every finished week of it, when neither is given.
-  review: (season?: number, week?: number) => {
+  // The latest season, every finished week of it and its first league, when none is given.
+  review: (season?: number, week?: number, league?: string) => {
     const query = new URLSearchParams();
     if (season !== undefined) query.set("season", String(season));
     if (week !== undefined) query.set("week", String(week));
+    if (league !== undefined) query.set("league", league);
     const text = query.toString();
     return text === "" ? "#/review" : `#/review?${text}`;
   },

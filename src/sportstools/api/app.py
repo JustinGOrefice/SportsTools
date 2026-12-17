@@ -109,6 +109,15 @@ Season = Annotated[
         ge=1900, le=2200, description="The season to review. The latest with leagues if left out."
     ),
 ]
+ReviewedLeague = Annotated[
+    str | None,
+    Query(
+        description=(
+            "The league to review. The season's first league if left out, or if it is not one "
+            "of the user's leagues in the season."
+        ),
+    ),
+]
 ReviewedWeek = Annotated[
     int | None,
     Query(
@@ -271,13 +280,18 @@ def _add_review_routes(app: FastAPI, engine: Engine) -> None:
 
     @app.get("/api/review")
     def review(
-        season: Season = None, week: ReviewedWeek = None, refresh: Refresh = False
+        season: Season = None,
+        week: ReviewedWeek = None,
+        league: ReviewedLeague = None,
+        refresh: Refresh = False,
     ) -> reports.ReviewPage:
-        """The review of the lineups the user set in a season, every finished week or one."""
-        found = engine.review(season, week, refresh=refresh)
+        """The review of the lineups the user set in one league of a season."""
+        found = engine.review(season, week, league, refresh=refresh)
         return reports.review_page(
             found.report,
             seasons=found.seasons,
+            leagues=found.leagues,
+            league=found.league.league_id,
             finished=found.finished,
             week=found.week,
             message=found.message,

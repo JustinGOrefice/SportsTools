@@ -57,6 +57,30 @@ describe("parse", () => {
     });
   });
 
+  it("reads the league the review of the lineups asks for", () => {
+    expect(parse("#/review?season=2026&week=8&league=8001")).toEqual({
+      page: "review",
+      tab: "lineups",
+      season: 2026,
+      week: 8,
+      league: "8001",
+    });
+    expect(parse("#/review?league=800000000000000002")).toEqual({
+      page: "review",
+      tab: "lineups",
+      league: "800000000000000002",
+    });
+    // Only the lineups are reviewed a league at a time.
+    expect(parse("#/review/draft?league=8001")).toEqual({ page: "review", tab: "draft" });
+  });
+
+  it.each(["", "a b", "8001/2", "x".repeat(65)])("ignores a league of %j", (league) => {
+    expect(parse(`#/review?league=${encodeURIComponent(league)}`)).toEqual({
+      page: "review",
+      tab: "lineups",
+    });
+  });
+
   it("reads the review of the draft, the trades and the waivers, with a season but no week", () => {
     expect(parse("#/review/draft")).toEqual({ page: "review", tab: "draft" });
     expect(parse("#/review/trades?season=2025")).toEqual({
@@ -194,6 +218,13 @@ describe("parse", () => {
       season: 2025,
       week: 8,
     });
+    expect(parse(links.review(2025, 8, "8001"))).toEqual({
+      page: "review",
+      tab: "lineups",
+      season: 2025,
+      week: 8,
+      league: "8001",
+    });
     expect(parse(links.reviewDraft())).toEqual({ page: "review", tab: "draft" });
     expect(parse(links.reviewTrades(2025))).toEqual({ page: "review", tab: "trades", season: 2025 });
     expect(parse(links.reviewWaivers())).toEqual({ page: "review", tab: "waivers" });
@@ -218,6 +249,8 @@ describe("links", () => {
     expect(links.review(2025)).toBe("#/review?season=2025");
     expect(links.review(undefined, 8)).toBe("#/review?week=8");
     expect(links.review(2025, 8)).toBe("#/review?season=2025&week=8");
+    expect(links.review(2026, 8, "8001")).toBe("#/review?season=2026&week=8&league=8001");
+    expect(links.review(undefined, undefined, "8001")).toBe("#/review?league=8001");
     expect(links.reviewDraft()).toBe("#/review/draft");
     expect(links.reviewTrades(2025)).toBe("#/review/trades?season=2025");
     expect(links.reviewWaivers(2025)).toBe("#/review/waivers?season=2025");
