@@ -81,9 +81,21 @@ ALTERNATE = "_alternate"
 # all of it high. Books that price both sides of a line differ from their own consensus by
 # 0.9, so the estimate is some three times rougher than a full line. One game is a small
 # sample, and all but one of those lines were a point from the book's main line: an
-# estimate further from it is less sure than this figure says. Measure it again on more
-# games before leaning on it.
+# estimate further from it is less sure than this figure says. Measured again on
+# 2026-12-17 with `sportstools check-estimate`: 132 lines from 20 games on two receiving
+# markets missed by 2.7 on average and ran 0.8 high, so 2.8 stays.
 TYPICAL_ESTIMATE_MISS = 2.8
+
+# How far out a line with one side may be and still get an estimate: the most its price's
+# implied chance may differ from that of the same side of the line the book prices in
+# full, which its margin is taken from, in percentage points. Set from
+# `sportstools check-estimate` on 2026-12-17: 132 lines from 20 games on two receiving
+# markets. Lines 10 to 20 points out missed by 2.1 on average (31 lines), no worse than
+# those under 5 (2.0, 72 lines); lines 20 or more out missed by 4.0 (19 lines), near the
+# 4.2 that taking nothing out of the price missed by across all lines. The 10 lines 5 to
+# 10 points out missed by 6.5, too few to read much into. Run the check again on other
+# markets before moving it.
+MAX_ESTIMATE_GAP = 20.0
 
 
 def selection(event: Event, market: Market, outcome: Outcome) -> Selection:
@@ -126,9 +138,19 @@ def family(market_key: str) -> str:
     return market_key.removesuffix(ALTERNATE)
 
 
-def one_sided_chance(
+@dataclass(frozen=True)
+class OneSidedEstimate:
+    """An estimate for a line a book shows one side of, and how far out it reaches."""
+
+    probability: float
+    # How far the price's implied chance is from that of the same side of the line its
+    # margin was taken from, in percentage points. Both still hold the book's margin.
+    gap: float
+
+
+def one_sided_estimate(
     book: BookOdds, market: Market, outcome: Outcome, method: MarginMethod = "power"
-) -> float | None:
+) -> OneSidedEstimate | None:
     """An estimate of the fair chance of an outcome whose line a book shows one side of.
 
     Books show a player's main line with an over and an under, and his other lines, such
@@ -138,7 +160,9 @@ def one_sided_chance(
     the margin is then taken out of this price: with the power method the same exponent,
     and otherwise the same proportion.
 
-    None when the book shows no such line in full, or the outcome has no line at all.
+    However far the line is from that one, an estimate is made: `one_sided_chance` is the
+    one that keeps to `MAX_ESTIMATE_GAP`. None when the book shows no such line in full,
+    or the outcome has no line at all.
     """
     if outcome.point is None:
         return None
@@ -159,25 +183,48 @@ def one_sided_chance(
         return None
     _, implied, fair = nearest
     quoted = 1.0 / outcome.price
+    gap = abs(quoted - implied) * 100.0
     if method == "power":
         # The power method raises every implied chance to one exponent. This is his.
-        return float(quoted ** (math.log(fair) / math.log(implied)))
-    return quoted * fair / implied
+        return OneSidedEstimate(float(quoted ** (math.log(fair) / math.log(implied))), gap)
+    return OneSidedEstimate(quoted * fair / implied, gap)
+
+
+def one_sided_chance(
+    book: BookOdds,
+    market: Market,
+    outcome: Outcome,
+    method: MarginMethod = "power",
+    max_gap: float | None = MAX_ESTIMATE_GAP,
+) -> float | None:
+    """`one_sided_estimate`'s fair chance, when the line is no further out than `max_gap`.
+
+    None also when the line's price is more than `max_gap` points of chance from the
+    line its margin would come from. `max_gap=None` sets no limit.
+    """
+    found = one_sided_estimate(book, market, outcome, method)
+    if found is None or (max_gap is not None and found.gap > max_gap):
+        return None
+    return found.probability
 
 
 def book_chance(
-    book: BookOdds, market: Market, outcome: Outcome, method: MarginMethod = "power"
+    book: BookOdds,
+    market: Market,
+    outcome: Outcome,
+    method: MarginMethod = "power",
+    max_gap: float | None = MAX_ESTIMATE_GAP,
 ) -> BookChance | None:
     """One book's fair chance for an outcome: from the full line, or else an estimate.
 
     None when the book shows neither both sides of the line nor a full line to take its
-    margin from.
+    margin from, no more than `max_gap` points of chance away.
     """
     sides = line(market, outcome)
     if sides is not None:
         fair = fair_probabilities([side.price for side in sides], method)
         return BookChance(fair[sides.index(outcome)])
-    estimate = one_sided_chance(book, market, outcome, method)
+    estimate = one_sided_chance(book, market, outcome, method, max_gap)
     return None if estimate is None else BookChance(estimate, estimated=True)
 
 

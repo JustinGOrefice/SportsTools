@@ -9,7 +9,7 @@ from sportstools.projections.baseline import Baseline
 from sportstools.projections.models import Dataset, Game, GameLog, Schedule
 from sportstools.projections.outlook import Projector
 from sportstools.projections.scoring import score
-from sportstools.projections.spread import SPREAD_SCALE
+from sportstools.projections.spread import BASELINE_SPREAD_SCALE
 from sportstools.sleeper.models import ScoringSettings
 from tests.backtest.builders import season_dataset
 
@@ -80,9 +80,9 @@ def test_a_week_is_replayed_as_the_weekly_commands_would_have_projected_it() -> 
         assert player.projected == pytest.approx(expected.mean)
         assert player.spread == pytest.approx(expected.sd)
         # The replay grades against the spreads the weekly commands use, which hold the
-        # setting, so its best-fitting spread is measured against the applied one.
+        # baseline's setting here, so its best-fitting spread is measured against it.
         miss = spreads.typical_miss(player.position, expected.mean)
-        assert player.spread == pytest.approx(SPREAD_SCALE * miss)
+        assert player.spread == pytest.approx(BASELINE_SPREAD_SCALE * miss)
         assert player.actual == pytest.approx(SCORING.points(log.stats))
         assert (player.team, player.opponent) == (log.team, log.opponent)
         assert player.position == dataset.positions[player.player_id]
@@ -182,6 +182,8 @@ def test_replay_starts_at_the_first_week_asked_for() -> None:
 
 class Flat:
     """A source that projects 100 receiving yards for everyone the baseline projects."""
+
+    spread_scale = 1.0
 
     def __init__(self, dataset: Dataset) -> None:
         self.dataset = dataset

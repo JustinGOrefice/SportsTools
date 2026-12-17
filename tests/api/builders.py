@@ -15,8 +15,9 @@ from sportstools.api.app import create_app
 from sportstools.api.engine import FIRST_SEASON, Engine
 from sportstools.config import Settings
 from sportstools.projections.models import Dataset
+from sportstools.projections.sources import BASELINE
 from sportstools.sleeper import SleeperClient
-from tests.fakes import USER_ID, FakeSleeper
+from tests.fakes import USER_ID, FakeSleeper, clock_at
 from tests.markets import write_markets
 from tests.waivers.builders import waiver_dataset
 
@@ -32,11 +33,15 @@ class Recorder:
         self.refreshes: list[bool] = []
         self.seasons: list[list[int]] = []
         self.now = NOW
+        # When the clients fetch what they fetch, the player list among it. None is the
+        # time on the clock of the machine running the tests.
+        self.fetched: datetime | None = None
 
     @contextmanager
     def clients(self, refresh: bool) -> Iterator[SleeperClient]:
         self.refreshes.append(refresh)
-        with self.sleeper.client() as client:
+        clock = {} if self.fetched is None else {"clock": clock_at(self.fetched)}
+        with self.sleeper.client(**clock) as client:
             yield client
 
     def datasets(self, seasons: list[int]) -> Dataset:
@@ -81,12 +86,14 @@ def make_settings(
     The promotions, the bet log and the bankroll rules default to names in the working
     directory, which in a clone of the repository is where the owner's real ones are. A
     test must never read those, so each is pointed at a file the test makes or leaves out.
-    Nothing names a data directory, so no test writes to the owner's store. The
-    Pennsylvania markets list is a made-up one with every market the tests read.
+    Nothing names a data directory, so no test writes to the owner's store. The figures
+    the tests check were worked out with the baseline's projections, so it is named here.
+    The Pennsylvania markets list is a made-up one with every market the tests read.
     """
     values: dict[str, Any] = {
         "markets_file": write_markets(tmp_path / "pa-markets.toml"),
         "sleeper_username": username,
+        "projection_source": BASELINE,
         "cache_dir": tmp_path / "cache",
         "promos_file": tmp_path / "promos.toml",
         "bets_file": tmp_path / "bets.csv",

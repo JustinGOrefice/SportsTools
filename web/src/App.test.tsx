@@ -153,6 +153,37 @@ describe("a league's lineup", () => {
     expect(kicker?.textContent).toContain("Nobody available");
   });
 
+  it("says how old the injury statuses are, quietly while they are current", async () => {
+    serve({ [`/api/leagues/${LEAGUE}/lineup`]: lineupPage });
+
+    open(links.lineup(LEAGUE));
+
+    const line = await screen.findByText(/^Injury statuses are current/);
+    expect(line.className).toBe("soft");
+    expect(line.closest(".warning")).toBeNull();
+  });
+
+  it("warns when the injury statuses are out of date", async () => {
+    const stale = {
+      ...lineupPage,
+      data_age: [
+        "Injury statuses are out of date: Sleeper's player list was fetched Mon Dec 14, 10:00 AM UTC, 3 d 2 h ago, past the 24-hour limit.",
+        "The injury statuses may be out of date, so each confidence assumes that every player shown as able to play does play.",
+      ],
+      stale: true,
+    };
+    serve({ [`/api/leagues/${LEAGUE}/lineup`]: stale });
+
+    open(links.lineup(LEAGUE));
+
+    const line = await screen.findByText(/^Injury statuses are out of date/);
+    const warning = line.closest(".card");
+    if (warning === null) throw new Error("the warning is a card");
+    expect(warning.className).toBe("card warning");
+    expect(warning.textContent).toContain("past the 24-hour limit");
+    expect(warning.textContent).toContain("each confidence assumes");
+  });
+
   it("puts a starter who only changes slot under the change he makes room for", async () => {
     const { lineup } = lineupPage;
     if (lineup === null) throw new Error("the fixture has a lineup");
@@ -414,6 +445,34 @@ describe("a league's playoffs", () => {
     expect(screen.queryByRole("combobox")).toBeNull();
     expect(screen.getByText("Synthetic Squad · 8-5-1 · week 15")).toBeTruthy();
     expect(screen.getByText(/nflverse \(CC BY 4.0\)/)).toBeTruthy();
+  });
+
+  it("draws every team's bracket, with each match's result and points so far", async () => {
+    serve({ [PLAYOFFS]: playoffsPage });
+
+    open(links.playoffs(LEAGUE));
+
+    const bracket = await screen.findByRole("region", {
+      name: "Each match on the way to the title:",
+    });
+    expect(within(bracket).getAllByRole("listitem").map((item) => item.textContent)).toEqual(
+      playoffsPage.playoffs?.bracket,
+    );
+  });
+
+  it("still draws the bracket once the user's team is out of it", async () => {
+    if (playoffsPage.playoffs === null) throw new Error("the fixture has playoffs");
+    const out = "Your team is not in the playoff bracket.";
+    const final =
+      "The final, in week 17: Top Seed against Fourth Team. Chance to win it: Top Seed 62%, " +
+      "Fourth Team 38%.";
+    const playoffs = { ...playoffsPage.playoffs, headline: [out], bracket: [final] };
+    serve({ [PLAYOFFS]: { ...playoffsPage, playoffs } });
+
+    open(links.playoffs(LEAGUE));
+
+    expect(await screen.findByText(out)).toBeTruthy();
+    expect(screen.getByText(final)).toBeTruthy();
   });
 
   it("leaves out the table once the title is won", async () => {

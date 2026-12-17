@@ -30,7 +30,7 @@ from sportstools.lineup.alerts import GameWeek
 from sportstools.lineup.matchup_report import render_text as render_matchups
 from sportstools.lineup.playoffs_report import render_text as render_playoffs
 from sportstools.lineup.report import Report, render_html, render_text
-from sportstools.odds import OddsError, OddsSource, TheOddsApiClient
+from sportstools.odds import OddsError, OddsSource, TheOddsApiClient, estimate_check
 from sportstools.odds.models import FEATURED_MARKETS
 from sportstools.odds.pa_markets import MarketsListError, load_pa_markets
 from sportstools.odds.the_odds_api import NFL
@@ -66,6 +66,8 @@ from sportstools.smart_bets.finder import (
     DEFAULT_MIN_EDGE,
 )
 from sportstools.smart_bets.report import render_text as render_smart_bets
+from sportstools.values.report import DEFAULT_TOP
+from sportstools.values.report import render_text as render_values
 from sportstools.waivers import report as waiver_report
 from sportstools.waivers.report import WaiverReport
 from sportstools.weekly import (
@@ -74,6 +76,7 @@ from sportstools.weekly import (
     lineup_alerts,
     matchup_chances,
     places,
+    player_values,
     roster_outlooks,
     start_sit,
     title_chances,
@@ -137,6 +140,19 @@ def build_parser() -> argparse.ArgumentParser:
         parents=[shared, one_league],
         help="rank the free agents worth picking up in each league, with a drop for each",
     )
+    values = commands.add_parser(
+        "values",
+        parents=[shared, one_league],
+        help="each player's value for the rest of the season: expected points above a "
+        "replacement player, under each league's scoring, slots and size",
+    )
+    values.add_argument(
+        "--top",
+        type=whole_number,
+        default=DEFAULT_TOP,
+        metavar="N",
+        help="how many of each league's most valuable players to list (default: %(default)s)",
+    )
     alerts_command = commands.add_parser(
         "alerts",
         parents=[shared, one_league],
@@ -164,11 +180,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="what rides on each NFL game this week, across your lineups, your opponents' "
         "and your open bets",
     )
-    for weekly in (projections, start_sit, waivers, matchups, exposure_command):
+    for weekly in (projections, start_sit, waivers, values, matchups, exposure_command):
         weekly.add_argument(
             "--week", type=int, help="week to project, this one or a later one (default: this one)"
         )
-    for weekly in (projections, start_sit, waivers, matchups, playoffs, exposure_command):
+    for weekly in (projections, start_sit, waivers, values, matchups, playoffs, exposure_command):
         weekly.add_argument(
             "--source",
             choices=SOURCES,
@@ -205,10 +221,22 @@ def build_parser() -> argparse.ArgumentParser:
     )
     add_review_command(commands, [shared, one_league])
     add_smart_bets_command(commands)
+    estimate_check.add_check_command(commands)
     bets.add_parser(commands)
     add_backtest_command(commands)
     add_serve_command(commands)
     return parser
+
+
+def whole_number(text: str) -> int:
+    """A count of one or more on the command line."""
+    try:
+        number = int(text)
+    except ValueError:
+        number = 0
+    if number < 1:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a whole number of 1 or more")
+    return number
 
 
 def current_time() -> datetime:
@@ -311,7 +339,7 @@ def weekly_page(report: Report, waivers: WaiverReport) -> str:
         report,
         teams=teams,
         title="Start/sit and waiver report",
-        extra_notes=waiver_report.FOOTNOTES,
+        extra_notes=waivers.notes,
     )
     return render_html(page)
 
@@ -422,6 +450,9 @@ def run_week(
         return 0
     if args.command == "exposure":
         return show_exposure(context, lineups, settings)
+    if args.command == "values":
+        print(render_values(player_values(context, lineups, args.top)))
+        return 0
     return show_week(args.command, context, lineups, args.html)
 
 
@@ -449,7 +480,11 @@ def run_with_dataset(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passe
         return run_review(args, client, user, lineups, past)
     source = build_source(chosen, dataset)
     context = week_context(args, client, user, Projector(dataset, source=source), season)
-    return 1 if context is None else run_week(args, context, lineups, settings)
+    if context is None:
+        return 1
+    return run_week(
+        args, replace(context, status_max_age=settings.status_max_age), lineups, settings
+    )
 
 
 def run(
@@ -601,6 +636,20 @@ def run_smart_bets(args: argparse.Namespace, settings: Settings, odds: OddsSourc
         return 1
 
 
+def run_check_estimate(
+    args: argparse.Namespace, settings: Settings, odds: OddsSource | None
+) -> int:
+    """The check-estimate command. It needs an API key for The Odds API, and spends credits."""
+    now = current_time().astimezone(PENNSYLVANIA)
+    try:
+        with odds_source(settings, odds) as source:
+            print(estimate_check.run(source, estimate_check.plan_from(args), now))
+            return 0
+    except OddsError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+
+
 @contextmanager
 def odds_source(
     settings: Settings, odds: OddsSource | None, refresh: bool = False
@@ -645,7 +694,12 @@ def main(
         return 2
     if args.command == "serve":
         return run_serve(args, settings)
-    betting = {"promos": run_promos, "smart-bets": run_smart_bets, "bets": run_bets}
+    betting = {
+        "promos": run_promos,
+        "smart-bets": run_smart_bets,
+        "bets": run_bets,
+        "check-estimate": run_check_estimate,
+    }
     if args.command in betting:
         return betting[args.command](args, settings, odds)
     owns_client = client is None

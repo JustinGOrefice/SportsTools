@@ -306,6 +306,67 @@ def test_a_questionable_starter_without_a_replacement() -> None:
     )
 
 
+def test_an_out_of_date_status_still_rules_a_starter_out_but_says_it_is_out_of_date() -> None:
+    absent = player("Absent", "RB", 18.0, injury_status="Out")
+    backup = player("Backup", "RB", 6.0)
+
+    advice = recommend([("RB", absent)], [backup], stale_statuses=True)
+
+    # The old status is the best guess there is, so he is still not started...
+    assert started(advice) == [("RB", "Backup")]
+    assert advice.stale_statuses
+    # ...but no reason presents it as a current fact.
+    assert advice.calls[0].reasons[0] == (
+        "Replaces Absent, who is listed Out, by a status that is out of date."
+    )
+    (sitting,) = advice.bench
+    assert sitting.reasons == (
+        "He is listed Out, by a status that is out of date.",
+        "Check his status before kickoff: he may be able to play.",
+    )
+
+
+def test_an_out_of_date_status_on_a_starter_who_stays() -> None:
+    doubt = player("Doubt", "WR", 14.0, injury_status="Questionable")
+    backup = player("Backup", "WR", 9.0)
+
+    advice = recommend([("WR", doubt)], [backup], stale_statuses=True)
+
+    assert advice.calls[0].reasons[-1] == (
+        "Listed Questionable by a status that is out of date: check that he is active before "
+        "kickoff. If he is not, start Backup."
+    )
+
+
+def test_a_slot_left_empty_by_an_out_of_date_status_says_so() -> None:
+    advice = recommend(
+        [("QB", player("Gone", "QB", 20.0, injury_status="IR"))], stale_statuses=True
+    )
+
+    assert advice.calls[0].reasons == (
+        "Nobody available can fill this slot.",
+        "Gone is listed IR, by a status that is out of date.",
+    )
+
+
+def test_a_game_that_has_started_outranks_an_out_of_date_status() -> None:
+    # He played, so his old status does not take him out of a lineup that is locked.
+    early = player("Early", "RB", 5.0, injury_status="Out", kickoff=KICKOFF - timedelta(days=3))
+
+    advice = recommend([("RB", early)], [player("Backup", "RB", 9.0)], stale_statuses=True)
+
+    call = advice.calls[0]
+    assert (call.player, call.status) == (early, Status.STARTED)
+    assert call.reasons == ("His game has started, so this slot is locked.",)
+
+
+def test_current_statuses_are_not_called_out_of_date() -> None:
+    advice = recommend([("RB", player("Absent", "RB", 18.0, injury_status="Out"))])
+
+    assert not advice.stale_statuses
+    assert "out of date" not in " ".join(advice.calls[0].reasons)
+
+
 def test_a_starter_whose_game_has_started_is_locked() -> None:
     early = player("Early", "RB", 5.0, kickoff=KICKOFF - timedelta(days=3))
     better = player("Better", "RB", 15.0)

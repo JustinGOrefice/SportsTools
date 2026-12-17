@@ -4,7 +4,9 @@ from html.parser import HTMLParser
 
 import pytest
 
+from sportstools.lineup import freshness
 from sportstools.lineup.advice import Change, Move
+from sportstools.lineup.freshness import DataAge
 from sportstools.lineup.report import (
     MODEL_NOTE,
     NOTES,
@@ -365,3 +367,98 @@ def test_a_report_shows_the_notes_it_was_given() -> None:
     assert "do not know about snap counts" not in text
     assert f"<p>{MODEL_NOTE.replace(chr(39), '&#x27;')}</p>" in page
     assert "do not know about snap counts" not in page
+
+
+def aged(statuses_age: timedelta | None, projections_age: timedelta | None = None) -> Report:
+    """A one-team report whose statuses and projections were read this long before it ran."""
+    starters = (("RB", player("Hurt", "RB", 12.0, injury_status="Questionable")),)
+    data = DataAge(
+        BEFORE,
+        None if statuses_age is None else BEFORE - statuses_age,
+        None if projections_age is None else BEFORE - projections_age,
+    )
+    entry = LeagueLineup(LEAGUE, team_lineup(starters))
+    advice = recommend(starters, stale_statuses=data.statuses_uncertain)
+    return Report(2026, 15, BEFORE, [TeamAdvice(entry, advice)], data_age=data)
+
+
+def test_the_text_report_starts_with_how_current_the_statuses_are() -> None:
+    text = render_text(aged(timedelta(hours=2), projections_age=timedelta(hours=3)))
+
+    assert text.startswith(
+        "Injury statuses are current: Sleeper's player list was fetched Fri Dec 18, 4:00 PM "
+        "UTC, 2 h 0 min ago. Sleeper asks for it at most once a day.\n"
+        "Projections were built Fri Dec 18, 3:00 PM UTC, 3 h 0 min ago, from nflverse's past "
+        "games and schedule, which are downloaded again after a day. Past games say nothing "
+        "about who is active today.\n"
+        "\n"
+        "Synthetic League (2026), week 15: Synthetic Squad\n"
+    )
+    assert "WARNING" not in text
+    assert "out of date" not in text
+
+
+def test_the_text_report_warns_when_the_statuses_are_out_of_date() -> None:
+    text = render_text(aged(timedelta(hours=30)))
+
+    first, team = text.split("\n\n")[:2]
+    assert first.startswith("WARNING: Injury statuses are out of date: ")
+    assert "fetched Thu Dec 17, 12:00 PM UTC, 1 d 6 h ago, past the 24-hour limit" in first
+    assert team.splitlines()[2] == f"  WARNING: {freshness.TEAM_WARNING}"
+    # The status stays on the player, and his reason says it is out of date.
+    assert "Hurt (RB, KC) [Questionable]" in team
+    assert "Listed Questionable by a status that is out of date" in team
+
+
+def test_the_text_report_warns_when_the_statuses_have_no_fetch_time() -> None:
+    text = render_text(aged(None))
+
+    assert text.startswith(
+        "WARNING: When Sleeper's player list was fetched is not known, so the injury "
+        "statuses may be out of date."
+    )
+    assert f"  WARNING: {freshness.TEAM_WARNING}" in text
+
+
+def test_a_report_without_data_ages_says_nothing_about_them() -> None:
+    text = render_text(report((("QB", player("1", "QB", 20.0)),)))
+
+    assert text.startswith("Synthetic League (2026), week 15")
+
+
+def page_text(page: str) -> str:
+    outline = Outline()
+    outline.feed(page)
+    assert outline.open == []
+    return " ".join(" ".join(outline.text).split())
+
+
+def test_the_html_report_shows_current_statuses_quietly_in_its_header() -> None:
+    page = render_html(aged(timedelta(minutes=10)))
+
+    header = page.split("</header>")[0]
+    assert (
+        '<p class="soft">Injury statuses are current: Sleeper&#x27;s player list was fetched '
+        "Fri Dec 18, 5:50 PM UTC, 10 min ago."
+    ) in header
+    assert 'class="stale"' not in page
+    assert "Injury statuses are current" in page_text(page)
+
+
+def test_the_html_report_warns_when_the_statuses_are_out_of_date() -> None:
+    page = render_html(aged(timedelta(days=2), projections_age=timedelta(hours=8)))
+
+    header = page.split("</header>")[0]
+    assert '<p class="stale">Injury statuses are out of date:' in header
+    assert '<p class="soft">Projections were built Fri Dec 18' in header
+    section = page.split("<section>")[1]
+    assert f'<p class="stale">{freshness.TEAM_WARNING}</p>' in section
+    text = page_text(page)
+    assert "past the 24-hour limit" in text
+    assert "Listed Questionable by a status that is out of date" in text
+
+
+def test_the_html_report_warns_when_the_statuses_have_no_fetch_time() -> None:
+    page = render_html(aged(None))
+
+    assert '<p class="stale">When Sleeper&#x27;s player list was fetched is not known' in page

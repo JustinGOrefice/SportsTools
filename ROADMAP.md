@@ -114,7 +114,8 @@ Every start/sit call carries a percentage, so it needs a definition that can be 
 - The confidence in "start A over B" is the probability that A outscores B that week. A call
   near 50% is a coin flip and the tool says so.
 - In version 1 the spread comes from how wrong past projections have been, by position and
-  projection size, times a setting that the Phase 7 backtest fits. The setting is 1.06.
+  projection size, times a setting that the Phase 7 backtest fits for each projection
+  source. The setting is 0.99 for the usage model, the default, and 1.06 for the baseline.
 - Two players in the same game are linked by a second setting, the correlation between
   their scores. The Phase 7 backtest measures it, and it is 0: their scores are
   independent.
@@ -491,6 +492,15 @@ width for the owner's league in its last regular-season week, which showed the t
 column wider than the screen; its gaps were narrowed the same day so that every column
 fits. No result of that run is recorded here.
 
+The tab gained the bracket on 2026-12-17, after the owner's test of week 14 found that it
+only showed his own next match, and nothing once his team missed the playoffs
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). Under the table it lists
+every match on the way to the title, every team's, with its result, Sleeper's points so
+far and each team's chance to win it, as `sportstools playoffs` prints them. A team outside
+the bracket, or knocked out of it, now sees the bracket and the table too, where the tab
+used to say only that the team was not in it. It has only been tested against made-up
+data so far.
+
 A Review page followed on 2026-12-12, in the main links, for the first part of
 [#74](https://github.com/JustinGOrefice/SportsTools/issues/74). It shows what
 `sportstools review` prints, from `/api/review`: in each league, the season in a few
@@ -813,12 +823,33 @@ The fair chance for a line with one side was built on 2026-12-11, in `odds/conse
 
 Left out so far: one game is a small sample, and all but one of the 21 lines were a point
 from the book's main line. An estimate further out is less sure than the figure says, and
-nothing limits how far out one is made. It should be measured again on more games and other
-markets, which costs a credit for each market in each game
-([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)). The search for the best
-prop under a profit boost ([#49](https://github.com/JustinGOrefice/SportsTools/issues/49))
-still reads no props, and the smart bets still count a line only when books price both of
-its sides.
+nothing limited how far out one was made. On 2026-12-17 the owner chose to build a limit
+and to spend about 40 credits measuring the estimate again
+([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)). Built that day:
+
+- A line whose price's implied chance is more than `MAX_ESTIMATE_GAP` from that of the
+  same side of the book's line in full gets no estimate from that book. How far the 21
+  lines were in chance was not recorded, so it started at 10 points, a judgment, to be
+  set from the check below. When every book that shows the bet is left out this way, the
+  report says so in place of saying that no line for the player is priced in full.
+- `sportstools check-estimate` reads games that have not kicked off, each for one player
+  prop market and its alternate lines, the markets taken in turn, and stops before the
+  next read could pass a cap on credits: 40 by default, about 20 games across two
+  markets. It sets each estimate against the other books' fair chance for the same line
+  and prints the miss in bands of distance (under 5, 5 to 10, 10 to 20 and 20 or more
+  points of chance), inside the limit and outside it, by market, beside taking nothing
+  out of the price and beside how far books that price a line in full differ from each
+  other. It was tested on made-up prices only; the owner runs it against real ones.
+
+The owner ran the check that day: 20 games on two receiving markets, 32 credits, 132
+lines. The estimate missed by 2.7 on average and ran 0.8 high, so `TYPICAL_ESTIMATE_MISS`
+stays at 2.8. By distance: under 5 points 2.0 (72 lines), 5 to 10 points 6.5 (10 lines),
+10 to 20 points 2.1 (31 lines), 20 or more 4.0 (19 lines); taking nothing out of the price
+missed by 4.2. So `MAX_ESTIMATE_GAP` went from 10 to 20 points.
+
+Still open on #83: the bonus bet's 70%. The search for the best prop under a profit boost
+([#49](https://github.com/JustinGOrefice/SportsTools/issues/49)) still reads no props, and
+the smart bets still count a line only when books price both of its sides.
 
 When the owner updated `promos.toml` on 2026-12-12, the boosted price from the day before
 was still in it: its game had been played, but it had no `expires`, only the day of its
@@ -951,9 +982,11 @@ Left out so far: closing prices are read only when the owner runs the command, a
 parlays and bets logged in the owner's own words get no closing price. A prop names its
 player in the `player` column since 2026-12-11, which the provider's prop prices name him
 by too, so a closing price for one could be read by the same match later
-([#78](https://github.com/JustinGOrefice/SportsTools/issues/78)). A profit boost cannot be
-recorded when a bet is logged, so the log's to-win leaves it out until the bet is settled
-with `--payout` ([#72](https://github.com/JustinGOrefice/SportsTools/issues/72)).
+([#78](https://github.com/JustinGOrefice/SportsTools/issues/78)). A profit boost has been
+recorded when a bet is logged since [#72](https://github.com/JustinGOrefice/SportsTools/issues/72):
+`bets add --boost` and `--boost-cap` keep it beside the listed odds, the to-win counts it,
+a won bet settles at the boosted payout without `--payout`, and closing-line value compares
+the price before the boost with the close, with the boost's worth shown apart.
 
 The owner logged a first real bet on 2026-12-11 and set his bankroll rules the same day.
 The bet was a player prop in a sport other than the NFL, found with the free game lookup
@@ -1022,12 +1055,13 @@ one.
 The owner ran it on 2026-12-10 over the 2025 and 2026 seasons. The calls fitted best with
 every spread 6% wider, and the owner asked for that to be applied:
 
-- `SPREAD_SCALE` in `src/sportstools/projections/spread.py` is 1.06. Every spread is the
+- `SPREAD_SCALE` in `src/sportstools/projections/spread.py` is 1.06 (it is now
+  `BASELINE_SPREAD_SCALE`, the baseline's own setting). Every spread is the
   typical past miss times that setting, so the +/- figures and the confidence in the
   weekly commands hold it.
 - The backtest grades the spreads with the setting in them. Its best-fitting spread is
   measured against the applied one, and the same line names the setting that would fit
-  best and the range around it. `SPREAD_SCALE` should move only when it falls outside
+  best and the range around it. A setting should move only when it falls outside
   that range on a run over many seasons.
 
 In that run the calls between two players in the same game were right more often than
@@ -1107,10 +1141,10 @@ a second source behind the interface the baseline uses:
   and its snap counts, which start in 2012 and are matched through nflverse's own table
   of players. Both are in the table of sources under "Phase 0 findings". No dependency
   was added.
-- The baseline stays the default. `SPORTSTOOLS_PROJECTIONS=model`, or `--source model` on
-  `projections`, `start-sit`, `waivers`, `matchups`, `playoffs`, `exposure`, `review` and
-  `backtest`, selects the model, and the start/sit report then says which source its
-  projections came from.
+- The baseline stayed the default at first. `SPORTSTOOLS_PROJECTIONS=model`, or
+  `--source model` on `projections`, `start-sit`, `waivers`, `matchups`, `playoffs`,
+  `exposure`, `review` and `backtest`, selected the model, and the start/sit report then
+  says which source its projections came from.
 - `sportstools backtest --compare` replays the same weeks with both sources and scores
   them on the same players: typical miss, average miss and bias by position, and the
   points scored by the lineups each source picks from the same made-up rosters. Each
@@ -1155,6 +1189,33 @@ So the model beat the Phase 2 source on the held-out seasons, by a margin that i
 and small: about one part in a hundred of the typical miss, and two thirds of a point a
 lineup each week. Switching the default to it is the owner's decision. If it becomes the
 default, `SPREAD_SCALE` should be fitted again for it, on many seasons.
+
+On 2026-12-17 the owner chose to make the usage model the default, with its spread setting
+fitted again in the same change
+([#9](https://github.com/JustinGOrefice/SportsTools/issues/9)):
+
+- `DEFAULT_SOURCE` in `src/sportstools/projections/sources.py` is the model, so the weekly
+  commands, `review`, `backtest` and the web app's service use it unless
+  `SPORTSTOOLS_PROJECTIONS=baseline` or `--source baseline` says otherwise.
+- Each source now carries its own spread setting. `SPREAD_SCALE` became
+  `BASELINE_SPREAD_SCALE`, still 1.06, and the model has `MODEL_SPREAD_SCALE`. The
+  backtest's setup line and spread line name the setting of the source replayed.
+- The fit was run on nflverse's public results for the 2012 to 2026 seasons, with the
+  2012 season used only as history, under half-point scoring, with stand-in ids in place
+  of DynastyProcess's table and none of the owner's leagues. Each season was replayed with
+  the model at the old 1.06 and graded with the default lineup, 12 teams and seed 1.
+- Over the 2013 to 2026 seasons, 240 weeks, the setting that fitted best was 0.99 with 20
+  leagues a week and 1.00 with 60, with 0.96 to 1.03 fitting about as well. That range
+  leaves out 1.06. The 2020 to 2026 seasons alone, 121 weeks the model was not fitted on,
+  gave 0.98 and 0.99, the 2016 to 2026 seasons 0.98 and 0.99, and the 2013 to 2019
+  seasons 1.01 and 1.00. Single seasons ranged from 0.93 to 1.14, which is why the fit
+  rests on all of them. So `MODEL_SPREAD_SCALE` is 0.99.
+- Replayed again with 0.99 in place, the 2013 to 2026 calls stated 62.3% and were right
+  62.5% of the time, inside the margin of 0.4 points. The calls stated above 90% on the
+  2020 to 2026 seasons were still too confident: stated 92.1%, right 86.7%, across 562
+  calls, with a margin of 5.4. In the calls stated at 80% or more the starter was
+  projected 10.0 points ahead and finished 9.7 ahead, so the projected gaps held up.
+- Player prop lines are left for later, as the owner asked.
 
 Left out of the model:
 
@@ -1392,6 +1453,32 @@ A further feature, asked for by the owner on 2026-12-11 and not built:
   rating made before the season can give. It would also supply the decision as it stood
   on draft day, which the review leaves out now.
 
+### Player values
+
+[#1](https://github.com/JustinGOrefice/SportsTools/issues/1). The owner chose on
+2026-12-17 to value players for the rest of this season above a replacement player, and to
+add their worth in later seasons, from age curves fitted on past seasons, for the dynasty
+league.
+
+Built on 2026-12-17 in `src/sportstools/values/`, with `sportstools values` to show it:
+
+- A player's value is the expected points he scores from the current week to the league's
+  last week of playoffs, minus the replacement player's at his position over the same weeks.
+- The replacement player is the best one the league leaves out of its lineups when every
+  team fills every starting slot: the slots that take one position first, then the flex
+  slots, the narrowest first, each with the best player left at any position it takes.
+- Each league's scoring, starting slots and number of teams go in. Byes, and this week's
+  out or doubtful, count nothing; injured reserve counts nothing in any week.
+
+Still to do:
+
+- Worth in later seasons, from age curves, for keeper and dynasty leagues. With it, the
+  waiver wire's drop in a dynasty league can count what a player is worth beyond this
+  season ([#82](https://github.com/JustinGOrefice/SportsTools/issues/82)).
+- The trade analyzer, draft day against today, and a pick's worth beyond this season in
+  the reviews, which build on these values.
+- Team defences and individual defenders, which have no projections.
+
 ## Suggested order against the calendar
 
 The first plan expected Phases 0 to 2 to be a tight target for this season, and left the
@@ -1419,8 +1506,7 @@ is built:
   ([#31](https://github.com/JustinGOrefice/SportsTools/issues/31)). The player values of
   [#1](https://github.com/JustinGOrefice/SportsTools/issues/1), which the trade analyzer
   and "draft day against today" wait for. Week 1 of a season, which the baseline cannot
-  project yet ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)). And the
-  owner's decision on making the usage model the default.
+  project yet ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)).
 - **August 2027.** Draft tools from the extras list.
 - **September 2027.** The first full season on the complete tool.
 
@@ -1531,6 +1617,20 @@ rough order of value for the effort:
      earlier weeks are over, so its figures do not change.
 
    The Matchup tab shows it with no change of its own, since it shows the command's lines.
+
+   The owner's test after week 14 of a round over two weeks found the first week's points
+   added up nowhere in the round's view, so on 2026-12-17 (#76):
+
+   - `matchups` gives the round's score so far, Sleeper's points for every starter whose
+     game has kicked off in either week, and says which week is still to play. It is left
+     out until a game of the round has kicked off.
+   - It gives the projected round total too: the two weeks' projected scores added, their
+     spreads added as squares, since the weeks are independent.
+   - `playoffs` gives each match's points so far, over the weeks of its round that have
+     kicked off, in the next match of the headline and in the bracket.
+
+   The Matchup and Playoffs tabs show the same lines. Neither has been run against the
+   owner's leagues yet.
 
    The chance to win the title followed the same day, in
    `src/sportstools/lineup/playoffs.py`, with `sportstools playoffs` to show it:
@@ -1698,6 +1798,7 @@ src/sportstools/
                  the chance to win a matchup, and the chances to make the playoffs and
                  win the title
   waivers/       free-agent ranking, drop candidates, bid suggestions
+  values/        each player's worth above a replacement player in a league
   exposure/      what rides on each game across the leagues and the open bets
   review/        past lineups graded against the best there were and the tool's own,
                  the draft's picks against the going rate, the trades and the waiver moves,
@@ -1710,7 +1811,7 @@ src/sportstools/
   api/           FastAPI service
   cli.py         the command line
   config.py      settings from the environment and `.env`
-  weekly.py      one week's lineup, waiver, alert, matchup, playoff and exposure work,
+  weekly.py      one week's lineup, waiver, value, alert, matchup, playoff and exposure work,
                  shared by the CLI and the service
   betting.py     the promotions and smart bets work, shared the same way
   store.py       SQLite, for the backtest runs the web app shows

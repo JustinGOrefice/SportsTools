@@ -7,7 +7,7 @@ import pytest
 from sportstools.projections.base import PointsProjection, StatProjection
 from sportstools.projections.baseline import BaselineConfig
 from sportstools.projections.outlook import PlayerOutlook, Projector
-from sportstools.projections.spread import DEFAULT_SPREAD, SPREAD_SCALE
+from sportstools.projections.spread import BASELINE_SPREAD_SCALE, DEFAULT_SPREAD
 from sportstools.sleeper.models import League, Player, ScoringSettings
 from tests.fakes import league_json, players_json, standard_dataset
 
@@ -56,8 +56,8 @@ def test_the_spread_is_the_typical_miss_of_past_projections() -> None:
     # In each of weeks 4 to 14 the quarterback's projection missed by 0.02 points times the
     # week, the receiver's by 0.1 times the week, and the other five players' by nothing.
     # The squares of those weeks add up to 1,001, over 77 projections. Every spread is
-    # that typical miss, widened by the setting.
-    expected = SPREAD_SCALE * math.sqrt((0.02**2 + 0.1**2) * 1001 / 77)
+    # that typical miss, widened by the baseline's setting.
+    expected = BASELINE_SPREAD_SCALE * math.sqrt((0.02**2 + 0.1**2) * 1001 / 77)
     assert quarterback.spread == pytest.approx(expected)
     assert tight_end.spread == pytest.approx(expected)
 
@@ -112,7 +112,9 @@ def test_the_spread_is_measured_once_for_each_scoring() -> None:
     # Catches never vary in the synthetic data, so those projections never miss.
     assert projector.spread_model(catches, 2026, WEEK).spread("WR", 6.0) == pytest.approx(0.0)
     assert model.typical_miss("WR", 6.0) == pytest.approx(math.sqrt(0.1**2 * 1001 / 77))
-    assert model.spread("WR", 6.0) == pytest.approx(SPREAD_SCALE * model.typical_miss("WR", 6.0))
+    assert model.spread("WR", 6.0) == pytest.approx(
+        BASELINE_SPREAD_SCALE * model.typical_miss("WR", 6.0)
+    )
 
 
 def test_an_outlook_gives_its_points_projection() -> None:
@@ -149,6 +151,9 @@ def test_a_player_without_a_team_or_a_game_is_in_nobody_s_game() -> None:
 class FixedSource:
     """A projection source that gives one receiver 4 catches every week."""
 
+    # Its own spread setting, which the projector widens its spreads by.
+    spread_scale = 1.5
+
     def __init__(self) -> None:
         self.teams: list[Mapping[str, str | None] | None] = []
 
@@ -168,9 +173,10 @@ def test_any_projection_source_can_stand_in_for_the_baseline() -> None:
     receiver, quarterback = projector.outlooks(league, ["103", "101"], players, 2026, WEEK)
 
     # 4 catches at a point each. The spread is measured on the same source's past weeks,
-    # 4 to 14, which are too few projections to measure, so the default is used.
+    # 4 to 14, which are too few projections to measure, so the default is used, widened
+    # by the source's own setting.
     assert (receiver.points, receiver.games) == (4.0, 3)
-    assert receiver.spread == pytest.approx(SPREAD_SCALE * DEFAULT_SPREAD)
+    assert receiver.spread == pytest.approx(1.5 * DEFAULT_SPREAD)
     assert projector.spread_model(league.scoring, 2026, WEEK).samples == 11
     assert quarterback.projection is None
     # The week asked for gets every player's current team; the past weeks do not.

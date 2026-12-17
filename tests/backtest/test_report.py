@@ -21,10 +21,14 @@ from sportstools.backtest.report import (
     spread_line,
 )
 from sportstools.backtest.scores import Band, GapCheck, Link, SpreadFit
+from sportstools.projections.sources import BASELINE, MODEL, SPREAD_SETTINGS
 from sportstools.sleeper.models import RosterSlots
 from tests.backtest.builders import call, graded
 
 GENERATED = datetime(2026, 12, 10, 23, 30, tzinfo=UTC)
+# Each source's spread setting, by its name in `spread.py`.
+BASELINE_SETTING = SPREAD_SETTINGS[BASELINE]
+MODEL_SETTING = SPREAD_SETTINGS[MODEL]
 SETUP = Setup(
     seasons=[2025, 2026],
     scoring="standard, with 0.5 points for each reception",
@@ -33,6 +37,7 @@ SETUP = Setup(
     leagues=5,
     seed=1,
     min_points=5.0,
+    source=BASELINE,
 )
 
 
@@ -103,6 +108,21 @@ def test_the_report_names_the_projection_source_replayed() -> None:
     )
 
 
+def test_the_setup_gives_the_spread_setting_of_the_source_replayed() -> None:
+    model = render_text(report(setup=replace(SETUP, source=MODEL)))
+
+    assert replace(SETUP, source=MODEL).applied_scale == 0.99
+    assert SETUP.applied_scale == 1.06
+    assert (
+        "Spreads: the typical past miss times 0.99, the setting the weekly commands use with "
+        "these projections (MODEL_SPREAD_SCALE).\n"
+    ) in model
+    assert "already hold the setting of 0.99 (MODEL_SPREAD_SCALE)" in model
+    # A name with no setting of its own is graded at the typical miss itself.
+    assert replace(SETUP, source="another").applied_scale == 1.0
+    assert replace(SETUP, source="another").scale_setting == "no setting"
+
+
 def test_render_text() -> None:
     text = render_text(report())
 
@@ -114,7 +134,7 @@ def test_render_text() -> None:
         "Made-up leagues: 5 a week, each of 12 teams starting QB, RB, FLEX with a bench of 2 "
         "(seed 1).\n"
         "Spreads: the typical past miss times 1.06, the setting the weekly commands use "
-        "(SPREAD_SCALE).\n"
+        "with these projections (BASELINE_SPREAD_SCALE).\n"
         "\n"
         "Start/sit calls: 6 graded\n"
         "  Stated          Calls   Average    Right   Difference      Verdict\n"
@@ -130,8 +150,8 @@ def test_render_text() -> None:
         "  Average gap between stated and right across the bands: 24.2 points.\n"
         "  Best-fitting spread: 0.66 times the spreads used, but these 2 weeks are too few "
         "to pin it down: spreads far narrower and far wider fit them about as well. The "
-        "spreads used already hold the setting of 1.06 (SPREAD_SCALE), so the setting that "
-        "fits best is 0.70, which says little yet.\n"
+        "spreads used already hold the setting of 1.06 (BASELINE_SPREAD_SCALE), so the "
+        "setting that fits best is 0.70, which says little yet.\n"
         "  Calls stated at 80% or more: across 2 calls the starter was projected 2.0 points "
         "ahead and finished 2.0 ahead (+0.0 ± 0.0), which is inside its margin, so the "
         "projected gaps held up.\n"
@@ -230,41 +250,45 @@ def test_headline(right: float, margin: float | None, ending: str) -> None:
     ],
 )
 def test_spread_line_without_a_range(scale: float, ending: str) -> None:
-    assert spread_line(SpreadFit(scale, None, 1), 1.0) == (
+    assert spread_line(SpreadFit(scale, None, 1), 1.0, MODEL_SETTING) == (
         f"Best-fitting spread: {scale:.2f} times the spreads used, {ending} "
-        "The spreads used already hold the setting of 1.00 (SPREAD_SCALE), so the setting "
-        f"that fits these calls best is {scale:.2f}. These calls cannot say how steady that "
-        "figure is."
+        "The spreads used already hold the setting of 1.00 (MODEL_SPREAD_SCALE), so the "
+        f"setting that fits these calls best is {scale:.2f}. These calls cannot say how "
+        "steady that figure is."
     )
 
 
 def test_spread_line_gives_the_setting_that_fits_best() -> None:
     # The fit is measured against spreads that already hold the setting, so the setting
     # that fits best is the two multiplied.
-    assert "of 1.06 (SPREAD_SCALE), so the setting that fits these calls best is 1.06." in (
-        spread_line(SpreadFit(1.0, None, 1))
+    assert (
+        "of 1.06 (BASELINE_SPREAD_SCALE), so the setting that fits these calls best is "
+        "1.06." in spread_line(SpreadFit(1.0, None, 1), 1.06, BASELINE_SETTING)
     )
-    assert "calls best is 1.17." in spread_line(SpreadFit(1.1, None, 1), 1.06)
-    assert "of 1.20 (SPREAD_SCALE), so the setting that fits these calls best is 1.08." in (
-        spread_line(SpreadFit(0.9, None, 1), 1.2)
+    assert "calls best is 1.17." in spread_line(SpreadFit(1.1, None, 1), 1.06, BASELINE_SETTING)
+    assert (
+        "of 0.99 (MODEL_SPREAD_SCALE), so the setting that fits these calls best is "
+        "0.89." in spread_line(SpreadFit(0.9, None, 1), 0.99, MODEL_SETTING)
     )
 
 
 def test_spread_line_gives_the_range_the_weeks_allow() -> None:
-    assert spread_line(SpreadFit(1.02, 1.04, 188)) == (
+    assert spread_line(SpreadFit(1.02, 1.04, 188), 1.06, BASELINE_SETTING) == (
         "Best-fitting spread: 1.02 times the spreads used. Anything from 0.98 to 1.06 fits "
         "these 188 weeks about as well, so the spreads are the right size as far as these "
-        "weeks can tell. The spreads used already hold the setting of 1.06 (SPREAD_SCALE), "
-        "so the setting that fits best is 1.08, and 1.04 to 1.12 would do about as well."
+        "weeks can tell. The spreads used already hold the setting of 1.06 "
+        "(BASELINE_SPREAD_SCALE), so the setting that fits best is 1.08, and 1.04 to 1.12 "
+        "would do about as well."
     )
 
 
 def test_spread_line_says_what_narrows_a_wide_range() -> None:
-    assert spread_line(SpreadFit(1.02, 1.09, 31)) == (
+    assert spread_line(SpreadFit(1.02, 1.09, 31), 1.06, BASELINE_SETTING) == (
         "Best-fitting spread: 1.02 times the spreads used. Anything from 0.94 to 1.11 fits "
         "these 31 weeks about as well, so the spreads are the right size as far as these "
-        "weeks can tell. The spreads used already hold the setting of 1.06 (SPREAD_SCALE), "
-        "so the setting that fits best is 1.08, and 0.99 to 1.18 would do about as well. "
+        "weeks can tell. The spreads used already hold the setting of 1.06 "
+        "(BASELINE_SPREAD_SCALE), so the setting that fits best is 1.08, and 0.99 to 1.18 "
+        "would do about as well. "
         "That range is wide because the weeks are few: more seasons narrow it, and more "
         "leagues hardly do."
     )
@@ -274,25 +298,25 @@ def test_spread_line_says_what_narrows_a_wide_range() -> None:
 def test_spread_line_says_when_the_spreads_used_are_outside_the_range(
     scale: float, wanted: str
 ) -> None:
-    line = spread_line(SpreadFit(scale, 1.04, 188), 1.0)
+    line = spread_line(SpreadFit(scale, 1.04, 188), 1.0, MODEL_SETTING)
 
     assert line == (
         f"Best-fitting spread: {scale:.2f} times the spreads used. Anything from "
         f"{scale / 1.04:.2f} to {scale * 1.04:.2f} fits these 188 weeks about as well, so "
         f"the calls would have fitted better with {wanted} spreads. The spreads used "
-        "already hold the setting of 1.00 (SPREAD_SCALE), so the setting that fits best is "
-        f"{scale:.2f}, and {scale / 1.04:.2f} to {scale * 1.04:.2f} would do about as well."
+        "already hold the setting of 1.00 (MODEL_SPREAD_SCALE), so the setting that fits best "
+        f"is {scale:.2f}, and {scale / 1.04:.2f} to {scale * 1.04:.2f} would do about as well."
     )
 
 
 @pytest.mark.parametrize("margin", [1.6, 65.0])
 def test_spread_line_says_when_the_weeks_cannot_pin_the_fit_down(margin: float) -> None:
     # A range from well under the spreads used to well over them says nothing.
-    assert spread_line(SpreadFit(1.0, margin, 2)) == (
+    assert spread_line(SpreadFit(1.0, margin, 2), 1.06, BASELINE_SETTING) == (
         "Best-fitting spread: 1.00 times the spreads used, but these 2 weeks are too few "
         "to pin it down: spreads far narrower and far wider fit them about as well. The "
-        "spreads used already hold the setting of 1.06 (SPREAD_SCALE), so the setting that "
-        "fits best is 1.06, which says little yet."
+        "spreads used already hold the setting of 1.06 (BASELINE_SPREAD_SCALE), so the "
+        "setting that fits best is 1.06, which says little yet."
     )
 
 

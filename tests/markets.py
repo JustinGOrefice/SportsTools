@@ -42,5 +42,6 @@ def write_markets(path: Path, text: str | None = None) -> Path:
     """Write a list to `path`: the given text, or every sport and market the tests read."""
     if text is None:
         text = "\n".join(entry(BOOKS, sport, MARKETS) for sport in SPORTS)
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     return path

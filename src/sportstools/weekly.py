@@ -1,19 +1,20 @@
 """One week's work for a set of leagues: the outlooks, the start/sit calls, the waiver targets,
-the alerts on the lineups as they are set, the chance to win each matchup, the chance to win
-each title and what rides on each game.
+the player values, the alerts on the lineups as they are set, the chance to win each matchup,
+the chance to win each title and what rides on each game.
 
 The command line and the web service both call these, so each shows the same answers.
 """
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sportstools.bets.models import Bet
 from sportstools.exposure.tally import Exposure, tally
 from sportstools.lineup import matchup_report, playoffs_report
 from sportstools.lineup.advice import advise
 from sportstools.lineup.alerts import AlertReport, GameWeek, team_alerts
+from sportstools.lineup.freshness import DEFAULT_STATUS_MAX_AGE, DataAge
 from sportstools.lineup.matchup import GAME_LENGTH, Counted, OtherWeek, Side, assess, gap, side
 from sportstools.lineup.matchup_report import MatchupReport, TeamMatchup
 from sportstools.lineup.playoffs import (
@@ -25,6 +26,7 @@ from sportstools.lineup.playoffs import (
     title_path,
 )
 from sportstools.lineup.playoffs_report import (
+    MatchScore,
     PlayoffOutlook,
     PlayoffRace,
     PlayoffsReport,
@@ -63,8 +65,10 @@ from sportstools.sleeper.models import (
     Roster,
     User,
 )
-from sportstools.waivers.pool import budget_left, free_agents, open_spots
-from sportstools.waivers.report import TeamWaivers, WaiverReport
+from sportstools.values.report import TeamValues, ValuesReport
+from sportstools.values.worth import league_values
+from sportstools.waivers.pool import budget_left, free_agents, open_spots, rostered
+from sportstools.waivers.report import TeamWaivers, WaiverReport, footnotes_for
 from sportstools.waivers.targets import (
     FINAL_WEEK,
     TRENDING_HOURS,
@@ -95,6 +99,8 @@ class Week:
     season: int
     week: int
     now: datetime
+    # How old the injury statuses may be before the start/sit calls show them as out of date.
+    status_max_age: timedelta = DEFAULT_STATUS_MAX_AGE
 
     def game_week(self) -> GameWeek:
         """The week as the lineup alerts check it: its games, without projections."""
@@ -187,10 +193,57 @@ def waiver_targets(context: Week, lineups: Sequence[LeagueLineup]) -> WaiverRepo
     adds = context.client.trending("add", lookback_hours=TRENDING_HOURS, limit=TRENDING_LIMIT)
     trending = {player.player_id: player.count for player in adds}
     teams = [TeamWaivers(entry, team_waivers(context, entry, trending)) for entry in lineups]
-    return WaiverReport(context.season, context.week, teams)
+    notes = footnotes_for(context.projector.source)
+    return WaiverReport(context.season, context.week, teams, notes)
+
+
+def team_values(context: Week, entry: LeagueLineup) -> TeamValues:
+    """Each player's value in a league for the rest of the season, the owner's marked."""
+    league, lineup = entry.league, entry.lineup
+    if lineup is None:
+        return TeamValues(entry, None)
+    ahead = horizon(
+        context.projector.dataset.schedule,
+        context.season,
+        context.week,
+        last_playoff_week(league.settings) or FINAL_WEEK,
+    )
+    rosters = context.client.rosters(league.league_id)
+    taken = rostered(rosters)
+    # Everyone who could start in the league: the rostered players and the free agents.
+    wanted = [*taken, *free_agents(league, rosters, context.players)]
+    outlooks = [
+        {
+            outlook.player_id: outlook
+            for outlook in context.projector.outlooks(
+                league, wanted, context.players, context.season, week
+            )
+        }
+        for week in ahead
+    ]
+    teams = league.total_rosters or len(rosters)
+    values = league_values(league.roster_slots.starting, teams, ahead, outlooks)
+    return TeamValues(entry, values, frozenset(places(entry)), taken)
+
+
+def player_values(context: Week, lineups: Sequence[LeagueLineup], top: int) -> ValuesReport:
+    teams = [team_values(context, entry) for entry in lineups]
+    return ValuesReport(context.season, context.week, teams, top)
+
+
+def data_age(context: Week) -> DataAge:
+    """When the injury statuses and the projections' data were read, as of now."""
+    return DataAge(
+        now=context.now,
+        statuses_as_of=context.client.players_as_of,
+        projections_as_of=context.projector.dataset.fetched_at,
+        status_max_age=context.status_max_age,
+        statuses_refresh_failed=context.client.players_refresh_failed,
+    )
 
 
 def start_sit(context: Week, lineups: Sequence[LeagueLineup]) -> Report:
+    ages = data_age(context)
     teams = [
         TeamAdvice(
             entry,
@@ -198,6 +251,7 @@ def start_sit(context: Week, lineups: Sequence[LeagueLineup]) -> Report:
                 entry.lineup,
                 {outlook.player_id: outlook for outlook in roster_outlooks(context, entry)},
                 context.now,
+                stale_statuses=ages.statuses_uncertain,
             )
             if entry.lineup
             else None,
@@ -205,7 +259,7 @@ def start_sit(context: Week, lineups: Sequence[LeagueLineup]) -> Report:
         for entry in lineups
     ]
     notes = notes_for(context.projector.source)
-    return Report(context.season, context.week, context.now, teams, notes=notes)
+    return Report(context.season, context.week, context.now, teams, notes=notes, data_age=ages)
 
 
 def lineup_alerts(
@@ -669,11 +723,7 @@ def _title(  # noqa: PLR0913, PLR0917 - what `team_playoffs` has read, passed on
     # A bracket Sleeper has laid out but not filled has no places to seed or follow yet.
     if not teams:
         return TeamPlayoffs(entry, skipped=playoffs_report.NO_BRACKET)
-    if race is None and roster.roster_id not in teams:
-        early = context.week < first_week
-        return TeamPlayoffs(
-            entry, skipped=playoffs_report.NOT_IN_YET if early else playoffs_report.NOT_IN
-        )
+    # A team outside the bracket still sees it, and the headline says it is not in it.
     rounds = max(match.round_number for match in bracket)
     round_type = entry.league.settings.playoff_round_type
     played = round_weeks(first_week, round_type, rounds)
@@ -691,8 +741,49 @@ def _title(  # noqa: PLR0913, PLR0917 - what `team_playoffs` has read, passed on
         seeded = seeded_title(path, slots, race.odds, played, weeks.chance)
         teams |= set(seeded.title)
     names = {team: weeks.names.get(team, f"Team {team}") for team in teams}
-    outlook = PlayoffOutlook(roster.roster_id, names, odds, context.week, first_week, seeded)
+    scores = _match_scores(context, path, played, weeks) if seeded is None else {}
+    outlook = PlayoffOutlook(
+        roster.roster_id,
+        names,
+        odds,
+        context.week,
+        first_week,
+        seeded,
+        scores=scores,
+        reseeds=reseeds,
+    )
     return TeamPlayoffs(entry, outlook)
+
+
+def _match_scores(
+    context: Week,
+    path: Sequence[BracketMatch],
+    played: Mapping[int, tuple[int, ...]],
+    weeks: _LeagueWeeks,
+) -> dict[int, MatchScore]:
+    """Each match's points so far, for the matches whose two teams are set.
+
+    A week of a round counts once a starter of either team has kicked off in it: at Sleeper's
+    points once it is over, and at the points so far while it is on.
+    """
+    scores = {}
+    for match in path:
+        first, second = match.team1, match.team2
+        if first is None or second is None:
+            continue
+        started = tuple(
+            week
+            for week in played.get(match.round_number, ())
+            if week <= context.week
+            and (weeks.side(first, week).started or weeks.side(second, week).started)
+        )
+        if started:
+            scores[match.number] = MatchScore(
+                started,
+                sum(weeks.side(first, week).so_far for week in started),
+                sum(weeks.side(second, week).so_far for week in started),
+            )
+    return scores
 
 
 def title_chances(context: Week, lineups: Sequence[LeagueLineup]) -> PlayoffsReport:

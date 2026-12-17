@@ -141,8 +141,8 @@ class Exposure:
 
 
 def to_win(bet: Bet) -> float:
-    """What a bet would win, without the stake back. A bonus bet wins the same."""
-    return bet.stake * (bet.price - 1.0)
+    """What a bet would win beyond its stake, with its boost. A bonus bet wins the same."""
+    return bet.to_win
 
 
 def is_over(game: Game, now: datetime) -> bool:

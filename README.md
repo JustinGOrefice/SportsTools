@@ -40,20 +40,22 @@ uv run sportstools matchups      # the chance to win this week's matchup in each
 uv run sportstools playoffs      # the chance to make each league's playoffs and to win its title
 uv run sportstools exposure      # what rides on each game: your starters, your opponents' and your bets
 uv run sportstools waivers       # the free agents worth picking up, and who to drop
+uv run sportstools values        # each player's worth above a replacement player, by league
 uv run sportstools review        # how the lineups you set did, week by week
 uv run sportstools review draft  # how the picks you drafted have turned out
 uv run sportstools review trades # what each side of your trades got afterwards
 uv run sportstools review waivers  # what the players you picked up and dropped did next
 uv run sportstools promos        # the best play for each sportsbook promotion you have
 uv run sportstools smart-bets    # the prices at your books that beat the fair price
+uv run sportstools check-estimate  # measure the estimate for a line with one side (spends credits)
 uv run sportstools bets report   # the return and closing-line value of the bets you log
 uv run sportstools backtest      # how the projections and the confidence figures did on past weeks
 scripts/serve.sh                  # the web app at http://127.0.0.1:8000 (needs Node.js)
 ```
 
 `--league <id or part of the name>` shows one league, and `--username` overrides the
-setting. `--week 15` on `projections`, `start-sit`, `waivers`, `alerts`, `matchups` and
-`exposure` looks at a later week, and on `review` at that week alone. Those six read each
+setting. `--week 15` on `projections`, `start-sit`, `waivers`, `values`, `alerts`, `matchups`
+and `exposure` looks at a later week, and on `review` at that week alone. Those seven read each
 lineup as it is set now, so they refuse a week that is over, and an earlier season, and
 point to `review`, which grades the lineups you set then. `playoffs` refuses an earlier
 season the same way. `--season 2025` looks at another season with `leagues`, `lineup` and
@@ -68,7 +70,9 @@ only documented endpoints and stays far below Sleeper's limit of 1,000 calls a m
 Responses are cached in your user cache directory, outside the repository: rosters,
 matchups and playoff brackets for five minutes, transactions for fifteen, leagues and
 drafts for up to an hour, and the player list for a day, as Sleeper asks. `--refresh`
-fetches everything again except the player list. Set `SPORTSTOOLS_CACHE_DIR` to keep the
+fetches everything again except the player list. If the player list is due to be fetched
+again and Sleeper cannot give it, a copy up to a week old is used instead, and `start-sit`
+says so. Set `SPORTSTOOLS_CACHE_DIR` to keep the
 cache somewhere else. The old `SPORTS_TOOLS_*` setting names are still accepted during
 the rename. If only the old `sports-tools` cache or data directory exists, it is reused;
 new directories are used once they are created.
@@ -88,15 +92,14 @@ Synthetic League (2026), week 15: Synthetic Squad
 ```
 
 - **Points** are what the player is expected to score under that league's own scoring
-  rules, if he plays. The projection is a baseline built here from past results: the
-  average of his games this season and last, weighted towards the latest, pulled a little
-  towards the average for his position, and adjusted by up to 10% for the points the
-  betting lines expect from his team. It does not know about injuries, snap counts or the
-  opposing defence, so it is slow to notice a change in a player's role.
+  rules, if he plays. The projection comes from the
+  [usage model](#the-usage-model-and-the-baseline) built here from past results: his share
+  of his team's chances and snaps, what he does with each chance, the opposing defence and
+  the points the betting lines expect from his team. It does not know about injuries.
 - **+/-** is one standard deviation: how far past projections of that size, for that
-  position, missed under the same scoring, made 6% wider. The miss is measured by
-  projecting each earlier week from only what was known before it, and the 6% is the
-  setting that the [backtest](#backtest) fitted best.
+  position, missed under the same scoring, made 1% narrower. The miss is measured by
+  projecting each earlier week from only what was known before it, and the 1% is the
+  setting that the [backtest](#backtest) fitted best for the usage model.
 - **Games** is how many past games the projection rests on.
 
 These figures are estimates. The [backtest](#backtest) checks them against past seasons,
@@ -105,14 +108,19 @@ near kickoff, so it says nothing about injuries or late scratches.
 Quarterbacks, running backs, receivers, tight ends and kickers are projected. Team
 defences and individual defenders are not.
 
-### A second source: the usage model
+### The usage model and the baseline
 
+The usage model is the default. The baseline it replaced is still there:
 `projections`, `start-sit`, `waivers`, `matchups`, `playoffs`, `exposure`, `review` and
-`backtest` take `--source model`, and `SPORTSTOOLS_PROJECTIONS=model` in `.env` sets it
-for every command and for the web app's service. The baseline stays the default.
+`backtest` take `--source baseline`, and `SPORTSTOOLS_PROJECTIONS=baseline` in `.env` sets
+it for every command and for the web app's service. The baseline is the average of a
+player's games this season and last, weighted towards the latest, pulled a little towards
+the average for his position, and adjusted by up to 10% for the points the betting lines
+expect from his team. It knows nothing of snap counts or the opposing defence, so it is
+slow to notice a change in a player's role.
 
 ```bash
-uv run sportstools start-sit --source model
+uv run sportstools start-sit --source baseline
 ```
 
 - **Usage.** The model takes a player's share of his team's pass attempts, carries and
@@ -131,11 +139,13 @@ uv run sportstools start-sit --source model
   chances are not handed to anyone. It does not use player prop lines, which need a paid
   odds plan.
 
-Its settings were fitted on the 2013 to 2019 seasons and on no later one.
-`sportstools backtest --compare` scores it beside the baseline on the same players and
-weeks: see [Backtest](#backtest). The +/- figures are measured from the model's own past
-misses, with the 6% that was fitted for the baseline, and the backtest says whether that
-setting still fits.
+Its settings were fitted on the 2013 to 2019 seasons and on no later one. On the 2020 to
+2026 seasons it missed by less than the baseline and its lineups scored more, which is why
+it is the default (ROADMAP.md, Phase 7). `sportstools backtest --compare` scores it beside
+the baseline on the same players and weeks: see [Backtest](#backtest). Each source's +/-
+figures are measured from its own past misses and widened by its own spread setting, 0.99
+for the model and 1.06 for the baseline, and the backtest says whether that setting still
+fits.
 
 The statistics and schedules come from [nflverse](https://github.com/nflverse), which
 publishes them under [CC BY 4.0](https://github.com/nflverse/nflverse-data/blob/main/LICENSE.md),
@@ -152,9 +162,12 @@ rest.
 
 `sportstools start-sit` picks the lineup with the most expected points in each league,
 filling every starting slot, flex and superflex included. It lists the changes from your
-current lineup first, then each call. With made-up players, and some rows left out:
+current lineup first, then each call, under a line on how old its injury statuses are.
+With made-up players, and some rows left out:
 
 ```
+Injury statuses are current: Sleeper's player list was fetched Fri Dec 18, 10:00 AM UTC, 2 h 0 min ago. Sleeper asks for it at most once a day.
+
 Synthetic League (2026), week 15: Synthetic Squad
   Projected points: 55.3 now, 66.2 with these changes (+10.9).
   Changes from your current lineup
@@ -185,8 +198,8 @@ committed or posted anywhere.
   in the same game can be linked by a named setting, which is zero because the
   [backtest](#backtest) found no link between them. A call within 5 percentage points of
   50% is a coin flip, and the report says so. The +/-
-  figures hold the 6% that the [backtest](#backtest) of the 2025 and 2026 seasons fitted
-  best. The confidence figures are estimates. The backtest checks them against past
+  figures hold the usage model's spread setting, 0.99, which the [backtest](#backtest) of
+  the 2013 to 2026 seasons fitted best. The confidence figures are estimates. The backtest checks them against past
   seasons on made-up leagues, counting only players who went on to play and using each
   game's betting line as it stood near kickoff. It does not check them on your own
   rosters, and it does not check the waiver percentages or bids at all.
@@ -209,6 +222,16 @@ committed or posted anywhere.
   player stays in the running at his full projection, with a warning.
 - A starter with no projection, such as a team defence, is left where you have him.
   Players on your reserve and taxi lists are not considered.
+- The report, its HTML page and the web app's league page say when Sleeper's player list,
+  which holds the injury statuses, was fetched. Past 24 hours the statuses are marked out of
+  date, with a warning at the top and under each team: each confidence then assumes that
+  every player shown as able to play does play. A player listed as out is still not
+  started, but the call says his status is out of date, so check it before kickoff. The
+  same warning shows when the list's age is not known, or when an older copy is used
+  because Sleeper could not give it. Set `SPORTSTOOLS_STATUS_MAX_AGE_HOURS` in `.env` to
+  change the 24-hour limit. When the projections were built from nflverse's data more
+  than an hour before, the report says when too. Rosters and lineups are read again
+  within minutes, so their age is not shown.
 
 The tool only recommends. Sleeper's API is read-only, so you make the changes in Sleeper.
 
@@ -317,9 +340,13 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
     Chance to win the round of weeks 15 and 16: 41% with your lineup as set, >99% with the start/sit changes.
     Final score in week 15: 100.00 against 98.00, so you start week 16 2.00 points ahead.
     Projected score in week 16: 55.3 ± 1.0 as set and 66.2 ± 1.4 with the changes, against 57.6 ± 1.2.
+    Round score so far, from week 15: 100.00 against 98.00. Week 16 is still to play.
+    Projected round total: 155.3 ± 1.0 as set and 166.2 ± 1.4 with the changes, against 155.6 ± 1.2.
   ```
 
-  The other week counts at Sleeper's points once its games are over, as set with the points
+  The round's score so far adds Sleeper's points for every starter whose game has kicked
+  off, in either week, and is left out until one has. The projected round total adds the
+  two weeks' projected scores. The other week counts at Sleeper's points once its games are over, as set with the points
   so far while they are on, and, before anyone has set a lineup for it, with the lineup
   `start-sit` would set for each team, with today's injury statuses. When Sleeper pairs
   other teams in the round's other week, the chance is for this week alone, and the report
@@ -328,8 +355,8 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
   exit in the league's playoffs, or a league without head-to-head games. So is everything
   once the week's last game has kicked off. A league that also plays each team against the
   median score says that game is left out.
-- `--league` looks at one league, `--week` at another week and `--source model` uses the
-  usage model's projections.
+- `--league` looks at one league, `--week` at another week and `--source baseline` uses the
+  baseline's projections in place of the usage model's.
 - The backtest checks the start/sit calls against past seasons, not this chance to win.
   The output is real league data, opponents included, so it stays out of the repository.
 - The web app's league page shows the same figures and words on its Matchup tab.
@@ -367,6 +394,24 @@ Synthetic League (2026): Synthetic Squad
   the team that scores more over both, and the report says so.
 - The games for third and fifth place are left out: the title game is the last match a
   team reaches by winning. A team with a bye is sure of its next round.
+- Under the table comes the bracket, every team's: each match on the way to the title, with
+  its result once it is decided, Sleeper's points so far once its round has kicked off, and
+  each team's chance to win it. The next match in the headline gives its points so far too,
+  and in a round of two weeks says which weeks they are from. A team outside the bracket,
+  or knocked out of it, still sees the bracket and the table. With made-up teams, once
+  yours is out:
+
+  ```
+    Your team is out of the running for the title.
+    ...
+    Each match on the way to the title:
+      Round 1, in week 15: Sixth Team beat Synthetic Squad (you), 110.25 to 101.50.
+      Round 1, in week 15: Fourth Team against Fifth Team, 50.00 to 40.00 so far. Chance to win it: Fourth Team 75%, Fifth Team 25%.
+      Round 2, in week 16: First Seed against Sixth Team. Chance to win it: First Seed 75%, Sixth Team 25%.
+  ```
+
+  Before the playoffs, while the regular season's games left can still seed it, the
+  bracket is left out.
 - Before the playoffs start, the chance to win the title takes in every bracket the
   regular season's games left may seed, as the chance to make the playoffs below
   describes. Where that chance is left out, it uses the bracket Sleeper has filled from
@@ -378,10 +423,11 @@ Synthetic League (2026): Synthetic Squad
   final, that changes no game, so the chance is given. With more rounds the title chance
   is left out while it is open, with the reason, and the chance to make the playoffs below
   is still given. A team that is out, and the winner once the final is played, are named
-  as before.
+  as before; for them the table is left out, and so is each match of the bracket whose
+  teams are not set yet.
   Following the re-seeding is
   [#66](https://github.com/JustinGOrefice/SportsTools/issues/66).
-- `--league` looks at one league and `--source model` uses the usage model's projections.
+- `--league` looks at one league and `--source baseline` uses the baseline's projections.
   It has no `--week`: it looks ahead from the week it is now.
 - The output is real league data, other teams included, so it stays out of the
   repository.
@@ -487,7 +533,7 @@ Leagues left out
   own words and names no team, such as `--event "Passing yards"`, is tied to the game
   through its player, when it kicks off that day. A prop on a player in no lineup, or on a
   name two starters share, counts on its game alone.
-- `--league`, `--week` and `--source model` work as for `matchups`.
+- `--league`, `--week` and `--source baseline` work as for `matchups`.
 - It shows what rides where and gives no advice on it. The output is real league and bet
   data, so it stays out of the repository.
 
@@ -533,6 +579,55 @@ Synthetic League (2026), week 15: Synthetic Squad
 
 `--html FILE` writes the same page as `start-sit --html`. The trending data is Sleeper's.
 
+## Player values
+
+`sportstools values` gives each player's worth in each league for the rest of the season:
+the expected points he scores from this week to the league's last week of playoffs, minus
+what a replacement player at his position is expected to score over the same weeks. With
+made-up players and `--top 4`, in a league of two teams whose QB and SUPER_FLEX slots start
+every quarterback there is:
+
+```
+Synthetic League (2026): Synthetic Squad
+  Values for weeks 15 to 17, with 2 teams.
+  Replacement level: QB 0.0 (the 3rd best); RB 0.0 (the 3rd best); TE 0.0 (the 3rd best); WR 10.3 (the 5th best).
+
+      Your players                             Points   Value  Plays
+      Quinn Backer (QB, KC)                      54.5   +54.5   3 wk
+      Sam Signal (QB, BUF)                       45.0   +45.0   3 wk
+      Wade Receiver (WR, MIA)                    52.4   +42.0   3 wk
+      Tad Ender (TE, DET)                        19.3   +19.3   2 wk
+      Rush Carrier (RB, DAL)                     14.9   +14.9   3 wk
+      Flex Option (WR, GB) [Questionable]        21.9   +11.6   2 wk
+      Last Man (WR, DAL)                         10.3    +0.0   3 wk
+      Not valued: 2 with no projection or no slot to start in.
+
+      The 4 most valuable in the league        Points   Value  Plays
+   1. Quinn Backer (QB, KC)                      54.5   +54.5   3 wk  yours
+   2. Sam Signal (QB, BUF)                       45.0   +45.0   3 wk  yours
+   3. Wade Receiver (WR, MIA)                    52.4   +42.0   3 wk  yours
+   4. Sore Catcher (WR, BUF) [Out]               45.8   +35.5   2 wk  free agent
+```
+
+- **The replacement player** is the best one the league leaves out of its lineups when
+  every team fills every starting slot. Slots that take one position are filled first,
+  then FLEX, SUPER_FLEX and the like, the one taking the fewest positions first, each with
+  the best player left at any position it takes. So a league of 12 teams with one QB slot
+  starts 12 quarterbacks and the 13th best is the replacement, and a SUPER_FLEX slot raises
+  the bar at quarterback as far as quarterbacks win it.
+- **Each league's own** scoring, starting slots and number of teams go in, so a player can
+  be worth more in one league than another.
+- **Plays** is how many of the weeks he is expected to play. A week on a bye, or ruled out
+  this week as out or doubtful, counts nothing, and he counts in full in the later weeks.
+  Injured reserve and the other statuses that rule a player out count nothing in any week.
+- Team defences and individual defenders have no projections, so they are not valued and
+  their slots are left out of the count.
+- The values cover this season only. In a keeper or dynasty league a player can be worth
+  more than he shows.
+
+`--top N` lists that many of each league's most valuable players (20 by default). The
+same values are what the trade analyzer is to set both sides of a trade against.
+
 ## Review
 
 `sportstools review` looks back at your own decisions: the lineups you set, with
@@ -547,7 +642,7 @@ out:
 
 ```
 Review of the lineups you set in weeks 1 to 14 of 2026
-Projections: the baseline, an average of each player's recent games.
+Projections: the usage model, built from snaps, targets, carries, the matchup and team totals.
 
 Synthetic League (2026): Synthetic Squad
   3 weeks reviewed, from week 5 to week 14.
@@ -570,8 +665,9 @@ Synthetic League (2026): Synthetic Squad
   Week 13: you set the best lineup there was, and the tool would have set the same one.
 ```
 
-`--week 13` reviews that week alone, `--season 2025` another season, and `--source model`
-picks the tool's lineups with the [usage model](#a-second-source-the-usage-model).
+`--week 13` reviews that week alone, `--season 2025` another season, and `--source baseline`
+picks the tool's lineups with the [baseline](#the-usage-model-and-the-baseline) in place of
+the usage model.
 `--html reports/review.html` also writes the review as one HTML page, laid out as the web
 app's Review page: a section for each league, with its table, and a card for each week.
 `review draft`, `review trades` and `review waivers` take `--html` too, and their pages
@@ -844,9 +940,14 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   chance were counted like that. It is a rougher figure than a full line gives: on real
   lines where the answer was known from other books it was about 2.8 points out on
   average, and a little high, against about 1 point between books that price both sides.
-  When no book prices any line for the player in full, there is no fair chance, and the
-  report gives the chance at which the boosted price breaks even beside the chances the
-  ordinary prices imply.
+  A check on 20 games found it about 2.7 points out across 132 lines, no worse on lines 10
+  to 20 points of chance from the book's line in full than on those nearer, and worse
+  further out, so a line whose price is more than 20 points of chance from it gets no
+  estimate from that book. `sportstools check-estimate` measures it again (see
+  [Odds](#odds)). When no book
+  prices any line for the player in full, or every such line is too far away, there is no
+  fair chance, and the report says which and gives the chance at which the boosted price
+  breaks even beside the chances the ordinary prices imply.
 - **Fair chance** is the average, across up to ten books that show the same line, of each
   book's prices with its margin removed. **Expected value** is what the promotion is worth
   on average at that chance. Both are estimates.
@@ -1004,8 +1105,15 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   log keeps your own words for any market but a moneyline, a spread or a total, which are
   on a team and take no player. A file to import can carry a `player` column too, and a
   log from before that column reads as it did.
+- **Profit boosts.** Give `--odds` as the book listed them, before the boost, and the boost
+  in `--boost`: `--boost 50` for a 50% boost on the profit. When the book caps the extra
+  winnings, `--boost-cap 25` gives the most it adds, in dollars. The log keeps both beside
+  the odds, in the `boost` and `boost_cap` columns, which a file to import can carry too;
+  a log from before them reads as it did. While the bet is open, `bets list` shows what it
+  would win with the boost.
 - **Settling.** The result is `won`, `lost`, `push`, `void` or `cash_out`. What the bet paid
-  is worked out from the odds unless `--payout` gives it, which a cash-out needs.
+  is worked out from the odds and any profit boost unless `--payout` gives it, which a
+  cash-out needs.
 - **Closing-line value.** `bets close` reads the price at your own book for each open bet
   whose game kicks off within the hour, or the minutes `--within` gives, and the fair
   chance across the books at that moment. It costs one credit for each kind of market,
@@ -1014,7 +1122,9 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   later price replaces the earlier one. The report then shows how often your price beat the
   close, which says whether your picks beat the market long before the win-loss record
   means anything. Parlays, props, bets logged with `--event` and a spread or total with no
-  line get no closing price.
+  line get no closing price. A boosted bet is compared at its price before the boost, since
+  the boosted price beats the close by the boost alone, and what the boost added is shown
+  beside it.
 - **Return.** Profit as a share of your own money staked on settled bets, overall and at
   each book. A bonus bet's stake is not your money, so it is not counted as staked.
 - **Year-end summary.** The winnings, losses and net of the bets that settled in a year,
@@ -1067,7 +1177,7 @@ uv run sportstools backtest --seasons 2024 2025      # other seasons
 uv run sportstools backtest --seasons 2021 2022 2023 2024 2025 2026   # more weeks, steadier figures
 uv run sportstools backtest --league dynasty         # under one league's scoring and lineup
 uv run sportstools backtest --html reports/backtest.html   # with a calibration chart
-uv run sportstools backtest --source model           # grade the usage model in place of the baseline
+uv run sportstools backtest --source baseline        # grade the baseline in place of the usage model
 uv run sportstools backtest --compare --seasons 2020 2021 2022 2023 2024 2025 2026   # the two side by side
 ```
 
@@ -1077,9 +1187,9 @@ With made-up seasons, and some rows left out:
 Backtest of the projections and the start/sit confidence
 Season 2026: 17 finished weeks replayed, 476 projections graded.
 Scoring: standard, with 0.5 points for each reception.
-Projections: the baseline, an average of each player's recent games.
+Projections: the usage model, built from snaps, targets, carries, the matchup and team totals.
 Made-up leagues: 5 a week, each of 2 teams starting QB, RB, RB, WR, WR, TE, FLEX, K with a bench of 6 (seed 1).
-Spreads: the typical past miss times 1.06, the setting the weekly commands use (SPREAD_SCALE).
+Spreads: the typical past miss times 0.99, the setting the weekly commands use with these projections (MODEL_SPREAD_SCALE).
 
 Start/sit calls: 1,190 graded
   Stated          Calls   Average    Right   Difference      Verdict
@@ -1088,7 +1198,7 @@ Start/sit calls: 1,190 graded
   All calls       1,190     71.5%    78.9%   +7.4 ± 3.6      too cautious
 
   Brier score: 0.169. A 50% guess on every call scores 0.250, and lower is better.
-  Best-fitting spread: 0.82 times the spreads used. Anything from 0.71 to 0.96 fits these 17 weeks about as well, so the calls would have fitted better with narrower spreads. The spreads used already hold the setting of 1.06 (SPREAD_SCALE), so the setting that fits best is 0.87, and 0.75 to 1.02 would do about as well. That range is wide because the weeks are few: more seasons narrow it, and more leagues hardly do.
+  Best-fitting spread: 0.82 times the spreads used. Anything from 0.71 to 0.96 fits these 17 weeks about as well, so the calls would have fitted better with narrower spreads. The spreads used already hold the setting of 0.99 (MODEL_SPREAD_SCALE), so the setting that fits best is 0.81, and 0.70 to 0.95 would do about as well. That range is wide because the weeks are few: more seasons narrow it, and more leagues hardly do.
   Calls stated at 80% or more: across 289 calls the starter was projected 6.1 points ahead and finished 6.0 ahead (-0.1 ± 0.6), which is inside its margin, so the projected gaps held up.
   Two players in the same game: 499 calls, stated 71.7%, right 78.6% (+6.9 ± 5.6, too cautious).
   Link between two players in the same game: -0.02 ± 0.03 across 1,564 pairs who could meet in one call (teammates -0.11 and opponents +0.05). 0 is no link, and 1 is two scores that rise and fall as one. The calls use a link of 0.00 (SAME_GAME_LINK), which fits the pairs taken together but not the teammates and opponents alone, so one setting may not be enough for both.
@@ -1112,15 +1222,18 @@ Projections against results, for players projected for 5 points or more
   and steady the figures only a little. More `--seasons` are what narrow a margin: two
   seasons are about 30 weeks, and a setting fitted on them is good to about one part in
   ten either way.
-- **The spread setting.** Every +/- figure is the typical past miss times `SPREAD_SCALE`,
-  a named setting in `src/sportstools/projections/spread.py`. It is 1.06, because a run
-  over the 2025 and 2026 seasons on 2026-12-10 fitted best with every spread 6% wider.
-  Those two seasons are 31 weeks, which could not tell 1.06 from 1.08. The same measure
-  over the 2016 to 2026 seasons, 188 weeks, came out between 1.07 and 1.08, with 1.02 to
-  1.12 fitting about as well, so 1.06 stands. The backtest grades the spreads with that
-  setting in them, so a range that holds 1.00 means the setting still fits. The same line
-  gives the setting that would fit best and the range around it. Change `SPREAD_SCALE`
-  only when it falls outside that range on a run over many seasons.
+- **The spread setting.** Every +/- figure is the typical past miss times its source's
+  spread setting, a named setting in `src/sportstools/projections/spread.py`.
+  `MODEL_SPREAD_SCALE`, for the usage model, is 0.99: on 2026-12-17 a run over the 2013 to
+  2026 seasons under half-point scoring, 240 weeks, fitted best with every spread about 1%
+  narrower, at 0.99 with 20 leagues a week and 1.00 with 60. Anything from 0.96 to 1.03
+  fitted about as well, a range that leaves out the 1.06 the model had used until then.
+  The held-out 2020 to 2026 seasons alone gave 0.98 and 0.99. `BASELINE_SPREAD_SCALE`, for
+  the baseline, is 1.06: over the 2016 to 2026 seasons, 188 weeks, it fitted best between
+  1.07 and 1.08, with 1.02 to 1.12 fitting about as well. The backtest grades the spreads
+  with the setting in them, so a range that holds 1.00 means the setting still fits. The
+  same line gives the setting that would fit best and the range around it. Change a
+  setting only when it falls outside that range on a run over many seasons.
 - **The gaps behind the confident calls.** A call is confident when the starter is
   projected well ahead of the other player. For the calls stated at 80% or more, the
   backtest compares that projected gap with the gap the two players finished with. When
@@ -1193,8 +1306,9 @@ Result: the model did not beat the baseline. Its projections were further off by
   those seasons flatter it and the report says so. Replay 2020 or later to grade it
   fairly. Snap counts start in 2012, so earlier seasons run the model without them.
 
-`--source model` prints the ordinary report for the model alone: its calibration bands,
-the spread that fits its calls best and the check on the gaps behind its confident calls.
+Without `--compare` the report grades the usage model alone, and `--source baseline` grades
+the baseline alone: its calibration bands, the spread that fits its calls best and the
+check on the gaps behind its confident calls.
 
 `--ppr 1` changes the points for a reception under standard scoring. `--league` takes the
 scoring, the starting slots, the bench and the number of teams from one of your Sleeper
@@ -1236,6 +1350,30 @@ weekly commands see an earlier one.
 - **The consensus fair chance.** The average, across the books that show the same line,
   of each book's prices with its margin removed, as [Promotions](#promotions) and
   [Smart bets](#smart-bets) describe.
+
+### Checking the estimate for a line with one side
+
+`sportstools check-estimate` measures the estimate that [Promotions](#promotions) make for
+a line a book shows with one side. It reads games that have not kicked off, in kickoff
+order, each for one player prop market and its alternate lines, taking the markets in
+turn. Wherever one book shows a line with one side and another book prices the same line
+in full, it sets the estimate against the other books' fair chance, and prints the miss
+by how far the line's price is from the book's line in full, inside the limit in use and
+outside it, beside what taking nothing out of the price would miss and how far books that
+price a line in full differ from each other.
+
+```bash
+uv run sportstools check-estimate                       # 20 NFL games, two markets, 40 credits at most
+uv run sportstools check-estimate --max-credits 20      # spend less
+uv run sportstools check-estimate --sport basketball_nba --markets player_points player_rebounds
+```
+
+Each game read costs a credit for each of its two markets: about two credits a game. The
+reads stop before the next one could take the credits used past `--max-credits` (default
+40), and the command prints the credits used and what The Odds API reports is left. Its
+answers are kept for ten minutes like any other, so running it again at once costs
+nothing. `--max-games` (default 20) sets the most games, and `--markets` takes player prop
+markets that have alternate lines at The Odds API.
 
 To use the client, create a key on The Odds API's free plan, which gives 500 credits a
 month, and set `ODDS_API_KEY` in `.env`. The key is sent in a request header, so it never
@@ -1563,6 +1701,7 @@ src/sportstools/   the package
                     alerts on the lineup as it is set, the chance to win the matchup, the
                     chance to make the playoffs and the chance to win the title
   waivers/          the free-agent pool, the ranked targets with drops and bids
+  values/           each player's worth above a replacement player in a league
   exposure/         what rides on each game across the leagues and the open bets
   review/           past weeks' lineups against the best there were and the tool's own,
                     the draft's picks against the going rate, the trades and the waiver
@@ -1576,7 +1715,7 @@ src/sportstools/   the package
   backtest/         past weeks replayed to grade the projections, the confidence figures and one
                     projection source against another
   api/              the FastAPI service behind the web app, and the `serve` command
-  weekly.py         one week's lineup, waiver, alert, matchup, playoff and exposure work,
+  weekly.py         one week's lineup, waiver, value, alert, matchup, playoff and exposure work,
                     shared by the CLI and the service
   betting.py        the promotions and smart bets work, shared the same way
   store.py          the SQLite file that keeps backtest runs for the web app

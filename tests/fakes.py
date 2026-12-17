@@ -4,6 +4,7 @@ Nothing here is a real user, league or player. Real responses are never committe
 """
 
 import json
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -135,6 +136,11 @@ class FakeSleeper:
     def client(self, **kwargs: Any) -> SleeperClient:
         http = httpx.Client(transport=httpx.MockTransport(self.handler), base_url=BASE_URL)
         return SleeperClient(http=http, sleep=self.sleeps.append, **kwargs)
+
+
+def clock_at(moment: datetime) -> Callable[[], float]:
+    """A clock stopped at `moment`, for a client whose fetch times a test compares."""
+    return moment.timestamp
 
 
 def standard_sleeper() -> FakeSleeper:

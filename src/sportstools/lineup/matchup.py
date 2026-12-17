@@ -97,6 +97,16 @@ class Side:
         """One standard deviation around the team's score."""
         return math.sqrt(max(_variance(self.entries), 0.0))
 
+    @property
+    def so_far(self) -> float:
+        """The points Sleeper has for the starters whose games have kicked off."""
+        return sum(entry.so_far for entry in self.entries)
+
+    @property
+    def started(self) -> bool:
+        """Whether any starter's game has kicked off, so the team has points so far."""
+        return any(entry.basis in (Basis.SCORED, Basis.LIVE) for entry in self.entries)
+
     def without_scores(self) -> tuple[Entry, ...]:
         """The starters who count for nothing as they stand: empty, out, on a bye or teamless."""
         return tuple(

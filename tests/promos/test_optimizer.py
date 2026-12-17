@@ -821,6 +821,22 @@ def test_a_boosted_price_that_one_book_shows_implies_one_chance() -> None:
     )
 
 
+def test_a_line_too_far_from_the_book_s_full_line_gets_no_estimate() -> None:
+    # +250 implies 28.6%, and the over at 25.5 implies 56.5%: 27.9 points of chance apart.
+    game = event(
+        book("fanduel", points("Star Scorer", 30.5, 250), points("Star Scorer", 25.5, -130, -102))
+    )
+
+    found = one(boosted(point=30.5), [game])
+
+    assert found.unhedged is None
+    assert found.remarks[0] == optimizer.TOO_FAR
+    assert "more than 20 points of chance" in optimizer.TOO_FAR
+    # Without a full line for the player at all, the reason is the other one.
+    alone = one(boosted(point=30.5), [event(book("fanduel", points("Star Scorer", 30.5, 250)))])
+    assert alone.remarks[0] == optimizer.ONE_SIDED
+
+
 @pytest.mark.parametrize(
     "settings",
     [

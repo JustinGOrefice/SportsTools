@@ -12,6 +12,7 @@ from sportstools.config import Settings
 from sportstools.lineup.matchup import Counted
 from sportstools.lineup.matchup_report import ROUND
 from sportstools.projections.outlook import Projector
+from sportstools.projections.sources import BASELINE
 from sportstools.sleeper.lineup import LeagueLineup, fetch_leagues, fetch_lineups
 from sportstools.sleeper.models import TWO_WEEK_FINAL, TWO_WEEK_ROUNDS
 from sportstools.weekly import Week, exposure, team_matchup, team_playoffs
@@ -33,7 +34,10 @@ ADVISED = (
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
-    return Settings(sleeper_username="test_manager", cache_dir=tmp_path / "cache")
+    # The figures these tests check were worked out with the baseline's projections.
+    return Settings(
+        sleeper_username="test_manager", cache_dir=tmp_path / "cache", projection_source=BASELINE
+    )
 
 
 @pytest.fixture(autouse=True)
@@ -112,6 +116,11 @@ def test_the_first_week_of_a_round_counts_next_week_as_each_team_would_set_it(
             "  Projected score in week 16, with the lineup the start/sit engine would set for each "
             "team: 66.2 ± 1.4 against 57.6 ± 1.2."
         ),
+        # Nothing has kicked off in either week, so the round has no points so far.
+        (
+            "  Projected round total: 121.4 ± 1.7 as set and 132.3 ± 1.9 with the changes, "
+            "against 115.2 ± 1.6."
+        ),
     ]
     assert cautions(out) == [ROUND, ADVISED]
     chance, title = both(sleeper, 15, FRIDAY)
@@ -141,6 +150,11 @@ def test_the_second_week_of_a_round_starts_from_the_first_week_s_final_score(
         ),
         "  Final score in week 15: 100.00 against 98.00, so you start week 16 2.00 points ahead.",
         f"  Projected score in week 16: {AS_SET}.",
+        "  Round score so far, from week 15: 100.00 against 98.00. Week 16 is still to play.",
+        (
+            "  Projected round total: 155.3 ± 1.0 as set and 166.2 ± 1.4 with the changes, "
+            "against 155.6 ± 1.2."
+        ),
     ]
     assert cautions(out) == [ROUND]
     chance, title = both(sleeper, 16, NEXT_FRIDAY)
@@ -193,6 +207,10 @@ def test_a_later_week_of_the_round_counts_this_week_as_set_with_the_points_so_fa
             "57.6 ± 1.2."
         ),
         f"  Projected score in week 16: {AS_SET}.",
+        (
+            "  Projected round total: 110.5 ± 1.5 as set and 121.4 ± 1.7 with the changes, "
+            "against 115.2 ± 1.6."
+        ),
     ]
     assert cautions(out) == [ROUND]
 
