@@ -7,8 +7,9 @@ from sportstools.bets.bankroll import BankrollRules, standing
 from sportstools.odds.models import BookOdds, Event, Market, Outcome, Usage
 from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.the_odds_api import NFL
+from sportstools.promos.legs import Leg
 from sportstools.promos.models import AnyPromotion
-from sportstools.promos.optimizer import Leg, recommend
+from sportstools.promos.optimizer import recommend
 from sportstools.promos.report import (
     NOTES,
     PromoReport,

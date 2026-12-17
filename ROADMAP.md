@@ -666,11 +666,10 @@ Built on 2026-12-10 in `src/sportstools/promos/`, with `sportstools promos` to s
   and, for single bets, the play with the most profit locked in by a hedge at the
   owner's other book.
 
-Left out so far: same-game parlays
-([#52](https://github.com/JustinGOrefice/SportsTools/issues/52)), and player props apart
+Left out so far: same-game parlays, which since 2026-12-17 are listed to look up but not
+picked ([#52](https://github.com/JustinGOrefice/SportsTools/issues/52)), and player props apart
 from the one a boosted price names since 2026-12-11 and those a profit boost names since
-2026-12-17
-([#49](https://github.com/JustinGOrefice/SportsTools/issues/49)), both below.
+2026-12-17 ([#49](https://github.com/JustinGOrefice/SportsTools/issues/49)), both below.
 Another sport is read when a promotion names one. A bonus bet won from a promotion counts
 at 70% of face value unless the promotion says otherwise, which is an assumption to replace
 with the owner's own results
@@ -983,6 +982,66 @@ Futures ([#51](https://github.com/JustinGOrefice/SportsTools/issues/51)) were bu
   promotion's book. The list does not have any yet: a competition is added once the
   owner has seen its futures in the book's app in Pennsylvania.
 - It was tested on made-up prices only.
+
+Same-game parlays ([#52](https://github.com/JustinGOrefice/SportsTools/issues/52)) were
+looked into on 2026-12-17, from each provider's own documentation:
+
+- **The Odds API gives no price for a combination.** Its v4 guide lists the endpoints for
+  sports, events, odds, an event's markets, participants and scores, and historical
+  versions of the odds, events and markets, and every market it names is one outcome's
+  price. Its list of betting markets
+  does not mention parlays. A book sets its own price for a same-game parlay, so without
+  that price there is nothing to set a fair chance against, and the tool keeps pricing a
+  parlay with one leg from each of its games.
+- **Three other providers document a book's own price for one.** OddsPapi's same-game
+  parlay endpoint returns the bookmaker's price for a set of legs from one game and names
+  FanDuel in its examples, but not DraftKings, and its pricing page does not say which
+  plan includes it. OpticOdds' parlay pricer lists DraftKings among its books and not
+  FanDuel, and Phase 0 found no usable free tier there. OddsBlaze's same-game parlay
+  endpoint takes the book in its address and lists no books. SportsGameOdds, the backup
+  provider, says on its parlay page that it does not return a same-game parlay price,
+  because the books price the correlation themselves.
+- **Those prices come from the book.** OddsPapi's guide says a same-game parlay call can
+  "round-trip the bookmaker", and that a book left out of the answer is one whose "own
+  pricing service could not resolve the parlay". Whether reading a book's price that way,
+  through a provider, keeps to the rule against automated access to a sportsbook is the
+  owner's to judge, after reading that provider's terms. Each would also be a new key, on
+  a plan the owner would have to choose.
+- **A fair chance would need more than the price.** It needs how far two outcomes of one
+  game move together, for the pairs that are offered most. The backtest measures it for
+  two players' fantasy scores in one game, which is a start for player props.
+
+The owner then asked for the tool to find three same-game parlays from the single prices
+it already reads, for him to look up in the app and type back the price he is offered.
+That was built the same day:
+
+- **A game's side and its total were measured as unlinked.** On nflverse's schedules for
+  1999 to 2025, every finished game with a spread line and a total line, the correlation
+  between the favourite covering and the over, each counted as won or lost, is 0.004 ±
+  0.012 over 6,947 games, and between the favourite winning and the over 0.006 ± 0.012
+  over 7,125 games. Both won 24.21% of the time where unlinked chances give 24.11%, and
+  33.07% where they give 32.92%. No band of spreads (3.5 points or less, 3.5 to 7, more
+  than 7) or third of the seasons differs from 0 by more than about one and a quarter
+  standard errors. The margins themselves are linked a little, 0.051 ± 0.012, but that
+  does not carry through to whether each side wins. So `SIDE_TOTAL_LINK` is 0, and a
+  pair's fair chance is its legs' chances multiplied. `scripts/same_game_link.py`
+  measures it again.
+- **What is listed.** For a parlay boost that gives a boost on two legs, the best pair of a
+  side (moneyline or spread) with the total from each NFL game, ranked by expected value
+  at the price the legs multiply to, up to three games. Each shows its fair chance and the
+  shortest price worth taking with the boost, rounded toward the longer side and never
+  shorter than the promotion's shortest price. The price the book offers is its own and
+  usually shorter than the legs multiplied, so a pair whose legs multiply to less than the
+  promotion's shortest price is left out, and one that multiplies past its longest is
+  kept and ranked at that longest price. A leg under the promotion's shortest leg, and a
+  pair that would need a price past its longest to be worth taking, are left out too.
+- **The check.** `promos --promotion NAME --same-game N --price ODDS` says what the price
+  offered is worth with the boost and whether it is inside the odds limits. When it is
+  worth taking, it prints the `bets add` command that logs it as a parlay.
+- **Left out.** Two sides of one game, such as a moneyline with its spread, move almost as
+  one and were not measured. Parlays of three legs or more from one game, other sports,
+  props and parlay insurance are not listed. The web app shows the list but not the
+  check, which is on the command line.
 
 ### Phase 6: Smart bets and tracking
 

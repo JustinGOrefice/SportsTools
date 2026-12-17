@@ -1062,6 +1062,24 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   was worth. A longer parlay than the schedule's largest is not tried. Each leg comes from
   a sport already being read, so the search costs no more credits. `promos --list` and the
   web app's Promotions page show the schedule.
+- **Same-game parlays to look up.** The tool cannot see a book's own price for several
+  legs from one game, so it does not pick one. For a parlay boost that gives a boost on
+  two legs, it lists up to three NFL games' side (moneyline or spread) with their total,
+  the best pair from each game, from the prices it already reads. Each comes with its fair
+  chance, what the two legs' prices multiply to and the shortest price that is still worth
+  taking with the boost. Look them up in the app, and check the price it offers for one:
+
+  ```bash
+  uv run sportstools promos --promotion "Two-leg boost" --same-game 1 --price +250
+  ```
+
+  That says what the price is worth with the boost and, when it is worth taking, prints
+  the `bets add` command that logs it once you place it. `--promotion` alone reports one
+  promotion. The fair chance is the two legs' chances multiplied: on nflverse's schedules
+  for 1999 to 2025, a game's side and its total were measured as unlinked.
+  `scripts/same_game_link.py` measures it again, and `ROADMAP.md` has the figures
+  ([#52](https://github.com/JustinGOrefice/SportsTools/issues/52)). Two sides of one
+  game, such as a moneyline with its spread, three legs or more, and props are not listed.
 - **A boosted price** is the one kind that does not look for its bet. You name it: the
   game, the market by The Odds API's key, the side, the line and, for a prop, the player.
   The tool reads that one game, at a credit for each market named, and sets the boosted

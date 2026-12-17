@@ -37,6 +37,7 @@ from sportstools.odds.maths import Hedge, MarginMethod, american_from_decimal
 from sportstools.odds.models import BOOK_NAMES, Event, Market, Outcome
 from sportstools.odds.pa_markets import LIST_NAME, PaMarkets
 from sportstools.promos import valuation
+from sportstools.promos.legs import Leg
 from sportstools.promos.models import (
     AnyPromotion,
     BetAndGet,
@@ -48,6 +49,7 @@ from sportstools.promos.models import (
     ParlayInsurance,
     ProfitBoost,
 )
+from sportstools.promos.same_game import SameGameParlay, candidates
 from sportstools.promos.valuation import Position
 
 # What a boosted price is told when none of the sport's games is its own.
@@ -101,32 +103,6 @@ PARLAY_POOL = 12
 
 
 @dataclass(frozen=True)
-class Leg:
-    """One outcome at one book, with its price and its fair chance."""
-
-    event: Event
-    book: str
-    market: str
-    outcome: Outcome
-    # When the provider last saw the price at the book.
-    updated: datetime
-    chance: FairChance
-
-    @property
-    def price(self) -> float:
-        return self.outcome.price
-
-    @property
-    def probability(self) -> float:
-        return self.chance.probability
-
-    @property
-    def fair_return(self) -> float:
-        """What a dollar staked returns on average: 1 at a fair price, less at most."""
-        return self.probability * self.price
-
-
-@dataclass(frozen=True)
 class Option:
     """One way to use a promotion."""
 
@@ -161,6 +137,9 @@ class Recommendation:
     # For a parlay boost that grows with the legs: each number of legs tried, with the
     # expected value of its best parlay, or None when no parlay of that many fits.
     by_legs: tuple[tuple[int, float | None], ...] = ()
+    # For a parlay boost: same-game parlays to look up at the book, whose price the tool
+    # cannot see. See `sportstools.promos.same_game`.
+    same_game: tuple[SameGameParlay, ...] = ()
 
     @property
     def worth_using(self) -> bool:
@@ -702,19 +681,21 @@ def _parlay_recommendation(
     """
     if isinstance(promotion, ParlayInsurance):
         return Recommendation(promotion, _best_parlay(promotion, legs, promotion.legs))
+    # A parlay boost also lists same-game parlays to look up at the book.
+    same_game = candidates(promotion, legs)
     if not promotion.grows:
         ((count, _),) = promotion.schedule
-        return Recommendation(promotion, _best_parlay(promotion, legs, count))
+        return Recommendation(promotion, _best_parlay(promotion, legs, count), same_game=same_game)
     tried = [(count, _best_parlay(promotion, legs, count)) for count, _ in promotion.schedule]
     found = [option for _, option in tried if option is not None]
     if not found:
-        return Recommendation(promotion)
+        return Recommendation(promotion, same_game=same_game)
     # The fewest legs win a tie: a shorter parlay is less to get right.
     best = max(found, key=lambda option: option.expected_value)
     by_legs = tuple(
         (count, None if option is None else option.expected_value) for count, option in tried
     )
-    return Recommendation(promotion, best, by_legs=by_legs)
+    return Recommendation(promotion, best, by_legs=by_legs, same_game=same_game)
 
 
 def _best_parlay(
@@ -722,10 +703,11 @@ def _best_parlay(
 ) -> Option | None:
     """The best parlay of `count` legs with one leg from each of its games.
 
-    Legs from one game move together, so a same-game parlay cannot be priced from their
-    separate chances. Every parlay is tried when there are few enough to try, which
-    covers a parlay of two or three legs on a full slate. Beyond that the result is a
-    search and not a proof: see `_search`.
+    A book prices several legs from one game as a whole, so a same-game parlay is not
+    tried here: `sportstools.promos.same_game` finds pairs to look up at the book instead.
+    Every parlay is tried when there are few enough to try, which covers a parlay of two
+    or three legs on a full slate. Beyond that the result is a search and not a proof:
+    see `_search`.
     """
     floor = promotion.min_leg_price
     by_game: dict[str, list[Leg]] = {}
