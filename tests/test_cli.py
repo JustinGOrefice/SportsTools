@@ -936,11 +936,14 @@ def test_waivers_count_the_weeks_to_the_league_s_last_playoff_week(
     lines = capsys.readouterr().out.splitlines()
     assert code == 0
     # Wire Wonder's team has a bye in week 16, so only week 15 counts for him.
+    first_target = (
+        "    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): +7.5 points, >99% to "
+        "add points"
+    )
     assert lines[:3] == [
         "Synthetic League (2026), week 15: Synthetic Squad",
         "  Waiver targets for weeks 15 to 16",
-        "    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): +7.5 points, >99% to "
-        "add points",
+        first_target,
     ]
     assert not any("Week 17" in line for line in lines)
 
