@@ -3,7 +3,7 @@ from typing import Any
 
 import pytest
 
-from sportstools.lineup.playoffs import title_odds, title_path
+from sportstools.lineup.playoffs import reseeded_odds, title_odds, title_path
 from sportstools.lineup.race import (
     UNSETTLED,
     Game,
@@ -270,3 +270,19 @@ def test_a_team_no_run_seeds_still_has_a_chance_while_its_wins_allow_one() -> No
     seeded = seeded_title(path, slots, odds, WEEKS, better)
 
     assert (seeded.title[17], seeded.final[17]) == (UNSETTLED, UNSETTLED)
+
+
+def test_a_league_that_re_seeds_has_its_title_chance_through_each_seeding_re_seeded() -> None:
+    path = title_path(SIX)
+    slots = {team: SIX_ORDER.index(team) for team in SIX_ORDER}
+    other = (11, 12, 13, 14, 15, 17)
+    made = dict.fromkeys(SIX_ORDER, 1.0) | {16: 0.5, 17: 0.5}
+    odds = RaceOdds(made, {}, {tuple(SIX_ORDER): 0.5, other: 0.5})
+
+    seeded = seeded_title(path, slots, odds, WEEKS, better, reseeds=True)
+
+    alone = reseeded_odds(reseed(path, slots, SIX_ORDER), SIX_ORDER, WEEKS, better)
+    swapped = reseeded_odds(reseed(path, slots, other), other, WEEKS, better)
+    assert seeded.title[11] == pytest.approx(0.5 * alone.title(11) + 0.5 * swapped.title(11))
+    assert seeded.final[16] == pytest.approx(0.5 * alone.reach_final(16))
+    assert sum(seeded.title.values()) == pytest.approx(1.0)

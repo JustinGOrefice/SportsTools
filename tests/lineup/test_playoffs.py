@@ -1,3 +1,6 @@
+import itertools
+import math
+from collections.abc import Sequence
 from typing import Any
 
 import pytest
@@ -6,8 +9,12 @@ from pydantic import ValidationError
 from sportstools.lineup.confidence import chance_to_outscore
 from sportstools.lineup.matchup import Basis, Entry, Side
 from sportstools.lineup.playoffs import (
+    Duel,
+    TitleOdds,
+    best_against_worst,
     last_playoff_week,
     playoff_rounds,
+    reseeded_odds,
     round_chance,
     round_weeks,
     scored,
@@ -252,3 +259,248 @@ def test_a_week_already_played_counts_at_its_points() -> None:
     assert week.points == 101.5
     assert week.spread == 0.0
     assert round_chance([(week, scored("Rival", 90.0)), (scored("Made-up", 70.0), week)]) == 0.0
+
+
+# Re-seeding: after the first round, the best seed left plays the worst.
+
+# Made-up strengths, out of seed order, so that who meets whom changes the chances.
+STRENGTH = {1: 6.0, 2: 3.0, 3: 5.0, 4: 2.0, 5: 4.0, 6: 7.0, 7: 1.0, 8: 2.5}
+
+
+def stronger(weeks: tuple[int, ...], first: int, second: int) -> float:
+    """Each team wins in proportion to its made-up strength."""
+    del weeks
+    return STRENGTH[first] / (STRENGTH[first] + STRENGTH[second])
+
+
+def by_hand(
+    first: Sequence[tuple[int, int | None]], order: Sequence[int], duel: Duel
+) -> dict[int, float]:
+    """The chance each team wins the title, played out round by round with every outcome.
+
+    The first round's pairs are given, a team alone on a bye; each round after it pairs the
+    best seed left with the worst. Written apart from `reseeded_odds`, to check it.
+    """
+    seed = {team: index for index, team in enumerate(order)}
+
+    def play(pairs: Sequence[tuple[int, int | None]], chance: float) -> dict[int, float]:
+        options = []
+        for one, other in pairs:
+            if other is None:
+                options.append([(one, 1.0)])
+            else:
+                won = duel((), one, other)
+                options.append([(one, won), (other, 1.0 - won)])
+        title: dict[int, float] = {}
+        for result in itertools.product(*options):
+            share = chance * math.prod(part for _, part in result)
+            left = sorted((team for team, _ in result), key=seed.__getitem__)
+            if len(left) == 1:
+                title[left[0]] = title.get(left[0], 0.0) + share
+                continue
+            following = [(left[index], left[-1 - index]) for index in range(len(left) // 2)]
+            for team, found in play(following, share).items():
+                title[team] = title.get(team, 0.0) + found
+        return title
+
+    return play(first, 1.0)
+
+
+def eight_teams(**decided: dict[str, Any]) -> list[BracketMatch]:
+    """An eight-team bracket as Sleeper draws it, with no byes and a game for third place."""
+    matches = [
+        {"r": 1, "m": 1, "t1": 1, "t2": 8},
+        {"r": 1, "m": 2, "t1": 4, "t2": 5},
+        {"r": 1, "m": 3, "t1": 3, "t2": 6},
+        {"r": 1, "m": 4, "t1": 2, "t2": 7},
+        {"r": 2, "m": 5, "t1_from": {"w": 1}, "t2_from": {"w": 2}},
+        {"r": 2, "m": 6, "t1_from": {"w": 3}, "t2_from": {"w": 4}},
+        {"r": 3, "m": 7, "t1_from": {"w": 5}, "t2_from": {"w": 6}, "p": 1},
+        {"r": 3, "m": 8, "t1_from": {"l": 5}, "t2_from": {"l": 6}, "p": 3},
+    ]
+    return [
+        BracketMatch.model_validate(found | decided.get(f"m{found['m']}", {})) for found in matches
+    ]
+
+
+def titles(odds: TitleOdds, teams: int) -> dict[int, float]:
+    return {team: odds.title(team) for team in range(1, teams + 1)}
+
+
+def test_a_re_seeded_round_pairs_the_best_seed_left_with_the_worst() -> None:
+    assert best_against_worst([6, 2, 1, 4], {1: 0, 2: 1, 3: 2, 4: 3, 5: 4, 6: 5}) == [
+        (1, 6),
+        (2, 4),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("bracket", "first", "teams"),
+    [
+        (six_teams(), [(1, None), (2, None), (3, 6), (4, 5)], 6),
+        (eight_teams(), [(1, 8), (4, 5), (3, 6), (2, 7)], 8),
+    ],
+)
+def test_re_seeded_title_odds_follow_every_way_each_round_may_end(
+    bracket: list[BracketMatch], first: list[tuple[int, int | None]], teams: int
+) -> None:
+    order = list(range(1, teams + 1))
+
+    odds = reseeded_odds(title_path(bracket), order, WEEKS, stronger)
+
+    assert titles(odds, teams) == pytest.approx(by_hand(first, order, stronger))
+    assert sum(titles(odds, teams).values()) == pytest.approx(1.0)
+    assert sum(odds.reach_final(team) for team in order) == pytest.approx(2.0)
+    # Played as drawn, the same teams have other chances: re-seeding changes the answer.
+    as_drawn = title_odds(title_path(bracket), WEEKS, stronger)
+    assert titles(as_drawn, teams) != pytest.approx(titles(odds, teams))
+
+
+def test_after_the_first_round_the_top_seed_may_meet_any_team_left() -> None:
+    odds = reseeded_odds(title_path(six_teams()), [1, 2, 3, 4, 5, 6], WEEKS, lower_wins)
+
+    semifinals = odds.next_match(1)
+    assert semifinals is not None
+    assert semifinals.whole_round
+    assert semifinals.weeks == (16,)
+    # Team 1 meets the worst seed left: 4 if 3 and 4 win, 5 if 3 and 5 do, else 6. As
+    # drawn it would meet 3 or 6.
+    assert semifinals.opponents(1) == pytest.approx({4: 0.5625, 5: 0.1875, 6: 0.25})
+    assert semifinals.chance(1) == pytest.approx(0.75)
+    assert semifinals.playing[3] == pytest.approx(0.75)
+    assert odds.title(1) == pytest.approx(0.75 * 0.75)
+    # The first round is Sleeper's, match by match.
+    first_round = odds.next_match(3)
+    assert first_round is not None
+    assert not first_round.whole_round
+    assert first_round.opponents(3) == {6: 1.0}
+
+
+def test_a_decided_round_sends_its_winners_on_to_be_re_seeded() -> None:
+    bracket = six_teams(m1={"w": 6, "l": 3}, m2={"w": 4, "l": 5})
+
+    odds = reseeded_odds(title_path(bracket), [1, 2, 3, 4, 5, 6], WEEKS, lower_wins)
+
+    assert not odds.alive(3)
+    semifinals = odds.next_match(1)
+    assert semifinals is not None
+    assert semifinals.opponents(1) == {6: 1.0}
+    assert semifinals.opponents(2) == {4: 1.0}
+    assert semifinals.opponents(3) == {}
+
+
+def test_a_round_sleeper_has_filled_is_played_as_it_stands() -> None:
+    # Once round 1 is over, Sleeper sets round 2's teams and drops its sources.
+    bracket = six_teams(
+        m1={"w": 6, "l": 3},
+        m2={"w": 4, "l": 5},
+        m3={"t2": 6, "t2_from": None},
+        m4={"t2": 4, "t2_from": None},
+    )
+    path = title_path(bracket)
+
+    odds = reseeded_odds(path, [1, 2, 3, 4, 5, 6], WEEKS, stronger)
+
+    as_drawn = title_odds(path, WEEKS, stronger)
+    assert not any(found.whole_round for found in odds.matches[:4])
+    assert titles(odds, 6) == pytest.approx(titles(as_drawn, 6))
+    assert odds.next_match(1) is odds.matches[2]
+    assert odds.matches[2].opponents(1) == {6: 1.0}
+
+
+def test_two_rounds_come_out_the_same_re_seeded_or_not() -> None:
+    bracket = [
+        match(1, 1, t1=1, t2=4),
+        match(1, 2, t1=2, t2=3),
+        match(2, 3, t1_from={"w": 1}, t2_from={"w": 2}, p=1),
+    ]
+    path = title_path(bracket)
+
+    odds = reseeded_odds(path, [1, 2, 3, 4], WEEKS, stronger)
+
+    assert titles(odds, 4) == pytest.approx(titles(title_odds(path, WEEKS, stronger), 4))
+    assert odds.final.whole_round
+    assert odds.reach_final(1) == pytest.approx(stronger((), 1, 4))
+
+
+@pytest.mark.parametrize(
+    "bracket",
+    [
+        # A bye written as a match of its own in round 1.
+        [
+            match(1, 1, t1=1),
+            match(1, 2, t1=2, t2=3),
+            match(2, 3, t1_from={"w": 1}, t2_from={"w": 2}, p=1),
+        ],
+        # A final alone.
+        [match(1, 1, t1=1, t2=2, p=1)],
+    ],
+)
+def test_a_short_bracket_comes_out_as_drawn(bracket: list[BracketMatch]) -> None:
+    path = title_path(bracket)
+
+    odds = reseeded_odds(path, [1, 2, 3], WEEKS, stronger)
+
+    assert titles(odds, 3) == pytest.approx(titles(title_odds(path, WEEKS, stronger), 3))
+
+
+def test_each_re_seeded_round_is_judged_over_its_own_weeks() -> None:
+    asked: set[tuple[int, ...]] = set()
+
+    def record(weeks: tuple[int, ...], first: int, second: int) -> float:
+        del first, second
+        asked.add(weeks)
+        return 0.5
+
+    reseeded_odds(title_path(six_teams()), [1, 2, 3, 4, 5, 6], {1: (14, 15), 2: (16,)}, record)
+
+    assert asked == {(14, 15), (16,), ()}
+
+
+def test_the_title_path_leaves_out_a_game_for_a_lower_place_without_sources() -> None:
+    # A re-seeding bracket fills its later rounds without sources, games for places too.
+    bracket = six_teams(
+        m1={"w": 6, "l": 3},
+        m2={"w": 4, "l": 5},
+        m3={"t2": 6, "t2_from": None},
+        m4={"t2": 4, "t2_from": None},
+        # The game for fifth place between round 1's losers, set with no place given.
+        m5={"t1": 3, "t2": 5, "t1_from": None, "t2_from": None, "p": None},
+        # The game for third place, laid out with its place and nothing else.
+        m7={"t1_from": None, "t2_from": None},
+    )
+
+    assert [found.number for found in title_path(bracket)] == [1, 2, 3, 4, 6]
+
+
+@pytest.mark.parametrize(
+    ("bracket", "order"),
+    [
+        # A team in the bracket that the order leaves out.
+        (six_teams(), [1, 2, 3, 4, 5]),
+        # A ladder whose third round has one team left to play the top seed.
+        (
+            [
+                match(1, 1, t1=3, t2=4),
+                match(2, 2, t1=2, t2_from={"w": 1}),
+                match(3, 3, t1=1, t2_from={"w": 2}, p=1),
+            ],
+            [1, 2, 3, 4],
+        ),
+        # More matches after the first round than its winners and the teams left can fill.
+        (
+            [
+                match(1, 1, t1=1, t2=2),
+                match(2, 2, t1_from={"w": 1}),
+                match(2, 3),
+                match(3, 4, t1_from={"w": 2}, t2_from={"w": 3}, p=1),
+            ],
+            [1, 2],
+        ),
+    ],
+)
+def test_a_bracket_that_does_not_fit_re_seeding_is_refused(
+    bracket: list[BracketMatch], order: list[int]
+) -> None:
+    with pytest.raises(ValueError, match=r"bracket|seed|round"):
+        reseeded_odds(title_path(bracket), order, WEEKS, lower_wins)
