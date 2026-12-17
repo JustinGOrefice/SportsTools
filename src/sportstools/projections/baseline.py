@@ -14,7 +14,7 @@ only helped when it was kept small.
 """
 
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 from sportstools.projections.base import StatProjection
@@ -57,13 +57,19 @@ class Baseline:
         self._cache: dict[tuple[int, int], dict[str, StatProjection]] = {}
 
     def project_week(
-        self, season: int, week: int, teams: Mapping[str, str | None] | None = None
+        self,
+        season: int,
+        week: int,
+        teams: Mapping[str, str | None] | None = None,
+        absent: Collection[str] | None = None,
     ) -> dict[str, StatProjection]:
         """Projections by player id for the players with a game that week.
 
         `teams` gives each player's current team, which decides his next game. Without
-        it a player is taken to be on the team he last played for.
+        it a player is taken to be on the team he last played for. The baseline averages
+        each player's own games, so `absent` changes nothing.
         """
+        del absent
         if teams is None and (season, week) in self._cache:
             return self._cache[(season, week)]
         priors = self._position_averages(season, week)

@@ -234,8 +234,9 @@ Built so far, on 2026-12-10, in `src/sportstools/projections/`:
 What the baseline leaves out:
 
 - Snap counts, injuries and the opposing defence, so it is slow to notice a change in a
-  player's role. The usage model of Phase 7 takes in snap counts and the opposing defence;
-  injuries are [#79](https://github.com/JustinGOrefice/SportsTools/issues/79).
+  player's role. The usage model of Phase 7 takes in snap counts, the opposing defence and,
+  since 2026-12-17, the injury report
+  ([#79](https://github.com/JustinGOrefice/SportsTools/issues/79)).
 - Team defences and individual defenders. None of the owner's leagues uses them.
 - Week 1 before a season starts. It asks nflverse for the season's statistics, which are
   not published until games are played. This has not been tried, and it needs handling
@@ -1310,9 +1311,11 @@ it:
 Since 2026-12-11 the web app's Backtest page shows the last run with its calibration
 chart and tables (Phase 4).
 
-Left out so far: injuries and late scratches, because nflverse's results only list who
-played ([#79](https://github.com/JustinGOrefice/SportsTools/issues/79)); and the owner's
-real rosters. The in-house model is described at the end of this phase. Each replayed game
+Left out so far: grading calls on injured players and late scratches, because nflverse's
+results only list who played (the usage model's replay has read each week's injury report
+as it stood before kickoff since 2026-12-17,
+[#79](https://github.com/JustinGOrefice/SportsTools/issues/79)); and the owner's real
+rosters. The in-house model is described at the end of this phase. Each replayed game
 uses the betting line as it stood near kickoff, where the weekly commands see an earlier
 one.
 
@@ -1487,9 +1490,7 @@ Left out of the model:
   as Phase 5 found on 2026-12-11, but the backtest would need past prop lines, which are
   historical odds and on paid plans only. Reading them every day is also one of the points
   where "Decisions" moves the odds data off its free plan. Both are the owner's decision.
-- Injuries. The model does not know who is out, so an absent teammate's chances are not
-  handed to anyone. nflverse publishes injury reports, and using them is the next step that
-  could matter ([#79](https://github.com/JustinGOrefice/SportsTools/issues/79)).
+- Injuries, until 2026-12-17. The section below adds them.
 - Each replayed game uses the betting line as it stood near kickoff, as the baseline's
   replay does. The model leans on that line a little more than the baseline, so the
   earlier line the weekly commands see may give back some of the gain.
@@ -1536,6 +1537,73 @@ league's own scoring, so only the spread settings and `SAME_GAME_LINK` needed th
 - The owner can run `sportstools backtest --league` on his own leagues for their own
   scoring and lineup shape. Its output names his league, so it stays out of the
   repository.
+
+#### Injuries in the usage model
+
+On 2026-12-17 the owner asked for the next issues to be picked up, and
+[#79](https://github.com/JustinGOrefice/SportsTools/issues/79) was one. Its first three
+steps were built that day; the last three are still open.
+
+- The terms were read first. nflverse publishes its injury reports, through `nflreadpy`'s
+  `load_injuries`, from the 2009 season. The licence of the nflverse-data repository,
+  read the same day, puts all its data under CC BY 4.0 with no exception for any
+  dataset, which asks for attribution. Every page and report's credit line now names the
+  injury reports with the statistics and schedules. No other injury source is used.
+- Each report row has a game status (out, doubtful, questionable or none) and the time it
+  was last changed. Over the 2016 to 2026 regular seasons, for players with at least 5
+  chances in their team's game before, those listed out missed the game 611 times in 612,
+  doubtful 143 in 146 and questionable 382 in 1,553, about one in four. So a past week
+  counts the players its report listed out or doubtful. Only 24 of 78,329 rows were
+  changed after their team's kickoff, and those are dropped, so a week is read as it stood
+  before the game. Older rows have no time and are kept.
+- The model hands part of an absent player's expected chances (pass attempts, carries
+  and targets) to the teammates left at his position, in proportion to the chances each
+  already expects, or to the whole team when nobody at his position has any. The share
+  is multiplied by the usage decay, 0.6, once for each game in a row he has already
+  missed, because his teammates' usage already shows those games.
+- The share was fitted on the 2013 to 2019 seasons, the model's own fitting seasons,
+  under half-point scoring, on players projected for at least 5 points. Any share from
+  0.3 to 0.6 did about as well, and 0.4 was best: the typical miss fell by 0.008 ± 0.005
+  points overall, 0.04 ± 0.02 on the players handed chances and 0.09 ± 0.04 on the
+  running backs among them. Handing the chances to the whole team, or without the
+  allowance for games missed, did worse, and a separate share for carries added nothing.
+- On the 2020 to 2026 seasons, 121 weeks the share was not fitted on, the backtest's own
+  comparison (`backtest --compare`, 20 leagues a week, seed 1, 42,791 projections) gave,
+  under half-point scoring: a typical miss 0.012 ± 0.005 points closer, from 6.544 to
+  6.533 on the 25,568 players projected for at least 5 points; running backs 0.022 ±
+  0.010 closer, receivers 0.007 ± 0.005, quarterbacks and tight ends inside their
+  margins; and lineups 0.08 ± 0.06 points a week better, from 96.30 to 96.38, over 29,040
+  lineups, with a different lineup on 10% of rosters. No-point and full-point scoring
+  gave the same: closer by 0.01, and lineups better by 0.08 and 0.09. On the 500
+  player-weeks whose projection rose by a point or more, the typical miss fell from 7.86
+  to 7.40 points and the projections, 2.6 points too low before, were 0.8 too low after.
+  The projections as a whole ran a little above what the players scored, by 0.06 points
+  before and 0.13 after, so the chances handed on lift the players left a little more
+  than their results do on average. The gain is small and real, so the share stays at
+  0.4, `handoff` in `ModelConfig`.
+- All of this ran on nflverse's public results for 2012 to 2026, with stand-in ids in
+  place of DynastyProcess's table and none of the owner's leagues, in scratch code that is
+  not kept.
+- In the weekly commands nflverse's report is a week behind, so Sleeper's injury status
+  decides who is absent: out or doubtful for the next week to be played, and injured
+  reserve, suspended and the other statuses that rule a player out for any week, as the
+  waiver engine already counted them. The baseline is unchanged: it averages a player's
+  own games, so an absent teammate changes nothing in it.
+- The start/sit reasons say when a player's projection counts a point or more of an
+  absent teammate's chances, and name him. When the call would go the other way without
+  those chances, they say it rests on the absence. The waiver reasons say the same for
+  the week ahead, and the model's notes under start/sit and waivers say what it does.
+
+Left out of the injuries:
+
+- A questionable player is projected in full and hands nothing on, though about one in
+  four sat. Counting his chance to sit in start/sit needs a source that gives it.
+- Injured free agents worth stashing, with a return date, which needs a documented source
+  that gives one.
+- An injury report fresher than Sleeper's daily player list, for the alerts, which needs
+  a documented source of its own.
+- Who takes over in practice. The share goes by the chances each teammate already
+  expects, so a backup who has not played yet gets none of it.
 
 ### Performance review
 

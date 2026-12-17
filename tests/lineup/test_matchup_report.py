@@ -24,7 +24,10 @@ from sportstools.sleeper.models import League
 from tests.fakes import league_json
 from tests.lineup.builders import BEFORE, player, team_lineup
 
-ATTRIBUTION = "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess."
+ATTRIBUTION = (
+    "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+    "Player ids: DynastyProcess."
+)
 
 
 def entry(slot: str, name: str, points: float, spread: float = 5.0, **fields: Any) -> Entry:

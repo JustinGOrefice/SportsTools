@@ -97,7 +97,8 @@ Synthetic League (2026), week 15: Synthetic Squad
   rules, if he plays. The projection comes from the
   [usage model](#the-usage-model-and-the-baseline) built here from past results: his share
   of his team's chances and snaps, what he does with each chance, the opposing defence and
-  the points the betting lines expect from his team. It does not know about injuries.
+  the points the betting lines expect from his team. When a teammate is ruled out, part of
+  his chances is handed to the players left.
 - **+/-** is one standard deviation: how far past projections of that size, for that
   position, missed under the same scoring, made 1% narrower. The miss is measured by
   projecting each earlier week from only what was known before it, and the 1% is the
@@ -135,11 +136,19 @@ uv run sportstools start-sit --source baseline
 - **Matchup and team totals.** Yards are scaled by what the opposing defence has allowed
   for each chance, and yards and touchdowns by the points the betting lines expect from
   his team. Neither moves a statistic by more than 20%.
+- **Absent teammates.** When a player is not expected to play, 40% of the chances he was
+  expected to have goes to the teammates left at his position, in proportion to the
+  chances each already expects, or to the whole team when nobody at his position has any.
+  40% is the share that fitted past seasons best (ROADMAP.md, Phase 7). Less is handed
+  on for each game in a row he has already missed, because his teammates' usage already
+  shows those games. This week, the player's Sleeper injury status decides: out or
+  doubtful for the next week to be played, injured reserve, suspended and the like for
+  any week. The start/sit and waiver reasons say when a projection counts at least a point
+  from an absent teammate, and when a start/sit call rests on it.
 - **Blend.** The result is four parts model to one part baseline. Kickers, and the
   statistics the model leaves alone, such as fumbles, keep the baseline's figures.
-- **What it leaves out.** It does not know who is injured, so an absent teammate's
-  chances are not handed to anyone. It does not use player prop lines, which need a paid
-  odds plan.
+- **What it leaves out.** A questionable player is projected in full, and his teammates
+  get nothing from him. It does not use player prop lines, which need a paid odds plan.
 
 Its settings were fitted on the 2013 to 2019 seasons and on no later one. On the 2020 to
 2026 seasons it missed by less than the baseline and its lineups scored more, which is why
@@ -155,7 +164,9 @@ and are read with [nflreadpy](https://pypi.org/project/nflreadpy/). The table th
 nflverse players to Sleeper's comes from
 [DynastyProcess](https://github.com/dynastyprocess/data). The usage model also reads
 nflverse's snap counts, which start in 2012, and nflverse's table of players to match
-them. If the snap counts cannot be loaded, the commands carry on without them. The
+them, and nflverse's injury reports, which start in 2009. A past week counts the players
+its report listed as out or doubtful before kickoff. If the snap counts or the injury
+reports cannot be loaded, the commands carry on without them. The
 downloads are kept for up to a day in your user cache directory, outside the repository,
 and what is built from them for six hours, so the first run after that is slower than the
 rest.
@@ -822,8 +833,9 @@ nothing from the internet and holds your real league data, so keep it under `rep
 What it cannot tell you: Sleeper's past weeks do not say who was on the reserve or taxi
 list, so every player who was not starting counts as bench, and the best lineup can hold a
 player you could not have started without a roster move. Positions are the ones Sleeper
-lists now. The replay uses each game's betting line as it stood near kickoff, and knows
-nothing of the injury reports before a game.
+lists now. The replay uses each game's betting line as it stood near kickoff. The usage
+model reads each week's injury report as it stood before kickoff to hand on an absent
+player's chances, but a starter is only sat when he turned out not to play.
 
 The output holds your real league data, like the other reports, so it should not be
 committed or posted anywhere.
@@ -1609,7 +1621,9 @@ ignores.
 What it cannot tell you: only players who went on to play are counted, so injuries and
 late scratches are outside it; the leagues are made up, so your own rosters' calls can
 differ; and each replayed game uses the betting line as it stood near kickoff, where the
-weekly commands see an earlier one.
+weekly commands see an earlier one. The usage model's replay does read each week's injury
+report as it stood before kickoff, so an absent player's chances are handed on as they
+would have been then.
 
 ## Odds
 

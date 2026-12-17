@@ -10,7 +10,7 @@ knowing how. Instead the spread is measured in points, under each league's scori
 far a source's past projections missed: see `spread.py`.
 """
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -29,6 +29,10 @@ class StatProjection:
     # The multiplier applied for the points the betting lines expect from the team.
     matchup: float = 1.0
     notes: tuple[str, ...] = field(default=())
+    # Absent teammates whose chances were handed to the player, by Sleeper id, and what
+    # those chances add to each of his statistics.
+    covering: tuple[str, ...] = ()
+    covering_stats: Mapping[str, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -49,11 +53,17 @@ class ProjectionSource(Protocol):
         """How much wider its spreads are than its typical past miss: see `spread.py`."""
 
     def project_week(
-        self, season: int, week: int, teams: Mapping[str, str | None] | None = None
+        self,
+        season: int,
+        week: int,
+        teams: Mapping[str, str | None] | None = None,
+        absent: Collection[str] | None = None,
     ) -> Mapping[str, StatProjection]:
         """Projections by Sleeper player id, for the players with a game that week.
 
         `teams` gives each player's current team, which decides his game; a player mapped
         to None is a free agent and gets no projection. A player left out of `teams` is
-        taken to be on the team he last played for.
+        taken to be on the team he last played for. `absent` lists the players not
+        expected to play; a source may hand their chances to their teammates. Without it
+        the source goes by its own data, and an absent player is still projected.
         """
