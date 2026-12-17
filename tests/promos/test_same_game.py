@@ -206,10 +206,23 @@ def test_a_leg_shorter_than_the_shortest_allowed_is_left_out() -> None:
     assert [pair.side.price for pair in lone] == [price(100)]
 
 
-def test_a_pair_whose_legs_multiply_past_the_odds_limits_is_left_out() -> None:
-    # Every pair in these games multiplies to +243 or longer.
-    assert pairs(boost(max_odds=240)) == ()
+def test_a_pair_whose_legs_multiply_to_less_than_the_shortest_price_is_left_out() -> None:
+    # Every pair in these games multiplies to +290 or shorter, and the book's own price
+    # is usually shorter still.
+    assert pairs(boost(min_odds=300)) == ()
     assert len(pairs(boost(min_odds=240))) == SHOWN
+
+
+def test_a_pair_whose_legs_multiply_past_the_longest_price_is_kept_and_ranked_at_it() -> None:
+    # Every pair multiplies to +243 or longer, but the book's own price may be +240.
+    entry = boost(max_odds=240)
+    found = pairs(entry)
+
+    assert len(found) == SHOWN
+    for pair in found:
+        stake = valuation.largest_boosted_stake(price(240), 0.5, 25.0, None)
+        at_most = valuation.profit_boost(stake, price(240), 0.5, None)
+        assert pair.expected_value == pytest.approx(at_most.expected_value(pair.probability))
 
 
 def test_the_price_worth_taking_is_never_shorter_than_the_promotion_allows() -> None:

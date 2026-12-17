@@ -56,7 +56,8 @@ class SameGameParlay:
     # The shortest price worth taking with the boost: below it, the parlay loses money on
     # average, or the price is shorter than the promotion allows and gets no boost.
     break_even: float
-    # The expected profit if the book paid `separate_price`, which ranks the pairs.
+    # The expected profit if the book paid `separate_price`, or the longest price the
+    # promotion allows when that is shorter, which ranks the pairs.
     expected_value: float
 
     @property
@@ -116,8 +117,10 @@ def candidates(promotion: ParlayBoost, legs: Sequence[Leg]) -> tuple[SameGamePar
 
     None when the promotion gives no boost for two legs, or covers no sport the link was
     measured in. A leg shorter than the promotion's shortest leg is left out, and so is a
-    pair whose legs multiply to a price outside its odds limits, or one that would need a
-    price longer than its longest to be worth taking.
+    pair whose legs multiply to a price shorter than its shortest, since the book's own
+    price is usually shorter still, or one that would need a price longer than its longest
+    to be worth taking. A pair whose legs multiply past its longest price is kept: the
+    book's own price may fall inside.
     """
     boost = promotion.boost_for(2)
     if boost is None or not MEASURED_SPORTS & set(promotion.sports):
@@ -147,18 +150,24 @@ def candidates(promotion: ParlayBoost, legs: Sequence[Leg]) -> tuple[SameGamePar
 
 def _pair(promotion: ParlayBoost, side: Leg, total: Leg, boost: float) -> SameGameParlay | None:
     price = valuation.parlay_price([side.price, total.price])
-    if not promotion.accepts(price):
+    low, high = promotion.min_price, promotion.max_price
+    if low is not None and price < low:
+        # The book's own price is usually shorter still, so it would not qualify either.
         return None
     # Each leg's fair chance is above 0, and so, with the legs unlinked, is the pair's.
     probability = joint_chance(side, total)
     # A price shorter than the promotion's shortest gets no boost, so it is not worth
     # taking however long the break-even price is.
-    needed = max(break_even(probability, boost), promotion.min_price or 1.0)
-    if promotion.max_price is not None and needed > promotion.max_price:
+    needed = max(break_even(probability, boost), low or 1.0)
+    if high is not None and needed > high:
         # No price inside the limits is worth taking.
         return None
-    stake = valuation.largest_boosted_stake(price, boost, promotion.max_stake, promotion.max_extra)
-    value = valuation.profit_boost(stake, price, boost, promotion.max_extra).expected_value(
+    # The legs may multiply past the longest price allowed, where the boost would not
+    # apply, while the book's own, shorter price falls inside. The pair is ranked at the
+    # longest price it could be offered and boosted at.
+    best = price if high is None else min(price, high)
+    stake = valuation.largest_boosted_stake(best, boost, promotion.max_stake, promotion.max_extra)
+    value = valuation.profit_boost(stake, best, boost, promotion.max_extra).expected_value(
         probability
     )
     return SameGameParlay(side, total, probability, price, needed, value)

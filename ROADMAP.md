@@ -1011,10 +1011,11 @@ That was built the same day:
   side (moneyline or spread) with the total from each NFL game, ranked by expected value
   at the price the legs multiply to, up to three games. Each shows its fair chance and the
   shortest price worth taking with the boost, rounded toward the longer side and never
-  shorter than the promotion's shortest price. A leg under the promotion's shortest leg,
-  a pair that multiplies to a price outside its odds limits and a pair that would need a
-  price past its longest are left out. The price the book offers is its own and usually
-  shorter.
+  shorter than the promotion's shortest price. The price the book offers is its own and
+  usually shorter than the legs multiplied, so a pair whose legs multiply to less than the
+  promotion's shortest price is left out, and one that multiplies past its longest is
+  kept and ranked at that longest price. A leg under the promotion's shortest leg, and a
+  pair that would need a price past its longest to be worth taking, are left out too.
 - **The check.** `promos --promotion NAME --same-game N --price ODDS` says what the price
   offered is worth with the boost and whether it is inside the odds limits. When it is
   worth taking, it prints the `bets add` command that logs it as a parlay.
