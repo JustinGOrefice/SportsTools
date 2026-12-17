@@ -53,8 +53,9 @@ SHOWN = 3
 
 SIDES = frozenset({MONEYLINE, SPREADS})
 
-# The markets a same-game parlay of each size is built from, one leg from each. A book
-# takes one leg from each market of a game, so three is the most these markets give.
+# The markets a same-game parlay of each size is built from, one leg from each: two legs
+# of one market on one game either cannot both win or repeat each other. So three is the
+# most these markets give.
 BUILDS: dict[int, tuple[tuple[str, ...], ...]] = {
     2: ((MONEYLINE, TOTALS), (SPREADS, TOTALS)),
     3: ((MONEYLINE, SPREADS, TOTALS),),
