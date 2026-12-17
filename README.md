@@ -69,7 +69,9 @@ only documented endpoints and stays far below Sleeper's limit of 1,000 calls a m
 Responses are cached in your user cache directory, outside the repository: rosters,
 matchups and playoff brackets for five minutes, transactions for fifteen, leagues and
 drafts for up to an hour, and the player list for a day, as Sleeper asks. `--refresh`
-fetches everything again except the player list. Set `SPORTSTOOLS_CACHE_DIR` to keep the
+fetches everything again except the player list. If the player list is due to be fetched
+again and Sleeper cannot give it, a copy up to a week old is used instead, and `start-sit`
+says so. Set `SPORTSTOOLS_CACHE_DIR` to keep the
 cache somewhere else. The old `SPORTS_TOOLS_*` setting names are still accepted during
 the rename. If only the old `sports-tools` cache or data directory exists, it is reused;
 new directories are used once they are created.
@@ -153,9 +155,12 @@ rest.
 
 `sportstools start-sit` picks the lineup with the most expected points in each league,
 filling every starting slot, flex and superflex included. It lists the changes from your
-current lineup first, then each call. With made-up players, and some rows left out:
+current lineup first, then each call, under a line on how old its injury statuses are.
+With made-up players, and some rows left out:
 
 ```
+Injury statuses are current: Sleeper's player list was fetched Fri Dec 18, 10:00 AM UTC, 2 h 0 min ago. Sleeper asks for it at most once a day.
+
 Synthetic League (2026), week 15: Synthetic Squad
   Projected points: 55.3 now, 66.2 with these changes (+10.9).
   Changes from your current lineup
@@ -210,6 +215,16 @@ committed or posted anywhere.
   player stays in the running at his full projection, with a warning.
 - A starter with no projection, such as a team defence, is left where you have him.
   Players on your reserve and taxi lists are not considered.
+- The report, its HTML page and the web app's league page say when Sleeper's player list,
+  which holds the injury statuses, was fetched. Past 24 hours the statuses are marked out of
+  date, with a warning at the top and under each team: each confidence then assumes that
+  every player shown as able to play does play. A player listed as out is still not
+  started, but the call says his status is out of date, so check it before kickoff. The
+  same warning shows when the list's age is not known, or when an older copy is used
+  because Sleeper could not give it. Set `SPORTSTOOLS_STATUS_MAX_AGE_HOURS` in `.env` to
+  change the 24-hour limit. When the projections were built from nflverse's data more
+  than an hour before, the report says when too. Rosters and lineups are read again
+  within minutes, so their age is not shown.
 
 The tool only recommends. Sleeper's API is read-only, so you make the changes in Sleeper.
 

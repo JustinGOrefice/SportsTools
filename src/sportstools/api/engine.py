@@ -654,7 +654,10 @@ class Engine:
             )
             lineups = fetch_lineups(client, user, leagues)
             now = self._clock()
-            yield Week(client, user, projector, client.players(), year, week, now), lineups, weeks
+            players = client.players()
+            max_age = self.settings.status_max_age
+            context = Week(client, user, projector, players, year, week, now, max_age)
+            yield context, lineups, weeks
 
     def _username(self) -> str:
         """The Sleeper user whose leagues the service reads."""

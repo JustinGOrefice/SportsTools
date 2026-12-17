@@ -1,12 +1,17 @@
 """Settings, read from the environment and from a `.env` file. `.env.example` lists them."""
 
+import math
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import timedelta
 from pathlib import Path
 
 APP_DIR = "sportstools"
 LEGACY_APP_DIR = "sports-tools"
+
+# How old the injury statuses may be before the start/sit calls show them as out of date.
+STATUS_MAX_AGE = timedelta(hours=24)
 
 
 @dataclass(frozen=True)
@@ -26,6 +31,8 @@ class Settings:
     # Where the tool keeps what it stores between runs, such as backtest results. It is
     # outside the repository. None keeps nothing, which is what tests want.
     data_dir: Path | None = None
+    # How old the injury statuses may be before the start/sit calls show them as out of date.
+    status_max_age: timedelta = STATUS_MAX_AGE
 
 
 def read_env_file(path: Path) -> dict[str, str]:
@@ -62,6 +69,15 @@ def _setting(environ: Mapping[str, str], file_values: Mapping[str, str], name: s
             if key in source:
                 return source[key]
     return None
+
+
+def hours(text: str | None, default: timedelta) -> timedelta:
+    """A number of hours above zero, or `default` when it is missing or not such a number."""
+    try:
+        value = float(text or "")
+    except ValueError:
+        return default
+    return timedelta(hours=value) if math.isfinite(value) and value > 0 else default
 
 
 def default_cache_dir(environ: Mapping[str, str]) -> Path:
@@ -105,4 +121,7 @@ def load_settings(
         .strip()
         .lower(),
         data_dir=Path(data_dir) if data_dir else default_data_dir(environ),
+        status_max_age=hours(
+            _setting(environ, file_values, "STATUS_MAX_AGE_HOURS"), STATUS_MAX_AGE
+        ),
     )

@@ -7,13 +7,14 @@ The command line and the web service both call these, so each shows the same ans
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sportstools.bets.models import Bet
 from sportstools.exposure.tally import Exposure, tally
 from sportstools.lineup import matchup_report, playoffs_report
 from sportstools.lineup.advice import advise
 from sportstools.lineup.alerts import AlertReport, GameWeek, team_alerts
+from sportstools.lineup.freshness import DEFAULT_STATUS_MAX_AGE, DataAge
 from sportstools.lineup.matchup import GAME_LENGTH, Counted, OtherWeek, Side, assess, gap, side
 from sportstools.lineup.matchup_report import MatchupReport, TeamMatchup
 from sportstools.lineup.playoffs import (
@@ -96,6 +97,8 @@ class Week:
     season: int
     week: int
     now: datetime
+    # How old the injury statuses may be before the start/sit calls show them as out of date.
+    status_max_age: timedelta = DEFAULT_STATUS_MAX_AGE
 
     def game_week(self) -> GameWeek:
         """The week as the lineup alerts check it: its games, without projections."""
@@ -191,7 +194,19 @@ def waiver_targets(context: Week, lineups: Sequence[LeagueLineup]) -> WaiverRepo
     return WaiverReport(context.season, context.week, teams)
 
 
+def data_age(context: Week) -> DataAge:
+    """When the injury statuses and the projections' data were read, as of now."""
+    return DataAge(
+        now=context.now,
+        statuses_as_of=context.client.players_as_of,
+        projections_as_of=context.projector.dataset.fetched_at,
+        status_max_age=context.status_max_age,
+        statuses_refresh_failed=context.client.players_refresh_failed,
+    )
+
+
 def start_sit(context: Week, lineups: Sequence[LeagueLineup]) -> Report:
+    ages = data_age(context)
     teams = [
         TeamAdvice(
             entry,
@@ -199,6 +214,7 @@ def start_sit(context: Week, lineups: Sequence[LeagueLineup]) -> Report:
                 entry.lineup,
                 {outlook.player_id: outlook for outlook in roster_outlooks(context, entry)},
                 context.now,
+                stale_statuses=ages.statuses_uncertain,
             )
             if entry.lineup
             else None,
@@ -206,7 +222,7 @@ def start_sit(context: Week, lineups: Sequence[LeagueLineup]) -> Report:
         for entry in lineups
     ]
     notes = notes_for(context.projector.source)
-    return Report(context.season, context.week, context.now, teams, notes=notes)
+    return Report(context.season, context.week, context.now, teams, notes=notes, data_age=ages)
 
 
 def lineup_alerts(

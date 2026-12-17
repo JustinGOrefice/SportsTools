@@ -449,7 +449,11 @@ def run_with_dataset(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passe
         return run_review(args, client, user, lineups, past)
     source = build_source(chosen, dataset)
     context = week_context(args, client, user, Projector(dataset, source=source), season)
-    return 1 if context is None else run_week(args, context, lineups, settings)
+    if context is None:
+        return 1
+    return run_week(
+        args, replace(context, status_max_age=settings.status_max_age), lineups, settings
+    )
 
 
 def run(
