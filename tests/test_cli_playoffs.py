@@ -280,7 +280,8 @@ def test_before_the_playoffs_the_bracket_may_still_change(
         ({"best_ball": 1}, FINAL, playoffs_report.BEST_BALL),
         ({}, None, playoffs_report.NO_BRACKET),
         ({}, [{"r": 1, "m": 1, "t1": 3, "t2": 4}], playoffs_report.NOT_IN),
-        ({"playoff_seed_type": RESEEDED}, SIX_TEAMS, playoffs_report.RESEEDS),
+        # The made-up league does not say how many teams make the playoffs.
+        ({"playoff_seed_type": RESEEDED}, SIX_TEAMS, playoffs_report.RESEEDS_NO_SPOTS),
     ],
 )
 def test_a_league_without_a_chance_to_give_says_why(  # noqa: PLR0913, PLR0917 - the fixtures and the cases' parts
@@ -427,6 +428,43 @@ def test_a_re_seeding_bracket_names_the_teams_on_a_bye_before_their_round_is_set
     assert "  Chance to win the title: >99%. Chance to reach the final: >99%.\n" in out
     assert "    Team 3                                      <1%    <1%\n" in out
     assert "    Team 4                                      <1%    <1%\n" in out
+
+
+@pytest.mark.parametrize(
+    ("settings_changed", "bracket", "expected"),
+    [
+        ({"divisions": 2}, None, playoffs_report.RESEEDS_DIVISIONS),
+        # A ladder: the fourth seed's winner meets the second, and that winner the first.
+        (
+            {"playoff_teams": 4},
+            [
+                {"r": 1, "m": 1, "t1": 2, "t2": 1},
+                {"r": 2, "m": 2, "t1": 4, "t2": None, "t2_from": {"w": 1}},
+                {"r": 3, "m": 3, "t1": 3, "t2": None, "t2_from": {"w": 2}, "p": 1},
+            ],
+            playoffs_report.RESEEDS_ROUNDS,
+        ),
+    ],
+)
+def test_a_re_seeding_bracket_it_cannot_follow_says_why(  # noqa: PLR0913, PLR0917 - the fixtures and the cases' parts
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    settings_changed: dict[str, Any],
+    bracket: list[dict[str, Any]] | None,
+    expected: str,
+) -> None:
+    six_reseeding(sleeper)
+    league_settings(sleeper, **settings_changed)
+    if bracket is not None:
+        sleeper.routes[BRACKET] = bracket
+
+    assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
+
+    assert capsys.readouterr().out.splitlines()[2:4] == [
+        "Synthetic League (2026): Synthetic Squad",
+        f"  {expected}",
+    ]
 
 
 @pytest.mark.parametrize(
@@ -708,7 +746,7 @@ def test_before_the_playoffs_a_re_seeding_bracket_gives_no_title_chance(
 
     out = capsys.readouterr().out
     assert "  Chance to make the playoffs: " in out
-    assert f"  {playoffs_report.RESEEDS}\n" in out
+    assert f"  {playoffs_report.RESEEDS_ROUNDS}\n" in out
     assert "Chance to win the title" not in out
 
 

@@ -737,8 +737,8 @@ def _title(  # noqa: PLR0913, PLR0917 - what `team_playoffs` has read, passed on
         if reseeds:
             records = {roster_id: _record(found) for roster_id, found in weeks.rosters.items()}
             order = _reseeded_order(entry.league, records, bracket)
-            if order is None:
-                return _unfollowed(context, entry, roster, path, played, weeks, race=race)
+            if isinstance(order, str):
+                return _unfollowed(context, entry, roster, path, played, weeks, race, order)
             odds = reseeded_odds(path, order, played, weeks.chance)
             # Teams on a bye may not be on the path while their round is still unset.
             teams |= set(order)
@@ -751,7 +751,8 @@ def _title(  # noqa: PLR0913, PLR0917 - what `team_playoffs` has read, passed on
             teams |= set(seeded.title)
     except ValueError:
         # A re-seeding bracket whose rounds do not pair the teams left in them.
-        return TeamPlayoffs(entry, skipped=playoffs_report.RESEEDS)
+        reason = playoffs_report.RESEEDS_ROUNDS
+        return _unfollowed(context, entry, roster, path, played, weeks, race, reason)
     names = {team: weeks.names.get(team, f"Team {team}") for team in teams}
     scores = _match_scores(context, path, played, weeks) if seeded is None else {}
     outlook = PlayoffOutlook(
@@ -767,24 +768,24 @@ def _title(  # noqa: PLR0913, PLR0917 - what `team_playoffs` has read, passed on
     return TeamPlayoffs(entry, outlook)
 
 
-def _unfollowed(  # noqa: PLR0913, PLR0917 - what `_title` has read, passed on whole
+def _unfollowed(  # noqa: PLR0913, PLR0917 - what `_title` has read, and why
     context: Week,
     entry: LeagueLineup,
     roster: Roster,
     path: Sequence[BracketMatch],
     played: Mapping[int, tuple[int, ...]],
     weeks: _LeagueWeeks,
-    *,
     race: PlayoffRace | None,
+    reason: str,
 ) -> TeamPlayoffs:
-    """A re-seeding league whose seeds the standings do not give.
+    """A re-seeding league whose re-seeding cannot be followed, for `reason`.
 
     Re-seeding leaves alone who has won the title and who is out, so those are still told;
-    any chance at the title is left out.
+    any chance at the title is left out, with the reason.
     """
     odds = title_odds(path, played, weeks.chance)
     if race is not None or odds.alive(roster.roster_id):
-        return TeamPlayoffs(entry, skipped=playoffs_report.RESEEDS)
+        return TeamPlayoffs(entry, skipped=reason)
     teams = {team for match in path for team in match.teams}
     outlook = PlayoffOutlook(
         roster.roster_id,
@@ -801,23 +802,26 @@ def _unfollowed(  # noqa: PLR0913, PLR0917 - what `_title` has read, passed on w
 
 def _reseeded_order(
     league: League, records: Mapping[int, Record], bracket: Sequence[BracketMatch]
-) -> list[int] | None:
+) -> list[int] | str:
     """The playoff teams in seed order, for a bracket that re-seeds after each round.
 
     Sleeper seeds by record and then points scored, which the bracket's first round checks:
-    its teams and byes must be the best of the standings, paired as those seeds pair. None
-    when they are not, or when the league has divisions, whose seeding is not documented.
+    its teams and byes must be the best of the standings, paired as those seeds pair. When
+    the seeds cannot be read, the reason: the bracket does not match the standings, the
+    league has divisions, whose seeding is not documented, or it does not say how many
+    teams make the playoffs.
     """
     settings = league.settings
     spots = settings.playoff_teams
-    if settings.divisions or not spots:
-        return None
+    if settings.divisions:
+        return playoffs_report.RESEEDS_DIVISIONS
+    if not spots:
+        return playoffs_report.RESEEDS_NO_SPOTS
     order = seeds(records)[:spots]
     first = {team for match in bracket if match.round_number == 1 for team in match.teams}
     byes = [team for team in order if team not in first]
-    if not first <= set(order) or byes != order[: len(byes)]:
-        return None
-    return order if seeded_in_order(bracket, order) else None
+    fits = first <= set(order) and byes == order[: len(byes)]
+    return order if fits and seeded_in_order(bracket, order) else playoffs_report.RESEEDS
 
 
 def _match_scores(

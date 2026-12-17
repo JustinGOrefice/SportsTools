@@ -1721,16 +1721,18 @@ rough order of value for the effort:
    The script prints only counts and anonymous labels, and none of its output is recorded
    here.
 
-   With that rule, the title chance in a re-seeding league of more than two rounds
-   follows the re-seeding: the first round is played as Sleeper drew it, and each round
-   after it goes over every set of teams that may be left, each with its chance, paired
-   best against worst, which is still exact. A round Sleeper has filled is played as it
-   stands. The seeds are the standings by record and then points, and the bracket's first
-   round must match them, teams, byes and pairs, or the title chance is left out with the
-   reason. A round whose teams are not set yet has no match to name, so the next match
-   and the bracket's lines wait for Sleeper to set them; the table of each team's chance
-   is given. Before the playoffs, each seeding the regular season may end with is
-   re-seeded the same way.
+   With that rule, the title chance in a re-seeding league of more than two rounds follows
+   the re-seeding: the first round is played as Sleeper drew it, and each round after it
+   goes over every set of teams that may be left, each with its chance, paired best against
+   worst, which is still exact. A round Sleeper has filled is played as it stands. The
+   seeds are the standings by record and then points, and the bracket's first round must
+   match them, teams, byes and pairs. The title chance is left out, each time with its own
+   reason, when it does not, when the league has divisions, when Sleeper does not say how
+   many teams make the playoffs, and when the bracket's rounds do not pair the teams left
+   in them, as in a ladder. A round whose teams are not set yet has no match to name, so
+   the next match and the bracket's lines wait for Sleeper to set them; the table of each
+   team's chance is given. Before the playoffs, each seeding the regular season may end
+   with is re-seeded the same way.
 
    Left out so far: tiebreakers other than points and leagues with divisions
    ([#77](https://github.com/JustinGOrefice/SportsTools/issues/77)), which leaves out the

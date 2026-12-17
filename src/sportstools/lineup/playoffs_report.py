@@ -30,9 +30,22 @@ NOT_IN_YET = "Your team is not in the playoff bracket as the standings stand now
 OUT = "Your team is out of the running for the title."
 YOU_WON = "Your team won the title."
 TWO_WEEKS = "A round over two weeks goes to the team that scores more over both of them."
+# Why a league that re-seeds its bracket after each round has no chance at the title.
 RESEEDS = (
     "This league re-seeds its bracket after each round, and its bracket does not follow the "
     "standings by record and then points scored, so the chance to win the title is left out."
+)
+RESEEDS_DIVISIONS = (
+    "This league re-seeds its bracket after each round and has divisions, and Sleeper does "
+    "not document how they seed it, so the chance to win the title is left out."
+)
+RESEEDS_NO_SPOTS = (
+    "This league re-seeds its bracket after each round, and Sleeper does not say how many "
+    "teams make the playoffs, so the chance to win the title is left out."
+)
+RESEEDS_ROUNDS = (
+    "This league re-seeds its bracket after each round, and its bracket's rounds do not pair "
+    "the teams left in each, so the chance to win the title is left out."
 )
 IN_FINAL = "You are in the final."
 TABLE_LEAD = "Each team that can still win it, with its chance to reach the final and to win it:"

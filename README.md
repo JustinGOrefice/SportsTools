@@ -422,10 +422,11 @@ Synthetic League (2026): Synthetic Squad
   then pairs the best seed left with the worst in every round after it. The title chance
   follows that: it goes over every way each round may end, and the seeds come from the
   standings by record and then points, as Sleeper seeds the bracket. The next match is
-  named once Sleeper has set its teams, and so is each match of the bracket. Where the
-  bracket's first round does not match the standings, or the league has divisions, the
-  title chance is left out with the reason; a team that is out, and the winner once the
-  final is played, are still named.
+  named once Sleeper has set its teams, and so is each match of the bracket. The title
+  chance is left out, with the reason, where the bracket's first round does not match the
+  standings, the league has divisions, Sleeper does not say how many teams make the
+  playoffs, or the bracket's rounds do not pair the teams left in them; a team that is
+  out, and the winner once the final is played, are still named.
 - `--league` looks at one league and `--source baseline` uses the baseline's projections.
   It has no `--week`: it looks ahead from the week it is now.
 - The output is real league data, other teams included, so it stays out of the
