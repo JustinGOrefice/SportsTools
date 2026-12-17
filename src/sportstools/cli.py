@@ -30,7 +30,7 @@ from sportstools.lineup.alerts import GameWeek
 from sportstools.lineup.matchup_report import render_text as render_matchups
 from sportstools.lineup.playoffs_report import render_text as render_playoffs
 from sportstools.lineup.report import Report, render_html, render_text
-from sportstools.odds import OddsError, OddsSource, TheOddsApiClient
+from sportstools.odds import OddsError, OddsSource, TheOddsApiClient, estimate_check
 from sportstools.odds.models import FEATURED_MARKETS
 from sportstools.odds.the_odds_api import NFL
 from sportstools.projections.models import Dataset, Schedule
@@ -204,6 +204,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     add_review_command(commands, [shared, one_league])
     add_smart_bets_command(commands)
+    estimate_check.add_check_command(commands)
     bets.add_parser(commands)
     add_backtest_command(commands)
     add_serve_command(commands)
@@ -598,6 +599,20 @@ def run_smart_bets(args: argparse.Namespace, settings: Settings, odds: OddsSourc
         return 1
 
 
+def run_check_estimate(
+    args: argparse.Namespace, settings: Settings, odds: OddsSource | None
+) -> int:
+    """The check-estimate command. It needs an API key for The Odds API, and spends credits."""
+    now = current_time().astimezone(PENNSYLVANIA)
+    try:
+        with odds_source(settings, odds) as source:
+            print(estimate_check.run(source, estimate_check.plan_from(args), now))
+            return 0
+    except OddsError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+
+
 @contextmanager
 def odds_source(
     settings: Settings, odds: OddsSource | None, refresh: bool = False
@@ -642,7 +657,12 @@ def main(
         return 2
     if args.command == "serve":
         return run_serve(args, settings)
-    betting = {"promos": run_promos, "smart-bets": run_smart_bets, "bets": run_bets}
+    betting = {
+        "promos": run_promos,
+        "smart-bets": run_smart_bets,
+        "bets": run_bets,
+        "check-estimate": run_check_estimate,
+    }
     if args.command in betting:
         return betting[args.command](args, settings, odds)
     owns_client = client is None
