@@ -1087,8 +1087,8 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   passing yards, attempts, completions and touchdowns, rushing yards and attempts,
   receiving yards, receptions and an anytime touchdown, and the fair chance counts it
   ([#126](https://github.com/JustinGOrefice/SportsTools/issues/126)). Where the link makes
-  the pair likelier, the list ranks and filters by the price the app's is likelier to be
-  near. To pair a prop, the tool needs the player's team and position, which it takes
+  the pair likelier, the list ranks and filters pairs by where the app's price is likelier
+  to be. To pair a prop, the tool needs the player's team and position, which it takes
   from Sleeper's player list, free and cached for a day. A player it cannot place on one
   of the game's two teams, or at a position the link was measured for, such as a
   quarterback's rushing yards, is left unpaired; the report names any prop market that
