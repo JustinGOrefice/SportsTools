@@ -17,10 +17,13 @@ from tests.odds.fakes import (
     API_KEY,
     EVENT_ODDS_PATH,
     EVENTS_PATH,
+    FUTURES,
+    FUTURES_PATH,
     ODDS_PATH,
     FakeOddsApi,
     book_json,
     event_json,
+    futures_json,
     market_json,
     moneyline_json,
     spreads_json,
@@ -812,3 +815,54 @@ def test_promos_max_credits_is_a_whole_number(
 
     assert raised.value.code == 2
     assert f"{value!r} is not a whole number of 0 or more" in capsys.readouterr().err
+
+
+FUTURES_BOOST = """
+[[promotion]]
+name = "Title boost"
+book = "fanduel"
+kind = "profit_boost"
+boost = 50
+max_stake = 10
+sport = "americanfootball_nfl_super_bowl_winner"
+markets = ["outrights"]
+expires = 2027-02-07
+"""
+
+
+def test_promos_value_a_profit_boost_on_futures(
+    settings: Settings, promos: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = FakeOddsApi()
+    fake.now = NOW.timestamp()
+    fake.routes = {FUTURES_PATH: futures_json()}
+    promos.write_text(FUTURES_BOOST, encoding="utf-8")
+    write_markets(settings.markets_file, entry(("fanduel",), FUTURES, ("outrights",)))
+
+    assert main(["promos"], settings=settings, odds=fake.client()) == 0
+
+    (request,) = fake.requests
+    assert request.startswith(FUTURES_PATH)
+    assert query(request)["markets"] == "outrights"
+    out = capsys.readouterr().out
+    # Fair chances are worked out from FanDuel and BetMGM, the books that price the whole
+    # field; the 50% boost does most for the longest price.
+    assert "    Charlie Team to win +600 at FanDuel" in out
+    assert "      NFL Super Bowl Winner, played from Sun Feb 7 2027, 6:30 PM EST" in out
+    assert "Settles once the competition is decided, no sooner than Sun Feb 7 2027" in out
+    assert "No hedge is worked out for a futures bet" in out
+
+
+def test_promos_read_no_futures_the_pennsylvania_list_lacks(
+    settings: Settings, promos: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = FakeOddsApi()
+    promos.write_text(FUTURES_BOOST, encoding="utf-8")
+
+    assert main(["promos"], settings=settings, odds=fake.client()) == 0
+
+    assert fake.requests == []
+    assert (
+        f"None of its markets is on your Pennsylvania markets list at FanDuel for {FUTURES}: "
+        "outrights."
+    ) in capsys.readouterr().out

@@ -16,7 +16,8 @@
 #   min_odds  the shortest odds allowed, in American odds: -200 means "-200 or longer"
 #   max_odds  the longest odds allowed
 #   markets   which of "h2h" (moneyline), "spreads" and "totals" it can be used on.
-#             The default is all three, and each one costs a credit when prices are read
+#             The default is all three, and each one costs a credit when prices are read.
+#             A futures promotion gives ["outrights"] alone: see the example below
 #   games     parts of team names, when it is only for certain games: ["Chiefs"]
 #   kickoff_from, kickoff_to
 #             the first and the last day, or moment, a game may kick off, when it is only
@@ -56,6 +57,22 @@ max_stake = 50
 max_extra = 100
 min_odds = -200
 expires = 2030-01-06T19:00:00
+
+# A profit boost on a futures bet: who wins a competition, such as the Super Bowl. The
+# competition is the sport, by The Odds API's key for it, which `sportstools futures` lists
+# for free, and markets is ["outrights"]. games, if given, takes parts of the names of the
+# outcomes it may be used on. A bonus bet and a no-sweat bet can be used on futures the
+# same way; no other kind can. Reading a competition costs a credit, and it is read only
+# once your Pennsylvania markets list has "outrights" for it at the promotion's book.
+[[promotion]]
+name = "Example futures boost"
+book = "fanduel"
+kind = "profit_boost"
+boost = 25
+max_stake = 10
+sport = "americanfootball_nfl_super_bowl_winner"
+markets = ["outrights"]
+expires = 2030-01-06
 
 # A bet that is refunded if it loses, also called a second-chance bet. refund is the
 # share that comes back, and refund_as is "bonus_bet" or "cash". A refund in bonus bets

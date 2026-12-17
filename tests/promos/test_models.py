@@ -31,6 +31,7 @@ def test_the_example_file_shows_every_kind() -> None:
     assert [type(entry) for entry in promotions] == [
         BonusBet,
         ProfitBoost,
+        ProfitBoost,
         NoSweat,
         DepositMatch,
         BetAndGet,
@@ -43,6 +44,7 @@ def test_the_example_file_shows_every_kind() -> None:
     # The examples are made up, and none of them lapses while the file is being read.
     assert all(entry.name.startswith("Example") for entry in promotions)
     assert all(entry.active(datetime.now(UTC)) for entry in promotions)
+    assert [entry.name for entry in promotions if entry.futures] == ["Example futures boost"]
 
 
 def test_a_promotion_with_only_what_it_needs() -> None:
@@ -286,6 +288,16 @@ def test_a_profit_boost_can_name_player_prop_markets() -> None:
     assert isinstance(plain, ProfitBoost)
     assert plain.prop_markets == ()
     assert plain.main_markets == ("h2h", "spreads", "totals")
+    # A futures market is read for the whole competition at once, so it is no prop.
+    futures = promotion(
+        "profit_boost",
+        boost=50,
+        max_stake=25,
+        sport="americanfootball_nfl_super_bowl_winner",
+        markets=["outrights"],
+    )
+    assert isinstance(futures, ProfitBoost)
+    assert (futures.prop_markets, futures.main_markets) == ((), ("outrights",))
 
 
 def test_a_no_sweat_refund_in_bonus_bets_is_discounted() -> None:
@@ -470,7 +482,7 @@ def test_an_empty_file_has_no_promotions() -> None:
         ),
         (
             {"kind": "bonus_bet", "amount": 5, "markets": ["player_pass_yds"]},
-            "markets: only these markets are priced so far: h2h, spreads, totals",
+            "markets: only these markets are priced so far: h2h, outrights, spreads, totals",
         ),
         ({"kind": "bonus_bet", "amount": 5, "markets": []}, "markets: only these markets"),
         (
@@ -480,6 +492,15 @@ def test_an_empty_file_has_no_promotions() -> None:
         (
             {"kind": "profit_boost", "boost": 30, "max_stake": 10, "markets": ["h2h", " "]},
             "markets: a market needs a name",
+        ),
+        (
+            {
+                "kind": "profit_boost",
+                "boost": 30,
+                "max_stake": 10,
+                "markets": ["outrights", "player_pass_yds"],
+            },
+            "markets: a futures market is a competition's alone",
         ),
         ({"kind": "bonus_bet", "amount": 5, "expires": "soon"}, "expires: "),
         ({"kind": "no_sweat", "max_stake": 50, "refund": 120}, "refund: Input should be less"),

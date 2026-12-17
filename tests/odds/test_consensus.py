@@ -14,6 +14,7 @@ from sportstools.odds.consensus import (
     fair_chances,
     family,
     family_chances,
+    futures_field,
     line,
     one_sided_chance,
     one_sided_estimate,
@@ -334,3 +335,62 @@ def test_a_prop_too_far_from_any_full_line_has_no_fair_chance_unless_the_limit_i
     # A one-sided bet with no line, such as a moneyline, gets nothing either.
     alone = market("h2h", HOME)
     assert family_chances([event(BookOdds("fanduel", "FanDuel", (alone,)))], ["h2h"]) == {}
+
+
+def futures(*books: tuple[str, tuple[tuple[str, float], ...]]) -> Event:
+    """A made-up competition's futures: each book with its outcomes and decimal prices."""
+    return Event(
+        "futures-1",
+        "americanfootball_nfl_super_bowl_winner",
+        NOW,
+        None,
+        None,
+        NOW,
+        tuple(
+            BookOdds(key, key, (market("outrights", *(Outcome(n, p) for n, p in prices)),))
+            for key, prices in books
+        ),
+    )
+
+
+FIELD = (("Alpha", 3.5), ("Bravo", 5.0), ("Charlie", 7.0), ("Delta", 13.0))
+
+
+def test_a_futures_field_is_what_most_books_price() -> None:
+    found = futures(
+        ("fanduel", FIELD),
+        ("draftkings", FIELD[:3]),
+        ("pinnacle", (*FIELD, ("Echo", 51.0))),
+    )
+
+    # Delta is at two books of three, Echo at one.
+    assert futures_field(found) == {"Alpha", "Bravo", "Charlie", "Delta"}
+
+
+def test_a_futures_field_is_empty_without_a_futures_market() -> None:
+    assert futures_field(event(BookOdds("fanduel", "FanDuel", (MONEYLINE,)))) == frozenset()
+
+
+def test_a_book_that_leaves_part_of_the_field_out_is_not_counted() -> None:
+    found = futures(
+        ("fanduel", FIELD),
+        ("draftkings", FIELD[:3]),
+        ("pinnacle", (*FIELD, ("Echo", 51.0))),
+    )
+
+    chances = fair_chances([found])
+
+    alpha = chances[Selection("futures-1", "outrights", "Alpha")]
+    assert alpha.books == 2
+    whole = fair_probabilities([price for _, price in FIELD], "power")[0]
+    wider = fair_probabilities([price for _, price in (*FIELD, ("Echo", 51.0))], "power")[0]
+    assert alpha.probability == pytest.approx((whole + wider) / 2)
+    # An outcome beyond the field stays in the margin of the book that shows it.
+    assert chances[Selection("futures-1", "outrights", "Echo")].books == 1
+
+
+def test_each_counted_books_chances_cover_its_whole_field() -> None:
+    chances = fair_chances([futures(("fanduel", FIELD))], "multiplicative")
+
+    total = sum(chance.probability for chance in chances.values())
+    assert total == pytest.approx(1.0)

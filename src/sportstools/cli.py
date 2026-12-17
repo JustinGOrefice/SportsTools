@@ -31,9 +31,9 @@ from sportstools.lineup.alerts import GameWeek
 from sportstools.lineup.matchup_report import render_text as render_matchups
 from sportstools.lineup.playoffs_report import render_text as render_playoffs
 from sportstools.lineup.report import Report, render_html, render_text
-from sportstools.odds import OddsError, OddsSource, TheOddsApiClient, estimate_check
+from sportstools.odds import OddsError, OddsSource, TheOddsApiClient, estimate_check, futures_check
 from sportstools.odds.metered import MeteredSource
-from sportstools.odds.models import FEATURED_MARKETS
+from sportstools.odds.models import FEATURED_MARKETS, ListsCompetitions
 from sportstools.odds.pa_markets import MarketsListError, load_pa_markets
 from sportstools.odds.the_odds_api import NFL
 from sportstools.projections.models import Dataset, Schedule
@@ -271,6 +271,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_review_command(commands, [shared, one_league])
     add_smart_bets_command(commands)
     estimate_check.add_check_command(commands)
+    futures_check.add_futures_command(commands)
     bets.add_parser(commands)
     add_backtest_command(commands)
     add_serve_command(commands)
@@ -749,6 +750,21 @@ def run_check_estimate(
         return 1
 
 
+def run_futures(args: argparse.Namespace, settings: Settings, odds: OddsSource | None) -> int:
+    """The futures command. It needs an API key; only reading a competition costs credits."""
+    now = current_time().astimezone(PENNSYLVANIA)
+    try:
+        with odds_source(settings, odds, args.refresh) as source:
+            if not isinstance(source, ListsCompetitions):
+                print("error: this odds provider does not list its competitions", file=sys.stderr)
+                return 1
+            print(futures_check.run(source, source, args.competition, now))
+            return 0
+    except OddsError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+
+
 @contextmanager
 def odds_source(
     settings: Settings, odds: OddsSource | None, refresh: bool = False
@@ -800,6 +816,7 @@ def main(
         "smart-bets": run_smart_bets,
         "bets": run_bets,
         "check-estimate": run_check_estimate,
+        "futures": run_futures,
     }
     if args.command in betting:
         return betting[args.command](args, settings, odds)
