@@ -554,8 +554,8 @@ def test_a_three_leg_parlay_is_reported_and_logged_with_its_three_legs() -> None
     assert lines[start + 2].startswith("       Fair chance 5.5%. Apart, the legs make +492. ")
     assert "Counting how they go together, +1535." in lines[start + 2]
     assert lines[start + 3] == (
-        "    In the NFL a game's margin and its total were measured as unlinked, so the legs "
-        "on each multiply."
+        "    In the NFL a game's margin and its total were measured as unlinked, so the chance "
+        "on the margin and the chance on the total multiply."
     )
     assert lines[start + 4].startswith("    A moneyline and a spread are both won on the margin")
 

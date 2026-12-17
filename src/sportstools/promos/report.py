@@ -527,8 +527,8 @@ def _same_game(recommendation: Recommendation, now: datetime) -> list[str]:
         )
         return lines
     lines += [
-        "    In the NFL a game's margin and its total were measured as unlinked, so the legs "
-        "on each multiply.",
+        "    In the NFL a game's margin and its total were measured as unlinked, so the chance "
+        "on the margin and the chance on the total multiply.",
         "    A moneyline and a spread are both won on the margin: a team's moneyline with its "
         "own spread wins as the spread does, and a favourite's moneyline with the "
         "underdog's points wins only when the favourite wins by less than the points.",
