@@ -40,6 +40,7 @@ uv run sportstools matchups      # the chance to win this week's matchup in each
 uv run sportstools playoffs      # the chance to make each league's playoffs and to win its title
 uv run sportstools exposure      # what rides on each game: your starters, your opponents' and your bets
 uv run sportstools waivers       # the free agents worth picking up, and who to drop
+uv run sportstools values        # each player's worth above a replacement player, by league
 uv run sportstools review        # how the lineups you set did, week by week
 uv run sportstools review draft  # how the picks you drafted have turned out
 uv run sportstools review trades # what each side of your trades got afterwards
@@ -53,8 +54,8 @@ scripts/serve.sh                  # the web app at http://127.0.0.1:8000 (needs 
 ```
 
 `--league <id or part of the name>` shows one league, and `--username` overrides the
-setting. `--week 15` on `projections`, `start-sit`, `waivers`, `alerts`, `matchups` and
-`exposure` looks at a later week, and on `review` at that week alone. Those six read each
+setting. `--week 15` on `projections`, `start-sit`, `waivers`, `values`, `alerts`, `matchups`
+and `exposure` looks at a later week, and on `review` at that week alone. Those seven read each
 lineup as it is set now, so they refuse a week that is over, and an earlier season, and
 point to `review`, which grades the lineups you set then. `playoffs` refuses an earlier
 season the same way. `--season 2025` looks at another season with `leagues`, `lineup` and
@@ -571,6 +572,55 @@ Synthetic League (2026), week 15: Synthetic Squad
   shows a team that is out without players, and such a team can claim nobody.
 
 `--html FILE` writes the same page as `start-sit --html`. The trending data is Sleeper's.
+
+## Player values
+
+`sportstools values` gives each player's worth in each league for the rest of the season:
+the expected points he scores from this week to the league's last week of playoffs, minus
+what a replacement player at his position is expected to score over the same weeks. With
+made-up players and `--top 4`, in a league of two teams whose QB and SUPER_FLEX slots start
+every quarterback there is:
+
+```
+Synthetic League (2026): Synthetic Squad
+  Values for weeks 15 to 17, with 2 teams.
+  Replacement level: QB 0.0 (the 3rd best); RB 0.0 (the 3rd best); TE 0.0 (the 3rd best); WR 10.3 (the 5th best).
+
+      Your players                             Points   Value  Plays
+      Quinn Backer (QB, KC)                      54.5   +54.5   3 wk
+      Sam Signal (QB, BUF)                       45.0   +45.0   3 wk
+      Wade Receiver (WR, MIA)                    52.4   +42.0   3 wk
+      Tad Ender (TE, DET)                        19.3   +19.3   2 wk
+      Rush Carrier (RB, DAL)                     14.9   +14.9   3 wk
+      Flex Option (WR, GB) [Questionable]        21.9   +11.6   2 wk
+      Last Man (WR, DAL)                         10.3    +0.0   3 wk
+      Not valued: 2 with no projection or no slot to start in.
+
+      The 4 most valuable in the league        Points   Value  Plays
+   1. Quinn Backer (QB, KC)                      54.5   +54.5   3 wk  yours
+   2. Sam Signal (QB, BUF)                       45.0   +45.0   3 wk  yours
+   3. Wade Receiver (WR, MIA)                    52.4   +42.0   3 wk  yours
+   4. Sore Catcher (WR, BUF) [Out]               45.8   +35.5   2 wk  free agent
+```
+
+- **The replacement player** is the best one the league leaves out of its lineups when
+  every team fills every starting slot. Slots that take one position are filled first,
+  then FLEX, SUPER_FLEX and the like, the one taking the fewest positions first, each with
+  the best player left at any position it takes. So a league of 12 teams with one QB slot
+  starts 12 quarterbacks and the 13th best is the replacement, and a SUPER_FLEX slot raises
+  the bar at quarterback as far as quarterbacks win it.
+- **Each league's own** scoring, starting slots and number of teams go in, so a player can
+  be worth more in one league than another.
+- **Plays** is how many of the weeks he is expected to play. A week on a bye, or ruled out
+  this week as out or doubtful, counts nothing, and he counts in full in the later weeks.
+  Injured reserve and the other statuses that rule a player out count nothing in any week.
+- Team defences and individual defenders have no projections, so they are not valued and
+  their slots are left out of the count.
+- The values cover this season only. In a keeper or dynasty league a player can be worth
+  more than he shows.
+
+`--top N` lists that many of each league's most valuable players (20 by default). The
+same values are what the trade analyzer is to set both sides of a trade against.
 
 ## Review
 
@@ -1615,6 +1665,7 @@ src/sportstools/   the package
                     alerts on the lineup as it is set, the chance to win the matchup, the
                     chance to make the playoffs and the chance to win the title
   waivers/          the free-agent pool, the ranked targets with drops and bids
+  values/           each player's worth above a replacement player in a league
   exposure/         what rides on each game across the leagues and the open bets
   review/           past weeks' lineups against the best there were and the tool's own,
                     the draft's picks against the going rate, the trades and the waiver
@@ -1628,7 +1679,7 @@ src/sportstools/   the package
   backtest/         past weeks replayed to grade the projections, the confidence figures and one
                     projection source against another
   api/              the FastAPI service behind the web app, and the `serve` command
-  weekly.py         one week's lineup, waiver, alert, matchup, playoff and exposure work,
+  weekly.py         one week's lineup, waiver, value, alert, matchup, playoff and exposure work,
                     shared by the CLI and the service
   betting.py        the promotions and smart bets work, shared the same way
   store.py          the SQLite file that keeps backtest runs for the web app
