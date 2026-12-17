@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from sportstools import cli
+from sportstools.bets.log import read_log
 from sportstools.cli import main
 from sportstools.config import Settings
 from tests.markets import write_markets
@@ -132,9 +133,9 @@ def test_a_price_worth_taking_comes_with_the_command_that_logs_it(
         "If you place it, log it with:",
         (
             "  uv run sportstools bets add --book fanduel --event 'Dallas Cowboys at Kansas "
-            "City Chiefs' --kickoff 2026-12-13T13:00 --market parlay --pick 'Kansas City Chiefs "
-            "-6.5 + Under 47.5' --odds +300 --boost 50 --boost-cap 10 --stake 6.67 --note "
-            "'same-game parlay'"
+            "City Chiefs' --kickoff 2026-12-13T13:00 --market parlay --legs 2 --pick 'Kansas "
+            "City Chiefs -6.5 + Under 47.5' --odds +300 --boost 50 --boost-cap 10 --stake 6.67 "
+            "--note 'same-game parlay'"
         ),
     ]
     # Only the promotion asked for is in it.
@@ -149,9 +150,11 @@ def test_the_command_logs_the_parlay(
     words = shlex.split(capsys.readouterr().out.splitlines()[-1])[3:]
     assert main(words, settings=settings, odds=odds_api.client()) == 0
 
-    log = settings.bets_file.read_text(encoding="utf-8")
-    assert "Kansas City Chiefs -6.5 + Under 47.5" in log
-    assert "same-game parlay" in log
+    (bet,) = read_log(settings.bets_file)
+    assert bet.selection == "Kansas City Chiefs -6.5 + Under 47.5"
+    assert bet.notes == "same-game parlay"
+    # The two legs are known, so `bets leg` can match each one without being told.
+    assert bet.leg_count == 2
 
 
 def test_a_price_too_short_gets_no_command(

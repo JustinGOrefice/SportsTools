@@ -600,6 +600,7 @@ def log_command(found: SameGameCheck, promotion: ParlayBoost) -> str:
         f"--event {shlex.quote(teams)}",
         f"--kickoff {kickoff.isoformat(timespec='minutes')}",
         "--market parlay",
+        "--legs 2",
         f"--pick {shlex.quote(_both(parlay))}",
         f"--odds {american(found.price)}",
         f"--boost {promotion.boost_for(2) or 0.0:g}",
