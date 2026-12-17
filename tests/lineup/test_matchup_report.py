@@ -17,6 +17,7 @@ from sportstools.lineup.matchup_report import (
     headline,
     render_text,
     risk,
+    round_total,
 )
 from sportstools.sleeper.lineup import LeagueLineup
 from sportstools.sleeper.models import League
@@ -123,6 +124,11 @@ def test_the_headline_of_a_round_s_first_week_follows_with_the_next() -> None:
             "Projected score in week 16, with the lineup the start/sit engine would set for each "
             "team: 32.0 ± 5.0 against 29.0 ± 5.0."
         ),
+        # The weeks are independent, so the spreads add as squares: √(5² + 5²) is about 7.1.
+        (
+            "Projected round total: 64.0 ± 7.1 as set and 67.0 ± 7.1 with the changes, against "
+            "58.0 ± 7.1."
+        ),
     ]
 
 
@@ -135,11 +141,28 @@ def test_the_headline_of_a_round_s_second_week_starts_from_the_first() -> None:
         "Chance to win the round of weeks 15 and 16: 2% with your lineup as set.",
         "Final score in week 15: 90.25 against 101.50, so you start week 16 11.25 points behind.",
         "Projected score in week 16: 32.0 ± 5.0 against 29.0 ± 5.0.",
+        "Round score so far, from week 15: 90.25 against 101.50. Week 16 is still to play.",
+        "Projected round total: 122.2 ± 5.0 against 130.5 ± 5.0.",
     ]
     on = other(15, Counted.SET)
     assert headline(MatchupOutlook(MINE, RIVAL, 0.6, other=on))[1] == (
         "Projected score in week 15, as set, with the points so far: 32.0 ± 5.0 against 29.0 ± 5.0."
     )
+
+
+def test_the_round_s_score_so_far_adds_the_points_of_games_on_in_both_weeks() -> None:
+    first = OtherWeek(
+        (15, 16), 15, Counted.PLAYED, scored("Synthetic Squad", 90.25), scored("Rival", 101.5)
+    )
+    # Week 16 is on: the passer has 8.5 so far, and the rival's starters have not kicked off.
+    live = entry("QB", "Passer", 26.0, 2.0, basis=Basis.LIVE, so_far=8.5)
+    mine = Side(MINE.team_name, (live, MINE.entries[1]))
+
+    lines = headline(MatchupOutlook(mine, RIVAL, 0.1, other=first))
+
+    assert lines[-2] == "Round score so far, from weeks 15 and 16: 98.75 against 101.50."
+    # A round of one week has no total of its own: the projected score is the round's.
+    assert round_total(MatchupOutlook(MINE, RIVAL, 0.5)) == []
 
 
 def test_cautions_say_what_the_chance_over_a_round_rests_on() -> None:

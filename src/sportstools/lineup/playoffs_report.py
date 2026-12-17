@@ -5,7 +5,7 @@ real league data and belongs outside the repository.
 """
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 
 from sportstools.lineup.confidence import SAME_GAME_LINK
@@ -36,6 +36,11 @@ RESEEDS = (
 )
 IN_FINAL = "You are in the final."
 TABLE_LEAD = "Each team that can still win it, with its chance to reach the final and to win it:"
+BRACKET_LEAD = "Each match on the way to the title:"
+RESEEDED_BRACKET = (
+    "This league re-seeds its bracket after each round, so a match whose teams are not set "
+    "yet is left out of the bracket."
+)
 TABLE_HEADER = ("Team", "Final", "Title")
 
 RACE_LEAD = "Each team's record and points, with its chance to make the playoffs:"
@@ -83,6 +88,16 @@ NOTES = (
 
 
 @dataclass(frozen=True)
+class MatchScore:
+    """A match's points so far: Sleeper's, over the weeks of its round that have started."""
+
+    weeks: tuple[int, ...]
+    # The points of the match's first team and of its second, as the bracket lists them.
+    first: float
+    second: float
+
+
+@dataclass(frozen=True)
 class PlayoffOutlook:
     """One league's playoffs, from the week it is now."""
 
@@ -96,6 +111,17 @@ class PlayoffOutlook:
     # Before the playoffs, the chances through each bracket the regular season may end
     # with, in place of the bracket as it is now. None once the playoffs are set.
     seeded: SeededTitle | None = None
+    # Each match's points so far, by match number, for the matches whose teams are set and
+    # whose round has started.
+    scores: Mapping[int, MatchScore] = field(default_factory=dict)
+    # Whether the league re-seeds its bracket after each round in a way the path through
+    # the bracket as drawn does not follow. Then a match whose teams are not set is unknown.
+    reseeds: bool = False
+
+    @property
+    def in_bracket(self) -> bool:
+        """Whether the user's team plays in any match of the bracket as it is now."""
+        return any(self.mine in odds.playing for odds in self.odds.matches)
 
 
 @dataclass(frozen=True)
@@ -154,6 +180,18 @@ def match_label(outlook: PlayoffOutlook, odds: MatchOdds) -> str:
     return f"{name}, in {weeks_label(odds.weeks)}"
 
 
+def _name(outlook: PlayoffOutlook, team: int) -> str:
+    """A team's name, the user's marked."""
+    name = outlook.names.get(team, f"Team {team}")
+    return name + (" (you)" if team == outlook.mine else "")
+
+
+def _so_far(odds: MatchOdds, score: MatchScore, first: float, second: float) -> str:
+    """The points so far, and in a round of two weeks which of them they are from."""
+    text = f"{first:.2f} to {second:.2f} so far"
+    return text if len(odds.weeks) == 1 else f"{text}, from {weeks_label(score.weeks)}"
+
+
 def _opponents(outlook: PlayoffOutlook, odds: MatchOdds) -> str:
     """Who may meet the user in a match. With more than one, each with the chance of it."""
     found = sorted(odds.opponents(outlook.mine).items(), key=lambda item: (-item[1], item[0]))
@@ -170,6 +208,8 @@ def headline(outlook: PlayoffOutlook) -> list[str]:
     winner = odds.final.match.winner
     if winner is not None:
         return [YOU_WON if winner == mine else f"{outlook.names[winner]} won the title."]
+    if not outlook.in_bracket:
+        return [NOT_IN_YET if outlook.week < outlook.first_week else NOT_IN]
     if not odds.alive(mine):
         return [OUT]
     final = odds.reach_final(mine)
@@ -178,8 +218,14 @@ def headline(outlook: PlayoffOutlook) -> list[str]:
     upcoming = odds.next_match(mine)
     chance = upcoming.chance(mine) if upcoming else None
     if upcoming is not None and chance is not None and upcoming.opponents(mine):
+        against = f"against {_opponents(outlook, upcoming)}"
+        score = outlook.scores.get(upcoming.match.number)
+        if score is not None:
+            first = upcoming.match.team1 == mine
+            ours, theirs = (score.first, score.second) if first else (score.second, score.first)
+            against += f", {_so_far(upcoming, score, ours, theirs)}"
         lines.append(
-            f"Next: {match_label(outlook, upcoming)}, against {_opponents(outlook, upcoming)}. "
+            f"Next: {match_label(outlook, upcoming)}, {against}. "
             f"Chance to win it: {chance_text(chance)}."
         )
     return lines
@@ -206,6 +252,9 @@ def table_rows(outlook: PlayoffOutlook) -> list[tuple[str, str, str]]:
     if outlook.seeded is not None:
         seeded = outlook.seeded
         found = [(team, seeded.final[team], seeded.title[team]) for team in seeded.contenders()]
+    elif outlook.reseeds:
+        # The path through the bracket as drawn is not the one a re-seeded bracket takes.
+        return []
     else:
         odds = outlook.odds
         found = [(team, odds.reach_final(team), odds.title(team)) for team in odds.contenders()]
@@ -227,6 +276,67 @@ def table(outlook: PlayoffOutlook) -> list[str]:
     return [
         f"{name:<{NAME_WIDTH}}{final:>7}{title:>7}" for name, final, title in [TABLE_HEADER, *rows]
     ]
+
+
+def _side(outlook: PlayoffOutlook, side: Mapping[int, float]) -> str:
+    """Who plays on one side of a match: the team, or each that may, the likeliest first."""
+    found = sorted(side.items(), key=lambda item: (-item[1], item[0]))
+    return " or ".join(_name(outlook, team) for team, _ in found)
+
+
+def _set(side: Mapping[int, float]) -> bool:
+    """Whether one side of a match is settled: a single team, certain to be there."""
+    return len(side) == 1 and next(iter(side.values())) == 1.0
+
+
+def _decided(outlook: PlayoffOutlook, odds: MatchOdds, label: str) -> str:
+    match = odds.match
+    winner = match.winner or 0
+    loser = next((team for team in match.teams if team != winner), None)
+    if loser is None:
+        return f"{label}: {_name(outlook, winner)} went through without a game."
+    line = f"{label}: {_name(outlook, winner)} beat {_name(outlook, loser)}"
+    score = outlook.scores.get(match.number)
+    if score is not None:
+        won, lost = (
+            (score.first, score.second) if match.team1 == winner else (score.second, score.first)
+        )
+        line += f", {won:.2f} to {lost:.2f}"
+    return line + "."
+
+
+def _match_line(outlook: PlayoffOutlook, odds: MatchOdds) -> str | None:
+    """One match of the bracket in words, or None when it cannot be told."""
+    label = match_label(outlook, odds)
+    label = label[0].upper() + label[1:]
+    if odds.decided:
+        return _decided(outlook, odds, label)
+    first, second = odds.sides
+    if outlook.reseeds and not (_set(first) and _set(second)):
+        return None
+    if not first or not second:
+        return f"{label}: {_side(outlook, first or second)} goes through without a game."
+    line = f"{label}: {_side(outlook, first)} against {_side(outlook, second)}"
+    score = outlook.scores.get(odds.match.number)
+    if score is not None:
+        line += f", {_so_far(odds, score, score.first, score.second)}"
+    winning = sorted(odds.winning.items(), key=lambda item: (-item[1], item[0]))
+    chances = ", ".join(
+        f"{_name(outlook, team)} {chance_text(chance)}" for team, chance in winning if chance > 0
+    )
+    return f"{line}. Chance to win it: {chances}."
+
+
+def bracket(outlook: PlayoffOutlook) -> list[str]:
+    """Each match on the way to the title, with its result, its points so far and its chances.
+
+    Every team's, so that the bracket can be followed once the user's team is out of it.
+    Empty before the playoffs while the regular season's games left can still seed it.
+    """
+    if outlook.seeded is not None:
+        return []
+    found = (_match_line(outlook, odds) for odds in outlook.odds.matches)
+    return [line for line in found if line is not None]
 
 
 def race_headline(race: PlayoffRace) -> list[str]:
@@ -299,6 +409,8 @@ def cautions(outlook: PlayoffOutlook) -> list[str]:
         )
     if any(len(match.weeks) > 1 for match in odds.matches if not match.decided):
         lines.append(TWO_WEEKS)
+    if outlook.reseeds:
+        lines.append(RESEEDED_BRACKET)
     return lines
 
 
@@ -324,6 +436,10 @@ def _text_team(team: TeamPlayoffs) -> str:
     if rows:
         lines.append(f"  {TABLE_LEAD}")
         lines += [f"    {row}" for row in rows]
+    matches = bracket(outlook)
+    if matches:
+        lines.append(f"  {BRACKET_LEAD}")
+        lines += [f"    {line}" for line in matches]
     lines += [f"  {line}" for line in cautions(outlook)]
     return "\n".join(lines)
 
