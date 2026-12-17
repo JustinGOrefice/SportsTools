@@ -16,6 +16,7 @@ from sportstools.bets import commands as bets
 from sportstools.bets.log import read_log
 from sportstools.bets.models import BetsError
 from sportstools.betting import (
+    ReadCost,
     SmartBetChoices,
     promo_report,
     read_cost,
@@ -32,6 +33,7 @@ from sportstools.lineup.matchup_report import render_text as render_matchups
 from sportstools.lineup.playoffs_report import render_text as render_playoffs
 from sportstools.lineup.report import Report, render_html, render_text
 from sportstools.odds import OddsError, OddsSource, TheOddsApiClient, estimate_check, futures_check
+from sportstools.odds.maths import decimal_from_american
 from sportstools.odds.metered import MeteredSource
 from sportstools.odds.models import FEATURED_MARKETS, ListsCompetitions
 from sportstools.odds.pa_markets import MarketsListError, load_pa_markets
@@ -46,16 +48,19 @@ from sportstools.projections.sources import (
     build_source,
     source_factory,
 )
-from sportstools.promos.models import PENNSYLVANIA, PromoFileError
+from sportstools.promos.models import PENNSYLVANIA, AnyPromotion, ParlayBoost, PromoFileError
 from sportstools.promos.prune import prune_promotions
 from sportstools.promos.report import (
     DEFAULT_MAX_GAME_CREDITS,
     PromoReport,
+    check_lines,
+    log_command,
     over_the_cap,
     render_cost,
     render_list,
 )
 from sportstools.promos.report import render_text as render_promos
+from sportstools.promos.same_game import check as same_game_check
 from sportstools.review.command import add_review_command, run_review
 from sportstools.review.season import past_weeks
 from sportstools.sleeper import SleeperClient, SleeperError
@@ -255,6 +260,24 @@ def build_parser() -> argparse.ArgumentParser:
         help="read prices again, which costs credits, instead of reusing recent ones",
     )
     promos.add_argument(
+        "--promotion",
+        metavar="NAME",
+        help="only the promotion with this name, as the promotions file gives it",
+    )
+    promos.add_argument(
+        "--same-game",
+        type=whole_number,
+        metavar="N",
+        help="with --promotion and --price: check the price the app offers for same-game "
+        "parlay N of a parlay boost, as the report numbers them",
+    )
+    promos.add_argument(
+        "--price",
+        type=american_odds,
+        metavar="ODDS",
+        help="with --same-game: the price the app offers, in American odds, such as +250",
+    )
+    promos.add_argument(
         "--cost",
         action="store_true",
         help="say what reading the prices would cost and stop. It lists the games, which is "
@@ -287,6 +310,16 @@ def whole_number(text: str) -> int:
     if number < 1:
         raise argparse.ArgumentTypeError(f"{text!r} is not a whole number of 1 or more")
     return number
+
+
+def american_odds(text: str) -> float:
+    """American odds on the command line, such as +250 or -120, as a decimal price."""
+    try:
+        return decimal_from_american(float(text))
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"{text!r} is not American odds, such as +250 or -120"
+        ) from None
 
 
 def whole_number_or_zero(text: str) -> int:
@@ -609,6 +642,9 @@ def run_age_curves(args: argparse.Namespace, settings: Settings) -> int:
 
 def run_promos(args: argparse.Namespace, settings: Settings, odds: OddsSource | None) -> int:
     """The promos command. It needs no Sleeper account, and no API key until prices are read."""
+    if problem := check_promo_arguments(args):
+        print(f"error: {problem}", file=sys.stderr)
+        return 2
     # Times are shown in Eastern time, which the owner's books use. The local time comes
     # with a fixed offset, which would put a kickoff after a clock change an hour out.
     now = current_time().astimezone(PENNSYLVANIA)
@@ -619,6 +655,8 @@ def run_promos(args: argparse.Namespace, settings: Settings, odds: OddsSource | 
             print(render_list(pruned.promotions, now, pruned.removed))
             return 0
         active, expired = split_promotions(pruned.promotions, now)
+        if args.promotion is not None:
+            active = _named(active, args.promotion)
         if not active:
             print(render_promos(PromoReport(now, [], expired, removed=pruned.removed)))
             return 0
@@ -630,20 +668,77 @@ def run_promos(args: argparse.Namespace, settings: Settings, odds: OddsSource | 
             # out of the cost and the cap.
             kept = source.kept() if isinstance(source, KeepsPrices) else None
             cost = read_cost(active, source, now, offered, kept)
-            if args.cost:
-                print(render_cost(cost.sport_wide, len(cost.games), cost.one_game))
-                return 0
-            if cost.one_game > args.max_credits:
-                print(render_cost(cost.sport_wide, len(cost.games), cost.one_game))
-                print(over_the_cap(cost.one_game, args.max_credits))
-                return 1
+            if (stop := stop_at_cost(args, cost)) is not None:
+                return stop
             metered = MeteredSource(source)
             report = promo_report(active, expired, metered, now, offered, rules)
-            print(render_promos(replace(report, removed=pruned.removed, spent=metered.spent)))
-            return 0
+        if args.same_game is not None:
+            text = check_same_game(report, args.same_game, args.price)
+        else:
+            text = render_promos(replace(report, removed=pruned.removed, spent=metered.spent))
+        print(text)
+        return 0
     except (PromoFileError, MarketsListError, BetsError, OddsError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
+
+
+def stop_at_cost(args: argparse.Namespace, cost: ReadCost) -> int | None:
+    """The exit status when the promos command stops at what reading the prices would cost,
+    having said so: when only the cost was asked for, or it is past the cap. None to read."""
+    if args.cost:
+        print(render_cost(cost.sport_wide, len(cost.games), cost.one_game))
+        return 0
+    if cost.one_game > args.max_credits:
+        print(render_cost(cost.sport_wide, len(cost.games), cost.one_game))
+        print(over_the_cap(cost.one_game, args.max_credits))
+        return 1
+    return None
+
+
+def check_promo_arguments(args: argparse.Namespace) -> str | None:
+    """Why the promos command's choices do not go together, or None when they do."""
+    if args.same_game is not None and (args.promotion is None or args.price is None):
+        return "--same-game needs --promotion and --price"
+    if args.price is not None and args.same_game is None:
+        return "--price goes with --same-game"
+    if args.list and args.same_game is not None:
+        return "--list reads no prices, so it cannot check one"
+    if args.cost and args.same_game is not None:
+        return "--cost reads no prices, so it cannot check one"
+    if args.list and args.promotion is not None:
+        return "--list shows every promotion in the file, so it takes no --promotion"
+    return None
+
+
+def _named(promotions: Sequence[AnyPromotion], name: str) -> list[AnyPromotion]:
+    """The active promotion with this name, matched without regard to case."""
+    found = [each for each in promotions if each.name.casefold() == name.casefold()]
+    if not found:
+        raise PromoFileError(f"no active promotion is named {name!r}")
+    if len(found) > 1:
+        raise PromoFileError(f"{len(found)} active promotions are named {name!r}")
+    return found
+
+
+def check_same_game(report: PromoReport, number: int, price: float) -> str:
+    """What `price` is worth for same-game parlay `number` of the one promotion in the report,
+    and the command that logs it."""
+    (recommendation,) = report.recommendations
+    promotion = recommendation.promotion
+    if not isinstance(promotion, ParlayBoost):
+        raise PromoFileError(f"{promotion.name} is not a parlay boost")
+    shown = recommendation.same_game
+    if number > len(shown):
+        found = {0: "no same-game parlays", 1: "only 1 same-game parlay"}.get(
+            len(shown), f"only {len(shown)} same-game parlays"
+        )
+        raise PromoFileError(f"{promotion.name} has {found} to check at these prices")
+    checked = same_game_check(promotion, shown[number - 1], price)
+    lines = check_lines(checked, promotion, report.generated)
+    if checked.worth_taking:
+        lines += ["", "If you place it, log it with:", f"  {log_command(checked, promotion)}"]
+    return "\n".join(lines)
 
 
 def amount(description: str, valid: Callable[[float], bool]) -> Callable[[str], float]:

@@ -2,7 +2,7 @@
 
 from sportstools.odds.consensus import FairChance
 from sportstools.odds.models import BookOdds, Event, Outcome
-from sportstools.promos.optimizer import Leg
+from sportstools.promos.legs import Leg
 from sportstools.smart_bets.finder import SmartBet
 from tests.promos.builders import UPDATED, book, event, moneyline, price
 
