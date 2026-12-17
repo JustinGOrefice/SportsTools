@@ -319,7 +319,8 @@ def test_the_report_gives_the_miss_by_distance_and_the_credits_used() -> None:
     assert "2 lines were shown with one side by one book and in full by another." in lines
     assert "  Under 5 points: no lines" in lines
     assert any(line.startswith("  10 to 20 points: 2 lines, missed by ") for line in lines)
-    assert f"  Within the limit in use, {MAX_ESTIMATE_GAP:g} points: no lines" in lines
+    within = f"  Within the limit in use, {MAX_ESTIMATE_GAP:g} points: 2 lines, missed by "
+    assert any(line.startswith(within) for line in lines)
     assert any(line.startswith("Taking nothing out of the price: 2 lines,") for line in lines)
     assert any(line.startswith("  player_receptions: 2 lines,") for line in lines)
     assert (

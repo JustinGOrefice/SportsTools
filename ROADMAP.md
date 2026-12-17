@@ -825,11 +825,11 @@ nothing limited how far out one was made. On 2026-12-17 the owner chose to build
 and to spend about 40 credits measuring the estimate again
 ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)). Built that day:
 
-- A line whose price's implied chance is more than `MAX_ESTIMATE_GAP`, 10 points, from
-  that of the same side of the book's line in full gets no estimate from that book. How
-  far the 21 lines were in chance was not recorded, so 10 is a judgment, to be set from
-  the check below. When every book that shows the bet is left out this way, the report
-  says so in place of saying that no line for the player is priced in full.
+- A line whose price's implied chance is more than `MAX_ESTIMATE_GAP` from that of the
+  same side of the book's line in full gets no estimate from that book. How far the 21
+  lines were in chance was not recorded, so it started at 10 points, a judgment, to be
+  set from the check below. When every book that shows the bet is left out this way, the
+  report says so in place of saying that no line for the player is priced in full.
 - `sportstools check-estimate` reads games that have not kicked off, each for one player
   prop market and its alternate lines, the markets taken in turn, and stops before the
   next read could pass a cap on credits: 40 by default, about 20 games across two
@@ -839,11 +839,15 @@ and to spend about 40 credits measuring the estimate again
   out of the price and beside how far books that price a line in full differ from each
   other. It was tested on made-up prices only; the owner runs it against real ones.
 
-Still open on #83: running the check and setting `MAX_ESTIMATE_GAP` and
-`TYPICAL_ESTIMATE_MISS` from what it finds, and the bonus bet's 70%. The search for the best
-prop under a profit boost ([#49](https://github.com/JustinGOrefice/SportsTools/issues/49))
-still reads no props, and the smart bets still count a line only when books price both of
-its sides.
+The owner ran the check that day: 20 games on two receiving markets, 32 credits, 132
+lines. The estimate missed by 2.7 on average and ran 0.8 high, so `TYPICAL_ESTIMATE_MISS`
+stays at 2.8. By distance: under 5 points 2.0 (72 lines), 5 to 10 points 6.5 (10 lines),
+10 to 20 points 2.1 (31 lines), 20 or more 4.0 (19 lines); taking nothing out of the price
+missed by 4.2. So `MAX_ESTIMATE_GAP` went from 10 to 20 points.
+
+Still open on #83: the bonus bet's 70%. The search for the best prop under a profit boost
+([#49](https://github.com/JustinGOrefice/SportsTools/issues/49)) still reads no props, and
+the smart bets still count a line only when books price both of its sides.
 
 When the owner updated `promos.toml` on 2026-12-12, the boosted price from the day before
 was still in it: its game had been played, but it had no `expires`, only the day of its
@@ -1404,6 +1408,32 @@ A further feature, asked for by the owner on 2026-12-11 and not built:
   rating made before the season can give. It would also supply the decision as it stood
   on draft day, which the review leaves out now.
 
+### Player values
+
+[#1](https://github.com/JustinGOrefice/SportsTools/issues/1). The owner chose on
+2026-12-17 to value players for the rest of this season above a replacement player, and to
+add their worth in later seasons, from age curves fitted on past seasons, for the dynasty
+league.
+
+Built on 2026-12-17 in `src/sportstools/values/`, with `sportstools values` to show it:
+
+- A player's value is the expected points he scores from the current week to the league's
+  last week of playoffs, minus the replacement player's at his position over the same weeks.
+- The replacement player is the best one the league leaves out of its lineups when every
+  team fills every starting slot: the slots that take one position first, then the flex
+  slots, the narrowest first, each with the best player left at any position it takes.
+- Each league's scoring, starting slots and number of teams go in. Byes, and this week's
+  out or doubtful, count nothing; injured reserve counts nothing in any week.
+
+Still to do:
+
+- Worth in later seasons, from age curves, for keeper and dynasty leagues. With it, the
+  waiver wire's drop in a dynasty league can count what a player is worth beyond this
+  season ([#82](https://github.com/JustinGOrefice/SportsTools/issues/82)).
+- The trade analyzer, draft day against today, and a pick's worth beyond this season in
+  the reviews, which build on these values.
+- Team defences and individual defenders, which have no projections.
+
 ## Suggested order against the calendar
 
 The first plan expected Phases 0 to 2 to be a tight target for this season, and left the
@@ -1751,6 +1781,7 @@ src/sportstools/
                  the chance to win a matchup, and the chances to make the playoffs and
                  win the title
   waivers/       free-agent ranking, drop candidates, bid suggestions
+  values/        each player's worth above a replacement player in a league
   exposure/      what rides on each game across the leagues and the open bets
   review/        past lineups graded against the best there were and the tool's own,
                  the draft's picks against the going rate, the trades and the waiver moves,
@@ -1763,7 +1794,7 @@ src/sportstools/
   api/           FastAPI service
   cli.py         the command line
   config.py      settings from the environment and `.env`
-  weekly.py      one week's lineup, waiver, alert, matchup, playoff and exposure work,
+  weekly.py      one week's lineup, waiver, value, alert, matchup, playoff and exposure work,
                  shared by the CLI and the service
   betting.py     the promotions and smart bets work, shared the same way
   store.py       SQLite, for the backtest runs the web app shows
