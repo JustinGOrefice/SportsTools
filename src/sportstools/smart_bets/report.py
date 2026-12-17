@@ -7,7 +7,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from sportstools.odds.models import BOOK_NAMES, Usage
+from sportstools.odds.consensus import TYPICAL_ESTIMATE_MISS, FairChance
+from sportstools.odds.metered import Spent
+from sportstools.odds.models import BOOK_NAMES, SPORT_WIDE_MARKETS, SPREADS, TOTALS, Usage
 from sportstools.odds.pa_markets import LIST_NAME
 from sportstools.odds.the_odds_api import NFL
 from sportstools.promos.report import (
@@ -16,6 +18,7 @@ from sportstools.promos.report import (
     game,
     money,
     pick,
+    spent_note,
     usage_note,
     when,
 )
@@ -26,6 +29,7 @@ from sportstools.smart_bets.finder import (
     Stake,
     StakeLimits,
 )
+from sportstools.smart_bets.pushes import PushChance
 
 NOTES = (
     "The edges are small estimates. Most posted prices lose money on average, and a list "
@@ -45,6 +49,9 @@ NO_LIMITS_NOTE = (
     "No bankroll was given, so each stake is a share of one. Pass --bankroll for dollars, "
     "or set your bankroll rules in bankroll.toml."
 )
+
+# Shown when a bet's push chance comes from nflverse's results.
+RESULTS_NOTE = "Past results for the chance of a push: nflverse (CC BY 4.0)."
 
 RULES_NOTE = (
     "The stakes are held to your bankroll rules as they stand now, with your bet log "
@@ -83,6 +90,14 @@ class SmartBetReport:
     # Whether any prices were read. None are when the list has none of the markets asked
     # for at either book.
     read: bool = True
+    # The player prop markets read, and in how many games.
+    props: Sequence[str] = ()
+    prop_games: int = 0
+    # Why nflverse's results could not be read for the chance of a push, when they could
+    # not. None when they were read, or not needed.
+    push_error: str | None = None
+    # The credits the read used, when they were counted.
+    spent: Spent | None = None
 
 
 def percent(share: float) -> str:
@@ -138,6 +153,27 @@ def _limits(report: SmartBetReport) -> str | None:
         f"Stakes are {percent(report.kelly_fraction)} of the Kelly amount on a "
         f"{_pot(report)} of {money(limits.budget)}, with at most {money(limits.max_stake)} "
         f"on one game{in_all}. Together they come to {money(total)}."
+    )
+
+
+def _props(report: SmartBetReport) -> str | None:
+    """Which player props were read, and in how many games."""
+    if not report.read or not report.props:
+        return None
+    markets = _and(list(report.props))
+    if not report.prop_games:
+        return f"No game that has not kicked off was read for player props ({markets})."
+    count = "1 game" if report.prop_games == 1 else f"{report.prop_games} games"
+    return f"Player props ({markets}) were read in {count}, one game at a time."
+
+
+def _push_error(report: SmartBetReport) -> str | None:
+    """Why no whole-number line has the chance of a push counted, when one is listed."""
+    if report.push_error is None or not any(bet.can_push for bet in report.bets):
+        return None
+    return (
+        f"The chance of a push could not be worked out ({report.push_error}), so no edge on "
+        "a whole-number line counts it, and each such edge is a little high."
     )
 
 
@@ -214,18 +250,24 @@ def _bet(number: int, bet: SmartBet, report: SmartBetReport) -> str:
     now = report.generated
     leg, chance = bet.leg, bet.leg.chance
     books = "1 book" if chance.books == 1 else f"{chance.books} books"
+    if_not = " if it is not a push" if bet.push is not None else ""
+    # A player prop names its market, as one player can have several at the same line.
+    market = "" if leg.market in SPORT_WIDE_MARKETS else f" ({leg.market})"
     lines = [
-        f"{number}. {pick(leg)}",
+        f"{number}. {pick(leg)}{market}",
         f"     {game(leg, now.tzinfo)}",
         (
-            f"     Fair chance {chance.probability:.1%} from {books}, which is a fair price "
-            f"of {american(bet.fair_price)}. Price seen {age(now - leg.updated)} ago."
-        ),
-        (
-            f"     Estimated edge: {bet.edge:.1%}, or {money(bet.edge * 100.0)} for each "
-            "$100 staked."
+            f"     Fair chance {chance.probability:.1%} from {books}{if_not}, which is a fair "
+            f"price of {american(bet.fair_price)}. Price seen {age(now - leg.updated)} ago."
         ),
     ]
+    if chance.estimated:
+        lines.append(f"     {estimated(chance)}")
+    if bet.can_push:
+        lines.append(f"     {_push(bet)}")
+    lines.append(
+        f"     Estimated edge: {bet.edge:.1%}, or {money(bet.edge * 100.0)} for each $100 staked."
+    )
     if bet.suspect:
         lines.append(
             "     Check before betting: an edge this large usually means a price has moved "
@@ -246,6 +288,109 @@ def _bet(number: int, bet: SmartBet, report: SmartBetReport) -> str:
     return "\n".join(lines)
 
 
+def estimated(chance: FairChance) -> str:
+    """What to say of a fair chance that rests, in part or in whole, on lines with one side."""
+    if chance.estimated == chance.books:
+        who = "None of the books prices both sides of this line"
+    elif chance.estimated == 1:
+        who = "1 of the books prices one side of this line"
+    else:
+        who = f"{chance.estimated} of the books price one side of this line"
+    return (
+        f"{who}, so its fair chance was estimated from the nearest line it prices in full. "
+        f"Where that could be checked it was about {TYPICAL_ESTIMATE_MISS:g} points out on "
+        "average, and a little high, which can make an edge that is not there."
+    )
+
+
+def _push(bet: SmartBet) -> str:
+    """What a whole-number line's chance of a push is, and what it does to the bet."""
+    landing = _landing(bet)
+    found = bet.push
+    if found is None:
+        return (
+            f"{landing}, which is a push, and the chance of that is not counted, so the edge "
+            "is a little high."
+        )
+    return (
+        f"{landing}, which is a push: the stake comes back. "
+        f"{_landed(found, bet.leg.market)} So it wins {bet.win_chance:.1%} of the time and "
+        f"loses {bet.lose_chance:.1%}, and the edge counts only the games that are not a push."
+    )
+
+
+def _landing(bet: SmartBet) -> str:
+    """How the game can end on the bet's line, in words."""
+    outcome = bet.leg.outcome
+    point = outcome.point or 0.0
+    if bet.leg.market == TOTALS:
+        return f"The two teams can score exactly {point:g} points"
+    if bet.leg.market != SPREADS:
+        return f"The result can land on exactly {point:g}"
+    if point == 0:
+        return "The game can end in a tie"
+    side = "win" if point < 0 else "lose"
+    return f"The {outcome.name} can {side} by exactly {abs(point):g}"
+
+
+def _landed(found: PushChance, market: str) -> str:
+    """The share of past games that landed on the line, and which games they were."""
+    seasons = (
+        f"in {found.first_season}"
+        if found.first_season == found.last_season
+        else f"from {found.first_season} to {found.last_season}"
+    )
+    kind = "spread" if market == SPREADS else "total"
+    near = (
+        f"closed at this {kind}"
+        if found.reach == 0
+        else f"closed within {found.reach:g} points of this {kind}"
+    )
+    return (
+        f"{found.probability:.1%} of the {found.games:,} NFL games {seasons} that {near} "
+        "landed on it."
+    )
+
+
+def _credits(count: int) -> str:
+    return "1 credit" if count == 1 else f"{count} credits"
+
+
+def render_cost(sport_wide: int, games: int, one_game: int) -> str:
+    """What reading the smart bets' prices would cost, before a credit is spent.
+
+    `sport_wide` is the read of the main markets for every game at once, and `one_game`
+    the reads of player props in `games` games one at a time, leaving out what is kept
+    from the last ten minutes. Each is the most it can cost, as a game is charged only for
+    the markets its books offer.
+    """
+    total = sport_wide + one_game
+    if total == 0:
+        return "Reading the prices for the smart bets costs no credits of The Odds API now."
+    lines = [
+        f"Reading the prices for the smart bets costs at most {_credits(total)} of The Odds API:"
+    ]
+    if sport_wide:
+        lines.append(f"  {_credits(sport_wide)} for the main markets of every game at once")
+    if games:
+        count = "1 game" if games == 1 else f"{games} games"
+        lines.append(f"  {_credits(one_game)} for player props in {count}, read one at a time")
+    lines.append(
+        "Prices read in the last ten minutes are reused at no cost and are not counted here, "
+        "unless --refresh is given."
+    )
+    return "\n".join(lines)
+
+
+def over_the_cap(one_game: int, cap: int) -> str:
+    """Why nothing was read: the player props would cost more than allowed."""
+    return (
+        f"Nothing was read: the player props could cost {_credits(one_game)}, more than the "
+        f"{_credits(cap)} allowed. Name fewer games with --games or fewer markets with "
+        f"--props, or allow it with --max-credits {one_game}."
+    )
+
+
 def title(report: SmartBetReport) -> str:
     now = report.generated
     return f"Smart bets at {when(now, now.tzinfo)}"
@@ -254,12 +399,15 @@ def title(report: SmartBetReport) -> str:
 def summary(report: SmartBetReport) -> list[str]:
     """What was found, and how the stakes were set when there are any."""
     lines = [_summary(report)]
-    if (limits := _limits(report)) is not None:
-        lines.append(limits)
-    if (unlisted := _unlisted(report)) is not None:
-        lines.append(unlisted)
-    if (uncounted := _uncounted(report)) is not None:
-        lines.append(uncounted)
+    for line in (
+        _props(report),
+        _limits(report),
+        _push_error(report),
+        _unlisted(report),
+        _uncounted(report),
+    ):
+        if line is not None:
+            lines.append(line)
     return lines
 
 
@@ -275,6 +423,10 @@ def footnotes(report: SmartBetReport) -> list[str]:
         notes.append(RULES_NOTE)
     elif report.bets and report.limits is None:
         notes.append(NO_LIMITS_NOTE)
+    if any(bet.push is not None for bet in report.bets):
+        notes.append(RESULTS_NOTE)
+    if report.spent is not None:
+        notes.append(spent_note(report.spent))
     if report.usage is not None:
         notes.append(usage_note(report.usage, report.generated.tzinfo))
     return notes

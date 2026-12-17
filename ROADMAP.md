@@ -1080,9 +1080,27 @@ show it:
   before the loss limit. When the rules allow no stake, the prices are listed without one.
 - The output says that the edges are small estimates and names 1-800-GAMBLER.
 
-Left out so far: player props and other markets that are read one game at a time, and
-the chance of a push on a whole-number line
-([#80](https://github.com/JustinGOrefice/SportsTools/issues/80)).
+Since 2026-12-17 ([#80](https://github.com/JustinGOrefice/SportsTools/issues/80)):
+
+- `--props` reads player props one game at a time, after the free list of games, and
+  `--games` names the teams whose games are read. The command says what the read would
+  cost first (`--cost`), and does not read props that could cost more than 20 credits
+  unless `--max-credits` allows it, as `promos` does since #49. A prop's fair chance is
+  the consensus where four books price both sides, and otherwise the one-sided estimate of
+  Phase 5 (#50), with its warning. Props are read on the command line only; the web page
+  reads the main markets, as before.
+- An NFL spread or total on a whole number can push. `smart_bets/pushes.py` takes the
+  chance from nflverse's results: the share of games that landed on the line, among the
+  games whose closing line was nearest to it, at least 400 of them, from the 2015 season
+  on, when the extra point moved back to 15 yards. On those seasons a spread of 3 landed
+  on 3 in about 10% of some 430 games, a spread of 7 in about 7% and a spread of 10 in
+  under 3%; totals landed on the line in about 3% to 5% of games. Before 2015 a spread of
+  3 landed on 3 in about 8%, which is why those seasons are left out. Nothing is fitted:
+  each chance is a count, and 400 games put a 5% chance within about 2 points, which
+  moves an edge by less than a twentieth of itself. The push takes its share from both
+  sides, so the edge is scaled by the chance of no push, and the fair price and the
+  Kelly fraction are unchanged. A whole-number player prop can push too; its chance is
+  not counted, and the list says the edge is a little high.
 
 An open bet in the log once lowered the bankroll and the room before the loss limit, but
 not the maximum stake on its own game, so the list could suggest a full stake on a game
