@@ -1,7 +1,7 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { promosRead, promosUnread } from "./fixtures";
+import { promosRead, promosUnread, sameGameShort, sameGameWorth } from "./fixtures";
 import { links } from "./router";
 import { headersSent, open, Refusal, serve } from "./testing";
 
@@ -41,6 +41,68 @@ describe("the promotions page", () => {
     expect(screen.getByText("No hedge is worked out for a parlay.")).toBeTruthy();
     expect(screen.getByText("1 promotion has expired and is left out.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Read prices again" })).toHaveProperty("disabled", false);
+  });
+
+  it("lists no price check before prices are read", async () => {
+    serve({ "/api/promos": promosUnread });
+
+    open(links.promos);
+
+    await screen.findByRole("heading", { name: "Promotions" });
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("checks the price typed for a same-game parlay, reading no prices, and shows how to log it", async () => {
+    const check =
+      "/api/promos/same-game?promotion=Two-leg+boost&number=1&price=%2B300&pair=Kansas+City+Chiefs+-6.5+%2B+Under+47.5";
+    const asked = serve({ "/api/promos": promosRead, [check]: sameGameWorth });
+    open(links.promos);
+
+    const box = await screen.findByLabelText("Price the app offers for 1. Kansas City Chiefs -6.5 + Under 47.5");
+    const button = screen.getByRole("button", { name: "Check price" });
+    // Nothing typed, nothing to check.
+    expect(button).toHaveProperty("disabled", true);
+    fireEvent.change(box, { target: { value: " +300 " } });
+    fireEvent.click(button);
+
+    expect(await screen.findByText("Worth taking at this price.")).toBeTruthy();
+    expect(screen.getByText("Stake: $6.67, with the 50% boost")).toBeTruthy();
+    expect(screen.getByText("If you place it, log it with:")).toBeTruthy();
+    expect(screen.getByText(/^uv run sportstools bets add --book fanduel/)).toBeTruthy();
+    // A check is a read of the page's own prices: no POST, so no credits.
+    expect(asked).toEqual(["/api/promos", check]);
+  });
+
+  it("shows no command for a price that is not worth taking", async () => {
+    serve({
+      "/api/promos": promosRead,
+      "/api/promos/same-game?promotion=Two-leg+boost&number=1&price=%2B150&pair=Kansas+City+Chiefs+-6.5+%2B+Under+47.5":
+        sameGameShort,
+    });
+    open(links.promos);
+
+    fireEvent.change(await screen.findByRole("textbox"), { target: { value: "+150" } });
+    fireEvent.click(screen.getByRole("button", { name: "Check price" }));
+
+    expect(await screen.findByText(/^Not worth taking/)).toBeTruthy();
+    expect(screen.queryByText("If you place it, log it with:")).toBeNull();
+  });
+
+  it("says why in the service's words when a price cannot be checked", async () => {
+    serve({
+      "/api/promos": promosRead,
+      "/api/promos/same-game?promotion=Two-leg+boost&number=1&price=%2B50&pair=Kansas+City+Chiefs+-6.5+%2B+Under+47.5":
+        new Refusal(422, "'+50' is not American odds, such as +250 or -120."),
+    });
+    open(links.promos);
+
+    fireEvent.change(await screen.findByRole("textbox"), { target: { value: "+50" } });
+    fireEvent.submit(screen.getByRole("textbox"));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "'+50' is not American odds, such as +250 or -120.",
+    );
+    expect(screen.getByText("Dallas Cowboys moneyline +150 at FanDuel")).toBeTruthy();
   });
 
   it("keeps the page and says why when a read fails", async () => {

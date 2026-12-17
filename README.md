@@ -1063,7 +1063,8 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
 
   That says what the price is worth with the boost and, when it is worth taking, prints
   the `bets add` command that logs it once you place it. `--promotion` alone reports one
-  promotion. The fair chance is the two legs' chances multiplied: on nflverse's schedules
+  promotion. The web app's Promotions page has a box under each pair for the same check.
+  The fair chance is the two legs' chances multiplied: on nflverse's schedules
   for 1999 to 2025, a game's side and its total were measured as unlinked.
   `scripts/same_game_link.py` measures it again, and `ROADMAP.md` has the figures
   ([#52](https://github.com/JustinGOrefice/SportsTools/issues/52)). Two sides of one
@@ -1669,7 +1670,11 @@ code the command line runs, so the two cannot disagree:
   looks ahead from the week it is now.
 - **Promotions.** What `promos` prints: each active promotion in `promos.toml` with its
   best play, with and without a hedge. Opening it takes promotions that are over out of
-  the file, as `promos` does.
+  the file, as `promos` does. Under a parlay boost, each same-game parlay listed has a box
+  for the price the book's app offers. Checking it says what `promos --same-game N
+  --price ODDS` says, with the `bets add` command that logs it when it is worth taking. A
+  check uses the prices the page shows and reads none, so it costs no credits, and a pair
+  that has changed since the page loaded is not checked.
 - **Smart bets.** What `smart-bets` prints with its defaults, with the stakes held to your
   bankroll rules when your rules file exists.
 - **Bets.** What `bets report`, `bets list`, `bets bankroll` and `bets summary` print, on

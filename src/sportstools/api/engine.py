@@ -39,7 +39,9 @@ from sportstools.bets.summary import summarize, year_of
 from sportstools.betting import (
     SmartBetChoices,
     boosted_listed,
+    check_same_game,
     game_reads,
+    named,
     promo_markets,
     promo_report,
     prop_markets,
@@ -58,6 +60,7 @@ from sportstools.lineup.playoffs_report import PlayoffsReport
 from sportstools.lineup.report import Report
 from sportstools.odds import KeptPrices, OddsNotKeptError, OddsSource, TheOddsApiClient
 from sportstools.odds.consensus import CONSENSUS_BOOKS
+from sportstools.odds.maths import decimal_from_american
 from sportstools.odds.metered import MeteredSource, Spent
 from sportstools.odds.pa_markets import PaMarkets, load_pa_markets
 from sportstools.odds.the_odds_api import ODDS_MAX_AGE, credit_cost
@@ -72,6 +75,7 @@ from sportstools.promos.models import (
     PromoFileError,
 )
 from sportstools.promos.prune import Pruned, prune_promotions
+from sportstools.promos.report import pair_name
 from sportstools.review import report as review_report
 from sportstools.review.draft_review import DraftsReview, Results, review_drafts, rookie_years
 from sportstools.review.season import Past, SeasonReview, past_weeks, review_season
@@ -107,6 +111,19 @@ OddsFactory = Callable[[Cache], AbstractContextManager[OddsSource]]
 
 # The latest week of an NFL regular season.
 LAST_WEEK = 18
+
+# Why a same-game price cannot be checked: the prices it is checked against are not kept.
+PRICES_NOT_KEPT = (
+    "The prices for this promotion have not been read, or are too old to use. Read prices "
+    "first: checking a price reads none and costs no credits."
+)
+
+# Why a same-game price was not checked: the parlays listed have changed since the page
+# was loaded, so the number typed may be another pair's.
+PAIRS_CHANGED = (
+    "The same-game parlays listed have changed since the page was loaded. Load the page "
+    "again and check the price against the new list."
+)
 
 # The first season the review offers: Sleeper's fantasy football began in 2017.
 FIRST_SEASON = 2017
@@ -150,6 +167,12 @@ class CannotError(EngineError):
     """A request that cannot be done as things stand, such as a second backtest at once."""
 
     status = 409
+
+
+class BadRequestError(EngineError):
+    """A request whose own values cannot be used, such as a price that is not American odds."""
+
+    status = 422
 
 
 @dataclass(frozen=True)
@@ -539,6 +562,37 @@ class Engine:
                     spent = metered.spent
         # The page says what the read just made used, as the command line does.
         return self._promos_page(pruned, spent)
+
+    def check_same_game(
+        self, promotion: str, number: int, price: str, pair: str | None = None
+    ) -> reports.SameGameCheckOut:
+        """What `price`, typed in American odds, is worth for same-game parlay `number` of
+        `promotion`, as `promos --same-game` says on the command line.
+
+        It reads no prices: it checks against the prices the page shows, so a check costs no
+        credits. With `pair`, the parlay must still be the one the page named.
+        """
+        try:
+            offered_price = decimal_from_american(float(price))
+        except ValueError:
+            raise BadRequestError(
+                f"{price!r} is not American odds, such as +250 or -120."
+            ) from None
+        pruned = self._promotions()
+        if isinstance(pruned, str):
+            raise CannotError(pruned)
+        now = self._now()
+        active, _ = split_promotions(pruned.promotions, now)
+        chosen = named(active, promotion)
+        rules = rules_standing(self.settings, now)
+        try:
+            report = promo_report(chosen, [], KeptPrices(self._prices), now, self._offered(), rules)
+        except OddsNotKeptError:
+            raise CannotError(PRICES_NOT_KEPT) from None
+        boost, checked = check_same_game(report, number, offered_price)
+        if pair is not None and pair != pair_name(checked.parlay):
+            raise CannotError(PAIRS_CHANGED)
+        return reports.same_game_check(checked, boost, now)
 
     def _promotions(self) -> Pruned | str:
         """The promotions entered, or what to say when there is no file of them yet.

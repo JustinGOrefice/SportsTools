@@ -15,9 +15,17 @@ from sportstools.odds.consensus import CONSENSUS_BOOKS
 from sportstools.odds.models import FEATURED_MARKETS, OWNER_BOOKS, Event, OddsSource
 from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.the_odds_api import NFL, ODDS_MAX_AGE, KeptPrices, credit_cost
-from sportstools.promos.models import AnyPromotion, BoostedPrice, ProfitBoost
+from sportstools.promos.models import (
+    AnyPromotion,
+    BoostedPrice,
+    ParlayBoost,
+    ProfitBoost,
+    PromoFileError,
+)
 from sportstools.promos.optimizer import recommend
 from sportstools.promos.report import PromoReport
+from sportstools.promos.same_game import SameGameCheck
+from sportstools.promos.same_game import check as check_price
 from sportstools.smart_bets.finder import (
     DEFAULT_KELLY_FRACTION,
     DEFAULT_MIN_EDGE,
@@ -266,6 +274,34 @@ def promo_report(  # noqa: PLR0913, PLR0917 - the list and the rules sit beside 
     usage = source.usage() if active else None
     recommendations = recommend(active, events, now, offered=offered)
     return PromoReport(now, recommendations, expired, usage, rules)
+
+
+def named(promotions: Sequence[AnyPromotion], name: str) -> list[AnyPromotion]:
+    """The active promotion with this name, matched without regard to case."""
+    found = [each for each in promotions if each.name.casefold() == name.casefold()]
+    if not found:
+        raise PromoFileError(f"no active promotion is named {name!r}")
+    if len(found) > 1:
+        raise PromoFileError(f"{len(found)} active promotions are named {name!r}")
+    return found
+
+
+def check_same_game(
+    report: PromoReport, number: int, price: float
+) -> tuple[ParlayBoost, SameGameCheck]:
+    """What `price`, in decimal odds, is worth for same-game parlay `number` of the one
+    promotion in the report, as the report numbers them from 1."""
+    (recommendation,) = report.recommendations
+    promotion = recommendation.promotion
+    if not isinstance(promotion, ParlayBoost):
+        raise PromoFileError(f"{promotion.name} is not a parlay boost")
+    shown = recommendation.same_game
+    if not 1 <= number <= len(shown):
+        found = {0: "no same-game parlays", 1: "only 1 same-game parlay"}.get(
+            len(shown), f"only {len(shown)} same-game parlays"
+        )
+        raise PromoFileError(f"{promotion.name} has {found} to check at these prices")
+    return promotion, check_price(promotion, shown[number - 1], price)
 
 
 @dataclass(frozen=True)

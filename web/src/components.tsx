@@ -191,9 +191,10 @@ function Nested({ items }: { items: Item[] }) {
 /**
  * A report as the command line lays it out: a card for each line that has lines indented
  * under it, with those lines nested as deep as they go, and a plain line for one that has
- * none. The words are the engine's own.
+ * none. The words are the engine's own. `after` adds what a page puts at the foot of a
+ * card, such as a form, by the card's place in `items`.
  */
-export function Outline({ items }: { items: Item[] }) {
+export function Outline({ items, after }: { items: Item[]; after?: (index: number) => ReactNode }) {
   return (
     <div className="outline">
       {items.map((item, index) =>
@@ -207,6 +208,7 @@ export function Outline({ items }: { items: Item[] }) {
               <Prose text={item.text} />
             </h3>
             <Nested items={item.items} />
+            {after?.(index)}
           </section>
         ),
       )}

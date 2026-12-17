@@ -18,6 +18,7 @@ from sportstools.bets.models import BetsError
 from sportstools.betting import (
     ReadCost,
     SmartBetChoices,
+    named,
     promo_report,
     read_cost,
     rules_standing,
@@ -25,6 +26,7 @@ from sportstools.betting import (
     split_promotions,
     stake_plan,
 )
+from sportstools.betting import check_same_game as same_game_price
 from sportstools.config import Settings, load_settings
 from sportstools.exposure.report import render_text as render_exposure
 from sportstools.lineup import alerts
@@ -48,10 +50,11 @@ from sportstools.projections.sources import (
     build_source,
     source_factory,
 )
-from sportstools.promos.models import PENNSYLVANIA, AnyPromotion, ParlayBoost, PromoFileError
+from sportstools.promos.models import PENNSYLVANIA, PromoFileError
 from sportstools.promos.prune import prune_promotions
 from sportstools.promos.report import (
     DEFAULT_MAX_GAME_CREDITS,
+    LOG_IT,
     PromoReport,
     check_lines,
     log_command,
@@ -60,7 +63,6 @@ from sportstools.promos.report import (
     render_list,
 )
 from sportstools.promos.report import render_text as render_promos
-from sportstools.promos.same_game import check as same_game_check
 from sportstools.review.command import add_review_command, run_review
 from sportstools.review.season import past_weeks
 from sportstools.sleeper import SleeperClient, SleeperError
@@ -656,7 +658,7 @@ def run_promos(args: argparse.Namespace, settings: Settings, odds: OddsSource | 
             return 0
         active, expired = split_promotions(pruned.promotions, now)
         if args.promotion is not None:
-            active = _named(active, args.promotion)
+            active = named(active, args.promotion)
         if not active:
             print(render_promos(PromoReport(now, [], expired, removed=pruned.removed)))
             return 0
@@ -711,33 +713,13 @@ def check_promo_arguments(args: argparse.Namespace) -> str | None:
     return None
 
 
-def _named(promotions: Sequence[AnyPromotion], name: str) -> list[AnyPromotion]:
-    """The active promotion with this name, matched without regard to case."""
-    found = [each for each in promotions if each.name.casefold() == name.casefold()]
-    if not found:
-        raise PromoFileError(f"no active promotion is named {name!r}")
-    if len(found) > 1:
-        raise PromoFileError(f"{len(found)} active promotions are named {name!r}")
-    return found
-
-
 def check_same_game(report: PromoReport, number: int, price: float) -> str:
     """What `price` is worth for same-game parlay `number` of the one promotion in the report,
     and the command that logs it."""
-    (recommendation,) = report.recommendations
-    promotion = recommendation.promotion
-    if not isinstance(promotion, ParlayBoost):
-        raise PromoFileError(f"{promotion.name} is not a parlay boost")
-    shown = recommendation.same_game
-    if number > len(shown):
-        found = {0: "no same-game parlays", 1: "only 1 same-game parlay"}.get(
-            len(shown), f"only {len(shown)} same-game parlays"
-        )
-        raise PromoFileError(f"{promotion.name} has {found} to check at these prices")
-    checked = same_game_check(promotion, shown[number - 1], price)
+    promotion, checked = same_game_price(report, number, price)
     lines = check_lines(checked, promotion, report.generated)
     if checked.worth_taking:
-        lines += ["", "If you place it, log it with:", f"  {log_command(checked, promotion)}"]
+        lines += ["", LOG_IT, f"  {log_command(checked, promotion)}"]
     return "\n".join(lines)
 
 
