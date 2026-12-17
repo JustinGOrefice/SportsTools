@@ -412,6 +412,23 @@ def test_a_re_seeding_bracket_gives_the_title_chance_through_the_re_seeding(
     assert "Round 2" not in out
 
 
+def test_a_re_seeding_bracket_names_the_teams_on_a_bye_before_their_round_is_set(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    six_reseeding(sleeper)
+    # Sleeper may lay out round 2 with no team set until round 1 is over.
+    bracket = sleeper.routes[BRACKET]
+    bracket[2] = {"r": 2, "m": 3, "t1_from": {"w": 2}}
+    bracket[3] = {"r": 2, "m": 4, "t1_from": {"w": 1}}
+
+    assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
+
+    out = capsys.readouterr().out
+    assert "  Chance to win the title: >99%. Chance to reach the final: >99%.\n" in out
+    assert "    Team 3                                      <1%    <1%\n" in out
+    assert "    Team 4                                      <1%    <1%\n" in out
+
+
 @pytest.mark.parametrize(
     "standings",
     [

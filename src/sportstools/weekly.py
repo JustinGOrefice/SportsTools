@@ -740,6 +740,8 @@ def _title(  # noqa: PLR0913, PLR0917 - what `team_playoffs` has read, passed on
             if order is None:
                 return _unfollowed(context, entry, roster, path, played, weeks, race=race)
             odds = reseeded_odds(path, order, played, weeks.chance)
+            # Teams on a bye may not be on the path while their round is still unset.
+            teams |= set(order)
         else:
             odds = title_odds(path, played, weeks.chance)
         if race is not None:
