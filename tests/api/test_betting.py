@@ -241,8 +241,10 @@ def test_the_promotions_page_shows_a_boost_that_grows_with_the_legs(
 
     shown = flat(page["promotions"])
     assert shown == [
-        "Growing parlay boost: FanDuel parlay boost that grows with the legs: 5% on 2 legs, "
-        "10% on 3, 20% on 4 or more, stake up to $10.00",
+        (
+            "Growing parlay boost: FanDuel parlay boost that grows with the legs: 5% on 2 "
+            "legs, 10% on 3, 20% on 4 or more, stake up to $10.00"
+        ),
         "No expiry",
     ]
     # The command line lists it in the same words.
