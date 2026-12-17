@@ -1717,7 +1717,10 @@ code the command line runs, so the two cannot disagree:
   for the price the book's app offers. Checking it says what `promos --same-game N
   --price ODDS` says, with the `bets add` command that logs it when it is worth taking. A
   check uses the prices the page shows and reads none, so it costs no credits, and a pair
-  that has changed since the page loaded is not checked.
+  that has changed since the page loaded is not checked. Once you have placed a price worth
+  taking, **Log this bet** adds it to the bet log as that command would, at the stake the
+  check gives, with its two legs matched to the game. It checks the price again first, so a
+  price not worth taking is not logged.
 - **Smart bets.** What `smart-bets` prints with its defaults, with the stakes held to your
   bankroll rules when your rules file exists.
 - **Bets.** What `bets report`, `bets list`, `bets bankroll` and `bets summary` print, on
@@ -1765,12 +1768,14 @@ reads new ones. The button says what the read costs in credits before you press 
 prices under 10 minutes old are reused at no cost, as on the command line. Before any
 prices are read, the Promotions page lists your promotions as you entered them.
 
-The service reads your leagues, your promotions, your bet log and your bankroll rules, and
-changes none of them. It cannot change a lineup, make a waiver claim, add or settle a bet
-or place one: those stay with Sleeper, the `bets` commands and you. The pages load nothing
-from outside the service: no fonts, scripts or logos. Besides the answers it caches in your
-user cache directory, as the command line does, the only thing it writes is the backtest
-runs it keeps, in the SQLite file described under [Backtest](#backtest).
+The service reads your leagues, your promotions, your bet log and your bankroll rules. It
+changes none of them, but for one thing: **Log this bet** on the Promotions page adds a
+same-game parlay you have placed to the bet log, as `bets add` would. It cannot change a
+lineup, make a waiver claim, settle a bet or place one: those stay with Sleeper, the `bets`
+commands and you. The pages load nothing from outside the service: no fonts, scripts or
+logos. Besides the answers it caches in your user cache directory, as the command line
+does, and the bets you log from the Promotions page, the only thing it writes is the
+backtest runs it keeps, in the SQLite file described under [Backtest](#backtest).
 
 **It has no login, so it listens on this computer only.** `--host 0.0.0.0` would let a
 phone on the same network open it, and would let everyone else on that network read your
@@ -1918,6 +1923,7 @@ under `/api`, described at `/api/openapi.json`:
 | `/api/review/trades` | What each side of your teams' trades got afterwards |
 | `/api/review/waivers` | What the players your teams picked up and dropped did next |
 | `/api/promos` | The promotions, from the prices last read |
+| `/api/promos/same-game` | What a price is worth for a listed same-game parlay (`?promotion=`, `number=`, `price=` and `pair=`), from the prices last read |
 | `/api/smart-bets` | The smart bets, from the prices last read |
 | `/api/bets` | The bet log's report and every bet |
 | `/api/bets/bankroll` | The bankroll rules and where they stand |
@@ -1930,10 +1936,11 @@ link to that week's review; the playoffs always look ahead from the week it is n
 reviews take `?season=2025` for another season, and the lineups' `?week=8` for one
 finished week alone. Each of them takes `?refresh=true` to skip the cache.
 
-Three more paths do something, and answer only a `POST` from the app itself:
-`/api/promos/prices` and `/api/smart-bets/prices` read prices, and `/api/backtest/run` runs
-the backtest. Each needs the header `X-SportsTools: 1`, which another website cannot send
-through your browser.
+Four more paths do something, and answer only a `POST` from the app itself:
+`/api/promos/prices` and `/api/smart-bets/prices` read prices, `/api/promos/same-game/log`
+logs a same-game parlay checked as worth taking, and `/api/backtest/run` runs the backtest.
+Each needs the header `X-SportsTools: 1`, which another website cannot send through your
+browser.
 
 The front end is React and TypeScript in `web/`, built by Vite. To work on it, run the
 service and Vite's dev server side by side. The dev server reloads on each change and

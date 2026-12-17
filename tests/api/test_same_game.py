@@ -1,6 +1,7 @@
 """Checking a same-game parlay's price from the promotions page. Every game and price is
 made up, and the answers are checked against the command line's own, line for line."""
 
+import shlex
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -12,7 +13,9 @@ from fastapi.testclient import TestClient
 
 from sportstools import cli
 from sportstools.api.app import BETTING_OFF
-from sportstools.api.engine import PAIRS_CHANGED, PRICES_NOT_KEPT, Engine
+from sportstools.api.engine import NOT_WORTH_LOGGING, PAIRS_CHANGED, PRICES_NOT_KEPT, Engine
+from sportstools.bets.closing import same_game
+from sportstools.bets.log import read_log
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.sleeper.cache import MemoryCache
@@ -284,6 +287,125 @@ def test_the_check_is_off_with_the_betting_pages(engine: Engine) -> None:
     response = make_client(engine, betting=False).get(
         CHECK, params={"promotion": "Two-leg boost", "number": 1, "price": "+300"}
     )
+
+    assert response.status_code == 403
+    assert response.json() == {"detail": BETTING_OFF}
+
+
+LOG = "/api/promos/same-game/log"
+SAME_GAME_CLOSE = (
+    "It will not get a closing price. Two of its legs are on one game. A book prices a "
+    "same-game parlay as a whole, so the closes of its legs do not make its closing price."
+)
+
+
+def log(client: TestClient, **values: Any) -> Any:
+    body = {"promotion": "Two-leg boost", "number": 1, "price": "+300", "pair": PAIR, **values}
+    return client.post(LOG, json=body, headers=FROM_APP)
+
+
+def test_logging_a_price_worth_taking_adds_the_bet_the_command_would_with_its_legs(
+    client: TestClient, settings: Settings, odds_api: FakeOddsApi, command_line: Any
+) -> None:
+    read_prices(client)
+    requests = len(odds_api.requests)
+
+    response = log(client)
+
+    assert response.status_code == 200
+    lines = flat(response.json()["lines"])
+    assert lines[0] == (
+        f"Logged bet #1: {PAIR} (parlay) +300 with a 50% profit boost (at most $10.00 extra) "
+        "at FanDuel, $6.67 to win $30.01"
+    )
+    assert lines[1:] == [
+        "Dallas Cowboys at Kansas City Chiefs, Sun Dec 13, 1:00 PM EST",
+        SAME_GAME_CLOSE,
+    ]
+    # Logging reads no prices either.
+    assert len(odds_api.requests) == requests
+    (logged,) = read_log(settings.bets_file)
+    assert same_game(logged)
+    assert [(leg.market, leg.selection, leg.point) for leg in logged.legs] == [
+        ("spreads", "Kansas City Chiefs", -6.5),
+        ("totals", "Under", 47.5),
+    ]
+    assert {leg.event_id for leg in logged.legs} == {event_json()["id"]}
+
+    # The command the check prints logs the same bet, but for the legs it leaves to `bets leg`.
+    command = check(client, pair=PAIR).json()["log"]["command"]
+    settings.bets_file.unlink()
+    command_line(*shlex.split(command)[3:])
+    (typed,) = read_log(settings.bets_file)
+    assert typed.legs == ()
+    assert logged.model_dump(exclude={"legs"}) == typed.model_dump(exclude={"legs"})
+
+
+def test_each_bet_logged_takes_the_next_number(client: TestClient, settings: Settings) -> None:
+    read_prices(client)
+
+    log(client)
+    second = log(client).json()
+
+    assert flat(second["lines"])[0].startswith("Logged bet #2: ")
+    assert [bet.id for bet in read_log(settings.bets_file)] == [1, 2]
+
+
+def test_a_price_not_worth_taking_is_not_logged(client: TestClient, settings: Settings) -> None:
+    read_prices(client)
+
+    response = log(client, price="-110")
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": NOT_WORTH_LOGGING}
+    assert not settings.bets_file.exists()
+
+
+def test_a_pair_that_has_changed_is_not_logged(
+    client: TestClient, settings: Settings, odds_api: FakeOddsApi, recorder: Recorder
+) -> None:
+    read_prices(client)
+    recorder.now += timedelta(minutes=11)
+    odds_api.now += 11 * 60
+    odds_api.routes[ODDS_PATH] = [game(under=1.7)]
+    read_prices(client)
+
+    response = log(client)
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": PAIRS_CHANGED}
+    assert not settings.bets_file.exists()
+
+
+@pytest.mark.parametrize("values", [{"pair": ""}, {"number": 0}, {"price": ""}, {"stake": 100}])
+def test_a_log_with_a_value_missing_or_extra_is_refused(
+    client: TestClient, settings: Settings, values: dict[str, Any]
+) -> None:
+    read_prices(client)
+
+    assert log(client, **values).status_code == 422
+    assert not settings.bets_file.exists()
+
+
+def test_a_log_without_its_pair_is_refused(client: TestClient) -> None:
+    read_prices(client)
+    body = {"promotion": "Two-leg boost", "number": 1, "price": "+300"}
+
+    assert client.post(LOG, json=body, headers=FROM_APP).status_code == 422
+
+
+def test_only_the_web_app_can_log_a_bet(client: TestClient, settings: Settings) -> None:
+    read_prices(client)
+    body = {"promotion": "Two-leg boost", "number": 1, "price": "+300", "pair": PAIR}
+
+    assert client.post(LOG, json=body).status_code == 403
+    assert not settings.bets_file.exists()
+
+
+def test_logging_is_off_with_the_betting_pages(engine: Engine) -> None:
+    body = {"promotion": "Two-leg boost", "number": 1, "price": "+300", "pair": PAIR}
+
+    response = make_client(engine, betting=False).post(LOG, json=body, headers=FROM_APP)
 
     assert response.status_code == 403
     assert response.json() == {"detail": BETTING_OFF}

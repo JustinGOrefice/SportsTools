@@ -9,6 +9,8 @@ import { notice } from "./fixtures";
 
 // The headers of the requests the last `serve` recorded.
 let sent: (HeadersInit | undefined)[] = [];
+// The bodies of the requests the last `serve` recorded, as sent.
+let bodies: unknown[] = [];
 
 /** An answer the service refuses with, in its own words. */
 export class Refusal {
@@ -33,6 +35,7 @@ export class Refusal {
 export function serve(answers: Record<string, unknown>): string[] {
   const asked: string[] = [];
   sent = [];
+  bodies = [];
   vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
     const address = typeof input === "string" ? input : "";
     const method = init?.method ?? "GET";
@@ -42,6 +45,7 @@ export function serve(answers: Record<string, unknown>): string[] {
     }
     asked.push(key);
     sent.push(init?.headers);
+    bodies.push(init?.body);
     const body = answers[key];
     if (body === undefined) {
       return Promise.resolve(new Response(JSON.stringify({ detail: "Not found" }), { status: 404 }));
@@ -61,6 +65,11 @@ export function serve(answers: Record<string, unknown>): string[] {
 /** The headers each recorded request carried, in the order they were made. */
 export function headersSent(): (HeadersInit | undefined)[] {
   return sent;
+}
+
+/** The body each recorded request carried, in the order they were made. */
+export function bodiesSent(): unknown[] {
+  return bodies;
 }
 
 /** Open the app at an address. */

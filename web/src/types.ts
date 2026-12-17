@@ -360,6 +360,11 @@ export interface SameGameCheck {
   log: { text: string; command: string } | null;
 }
 
+/** A same-game parlay logged from the page, in the words `bets add` prints. */
+export interface SameGameLogged {
+  lines: Item[];
+}
+
 export interface SmartBetsPage {
   heading: string;
   summary: string[];

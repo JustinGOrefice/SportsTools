@@ -110,6 +110,22 @@ describe("post", () => {
     });
   });
 
+  it("sends what it is given as JSON", async () => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(answer({ lines: [] }));
+
+    await expect(post(paths.promoSameGameLog, { number: 1 })).resolves.toEqual({ lines: [] });
+
+    expect(fetch).toHaveBeenCalledWith("/api/promos/same-game/log", {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "X-SportsTools": "1",
+        "Content-Type": "application/json",
+      },
+      body: '{"number":1}',
+    });
+  });
+
   it("gives the service's own words for an error", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(
       answer({ detail: "A backtest is already running." }, 409),

@@ -1,9 +1,9 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { promosRead, promosUnread, sameGameShort, sameGameWorth } from "./fixtures";
+import { promosRead, promosUnread, sameGameLogged, sameGameShort, sameGameWorth } from "./fixtures";
 import { links } from "./router";
-import { headersSent, open, Refusal, serve } from "./testing";
+import { bodiesSent, headersSent, open, Refusal, serve } from "./testing";
 
 describe("the promotions page", () => {
   it("opens without reading a price", async () => {
@@ -73,6 +73,60 @@ describe("the promotions page", () => {
     expect(asked).toEqual(["/api/promos", check]);
   });
 
+  it("logs a price worth taking with a press, once, and says what was logged", async () => {
+    const check =
+      "/api/promos/same-game?promotion=Two-leg+boost&number=1&price=%2B300&pair=Kansas+City+Chiefs+-6.5+%2B+Under+47.5";
+    const asked = serve({
+      "/api/promos": promosRead,
+      [check]: sameGameWorth,
+      "POST /api/promos/same-game/log": sameGameLogged,
+    });
+    open(links.promos);
+    fireEvent.change(await screen.findByRole("textbox"), { target: { value: " +300 " } });
+    fireEvent.click(screen.getByRole("button", { name: "Check price" }));
+    // The price is edited after the check: the bet is logged at the price checked.
+    fireEvent.change(await screen.findByRole("textbox"), { target: { value: "+400" } });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Log this bet" }));
+
+    expect(await screen.findByText(/^Logged bet #4: Kansas City Chiefs -6.5 \+ Under 47.5/)).toBeTruthy();
+    expect(screen.getByText(/^It will not get a closing price/)).toBeTruthy();
+    // The button goes once the bet is logged, so it cannot be logged twice.
+    expect(screen.queryByRole("button", { name: "Log this bet" })).toBeNull();
+    expect(asked).toEqual(["/api/promos", check, "POST /api/promos/same-game/log"]);
+    expect(headersSent()[2]).toEqual({
+      Accept: "application/json",
+      "X-SportsTools": "1",
+      "Content-Type": "application/json",
+    });
+    expect(JSON.parse(bodiesSent()[2] as string)).toEqual({
+      promotion: "Two-leg boost",
+      number: 1,
+      price: "+300",
+      pair: "Kansas City Chiefs -6.5 + Under 47.5",
+    });
+  });
+
+  it("says why in the service's words when a bet cannot be logged, and keeps the button", async () => {
+    serve({
+      "/api/promos": promosRead,
+      "/api/promos/same-game?promotion=Two-leg+boost&number=1&price=%2B300&pair=Kansas+City+Chiefs+-6.5+%2B+Under+47.5":
+        sameGameWorth,
+      "POST /api/promos/same-game/log": new Refusal(
+        409,
+        "The same-game parlays listed have changed since the page was loaded. Load the page again and check the price against the new list.",
+      ),
+    });
+    open(links.promos);
+    fireEvent.change(await screen.findByRole("textbox"), { target: { value: "+300" } });
+    fireEvent.click(screen.getByRole("button", { name: "Check price" }));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Log this bet" }));
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(/^The same-game parlays listed have changed/);
+    expect(screen.getByRole("button", { name: "Log this bet" })).toHaveProperty("disabled", false);
+  });
+
   it("shows no command for a price that is not worth taking", async () => {
     serve({
       "/api/promos": promosRead,
@@ -86,6 +140,7 @@ describe("the promotions page", () => {
 
     expect(await screen.findByText(/^Not worth taking/)).toBeTruthy();
     expect(screen.queryByText("If you place it, log it with:")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Log this bet" })).toBeNull();
   });
 
   it("says why in the service's words when a price cannot be checked", async () => {

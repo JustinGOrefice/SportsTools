@@ -1050,7 +1050,12 @@ That was built the same day:
   shows and reads none, so it spends no credits and needs no cap of its own, and it says
   to read prices first when there are none to check against. It refuses a pair that is no
   longer the one the page named, since a new read can list other pairs under the same
-  numbers. Logging the bet from the page is left out: the page shows the command.
+  numbers. **Log this bet**, under a price worth taking, adds the bet to the log with
+  `POST /api/promos/same-game/log`: the bet the command logs, with its two legs matched to
+  the game as well, so the log knows they are on one game and that it gets no closing
+  price, and nothing waits for `bets leg`. It checks the price again and logs only a price
+  worth taking, at the check's stake; a bet placed at another stake is logged with the
+  command.
 
 A moneyline with a spread from one game
 ([#128](https://github.com/JustinGOrefice/SportsTools/issues/128)) was added on 2026-12-17:
