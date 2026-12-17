@@ -188,13 +188,14 @@ def targets(bet: Bet, now: datetime | None = None) -> list[Target]:
 
     A leg is read before its own game kicks off, whether or not the rest of the parlay's
     legs are in yet, because its game may be the first to start. With `now`, a parlay
-    with a leg whose game started before its close was read gives none: it can no longer
-    get a closing price, so reading its other legs would spend credits for nothing.
+    that can no longer get a closing price gives none, so its other legs are not read for
+    nothing: one with a leg whose game started before its close was read, or after its
+    line moved.
     """
     if not bet.is_open:
         return []
     if bet.is_parlay:
-        if same_game(bet) or (now is not None and _missed_legs(bet, now)):
+        if same_game(bet) or (now is not None and _settled_without_close(bet, now)):
             return []
         return [Target(bet, index) for index, leg in enumerate(bet.legs) if matched(leg)]
     return [Target(bet)] if matched(bet) else []
@@ -416,6 +417,15 @@ def _missed_legs(bet: Bet, now: datetime) -> list[str]:
         for number, leg in enumerate(bet.legs, 1)
         if leg.closing_odds is None and leg.kickoff <= now
     ]
+
+
+def _settled_without_close(bet: Bet, now: datetime) -> bool:
+    """Whether a leg's game has started with no close read, or with its line moved.
+
+    A leg is not read again once its game starts, so either is final, and the parlay
+    will not get a closing price.
+    """
+    return any(leg.kickoff <= now and (leg.closing_odds is None or _moved(leg)) for leg in bet.legs)
 
 
 def closing_value(bet: Bet) -> ClosingValue | None:

@@ -570,3 +570,17 @@ def test_no_leg_is_read_for_a_parlay_that_can_no_longer_get_a_close() -> None:
     # A leg whose close was read before its game is no reason to stop.
     read = parlay(leg(closing_odds=-170, closing_seen=SEEN), lions(), count=2)
     assert due([read], later) == [Target(read, 1)]
+
+
+def test_no_leg_is_read_for_a_parlay_whose_started_leg_closed_on_a_moved_line() -> None:
+    moved = {"closing_seen": SEEN, "closing_odds": -110, "closing_point": -7.5}
+    two = parlay(leg(market="spreads", point=-6.5, **moved), lions())
+
+    # Before the first game starts its line can still come back, so both legs are read.
+    assert due([two], NOW) == [Target(two, 0)]
+    # Once it has started, the moved line is final, and the parlay can get no close.
+    assert due([two], LATER - timedelta(minutes=30)) == []
+    assert next_due([two], KICKOFF) is None
+    # A line that did not move is no reason to stop.
+    level = parlay(leg(market="spreads", point=-6.5, **(moved | {"closing_point": -6.5})), lions())
+    assert due([level], LATER - timedelta(minutes=30)) == [Target(level, 1)]
