@@ -1045,6 +1045,66 @@ That was built the same day:
   props and parlay insurance are not listed. The web app shows the list but not the
   check, which is on the command line.
 
+Player props were added to the list the same day
+([#126](https://github.com/JustinGOrefice/SportsTools/issues/126)):
+
+- **What a prop's link rests on.** nflverse keeps player stats (CC BY 4.0) but no prop
+  lines, so `scripts/prop_link.py` gives each player-game the line a book would most likely
+  set: the median of the player's other games that season for yards, the half point under
+  their average rounded up for counts such as receptions, and for an anytime touchdown
+  whether they scored. Only regulars are counted: at least five other games that season,
+  and a line at or above a floor (150 passing yards, 30 rushing, 25 receiving, 2
+  receptions and so on). For each prop and each of the game's over, the player's team
+  covering and the team winning, it finds the latent correlation: that of two normal
+  variables, each cut at its leg's chance, that gives how often both won. Unlike a
+  correlation of wins and losses, it carries over from one line to another, so an
+  alternate line far from the middle is linked by less. The error comes from resampling
+  whole games. On 2006 to 2025, over 5,375 to 5,431 games:
+
+  | Prop | Player-games | With the over | With covering | With winning |
+  | --- | --- | --- | --- | --- |
+  | Passing yards | 10,047 | +0.336 ± 0.015 | +0.027 ± 0.015 | +0.019 ± 0.015 |
+  | Pass attempts | 10,363 | +0.093 ± 0.016 | -0.307 ± 0.015 | -0.324 ± 0.015 |
+  | Completions | 10,314 | +0.172 ± 0.014 | -0.127 ± 0.016 | -0.136 ± 0.017 |
+  | Passing touchdowns | 11,061 | +0.468 ± 0.011 | +0.263 ± 0.013 | +0.214 ± 0.013 |
+  | Rushing yards | 12,297 | +0.060 ± 0.014 | +0.323 ± 0.014 | +0.329 ± 0.014 |
+  | Rushing attempts | 13,303 | -0.006 ± 0.012 | +0.406 ± 0.012 | +0.421 ± 0.013 |
+  | Receiving yards | 34,052 | +0.154 ± 0.008 | +0.022 ± 0.008 | +0.027 ± 0.008 |
+  | Receptions | 49,330 | +0.096 ± 0.007 | -0.060 ± 0.007 | -0.053 ± 0.008 |
+  | Anytime touchdown | 44,189 | +0.253 ± 0.006 | +0.201 ± 0.007 | +0.222 ± 0.006 |
+
+  Passing props are a quarterback's; rushing props a running back's; receiving props and
+  the anytime touchdown a wide receiver's, tight end's or running back's.
+- **Held out.** Fitted on 2006 to 2017 and checked on 2018 to 2025, the fitted link was
+  nearer how often both won than unlinked chances were in 26 of the 27 cells. Passing
+  yards with the over, for one: both won 29.71% ± 0.72% of the 4,043 held-out times, the
+  fitted link says 29.07% and unlinked chances 23.87%. The one miss is rushing attempts
+  with the over, which is no link either way.
+- **What is used.** `PROP_LINKS` in `src/sportstools/promos/same_game.py` keeps the
+  whole-sample figure where it is more than two standard errors from zero and the held-out
+  seasons agree, and 0 elsewhere: passing yards with covering or winning, and rushing
+  attempts with the over. A pair's fair chance is the bivariate normal chance of both,
+  from the two legs' fair chances and that link.
+- **What it does not show.** A proxy line is not the book's line, and a player's own
+  season median carries noise a book's line would not, which tends to make a link look
+  smaller than it is. So the figures are more likely too small than too large, which for
+  the positive links means the fair chance is, if anything, cautious. They are for the
+  regulars a book posts lines for, and other sports were not measured.
+- **What is listed.** A parlay boost on two legs whose `markets` name player props pairs
+  each measured prop with its game's total and with each side (moneyline or spread),
+  beside the side-with-total pairs, and lists the best pair from each game as before. A
+  prop needs its player's team and position, from Sleeper's player list, and is paired
+  only when the player is found on just one of the game's two teams at a measured
+  position. A book prices the link too, so where it makes a pair likelier the list shows
+  the price the pair is likely nearer, the legs multiplied and divided by how much likelier
+  the link makes them, and ranks and filters by it. A link that makes a pair less likely
+  is not counted on to lengthen a book's price. The report names any prop market that was
+  not measured, and says when Sleeper's player list could not be read; a player who is not
+  found, or is at a position that was not measured, is left out quietly.
+- **Left out.** Two props from one game, whose links with each other were not measured;
+  a quarterback's rushing props and other positions' props; and the three-or-more-leg and
+  two-sides limits above.
+
 ### Phase 6: Smart bets and tracking
 
 - The fair price for a market is the consensus across books with the margin removed. FanDuel

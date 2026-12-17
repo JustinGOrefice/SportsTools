@@ -66,7 +66,7 @@ PROP_LINKS: Mapping[str, Mapping[str, float]] = {
 }
 
 # The positions each prop's link was measured for. A quarterback's rushing yards, say,
-# were not, so his rushing props are not paired.
+# were not, so their rushing props are not paired.
 _PASSER = frozenset({"QB"})
 _CATCHERS = frozenset({"WR", "TE", "RB"})
 PROP_POSITIONS: Mapping[str, frozenset[str]] = {
@@ -252,14 +252,14 @@ def _pairs(game: Sequence[Leg], players: Players | None) -> list[tuple[Leg, Leg,
             found.append((total, prop, latent_joint(total.probability, prop.probability, link)))
         for side in sides:
             # A side is the player's team's or the other team's.
-            for_him = side.outcome.name == placed
-            link = links[side.market] * (1.0 if over == for_him else -1.0)
+            own_team = side.outcome.name == placed
+            link = links[side.market] * (1.0 if over == own_team else -1.0)
             found.append((side, prop, latent_joint(side.probability, prop.probability, link)))
     return found
 
 
 def _placed(prop: Leg, players: Players) -> str | None:
-    """The team of the prop's player, where his position's link was measured."""
+    """The team of the prop's player, where their position's link was measured."""
     name = prop.outcome.description
     positions = PROP_POSITIONS.get(family(prop.market), frozenset())
     found = players.find(name, prop.event) if name else None

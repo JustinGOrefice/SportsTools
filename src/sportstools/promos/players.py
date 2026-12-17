@@ -1,8 +1,8 @@
-"""Which team each player is on, and at what position, to pair his props with his game.
+"""Which team each player is on, and at what position, to pair their props with their game.
 
-A player prop names its player and not his team, so linking it with a team's side needs
+A player prop names its player and not their team, so linking it with a team's side needs
 the team from elsewhere. Sleeper's player list has both, and it is free to read. A player
-is found by his name, among the players of the game's two teams only, so two players who
+is found by name, among the players of the game's two teams only, so two players who
 share a name on other teams do not get in each other's way.
 """
 
@@ -35,17 +35,17 @@ def name_key(name: str) -> str:
 
 @dataclass(frozen=True)
 class Placed:
-    """A player's team, as The Odds API names it, and his position."""
+    """A player's team, as The Odds API names it, and their position."""
 
     team: str
     position: str
 
 
 class Players:
-    """Every player with a team, by name, to place a prop's player in his game."""
+    """Every player with a team, by name, to place a prop's player in their game."""
 
     def __init__(self, entries: Iterable[tuple[str, str, str]]) -> None:
-        """`entries` holds each player's name, his team's full name and his position."""
+        """`entries` holds each player's name, their team's full name and their position."""
         self._by_name: dict[str, list[Placed]] = {}
         for name, team, position in entries:
             self._by_name.setdefault(name_key(name), []).append(Placed(team, position))

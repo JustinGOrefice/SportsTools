@@ -1052,10 +1052,11 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   web app's Promotions page show the schedule.
 - **Same-game parlays to look up.** The tool cannot see a book's own price for several
   legs from one game, so it does not pick one. For a parlay boost that gives a boost on
-  two legs, it lists up to three NFL games' side (moneyline or spread) with their total,
-  the best pair from each game, from the prices it already reads. Each comes with its fair
-  chance, what the two legs' prices multiply to and the shortest price that is still worth
-  taking with the boost. Look them up in the app, and check the price it offers for one:
+  two legs, it lists up to three NFL games' best pair, from the prices it already reads:
+  a side (moneyline or spread) with the total and, when the promotion's `markets` name
+  player props beside the total or a side, a prop with its game's total or a side. Each comes with its fair chance,
+  what the two legs' prices multiply to and the shortest price that is still worth taking
+  with the boost. Look them up in the app, and check the price it offers for one:
 
   ```bash
   uv run sportstools promos --promotion "Two-leg boost" --same-game 1 --price +250
@@ -1063,11 +1064,25 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
 
   That says what the price is worth with the boost and, when it is worth taking, prints
   the `bets add` command that logs it once you place it. `--promotion` alone reports one
-  promotion. The fair chance is the two legs' chances multiplied: on nflverse's schedules
-  for 1999 to 2025, a game's side and its total were measured as unlinked.
-  `scripts/same_game_link.py` measures it again, and `ROADMAP.md` has the figures
-  ([#52](https://github.com/JustinGOrefice/SportsTools/issues/52)). Two sides of one
-  game, such as a moneyline with its spread, three legs or more, and props are not listed.
+  promotion. For a side with the total, the fair chance is the two legs' chances
+  multiplied: on nflverse's schedules for 1999 to 2025, a game's side and its total were
+  measured as unlinked. `scripts/same_game_link.py` measures it again
+  ([#52](https://github.com/JustinGOrefice/SportsTools/issues/52)).
+- **Props in a same-game parlay.** A player prop goes with its game: a quarterback's
+  passing yards with the over, a running back's rushing yards with their team's side. On
+  nflverse's player stats for 2006 to 2025, `scripts/prop_link.py` measured that link for
+  passing yards, attempts, completions and touchdowns, rushing yards and attempts,
+  receiving yards, receptions and an anytime touchdown, and the fair chance counts it
+  ([#126](https://github.com/JustinGOrefice/SportsTools/issues/126)). A book counts the
+  link too, so where it makes the pair likelier, the list also shows the price the pair is
+  likely nearer to, and ranks and filters by that price. To pair a prop, the tool needs
+  the player's team and position, which it takes from Sleeper's player list, free and
+  cached for a day. A player it cannot place on one of the game's two teams, or at a
+  position the link was measured for, such as a quarterback's rushing yards, is left
+  unpaired; the report names any prop market that was not measured at all, and says so
+  when the player list could not be read. Two sides of one
+  game, such as a moneyline with its spread, two props from one game and three legs or
+  more are not listed. `ROADMAP.md` has the figures.
 - **A boosted price** is the one kind that does not look for its bet. You name it: the
   game, the market by The Odds API's key, the side, the line and, for a prop, the player.
   The tool reads that one game, at a credit for each market named, and sets the boosted
@@ -1166,7 +1181,8 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   side, above). The report says how many books price both sides of the play's line, and in
   how many of the games the props were priced. A prop market is read only where the
   Pennsylvania markets list has it at the promotion's book, so add it there first (see
-  [Odds](#odds)).
+  [Odds](#odds)). A parlay boost's `markets` can name player props the same way, read
+  the same way; each prop is then a leg the parlay can use.
 - **What a read costs.** `promos --cost` says what reading the prices would cost and stops:
   it lists the games, which is free, and reads no prices. `promos` reads no game one at a
   time when those reads, for player props and boosted prices, could cost more than

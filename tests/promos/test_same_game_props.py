@@ -131,10 +131,10 @@ def test_an_anytime_touchdowns_yes_counts_as_its_over() -> None:
 
 
 def test_rushing_yards_go_with_his_own_team_covering() -> None:
-    his = only(team_spread("Home Team"), prop("player_rush_yds", "Rex Runner"))
+    own = only(team_spread("Home Team"), prop("player_rush_yds", "Rex Runner"))
     theirs = only(team_spread("Away Team"), prop("player_rush_yds", "Rex Runner"))
 
-    assert his.probability == pytest.approx(latent_joint(0.5, 0.5, 0.323))
+    assert own.probability == pytest.approx(latent_joint(0.5, 0.5, 0.323))
     assert theirs.probability == pytest.approx(latent_joint(0.5, 0.5, -0.323))
 
 

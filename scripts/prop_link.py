@@ -12,8 +12,8 @@ never a player or a game.
 nflverse keeps no prop lines, so each player-game gets the line a book would most likely
 set: the middle of the player's other games that season. A yards market takes their
 median, a count such as receptions the half point under their average rounded up, and an
-anytime touchdown is a touchdown or not. A player is counted in a market only when he
-played at least `MIN_OTHER_GAMES` other games that season and his line is at least the
+anytime touchdown is a touchdown or not. A player is counted in a market only when they
+played at least `MIN_OTHER_GAMES` other games that season and their line is at least the
 market's floor, the regulars a book posts lines for. A push on either leg leaves the
 player-game out.
 
@@ -58,7 +58,7 @@ class Market:
     key: str
     positions: frozenset[str]
     stat: Callable[[Row], float]
-    # "yards": the median of his other games. "count": the half point under his average
+    # "yards": the median of their other games. "count": the half point under their average
     # of them, rounded up. "touchdown": scored or not, with no line.
     kind: str
     # The shortest line, or for a touchdown the lowest share of games scored in, that a
@@ -108,7 +108,7 @@ class Game:
 
 @dataclass(frozen=True)
 class Pair:
-    """One player-game: whether the prop went over, with the game's results for his team."""
+    """One player-game: whether the prop went over, with the game's results for their team."""
 
     season: int
     game: str
@@ -271,7 +271,7 @@ def main() -> None:
     args = parser.parse_args()
     found = load(args.first, args.last)
     rng = random.Random(SEED)  # noqa: S311 - resampling for an error bar, not a secret
-    print("Each prop's over with the game's over, his team covering and his team winning.")
+    print("Each prop's over with the game's over, their team covering and their team winning.")
     for market in MARKETS:
         pairs = found[market.key]
         print(

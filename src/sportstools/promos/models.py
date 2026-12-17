@@ -435,6 +435,10 @@ class ParlayBoost(_Parlay, _TakesProps):
     such as 5% on two legs up to 105%, and take `boost_by_legs` in their place, as in
     `{ 2 = 5, 3 = 10, 4 = 20 }`. The largest number given counts for any parlay longer
     than it.
+
+    `markets` may name player props, as a profit boost's can. A prop is then a leg of
+    its own, and in a two-leg same-game parlay it is paired with its game's total and
+    sides.
     """
 
     kind: Literal["parlay_boost"]

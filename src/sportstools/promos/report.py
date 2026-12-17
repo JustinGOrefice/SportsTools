@@ -556,8 +556,8 @@ PROP_NAMES = {
 
 
 def _both(parlay: SameGameParlay) -> str:
-    """The pair as it would be read out: Chiefs -3.5 + Over 47.5, or Over 47.5 + Patrick
-    Mahomes passing yards: Over 265.5."""
+    """The pair as it would be read out: Chiefs -3.5 + Over 47.5, or Over 47.5 + Pat Passer
+    passing yards: Over 265.5."""
     return " + ".join(_named(leg) for leg in parlay.legs)
 
 
