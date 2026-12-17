@@ -1,7 +1,9 @@
 """The projection sources there are to choose from, by name.
 
-The baseline is the default. `SPORTSTOOLS_PROJECTIONS` in `.env` chooses another for the
-weekly commands and the web service, and `--source` chooses one for a single run.
+The usage model is the default: on held-out seasons its projections missed by less than
+the baseline's and its lineups scored more (ROADMAP.md, Phase 7). `SPORTSTOOLS_PROJECTIONS`
+in `.env` chooses another for the weekly commands and the web service, and `--source`
+chooses one for a single run.
 """
 
 from collections.abc import Callable, Mapping
@@ -10,16 +12,26 @@ from sportstools.projections.base import ProjectionSource
 from sportstools.projections.baseline import Baseline
 from sportstools.projections.model import UsageModel
 from sportstools.projections.models import Dataset
+from sportstools.projections.spread import BASELINE_SPREAD_SCALE, MODEL_SPREAD_SCALE
 
 BASELINE = "baseline"
 MODEL = "model"
-DEFAULT_SOURCE = BASELINE
+DEFAULT_SOURCE = MODEL
 
 # Builds a source from the data it may see.
 SourceFactory = Callable[[Dataset], ProjectionSource]
 
 FACTORIES: Mapping[str, SourceFactory] = {BASELINE: Baseline, MODEL: UsageModel}
 SOURCES = tuple(FACTORIES)
+
+# Each source's spread setting, which its projections carry as `spread_scale`.
+SPREAD_SCALES: Mapping[str, float] = {BASELINE: BASELINE_SPREAD_SCALE, MODEL: MODEL_SPREAD_SCALE}
+
+# The name of each source's spread setting in `spread.py`.
+SPREAD_SETTINGS: Mapping[str, str] = {
+    BASELINE: "BASELINE_SPREAD_SCALE",
+    MODEL: "MODEL_SPREAD_SCALE",
+}
 
 # Each source, as the end of "Projections: ...".
 DESCRIPTIONS: Mapping[str, str] = {

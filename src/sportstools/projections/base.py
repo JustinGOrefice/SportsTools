@@ -44,6 +44,10 @@ class PointsProjection:
 class ProjectionSource(Protocol):
     """Anything that projects players' stat lines for a week."""
 
+    @property
+    def spread_scale(self) -> float:
+        """How much wider its spreads are than its typical past miss: see `spread.py`."""
+
     def project_week(
         self, season: int, week: int, teams: Mapping[str, str | None] | None = None
     ) -> Mapping[str, StatProjection]:

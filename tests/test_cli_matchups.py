@@ -10,6 +10,7 @@ from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.lineup.matchup_report import BEST_ALREADY, MEDIAN, NOTES
 from sportstools.projections.models import Dataset, Schedule
+from sportstools.projections.sources import BASELINE
 from tests.fakes import LEAGUE_ID, FakeSleeper, log, set_week, standard_dataset
 
 # Every synthetic game in week 15 kicks off at 18:00 UTC on 20 December 2026, unless a test
@@ -38,7 +39,10 @@ RIVAL_STARTERS = ["201", "202", "203", "206", "205"]
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
-    return Settings(sleeper_username="test_manager", cache_dir=tmp_path / "cache")
+    # The figures these tests check were worked out with the baseline's projections.
+    return Settings(
+        sleeper_username="test_manager", cache_dir=tmp_path / "cache", projection_source=BASELINE
+    )
 
 
 @pytest.fixture(autouse=True)

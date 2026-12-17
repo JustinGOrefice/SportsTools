@@ -34,8 +34,12 @@ from sportstools.backtest.scores import (
 from sportstools.lineup.confidence import SAME_GAME_LINK
 from sportstools.lineup.report import CSS
 from sportstools.projections.nflverse import ATTRIBUTION
-from sportstools.projections.sources import DEFAULT_SOURCE, DESCRIPTIONS
-from sportstools.projections.spread import SPREAD_SCALE
+from sportstools.projections.sources import (
+    DEFAULT_SOURCE,
+    DESCRIPTIONS,
+    SPREAD_SCALES,
+    SPREAD_SETTINGS,
+)
 from sportstools.sleeper.models import RosterSlots
 
 TITLE = "Backtest of the projections and the start/sit confidence"
@@ -87,12 +91,24 @@ class Setup:
     first_week: int = 1
     # The smallest projection counted in the accuracy table.
     min_points: float = 0.0
-    # How much wider the spreads the replay used are than the typical miss.
-    applied_scale: float = SPREAD_SCALE
     # The link the calls put between two players in the same game.
     applied_link: float = SAME_GAME_LINK
     # The projection source replayed, by its name in `projections/sources.py`.
     source: str = DEFAULT_SOURCE
+
+    @property
+    def applied_scale(self) -> float:
+        """How much wider the spreads the replay used are than the typical miss.
+
+        Each source has its own setting, so this follows `source`. A name with none is
+        the typical miss itself.
+        """
+        return SPREAD_SCALES.get(self.source, 1.0)
+
+    @property
+    def scale_setting(self) -> str:
+        """The name of that setting in `spread.py`, as the reports give it."""
+        return SPREAD_SETTINGS.get(self.source, "no setting")
 
 
 @dataclass(frozen=True)
@@ -182,7 +198,7 @@ def setup_lines(report: BacktestReport) -> list[str]:
         f"Made-up leagues: {setup.leagues:,} a week, each of {setup.teams:,} teams starting "
         f"{slots} with a bench of {setup.slots.bench} (seed {setup.seed}).",
         f"Spreads: the typical past miss times {setup.applied_scale:.2f}, the setting the "
-        "weekly commands use (SPREAD_SCALE).",
+        f"weekly commands use with these projections ({setup.scale_setting}).",
     ]
 
 
@@ -201,16 +217,17 @@ def headline(overall: Band) -> str:
     return f"{start}, {endings[overall.verdict]}"
 
 
-def spread_line(fit: SpreadFit, applied: float = SPREAD_SCALE) -> str:
+def spread_line(fit: SpreadFit, applied: float, setting: str) -> str:
     """What the best-fitting spread says about the spreads the calls used.
 
     The fit is measured against the spreads as used, which already hold the `applied`
-    setting, so the setting that would have fitted best is the two multiplied. With a
-    range, the verdict is whether the spreads as used are inside it.
+    setting, named `setting` in `spread.py`, so the setting that would have fitted best is
+    the two multiplied. With a range, the verdict is whether the spreads as used are
+    inside it.
     """
     scale = fit.scale
     start = f"Best-fitting spread: {scale:.2f} times the spreads used"
-    holds = f"The spreads used already hold the setting of {applied:.2f} (SPREAD_SCALE)"
+    holds = f"The spreads used already hold the setting of {applied:.2f} ({setting})"
     if fit.low is None or fit.high is None or fit.margin is None:
         if abs(scale - 1.0) <= ABOUT_RIGHT:
             verdict = "so the spreads are about the right size for these calls"
@@ -360,7 +377,8 @@ def score_lines(report: BacktestReport) -> list[str]:
             f"{report.calibration_gap * 100:.1f} points."
         )
     if report.spread_fit is not None:
-        lines.append(spread_line(report.spread_fit, report.setup.applied_scale))
+        setup = report.setup
+        lines.append(spread_line(report.spread_fit, setup.applied_scale, setup.scale_setting))
     if report.gap is not None:
         lines.append(gap_line(report.gap))
     for title, band in (
