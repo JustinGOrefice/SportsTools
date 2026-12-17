@@ -95,7 +95,7 @@ class SameGameOut(Schema):
     promotion: str
     # Its number in the report, from 1.
     number: int
-    # The pair as the report names it, such as Kansas City Chiefs -6.5 + Under 47.5.
+    # The parlay as the report names it, such as Kansas City Chiefs -6.5 + Under 47.5.
     pair: str
 
 

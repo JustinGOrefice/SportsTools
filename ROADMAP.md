@@ -1101,6 +1101,40 @@ A moneyline with a spread from one game
   with a spread, and says to try the next pair if the app will not combine the two.
 - **Left out.** Other sports, where ties, pushes and run or puck lines need their own look.
 
+Three legs from one game ([#127](https://github.com/JustinGOrefice/SportsTools/issues/127))
+were added the same day. From the markets the tool reads, three legs are a game's
+moneyline, a half-point spread and its total, so that is what is listed:
+
+- **The moneyline and the spread are counted as #128 counts them.** Together they win
+  where both lines are cleared, so every three-leg parlay that can win is one of six
+  cells: three regions of the margin (the underdog wins, the favourite wins without
+  covering, the favourite covers) by two sides of the total.
+- **The margin and the total are linked by a Gaussian copula.** The total's chance and
+  the margin region's chance are put on the normal scale and joined with a correlation,
+  `SIDE_TOTAL_LINK`, which keeps the answer a valid probability for any legs and any link
+  (`promos/copula.py`, Genz's method for two linked normals). At 0 the chances multiply,
+  so the side and total pairs are counted as before.
+- **The link was fitted on held-out seasons and stays 0.** `scripts/same_game_three_legs.py`
+  reads nflverse's schedules for 2006 to 2025 and keeps the 2,375 games with a half-point
+  spread, prices for both sides of all three markets, no tie and no push on the total,
+  with the margin removed by the power method as the tool does. Fitted on 2006 to 2015
+  (968 games), the link is -0.009 ± 0.046. On 2016 to 2025 (1,407 games, not seen in the
+  fit), it does no better than 0 (the log-likelihood moves by -0.01), and with 0 each of
+  the six cells is within 0.9 standard errors of what happened. From the games alone, the
+  correlation of each region with the over is +0.006 ± 0.021 for the underdog winning,
+  -0.007 ± 0.021 for the favourite winning without covering and 0.000 ± 0.021 for it
+  covering, and no band of spreads moves any of them past 1.7 standard errors. The narrow
+  win, which three legs add, came in 447 times where the books' chances gave 442.
+- **What is listed.** For a parlay boost that gives a boost on three legs, the best
+  moneyline, half-point spread and total from each NFL game, up to three games, after the
+  two-leg pairs when it boosts both. Like a moneyline with a spread, they are ranked, and
+  held to the promotion's shortest and longest prices, at the likely price, which the
+  report shows. The check uses the boost for three legs, and the log command logs three
+  legs.
+- **Left out.** Four legs or more from one game need markets the tool does not read, such
+  as props ([#126](https://github.com/JustinGOrefice/SportsTools/issues/126)) or
+  alternate lines.
+
 ### Phase 6: Smart bets and tracking
 
 - The fair price for a market is the consensus across books with the margin removed. FanDuel

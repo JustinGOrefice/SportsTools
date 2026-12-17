@@ -257,3 +257,57 @@ def test_two_promotions_with_one_name_are_refused(
     assert run(settings, odds_api, "--promotion", "Two-leg boost") == 1
 
     assert capsys.readouterr().err == "error: 2 active promotions are named 'Two-leg boost'\n"
+
+
+THREE_LEG_BOOST = """
+[[promotion]]
+name = "Three-leg boost"
+book = "fanduel"
+kind = "parlay_boost"
+boost = 50
+legs = 3
+max_stake = 25
+expires = 2026-12-20
+"""
+
+
+def moneylines(home: float, away: float) -> dict[str, Any]:
+    return market_json(
+        "h2h",
+        [{"name": "Kansas City Chiefs", "price": home}, {"name": "Dallas Cowboys", "price": away}],
+    )
+
+
+def test_a_three_leg_parlay_is_checked_and_logged_with_its_three_legs(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings.promos_file.write_text(THREE_LEG_BOOST, encoding="utf-8")
+    fanduel = [moneylines(1.4, 3.1), spreads(1.95, 1.87), totals(1.91, 2.0)]
+    draftkings = [moneylines(1.38, 3.2), spreads(1.91, 1.91), totals(1.91, 1.91)]
+    game = event_json(
+        bookmakers=[
+            book_json("fanduel", "FanDuel", fanduel),
+            book_json("draftkings", "DraftKings", draftkings),
+        ]
+    )
+    odds_api.routes = {EVENTS_PATH: [event_json()], ODDS_PATH: [game]}
+
+    assert run(settings, odds_api) == 0
+    out = capsys.readouterr().out
+    assert "    1. Kansas City Chiefs moneyline + Dallas Cowboys +6.5 + Under 47.5" in out
+    assert "A moneyline and a spread from one game are both settled by the final" in out
+
+    args = ["--promotion", "Three-leg boost", "--same-game", "1", "--price", "+2000"]
+    assert run(settings, odds_api, *args) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[1] == (
+        "  Kansas City Chiefs moneyline + Dallas Cowboys +6.5 + Under 47.5, offered at +2000"
+    )
+    assert "  Stake: $25.00, with the 50% boost" in lines
+    words = shlex.split(lines[-1])[3:]
+    assert words[words.index("--legs") + 1] == "3"
+    assert main(words, settings=settings, odds=odds_api.client()) == 0
+
+    (bet,) = read_log(settings.bets_file)
+    assert bet.selection == "Kansas City Chiefs moneyline + Dallas Cowboys +6.5 + Under 47.5"
+    assert bet.leg_count == 3
