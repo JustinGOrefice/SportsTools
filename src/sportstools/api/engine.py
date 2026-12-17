@@ -39,9 +39,10 @@ from sportstools.bets.summary import summarize, year_of
 from sportstools.betting import (
     SmartBetChoices,
     boosted_listed,
-    boosted_reads,
+    game_reads,
     promo_markets,
     promo_report,
+    prop_markets,
     read_promo_prices,
     rules_standing,
     smart_bet_markets,
@@ -57,6 +58,7 @@ from sportstools.lineup.playoffs_report import PlayoffsReport
 from sportstools.lineup.report import Report
 from sportstools.odds import KeptPrices, OddsNotKeptError, OddsSource, TheOddsApiClient
 from sportstools.odds.consensus import CONSENSUS_BOOKS
+from sportstools.odds.metered import MeteredSource, Spent
 from sportstools.odds.pa_markets import PaMarkets, load_pa_markets
 from sportstools.odds.the_odds_api import ODDS_MAX_AGE, credit_cost
 from sportstools.projections.models import Dataset
@@ -224,23 +226,26 @@ class ExposureWeek:
     weeks: Weeks
 
 
-def _boosted_cost(
+def _game_cost(
     active: Sequence[AnyPromotion], kept: KeptPrices, now: datetime, offered: PaMarkets
-) -> int:
-    """What reading the boosted prices' games would cost now, in credits.
+) -> tuple[int, int]:
+    """What the one-game reads would cost now, in credits, and what each further game costs.
 
-    Each of their games is read apart, at a credit for each market, unless prices for it
-    are kept from the last ten minutes. Each game is found in the list of its sport's
-    games, which is free to read but is not read here: a page reads nothing unasked. A
-    boosted price is on one game, so until that list is kept it is counted as one.
+    A boosted price's game and each game a profit boost reads player props in are read
+    apart, at a credit for each market, unless prices for them are kept from the last ten
+    minutes. The games are found in the list of their sport's games, which is free to
+    read but is not read here: a page reads nothing unasked. Until that list is kept, a
+    boosted price is counted as its one game, and the games a profit boost covers cannot
+    be counted, so the second figure is what each of them adds: the most, where two
+    sports differ.
     """
     try:
-        reads = boosted_reads(active, kept, now, offered)
+        reads = game_reads(active, kept, now, offered)
     except OddsNotKeptError:
-        # A market the sport-wide read brings is not read again, as `boosted_reads` has it,
-        # and a boosted price the list has none of the markets of is not read at all.
+        # A market the sport-wide read brings is not read again, as `game_reads` has it,
+        # and a promotion the list has none of the markets of is not read at all.
         covered = promo_markets(active, offered)
-        return sum(
+        boosted = sum(
             credit_cost(
                 sorted(set(promotion.market_keys) - set(covered.get(promotion.sports[0], ()))),
                 CONSENSUS_BOOKS,
@@ -248,13 +253,25 @@ def _boosted_cost(
             for promotion in active
             if isinstance(promotion, BoostedPrice) and boosted_listed(promotion, offered)
         )
-    return sum(
-        credit_cost(read.markets, CONSENSUS_BOOKS)
+        props: dict[str, set[str]] = {}
+        for promotion in active:
+            for sport in promotion.sports:
+                props.setdefault(sport, set()).update(
+                    set(prop_markets(promotion, sport, offered)) - set(covered.get(sport, ()))
+                )
+        per_game = max(
+            (credit_cost(sorted(markets), CONSENSUS_BOOKS) for markets in props.values()),
+            default=0,
+        )
+        return boosted, per_game
+    cost = sum(
+        read.cost
         for read in reads
         if not kept.holds_event(
             read.sport, read.event_id, read.markets, CONSENSUS_BOOKS, ODDS_MAX_AGE
         )
     )
+    return cost, 0
 
 
 def sentence(message: str) -> str:
@@ -475,7 +492,7 @@ class Engine:
         """
         return self._promos_page(self._promotions())
 
-    def _promos_page(self, pruned: Pruned | str) -> reports.PromosPage:
+    def _promos_page(self, pruned: Pruned | str, spent: Spent | None = None) -> reports.PromosPage:
         now = self._now()
         if isinstance(pruned, str):
             return reports.promos_missing(pruned, now)
@@ -494,11 +511,14 @@ class Engine:
             for sport, markets in promo_markets(active, offered).items()
             if not kept.holds(sport, markets, CONSENSUS_BOOKS, ODDS_MAX_AGE)
         )
-        cost += _boosted_cost(active, kept, now, offered)
-        state = self._price_state(kept, cost, needed=bool(active), read=report is not None)
+        one_game, per_game = _game_cost(active, kept, now, offered)
+        cost += one_game
+        state = self._price_state(
+            kept, cost, needed=bool(active), read=report is not None, per_game=per_game
+        )
         if report is None:
             return reports.promos_unread(active, expired, now, state, pruned.removed)
-        return reports.promos_page(replace(report, removed=pruned.removed), state)
+        return reports.promos_page(replace(report, removed=pruned.removed, spent=spent), state)
 
     def read_promo_prices(self) -> reports.PromosPage:
         """Read the prices the active promotions need, then answer as `promos` does.
@@ -507,14 +527,18 @@ class Engine:
         old are reused at no cost, as on the command line.
         """
         pruned = self._promotions()
+        spent = None
         if not isinstance(pruned, str):
             now = self._now()
             active, _ = split_promotions(pruned.promotions, now)
             if active:
                 offered = self._offered()
                 with self._reading, self._odds(self._prices) as source:
-                    read_promo_prices(active, source, now, offered)
-        return self._promos_page(pruned)
+                    metered = MeteredSource(source)
+                    read_promo_prices(active, metered, now, offered)
+                    spent = metered.spent
+        # The page says what the read just made used, as the command line does.
+        return self._promos_page(pruned, spent)
 
     def _promotions(self) -> Pruned | str:
         """The promotions entered, or what to say when there is no file of them yet.
@@ -625,7 +649,7 @@ class Engine:
         return self._clock().astimezone(PENNSYLVANIA)
 
     def _price_state(
-        self, kept: KeptPrices, cost: int, *, read: bool, needed: bool = True
+        self, kept: KeptPrices, cost: int, *, read: bool, needed: bool = True, per_game: int = 0
     ) -> PriceState:
         return PriceState(
             read_at=min(kept.fetched) if read and kept.fetched else None,
@@ -633,6 +657,7 @@ class Engine:
             key_set=bool(self.settings.odds_api_key),
             usage=kept.usage(),
             needed=needed,
+            per_game=per_game,
         )
 
     @contextmanager

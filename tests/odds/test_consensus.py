@@ -13,6 +13,7 @@ from sportstools.odds.consensus import (
     book_chance,
     fair_chances,
     family,
+    family_chances,
     futures_field,
     line,
     one_sided_chance,
@@ -265,6 +266,75 @@ def test_an_estimate_says_how_far_its_price_is_from_the_line_its_margin_came_fro
     # A limit is kept to exactly: a line right at it still gets its estimate.
     assert one_sided_chance(book, alternates, far, max_gap=distant.gap) == distant.probability
     assert one_sided_estimate(book, alternates, Outcome("Over", 2.0)) is None
+
+
+def test_a_prop_s_fair_chance_counts_each_book_once_across_its_main_and_alternate_markets() -> None:
+    main = market("player_points", over("Scorer", 25.5, 1.8), under("Scorer", 25.5, 1.95))
+    # FanDuel shows the 25.5 line in full twice, in its main and its alternate market.
+    doubled = market(
+        "player_points_alternate", over("Scorer", 25.5, 1.8), under("Scorer", 25.5, 1.95)
+    )
+    # Two lines with one side, each estimated from the same full line.
+    lone = market("player_points_alternate", over("Scorer", 24.5, 1.65), over("Scorer", 23.5, 1.55))
+    fanduel = BookOdds("fanduel", "FanDuel", (main, doubled, lone))
+    draftkings = BookOdds(
+        "draftkings", "DraftKings", (market("player_points_alternate", over("Scorer", 24.5, 1.7)),)
+    )
+    unread = market("player_rebounds", over("Scorer", 8.5, 1.8), under("Scorer", 8.5, 1.95))
+    betmgm = BookOdds("betmgm", "BetMGM", (unread,))
+
+    chances = family_chances(
+        [event(fanduel, draftkings, betmgm)], ["player_points", "player_points_alternate"]
+    )
+
+    full = Selection("game-1", "player_points", "Over", 25.5, "Scorer")
+    alone = Selection("game-1", "player_points", "Over", 24.5, "Scorer")
+    assert chances[full] == FairChance(fair_probabilities([1.8, 1.95], "power")[0], 1, 0)
+    # DraftKings has no full line to take a margin from, so only FanDuel's estimate counts.
+    estimate = one_sided_chance(fanduel, lone, lone.outcomes[0])
+    assert chances[alone] == FairChance(pytest.approx(estimate), 1, 1)
+    lower = Selection("game-1", "player_points", "Over", 23.5, "Scorer")
+    assert chances[lower].probability == pytest.approx(
+        one_sided_chance(fanduel, lone, lone.outcomes[1])
+    )
+    # Markets that weren't asked for are left out.
+    assert all(key.market == "player_points" for key in chances)
+
+
+def test_a_prop_s_fair_chance_takes_a_book_s_full_line_over_its_estimate() -> None:
+    main = market("player_points", over("Scorer", 25.5, 1.8), under("Scorer", 25.5, 1.95))
+    lone = market("player_points_alternate", over("Scorer", 24.5, 1.65))
+    # Caesars shows 24.5 with one side in its alternate market and in full in its main one.
+    caesars_alternate = market("player_points_alternate", over("Scorer", 24.5, 1.6))
+    caesars_main = market("player_points", over("Scorer", 24.5, 1.75), under("Scorer", 24.5, 2.0))
+    fanduel = BookOdds("fanduel", "FanDuel", (main, lone))
+    caesars = BookOdds("williamhill_us", "Caesars", (caesars_alternate, caesars_main))
+
+    chances = family_chances(
+        [event(fanduel, caesars)], ["player_points", "player_points_alternate"]
+    )
+
+    alone = Selection("game-1", "player_points", "Over", 24.5, "Scorer")
+    estimate = one_sided_chance(fanduel, lone, lone.outcomes[0])
+    assert estimate is not None
+    caesars_fair = fair_probabilities([1.75, 2.0], "power")[0]
+    assert chances[alone] == FairChance(pytest.approx((estimate + caesars_fair) / 2), 2, 1)
+
+
+def test_a_prop_too_far_from_any_full_line_has_no_fair_chance_unless_the_limit_is_lifted() -> None:
+    main = market("player_points", over("Scorer", 25.5, 1.8), under("Scorer", 25.5, 1.95))
+    far = market("player_points_alternate", over("Scorer", 30.5, 3.5))
+    fanduel = BookOdds("fanduel", "FanDuel", (main, far))
+    markets = ["player_points", "player_points_alternate"]
+    distant = Selection("game-1", "player_points", "Over", 30.5, "Scorer")
+
+    assert distant not in family_chances([event(fanduel)], markets)
+    lifted = family_chances([event(fanduel)], markets, max_gap=None)
+    assert lifted[distant].books == 1
+    assert lifted[distant].estimated == 1
+    # A one-sided bet with no line, such as a moneyline, gets nothing either.
+    alone = market("h2h", HOME)
+    assert family_chances([event(BookOdds("fanduel", "FanDuel", (alone,)))], ["h2h"]) == {}
 
 
 def futures(*books: tuple[str, tuple[tuple[str, float], ...]]) -> Event:

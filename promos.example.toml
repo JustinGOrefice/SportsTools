@@ -44,7 +44,10 @@ expires = 2030-01-06
 terms = "One bet. It cannot be split."
 
 # A boost to the winnings of one bet. max_extra is the most the boost can add, if the
-# promotion caps it.
+# promotion caps it. For a boost on any player prop, name the prop markets by The Odds
+# API's keys, as in markets = ["player_pass_yds", "player_pass_yds_alternate"]. Each is
+# read one game at a time, at a credit a market for each game the promotion covers, so
+# name the games too, as in games = ["Chiefs"].
 [[promotion]]
 name = "Example profit boost"
 book = "draftkings"

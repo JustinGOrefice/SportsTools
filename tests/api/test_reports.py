@@ -34,6 +34,19 @@ def test_prices_not_read_yet_say_what_a_read_costs() -> None:
     assert prices.lines == [NOT_READ, "A new read costs 2 credits of The Odds API."]
 
 
+def test_prices_not_read_yet_say_what_each_game_of_player_props_adds() -> None:
+    state = PriceState(read_at=None, cost=3, key_set=True, usage=None, per_game=2)
+
+    prices = prices_out(state, NOW)
+
+    assert (prices.credits, prices.per_game) == (3, 2)
+    assert prices.lines[-1] == (
+        "A new read costs 3 credits of The Odds API, and up to 2 credits more for each game "
+        "whose player props are read. The games are counted once their list is read, which "
+        "is free and comes with the first read."
+    )
+
+
 def test_prices_say_how_long_ago_they_were_read_and_what_is_left() -> None:
     read_at = NOW - timedelta(minutes=42)
 

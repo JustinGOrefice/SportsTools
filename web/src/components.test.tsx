@@ -126,6 +126,7 @@ describe("PricesBar", () => {
     lines: ["No prices have been read yet.", "A read costs 20 credits."],
     can_read: true,
     credits: 20,
+    per_game: 0,
   };
 
   it("says where the prices stand and what a first read costs", () => {
@@ -159,6 +160,22 @@ describe("PricesBar", () => {
     render(<PricesBar prices={{ ...unread, credits: 1 }} reading={false} error={null} read={vi.fn()} />);
 
     expect(screen.getByRole("button", { name: "Read prices (1 credit)" })).toBeTruthy();
+  });
+
+  it("adds what each game of player props costs when the games are not yet counted", () => {
+    render(
+      <PricesBar prices={{ ...unread, credits: 3, per_game: 2 }} reading={false} error={null} read={vi.fn()} />,
+    );
+
+    expect(screen.getByRole("button", { name: "Read prices (3 credits, plus 2 credits a game)" })).toBeTruthy();
+  });
+
+  it("names only the cost a game when the rest is reused", () => {
+    render(
+      <PricesBar prices={{ ...unread, credits: 0, per_game: 1 }} reading={false} error={null} read={vi.fn()} />,
+    );
+
+    expect(screen.getByRole("button", { name: "Read prices (1 credit a game)" })).toBeTruthy();
   });
 
   it("cannot be pressed when there is no key or nothing to read", () => {

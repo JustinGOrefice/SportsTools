@@ -78,6 +78,9 @@ class PricesOut(Schema):
     can_read: bool
     # What a read costs, in credits of The Odds API. 0 when recent prices are reused.
     credits: int
+    # What each game whose player props are read adds to `credits`, when the games cannot
+    # be counted before the read. 0 when `credits` is the whole cost.
+    per_game: int = 0
 
 
 class PromosPage(Schema):
@@ -338,6 +341,9 @@ class PriceState:
     usage: Usage | None = None
     # False when there is nothing to read prices for.
     needed: bool = True
+    # What each game a profit boost reads player props in adds to `cost`, when the list of
+    # games is not kept and they cannot be counted. 0 when `cost` is the whole of it.
+    per_game: int = 0
 
 
 def prices_out(state: PriceState, now: datetime) -> PricesOut:
@@ -355,17 +361,35 @@ def prices_out(state: PriceState, now: datetime) -> PricesOut:
         )
     if not state.key_set:
         lines.append(NO_KEY)
+    elif state.per_game:
+        each = f"up to {credits(state.per_game)}"
+        cost = (
+            f"{credits(state.cost)} of The Odds API, and {each} more"
+            if state.cost
+            else f"{each} of The Odds API"
+        )
+        lines.append(
+            f"A new read costs {cost} for each game whose player props are read. The games "
+            "are counted once their list is read, which is free and comes with the first read."
+        )
     elif state.cost:
-        credit = "1 credit" if state.cost == 1 else f"{state.cost} credits"
-        lines.append(f"A new read costs {credit} of The Odds API.")
+        lines.append(f"A new read costs {credits(state.cost)} of The Odds API.")
     else:
         lines.append(REUSED)
     # With prices on the page, its own notes say what credits are left.
     if state.read_at is None and state.usage is not None:
         lines.append(usage_note(state.usage, zone))
     return PricesOut(
-        read=state.read_at is not None, lines=lines, can_read=state.key_set, credits=state.cost
+        read=state.read_at is not None,
+        lines=lines,
+        can_read=state.key_set,
+        credits=state.cost,
+        per_game=state.per_game,
     )
+
+
+def credits(count: int) -> str:
+    return "1 credit" if count == 1 else f"{count} credits"
 
 
 def promos_page(report: PromoReport, state: PriceState) -> PromosPage:

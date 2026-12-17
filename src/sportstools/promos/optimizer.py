@@ -16,7 +16,7 @@ list at the other book. The tool recommends and the owner places every bet by ha
 """
 
 import math
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from itertools import combinations, permutations, product
@@ -28,6 +28,8 @@ from sportstools.odds.consensus import (
     Selection,
     book_chance,
     fair_chances,
+    family,
+    family_chances,
     opposite,
     selection,
 )
@@ -201,14 +203,23 @@ def recommend(
                 Recommendation(promotion, remarks=(_none_listed(promotion, left_out),))
             )
             continue
+        props = promotion.prop_markets if isinstance(promotion, ProfitBoost) else ()
         chances = fair_chances(games, method)
-        legs = _legs(promotion, games, chances, offered)
+        if props:
+            # A prop is valued across its market and the alternate lines beside it.
+            chances |= family_chances(games, props, method)
+        legs = _legs(promotion, games, chances, offered, props)
         if isinstance(promotion, ParlayBoost | ParlayInsurance):
             found = _parlay_recommendation(promotion, legs)
         else:
             found = _best_single(promotion, legs, offered)
             if promotion.futures:
                 found = _futures(found, games, method)
+        props_left_out = [market for _, market in left_out if market in props]
+        if props and len(props_left_out) < len(promotion.sports) * len(props):
+            # A promotion with no play still says why, before what was read for it.
+            said = found.remarks or (() if found.unhedged else (NO_FIT,))
+            found = replace(found, remarks=(*said, _props_read(games, props)))
         if left_out:
             # A promotion with no play says why in place of the usual line, so it is kept.
             said = found.remarks or (() if found.unhedged else (NO_FIT,))
@@ -267,13 +278,39 @@ def position(
     )
 
 
+def _props_read(games: Sequence[Event], props: Collection[str]) -> str:
+    """How many games the profit boost's player props were found in, and which markets.
+
+    Only a market the Pennsylvania markets list has at its book is read, but a remark
+    elsewhere names the ones it left out, so all are counted here.
+    """
+    priced = sum(
+        1
+        for event in games
+        if any(market.key in props for book in event.books for market in book.markets)
+    )
+    markets = ", ".join(props)
+    if not priced:
+        return f"No book read prices its player props ({markets}) in the games it covers."
+    covered = len(games)
+    return (
+        f"Its player props ({markets}) were priced in {priced} of {covered} "
+        f"game{'' if covered == 1 else 's'} it covers."
+    )
+
+
 def _legs(
     promotion: AnyPromotion,
     games: Sequence[Event],
     chances: Mapping[Selection, FairChance],
     offered: PaMarkets | None = None,
+    props: Collection[str] = (),
 ) -> list[Leg]:
-    """Every outcome the promotion's book offers that has a fair chance, in a fixed order."""
+    """Every outcome the promotion's book offers that has a fair chance, in a fixed order.
+
+    A player prop's fair chance is looked up by its market family, as `family_chances`
+    keys it, so a line in the alternate market finds the consensus of the main one.
+    """
     legs = []
     for event in games:
         book = event.book(promotion.book)
@@ -287,7 +324,10 @@ def _legs(
             for outcome in market.outcomes:
                 if promotion.futures and not promotion.picks(outcome.name):
                     continue
-                chance = chances.get(selection(event, market, outcome))
+                key = selection(event, market, outcome)
+                if market.key in props:
+                    key = replace(key, market=family(market.key))
+                chance = chances.get(key)
                 if chance is not None:
                     legs.append(
                         Leg(event, promotion.book, market.key, outcome, market.updated, chance)
