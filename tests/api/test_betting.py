@@ -222,6 +222,33 @@ def test_opening_the_promotions_page_reads_no_prices(
     }
 
 
+GROWING_BOOST = """
+[[promotion]]
+name = "Growing parlay boost"
+book = "fanduel"
+kind = "parlay_boost"
+boost_by_legs = { 2 = 5, 3 = 10, 4 = 20 }
+max_stake = 10
+"""
+
+
+def test_the_promotions_page_shows_a_boost_that_grows_with_the_legs(
+    client: TestClient, settings: Settings, command_line: Any
+) -> None:
+    write_promos(settings, GROWING_BOOST)
+
+    page = client.get("/api/promos").json()
+
+    shown = flat(page["promotions"])
+    assert shown == [
+        "Growing parlay boost: FanDuel parlay boost that grows with the legs: 5% on 2 legs, "
+        "10% on 3, 20% on 4 or more, stake up to $10.00",
+        "No expiry",
+    ]
+    # The command line lists it in the same words.
+    assert command_line("promos", "--list") == shown
+
+
 def test_reading_prices_is_refused_unless_the_web_app_asks(
     client: TestClient, settings: Settings, odds_api: FakeOddsApi
 ) -> None:
