@@ -121,6 +121,9 @@ over_several_bets = true
 
 # A boost to the winnings of a parlay. legs is how many it needs, and min_leg_odds is
 # the shortest odds a leg may have. Only parlays across different games are priced.
+# markets may name player props too, as in markets = ["totals", "player_pass_yds"]: each
+# game's props cost a credit a market. For a boost on two legs, a prop is also listed with
+# its game's total or side as a same-game parlay to look up in the app.
 [[promotion]]
 name = "Example parlay boost"
 book = "draftkings"

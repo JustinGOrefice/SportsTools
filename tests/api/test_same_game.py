@@ -22,6 +22,7 @@ from sportstools.sleeper.cache import MemoryCache
 from tests.api.builders import FROM_APP, Recorder, make_client, make_engine, make_settings
 from tests.odds.fakes import (
     API_KEY,
+    EVENT_ODDS_PATH,
     EVENTS_PATH,
     ODDS_PATH,
     FakeOddsApi,
@@ -460,3 +461,65 @@ def test_a_three_leg_parlay_is_logged_with_its_three_legs(
     command_line(*shlex.split(command)[3:])
     (typed,) = read_log(settings.bets_file)
     assert logged.model_dump(exclude={"legs"}) == typed.model_dump(exclude={"legs"})
+
+
+PROP_BOOST = BOOST.replace(
+    "max_stake = 25", 'max_stake = 25\nmarkets = ["totals", "player_pass_yds"]'
+)
+
+
+def passing_yards(over: float, under: float) -> dict[str, Any]:
+    return market_json(
+        "player_pass_yds",
+        [
+            {"name": "Over", "description": "Quinn Backer", "price": over, "point": 251.5},
+            {"name": "Under", "description": "Quinn Backer", "price": under, "point": 251.5},
+        ],
+    )
+
+
+def test_a_prop_pair_on_the_page_is_the_one_checked(
+    client: TestClient, settings: Settings, odds_api: FakeOddsApi, recorder: Recorder
+) -> None:
+    settings.promos_file.write_text(PROP_BOOST, encoding="utf-8")
+    odds_api.routes[EVENT_ODDS_PATH] = event_json(
+        bookmakers=[
+            book_json("fanduel", "FanDuel", [passing_yards(2.3, 1.6)]),
+            book_json("draftkings", "DraftKings", [passing_yards(1.91, 1.91)]),
+        ]
+    )
+    page = read_prices(client)
+    (listed,) = page["same_game"]
+    assert "Quinn Backer passing yards" in listed["pair"]
+
+    response = check(client, pair=listed["pair"])
+
+    # The check pairs the props as the page did, with each player's team from Sleeper.
+    assert response.status_code == 200
+    assert "/players/nfl" in recorder.sleeper.requests
+
+
+def test_a_prop_pair_is_logged_with_the_player_on_its_leg(
+    client: TestClient, settings: Settings, odds_api: FakeOddsApi
+) -> None:
+    settings.promos_file.write_text(PROP_BOOST, encoding="utf-8")
+    odds_api.routes[EVENT_ODDS_PATH] = event_json(
+        bookmakers=[
+            book_json("fanduel", "FanDuel", [passing_yards(2.3, 1.6)]),
+            book_json("draftkings", "DraftKings", [passing_yards(1.91, 1.91)]),
+        ]
+    )
+    (listed,) = read_prices(client)["same_game"]
+    price = check(client, pair=listed["pair"]).json()
+    assert price["worth_taking"] is True
+
+    response = log(client, pair=listed["pair"])
+
+    assert response.status_code == 200
+    (logged,) = read_log(settings.bets_file)
+    assert logged.selection == listed["pair"]
+    assert same_game(logged)
+    props = [leg for leg in logged.legs if leg.player is not None]
+    assert [(leg.market, leg.player, leg.point) for leg in props] == [
+        ("player_pass_yds", "Quinn Backer", 251.5)
+    ]
