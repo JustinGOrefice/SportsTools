@@ -42,6 +42,8 @@ from sportstools.betting import (
     check_same_game,
     game_reads,
     named,
+    pairs_props,
+    players_from,
     promo_markets,
     promo_report,
     prop_markets,
@@ -74,6 +76,7 @@ from sportstools.promos.models import (
     BoostedPrice,
     PromoFileError,
 )
+from sportstools.promos.players import Players
 from sportstools.promos.prune import Pruned, prune_promotions
 from sportstools.promos.report import pair_name
 from sportstools.review import report as review_report
@@ -531,8 +534,9 @@ class Engine:
         # and so is a markets list that cannot be.
         rules = rules_standing(self.settings, now)
         offered = self._offered() if active else PaMarkets(frozenset())
+        players = self._players() if pairs_props(active, offered) else None
         try:
-            report = promo_report(active, expired, kept, now, offered, rules)
+            report = promo_report(active, expired, kept, now, offered, rules, players)
         except OddsNotKeptError:
             report = None
         cost = sum(
@@ -569,6 +573,12 @@ class Engine:
         # The page says what the read just made used, as the command line does.
         return self._promos_page(pruned, spent)
 
+    def _players(self) -> Players | None:
+        """Each player's team, for a parlay boost's same-game props, from Sleeper's player
+        list, which is kept for a day. None when Sleeper cannot give it."""
+        with self._lock, self._clients(False) as client:
+            return players_from(client)
+
     def check_same_game(
         self, promotion: str, number: int, price: str, pair: str | None = None
     ) -> reports.SameGameCheckOut:
@@ -591,8 +601,12 @@ class Engine:
         active, _ = split_promotions(pruned.promotions, now)
         chosen = named(active, promotion)
         rules = rules_standing(self.settings, now)
+        offered = self._offered()
+        players = self._players() if pairs_props(chosen, offered) else None
         try:
-            report = promo_report(chosen, [], KeptPrices(self._prices), now, self._offered(), rules)
+            report = promo_report(
+                chosen, [], KeptPrices(self._prices), now, offered, rules, players
+            )
         except OddsNotKeptError:
             raise CannotError(PRICES_NOT_KEPT) from None
         boost, checked = check_same_game(report, number, offered_price)

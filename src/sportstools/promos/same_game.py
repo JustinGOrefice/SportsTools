@@ -9,8 +9,10 @@ clears that mark.
 
 Two legs are a game's side (its moneyline or its spread) with its total, or a team's
 moneyline with a half-point spread. Three are its moneyline, a half-point spread and its
-total. Only the NFL is covered, where each was checked against what happened, and props
-are not read for a parlay. ROADMAP.md, Phase 5, has the measurements.
+total. Two legs may also be, for a parlay boost that names prop markets, a player prop
+with its game's total or a side, linked as `PROP_LINKS` measured; two props of one game
+were not measured and are not paired. Only the NFL is covered, where each was checked
+against what happened. ROADMAP.md, Phase 5, has the measurements.
 
 Every leg is won on one of two numbers from the game: the margin between the teams, for
 a moneyline or a spread, or the points scored, for a total. Legs on the margin are
@@ -21,15 +23,17 @@ by less than the points. The margin and the points are linked by `SIDE_TOTAL_LIN
 """
 
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import product
 
-from sportstools.odds.models import MONEYLINE, SPREADS, TOTALS, Event
+from sportstools.odds.consensus import family
+from sportstools.odds.models import FEATURED_MARKETS, MONEYLINE, SPREADS, TOTALS, Event
 from sportstools.odds.the_odds_api import NFL
 from sportstools.promos import copula, valuation
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import ParlayBoost
+from sportstools.promos.players import Players
 
 # How a game's margin, from the favourite's side, and its total points go together: their
 # correlation once each is put on the normal scale (a Gaussian copula), counted from
@@ -61,12 +65,55 @@ BUILDS: dict[int, tuple[tuple[str, ...], ...]] = {
     3: ((MONEYLINE, SPREADS, TOTALS),),
 }
 
+# How each player prop goes with its game, as the latent link `latent_joint` takes: with
+# the over, and with the player's own team covering the spread or winning outright, each
+# from the prop's over (or, for an anytime touchdown, its "Yes"). Measured on nflverse's
+# player stats and schedules for 2006 to 2025 by `scripts/prop_link.py`, against the line
+# a book would most likely set, the middle of the player's other games that season. Each
+# link held on the seasons from 2018 on when fitted on the ones before. One within two
+# standard errors of nothing, or that the held-out seasons agreed with less than with no
+# link, is 0. ROADMAP.md, Phase 5, has the figures.
+PROP_LINKS: Mapping[str, Mapping[str, float]] = {
+    "player_pass_yds": {TOTALS: 0.336, SPREADS: 0.0, MONEYLINE: 0.0},
+    "player_pass_attempts": {TOTALS: 0.093, SPREADS: -0.307, MONEYLINE: -0.324},
+    "player_pass_completions": {TOTALS: 0.172, SPREADS: -0.127, MONEYLINE: -0.136},
+    "player_pass_tds": {TOTALS: 0.468, SPREADS: 0.263, MONEYLINE: 0.214},
+    "player_rush_yds": {TOTALS: 0.060, SPREADS: 0.323, MONEYLINE: 0.329},
+    "player_rush_attempts": {TOTALS: 0.0, SPREADS: 0.406, MONEYLINE: 0.421},
+    "player_reception_yds": {TOTALS: 0.154, SPREADS: 0.022, MONEYLINE: 0.027},
+    "player_receptions": {TOTALS: 0.096, SPREADS: -0.060, MONEYLINE: -0.053},
+    "player_anytime_td": {TOTALS: 0.253, SPREADS: 0.201, MONEYLINE: 0.222},
+}
+
+# The positions each prop's link was measured for. A quarterback's rushing yards, say,
+# were not, so their rushing props are not paired.
+_PASSER = frozenset({"QB"})
+_CATCHERS = frozenset({"WR", "TE", "RB"})
+PROP_POSITIONS: Mapping[str, frozenset[str]] = {
+    "player_pass_yds": _PASSER,
+    "player_pass_attempts": _PASSER,
+    "player_pass_completions": _PASSER,
+    "player_pass_tds": _PASSER,
+    "player_rush_yds": frozenset({"RB"}),
+    "player_rush_attempts": frozenset({"RB"}),
+    "player_reception_yds": _CATCHERS,
+    "player_receptions": _CATCHERS,
+    "player_anytime_td": _CATCHERS,
+}
+
+# The outcomes of a prop that count as its over.
+_OVERS = frozenset({"over", "yes"})
+
+# A pair of a game's leg with a player prop, and the fair chance that both win.
+PropPair = tuple[tuple[Leg, Leg], float]
+
 
 @dataclass(frozen=True)
 class SameGameParlay:
     """Legs from one game, to look up at the book as one parlay."""
 
-    # The moneyline, then the spread, then the total, as many as it has.
+    # The moneyline, then the spread, then the total, as many as it has; or the game's
+    # leg and then a player prop.
     legs: tuple[Leg, ...]
     # The fair chance that all of them win.
     probability: float
@@ -76,7 +123,8 @@ class SameGameParlay:
     # The fair price for the parlay cut by what each leg's price keeps for the book: what
     # the legs would make together if the book priced the parlay as it prices the legs.
     # For unlinked legs it is `separate_price`. For a moneyline with a spread, which a
-    # book prices as one, it is where the book's price is likelier to be.
+    # book prices as one, it is where the book's price is likelier to be. A prop's link is
+    # an estimate, so one that would make this longer than `separate_price` is not counted.
     likely_price: float
     # The shortest price worth taking with the boost: below it, the parlay loses money on
     # average, or the price is shorter than the promotion allows and gets no boost.
@@ -93,6 +141,11 @@ class SameGameParlay:
     def linked(self) -> bool:
         """Whether a moneyline and a spread are among the legs, which the margin links."""
         return {MONEYLINE, SPREADS} <= {leg.market for leg in self.legs}
+
+    @property
+    def has_prop(self) -> bool:
+        """Whether one of the legs is a player prop."""
+        return any(leg.market not in FEATURED_MARKETS for leg in self.legs)
 
 
 @dataclass(frozen=True)
@@ -146,6 +199,17 @@ def chance(legs: Sequence[Leg], link: float = SIDE_TOTAL_LINK) -> float:
     if margin and not _favoured(margin, ours):
         link = -link
     return copula.rectangle(first, second, link)
+
+
+def latent_joint(first: float, second: float, link: float) -> float:
+    """The chance that two outcomes both win, from their chances and a latent link.
+
+    Each outcome is counted as a normal variable falling below the point that gives its
+    chance, and `link` is the correlation of the two variables. Unlike a correlation of
+    the outcomes themselves, it carries from one line to another: a line far from the
+    middle of a player's range is linked by less, counted as won or lost.
+    """
+    return copula.rectangle((0.0, first), (0.0, second), link)
 
 
 def sides_chance(moneyline: Leg, spread: Leg) -> float | None:
@@ -244,7 +308,9 @@ def break_even(probability: float, boost: float) -> float:
     return 1.0 + (1.0 / probability - 1.0) / (1.0 + boost)
 
 
-def candidates(promotion: ParlayBoost, legs: Sequence[Leg]) -> tuple[SameGameParlay, ...]:
+def candidates(
+    promotion: ParlayBoost, legs: Sequence[Leg], players: Players | None = None
+) -> tuple[SameGameParlay, ...]:
     """Parlays to look up: for each size the promotion boosts, up to `SHOWN`, each the
     best of its game, best first, the two-leg parlays before the three-leg ones.
 
@@ -255,15 +321,20 @@ def candidates(promotion: ParlayBoost, legs: Sequence[Leg]) -> tuple[SameGamePar
     longest to be worth taking. A parlay whose likely price is past its longest is kept:
     the book's own price may fall inside. A moneyline with a spread on a whole number is
     left out, since a push on the spread changes what the parlay pays.
+
+    A player prop is paired only with `players`, where its player is found on one of the
+    game's two teams at a position its link was measured for.
     """
     if not MEASURED_SPORTS & set(promotion.sports):
         return ()
     games = _by_game(promotion, legs)
+    props = _prop_pairs(promotion, legs, games, players)
     found: list[SameGameParlay] = []
     for count, builds in BUILDS.items():
         boost = promotion.boost_for(count)
         if boost is not None:
-            found += _best(promotion, games, builds, boost / 100.0)[:SHOWN]
+            pairs = props if count == 2 else {}  # noqa: PLR2004 - a prop pair has two legs
+            found += _best(promotion, games, builds, boost / 100.0, pairs)[:SHOWN]
     return tuple(found)
 
 
@@ -281,35 +352,89 @@ def _by_game(promotion: ParlayBoost, legs: Sequence[Leg]) -> dict[str, dict[str,
     return games
 
 
+def _prop_pairs(
+    promotion: ParlayBoost,
+    legs: Sequence[Leg],
+    games: dict[str, dict[str, list[Leg]]],
+    players: Players | None,
+) -> dict[str, list[PropPair]]:
+    """Each game's player props paired with its total and its sides, with the fair chance
+    of each pair, by game. None without `players`."""
+    if players is None:
+        return {}
+    floor = promotion.min_leg_price
+    pairs: dict[str, list[PropPair]] = {}
+    for prop in legs:
+        links = PROP_LINKS.get(family(prop.market))
+        markets = games.get(prop.event.event_id, {})
+        if links is None or (floor is not None and prop.price < floor):
+            continue
+        placed = _placed(prop, players)
+        if placed is None:
+            continue
+        over = prop.outcome.name.casefold() in _OVERS
+        found = pairs.setdefault(prop.event.event_id, [])
+        for total in markets.get(TOTALS, ()):
+            link = links[TOTALS] * (1.0 if over == _over(total) else -1.0)
+            found.append(((total, prop), latent_joint(total.probability, prop.probability, link)))
+        for side in (*markets.get(MONEYLINE, ()), *markets.get(SPREADS, ())):
+            # A side is the player's own team's or the other team's.
+            own_team = side.outcome.name == placed
+            link = links[side.market] * (1.0 if over == own_team else -1.0)
+            found.append(((side, prop), latent_joint(side.probability, prop.probability, link)))
+    return pairs
+
+
+def _placed(prop: Leg, players: Players) -> str | None:
+    """The team of the prop's player, where their position's link was measured."""
+    name = prop.outcome.description
+    positions = PROP_POSITIONS.get(family(prop.market), frozenset())
+    found = players.find(name, prop.event) if name else None
+    return found.team if found is not None and found.position in positions else None
+
+
 def _best(
     promotion: ParlayBoost,
     games: dict[str, dict[str, list[Leg]]],
     builds: tuple[tuple[str, ...], ...],
     boost: float,
+    props: Mapping[str, Sequence[PropPair]],
 ) -> list[SameGameParlay]:
-    """The best parlay of each game from these builds, best first."""
+    """The best parlay of each game from these builds and its prop pairs, best first."""
     best: dict[str, SameGameParlay] = {}
     for event_id, markets in games.items():
-        for build in builds:
-            for chosen in product(*(markets.get(market, ()) for market in build)):
-                parlay = _parlay(promotion, chosen, boost)
-                if parlay is None:
-                    continue
-                held = best.get(event_id)
-                if held is None or parlay.expected_value > held.expected_value:
-                    best[event_id] = parlay
+        chosen = [
+            (legs, None)
+            for build in builds
+            for legs in product(*(markets.get(market, ()) for market in build))
+        ]
+        for legs, probability in [*chosen, *props.get(event_id, ())]:
+            parlay = _parlay(promotion, legs, boost, probability)
+            if parlay is None:
+                continue
+            held = best.get(event_id)
+            if held is None or parlay.expected_value > held.expected_value:
+                best[event_id] = parlay
     return sorted(best.values(), key=lambda parlay: -parlay.expected_value)
 
 
-def _parlay(promotion: ParlayBoost, legs: Sequence[Leg], boost: float) -> SameGameParlay | None:
+def _parlay(
+    promotion: ParlayBoost, legs: Sequence[Leg], boost: float, probability: float | None = None
+) -> SameGameParlay | None:
+    """The parlay with its prices and value. `probability` is given for a prop pair, and
+    otherwise found from the legs."""
     if _pushes(legs):
         return None
-    probability = chance(legs)
+    if probability is None:
+        probability = chance(legs)
     if probability <= 0.0:
         # The legs cannot all win, or the books' chances leave no room for it.
         return None
     price = valuation.parlay_price([leg.price for leg in legs])
     likely = math.prod(leg.fair_return for leg in legs) / probability
+    if any(leg.market not in FEATURED_MARKETS for leg in legs):
+        # A prop's link is measured, not certain, so it is not counted on to lengthen it.
+        likely = min(likely, price)
     low, high = promotion.min_price, promotion.max_price
     if low is not None and likely < low:
         # The book's own price is usually shorter still, so it would not qualify either.

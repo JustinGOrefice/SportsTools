@@ -4,6 +4,7 @@ Both build their report here, from the same promotions file, bankroll rules, bet
 prices, so a figure in the browser is the figure the terminal prints.
 """
 
+import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -23,9 +24,11 @@ from sportstools.promos.models import (
     PromoFileError,
 )
 from sportstools.promos.optimizer import recommend
+from sportstools.promos.players import Players, from_sleeper
 from sportstools.promos.report import PromoReport
 from sportstools.promos.same_game import SameGameCheck
 from sportstools.promos.same_game import check as check_price
+from sportstools.sleeper import SleeperClient, SleeperError
 from sportstools.smart_bets.finder import (
     DEFAULT_KELLY_FRACTION,
     DEFAULT_MIN_EDGE,
@@ -36,6 +39,8 @@ from sportstools.smart_bets.finder import (
 from sportstools.smart_bets.pushes import LazyPushes
 from sportstools.smart_bets.report import SmartBetReport
 from sportstools.smart_bets.rules import StakePlan, plan_from_rules
+
+logger = logging.getLogger(__name__)
 
 
 def split_promotions(
@@ -52,8 +57,8 @@ def promo_markets(active: Sequence[AnyPromotion], offered: PaMarkets) -> dict[st
 
     Each market costs a credit, so only the ones a promotion can use are asked for: a
     market the Pennsylvania markets list does not have at the promotion's book, for that
-    sport, is not. A boosted price is left out, and so are a profit boost's player props:
-    they are read one game at a time, by `game_reads`.
+    sport, is not. A boosted price is left out, and so are the player props of a profit
+    boost or a parlay boost: they are read one game at a time, by `game_reads`.
     """
     searching = [promotion for promotion in active if not isinstance(promotion, BoostedPrice)]
     wanted: dict[str, set[str]] = {}
@@ -77,20 +82,43 @@ def boosted_listed(promotion: BoostedPrice, offered: PaMarkets) -> bool:
 
 def main_markets(promotion: AnyPromotion) -> tuple[str, ...]:
     """The markets a promotion reads for every game of a sport at once."""
-    return promotion.main_markets if isinstance(promotion, ProfitBoost) else promotion.markets
+    if isinstance(promotion, ProfitBoost | ParlayBoost):
+        return promotion.main_markets
+    return promotion.markets
 
 
 def prop_markets(promotion: AnyPromotion, sport: str, offered: PaMarkets) -> tuple[str, ...]:
-    """The player prop markets a profit boost reads in each of its games of `sport`.
+    """The player prop markets a profit boost or a parlay boost reads in each of its games
+    of `sport`.
 
     Only the ones the Pennsylvania markets list has at the promotion's book for the sport.
     Every other kind reads none.
     """
-    if not isinstance(promotion, ProfitBoost):
+    if not isinstance(promotion, ProfitBoost | ParlayBoost):
         return ()
     return tuple(
         market for market in promotion.prop_markets if offered.offers(promotion.book, sport, market)
     )
+
+
+def pairs_props(active: Sequence[AnyPromotion], offered: PaMarkets) -> bool:
+    """Whether a parlay boost among the active promotions reads player props, which its
+    same-game parlays pair with their games once each player's team is known."""
+    return any(
+        isinstance(promotion, ParlayBoost) and prop_markets(promotion, sport, offered)
+        for promotion in active
+        for sport in promotion.sports
+    )
+
+
+def players_from(client: SleeperClient) -> Players | None:
+    """Each NFL player's team and position, from Sleeper's player list. It costs nothing,
+    and is kept for a day. None when Sleeper cannot give it."""
+    try:
+        return from_sleeper(client.players())
+    except SleeperError as error:
+        logger.warning("Could not read Sleeper's player list for same-game props: %s", error)
+        return None
 
 
 @dataclass(frozen=True)
@@ -114,8 +142,9 @@ def game_reads(
 
     Two kinds read games one at a time. A boosted price names its game, which is found in
     the list of the sport's games: the first of the named team's games, unless it has
-    kicked off, and no other. A profit boost on player props reads each game of its
-    sport that it covers and that has not kicked off, for each prop market it names.
+    kicked off, and no other. A profit boost or a parlay boost on player props reads each
+    game of its sport that it covers and that has not kicked off, for each prop market it
+    names.
     Listing the games is free. Each game read costs a credit for each market.
 
     A game two promotions need is read once, for the markets of both. A market the
@@ -262,18 +291,19 @@ def promo_report(  # noqa: PLR0913, PLR0917 - the list and the rules sit beside 
     now: datetime,
     offered: PaMarkets,
     rules: Standing | None = None,
+    players: Players | None = None,
 ) -> PromoReport:
     """Read the prices the active promotions need, and find the best use of each.
 
     Only markets on the Pennsylvania markets list, `offered`, are recommended or hedged
     in. With `rules`, a stake or a hedge of the owner's own money that is over them is
-    marked.
+    marked. With `players`, a parlay boost's player props are paired with their games.
     """
     events: Mapping[str, Sequence[Event]] = (
         read_promo_prices(active, source, now, offered) if active else {}
     )
     usage = source.usage() if active else None
-    recommendations = recommend(active, events, now, offered=offered)
+    recommendations = recommend(active, events, now, offered=offered, players=players)
     return PromoReport(now, recommendations, expired, usage, rules)
 
 

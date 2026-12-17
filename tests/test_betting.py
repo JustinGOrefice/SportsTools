@@ -8,6 +8,8 @@ from sportstools.betting import (
     GameRead,
     SmartBetChoices,
     game_reads,
+    pairs_props,
+    players_from,
     read_cost,
     smart_bet_report,
     smart_prop_reads,
@@ -17,11 +19,13 @@ from sportstools.betting import (
 from sportstools.odds.consensus import CONSENSUS_BOOKS, fair_chances
 from sportstools.odds.models import Event, Market, OddsSource, Outcome, Usage
 from sportstools.odds.pa_markets import PaMarkets
+from sportstools.odds.teams import NFL_TEAMS
 from sportstools.odds.the_odds_api import NFL, credit_cost
 from sportstools.projections.nflverse import NflverseError
 from sportstools.promos.models import AnyPromotion
 from sportstools.smart_bets.pushes import LazyPushes, PastGame, PushChances
 from sportstools.smart_bets.rules import StakePlan
+from tests.fakes import standard_sleeper
 from tests.markets import EVERYTHING
 from tests.promos.builders import (
     NOW,
@@ -181,6 +185,44 @@ def test_a_game_two_promotions_need_is_read_once_for_both() -> None:
     assert read_cost([boost, boosted], SCHEDULE, NOW, EVERYTHING).one_game == credit_cost(
         ["player_pass_yds", "player_rush_yds"], CONSENSUS_BOOKS
     )
+
+
+def test_a_parlay_boost_on_props_reads_each_game_it_covers() -> None:
+    boost = promotion("parlay_boost", boost=50, legs=2, max_stake=25, markets=["totals", *PROPS])
+
+    assert game_reads([boost], SCHEDULE, NOW, EVERYTHING) == [
+        GameRead(NFL, "game-1", tuple(PROPS)),
+        GameRead(NFL, "game-2", tuple(PROPS)),
+    ]
+    assert pairs_props([boost], EVERYTHING)
+
+
+def test_only_a_parlay_boost_on_listed_props_pairs_them() -> None:
+    plain = promotion("parlay_boost", boost=50, legs=2, max_stake=25)
+    unlisted = promotion(
+        "parlay_boost", boost=50, legs=2, max_stake=25, markets=["totals", "player_receptions"]
+    )
+
+    assert not pairs_props([plain, unlisted, prop_boost(markets=PROPS)], EVERYTHING)
+
+
+def test_each_players_team_comes_from_sleepers_player_list() -> None:
+    with standard_sleeper().client() as client:
+        players = players_from(client)
+
+    assert players is not None
+    game = event(home_team=NFL_TEAMS["KC"], away_team=NFL_TEAMS["DAL"])
+    found = players.find("Quinn Backer", game)
+    assert found is not None
+    assert (found.team, found.position) == (NFL_TEAMS["KC"], "QB")
+
+
+def test_without_sleepers_player_list_no_player_is_placed() -> None:
+    sleeper = standard_sleeper()
+    del sleeper.routes["/players/nfl"]
+
+    with sleeper.client() as client:
+        assert players_from(client) is None
 
 
 SMART_PROPS = SmartBetChoices(markets=("h2h",), props=tuple(PROPS))

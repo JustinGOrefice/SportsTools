@@ -49,7 +49,8 @@ from sportstools.promos.models import (
     ParlayInsurance,
     ProfitBoost,
 )
-from sportstools.promos.same_game import SameGameParlay, candidates
+from sportstools.promos.players import Players
+from sportstools.promos.same_game import PROP_LINKS, SameGameParlay, candidates
 from sportstools.promos.valuation import Position
 
 # What a boosted price is told when none of the sport's games is its own.
@@ -146,13 +147,14 @@ class Recommendation:
         return self.unhedged is not None and self.unhedged.expected_value > 0.0
 
 
-def recommend(
+def recommend(  # noqa: PLR0913 - the list and the player teams are optional, by name
     promotions: Iterable[AnyPromotion],
     events: Mapping[str, Sequence[Event]],
     now: datetime,
     method: MarginMethod = "power",
     *,
     offered: PaMarkets | None = None,
+    players: Players | None = None,
 ) -> list[Recommendation]:
     """A recommendation for each promotion still active at `now`, in the order given.
 
@@ -160,6 +162,8 @@ def recommend(
     Games that have kicked off are left out, because their prices are in-play prices.
     With `offered`, the Pennsylvania markets list, a bet or a hedge is only ever in a
     market it has at that book for the sport, and the markets it leaves out are named.
+    `players`, each player's team and position, lets a parlay boost pair a player prop
+    with its game in a same-game parlay.
     """
     recommendations = []
     for promotion in promotions:
@@ -182,23 +186,22 @@ def recommend(
                 Recommendation(promotion, remarks=(_none_listed(promotion, left_out),))
             )
             continue
-        props = promotion.prop_markets if isinstance(promotion, ProfitBoost) else ()
+        props = promotion.prop_markets if isinstance(promotion, ProfitBoost | ParlayBoost) else ()
         chances = fair_chances(games, method)
         if props:
             # A prop is valued across its market and the alternate lines beside it.
             chances |= family_chances(games, props, method)
         legs = _legs(promotion, games, chances, offered, props)
         if isinstance(promotion, ParlayBoost | ParlayInsurance):
-            found = _parlay_recommendation(promotion, legs)
+            found = _parlay_recommendation(promotion, legs, players)
         else:
             found = _best_single(promotion, legs, offered)
             if promotion.futures:
                 found = _futures(found, games, method)
-        props_left_out = [market for _, market in left_out if market in props]
-        if props and len(props_left_out) < len(promotion.sports) * len(props):
+        if props_said := _props_said(promotion, games, props, left_out, players):
             # A promotion with no play still says why, before what was read for it.
             said = found.remarks or (() if found.unhedged else (NO_FIT,))
-            found = replace(found, remarks=(*said, _props_read(games, props)))
+            found = replace(found, remarks=(*said, *props_said))
         if left_out:
             # A promotion with no play says why in place of the usual line, so it is kept.
             said = found.remarks or (() if found.unhedged else (NO_FIT,))
@@ -258,7 +261,7 @@ def position(
 
 
 def _props_read(games: Sequence[Event], props: Collection[str]) -> str:
-    """How many games the profit boost's player props were found in, and which markets.
+    """How many games the promotion's player props were found in, and which markets.
 
     Only a market the Pennsylvania markets list has at its book is read, but a remark
     elsewhere names the ones it left out, so all are counted here.
@@ -275,6 +278,39 @@ def _props_read(games: Sequence[Event], props: Collection[str]) -> str:
     return (
         f"Its player props ({markets}) were priced in {priced} of {covered} "
         f"game{'' if covered == 1 else 's'} it covers."
+    )
+
+
+def _props_said(
+    promotion: AnyPromotion,
+    games: Sequence[Event],
+    props: Collection[str],
+    left_out: Sequence[tuple[str, str]],
+    players: Players | None,
+) -> list[str]:
+    """What to say of the player props a promotion names, once any of them was read."""
+    props_left_out = [market for _, market in left_out if market in props]
+    if not props or len(props_left_out) >= len(promotion.sports) * len(props):
+        return []
+    said = [_props_read(games, props)]
+    if isinstance(promotion, ParlayBoost) and (unpaired := _unpaired(props, players)):
+        said.append(unpaired)
+    return said
+
+
+def _unpaired(props: Collection[str], players: Players | None) -> str | None:
+    """Which of a parlay boost's player props are not paired in same-game parlays, and why."""
+    if players is None:
+        return (
+            "Its player props are not paired in same-game parlays: that needs each player's "
+            "team, from Sleeper's player list, which could not be read."
+        )
+    unmeasured = sorted({market for market in props if family(market) not in PROP_LINKS})
+    if not unmeasured:
+        return None
+    return (
+        "Not paired in same-game parlays, because how they go with their game was not "
+        f"measured: {', '.join(unmeasured)}."
     )
 
 
@@ -670,7 +706,7 @@ def _market(event: Event, book_key: str, market_key: str) -> Market | None:
 
 
 def _parlay_recommendation(
-    promotion: ParlayBoost | ParlayInsurance, legs: Sequence[Leg]
+    promotion: ParlayBoost | ParlayInsurance, legs: Sequence[Leg], players: Players | None = None
 ) -> Recommendation:
     """The best parlay for the promotion, at the number of legs that is worth the most.
 
@@ -682,7 +718,7 @@ def _parlay_recommendation(
     if isinstance(promotion, ParlayInsurance):
         return Recommendation(promotion, _best_parlay(promotion, legs, promotion.legs))
     # A parlay boost also lists same-game parlays to look up at the book.
-    same_game = candidates(promotion, legs)
+    same_game = candidates(promotion, legs, players)
     if not promotion.grows:
         ((count, _),) = promotion.schedule
         return Recommendation(promotion, _best_parlay(promotion, legs, count), same_game=same_game)

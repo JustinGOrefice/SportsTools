@@ -240,31 +240,20 @@ class BonusBet(Promotion):
     amount: Dollars
 
 
-class ProfitBoost(Promotion):
-    """A boost to the winnings of one bet.
+class _TakesProps(Promotion):
+    """A kind that can name player prop markets as well as a game's main markets.
 
-    Besides the moneyline, the spread and the total, a profit boost can name player prop
-    markets by The Odds API's keys, such as `player_pass_yds` and its alternate lines,
-    `player_pass_yds_alternate`, for a boost on any player prop. The three main markets
-    are read for every game at once. A prop market is read one game at a time, at a
-    credit for each market in each game the promotion covers, so `games` and the kickoff
-    window keep the cost down.
+    Props are named by The Odds API's keys, such as `player_pass_yds` and its alternate
+    lines, `player_pass_yds_alternate`. The main markets are read for every game at once.
+    A prop market is read one game at a time, at a credit for each market in each game the
+    promotion covers, so `games` and the kickoff window keep the cost down.
     """
-
-    takes_futures: ClassVar[bool] = True
-
-    kind: Literal["profit_boost"]
-    # 30 is a 30% profit boost.
-    boost: Percent
-    max_stake: Dollars
-    # The most the boost can add to the winnings, where the promotion caps it.
-    max_extra: Dollars | None = None
 
     @field_validator("markets")
     @classmethod
     def _priced_markets(cls, value: tuple[str, ...]) -> tuple[str, ...]:
         # The same name as the check every other kind keeps, so this one takes its place:
-        # a profit boost also takes player prop markets.
+        # these kinds also take player prop markets.
         if not value or any(not name.strip() for name in value):
             raise ValueError("a market needs a name, as The Odds API spells it")
         if OUTRIGHTS in value and len(set(value)) > 1:
@@ -283,6 +272,23 @@ class ProfitBoost(Promotion):
     def main_markets(self) -> tuple[str, ...]:
         """The markets it names that are read for every game, or the competition, at once."""
         return tuple(market for market in self.markets if market in PROMO_MARKETS)
+
+
+class ProfitBoost(_TakesProps):
+    """A boost to the winnings of one bet.
+
+    Besides the moneyline, the spread and the total, a profit boost can name player prop
+    markets, for a boost on any player prop: see `_TakesProps`.
+    """
+
+    takes_futures: ClassVar[bool] = True
+
+    kind: Literal["profit_boost"]
+    # 30 is a 30% profit boost.
+    boost: Percent
+    max_stake: Dollars
+    # The most the boost can add to the winnings, where the promotion caps it.
+    max_extra: Dollars | None = None
 
 
 class NoSweat(_PaysInBonusBets):
@@ -422,13 +428,17 @@ class _Parlay(Promotion):
         return None if self.min_leg_odds is None else decimal_from_american(self.min_leg_odds)
 
 
-class ParlayBoost(_Parlay):
+class ParlayBoost(_Parlay, _TakesProps):
     """A boost to the winnings of a parlay.
 
     Most boosts are for one number of legs: `boost` and `legs`. Some grow with each leg,
     such as 5% on two legs up to 105%, and take `boost_by_legs` in their place, as in
     `{ 2 = 5, 3 = 10, 4 = 20 }`. The largest number given counts for any parlay longer
     than it.
+
+    `markets` may name player props, as a profit boost's can. A prop is then a leg of
+    its own, and in a two-leg same-game parlay it is paired with its game's total and
+    sides.
     """
 
     kind: Literal["parlay_boost"]

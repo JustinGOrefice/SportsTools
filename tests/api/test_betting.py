@@ -860,6 +860,33 @@ def test_a_missing_pennsylvania_list_is_an_error(
     assert odds_api.requests == []
 
 
+PROP_PARLAY_BOOST = """
+[[promotion]]
+name = "Prop parlay boost"
+book = "fanduel"
+kind = "parlay_boost"
+boost = 50
+legs = 2
+max_stake = 10
+markets = ["totals", "player_pass_yds"]
+"""
+
+
+def test_a_parlay_boost_on_props_reads_which_team_each_player_is_on(
+    client: TestClient, settings: Settings, recorder: Recorder
+) -> None:
+    write_promos(settings, PROMOS)
+    client.get("/api/promos")
+    assert "/players/nfl" not in recorder.sleeper.requests
+
+    write_promos(settings, PROP_PARLAY_BOOST)
+    response = client.get("/api/promos")
+
+    assert response.status_code == 200
+    # Sleeper's player list, for each player's team, which costs no credits.
+    assert "/players/nfl" in recorder.sleeper.requests
+
+
 def test_the_smart_bets_page_counts_the_chance_of_a_push(
     recorder: Recorder, settings: Settings, odds_api: FakeOddsApi, prices: MemoryCache
 ) -> None:

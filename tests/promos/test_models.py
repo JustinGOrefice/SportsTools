@@ -583,3 +583,18 @@ def test_load_promotions_reads_a_file(tmp_path: Path) -> None:
 
     assert isinstance(entry, BonusBet)
     assert entry.book == "draftkings"
+
+
+def test_a_parlay_boost_can_name_player_prop_markets() -> None:
+    entry = promotion(
+        "parlay_boost", boost=25, legs=2, max_stake=25, markets=["totals", "player_pass_yds"]
+    )
+
+    assert isinstance(entry, ParlayBoost)
+    assert entry.prop_markets == ("player_pass_yds",)
+    assert entry.main_markets == ("totals",)
+
+
+def test_parlay_insurance_still_refuses_player_props() -> None:
+    with pytest.raises(PromoFileError, match="only these markets are priced"):
+        promotion("parlay_insurance", legs=4, max_stake=25, markets=["player_pass_yds"])
