@@ -68,6 +68,10 @@ Moment = Annotated[AwareDatetime, BeforeValidator(parse_moment)]
 Dollars = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 Text = Annotated[str, Field(min_length=1)]
 
+# The largest profit boost the log takes, in percent. The books' boosts run from 10% to
+# 100%, and a few go higher, so this only stops a stake or a price typed in its place.
+MAX_BOOST = 1000.0
+
 
 class Bet(BaseModel):
     """One bet. The closing fields are filled in later, by the closing-price capture."""
@@ -93,14 +97,19 @@ class Bet(BaseModel):
     player: Text | None = None
     # The line: the handicap for a spread, or the threshold for a total.
     point: Annotated[float, Field(allow_inf_nan=False)] | None = None
-    # American odds, as the book showed them when the bet was placed.
+    # American odds, as the book listed them when the bet was placed, before any boost.
     odds: Annotated[float, Field(allow_inf_nan=False)]
+    # A profit boost taken on the bet, in percent: 50 adds half again to what a win pays
+    # beyond the stake. Many boosts cap the extra winnings, at `boost_cap` dollars.
+    boost: Annotated[float, Field(gt=0, le=MAX_BOOST, allow_inf_nan=False)] | None = None
+    boost_cap: Dollars | None = None
     stake: Dollars
     # A bonus bet costs nothing to place, and a win pays the profit without the stake.
     bonus_bet: bool = False
     result: Result = "open"
     # What the book paid back, stake included. It is worked out from the result unless it
-    # is given, which a cash-out needs and a dead heat or a late boost can use.
+    # is given, which a cash-out needs and a dead heat can use. A won bet's payout counts
+    # its boost.
     payout: Annotated[float, Field(ge=0, allow_inf_nan=False)] | None = None
     settled: Moment | None = None
     # The odds provider's id for the game, which the closing-price capture looks it up by.
@@ -121,6 +130,14 @@ class Bet(BaseModel):
             return "_".join(value.casefold().replace("-", " ").split())
         return value
 
+    @field_validator("boost", mode="before")
+    @classmethod
+    def _percent(cls, value: object) -> object:
+        """Accept "50%" for a 50% boost, as a spreadsheet may write it."""
+        if isinstance(value, str):
+            return value.strip().removesuffix("%").strip()
+        return value
+
     @field_validator("odds", "closing_odds")
     @classmethod
     def _american(cls, value: float | None) -> float | None:
@@ -136,6 +153,8 @@ class Bet(BaseModel):
             raise ValueError("a cashed-out bet needs its payout")
         if self.result == "lost" and self.payout:
             raise ValueError("a lost bet pays nothing")
+        if self.boost_cap is not None and self.boost is None:
+            raise ValueError("boost_cap caps a boost: give the boost too")
         if (self.closing_odds is None) != (self.closing_seen is None):
             raise ValueError("closing_odds and closing_seen go together")
         if self.player is not None and self.market in FEATURED_MARKETS:
@@ -146,8 +165,26 @@ class Bet(BaseModel):
 
     @property
     def price(self) -> float:
-        """The decimal price the bet was placed at."""
+        """The decimal price the bet was placed at, before any boost."""
         return decimal_from_american(self.odds)
+
+    @property
+    def boost_extra(self) -> float:
+        """What the boost adds to a win, within its cap. 0 for a bet without a boost."""
+        if self.boost is None:
+            return 0.0
+        extra = self.stake * (self.price - 1.0) * self.boost / 100.0
+        return extra if self.boost_cap is None else min(extra, self.boost_cap)
+
+    @property
+    def to_win(self) -> float:
+        """What a win pays beyond the stake, boost included. A bonus bet wins the same."""
+        return self.stake * (self.price - 1.0) + self.boost_extra
+
+    @property
+    def boosted_price(self) -> float:
+        """The decimal price a win pays at once the boost is counted, for this stake."""
+        return 1.0 + self.to_win / self.stake
 
     @property
     def is_open(self) -> bool:
@@ -166,7 +203,7 @@ class Bet(BaseModel):
         if self.payout is not None:
             return self.payout
         if self.result == "won":
-            return self.stake * self.price - (self.stake if self.bonus_bet else 0.0)
+            return self.to_win + self.cash_staked
         if self.result == "lost":
             return 0.0
         # A push or a void returns the stake. A bonus bet comes back as a bonus bet.

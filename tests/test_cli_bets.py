@@ -224,6 +224,14 @@ def test_a_total_is_logged_as_over_or_under(bets: Bets, settings: Settings) -> N
             ("--event", "A game", "--kickoff", "soon", "--pick", "chiefs", "--odds", "150"),
             "error: --kickoff: soon is not a date or a time, such as 2026-12-13T13:00",
         ),
+        (
+            ("--event", "A game", "--pick", "chiefs", "--odds", "150", "--boost-cap", "25"),
+            "error: the bet cannot be saved:\n  boost_cap caps a boost: give the boost too",
+        ),
+        (
+            ("--event", "A game", "--pick", "chiefs", "--odds", "150", "--boost", "0"),
+            "error: the bet cannot be saved:\n  boost: Input should be greater than 0",
+        ),
     ],
 )
 def test_a_bet_that_cannot_be_logged_says_why_and_is_not_saved(
@@ -462,6 +470,43 @@ def test_settling_a_bet_records_how_it_ended(
     assert (first.result, first.settled) == ("won", two_bets.now)
     assert (second.result, second.payout) == ("cash_out", 12.5)
     assert second.settled == datetime(2026, 12, 13, 14, 45, tzinfo=PENNSYLVANIA)
+
+
+def test_a_boosted_bet_shows_its_boosted_to_win_and_settles_without_a_payout(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = bets(
+        "add", *MONEYLINE, "--odds", "+180", "--stake", "10", "--boost", "50", "--boost-cap", "5"
+    )
+
+    assert code == 0
+    # +180 wins $18.00 on $10.00. Half again is $9.00, and the cap holds it to $5.00.
+    assert capsys.readouterr().out.splitlines()[0] == (
+        "Logged bet #1: Dallas Cowboys moneyline +180 with a 50% profit boost "
+        "(at most $5.00 extra) at FanDuel, $10.00 to win $23.00"
+    )
+    (logged,) = read_log(settings.bets_file)
+    assert (logged.odds, logged.boost, logged.boost_cap) == (180, 50, 5)
+
+    bets.at(SUNDAY)
+    assert bets("close") == 0
+    assert capsys.readouterr().out.splitlines()[3] == (
+        "    Closing price: +180, seen 30 min before kickoff. Your price before the boost "
+        "was the same, an edge of -3.8% at the closing fair chance. The boost pays 17.9% "
+        "more on top, an edge of +13.4% with it."
+    )
+
+    bets.at(SUNDAY.replace(hour=16, minute=20))
+    assert bets("settle", "1", "won") == 0
+    assert capsys.readouterr().out.splitlines()[-1] == "    It won $23.00."
+    (won,) = read_log(settings.bets_file)
+    assert (won.payout, won.returned) == (None, 33)
+
+    assert bets("report") == 0
+    report = capsys.readouterr().out
+    assert "Overall: profit +$23.00, a return of +230.0%" in report
+    assert "Ahead of the close: 0. Level: 1. Behind: 0." in report
+    assert "1 bet had a profit boost, compared above at the price before it." in report
 
 
 def test_a_push_breaks_even_and_a_wrong_settlement_changes_nothing(

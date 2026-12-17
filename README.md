@@ -332,9 +332,13 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
     Chance to win the round of weeks 15 and 16: 41% with your lineup as set, >99% with the start/sit changes.
     Final score in week 15: 100.00 against 98.00, so you start week 16 2.00 points ahead.
     Projected score in week 16: 55.3 ± 1.0 as set and 66.2 ± 1.4 with the changes, against 57.6 ± 1.2.
+    Round score so far, from week 15: 100.00 against 98.00. Week 16 is still to play.
+    Projected round total: 155.3 ± 1.0 as set and 166.2 ± 1.4 with the changes, against 155.6 ± 1.2.
   ```
 
-  The other week counts at Sleeper's points once its games are over, as set with the points
+  The round's score so far adds Sleeper's points for every starter whose game has kicked
+  off, in either week, and is left out until one has. The projected round total adds the
+  two weeks' projected scores. The other week counts at Sleeper's points once its games are over, as set with the points
   so far while they are on, and, before anyone has set a lineup for it, with the lineup
   `start-sit` would set for each team, with today's injury statuses. When Sleeper pairs
   other teams in the round's other week, the chance is for this week alone, and the report
@@ -382,6 +386,24 @@ Synthetic League (2026): Synthetic Squad
   the team that scores more over both, and the report says so.
 - The games for third and fifth place are left out: the title game is the last match a
   team reaches by winning. A team with a bye is sure of its next round.
+- Under the table comes the bracket, every team's: each match on the way to the title, with
+  its result once it is decided, Sleeper's points so far once its round has kicked off, and
+  each team's chance to win it. The next match in the headline gives its points so far too,
+  and in a round of two weeks says which weeks they are from. A team outside the bracket,
+  or knocked out of it, still sees the bracket and the table. With made-up teams, once
+  yours is out:
+
+  ```
+    Your team is out of the running for the title.
+    ...
+    Each match on the way to the title:
+      Round 1, in week 15: Sixth Team beat Synthetic Squad (you), 110.25 to 101.50.
+      Round 1, in week 15: Fourth Team against Fifth Team, 50.00 to 40.00 so far. Chance to win it: Fourth Team 75%, Fifth Team 25%.
+      Round 2, in week 16: First Seed against Sixth Team. Chance to win it: First Seed 75%, Sixth Team 25%.
+  ```
+
+  Before the playoffs, while the regular season's games left can still seed it, the
+  bracket is left out.
 - Before the playoffs start, the chance to win the title takes in every bracket the
   regular season's games left may seed, as the chance to make the playoffs below
   describes. Where that chance is left out, it uses the bracket Sleeper has filled from
@@ -393,7 +415,8 @@ Synthetic League (2026): Synthetic Squad
   final, that changes no game, so the chance is given. With more rounds the title chance
   is left out while it is open, with the reason, and the chance to make the playoffs below
   is still given. A team that is out, and the winner once the final is played, are named
-  as before.
+  as before; for them the table is left out, and so is each match of the bracket whose
+  teams are not set yet.
   Following the re-seeding is
   [#66](https://github.com/JustinGOrefice/SportsTools/issues/66).
 - `--league` looks at one league and `--source model` uses the usage model's projections.
@@ -994,8 +1017,15 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   log keeps your own words for any market but a moneyline, a spread or a total, which are
   on a team and take no player. A file to import can carry a `player` column too, and a
   log from before that column reads as it did.
+- **Profit boosts.** Give `--odds` as the book listed them, before the boost, and the boost
+  in `--boost`: `--boost 50` for a 50% boost on the profit. When the book caps the extra
+  winnings, `--boost-cap 25` gives the most it adds, in dollars. The log keeps both beside
+  the odds, in the `boost` and `boost_cap` columns, which a file to import can carry too;
+  a log from before them reads as it did. While the bet is open, `bets list` shows what it
+  would win with the boost.
 - **Settling.** The result is `won`, `lost`, `push`, `void` or `cash_out`. What the bet paid
-  is worked out from the odds unless `--payout` gives it, which a cash-out needs.
+  is worked out from the odds and any profit boost unless `--payout` gives it, which a
+  cash-out needs.
 - **Closing-line value.** `bets close` reads the price at your own book for each open bet
   whose game kicks off within the hour, or the minutes `--within` gives, and the fair
   chance across the books at that moment. It costs one credit for each kind of market,
@@ -1004,7 +1034,9 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   later price replaces the earlier one. The report then shows how often your price beat the
   close, which says whether your picks beat the market long before the win-loss record
   means anything. Parlays, props, bets logged with `--event` and a spread or total with no
-  line get no closing price.
+  line get no closing price. A boosted bet is compared at its price before the boost, since
+  the boosted price beats the close by the boost alone, and what the boost added is shown
+  beside it.
 - **Return.** Profit as a share of your own money staked on settled bets, overall and at
   each book. A bonus bet's stake is not your money, so it is not counted as staked.
 - **Year-end summary.** The winnings, losses and net of the bets that settled in a year,
