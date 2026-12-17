@@ -27,6 +27,10 @@ class Settings:
     # The owner's bet log and bankroll rules. Both are real, so git ignores them too.
     bets_file: Path = Path("bets.csv")
     bankroll_file: Path = Path("bankroll.toml")
+    # The markets confirmed as offered in Pennsylvania, which every bet the tool
+    # recommends is checked against. It describes the state, not the owner, so it is
+    # committed.
+    markets_file: Path = Path("pa-markets.toml")
     # Which projection source the weekly commands and the web service use, by its name
     # in `projections/sources.py`.
     projection_source: str = DEFAULT_SOURCE
@@ -112,6 +116,7 @@ def load_settings(
     bets_file = _setting(environ, file_values, "BETS_FILE")
     bankroll_file = _setting(environ, file_values, "BANKROLL_FILE")
     data_dir = _setting(environ, file_values, "DATA_DIR")
+    markets_file = _setting(environ, file_values, "MARKETS_FILE")
     return Settings(
         sleeper_username=values.get("SLEEPER_USERNAME") or None,
         cache_dir=Path(cache_dir) if cache_dir else default_cache_dir(environ),
@@ -119,6 +124,7 @@ def load_settings(
         promos_file=Path(promos_file) if promos_file else Path("promos.toml"),
         bets_file=Path(bets_file) if bets_file else Path("bets.csv"),
         bankroll_file=Path(bankroll_file) if bankroll_file else Path("bankroll.toml"),
+        markets_file=Path(markets_file) if markets_file else Path("pa-markets.toml"),
         projection_source=(_setting(environ, file_values, "PROJECTIONS") or DEFAULT_SOURCE)
         .strip()
         .lower(),

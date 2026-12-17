@@ -11,7 +11,7 @@ from datetime import datetime, time, timedelta, tzinfo
 from sportstools.bets.bankroll import Standing
 from sportstools.odds.consensus import TRUSTED_BOOKS, TYPICAL_ESTIMATE_MISS, FairChance
 from sportstools.odds.maths import american_from_decimal
-from sportstools.odds.models import DRAFTKINGS, FANDUEL, MONEYLINE, SPREADS, Usage
+from sportstools.odds.models import BOOK_NAMES, MONEYLINE, SPREADS, Usage
 from sportstools.promos.models import (
     END_OF_DAY,
     PENNSYLVANIA,
@@ -26,10 +26,8 @@ from sportstools.promos.models import (
     ProfitBoost,
     Promotion,
 )
-from sportstools.promos.optimizer import Leg, Option, Recommendation
+from sportstools.promos.optimizer import NO_FIT, Leg, Option, Recommendation
 from sportstools.promos.valuation import parlay_price, parlay_probability
-
-BOOK_NAMES = {FANDUEL: "FanDuel", DRAFTKINGS: "DraftKings"}
 
 NOTES = (
     "Expected value is the average profit in dollars if the same bet were made many times.",
@@ -366,6 +364,8 @@ def _hedged(recommendation: Recommendation, now: datetime, standing: Standing | 
         return ["  No hedge is worked out for a parlay."]
     option = recommendation.hedged
     if option is None or option.hedge is None or option.hedge_leg is None:
+        if recommendation.no_hedge is not None:
+            return [f"  {recommendation.no_hedge}"]
         other = BOOK_NAMES[promotion.other_book]
         return [f"  No hedge: {other} does not price the other side of a bet that fits."]
     unhedged = recommendation.unhedged
@@ -393,9 +393,7 @@ def _section(recommendation: Recommendation, now: datetime, standing: Standing |
     said = recommendation.remarks
     if recommendation.unhedged is None:
         # A promotion that says why it has no play says it in place of the usual line.
-        lines += [f"  {remark}" for remark in said] or [
-            "  No current market fits this promotion's limits."
-        ]
+        lines += [f"  {remark}" for remark in said] or [f"  {NO_FIT}"]
     else:
         lines += _unhedged(recommendation.promotion, recommendation.unhedged, now, standing)
         lines += [f"    {remark}" for remark in said]

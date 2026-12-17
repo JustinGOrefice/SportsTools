@@ -19,8 +19,8 @@ from sportstools.bets.closing import (
     lead_time,
 )
 from sportstools.bets.models import Bet
-from sportstools.odds.models import MONEYLINE, OWNER_BOOKS, SPREADS, TOTALS, Usage
-from sportstools.promos.report import BOOK_NAMES, age, money, when
+from sportstools.odds.models import BOOK_NAMES, MONEYLINE, OWNER_BOOKS, SPREADS, TOTALS, Usage
+from sportstools.promos.report import age, money, when
 
 RESULT_NAMES = {
     "open": "open",

@@ -32,6 +32,7 @@ from sportstools.lineup.playoffs_report import render_text as render_playoffs
 from sportstools.lineup.report import Report, render_html, render_text
 from sportstools.odds import OddsError, OddsSource, TheOddsApiClient, estimate_check
 from sportstools.odds.models import FEATURED_MARKETS
+from sportstools.odds.pa_markets import MarketsListError, load_pa_markets
 from sportstools.odds.the_odds_api import NFL
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.nflverse import ATTRIBUTION, NflverseError, load_dataset
@@ -532,11 +533,12 @@ def run_promos(args: argparse.Namespace, settings: Settings, odds: OddsSource | 
             print(render_promos(PromoReport(now, [], expired, removed=pruned.removed)))
             return 0
         rules = rules_standing(settings, now)
+        offered = load_pa_markets(settings.markets_file)
         with odds_source(settings, odds, args.refresh) as source:
-            report = promo_report(active, expired, source, now, rules)
+            report = promo_report(active, expired, source, now, offered, rules)
             print(render_promos(replace(report, removed=pruned.removed)))
             return 0
-    except (PromoFileError, BetsError, OddsError) as error:
+    except (PromoFileError, MarketsListError, BetsError, OddsError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
 
@@ -625,10 +627,11 @@ def run_smart_bets(args: argparse.Namespace, settings: Settings, odds: OddsSourc
     choices = SmartBetChoices(args.sport, args.markets, args.kelly, args.min_edge / 100.0)
     try:
         plan = stake_plan(settings, now, args.bankroll, args.max_stake)
+        offered = load_pa_markets(settings.markets_file)
         with odds_source(settings, odds, args.refresh) as source:
-            print(render_smart_bets(smart_bet_report(choices, plan, source, now)))
+            print(render_smart_bets(smart_bet_report(choices, plan, source, now, offered)))
             return 0
-    except (BetsError, OddsError) as error:
+    except (MarketsListError, BetsError, OddsError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
 

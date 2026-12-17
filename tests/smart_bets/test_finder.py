@@ -5,6 +5,8 @@ from datetime import timedelta
 import pytest
 
 from sportstools.odds.maths import fair_probabilities
+from sportstools.odds.pa_markets import PaMarkets
+from sportstools.odds.the_odds_api import NFL
 from sportstools.smart_bets.finder import (
     DEFAULT_KELLY_FRACTION,
     SmartBet,
@@ -13,6 +15,7 @@ from sportstools.smart_bets.finder import (
     find_bets,
     size_stakes,
 )
+from tests.markets import EVERYTHING
 from tests.promos.builders import KICKOFF, NOW, book, event, moneyline, price, spread, total
 from tests.smart_bets.builders import OTHER_BOOKS, bet, game_with, market_books
 
@@ -349,3 +352,30 @@ def test_a_bet_built_by_hand_reports_its_figures() -> None:
     assert wager.fair_price == pytest.approx(1 / 0.44)
     assert wager.kelly == pytest.approx(0.10 / 1.5)
     assert wager.suspect
+
+
+def test_a_price_in_a_market_off_the_pennsylvania_list_is_not_listed() -> None:
+    # Both books beat the fair price, DraftKings by more. Only FanDuel has the moneyline
+    # on the list.
+    game = game_with(
+        book("fanduel", moneyline(+110, -130)), book("draftkings", moneyline(+114, -134))
+    )
+    offered = PaMarkets(frozenset({("fanduel", NFL, "h2h")}))
+
+    (found,) = find_bets([game], NOW, offered=offered)
+    (unchecked,) = find_bets([game], NOW)
+
+    assert unchecked.leg.book == "draftkings"
+    assert unchecked.other is not None
+    assert found.leg.book == "fanduel"
+    # DraftKings is no longer named beside it, and its price is still part of the fair
+    # chance: the list says where a bet can be made, not what the market thinks.
+    assert found.other is None
+    assert found.leg.chance == unchecked.leg.chance
+
+
+def test_a_list_without_the_market_at_either_book_leaves_nothing() -> None:
+    game = game_with(book("fanduel", moneyline(+110, -130)))
+
+    assert find_bets([game], NOW, offered=PaMarkets(frozenset({("fanduel", NFL, "spreads")}))) == []
+    assert find_bets([game], NOW, offered=EVERYTHING) != []

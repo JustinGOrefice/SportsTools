@@ -38,11 +38,13 @@ from sportstools.bets.log import BetLogError, read_log
 from sportstools.bets.summary import summarize, year_of
 from sportstools.betting import (
     SmartBetChoices,
+    boosted_listed,
     boosted_reads,
     promo_markets,
     promo_report,
     read_promo_prices,
     rules_standing,
+    smart_bet_markets,
     smart_bet_report,
     split_promotions,
     stake_plan,
@@ -55,6 +57,7 @@ from sportstools.lineup.playoffs_report import PlayoffsReport
 from sportstools.lineup.report import Report
 from sportstools.odds import KeptPrices, OddsNotKeptError, OddsSource, TheOddsApiClient
 from sportstools.odds.consensus import CONSENSUS_BOOKS
+from sportstools.odds.pa_markets import PaMarkets, load_pa_markets
 from sportstools.odds.the_odds_api import ODDS_MAX_AGE, credit_cost
 from sportstools.projections.models import Dataset
 from sportstools.projections.nflverse import DATASET_MAX_AGE, load_dataset
@@ -221,7 +224,9 @@ class ExposureWeek:
     weeks: Weeks
 
 
-def _boosted_cost(active: Sequence[AnyPromotion], kept: KeptPrices, now: datetime) -> int:
+def _boosted_cost(
+    active: Sequence[AnyPromotion], kept: KeptPrices, now: datetime, offered: PaMarkets
+) -> int:
     """What reading the boosted prices' games would cost now, in credits.
 
     Each of their games is read apart, at a credit for each market, unless prices for it
@@ -230,17 +235,18 @@ def _boosted_cost(active: Sequence[AnyPromotion], kept: KeptPrices, now: datetim
     boosted price is on one game, so until that list is kept it is counted as one.
     """
     try:
-        reads = boosted_reads(active, kept, now)
+        reads = boosted_reads(active, kept, now, offered)
     except OddsNotKeptError:
-        # A market the sport-wide read brings is not read again, as `boosted_reads` has it.
-        covered = promo_markets(active)
+        # A market the sport-wide read brings is not read again, as `boosted_reads` has it,
+        # and a boosted price the list has none of the markets of is not read at all.
+        covered = promo_markets(active, offered)
         return sum(
             credit_cost(
                 sorted(set(promotion.market_keys) - set(covered.get(promotion.sports[0], ()))),
                 CONSENSUS_BOOKS,
             )
             for promotion in active
-            if isinstance(promotion, BoostedPrice)
+            if isinstance(promotion, BoostedPrice) and boosted_listed(promotion, offered)
         )
     return sum(
         credit_cost(read.markets, CONSENSUS_BOOKS)
@@ -475,18 +481,20 @@ class Engine:
             return reports.promos_missing(pruned, now)
         active, expired = split_promotions(pruned.promotions, now)
         kept = KeptPrices(self._prices)
-        # A rules file or a bet log that cannot be read is an error, as on the smart bets.
+        # A rules file or a bet log that cannot be read is an error, as on the smart bets,
+        # and so is a markets list that cannot be.
         rules = rules_standing(self.settings, now)
+        offered = self._offered() if active else PaMarkets(frozenset())
         try:
-            report = promo_report(active, expired, kept, now, rules)
+            report = promo_report(active, expired, kept, now, offered, rules)
         except OddsNotKeptError:
             report = None
         cost = sum(
             credit_cost(markets, CONSENSUS_BOOKS)
-            for sport, markets in promo_markets(active).items()
+            for sport, markets in promo_markets(active, offered).items()
             if not kept.holds(sport, markets, CONSENSUS_BOOKS, ODDS_MAX_AGE)
         )
-        cost += _boosted_cost(active, kept, now)
+        cost += _boosted_cost(active, kept, now, offered)
         state = self._price_state(kept, cost, needed=bool(active), read=report is not None)
         if report is None:
             return reports.promos_unread(active, expired, now, state, pruned.removed)
@@ -503,8 +511,9 @@ class Engine:
             now = self._now()
             active, _ = split_promotions(pruned.promotions, now)
             if active:
+                offered = self._offered()
                 with self._reading, self._odds(self._prices) as source:
-                    read_promo_prices(active, source, now)
+                    read_promo_prices(active, source, now, offered)
         return self._promos_page(pruned)
 
     def _promotions(self) -> Pruned | str:
@@ -526,13 +535,15 @@ class Engine:
         now = self._now()
         choices = SmartBetChoices()
         plan = stake_plan(self.settings, now)
+        offered = self._offered()
+        markets = smart_bet_markets(choices, offered)
         kept = KeptPrices(self._prices)
         try:
-            report = smart_bet_report(choices, plan, kept, now)
+            report = smart_bet_report(choices, plan, kept, now, offered)
         except OddsNotKeptError:
             report = None
-        fresh = kept.holds(choices.sport, choices.markets, CONSENSUS_BOOKS, ODDS_MAX_AGE)
-        cost = 0 if fresh else credit_cost(choices.markets, CONSENSUS_BOOKS)
+        fresh = not markets or kept.holds(choices.sport, markets, CONSENSUS_BOOKS, ODDS_MAX_AGE)
+        cost = 0 if fresh else credit_cost(markets, CONSENSUS_BOOKS)
         state = self._price_state(kept, cost, read=report is not None)
         if report is None:
             return reports.smart_bets_unread(now, state)
@@ -544,9 +555,15 @@ class Engine:
         This is the one way the smart bets page spends credits.
         """
         choices = SmartBetChoices()
-        with self._reading, self._odds(self._prices) as source:
-            source.odds(choices.sport, choices.markets, CONSENSUS_BOOKS)
+        markets = smart_bet_markets(choices, self._offered())
+        if markets:
+            with self._reading, self._odds(self._prices) as source:
+                source.odds(choices.sport, markets, CONSENSUS_BOOKS)
         return self.smart_bets()
+
+    def _offered(self) -> PaMarkets:
+        """The Pennsylvania markets list, read again each time so an edit shows at once."""
+        return load_pa_markets(self.settings.markets_file)
 
     def bets(self) -> reports.BetsPage:
         """The bet log: its return, its closing-line value and every bet."""

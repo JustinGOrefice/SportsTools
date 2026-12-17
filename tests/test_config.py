@@ -251,6 +251,16 @@ def test_the_bet_log_and_the_bankroll_rules_can_be_moved(tmp_path: Path) -> None
     assert settings.bankroll_file == tmp_path / "rules.toml"
 
 
+def test_the_pennsylvania_markets_list_is_the_one_in_the_working_directory_unless_set(
+    tmp_path: Path,
+) -> None:
+    assert load_settings({}, tmp_path / ".env").markets_file == Path("pa-markets.toml")
+
+    moved = load_settings({"SPORTSTOOLS_MARKETS_FILE": str(tmp_path / "pa.toml")}, tmp_path)
+
+    assert moved.markets_file == tmp_path / "pa.toml"
+
+
 def test_the_projection_source_is_the_usage_model_unless_set(tmp_path: Path) -> None:
     env_file = tmp_path / ".env"
     env_file.write_text("SPORTSTOOLS_PROJECTIONS= Baseline \n", encoding="utf-8")

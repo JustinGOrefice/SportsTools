@@ -32,6 +32,7 @@ from sportstools.api.engine import (
 )
 from sportstools.bets.models import BetsError
 from sportstools.odds import OddsError, OddsKeyError, OddsQuotaError
+from sportstools.odds.pa_markets import MarketsListError
 from sportstools.projections.nflverse import ATTRIBUTION, NflverseError
 from sportstools.promos.models import PromoFileError
 from sportstools.review import draft_report, layout, trade_report, waiver_report
@@ -175,6 +176,11 @@ def _add_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(PromoFileError)
     def promo_file_error(_: Request, error: PromoFileError) -> JSONResponse:
         # A file of the owner's that is missing or cannot be used, in the engine's words.
+        return _error(409, sentence(str(error)))
+
+    @app.exception_handler(MarketsListError)
+    def markets_list_error(_: Request, error: MarketsListError) -> JSONResponse:
+        # The Pennsylvania markets list is missing or cannot be used: nothing is checked.
         return _error(409, sentence(str(error)))
 
     @app.exception_handler(BetsError)
