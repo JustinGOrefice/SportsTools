@@ -1503,7 +1503,8 @@ Then, also on 2026-12-17, worth in later seasons for the dynasty league:
   on 2005-2015 with curves fitted only on the seasons before each one (valued at week 8,
   12 teams, the five seasons after), 63% of such moves of at least 17 paid off (90% range
   56% to 70%), and 68% on 2016-2020 held out; any margin from 10 up had more than half pay
-  off, so 17 stays as a default the seasons support.
+  off, so 17 stays as a default the seasons support. `scripts/backtest_stash.py` runs that
+  check again from nflverse's statistics alone.
 - The owner chose on 2026-12-17 to project how many seasons each player has left rather
   than look a set number ahead, to allow stash picks that truly help, to fit on every
   season since 1999 and to value keeper leagues, where only some players carry over, for
@@ -1515,9 +1516,18 @@ Still to do:
 
 - Later values lean low, most for players near the replacement level, because a season
   counts what his expected rate adds and not the spread of how he may score around it. On
-  2016-2020 held out, the top half of the starters were projected 76.9 points over the five
-  seasons after against 114.0 scored, and the rest of the starters 6.6 against 41.2.
-  Counting that spread is the next change.
+  2016-2020 held out, the top half of the starters were projected 76.9 points over the
+  five seasons after against 114.0 scored, and the rest of the starters 6.6 against 41.2.
+  Counting that spread was tried on 2026-12-17 and left out, as the owner chose: taken
+  from how widely points a game played one to five seasons on varied around the average
+  change at each position, the top half of the starters came to 146.1 and the rest 53.9,
+  closer to what they scored, but a stash or drop call of at least 30 points paid off
+  about half the time (51% on 2005-2015, 48% on 2016-2020 held out) against 74% and 80%
+  without it. The spread lifts young players scoring little now, and most of them did not
+  break out. Taking it per game played, per team game, weighted by games played, by age or
+  by tier made the calls no better. Those variants were run in scratch code that is not
+  kept; the script checks the values as they are. A spread that keeps the calls as good as
+  they are now would be needed first.
 - Growth is fitted on players picked by one season's scoring, so each season's step holds
   some regression to the mean. Fitting each season ahead from now instead overshot the top
   half of the starters on 2016-2020 (134.5 projected against 114.0), so the step is carried
