@@ -70,7 +70,7 @@ from sportstools.values.curves import fitted_curves
 from sportstools.values.report import TeamValues, ValuesReport
 from sportstools.values.worth import Later, league_values
 from sportstools.waivers.pool import budget_left, free_agents, open_spots, rostered
-from sportstools.waivers.report import TeamWaivers, WaiverReport
+from sportstools.waivers.report import TeamWaivers, WaiverReport, footnotes_for
 from sportstools.waivers.targets import (
     FINAL_WEEK,
     TRENDING_HOURS,
@@ -204,7 +204,8 @@ def waiver_targets(context: Week, lineups: Sequence[LeagueLineup]) -> WaiverRepo
     adds = context.client.trending("add", lookback_hours=TRENDING_HOURS, limit=TRENDING_LIMIT)
     trending = {player.player_id: player.count for player in adds}
     teams = [TeamWaivers(entry, team_waivers(context, entry, trending)) for entry in lineups]
-    return WaiverReport(context.season, context.week, teams)
+    notes = footnotes_for(context.projector.source)
+    return WaiverReport(context.season, context.week, teams, notes)
 
 
 def team_values(context: Week, entry: LeagueLineup) -> TeamValues:

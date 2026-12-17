@@ -5,7 +5,7 @@ and its projected points are compared with what the players scored. The spread f
 is the typical miss for the same position and a similar projection size.
 
 This is version 1 of the confidence figures in ROADMAP.md. The Phase 7 backtest checks its
-calibration, and `SPREAD_SCALE` holds what that check found.
+calibration, and each source's spread setting holds what that check found for it.
 """
 
 import bisect
@@ -30,9 +30,11 @@ DEFAULT_SPREAD = 6.0
 # The first week of a season to test against, so every projection has some games behind it.
 FIRST_TEST_WEEK = 4
 
-# How much wider every spread is than the typical miss it is measured from. The start/sit
-# calls of the 2025 and 2026 seasons fitted best with every spread 6% wider than the
-# typical miss: `sportstools backtest`, run on 2026-12-10.
+# How much wider every spread is than the typical miss it is measured from, for each
+# projection source. A source's misses have their own shape, so each has its own setting.
+#
+# The baseline's. The start/sit calls of the 2025 and 2026 seasons fitted best with every
+# spread 6% wider than the typical miss: `sportstools backtest`, run on 2026-12-10.
 #
 # The fit rests on the weeks replayed, not on the number of calls. Those two seasons are
 # 31 finished weeks, which cannot tell a setting near 0.98 from one near 1.17. The same
@@ -40,7 +42,17 @@ FIRST_TEST_WEEK = 4
 # 1.02 to 1.12 fitting about as well: measured with the backtest's code on 2026-12-11. So
 # 1.06 stands. The backtest reports the setting that fits best and the range around it,
 # and a later run should move this figure only when it falls outside that range.
-SPREAD_SCALE = 1.06
+BASELINE_SPREAD_SCALE = 1.06
+
+# The usage model's. Its calls fitted best with every spread about 1% narrower than the
+# typical miss: measured with the backtest's code on 2026-12-17, on nflverse's results
+# for the 2013 to 2026 seasons under half-point scoring. Those are 240 weeks, and the fit
+# came out at 0.99 with 20 made-up leagues a week and 1.00 with 60, with 0.96 to 1.03
+# fitting about as well either way. That range leaves out the baseline's 1.06. The 2020
+# to 2026 seasons, which the model's own settings were not fitted on, gave 0.98 and 0.99.
+# As with the baseline's, move it only when a run over many seasons puts it outside the
+# range the backtest gives.
+MODEL_SPREAD_SCALE = 0.99
 
 
 @dataclass(frozen=True)
@@ -59,10 +71,12 @@ def _typical_miss(misses: Sequence[float]) -> float:
 class SpreadModel:
     """The typical miss (root mean square) by position and projection size.
 
-    A spread is that typical miss times `scale`, which is `SPREAD_SCALE` unless given.
+    A spread is that typical miss times `scale`: the spread setting of the source the
+    samples came from. The projector passes it, and without one a spread is the typical
+    miss itself.
     """
 
-    def __init__(self, samples: Iterable[Sample], scale: float = SPREAD_SCALE) -> None:
+    def __init__(self, samples: Iterable[Sample], scale: float = 1.0) -> None:
         self.scale = scale
         by_group: dict[tuple[str, int], list[float]] = defaultdict(list)
         by_position: dict[str, list[float]] = defaultdict(list)

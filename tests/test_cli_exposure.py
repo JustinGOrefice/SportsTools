@@ -9,6 +9,7 @@ from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.exposure.report import NO_BETS
 from sportstools.lineup import matchup_report
+from sportstools.projections.sources import BASELINE
 from tests.bets.builders import bet
 from tests.fakes import FakeSleeper
 from tests.test_cli_matchups import FRIDAY, rival_dataset, with_rival
@@ -19,10 +20,12 @@ SUNDAY = "2026-12-20T18:00:00+00:00"
 
 @pytest.fixture
 def settings(tmp_path: Path) -> Settings:
+    # The figures these tests check were worked out with the baseline's projections.
     return Settings(
         sleeper_username="test_manager",
         cache_dir=tmp_path / "cache",
         bets_file=tmp_path / "bets.csv",
+        projection_source=BASELINE,
     )
 
 

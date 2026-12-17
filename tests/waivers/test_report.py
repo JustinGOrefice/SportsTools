@@ -1,21 +1,27 @@
 from sportstools.lineup.report import html_prose
+from sportstools.projections.baseline import Baseline
+from sportstools.projections.model import UsageModel
 from sportstools.sleeper.lineup import LeagueLineup
 from sportstools.sleeper.models import League
 from sportstools.waivers.report import (
     DYNASTY_NOTE,
+    FOOTNOTES,
     KEEPER_NOTE,
+    MODEL_ROLE_NOTE,
     NO_MOVE,
+    ROLE_NOTE,
     TeamWaivers,
     WaiverReport,
     describe_bid,
     describe_move,
+    footnotes_for,
     html_section,
     render_text,
     verdict,
     weeks_label,
 )
 from sportstools.waivers.targets import WaiverAdvice, WeekOutlooks, find_targets
-from tests.fakes import league_json
+from tests.fakes import league_json, standard_dataset
 from tests.lineup.builders import BEFORE, player, team_lineup
 
 LEAGUE = League.model_validate(league_json())
@@ -67,6 +73,27 @@ def advise(
 def report(advice: WaiverAdvice | None, league: League = LEAGUE) -> WaiverReport:
     entry = LeagueLineup(league, LINEUP if advice else None)
     return WaiverReport(2026, 15, [TeamWaivers(entry, advice)])
+
+
+def test_the_notes_say_what_the_source_of_the_projections_is_slow_to_notice() -> None:
+    dataset = standard_dataset()
+
+    assert footnotes_for(Baseline(dataset)) == FOOTNOTES
+    model = footnotes_for(UsageModel(dataset))
+    # The same notes in the same order, with the model's note on a change of role.
+    assert model == tuple(MODEL_ROLE_NOTE if note == ROLE_NOTE else note for note in FOOTNOTES)
+    assert ROLE_NOTE in FOOTNOTES
+    assert ROLE_NOTE not in model
+
+
+def test_the_text_report_prints_the_notes_it_was_given() -> None:
+    notes = footnotes_for(UsageModel(standard_dataset()))
+    entry = LeagueLineup(LEAGUE, None)
+
+    text = render_text(WaiverReport(2026, 15, [TeamWaivers(entry, None)], notes))
+
+    assert MODEL_ROLE_NOTE in text
+    assert ROLE_NOTE not in text
 
 
 def test_the_weeks_a_report_covers() -> None:

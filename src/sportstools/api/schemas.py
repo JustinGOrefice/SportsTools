@@ -550,7 +550,7 @@ def waivers_page(report: waiver_report.WaiverReport, weeks: Weeks) -> WaiversPag
         current_week=weeks.current,
         waivers=waivers_out(team),
         # The notes the command line prints, in its order. One of them credits Sleeper.
-        notes=[*waiver_report.FOOTNOTES, ATTRIBUTION],
+        notes=[*report.notes, ATTRIBUTION],
     )
 
 

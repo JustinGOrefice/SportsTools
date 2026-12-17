@@ -10,7 +10,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sportstools.cli import main
-from sportstools.config import Settings
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.review import draft_report, trade_report, waiver_report
@@ -49,7 +48,7 @@ def printed(
     capsys: pytest.CaptureFixture[str],
 ) -> str:
     """What `sportstools review <kind>` prints for the same leagues and results."""
-    settings = Settings(sleeper_username="test_manager", cache_dir=tmp_path / "cli")
+    settings = make_settings(tmp_path / "cli")
     main(["review", kind], settings=settings, client=sleeper.client(), dataset=dataset)
     return capsys.readouterr().out
 

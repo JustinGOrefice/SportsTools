@@ -31,8 +31,10 @@ season and after it together, and more after this season than it costs in it.
 
 Sleeper's trending adds are not points, so they are not mixed into the ranking. They
 settle a tie, they are given as a reason, and the most-added free agents the projections
-do not rate are listed separately, because the baseline is slow to notice a change in a
-player's role and a wave of adds is often the first sign of one.
+do not rate are listed separately, because the projections can be slow to notice a change
+in a player's role and a wave of adds is often the first sign of one. The baseline is
+slowest. The usage model reads snap counts, but it does not know who is injured, so it
+misses a role that opens when a teammate is out.
 """
 
 import math

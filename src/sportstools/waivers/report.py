@@ -18,6 +18,8 @@ from sportstools.lineup.report import (
     percent,
     team_title,
 )
+from sportstools.projections.base import ProjectionSource
+from sportstools.projections.model import UsageModel
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.sleeper.lineup import LeagueLineup
 from sportstools.sleeper.models import League
@@ -49,6 +51,12 @@ DYNASTY_NOTE = (
     "after it together, a point a game over a 17-game season."
 )
 
+# What the baseline's projections are slow to notice. The usage model has its own below.
+ROLE_NOTE = (
+    "The projections are slow to notice a change in a player's role, which is often why a "
+    "player is being added. Check the news on the most-added players."
+)
+
 # Sleeper asks for the credit in the last line wherever its trending data is shown.
 NOTES = (
     "A target's points are the expected points the move adds to your best lineup over the "
@@ -59,8 +67,7 @@ NOTES = (
     "before you make it.",
     "A bid is a rule of thumb from the size of the gain. It knows nothing about how your "
     "league bids.",
-    "The projections are slow to notice a change in a player's role, which is often why a "
-    "player is being added. Check the news on the most-added players.",
+    ROLE_NOTE,
     "Trending adds: Sleeper.",
 )
 
@@ -72,6 +79,22 @@ CHECKS = (
 
 # Every note in the order it is shown, without the credit for the statistics.
 FOOTNOTES = (*NOTES[:2], CHECKS, *NOTES[2:])
+
+# The note on a change of role when the usage model made the projections, in place of
+# `ROLE_NOTE`. The model reads snap counts, so it sees a new role sooner, but it does not
+# know who is injured.
+MODEL_ROLE_NOTE = (
+    "The projections do not know who is injured, so they are slow to notice a role that "
+    "opens when a teammate is out, which is often why a player is being added. Check the "
+    "news on the most-added players."
+)
+
+
+def footnotes_for(source: ProjectionSource) -> tuple[str, ...]:
+    """The waiver notes, with what the source of the projections is slow to notice."""
+    if not isinstance(source, UsageModel):
+        return FOOTNOTES
+    return tuple(MODEL_ROLE_NOTE if note == ROLE_NOTE else note for note in FOOTNOTES)
 
 
 @dataclass(frozen=True)
@@ -86,6 +109,8 @@ class WaiverReport:
     season: int
     week: int
     teams: Sequence[TeamWaivers]
+    # The notes, in the order they are shown, which depend on the source of the projections.
+    notes: Sequence[str] = FOOTNOTES
 
 
 def weeks_label(weeks: Sequence[int]) -> str:
@@ -167,7 +192,7 @@ def _text_team(team: TeamWaivers, week: int) -> str:
 def render_text(report: WaiverReport) -> str:
     """The waiver targets for the terminal."""
     sections = [_text_team(team, report.week) for team in report.teams]
-    notes = "\n".join((*FOOTNOTES, ATTRIBUTION))
+    notes = "\n".join((*report.notes, ATTRIBUTION))
     return "\n\n".join([*sections, notes])
 
 
