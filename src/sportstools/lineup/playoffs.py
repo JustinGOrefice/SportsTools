@@ -21,7 +21,12 @@ from dataclasses import dataclass
 
 from sportstools.lineup.confidence import chance_to_outscore
 from sportstools.lineup.matchup import Basis, Entry, Side, gap
-from sportstools.sleeper.models import TWO_WEEK_FINAL, TWO_WEEK_ROUNDS, BracketMatch
+from sportstools.sleeper.models import (
+    TWO_WEEK_FINAL,
+    TWO_WEEK_ROUNDS,
+    BracketMatch,
+    LeagueSettings,
+)
 
 # The chance that the first team outscores the second over a round's weeks: the weeks,
 # then the two teams' roster ids.
@@ -44,6 +49,27 @@ def round_weeks(start: int, round_type: int | None, rounds: int) -> dict[int, tu
         weeks[number] = tuple(range(week, week + length))
         week += length
     return weeks
+
+
+def playoff_rounds(teams: int) -> int:
+    """How many rounds a bracket of `teams` takes: the top seeds have byes when it is not full.
+
+    Six teams take three rounds, as eight do, and four take two.
+    """
+    return max(0, teams - 1).bit_length()
+
+
+def last_playoff_week(settings: LeagueSettings) -> int | None:
+    """The week a league's final ends, from its settings. None when they do not say.
+
+    The settings give the first week of the playoffs, how many teams make them and how many
+    weeks a round lasts, so the bracket need not be read.
+    """
+    start = settings.playoff_week_start
+    count = playoff_rounds(settings.playoff_teams or 0)
+    if not start or not count:
+        return None
+    return round_weeks(start, settings.playoff_round_type, count)[count][-1]
 
 
 def title_path(bracket: Sequence[BracketMatch]) -> list[BracketMatch]:

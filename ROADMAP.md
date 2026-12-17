@@ -320,10 +320,13 @@ Built on 2026-12-10, in `src/sportstools/waivers/`:
 - The pool is every player Sleeper lists who has an NFL team, plays a position the league
   can start and is on none of the league's rosters, reserve and taxi lists included.
 - A target's value is the expected points the move adds to the team's best lineup, summed
-  from the current week to week 17. The lineups are the start/sit engine's. That one
-  figure covers the four things the ranking was to combine, apart from trending adds:
-  this week and the rest of the season are both in the sum, a free agent at the team's
-  weakest position adds the most, and a bye on either side changes what he adds.
+  from the current week to the league's last week of playoffs. That week comes from the
+  league's settings: its first week of playoffs, how many teams make them (which sets the
+  rounds) and whether a round or the final lasts two weeks. Where the settings do not say,
+  it is week 17. The lineups are the start/sit engine's. That one figure covers the four
+  things the ranking was to combine, apart from trending adds: this week and the rest of
+  the season are both in the sum, a free agent at the team's weakest position adds the
+  most, and a bye on either side changes what he adds.
 - The drop is the player whose loss costs the lineup least once the target is on the
   team, and among players who cost nothing, the one projected for the fewest points. A
   team with an open roster spot drops nobody. A player with no projection, one ruled out
@@ -350,7 +353,6 @@ What the waiver engine leaves out:
   targets can share a drop.
 - Whether a free agent is on waivers or free to add at once. Sleeper's API does not say.
 - How the league bids, and what a waiver priority is worth in leagues without a budget.
-- The league's own playoff weeks. The last week counted is 17 for every league.
 - Next season. Keeper and dynasty leagues get a warning that a drop can cost more than
   it shows.
 
