@@ -5,6 +5,7 @@ from datetime import timedelta
 import pytest
 
 from sportstools.odds.maths import fair_probabilities
+from sportstools.odds.models import BookOdds, Event
 from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.the_odds_api import NFL
 from sportstools.smart_bets.finder import (
@@ -15,8 +16,19 @@ from sportstools.smart_bets.finder import (
     find_bets,
     size_stakes,
 )
+from sportstools.smart_bets.pushes import PushChance
 from tests.markets import EVERYTHING
-from tests.promos.builders import KICKOFF, NOW, book, event, moneyline, price, spread, total
+from tests.promos.builders import (
+    KICKOFF,
+    NOW,
+    book,
+    event,
+    moneyline,
+    points,
+    price,
+    spread,
+    total,
+)
 from tests.smart_bets.builders import OTHER_BOOKS, bet, game_with, market_books
 
 
@@ -379,3 +391,124 @@ def test_a_list_without_the_market_at_either_book_leaves_nothing() -> None:
 
     assert find_bets([game], NOW, offered=PaMarkets(frozenset({("fanduel", NFL, "spreads")}))) == []
     assert find_bets([game], NOW, offered=EVERYTHING) != []
+
+
+class Pushes:
+    """A made-up chance of a push for every line asked about, which records the asks."""
+
+    def __init__(self, probability: float = 0.1) -> None:
+        self.probability = probability
+        self.asked: list[tuple[str, str, float | None]] = []
+
+    def chance(self, sport: str, market: str, point: float | None) -> PushChance | None:
+        self.asked.append((sport, market, point))
+        return PushChance(self.probability, 450, 0.0, 2015, 2026)
+
+
+def whole_spread_game(fanduel_home: float = -110, fanduel_away: float = -110) -> Event:
+    """Four books even on a spread of 3, and FanDuel's price for each side."""
+    others = [book(key, spread(-110, -110, point=-3.0)) for key in OTHER_BOOKS]
+    return event(*others, book("fanduel", spread(fanduel_home, fanduel_away, point=-3.0)))
+
+
+def test_a_push_on_a_whole_number_line_takes_its_share_from_the_edge() -> None:
+    game = whole_spread_game(+115, -135)
+    pushes = Pushes(0.1)
+
+    (without,) = find_bets([game], NOW)
+    (found,) = find_bets([game], NOW, pushes=pushes)
+
+    assert pushes.asked == [(NFL, "spreads", -3.0)]
+    assert without.can_push
+    assert without.push is None
+    assert found.push == PushChance(0.1, 450, 0.0, 2015, 2026)
+    assert found.edge == pytest.approx(without.edge * 0.9)
+    assert found.win_chance == pytest.approx(found.leg.probability * 0.9)
+    assert found.lose_chance == pytest.approx((1.0 - found.leg.probability) * 0.9)
+    assert found.win_chance + found.lose_chance == pytest.approx(0.9)
+    # A push neither moves the price that breaks even nor the Kelly share.
+    assert found.fair_price == without.fair_price
+    assert found.kelly == without.kelly
+    p, loss, profit = found.win_chance, found.lose_chance, found.leg.price - 1.0
+    assert found.kelly == pytest.approx((profit * p - loss) / (profit * (p + loss)))
+
+
+def test_a_push_is_counted_before_the_smallest_edge_is_applied() -> None:
+    game = whole_spread_game(+115, -135)
+    (without,) = find_bets([game], NOW)
+
+    floor = without.edge * 0.95
+
+    assert len(find_bets([game], NOW, min_edge=floor)) == 1
+    assert find_bets([game], NOW, min_edge=floor, pushes=Pushes(0.1)) == []
+
+
+def test_a_line_that_cannot_push_is_not_asked_about() -> None:
+    pushes = Pushes()
+    game = game_with(book("fanduel", moneyline(+108, -128)))
+
+    (found,) = find_bets([game], NOW, pushes=pushes)
+
+    assert pushes.asked == []
+    assert not found.can_push
+    assert found.push_chance == 0.0
+
+
+def player_game(*owner_books: BookOdds) -> Event:
+    """Four books that price a passer's yards evenly on both sides at 250.5."""
+    others = [
+        book(key, points("Quinn Backer", 250.5, -110, -110, key="player_pass_yds"))
+        for key in OTHER_BOOKS
+    ]
+    return event(*others, *owner_books)
+
+
+def test_a_player_prop_is_found_against_the_books_that_price_it() -> None:
+    game = player_game(
+        book("fanduel", points("Quinn Backer", 250.5, +110, -135, key="player_pass_yds"))
+    )
+
+    (found,) = find_bets([game], NOW, props=["player_pass_yds"])
+
+    assert found.leg.market == "player_pass_yds"
+    assert found.leg.outcome.description == "Quinn Backer"
+    assert found.leg.outcome.name == "Over"
+    assert found.leg.chance.books == 5
+    assert found.leg.chance.estimated == 0
+    assert not found.can_push
+
+
+def test_an_alternate_prop_line_counts_by_the_estimate_from_the_nearest_full_line() -> None:
+    # Every book prices 250.5 in full and shows 260.5 with the over alone, FanDuel generously.
+    def yards(key: str, alternate: float) -> BookOdds:
+        return book(
+            key,
+            points("Quinn Backer", 250.5, -110, -110, key="player_pass_yds"),
+            points("Quinn Backer", 260.5, alternate, key="player_pass_yds_alternate"),
+        )
+
+    game = event(*[yards(key, +130) for key in OTHER_BOOKS], yards("fanduel", +160))
+    props = ["player_pass_yds", "player_pass_yds_alternate"]
+
+    (found,) = find_bets([game], NOW, props=props)
+
+    assert found.leg.market == "player_pass_yds_alternate"
+    assert found.leg.outcome.point == 260.5
+    # Every book shows the line with one side, so each is an estimate.
+    assert found.leg.chance.books == found.leg.chance.estimated == 5
+
+
+def test_a_whole_number_prop_can_push_with_its_chance_unknown() -> None:
+    others = [
+        book(key, points("Quinn Backer", 250.0, -110, -110, key="player_pass_yds"))
+        for key in OTHER_BOOKS
+    ]
+    game = event(
+        *others, book("fanduel", points("Quinn Backer", 250.0, +110, -135, key="player_pass_yds"))
+    )
+    pushes = Pushes()
+
+    (found,) = find_bets([game], NOW, props=["player_pass_yds"], pushes=pushes)
+
+    assert found.can_push
+    assert pushes.asked == [(NFL, "player_pass_yds", 250.0)]

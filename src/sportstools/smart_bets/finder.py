@@ -6,6 +6,14 @@ DraftKings that pays more than that chance warrants has a positive expected valu
 is its edge. Most prices have none, so a short or empty list is the normal result, and
 every edge found is a small estimate that rests on the other books being right.
 
+A whole-number spread or total can land on the line, and the bet is then a push: the
+stake comes back. The books' prices leave a push out, so the fair chance is the chance to
+win if the bet is not a push, and the edge is counted on the rest: see `SmartBet.edge`.
+
+A player prop is read one game at a time, and its fair chance is the consensus across
+its market and the alternate lines beside it, as the promotions value one: a book that
+shows the line with one side counts by an estimate, which the bet says.
+
 A stake is a fraction of the Kelly amount, held to the limits it is given. The limits are
 plain figures here. The bankroll rules that set them belong to the bet log.
 
@@ -14,16 +22,18 @@ every bet by hand.
 """
 
 import math
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
-from typing import Literal
+from typing import Literal, Protocol
 
 from sportstools.odds.consensus import (
     TRUSTED_BOOKS,
     FairChance,
     Selection,
     fair_chances,
+    family,
+    family_chances,
     selection,
 )
 from sportstools.odds.maths import (
@@ -36,6 +46,7 @@ from sportstools.odds.maths import (
 from sportstools.odds.models import OWNER_BOOKS, Event
 from sportstools.odds.pa_markets import PaMarkets
 from sportstools.promos.optimizer import Leg
+from sportstools.smart_bets.pushes import PushChance, whole
 
 # The smallest edge worth listing. Below it an edge is lost in the error of the estimate.
 DEFAULT_MIN_EDGE = 0.01
@@ -110,6 +121,14 @@ class Stake:
     held_by: Limit | None = None
 
 
+class PushLookup(Protocol):
+    """Where the chance of a push on a line comes from: see `pushes.LazyPushes`."""
+
+    def chance(self, sport: str, market: str, point: float | None) -> PushChance | None:
+        """The chance a line is a push, or None when it is not known."""
+        ...
+
+
 @dataclass(frozen=True)
 class SmartBet:
     """A price at one of the owner's books that beats the fair price."""
@@ -120,20 +139,51 @@ class SmartBet:
     other: Leg | None = None
     # None until `size_stakes` has been given the limits.
     stake: Stake | None = None
+    # The chance the bet is a push, when its line can be one and the chance is known.
+    push: PushChance | None = None
+
+    @property
+    def can_push(self) -> bool:
+        """Whether the line is a whole number, which the result can land on."""
+        return whole(self.leg.outcome.point)
+
+    @property
+    def push_chance(self) -> float:
+        """The chance of a push, or 0 when it cannot be one or the chance is not known."""
+        return 0.0 if self.push is None else self.push.probability
+
+    @property
+    def win_chance(self) -> float:
+        """The chance the bet wins. The fair chance is the chance to win if it is not a push."""
+        return self.leg.probability * (1.0 - self.push_chance)
+
+    @property
+    def lose_chance(self) -> float:
+        return (1.0 - self.leg.probability) * (1.0 - self.push_chance)
 
     @property
     def edge(self) -> float:
-        """The expected profit for each dollar staked, if the fair chance is right."""
-        return edge(self.leg.price, self.leg.probability)
+        """The expected profit for each dollar staked, if the fair chance is right.
+
+        A push returns the stake and makes nothing either way, so the edge is earned on
+        the rest alone: the edge without a push, times the chance it is not one.
+        """
+        return edge(self.leg.price, self.leg.probability) * (1.0 - self.push_chance)
 
     @property
     def fair_price(self) -> float:
-        """The price at which the bet would break even."""
+        """The price at which the bet would break even. A push does not move it."""
         return price_from_probability(self.leg.probability)
 
     @property
     def kelly(self) -> float:
-        """The share of a bankroll that full Kelly stakes on the bet."""
+        """The share of a bankroll that full Kelly stakes on the bet.
+
+        A push does not change it: with a chance p to win, l to lose and the rest to push
+        at a profit of b for each dollar, Kelly stakes (b p - l) / (b (p + l)), and p and l
+        are the fair chance and its other side, each times the same chance of no push,
+        which cancels.
+        """
         return kelly_fraction(self.leg.price, self.leg.probability)
 
     @property
@@ -150,6 +200,8 @@ def find_bets(  # noqa: PLR0913 - every argument after `now` is a keyword with a
     min_books: int = DEFAULT_MIN_BOOKS,
     method: MarginMethod = "power",
     offered: PaMarkets | None = None,
+    props: Collection[str] = (),
+    pushes: PushLookup | None = None,
 ) -> list[SmartBet]:
     """Every bet at the owner's books with an edge of `min_edge` or more, largest first.
 
@@ -157,6 +209,14 @@ def find_bets(  # noqa: PLR0913 - every argument after `now` is a keyword with a
     outcome both books price on the same line is listed once, at the better price. The
     fair chance is the consensus of every book read, the owner's two included, so a price
     has to beat an average that it is itself part of.
+
+    `props` are the player prop markets read, by The Odds API's keys, alternates
+    included. Their fair chance is `family_chances`: each book once, by its line in full,
+    or else by the estimate from the nearest line it prices in full.
+
+    With `pushes`, a bet on a whole-number line has its edge counted with the chance of a
+    push, before `min_edge` is applied. Without it, or where the chance is not known, the
+    bet is listed as one that can push.
 
     With `offered`, a price at one of the owner's books counts only when the Pennsylvania
     markets list has its market at that book for the sport. Every book's price still
@@ -166,14 +226,20 @@ def find_bets(  # noqa: PLR0913 - every argument after `now` is a keyword with a
         raise ValueError(f"the smallest edge to list is zero or more, not {min_edge!r}")
     games = [event for event in events if not event.started(now)]
     chances = fair_chances(games, method)
+    if props:
+        chances |= family_chances(games, props, method)
     found: dict[Selection, list[Leg]] = {}
-    for chosen, leg in _owner_legs(games, chances, min_books, offered):
+    for chosen, leg in _owner_legs(games, chances, min_books, offered, props):
         found.setdefault(chosen, []).append(leg)
     bets = []
     for legs in found.values():
         # The sort is stable, so the owner's books keep their order at the same price.
         best, *rest = sorted(legs, key=lambda leg: -leg.price)
         bet = SmartBet(best, rest[0] if rest else None)
+        # A push only lowers an edge, so a line already below the floor needs no chance.
+        if bet.edge >= min_edge and pushes is not None and bet.can_push:
+            outcome = best.outcome
+            bet = replace(bet, push=pushes.chance(best.event.sport, best.market, outcome.point))
         if bet.edge >= min_edge:
             bets.append(bet)
     return sorted(bets, key=_order)
@@ -225,8 +291,14 @@ def _owner_legs(
     chances: Mapping[Selection, FairChance],
     min_books: int,
     offered: PaMarkets | None,
+    props: Collection[str] = (),
 ) -> Iterator[tuple[Selection, Leg]]:
-    """Every outcome the owner's books offer whose line enough books price in full."""
+    """Every outcome the owner's books offer whose line enough books price.
+
+    A main market's line must be priced in full. A player prop is looked up by its market
+    family, as `family_chances` keys it, so a line in the alternate market finds the
+    consensus of the main one and the same line in both is one bet.
+    """
     for event in games:
         for key in OWNER_BOOKS:
             book = event.book(key)
@@ -235,6 +307,8 @@ def _owner_legs(
                     continue
                 for outcome in market.outcomes:
                     chosen = selection(event, market, outcome)
+                    if market.key in props:
+                        chosen = replace(chosen, market=family(market.key))
                     chance = chances.get(chosen)
                     if chance is not None and chance.books >= min_books:
                         yield chosen, Leg(event, key, market.key, outcome, market.updated, chance)

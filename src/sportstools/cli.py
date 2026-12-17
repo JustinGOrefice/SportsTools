@@ -2,6 +2,7 @@
 
 import argparse
 import math
+import re
 import sys
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
@@ -21,6 +22,7 @@ from sportstools.betting import (
     read_cost,
     rules_standing,
     smart_bet_report,
+    smart_read_cost,
     split_promotions,
     stake_plan,
 )
@@ -33,7 +35,7 @@ from sportstools.lineup.playoffs_report import render_text as render_playoffs
 from sportstools.lineup.report import Report, render_html, render_text
 from sportstools.odds import OddsError, OddsSource, TheOddsApiClient, estimate_check, futures_check
 from sportstools.odds.metered import MeteredSource
-from sportstools.odds.models import FEATURED_MARKETS, ListsCompetitions
+from sportstools.odds.models import FEATURED_MARKETS, SPORT_WIDE_MARKETS, ListsCompetitions
 from sportstools.odds.pa_markets import MarketsListError, load_pa_markets
 from sportstools.odds.the_odds_api import NFL, KeepsPrices
 from sportstools.projections.models import Dataset, Schedule
@@ -73,6 +75,9 @@ from sportstools.smart_bets.finder import (
     DEFAULT_MAX_STAKE_SHARE,
     DEFAULT_MIN_EDGE,
 )
+from sportstools.smart_bets.pushes import LazyPushes, PushChances, load_push_chances
+from sportstools.smart_bets.report import over_the_cap as smart_over_the_cap
+from sportstools.smart_bets.report import render_cost as render_smart_cost
 from sportstools.smart_bets.report import render_text as render_smart_bets
 from sportstools.values.curves import FITTED_SEASONS
 from sportstools.values.fit import FIRST_SEASON, last_finished_season, load_fit, render_fit
@@ -703,11 +708,44 @@ def add_smart_bets_command(commands: argparse._SubParsersAction[argparse.Argumen
     )
     smart_bets.add_argument(
         "--markets",
-        nargs="+",
+        nargs="*",
         choices=sorted(FEATURED_MARKETS),
         default=sorted(FEATURED_MARKETS),
         metavar="MARKET",
-        help="the markets to read, each of which costs a credit: %(choices)s (default: all)",
+        help="the markets to read for every game at once, each of which costs a credit: "
+        "%(choices)s (default: all). Give it with none to read player props alone",
+    )
+    smart_bets.add_argument(
+        "--props",
+        nargs="+",
+        type=prop_market,
+        default=[],
+        metavar="MARKET",
+        help="player prop markets to read, by The Odds API's keys, such as player_pass_yds "
+        "and its alternate lines, player_pass_yds_alternate. Each is read one game at a "
+        "time, at a credit for each market in each game",
+    )
+    smart_bets.add_argument(
+        "--games",
+        nargs="+",
+        default=[],
+        metavar="TEAM",
+        help="read player props only in the games these teams play, by any part of a "
+        'team\'s name, as in "Chiefs" (default: every game that has not kicked off)',
+    )
+    smart_bets.add_argument(
+        "--cost",
+        action="store_true",
+        help="say what reading the prices would cost and stop. It lists the games, which is "
+        "free, and reads no prices",
+    )
+    smart_bets.add_argument(
+        "--max-credits",
+        type=whole_number_or_zero,
+        default=DEFAULT_MAX_GAME_CREDITS,
+        metavar="N",
+        help="the most the games read one at a time, for player props, may cost. Past it "
+        f"nothing is read (default: {DEFAULT_MAX_GAME_CREDITS})",
     )
     smart_bets.add_argument(
         "--refresh",
@@ -716,8 +754,32 @@ def add_smart_bets_command(commands: argparse._SubParsersAction[argparse.Argumen
     )
 
 
-def run_smart_bets(args: argparse.Namespace, settings: Settings, odds: OddsSource | None) -> int:
-    """The smart-bets command. It needs an API key for The Odds API and no Sleeper account."""
+def prop_market(text: str) -> str:
+    """A player prop market's key, which is any key but the markets read for every game."""
+    name = text.strip()
+    if not re.fullmatch(r"[a-z0-9_]+", name):
+        raise argparse.ArgumentTypeError(
+            f"{text!r} is not a market key: name it as The Odds API spells it, such as "
+            "player_pass_yds"
+        )
+    if name in SPORT_WIDE_MARKETS:
+        raise argparse.ArgumentTypeError(
+            f"{name!r} is read for every game at once: name it with --markets, not --props"
+        )
+    return name
+
+
+def run_smart_bets(
+    args: argparse.Namespace,
+    settings: Settings,
+    odds: OddsSource | None,
+    pushes: PushChances | None = None,
+) -> int:
+    """The smart-bets command. It needs an API key for The Odds API and no Sleeper account.
+
+    `pushes` is for tests. Otherwise the chance of a push is read from nflverse, and only
+    when a whole-number spread or total is found.
+    """
     # Eastern time, as the promos command shows, and for the same reason.
     now = current_time().astimezone(PENNSYLVANIA)
     if args.max_stake is not None and args.bankroll is None and not settings.bankroll_file.exists():
@@ -727,12 +789,48 @@ def run_smart_bets(args: argparse.Namespace, settings: Settings, odds: OddsSourc
             file=sys.stderr,
         )
         return 2
-    choices = SmartBetChoices(args.sport, args.markets, args.kelly, args.min_edge / 100.0)
+    if not args.markets and not args.props:
+        print(
+            "error: --markets with none named needs --props, or there is nothing to read.",
+            file=sys.stderr,
+        )
+        return 2
+    choices = SmartBetChoices(
+        args.sport,
+        args.markets,
+        args.kelly,
+        args.min_edge / 100.0,
+        props=tuple(args.props),
+        teams=tuple(args.games),
+    )
+    lazy = LazyPushes(
+        (lambda: pushes)
+        if pushes is not None
+        else lambda: load_push_chances(
+            settings.cache_dir / "nflverse", FileCache(settings.cache_dir), now.date()
+        )
+    )
     try:
         plan = stake_plan(settings, now, args.bankroll, args.max_stake)
         offered = load_pa_markets(settings.markets_file)
         with odds_source(settings, odds, args.refresh) as source:
-            print(render_smart_bets(smart_bet_report(choices, plan, source, now, offered)))
+            if choices.props or args.cost:
+                # Listing the games is free, so the cost is known before a credit is spent.
+                # Prices kept from the last ten minutes are reused at no cost, so they are
+                # left out of the cost and the cap.
+                kept = source.kept() if isinstance(source, KeepsPrices) else None
+                cost = smart_read_cost(choices, source, now, offered, kept)
+                over = cost.one_game > args.max_credits
+                if args.cost or over:
+                    print(render_smart_cost(cost.sport_wide, len(cost.games), cost.one_game))
+                    if args.cost:
+                        return 0
+                    print(smart_over_the_cap(cost.one_game, args.max_credits))
+                    return 1
+            metered = MeteredSource(source)
+            report = smart_bet_report(choices, plan, metered, now, offered, pushes=lazy)
+            spent = metered.spent if choices.props else None
+            print(render_smart_bets(replace(report, spent=spent)))
             return 0
     except (MarketsListError, BetsError, OddsError) as error:
         print(f"error: {error}", file=sys.stderr)
@@ -794,15 +892,17 @@ def run_bets(args: argparse.Namespace, settings: Settings, odds: OddsSource | No
     return 0
 
 
-def main(
+def main(  # noqa: PLR0913 - every argument after `argv` is a stand-in for tests
     argv: Sequence[str] | None = None,
     *,
     settings: Settings | None = None,
     client: SleeperClient | None = None,
     dataset: Dataset | None = None,
     odds: OddsSource | None = None,
+    pushes: PushChances | None = None,
 ) -> int:
-    """Run the command line. `settings`, `client`, `dataset` and `odds` are for tests."""
+    """Run the command line. `settings`, `client`, `dataset`, `odds` and `pushes` are for
+    tests."""
     args = build_parser().parse_args(argv)
     settings = settings or load_settings()
     try:
@@ -814,9 +914,9 @@ def main(
     alone = {"serve": run_serve, "age-curves": run_age_curves}
     if args.command in alone:
         return alone[args.command](args, settings)
-    betting = {
+    betting: dict[str, Callable[[argparse.Namespace, Settings, OddsSource | None], int]] = {
         "promos": run_promos,
-        "smart-bets": run_smart_bets,
+        "smart-bets": lambda args, settings, odds: run_smart_bets(args, settings, odds, pushes),
         "bets": run_bets,
         "check-estimate": run_check_estimate,
         "futures": run_futures,
