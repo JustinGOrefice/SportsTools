@@ -147,7 +147,8 @@ button[aria-pressed="true"] {
   font-weight: 600;
 }
 
-select {
+select,
+.price-check input {
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -349,6 +350,24 @@ footer {
 .prices .error {
   flex-basis: 100%;
   margin-top: 0;
+}
+
+/* The form under a parlay boost that checks the price the app offers for a same-game parlay. */
+.price-check {
+  border-top: 1px solid var(--line);
+  font-size: 0.9rem;
+  margin-top: 0.6rem;
+  padding-top: 0.6rem;
+}
+
+.price-check input {
+  width: 6rem;
+}
+
+.price-check pre {
+  overflow-x: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* The table and the chart match the backtest's HTML report in backtest/report.py. */

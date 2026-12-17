@@ -26,8 +26,9 @@ from sportstools.odds.models import Usage
 from sportstools.odds.the_odds_api import API_KEY_SETTING, ODDS_MAX_AGE
 from sportstools.outline import Item, nest
 from sportstools.promos import report as promos_report
-from sportstools.promos.models import AnyPromotion
-from sportstools.promos.report import PromoReport, age, usage_note, when
+from sportstools.promos.models import AnyPromotion, ParlayBoost
+from sportstools.promos.report import PromoReport, age, pair_name, usage_note, when
+from sportstools.promos.same_game import SameGameCheck
 from sportstools.review import report as review_report
 from sportstools.review.layout import Layout, TeamLayout
 from sportstools.review.season import SeasonReview, TeamReview
@@ -83,12 +84,43 @@ class PricesOut(Schema):
     per_game: int = 0
 
 
+class SameGameOut(Schema):
+    """A same-game parlay listed under a parlay boost, whose price the owner can check."""
+
+    # Where the promotion it is listed under is in the page's `promotions`.
+    section: int
+    promotion: str
+    # Its number in the report, from 1.
+    number: int
+    # The pair as the report names it, such as Kansas City Chiefs -6.5 + Under 47.5.
+    pair: str
+
+
 class PromosPage(Schema):
     heading: str
     promotions: list[ItemOut]
     remarks: list[str]
     notes: list[str]
     prices: PricesOut
+    # The same-game parlays whose price can be checked. Empty when there are none.
+    same_game: list[SameGameOut]
+
+
+class LogOut(Schema):
+    """What to say, then the command that logs a bet once it is placed."""
+
+    text: str
+    command: str
+
+
+class SameGameCheckOut(Schema):
+    """What the price the owner typed is worth for a same-game parlay, with the boost."""
+
+    # The lines the command line prints for the check.
+    lines: list[ItemOut]
+    worth_taking: bool
+    # When it is worth taking, the command that logs it once placed. None otherwise.
+    log: LogOut | None
 
 
 class SmartBetsPage(Schema):
@@ -400,6 +432,35 @@ def promos_page(report: PromoReport, state: PriceState) -> PromosPage:
         remarks=promos_report.remarks(report),
         notes=promos_report.footnotes(report),
         prices=prices_out(state, report.generated),
+        same_game=same_game_out(report),
+    )
+
+
+def same_game_out(report: PromoReport) -> list[SameGameOut]:
+    """Every same-game parlay listed, with the promotion it is listed under."""
+    return [
+        SameGameOut(
+            section=section,
+            promotion=recommendation.promotion.name,
+            number=number,
+            pair=pair_name(parlay),
+        )
+        for section, recommendation in enumerate(report.recommendations)
+        for number, parlay in enumerate(recommendation.same_game, start=1)
+    ]
+
+
+def same_game_check(
+    checked: SameGameCheck, promotion: ParlayBoost, now: datetime
+) -> SameGameCheckOut:
+    """A price checked for a same-game parlay, in the words the command line prints."""
+    worth = checked.worth_taking
+    return SameGameCheckOut(
+        lines=outline(promos_report.check_lines(checked, promotion, now)),
+        worth_taking=worth,
+        log=LogOut(text=promos_report.LOG_IT, command=promos_report.log_command(checked, promotion))
+        if worth
+        else None,
     )
 
 
@@ -417,6 +478,7 @@ def promos_unread(
         remarks=promos_report.expiry_remarks(removed, expired),
         notes=[],
         prices=prices_out(state, now),
+        same_game=[],
     )
 
 
@@ -429,6 +491,7 @@ def promos_missing(notice: str, now: datetime) -> PromosPage:
         remarks=[notice],
         notes=[],
         prices=prices_out(state, now),
+        same_game=[],
     )
 
 

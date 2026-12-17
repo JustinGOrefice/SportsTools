@@ -518,7 +518,7 @@ def _same_game(recommendation: Recommendation, now: datetime) -> list[str]:
         "which the tool cannot see.",
     ]
     for number, parlay in enumerate(recommendation.same_game, start=1):
-        lines.append(f"    {number}. {_both(parlay)}")
+        lines.append(f"    {number}. {pair_name(parlay)}")
         lines += _parlay_lines(parlay, now)
     plain = [not parlay.linked and not parlay.has_prop for parlay in recommendation.same_game]
     props = any(parlay.has_prop for parlay in recommendation.same_game)
@@ -566,7 +566,7 @@ PROP_NAMES = {
 }
 
 
-def _both(parlay: SameGameParlay) -> str:
+def pair_name(parlay: SameGameParlay) -> str:
     """The pair as it would be read out: Chiefs -3.5 + Over 47.5, or Over 47.5 + Pat Passer
     passing yards: Over 265.5."""
     return " + ".join(_named(leg) for leg in parlay.legs)
@@ -620,7 +620,7 @@ def check_lines(found: SameGameCheck, promotion: ParlayBoost, now: datetime) -> 
     parlay = found.parlay
     lines = [
         f"{promotion.name}: {describe(promotion)}",
-        f"  {_both(parlay)}, offered at {american(found.price)}",
+        f"  {pair_name(parlay)}, offered at {american(found.price)}",
         *_parlay_lines(parlay, now, "    "),
     ]
     if not found.qualifies:
@@ -644,6 +644,9 @@ def check_lines(found: SameGameCheck, promotion: ParlayBoost, now: datetime) -> 
     return lines
 
 
+LOG_IT = "If you place it, log it with:"
+
+
 def log_command(found: SameGameCheck, promotion: ParlayBoost) -> str:
     """The command that logs a same-game parlay once it is placed at the price checked."""
     parlay = found.parlay
@@ -657,7 +660,7 @@ def log_command(found: SameGameCheck, promotion: ParlayBoost) -> str:
         f"--kickoff {kickoff.isoformat(timespec='minutes')}",
         "--market parlay",
         "--legs 2",
-        f"--pick {shlex.quote(_both(parlay))}",
+        f"--pick {shlex.quote(pair_name(parlay))}",
         f"--odds {american(found.price)}",
         f"--boost {promotion.boost_for(2) or 0.0:g}",
     ]

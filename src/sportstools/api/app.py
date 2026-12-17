@@ -12,7 +12,7 @@ off, which the serve command does when it listens beyond this machine.
 
 from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Header, Query, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -202,16 +202,7 @@ def _add_betting_routes(app: FastAPI, engine: Engine, betting: bool) -> None:
     shown = [Depends(allowed)]
     # Where the request came from is checked first, so one from elsewhere learns nothing.
     acted = [Depends(_from_app), Depends(allowed)]
-
-    @app.get("/api/promos", dependencies=shown)
-    def promos() -> reports.PromosPage:
-        """The best use of each promotion, from prices already read. It reads none."""
-        return engine.promos()
-
-    @app.post("/api/promos/prices", dependencies=acted)
-    def read_promo_prices() -> reports.PromosPage:
-        """Read the prices the promotions need, which can cost credits of The Odds API."""
-        return engine.read_promo_prices()
+    _add_promo_routes(app, engine, shown, acted)
 
     @app.get("/api/smart-bets", dependencies=shown)
     def smart_bets() -> reports.SmartBetsPage:
@@ -237,6 +228,41 @@ def _add_betting_routes(app: FastAPI, engine: Engine, betting: bool) -> None:
     def summary(year: Year = None) -> reports.SummaryPage:
         """A year's settled bets added up, for tax records."""
         return engine.summary(year)
+
+
+def _add_promo_routes(
+    app: FastAPI, engine: Engine, shown: Sequence[Any], acted: Sequence[Any]
+) -> None:
+    """The promotions page: `shown` guards what only reads, `acted` what can spend credits."""
+
+    @app.get("/api/promos", dependencies=shown)
+    def promos() -> reports.PromosPage:
+        """The best use of each promotion, from prices already read. It reads none."""
+        return engine.promos()
+
+    @app.post("/api/promos/prices", dependencies=acted)
+    def read_promo_prices() -> reports.PromosPage:
+        """Read the prices the promotions need, which can cost credits of The Odds API."""
+        return engine.read_promo_prices()
+
+    @app.get("/api/promos/same-game", dependencies=shown)
+    def check_same_game(
+        promotion: Annotated[str, Query(min_length=1, description="The promotion's name.")],
+        number: Annotated[
+            int, Query(ge=1, description="The same-game parlay's number, as the page lists it.")
+        ],
+        price: Annotated[
+            str, Query(min_length=1, description="The price the app offers, such as +250.")
+        ],
+        pair: Annotated[
+            str | None, Query(description="The pair the page named, to check it is the same.")
+        ] = None,
+    ) -> reports.SameGameCheckOut:
+        """What the price offered for a same-game parlay is worth, from prices already read.
+
+        It reads none, so it costs no credits.
+        """
+        return engine.check_same_game(promotion, number, price, pair)
 
 
 def _add_backtest_routes(app: FastAPI, engine: Engine) -> None:
