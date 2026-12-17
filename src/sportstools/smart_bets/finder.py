@@ -126,7 +126,6 @@ class PushLookup(Protocol):
 
     def chance(self, sport: str, market: str, point: float | None) -> PushChance | None:
         """The chance a line is a push, or None when it is not known."""
-        ...
 
 
 @dataclass(frozen=True)
