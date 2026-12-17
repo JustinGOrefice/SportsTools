@@ -1,11 +1,17 @@
-import { paths } from "./api";
-import { Lines, Loaded, Notes, Outline, PricesBar } from "./components";
-import type { PromosPage as Promos } from "./types";
+import { useState } from "react";
+import type { SubmitEvent } from "react";
+
+import { get, paths } from "./api";
+import { Lines, Loaded, Notes, Outline, PricesBar, Prose } from "./components";
+import type { PromosPage as Promos, SameGameCheck, SameGamePair } from "./types";
 import { useReport } from "./useReport";
 
 /**
  * The best use of each promotion in the promotions file. Opening the page shows what the
  * prices last read allow. Prices are only read when the button is pressed.
+ *
+ * Under a parlay boost, each same-game parlay listed has a form to check the price the
+ * book's app offers for it. A check reads no prices, so it costs nothing.
  */
 export function PromosPage() {
   const { report, acting, actionError, act } = useReport<Promos>(paths.promos);
@@ -23,12 +29,100 @@ export function PromosPage() {
                 act(paths.promoPrices);
               }}
             />
-            <Outline items={page.promotions} />
+            <Outline
+              items={page.promotions}
+              after={(index) =>
+                page.same_game
+                  .filter((pair) => pair.section === index)
+                  .map((pair) => (
+                    // A new read can list other pairs under the same numbers, so a check
+                    // made against the last list is cleared with it.
+                    <PriceCheck key={`${page.heading} ${String(pair.number)} ${pair.pair}`} pair={pair} />
+                  ))
+              }
+            />
             <Lines lines={page.remarks} />
             <Notes notes={page.notes} />
           </>
         )}
       </Loaded>
     </main>
+  );
+}
+
+type Checked =
+  | { status: "idle" }
+  | { status: "checking" }
+  | { status: "done"; check: SameGameCheck }
+  | { status: "error"; message: string };
+
+/** A form to type the price the app offers for one same-game parlay, and what it is worth. */
+function PriceCheck({ pair }: { pair: SameGamePair }) {
+  const [price, setPrice] = useState("");
+  const [checked, setChecked] = useState<Checked>({ status: "idle" });
+  const id = `same-game-${String(pair.section)}-${String(pair.number)}`;
+
+  function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const typed = price.trim();
+    if (typed === "") return;
+    setChecked({ status: "checking" });
+    get<SameGameCheck>(paths.promoSameGame, {
+      promotion: pair.promotion,
+      number: pair.number,
+      price: typed,
+      pair: pair.pair,
+    }).then(
+      (check) => {
+        setChecked({ status: "done", check });
+      },
+      (error: unknown) => {
+        const message = error instanceof Error ? error.message : "Something went wrong.";
+        setChecked({ status: "error", message });
+      },
+    );
+  }
+
+  const checking = checked.status === "checking";
+  return (
+    <form className="price-check" onSubmit={submit}>
+      <label htmlFor={id}>
+        Price the app offers for {pair.number}. {pair.pair}
+      </label>{" "}
+      <input
+        id={id}
+        type="text"
+        inputMode="text"
+        placeholder="+250"
+        autoComplete="off"
+        value={price}
+        onChange={(event) => {
+          setPrice(event.target.value);
+        }}
+      />{" "}
+      <button type="submit" disabled={checking || price.trim() === ""} aria-busy={checking}>
+        {checking ? "Checking…" : "Check price"}
+      </button>
+      {checked.status === "error" && (
+        <p className="error" role="alert">
+          <Prose text={checked.message} />
+        </p>
+      )}
+      {checked.status === "done" && (
+        <div role="status">
+          <Outline items={checked.check.lines} />
+          {checked.check.log !== null && (
+            <>
+              <p>
+                <Prose text={checked.check.log.text} />
+              </p>
+              <pre>
+                <code>{checked.check.log.command}</code>
+              </pre>
+            </>
+          )}
+        </div>
+      )}
+    </form>
   );
 }
