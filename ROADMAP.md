@@ -910,8 +910,9 @@ Same-game parlays ([#52](https://github.com/JustinGOrefice/SportsTools/issues/52
 looked into on 2026-12-17, from each provider's own documentation:
 
 - **The Odds API gives no price for a combination.** Its v4 guide lists the endpoints for
-  sports, events, odds, an event's markets, participants and scores, and their historical
-  versions, and every market it names is one outcome's price. Its list of betting markets
+  sports, events, odds, an event's markets, participants and scores, and historical
+  versions of the odds, events and markets, and every market it names is one outcome's
+  price. Its list of betting markets
   does not mention parlays. A book sets its own price for a same-game parlay, so without
   that price there is nothing to set a fair chance against, and the tool keeps pricing a
   parlay with one leg from each of its games.
