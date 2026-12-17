@@ -176,6 +176,31 @@ def test_the_link_turns_over_when_the_away_team_is_the_favourite() -> None:
     assert chance([win("Home Team", 0.4), over(0.5)], 0.1) < 0.4 * 0.5
 
 
+def test_the_margin_runs_from_the_teams_the_legs_name_whatever_the_event_says() -> None:
+    # A game read without its home team, or with names that do not match the legs.
+    for teams in ({"home_team": None, "away_team": None}, {"home_team": "Someone Else"}):
+        unnamed = event(**teams)
+
+        def side(
+            market: str, team: str, point: float | None, chance: float, game: Event = unnamed
+        ) -> Leg:
+            outcome = Outcome(team, 2.0, point)
+            return Leg(game, "fanduel", market, outcome, UPDATED, FairChance(chance, 4))
+
+        favourite = side("h2h", "Home Team", None, 0.7)
+        assert sides_chance(favourite, side("spreads", "Away Team", 3.5, 0.45)) == (
+            pytest.approx(0.15)
+        )
+        assert sides_chance(favourite, side("spreads", "Away Team", -1.5, 0.45)) is None
+        assert sides_chance(favourite, side("spreads", "Home Team", -3.5, 0.55)) == (
+            pytest.approx(0.55)
+        )
+        # Counted from either team, the link still goes with the favourite and the over.
+        first = chance([side("spreads", "Away Team", 3.5, 0.5), over(0.5)], 0.1)
+        second = chance([side("spreads", "Home Team", -3.5, 0.5), over(0.5)], 0.1)
+        assert first < 0.25 < second
+
+
 def test_a_leg_that_is_not_a_side_or_a_total_is_refused() -> None:
     prop = leg("player_pass_tds", Outcome("Over", 1.91, 1.5, "A Player"), 0.5)
 

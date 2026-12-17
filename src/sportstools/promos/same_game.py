@@ -130,13 +130,20 @@ def chance(legs: Sequence[Leg], link: float = SIDE_TOTAL_LINK) -> float:
     points = [leg for leg in legs if leg.market == TOTALS]
     if len(margin) + len(points) != len(legs):
         raise ValueError("a same-game parlay here has only sides and totals")
-    first = _range(margin, _home)
+    # The margin is counted from the side of the team the first leg on it names, so the
+    # legs alone say which way it runs.
+    team = margin[0].outcome.name.casefold() if margin else ""
+
+    def ours(leg: Leg) -> bool:
+        return leg.outcome.name.casefold() == team
+
+    first = _range(margin, ours)
     second = _range(points, _over)
     if first is None or second is None:
         return 0.0
-    # The margin is counted from the home team's side, so the link turns over when the
-    # away team is the favourite.
-    if margin and not _home_favoured(margin):
+    # The link is counted from the favourite's side, so it turns over when that team is
+    # the underdog.
+    if margin and not _favoured(margin, ours):
         link = -link
     return copula.rectangle(first, second, link)
 
@@ -182,8 +189,9 @@ def _range(legs: Sequence[Leg], high: Callable[[Leg], bool]) -> tuple[float, flo
     low, top = 0.0, 1.0
     floor, ceiling = -math.inf, math.inf
     for leg in legs:
-        line = _line(leg)
-        if high(leg):
+        above = high(leg)
+        line = _line(leg, above)
+        if above:
             low = max(low, 1.0 - leg.probability)
             floor = max(floor, line)
         else:
@@ -194,32 +202,29 @@ def _range(legs: Sequence[Leg], high: Callable[[Leg], bool]) -> tuple[float, flo
     return (low, top)
 
 
-def _line(leg: Leg) -> float:
-    """The number a leg is won above or below: the home team's margin, or the points."""
+def _line(leg: Leg, above: bool) -> float:
+    """The number a leg is won above or below: one team's margin, or the points. `above`
+    says whether the leg is won above it, which for a side means it is that team's."""
     point = leg.outcome.point or 0.0
     if leg.market == TOTALS:
         return point
     if leg.market == MONEYLINE:
         return 0.0
-    # The home team giving 3.5 points covers when it wins by more than 3.5, and the away
-    # team getting 3.5 covers when the home team wins by less than 3.5.
-    return -point if _home(leg) else point
-
-
-def _home(leg: Leg) -> bool:
-    """Whether a side is the home team's."""
-    return leg.outcome.name.casefold() == (leg.event.home_team or "").casefold()
+    # The team giving 3.5 points covers when it wins by more than 3.5, and the other team
+    # getting 3.5 covers when the first wins by less than 3.5.
+    return -point if above else point
 
 
 def _over(leg: Leg) -> bool:
     return leg.outcome.name.casefold() == "over"
 
 
-def _home_favoured(margin: Sequence[Leg]) -> bool:
-    """Whether the home team is the favourite, read from a spread when there is one."""
+def _favoured(margin: Sequence[Leg], ours: Callable[[Leg], bool]) -> bool:
+    """Whether the team the margin is counted for is the favourite, read from a spread
+    when there is one."""
     spreads = [leg for leg in margin if leg.market == SPREADS]
     leg = (spreads or list(margin))[0]
-    return _favourite(leg) == _home(leg)
+    return _favourite(leg) == ours(leg)
 
 
 def _favourite(leg: Leg) -> bool:
