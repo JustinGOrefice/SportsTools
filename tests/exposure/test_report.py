@@ -95,8 +95,10 @@ def test_the_report_lists_each_game_the_players_twice_started_and_the_other_bets
             "    Open bets: $30.00 of your own money, to win $26.88",
             "      #1 Kansas City Chiefs -6.5 -110 at FanDuel, $20.00",
             "      #4 Bench Runner Over 60.5 (player_rush_yds) -115 at FanDuel, $10.00",
-            "    Bets across more than one game: $5.00 of your own money, to win $12.50 if "
-            "every leg wins",
+            (
+                "    Bets across more than one game: $5.00 of your own money, to win $12.50 if "
+                "every leg wins"
+            ),
             (
                 "      #3 Chiefs ML + Dolphins ML (parlay) +250 at FanDuel, $5.00, across DAL at "
                 "KC and BUF at MIA"
@@ -109,8 +111,10 @@ def test_the_report_lists_each_game_the_players_twice_started_and_the_other_bets
             "      Rival End (TE, MIA): 14.0 in Alpha League (chance to win 81% to 39%)",
             "    Open bets: $0.00 of your own money, to win $15.00",
             "      #2 Miami Dolphins moneyline +150 at FanDuel, $10.00 bonus bet",
-            "    Bets across more than one game: $5.00 of your own money, to win $12.50 if "
-            "every leg wins",
+            (
+                "    Bets across more than one game: $5.00 of your own money, to win $12.50 if "
+                "every leg wins"
+            ),
             (
                 "      #3 Chiefs ML + Dolphins ML (parlay) +250 at FanDuel, $5.00, across DAL at "
                 "KC and BUF at MIA"
