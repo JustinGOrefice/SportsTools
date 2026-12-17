@@ -328,3 +328,12 @@ def test_the_smart_bets_count_a_push_and_say_when_its_chance_could_not_be_read()
     # Every past game near the line landed on it, so the bet always pushes and has no edge.
     assert read.bets == []
     assert read.push_error is None
+
+
+def test_a_profit_boost_that_takes_parlays_pairs_its_props() -> None:
+    either = promotion(
+        "profit_boost", boost=25, max_stake=10, parlays=True, markets=["totals", *PROPS]
+    )
+
+    assert pairs_props([either], EVERYTHING)
+    assert not pairs_props([prop_boost(markets=["totals", *PROPS])], EVERYTHING)

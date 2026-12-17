@@ -14,7 +14,8 @@
 #   terms     the promotion's own terms, in your words. They are shown with the
 #             recommendation, because the tool checks only the limits entered here
 #   min_odds  the shortest odds allowed, in American odds: -200 means "-200 or longer"
-#   max_odds  the longest odds allowed
+#   max_odds  the longest odds allowed. For a parlay, both are the whole parlay's price,
+#             as in "total bet odds must be +300 or longer": min_odds = 300
 #   markets   which of "h2h" (moneyline), "spreads" and "totals" it can be used on.
 #             The default is all three, and each one costs a credit when prices are read.
 #             A futures promotion gives ["outrights"] alone: see the example below
@@ -57,6 +58,21 @@ max_stake = 50
 max_extra = 100
 min_odds = -200
 expires = 2030-01-06T19:00:00
+
+# A profit boost for "a single, parlay or same-game parlay". parlays = true lets it go on a
+# parlay of two legs or more as well as a single, and the tool weighs the best of each.
+# min_odds and max_odds are then the whole bet's price, a parlay's included. parlay_type
+# can say which parlays: "same_game" for legs from one game alone, "across_games" for
+# no same-game parlays, or "any", which is what it is when left out.
+[[promotion]]
+name = "Example single or parlay boost"
+book = "draftkings"
+kind = "profit_boost"
+boost = 25
+max_stake = 10
+min_odds = -200
+parlays = true
+expires = 2030-01-06
 
 # A profit boost on a futures bet: who wins a competition, such as the Super Bowl. The
 # competition is the sport, by The Odds API's key for it, which `sportstools futures` lists
@@ -120,7 +136,8 @@ reward_value = 5
 over_several_bets = true
 
 # A boost to the winnings of a parlay. legs is how many it needs, and min_leg_odds is
-# the shortest odds a leg may have. Only parlays across different games are priced.
+# the shortest odds a leg may have. min_odds and max_odds are the whole parlay's price.
+# Only parlays across different games are priced.
 # markets may name player props too, as in markets = ["totals", "player_pass_yds"]: each
 # game's props cost a credit a market. For a boost on two legs, a prop is also listed with
 # its game's total or side as a same-game parlay to look up in the app.
@@ -164,6 +181,32 @@ player = "Example Player"
 pick = "Over"
 point = 29.5
 expires = 2030-01-06
+
+# A parlay boost for a number of legs or more, as in "parlays require min. 3 legs".
+# min_legs takes the place of legs, and the tool tries that many legs and the next two.
+# min_odds = 300 is "total bet odds must be +300 or longer".
+[[promotion]]
+name = "Example parlay boost for 3 legs or more"
+book = "draftkings"
+kind = "parlay_boost"
+boost = 25
+min_legs = 3
+min_odds = 300
+max_stake = 10
+
+# A boost on a same-game parlay alone. parlay_type = "same_game" says so: the tool then
+# recommends no parlay across games, and lists the same-game parlays to look up in the
+# app, which it does for NFL games, on two legs or three. "across_games" says the
+# opposite, for a boost that excludes same-game parlays.
+[[promotion]]
+name = "Example same-game parlay boost"
+book = "fanduel"
+kind = "parlay_boost"
+boost = 30
+min_legs = 3
+max_stake = 25
+parlay_type = "same_game"
+games = ["Chiefs"]
 
 # A parlay that is refunded, in bonus bets, when exactly one leg loses.
 [[promotion]]

@@ -1062,6 +1062,18 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   was worth. A longer parlay than the schedule's largest is not tried. Each leg comes from
   a sport already being read, so the search costs no more credits. `promos --list` and the
   web app's Promotions page show the schedule.
+- **Parlay rules.** A parlay's `min_odds` and `max_odds` are the whole parlay's price, so
+  "total bet odds must be +300 or longer" is `min_odds = 300`, and `min_leg_odds` holds
+  each leg. `legs` is that many legs exactly; `min_legs = 3` in its place is "3 legs or
+  more", and the tool tries 3, 4 and 5 legs and says what each was worth. `parlay_type =
+  "same_game"` is a boost for a same-game parlay alone: no parlay across games is
+  recommended, and the same-game parlays below are listed to look up. `"across_games"`
+  excludes them, and `"any"`, the default, takes both. A profit boost for "a single,
+  parlay or same-game parlay" takes `parlays = true`: the tool weighs the best single
+  against the best parlay of 2 to 4 legs at the same boost, its odds limits are the whole
+  bet's price, the single keeps its hedge, and it takes `parlay_type` too. `promos --list`
+  and the web app's Promotions page show each of these limits.
+  ([#139](https://github.com/JustinGOrefice/SportsTools/issues/139))
 - **Same-game parlays to look up.** The tool cannot see a book's own price for several
   legs from one game, so it does not pick one. For a parlay boost that gives a boost on
   two legs, it lists up to three NFL games' best pair, from the prices it already reads:

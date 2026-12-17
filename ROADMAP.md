@@ -1196,6 +1196,23 @@ Player props were added to the two-leg list the same day too
   a quarterback's rushing props and other positions' props; and props in parlays of
   three legs or more.
 
+Parlay rules ([#139](https://github.com/JustinGOrefice/SportsTools/issues/139)) were built
+on 2026-12-17, after the owner entered promotions whose terms the file could not state:
+
+- A parlay kind's `min_odds` and `max_odds` were already held to the whole parlay's price,
+  as "total bet odds +300 or longer" asks; `promos.example.toml`, the README and the
+  listed limits now say so.
+- `min_legs` on a `parlay_boost` is "that many legs or more" at one boost, in place of
+  `legs`. The search runs at that number and the next two, since each leg added gives
+  more away to the book, and the report says what each was worth.
+- `parlays = true` on a `profit_boost` is a boost for "a single, parlay or same-game
+  parlay". The best single, with its hedge, is weighed against the best parlay of 2 to 4
+  legs at the same boost and limits, and the same-game parlays are listed to look up.
+- `parlay_type` on either, `"any"`, `"same_game"` or `"across_games"`, says which parlays
+  the boost takes. A same-game boost recommends no parlay across games and says why; one
+  across games lists no same-game parlays. Same-game parlays of four legs or more are
+  still not listed. It was tested on made-up prices only.
+
 ### Phase 6: Smart bets and tracking
 
 - The fair price for a market is the consensus across books with the margin removed. FanDuel

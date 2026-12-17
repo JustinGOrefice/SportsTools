@@ -105,9 +105,17 @@ def pairs_props(active: Sequence[AnyPromotion], offered: PaMarkets) -> bool:
     """Whether a parlay boost among the active promotions reads player props, which its
     same-game parlays pair with their games once each player's team is known."""
     return any(
-        isinstance(promotion, ParlayBoost) and prop_markets(promotion, sport, offered)
+        takes_parlays(promotion) and prop_markets(promotion, sport, offered)
         for promotion in active
         for sport in promotion.sports
+    )
+
+
+def takes_parlays(promotion: AnyPromotion) -> bool:
+    """Whether a promotion lists same-game parlays: a parlay boost, or a profit boost that
+    takes parlays."""
+    return isinstance(promotion, ParlayBoost) or (
+        isinstance(promotion, ProfitBoost) and promotion.parlays
     )
 
 
@@ -324,8 +332,11 @@ def check_same_game(
     promotion in the report, as the report numbers them from 1."""
     (recommendation,) = report.recommendations
     promotion = recommendation.promotion
+    if isinstance(promotion, ProfitBoost) and promotion.parlays:
+        # Its same-game parlays are checked at its boost, as a parlay boost's are.
+        promotion = promotion.as_parlay()
     if not isinstance(promotion, ParlayBoost):
-        raise PromoFileError(f"{promotion.name} is not a parlay boost")
+        raise PromoFileError(f"{promotion.name} takes no parlays")
     shown = recommendation.same_game
     if not 1 <= number <= len(shown):
         found = {0: "no same-game parlays", 1: "only 1 same-game parlay"}.get(

@@ -32,6 +32,7 @@ def test_the_example_file_shows_every_kind() -> None:
         BonusBet,
         ProfitBoost,
         ProfitBoost,
+        ProfitBoost,
         NoSweat,
         DepositMatch,
         BetAndGet,
@@ -39,6 +40,8 @@ def test_the_example_file_shows_every_kind() -> None:
         ParlayBoost,
         ParlayBoost,
         BoostedPrice,
+        ParlayBoost,
+        ParlayBoost,
         ParlayInsurance,
     ]
     # The examples are made up, and none of them lapses while the file is being read.
@@ -419,6 +422,96 @@ def test_a_parlay_boost_for_one_number_of_legs() -> None:
     assert entry.boost_for(2) is None
 
 
+def test_a_parlay_boost_for_a_number_of_legs_or_more() -> None:
+    entry = promotion("parlay_boost", boost=25, min_legs=3, max_stake=10)
+
+    assert isinstance(entry, ParlayBoost)
+    assert not entry.grows
+    assert entry.open_ended
+    # It is tried at that many legs and the next two.
+    assert entry.schedule == ((3, 25.0), (4, 25.0), (5, 25.0))
+    assert entry.boost_for(2) is None
+    assert entry.boost_for(3) == 25.0
+    # Any longer parlay earns it too.
+    assert entry.boost_for(9) == 25.0
+
+
+def test_a_parlay_boost_takes_any_parlay_unless_told() -> None:
+    entry = promotion("parlay_boost", boost=25, legs=3, max_stake=10)
+    same_game = promotion(
+        "parlay_boost", boost=30, min_legs=3, max_stake=10, parlay_type="same_game"
+    )
+
+    assert isinstance(entry, ParlayBoost)
+    assert isinstance(same_game, ParlayBoost)
+    assert entry.parlay_type == "any"
+    assert same_game.parlay_type == "same_game"
+
+
+def test_a_parlays_odds_limits_are_its_whole_price() -> None:
+    entry = promotion("parlay_boost", boost=25, min_legs=3, max_stake=10, min_odds=300)
+
+    assert isinstance(entry, ParlayBoost)
+    assert entry.accepts(4.0)
+    assert not entry.accepts(3.9)
+
+
+def test_a_profit_boost_can_take_parlays() -> None:
+    entry = promotion(
+        "profit_boost",
+        boost=25,
+        max_stake=10,
+        max_extra=40,
+        min_odds=-200,
+        parlays=True,
+        parlay_type="across_games",
+        games=["Chiefs", "Bills"],
+    )
+
+    assert isinstance(entry, ProfitBoost)
+    parlay = entry.as_parlay()
+    assert parlay.name == entry.name
+    assert parlay.boost == 25.0
+    # Two legs or more, at the same boost, held to the same whole price and stake.
+    assert parlay.min_legs == 2
+    assert parlay.boost_for(6) == 25.0
+    assert parlay.min_odds == -200.0
+    assert parlay.max_stake == 10.0
+    assert parlay.max_extra == 40.0
+    assert parlay.games == ("Chiefs", "Bills")
+    assert parlay.parlay_type == "across_games"
+
+
+def test_a_profit_boost_takes_no_parlays_unless_told() -> None:
+    entry = promotion("profit_boost", boost=25, max_stake=10)
+
+    assert isinstance(entry, ProfitBoost)
+    assert not entry.parlays
+    with pytest.raises(ValueError, match="takes no parlays"):
+        entry.as_parlay()
+
+
+@pytest.mark.parametrize(
+    ("settings", "problem"),
+    [
+        ({"parlay_type": "same_game"}, "parlay_type is for a boost that takes parlays"),
+        (
+            {
+                "parlays": True,
+                "sport": "americanfootball_nfl_super_bowl_winner",
+                "markets": ["outrights"],
+            },
+            "a futures bet is one outcome: leave out parlays",
+        ),
+    ],
+)
+def test_a_profit_boost_with_parlays_is_checked(settings: dict[str, object], problem: str) -> None:
+    with pytest.raises(PromoFileError) as error:
+        promotion("profit_boost", boost=25, max_stake=10, **settings)
+
+    assert problem in str(error.value)
+
+
 def test_a_schedule_with_gaps_boosts_only_the_numbers_it_gives() -> None:
     entry = promotion("parlay_boost", boost_by_legs={2: 5, 4: 20}, max_stake=10)
 
@@ -432,13 +525,27 @@ def test_a_schedule_with_gaps_boosts_only_the_numbers_it_gives() -> None:
     [
         (
             {"boost": 5, "legs": 2, "boost_by_legs": {2: 5}},
-            "boost_by_legs takes the place of boost and legs: give one or the other",
+            "boost_by_legs takes the place of boost, legs and min_legs: give one or the other",
         ),
-        ({"boost": 5, "boost_by_legs": {2: 5}}, "boost_by_legs takes the place of boost and legs"),
-        ({"legs": 2, "boost_by_legs": {2: 5}}, "boost_by_legs takes the place of boost and legs"),
-        ({"boost": 5}, "give boost and legs, or boost_by_legs"),
-        ({"legs": 3}, "give boost and legs, or boost_by_legs"),
-        ({}, "give boost and legs, or boost_by_legs"),
+        (
+            {"boost_by_legs": {2: 5}, "min_legs": 2},
+            "boost_by_legs takes the place of boost, legs and min_legs",
+        ),
+        ({"boost": 5, "legs": 3, "min_legs": 3}, "legs is that many legs exactly and min_legs"),
+        (
+            {"boost": 5, "boost_by_legs": {2: 5}},
+            "boost_by_legs takes the place of boost, legs and min_legs",
+        ),
+        (
+            {"legs": 2, "boost_by_legs": {2: 5}},
+            "boost_by_legs takes the place of boost, legs and min_legs",
+        ),
+        ({"boost": 5}, "give boost with legs or min_legs, or boost_by_legs"),
+        ({"legs": 3}, "give boost with legs or min_legs, or boost_by_legs"),
+        ({}, "give boost with legs or min_legs, or boost_by_legs"),
+        ({"min_legs": 3}, "give boost with legs or min_legs, or boost_by_legs"),
+        ({"boost": 5, "min_legs": 1}, "min_legs: Input should be greater than or equal to 2"),
+        ({"boost": 5, "legs": 3, "parlay_type": "sgp"}, "parlay_type: Input should be 'any'"),
         ({"boost_by_legs": {}}, "boost_by_legs: give a boost for at least one number of legs"),
         ({"boost_by_legs": {1: 5}}, "boost_by_legs.1.[key]: Input should be greater than or equal"),
         ({"boost_by_legs": {2: 0}}, "boost_by_legs.2: Input should be greater than 0"),

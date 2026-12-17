@@ -167,8 +167,9 @@ def _offer(promotion: AnyPromotion) -> str:
         case BonusBet():
             offer = f"bonus bet of {money(promotion.amount)}"
         case ProfitBoost():
+            on = " on a single or a parlay" if promotion.parlays else ""
             offer = (
-                f"{promotion.boost:g}% profit boost, stake up to "
+                f"{promotion.boost:g}% profit boost{on}, stake up to "
                 f"{money(promotion.max_stake)}{_cap(promotion.max_extra)}"
             )
         case NoSweat():
@@ -217,6 +218,11 @@ def _parlay_offer(promotion: ParlayBoost | ParlayInsurance) -> str:
                 f"parlay boost that grows with the legs: {schedule(promotion)}, "
                 f"{stake}{_cap(promotion.max_extra)}"
             )
+        if promotion.min_legs is not None:
+            return (
+                f"{promotion.boost:g}% boost on a parlay of {promotion.min_legs} legs or more, "
+                f"{stake}{_cap(promotion.max_extra)}"
+            )
         ((legs, boost),) = promotion.schedule
         return f"{boost:g}% boost on a parlay of {legs} legs, {stake}{_cap(promotion.max_extra)}"
     return (
@@ -242,12 +248,17 @@ def _cap(max_extra: float | None) -> str:
 def limits(promotion: AnyPromotion) -> list[str]:
     """The limits entered with the promotion, which the optimizer keeps to."""
     parts = []
+    # A parlay's odds limits are its whole price, and the report says so.
+    whole = _whole(promotion)
+    priced = f"{whole} at" if whole else "odds of"
     if promotion.min_odds is not None:
-        parts.append(f"odds of {promotion.min_odds:+g} or longer")
+        parts.append(f"{priced} {promotion.min_odds:+g} or longer")
     if promotion.max_odds is not None:
-        parts.append(f"odds of {promotion.max_odds:+g} or shorter")
+        parts.append(f"{priced} {promotion.max_odds:+g} or shorter")
     if isinstance(promotion, ParlayBoost | ParlayInsurance) and promotion.min_leg_odds is not None:
         parts.append(f"each leg {promotion.min_leg_odds:+g} or longer")
+    if isinstance(promotion, ParlayBoost | ProfitBoost) and promotion.parlay_type != "any":
+        parts.append(PARLAY_TYPES[promotion.parlay_type])
     if promotion.futures:
         parts.append(f"a futures bet on who wins {', '.join(promotion.sports)}")
     elif promotion.markets != Promotion.model_fields["markets"].default:
@@ -260,6 +271,22 @@ def limits(promotion: AnyPromotion) -> list[str]:
     if len(promotion.sports) > 1 and not promotion.futures:
         parts.append(f"sports: {', '.join(promotion.sports)}")
     return parts
+
+
+# How `limits` names a parlay type other than "any".
+PARLAY_TYPES = {
+    "same_game": "same-game parlays only",
+    "across_games": "parlays across games only, no same-game parlays",
+}
+
+
+def _whole(promotion: AnyPromotion) -> str | None:
+    """What a promotion's odds limits are the price of, when it takes parlays."""
+    if isinstance(promotion, ParlayBoost | ParlayInsurance):
+        return "the whole parlay"
+    if isinstance(promotion, ProfitBoost) and promotion.parlays:
+        return "the whole bet, single or parlay,"
+    return None
 
 
 def _edge(moment: datetime, whole_day: time) -> str:
@@ -451,21 +478,38 @@ def _unhedged(
 
 
 def _legs_taken(recommendation: Recommendation) -> list[str]:
-    """For a boost that grows with the legs: how many to take, and what each was worth."""
+    """For a boost tried at several numbers of legs: how many to take, and what each was
+    worth. A profit boost that takes parlays counts a single as one leg."""
     promotion, option = recommendation.promotion, recommendation.unhedged
-    if not recommendation.by_legs or option is None or not isinstance(promotion, ParlayBoost):
+    if (
+        not recommendation.by_legs
+        or option is None
+        or not isinstance(promotion, ParlayBoost | ProfitBoost)
+    ):
         return []
     taken = len(option.legs)
     fewest, most = recommendation.by_legs[0][0], recommendation.by_legs[-1][0]
     each = []
     for legs, value in recommendation.by_legs:
-        worth = "no parlay fits" if value is None else money(value)
-        each.append(f"{legs} legs at {promotion.boost_for(legs):g}%, {worth}")
+        none = "no bet fits" if legs == 1 else "no parlay fits"
+        worth = none if value is None else money(value)
+        each.append(f"{_count(legs)} at {_boost_at(promotion, legs):g}%, {worth}")
     return [
-        f"    Take {taken} legs, for the {promotion.boost_for(taken):g}% boost: of {fewest} to "
-        f"{most} legs, it has the highest expected value at these prices.",
+        f"    Take {_count(taken)}, for the {_boost_at(promotion, taken):g}% boost: of "
+        f"{fewest} to {most} legs, it has the highest expected value at these prices.",
         f"    Expected value by number of legs: {'; '.join(each)}.",
     ]
+
+
+def _count(legs: int) -> str:
+    return "a single" if legs == 1 else f"{legs} legs"
+
+
+def _boost_at(promotion: ParlayBoost | ProfitBoost, legs: int) -> float:
+    """The boost, as a percentage, for a bet of this many legs."""
+    if isinstance(promotion, ProfitBoost):
+        return promotion.boost
+    return promotion.boost_for(legs) or 0.0
 
 
 def _hedged(recommendation: Recommendation, now: datetime, standing: Standing | None) -> list[str]:

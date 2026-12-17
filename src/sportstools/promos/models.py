@@ -41,6 +41,15 @@ DEFAULT_BONUS_BET_VALUE = 70.0
 
 MIN_LEGS = 2
 
+# A boost for a number of legs "or more" is tried at that number and at the next ones, this
+# many in all. Each leg added gives more away to the book, so with one boost for every
+# number the best parlay is seldom longer, and each number tried is one more search.
+LEGS_TRIED = 3
+
+# Which parlays a promotion takes: any, as most do, those from one game alone ("SGP"), or
+# those across games alone.
+ParlayType = Literal["any", "same_game", "across_games"]
+
 Dollars = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 Percent = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 # A percentage that cannot pass 100, such as the share of a stake that is refunded.
@@ -279,6 +288,10 @@ class ProfitBoost(_TakesProps):
 
     Besides the moneyline, the spread and the total, a profit boost can name player prop
     markets, for a boost on any player prop: see `_TakesProps`.
+
+    Some boosts are for "a single, parlay or same-game parlay". `parlays = true` says so,
+    and the best parlay is then weighed against the best single: see `as_parlay`. Its
+    `min_odds` and `max_odds` are the whole bet's price, a parlay's included.
     """
 
     takes_futures: ClassVar[bool] = True
@@ -289,6 +302,49 @@ class ProfitBoost(_TakesProps):
     max_stake: Dollars
     # The most the boost can add to the winnings, where the promotion caps it.
     max_extra: Dollars | None = None
+    # Whether the boost also takes a parlay, and which parlays.
+    parlays: bool = False
+    parlay_type: ParlayType = "any"
+
+    @model_validator(mode="after")
+    def _parlays_allowed(self) -> Self:
+        if self.parlay_type != "any" and not self.parlays:
+            raise ValueError("parlay_type is for a boost that takes parlays: add parlays = true")
+        if self.parlays and self.futures:
+            raise ValueError("a futures bet is one outcome: leave out parlays")
+        return self
+
+    def as_parlay(self) -> ParlayBoost:
+        """The boost as it applies to a parlay: of two legs or more, at the same boost.
+
+        Only for a boost that takes parlays. Every limit carries over, so the whole
+        parlay's price is held to `min_odds` and `max_odds`.
+        """
+        if not self.parlays:
+            raise ValueError(f"{self.name} takes no parlays")
+        carried = {
+            "kind": "parlay_boost",
+            "name": self.name,
+            "book": self.book,
+            "expires": self.expires,
+            "terms": self.terms,
+            "sport": self.sport,
+            "markets": self.markets,
+            "min_odds": self.min_odds,
+            "max_odds": self.max_odds,
+            "games": self.games,
+            "kickoff_from": self.kickoff_from,
+            "kickoff_to": self.kickoff_to,
+            "boost": self.boost,
+            "min_legs": MIN_LEGS,
+            "max_stake": self.max_stake,
+            "max_extra": self.max_extra,
+            "parlay_type": self.parlay_type,
+        }
+        # A limit that is not set stays unset, as the file would leave it out.
+        return ParlayBoost.model_validate(
+            {setting: value for setting, value in carried.items() if value is not None}
+        )
 
 
 class NoSweat(_PaysInBonusBets):
@@ -413,7 +469,8 @@ Legs = Annotated[int, Field(ge=MIN_LEGS)]
 
 
 class _Parlay(Promotion):
-    # The shortest odds a leg may have, in American odds.
+    # `min_odds` and `max_odds` are the whole parlay's price, as in "total odds +300 or
+    # longer". This is the shortest odds a leg may have, in American odds.
     min_leg_odds: AmericanOdds | None = None
     max_stake: Dollars
 
@@ -431,10 +488,13 @@ class _Parlay(Promotion):
 class ParlayBoost(_Parlay, _TakesProps):
     """A boost to the winnings of a parlay.
 
-    Most boosts are for one number of legs: `boost` and `legs`. Some grow with each leg,
-    such as 5% on two legs up to 105%, and take `boost_by_legs` in their place, as in
-    `{ 2 = 5, 3 = 10, 4 = 20 }`. The largest number given counts for any parlay longer
-    than it.
+    Most boosts are for one number of legs: `boost` and `legs`, or `min_legs` in place of
+    `legs` for that many legs or more. Some grow with each leg, such as 5% on two legs up
+    to 105%, and take `boost_by_legs` in their place, as in `{ 2 = 5, 3 = 10, 4 = 20 }`.
+    The largest number given counts for any parlay longer than it.
+
+    `parlay_type` says which parlays the boost takes: "any", "same_game" for legs from one
+    game alone, or "across_games" for one leg from each game.
 
     `markets` may name player props, as a profit boost's can. A prop is then a leg of
     its own, and in a two-leg same-game parlay it is paired with its game's total and
@@ -445,9 +505,12 @@ class ParlayBoost(_Parlay, _TakesProps):
     # The boost, as a percentage, and how many legs the parlay needs.
     boost: Percent | None = None
     legs: Legs | None = None
+    # The fewest legs, for a boost on that many legs or more.
+    min_legs: Legs | None = None
     # The boost for each number of legs, for a boost that grows with the legs.
     boost_by_legs: dict[Legs, Percent] | None = None
     max_extra: Dollars | None = None
+    parlay_type: ParlayType = "any"
 
     @field_validator("boost_by_legs")
     @classmethod
@@ -458,39 +521,55 @@ class ParlayBoost(_Parlay, _TakesProps):
 
     @model_validator(mode="after")
     def _one_boost(self) -> Self:
-        fixed = (self.boost, self.legs)
         if self.boost_by_legs is not None:
-            if fixed != (None, None):
+            if (self.boost, self.legs, self.min_legs) != (None, None, None):
                 raise ValueError(
-                    "boost_by_legs takes the place of boost and legs: give one or the other"
+                    "boost_by_legs takes the place of boost, legs and min_legs: give one or "
+                    "the other"
                 )
-        elif None in fixed:
+        elif self.legs is not None and self.min_legs is not None:
             raise ValueError(
-                "give boost and legs, or boost_by_legs for a boost that grows with the legs"
+                "legs is that many legs exactly and min_legs that many or more: give one"
+            )
+        elif self.boost is None or (self.legs is None and self.min_legs is None):
+            raise ValueError(
+                "give boost with legs or min_legs, or boost_by_legs for a boost that grows "
+                "with the legs"
             )
         return self
 
     @property
     def schedule(self) -> tuple[tuple[int, float], ...]:
-        """Each number of legs the boost is for, with its boost as a percentage, fewest first."""
+        """Each number of legs the boost is tried at, with its boost as a percentage, fewest
+        first. A boost for `min_legs` or more is tried at `LEGS_TRIED` numbers of legs."""
         if self.boost_by_legs is not None:
             return tuple(self.boost_by_legs.items())
-        return ((self.legs or MIN_LEGS, self.boost or 0.0),)
+        boost = self.boost or 0.0
+        if self.min_legs is not None:
+            return tuple((legs, boost) for legs in range(self.min_legs, self.min_legs + LEGS_TRIED))
+        return ((self.legs or MIN_LEGS, boost),)
 
     @property
     def grows(self) -> bool:
         """Whether the boost is given by the number of legs."""
         return self.boost_by_legs is not None
 
+    @property
+    def open_ended(self) -> bool:
+        """Whether the boost counts for a parlay longer than the most legs it is tried at:
+        one that grows with the legs, or one for `min_legs` or more."""
+        return self.grows or self.min_legs is not None
+
     def boost_for(self, legs: int) -> float | None:
         """The boost a parlay of this many legs earns, as a percentage. None for none.
 
         In a boost that grows with the legs, the largest number given counts for any
-        parlay longer than it.
+        parlay longer than it, and a boost for `min_legs` or more counts for any parlay
+        that long or longer.
         """
         schedule = dict(self.schedule)
         most = max(schedule)
-        return schedule[most] if self.grows and legs > most else schedule.get(legs)
+        return schedule[most] if self.open_ended and legs > most else schedule.get(legs)
 
 
 class ParlayInsurance(_Parlay, _PaysInBonusBets):

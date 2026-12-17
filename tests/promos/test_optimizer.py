@@ -1406,3 +1406,130 @@ def test_a_profit_boost_on_props_with_no_play_still_says_nothing_fits() -> None:
         optimizer.NO_FIT,
         "Its player props (player_points) were priced in 1 of 1 game it covers.",
     )
+
+
+def test_a_parlay_s_shortest_odds_are_its_whole_price() -> None:
+    # As in "total odds +300 or longer": each leg may be short, the parlay may not.
+    entry = promotion("parlay_boost", boost=25, legs=2, max_stake=25, min_odds=300)
+
+    unhedged = one(entry).unhedged
+
+    assert unhedged is not None
+    whole = valuation.parlay_price([leg.price for leg in unhedged.legs])
+    assert whole >= price(300)
+    assert unhedged.expected_value == pytest.approx(
+        max(
+            valuation.parlay_boost(
+                25.0, [leg.price for leg in parlay], [leg.probability for leg in parlay], 0.25
+            )
+            for parlay in every_parlay(slate(), "fanduel", 2)
+            if valuation.parlay_price([leg.price for leg in parlay]) >= price(300)
+        )
+    )
+
+
+def test_a_boost_for_legs_or_more_tries_that_many_and_more() -> None:
+    entry = promotion("parlay_boost", boost=60, min_legs=2, max_stake=25)
+
+    recommendation = one(entry)
+
+    # Two, three and four legs are tried, and the slate's three games make no parlay of four.
+    assert [legs for legs, _ in recommendation.by_legs] == [2, 3, 4]
+    assert recommendation.by_legs[2] == (4, None)
+    by_brute_force = {
+        legs: best_boost_by_brute_force(slate(), "fanduel", legs, 0.6) for legs in (2, 3)
+    }
+    for legs, value in recommendation.by_legs[:2]:
+        assert value == pytest.approx(by_brute_force[legs])
+    assert recommendation.unhedged is not None
+    assert recommendation.unhedged.expected_value == pytest.approx(max(by_brute_force.values()))
+
+
+def test_a_same_game_only_boost_recommends_no_parlay_across_games() -> None:
+    entry = promotion("parlay_boost", boost=50, legs=2, max_stake=25, parlay_type="same_game")
+    any_parlay = one(promotion("parlay_boost", boost=50, legs=2, max_stake=25))
+
+    recommendation = one(entry)
+
+    assert recommendation.unhedged is None
+    assert any_parlay.unhedged is not None
+    # It still lists the same-game parlays to look up, as a boost for any parlay does.
+    assert recommendation.same_game
+    assert recommendation.same_game == any_parlay.same_game
+    assert recommendation.remarks == (optimizer.SAME_GAME_ONLY,)
+
+
+def test_a_same_game_only_boost_with_none_to_list_says_so() -> None:
+    # Same-game parlays are listed for two legs or three, and this boost is for four.
+    entry = promotion("parlay_boost", boost=50, legs=4, max_stake=25, parlay_type="same_game")
+
+    recommendation = one(entry)
+
+    assert recommendation.unhedged is None
+    assert recommendation.same_game == ()
+    assert recommendation.remarks == (optimizer.NO_SAME_GAME,)
+
+
+def test_a_boost_for_parlays_across_games_lists_no_same_game_parlays() -> None:
+    entry = promotion("parlay_boost", boost=50, legs=2, max_stake=25, parlay_type="across_games")
+
+    recommendation = one(entry)
+
+    assert recommendation.unhedged is not None
+    assert len({leg.event.event_id for leg in recommendation.unhedged.legs}) == 2
+    assert recommendation.same_game == ()
+
+
+def test_a_profit_boost_that_takes_parlays_weighs_them_against_singles() -> None:
+    # A boost this large pays for a parlay's extra margin.
+    entry = promotion("profit_boost", boost=100, max_stake=10, parlays=True)
+    single = one(promotion("profit_boost", boost=100, max_stake=10))
+
+    recommendation = one(entry)
+
+    assert [legs for legs, _ in recommendation.by_legs] == [1, 2, 3, 4]
+    assert single.unhedged is not None
+    assert recommendation.by_legs[0] == (1, pytest.approx(single.unhedged.expected_value))
+    unhedged = recommendation.unhedged
+    assert unhedged is not None
+    assert len(unhedged.legs) > 1
+    assert unhedged.expected_value == pytest.approx(
+        max(value for _, value in recommendation.by_legs if value is not None)
+    )
+    assert unhedged.expected_value > single.unhedged.expected_value
+    # The hedge is on the best single, since a parlay gets none.
+    assert recommendation.hedged == single.hedged
+    assert recommendation.same_game
+
+
+def test_a_profit_boost_that_takes_parlays_keeps_a_better_single() -> None:
+    entry = promotion("profit_boost", boost=5, max_stake=10, parlays=True)
+    single = one(promotion("profit_boost", boost=5, max_stake=10))
+
+    recommendation = one(entry)
+
+    assert recommendation.unhedged == single.unhedged
+    assert recommendation.by_legs[0][0] == 1
+
+
+def test_a_profit_boost_for_a_single_or_a_same_game_parlay_tries_no_parlay_across_games() -> None:
+    entry = promotion(
+        "profit_boost", boost=100, max_stake=10, parlays=True, parlay_type="same_game"
+    )
+    single = one(promotion("profit_boost", boost=100, max_stake=10))
+
+    recommendation = one(entry)
+
+    assert recommendation.unhedged == single.unhedged
+    assert recommendation.by_legs == ()
+    assert recommendation.same_game
+
+
+def test_a_profit_boost_with_parlays_holds_the_whole_parlay_to_its_odds() -> None:
+    entry = promotion("profit_boost", boost=100, max_stake=10, parlays=True, max_odds=150)
+
+    recommendation = one(entry)
+
+    assert recommendation.unhedged is not None
+    whole = valuation.parlay_price([leg.price for leg in recommendation.unhedged.legs])
+    assert whole <= price(150)
