@@ -19,10 +19,10 @@ game.
     uv run python scripts/same_game_three_legs.py
     uv run python scripts/same_game_three_legs.py --first 2006 --last 2025 --split 2015
 
-A game is left out when it has no favourite, when either team's moneyline, spread or the
-total has no line or price, or when the margin, the spread or the total lands on its line
-(a tie or a push), since a pushed leg drops out of the parlay. Each two-way market's
-margin is taken out by scaling its two chances to add up to one.
+A game is left out when its spread is on a whole number, as the tool leaves out, when
+either team's moneyline, spread or the total has no line or price, or when the game is a
+tie or the total lands on its line, since a pushed leg drops out of the parlay. Each
+two-way market's margin is taken out by the power method, as the tool does.
 """
 
 import argparse
@@ -30,6 +30,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from sportstools.odds.maths import decimal_from_american, fair_probabilities
 from sportstools.promos.copula import rectangle
 
 FIRST = 2006  # nflverse's schedules carry moneylines from 2006.
@@ -95,7 +96,9 @@ def _game(row: dict[str, object]) -> Game | None:
     if len(values) < len(names) or not isinstance(season, int):
         return None
     spread, line, home, away, home_ml, away_ml, home_sp, away_sp, over, under = values
-    if spread == 0:
+    if spread.is_integer():
+        # A spread on a whole number, or none, can push, and the tool lists no three legs
+        # with one.
         return None
     # nflverse's spread_line is the home team's expected margin, so the favourite is the
     # home team when it is above 0.
@@ -103,7 +106,7 @@ def _game(row: dict[str, object]) -> Game | None:
     margin = (home - away) * (1 if home_favoured else -1)
     points = home + away
     spread = abs(spread)
-    if margin in (0, spread) or points == line:
+    if margin == 0 or points == line:
         return None
     win = _fair(home_ml, away_ml)
     cover = _fair(home_sp, away_sp)
@@ -114,13 +117,10 @@ def _game(row: dict[str, object]) -> Game | None:
 
 
 def _fair(first: float, second: float) -> float:
-    """The first side's chance, with the margin of a two-way market taken out."""
-    a, b = _implied(first), _implied(second)
-    return a / (a + b)
-
-
-def _implied(american: float) -> float:
-    return 100.0 / (american + 100.0) if american > 0 else -american / (100.0 - american)
+    """The first side's chance, with the margin of a two-way market taken out by the power
+    method, as the tool does."""
+    prices = [decimal_from_american(first), decimal_from_american(second)]
+    return fair_probabilities(prices, "power")[0]
 
 
 def cell(game: Game, region: int, total: int, link: float) -> float:

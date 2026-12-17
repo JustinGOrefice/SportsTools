@@ -295,7 +295,7 @@ def test_a_three_leg_parlay_is_checked_and_logged_with_its_three_legs(
     assert run(settings, odds_api) == 0
     out = capsys.readouterr().out
     assert "    1. Kansas City Chiefs moneyline + Dallas Cowboys +6.5 + Under 47.5" in out
-    assert "A moneyline and a spread are both won on the margin" in out
+    assert "A moneyline and a spread from one game are both settled by the final" in out
 
     args = ["--promotion", "Three-leg boost", "--same-game", "1", "--price", "+2000"]
     assert run(settings, odds_api, *args) == 0

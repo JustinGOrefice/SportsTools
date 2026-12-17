@@ -7,10 +7,10 @@ shortest price the book could offer that is still worth taking with the boost. T
 looks the parlays up in the book's app, and `check` says whether the price he is offered
 clears that mark.
 
-Two legs are a game's side (its moneyline or its spread) with its total. Three are its
-moneyline, its spread and its total. Only the NFL is covered, where how the legs move
-together was measured, and props are not read for a parlay. ROADMAP.md, Phase 5, has the
-measurements.
+Two legs are a game's side (its moneyline or its spread) with its total, or a team's
+moneyline with a half-point spread. Three are its moneyline, a half-point spread and its
+total. Only the NFL is covered, where each was checked against what happened, and props
+are not read for a parlay. ROADMAP.md, Phase 5, has the measurements.
 
 Every leg is won on one of two numbers from the game: the margin between the teams, for
 a moneyline or a spread, or the points scored, for a total. Legs on the margin are
@@ -44,11 +44,11 @@ from sportstools.promos.models import ParlayBoost
 # measure it again.
 SIDE_TOTAL_LINK = 0.0
 
-# The sports the link was measured in. A promotion for any other gets no pairs.
+# The sports the parlays were checked in. A promotion for any other gets none.
 MEASURED_SPORTS = frozenset({NFL})
 
-# How many pairs to show, each from a different game, so that a game the book will not
-# combine leaves others to try.
+# How many parlays of each size to show, each from a different game, so that a game the
+# book will not combine leaves others to try.
 SHOWN = 3
 
 SIDES = frozenset({MONEYLINE, SPREADS})
@@ -57,7 +57,7 @@ SIDES = frozenset({MONEYLINE, SPREADS})
 # of one market on one game either cannot both win or repeat each other. So three is the
 # most these markets give.
 BUILDS: dict[int, tuple[tuple[str, ...], ...]] = {
-    2: ((MONEYLINE, TOTALS), (SPREADS, TOTALS)),
+    2: ((MONEYLINE, TOTALS), (SPREADS, TOTALS), (MONEYLINE, SPREADS)),
     3: ((MONEYLINE, SPREADS, TOTALS),),
 }
 
@@ -73,21 +73,26 @@ class SameGameParlay:
     # What the legs' prices multiply to. The book's price for the parlay is its own, and
     # usually shorter.
     separate_price: float
-    # What the legs' prices come to once how they go together is counted: each leg keeps
-    # its book's margin, set against the fair chance that all of them win. For legs that
-    # are unlinked it is `separate_price`. Legs that win together more often than apart
-    # come to less, which is nearer what the book will offer.
-    linked_price: float
+    # The fair price for the parlay cut by what each leg's price keeps for the book: what
+    # the legs would make together if the book priced the parlay as it prices the legs.
+    # For unlinked legs it is `separate_price`. For a moneyline with a spread, which a
+    # book prices as one, it is where the book's price is likelier to be.
+    likely_price: float
     # The shortest price worth taking with the boost: below it, the parlay loses money on
     # average, or the price is shorter than the promotion allows and gets no boost.
     break_even: float
-    # The expected profit if the book paid `linked_price`, or the longest price the
+    # The expected profit if the book paid `likely_price`, or the longest price the
     # promotion allows when that is shorter, which ranks the parlays.
     expected_value: float
 
     @property
     def event(self) -> Event:
         return self.legs[0].event
+
+    @property
+    def linked(self) -> bool:
+        """Whether a moneyline and a spread are among the legs, which the margin links."""
+        return {MONEYLINE, SPREADS} <= {leg.market for leg in self.legs}
 
 
 @dataclass(frozen=True)
@@ -134,6 +139,37 @@ def chance(legs: Sequence[Leg], link: float = SIDE_TOTAL_LINK) -> float:
     if margin and not _home_favoured(margin):
         link = -link
     return copula.rectangle(first, second, link)
+
+
+def sides_chance(moneyline: Leg, spread: Leg) -> float | None:
+    """The fair chance that a team's moneyline and a spread from the same game both win.
+
+    The final margin settles both, so no link has to be measured. For one team, covering a
+    spread it gives means it has won, and winning means it has covered a spread it gets,
+    so both win at the smaller chance. A favourite's moneyline with the underdog's spread
+    wins only when the favourite wins by less than the points, and since one of the two
+    always wins, that is the two chances added less 1. None when the pair can never win:
+    the underdog's moneyline with the favourite's spread, or two chances too small to
+    overlap. Also None for a spread on a whole number, where a push on the spread changes
+    what the parlay pays. A tie, which each book settles a moneyline on by its own rules,
+    is left out: it is rare, and `scripts/same_game_sides.py` checks these chances on past
+    games without it.
+    """
+    if _pushes((moneyline, spread)):
+        return None
+    joint = chance((moneyline, spread))
+    return joint if joint > 0.0 else None
+
+
+def _pushes(legs: Sequence[Leg]) -> bool:
+    """Whether legs that include a moneyline have a spread on a whole number, which can
+    push and change what the parlay pays."""
+    if not any(leg.market == MONEYLINE for leg in legs):
+        return False
+    return any(
+        leg.market == SPREADS and (leg.outcome.point is None or leg.outcome.point.is_integer())
+        for leg in legs
+    )
 
 
 def _range(legs: Sequence[Leg], high: Callable[[Leg], bool]) -> tuple[float, float] | None:
@@ -208,11 +244,12 @@ def candidates(promotion: ParlayBoost, legs: Sequence[Leg]) -> tuple[SameGamePar
     best of its game, best first, the two-leg parlays before the three-leg ones.
 
     None when the promotion boosts neither two legs nor three, or covers no sport the
-    links were measured in. A leg shorter than the promotion's shortest leg is left out,
-    and so is a parlay whose legs come to a price shorter than its shortest, since the
-    book's own price is usually shorter still, or one that would need a price longer than
-    its longest to be worth taking. A parlay whose legs come to more than its longest
-    price is kept: the book's own price may fall inside.
+    parlays were checked in. A leg shorter than the promotion's shortest leg is left out,
+    and so is a parlay whose likely price is shorter than its shortest, since the book's
+    own price is usually shorter still, or one that would need a price longer than its
+    longest to be worth taking. A parlay whose likely price is past its longest is kept:
+    the book's own price may fall inside. A moneyline with a spread on a whole number is
+    left out, since a push on the spread changes what the parlay pays.
     """
     if not MEASURED_SPORTS & set(promotion.sports):
         return ()
@@ -260,14 +297,16 @@ def _best(
 
 
 def _parlay(promotion: ParlayBoost, legs: Sequence[Leg], boost: float) -> SameGameParlay | None:
+    if _pushes(legs):
+        return None
     probability = chance(legs)
     if probability <= 0.0:
         # The legs cannot all win, or the books' chances leave no room for it.
         return None
     price = valuation.parlay_price([leg.price for leg in legs])
-    linked = math.prod(leg.fair_return for leg in legs) / probability
+    likely = math.prod(leg.fair_return for leg in legs) / probability
     low, high = promotion.min_price, promotion.max_price
-    if low is not None and linked < low:
+    if low is not None and likely < low:
         # The book's own price is usually shorter still, so it would not qualify either.
         return None
     # A price shorter than the promotion's shortest gets no boost, so it is not worth
@@ -279,12 +318,12 @@ def _parlay(promotion: ParlayBoost, legs: Sequence[Leg], boost: float) -> SameGa
     # The legs may come to more than the longest price allowed, where the boost would not
     # apply, while the book's own, shorter price falls inside. The parlay is ranked at the
     # longest price it could be offered and boosted at.
-    best = linked if high is None else min(linked, high)
+    best = likely if high is None else min(likely, high)
     stake = valuation.largest_boosted_stake(best, boost, promotion.max_stake, promotion.max_extra)
     value = valuation.profit_boost(stake, best, boost, promotion.max_extra).expected_value(
         probability
     )
-    return SameGameParlay(tuple(legs), probability, price, linked, needed, value)
+    return SameGameParlay(tuple(legs), probability, price, likely, needed, value)
 
 
 def boost_for(promotion: ParlayBoost, parlay: SameGameParlay) -> float:
