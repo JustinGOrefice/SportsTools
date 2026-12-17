@@ -14,16 +14,22 @@ from sportstools.bets.log import write_log
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.odds.consensus import CONSENSUS_BOOKS
+from sportstools.sleeper.cache import MemoryCache
+from sportstools.smart_bets.pushes import PastGame, PushChances
 from tests.bets.builders import bet, settled
 from tests.markets import entry, write_markets
 from tests.odds.fakes import (
     API_KEY,
+    EVENT_ID,
+    EVENT_ODDS_PATH,
+    EVENTS_PATH,
     ODDS_PATH,
     OTHER_EVENT_ID,
     FakeOddsApi,
     book_json,
     error_json,
     event_json,
+    market_json,
     moneyline_json,
     spreads_json,
     standard_odds_api,
@@ -504,3 +510,144 @@ def test_smart_bets_stops_without_the_pennsylvania_list(
     assert capsys.readouterr().err.startswith(
         f"error: there is no Pennsylvania markets list at {settings.markets_file}."
     )
+
+
+def pass_yards_json(over: float, under: float, point: float = 250.5) -> dict[str, Any]:
+    return market_json(
+        "player_pass_yds",
+        [
+            {"name": "Over", "description": "Quinn Backer", "price": over, "point": point},
+            {"name": "Under", "description": "Quinn Backer", "price": under, "point": point},
+        ],
+    )
+
+
+def props_json(event_id: str = EVENT_ID) -> dict[str, Any]:
+    """Quinn Backer's passing yards, where FanDuel pays more on the over than four books."""
+    others = [book_json(key, key.title(), [pass_yards_json(1.91, 1.91)]) for key in OTHER_BOOKS]
+    fanduel = book_json("fanduel", "FanDuel", [pass_yards_json(2.15, 1.71)])
+    return event_json(event_id, bookmakers=[*others, fanduel])
+
+
+@pytest.fixture
+def props_api(odds_api: FakeOddsApi) -> FakeOddsApi:
+    odds_api.routes[EVENT_ODDS_PATH] = props_json()
+    odds_api.routes[EVENT_ODDS_PATH.replace(EVENT_ID, OTHER_EVENT_ID)] = props_json(OTHER_EVENT_ID)
+    return odds_api
+
+
+def test_smart_bets_read_player_props_one_game_at_a_time(
+    props_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    arguments = ["smart-bets", "--markets", "--props", "player_pass_yds", "--games", "chiefs"]
+
+    assert main(arguments, settings=settings, odds=props_api.client()) == 0
+
+    # The free list of games, then the one game the Chiefs play, and nothing sport-wide.
+    assert [request.partition("?")[0] for request in props_api.requests] == [
+        EVENTS_PATH,
+        EVENT_ODDS_PATH,
+    ]
+    out = capsys.readouterr().out
+    assert "Player props (player_pass_yds) were read in 1 game, one game at a time." in out
+    assert "1. Quinn Backer: Over 250.5 +115 at FanDuel (player_pass_yds)" in out
+    assert "This read used 1 credit of The Odds API." in out
+
+
+def test_smart_bets_say_what_reading_props_would_cost_and_read_no_prices(
+    props_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    arguments = ["smart-bets", "--props", "player_pass_yds", "--cost"]
+
+    assert main(arguments, settings=settings, odds=props_api.client()) == 0
+
+    assert [request.partition("?")[0] for request in props_api.requests] == [EVENTS_PATH]
+    assert capsys.readouterr().out.splitlines() == [
+        "Reading the prices for the smart bets costs at most 5 credits of The Odds API:",
+        "  3 credits for the main markets of every game at once",
+        "  2 credits for player props in 2 games, read one at a time",
+        (
+            "Prices read in the last ten minutes are reused at no cost and are not counted "
+            "here, unless --refresh is given."
+        ),
+    ]
+
+
+def test_smart_bets_read_nothing_when_props_would_cost_more_than_allowed(
+    props_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    arguments = ["smart-bets", "--props", "player_pass_yds", "--max-credits", "1"]
+
+    assert main(arguments, settings=settings, odds=props_api.client()) == 1
+
+    assert [request.partition("?")[0] for request in props_api.requests] == [EVENTS_PATH]
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        "Nothing was read: the player props could cost 2 credits, more than the 1 credit "
+        "allowed. Name fewer games with --games or fewer markets with --props, or allow it "
+        "with --max-credits 2."
+    )
+
+    assert main([*arguments[:-1], "2"], settings=settings, odds=props_api.client()) == 0
+
+
+def test_smart_bets_reuse_kept_props_at_no_cost(
+    props_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cache = MemoryCache(clock=props_api.clock)
+    arguments = ["smart-bets", "--markets", "--props", "player_pass_yds"]
+    assert main(arguments, settings=settings, odds=props_api.client(cache=cache)) == 0
+    capsys.readouterr()
+
+    rerun = [*arguments, "--max-credits", "0"]
+    assert main(rerun, settings=settings, odds=props_api.client(cache=cache)) == 0
+
+    out = capsys.readouterr().out
+    assert "This read used no credits: every price was reused from the last ten minutes." in out
+
+
+def test_smart_bets_need_a_market_or_a_prop(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["smart-bets", "--markets"], settings=settings, odds=odds_api.client()) == 2
+
+    assert odds_api.requests == []
+    assert capsys.readouterr().err == (
+        "error: --markets with none named needs --props, or there is nothing to read.\n"
+    )
+
+
+@pytest.mark.parametrize("market", ["h2h", "player pass yds", " "])
+def test_smart_bets_reject_a_prop_market_that_is_not_one(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str], market: str
+) -> None:
+    with pytest.raises(SystemExit):
+        main(["smart-bets", "--props", market], settings=settings, odds=odds_api.client())
+
+    assert odds_api.requests == []
+    assert "--props" in capsys.readouterr().err
+
+
+def test_smart_bets_count_the_chance_of_a_push_on_a_whole_number_spread(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    spread = [
+        {"name": "Kansas City Chiefs", "price": 1.91, "point": -3.0},
+        {"name": "Dallas Cowboys", "price": 1.91, "point": 3.0},
+    ]
+    others = [book_json(key, key.title(), [market_json("spreads", spread)]) for key in OTHER_BOOKS]
+    better = [{**spread[0], "price": 2.15}, {**spread[1], "price": 1.71}]
+    fanduel = book_json("fanduel", "FanDuel", [market_json("spreads", better)])
+    odds_api.routes[ODDS_PATH] = [event_json(bookmakers=[*others, fanduel])]
+    pushes = PushChances(
+        [PastGame(2020 + n % 5, 3.0, 3 if n < 10 else 7, None, 44) for n in range(100)],
+        min_games=100,
+    )
+
+    arguments = ["smart-bets", "--markets", "spreads"]
+    assert main(arguments, settings=settings, odds=odds_api.client(), pushes=pushes) == 0
+
+    out = capsys.readouterr().out
+    assert "1. Kansas City Chiefs -3 +115 at FanDuel" in out
+    assert "The Kansas City Chiefs can win by exactly 3, which is a push" in out
+    assert "10.0% of the 100 NFL games from 2020 to 2024 that closed at this spread" in out
+    assert "nflverse (CC BY 4.0)" in out

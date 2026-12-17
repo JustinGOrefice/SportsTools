@@ -4,19 +4,27 @@ from dataclasses import replace
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
+import pytest
+
 from sportstools.odds.consensus import FairChance
-from sportstools.odds.models import Usage
-from sportstools.smart_bets.finder import Stake, StakeLimits, find_bets, size_stakes
+from sportstools.odds.metered import Spent
+from sportstools.odds.models import Outcome, Usage
+from sportstools.promos.legs import Leg
+from sportstools.smart_bets.finder import SmartBet, Stake, StakeLimits, find_bets, size_stakes
+from sportstools.smart_bets.pushes import PushChance
 from sportstools.smart_bets.report import (
     HELPLINE,
     NO_LIMITS_NOTE,
     NOTES,
+    RESULTS_NOTE,
     RULES_NOTE,
     SmartBetReport,
+    over_the_cap,
     percent,
+    render_cost,
     render_text,
 )
-from tests.promos.builders import NOW, book, moneyline
+from tests.promos.builders import NOW, UPDATED, book, event, moneyline, price
 from tests.smart_bets.builders import bet, game_with
 
 EASTERN = ZoneInfo("America/New_York")
@@ -347,3 +355,183 @@ def test_a_list_with_none_of_the_markets_says_nothing_was_read() -> None:
     ) in out
     assert "Left out" not in out
     assert "no upcoming games" not in out
+
+
+def spread_bet(push: PushChance | None) -> SmartBet:
+    """A made-up bet on the home team giving 3 points, at +115 with a 49% fair chance."""
+    leg = Leg(
+        event(),
+        "fanduel",
+        "spreads",
+        Outcome("Home Team", price(+115), -3.0),
+        UPDATED,
+        FairChance(0.49, 5),
+    )
+    return SmartBet(leg, push=push)
+
+
+def test_a_whole_number_line_says_how_often_it_pushes_and_what_that_leaves() -> None:
+    found = PushChance(0.094, 433, 0.0, 2015, 2025)
+    report = SmartBetReport(THURSDAY, [spread_bet(found)], games=1)
+
+    lines = render_text(report).splitlines()
+
+    assert lines[3:8] == [
+        "1. Home Team -3 +115 at FanDuel",
+        "     Away Team at Home Team, Sun Dec 13, 1:00 PM EST",
+        (
+            "     Fair chance 49.0% from 5 books if it is not a push, which is a fair price of "
+            "+104. Price seen 12 min ago."
+        ),
+        (
+            "     The Home Team can win by exactly 3, which is a push: the stake comes back. "
+            "9.4% of the 433 NFL games from 2015 to 2025 that closed at this spread landed on "
+            "it. So it wins 44.4% of the time and loses 46.2%, and the edge counts only the "
+            "games that are not a push."
+        ),
+        "     Estimated edge: 4.8%, or $4.85 for each $100 staked.",
+    ]
+    assert RESULTS_NOTE in lines
+
+
+def test_a_push_chance_from_games_further_out_says_how_far() -> None:
+    found = PushChance(0.03, 402, 1.5, 2020, 2020)
+    bet = replace(spread_bet(found), leg=replace(spread_bet(found).leg, market="totals"))
+
+    out = render_text(SmartBetReport(THURSDAY, [bet], games=1))
+
+    assert "3.0% of the 402 NFL games in 2020 that closed within 1.5 points of this total" in out
+
+
+def test_a_whole_number_line_without_a_chance_says_its_edge_is_a_little_high() -> None:
+    report = SmartBetReport(THURSDAY, [spread_bet(None)], games=1)
+
+    out = render_text(report)
+
+    assert (
+        "     The Home Team can win by exactly 3, which is a push, and the chance of that is not "
+        "counted, so the edge is a little high."
+    ) in out
+    assert "if it is not a push" not in out
+    assert RESULTS_NOTE not in out
+
+
+def test_a_failed_read_of_the_results_is_named_when_a_line_can_push() -> None:
+    error = "Could not load nflverse's results: offline"
+
+    pushing = render_text(SmartBetReport(THURSDAY, [spread_bet(None)], 1, push_error=error))
+    not_pushing = render_text(replace(one_bet_report(), push_error=error))
+
+    assert (
+        "The chance of a push could not be worked out (Could not load nflverse's results: "
+        "offline), so no edge on a whole-number line counts it, and each such edge is a "
+        "little high."
+    ) in pushing.splitlines()
+    assert "could not be worked out" not in not_pushing
+
+
+def prop_bet(estimated: int) -> SmartBet:
+    leg = Leg(
+        event(),
+        "draftkings",
+        "player_pass_yds_alternate",
+        Outcome("Over", price(+160), 260.5, "Quinn Backer"),
+        UPDATED,
+        FairChance(0.42, 5, estimated),
+    )
+    return SmartBet(leg)
+
+
+def test_a_prop_whose_chance_rests_on_estimates_says_how_rough_they_are() -> None:
+    all_five = render_text(SmartBetReport(THURSDAY, [prop_bet(5)], 1)).splitlines()
+    one = render_text(SmartBetReport(THURSDAY, [prop_bet(1)], 1)).splitlines()
+    two = render_text(SmartBetReport(THURSDAY, [prop_bet(2)], 1)).splitlines()
+
+    assert (
+        all_five[3] == "1. Quinn Backer: Over 260.5 +160 at DraftKings (player_pass_yds_alternate)"
+    )
+    assert all_five[6] == (
+        "     None of the books prices both sides of this line, so its fair chance was "
+        "estimated from the nearest line it prices in full. Where that could be checked it "
+        "was about 2.8 points out on average, and a little high, which can make an edge "
+        "that is not there."
+    )
+    assert one[6].startswith("     1 of the books prices one side of this line, so")
+    assert two[6].startswith("     2 of the books price one side of this line, so")
+    assert not any("push" in line for line in all_five)
+    assert not any("estimated from" in line for line in render_text(one_bet_report()).split("\n"))
+
+
+def test_the_props_read_are_named_with_the_games_they_were_read_in() -> None:
+    props = ("player_pass_yds", "player_rush_yds")
+    read = SmartBetReport(THURSDAY, [], 2, props=props, prop_games=2)
+    one = replace(read, prop_games=1)
+    none = replace(read, prop_games=0)
+
+    assert render_text(read).splitlines()[2] == (
+        "Player props (player_pass_yds and player_rush_yds) were read in 2 games, one game "
+        "at a time."
+    )
+    assert "were read in 1 game, one game at a time." in render_text(one)
+    assert (
+        "No game that has not kicked off was read for player props (player_pass_yds and "
+        "player_rush_yds)."
+    ) in render_text(none)
+    assert "Player props" not in render_text(replace(read, read=False))
+
+
+def test_the_credits_the_read_used_are_noted() -> None:
+    out = render_text(SmartBetReport(THURSDAY, [], 1, spent=Spent(4)))
+
+    assert "This read used 4 credits of The Odds API." in out.splitlines()
+
+
+def test_the_cost_before_a_read_names_each_part() -> None:
+    assert render_cost(3, 2, 4).splitlines() == [
+        "Reading the prices for the smart bets costs at most 7 credits of The Odds API:",
+        "  3 credits for the main markets of every game at once",
+        "  4 credits for player props in 2 games, read one at a time",
+        (
+            "Prices read in the last ten minutes are reused at no cost and are not counted "
+            "here, unless --refresh is given."
+        ),
+    ]
+    assert render_cost(1, 0, 0).splitlines()[1:2] == [
+        "  1 credit for the main markets of every game at once"
+    ]
+    assert "player props in 1 game," in render_cost(0, 1, 1)
+    assert render_cost(0, 0, 0) == (
+        "Reading the prices for the smart bets costs no credits of The Odds API now."
+    )
+
+
+def test_a_read_over_the_cap_says_how_to_allow_it() -> None:
+    assert over_the_cap(32, 20) == (
+        "Nothing was read: the player props could cost 32 credits, more than the 20 credits "
+        "allowed. Name fewer games with --games or fewer markets with --props, or allow it "
+        "with --max-credits 32."
+    )
+    assert "could cost 1 credit, more than the 0 credits" in over_the_cap(1, 0)
+
+
+@pytest.mark.parametrize(
+    ("market", "outcome", "landing"),
+    [
+        ("spreads", Outcome("Away Team", price(+115), 3.0), "The Away Team can lose by exactly 3"),
+        ("spreads", Outcome("Away Team", price(+115), 0.0), "The game can end in a tie"),
+        ("totals", Outcome("Over", price(+115), 44.0), "The two teams can score exactly 44 points"),
+        (
+            "player_pass_yds",
+            Outcome("Over", price(+115), 250.0, "Quinn Backer"),
+            "The result can land on exactly 250",
+        ),
+    ],
+)
+def test_a_whole_number_line_says_how_the_game_can_land_on_it(
+    market: str, outcome: Outcome, landing: str
+) -> None:
+    leg = replace(spread_bet(None).leg, market=market, outcome=outcome)
+
+    out = render_text(SmartBetReport(THURSDAY, [SmartBet(leg)], games=1))
+
+    assert f"     {landing}, which is a push, and the chance of that is not counted" in out

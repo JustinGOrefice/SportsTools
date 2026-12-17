@@ -1233,6 +1233,32 @@ Stakes are 25% of the Kelly amount on a budget of $2,000.00, with at most $40.00
   budget is spent or the loss limit is reached, the prices are still listed, with no stake
   and the reason. `--bankroll` and `--max-stake` can lower a figure for one run
   and never raise it. A rules file or a bet log that cannot be read stops the command.
+- **A whole-number line can push.** A spread of 3 or a total of 44 can land exactly on
+  the line, and the stake comes back. The books' prices leave that out, so for an NFL
+  spread or total on a whole number the list says so and works the chance of a push into
+  the edge: the share of past games that landed on the line, among the 400 or more games
+  since 2015 whose closing line was nearest to it, from nflverse's results. A favourite of
+  3 won by exactly 3 in about one game in ten. The fair price and the stake are the same
+  with or without a push; only the edge shrinks. The results are read only when such a
+  line could make the list, and kept for a day. If they cannot be read, the list says so and each
+  such edge is a little high.
+- **Player props** are read with `--props`, one game at a time, which costs a credit for
+  each market in each game, so the command says what the read would cost first:
+
+  ```bash
+  uv run sportstools smart-bets --props player_pass_yds --cost          # the cost, nothing read
+  uv run sportstools smart-bets --markets --props player_pass_yds --games Chiefs Lions
+  ```
+
+  `--markets` with nothing after it leaves out the moneylines, spreads and totals, and
+  `--games` reads only the games those teams play. Props that could cost more than 20
+  credits is not made unless `--max-credits` allows it; prices kept from the last ten
+  minutes are not counted. A prop's fair chance is the consensus where four books price
+  both sides of its line. Where none does, it is estimated from the nearest line they
+  price in full, as for [profit boosts](#promotions), and the list says how rough that
+  is. A prop is listed only where your Pennsylvania markets list has it. A whole-number
+  prop line can push too, and that chance is not counted, so its edge says it is a
+  little high.
 - `--min-edge 2` lists only edges of 2% or more. `--markets h2h` reads only moneylines:
   each market read costs one credit, and prices are reused for ten minutes unless you
   pass `--refresh`. `--sport` reads another sport by its key at The Odds API.
@@ -1459,10 +1485,14 @@ Projections against results, for players projected for 5 points or more
   fitted about as well, a range that leaves out the 1.06 the model had used until then.
   The held-out 2020 to 2026 seasons alone gave 0.98 and 0.99. `BASELINE_SPREAD_SCALE`, for
   the baseline, is 1.06: over the 2016 to 2026 seasons, 188 weeks, it fitted best between
-  1.07 and 1.08, with 1.02 to 1.12 fitting about as well. The backtest grades the spreads
-  with the setting in them, so a range that holds 1.00 means the setting still fits. The
-  same line gives the setting that would fit best and the range around it. Change a
-  setting only when it falls outside that range on a run over many seasons.
+  1.07 and 1.08, with 1.02 to 1.12 fitting about as well. Both settings were checked
+  again on 2026-12-17 with no points and a full point for each reception, over the 2013
+  to 2026 seasons: the model fitted best at 0.98 and 1.02 and the baseline at 1.09 and
+  1.08, and each range held the setting in use, so one value serves every scoring. The
+  backtest grades the spreads with the setting in them, so a range that holds 1.00 means
+  the setting still fits. The same line gives the setting that would fit best and the
+  range around it. Change a setting only when it falls outside that range on a run over
+  many seasons.
 - **The gaps behind the confident calls.** A call is confident when the starter is
   projected well ahead of the other player. For the calls stated at 80% or more, the
   backtest compares that projected gap with the gap the two players finished with. When
@@ -1476,13 +1506,15 @@ Projections against results, for players projected for 5 points or more
   confidence holds that as `SAME_GAME_LINK`, a named setting in
   `src/sportstools/lineup/confidence.py`: 0 treats the two scores as independent, and 1
   as rising and falling as one. It is 0, because across the 2025 and 2026 seasons the
-  misses of two players in the same game had nothing in common. The backtest measures
-  the link from every two players in one game who could meet in a call, whichever teams
-  they were dealt to, and gives it for teammates and for opponents too. The measured link
-  is the figure to put in the setting after a later run. Calls between two players in the
-  same game are still scored apart from the rest, but they are few, and they change with
-  the teams dealt. When that line is outside its margin and the link is not, run it again
-  with more `--leagues` or another `--seed` before reading much into it.
+  misses of two players in the same game had nothing in common, and over the 2013 to
+  2026 seasons it came out at 0.00 with no points, half a point and a full point for
+  each reception. The backtest measures the link from every two players in one game who
+  could meet in a call, whichever teams they were dealt to, and gives it for teammates
+  and for opponents too. The measured link is the figure to put in the setting after a
+  later run. Calls between two players in the same game are still scored apart from the
+  rest, but they are few, and they change with the teams dealt. When that line is outside
+  its margin and the link is not, run it again with more `--leagues` or another `--seed`
+  before reading much into it.
 - **Projections against results.** Bias, the typical miss and how often a result fell
   inside one spread and two, by position, for players projected for `--min-points` or more.
 

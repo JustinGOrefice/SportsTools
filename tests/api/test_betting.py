@@ -7,7 +7,7 @@ must say what the terminal says.
 """
 
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -25,6 +25,7 @@ from sportstools.bets.log import read_log, write_log
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.sleeper.cache import MemoryCache
+from sportstools.smart_bets.pushes import PastGame, PushChances
 from sportstools.smart_bets.report import HELPLINE
 from tests.api.builders import FROM_APP, Recorder, make_client, make_engine, make_settings
 from tests.bets.builders import bet, settled
@@ -39,6 +40,7 @@ from tests.odds.fakes import (
     book_json,
     error_json,
     event_json,
+    market_json,
     moneyline_json,
     spreads_json,
     standard_odds_api,
@@ -883,3 +885,36 @@ def test_a_parlay_boost_on_props_reads_which_team_each_player_is_on(
     assert response.status_code == 200
     # Sleeper's player list, for each player's team, which costs no credits.
     assert "/players/nfl" in recorder.sleeper.requests
+
+
+def test_the_smart_bets_page_counts_the_chance_of_a_push(
+    recorder: Recorder, settings: Settings, odds_api: FakeOddsApi, prices: MemoryCache
+) -> None:
+    line = [
+        {"name": "Kansas City Chiefs", "price": 1.91, "point": -3.0},
+        {"name": "Dallas Cowboys", "price": 1.91, "point": 3.0},
+    ]
+    others = [book_json(key, key.title(), [market_json("spreads", line)]) for key in OTHER_BOOKS]
+    better = [{**line[0], "price": 2.15}, {**line[1], "price": 1.71}]
+    fanduel = book_json("fanduel", "FanDuel", [market_json("spreads", better)])
+    odds_api.routes[ODDS_PATH] = [event_json(bookmakers=[*others, fanduel])]
+    asked: list[date] = []
+
+    def pushes(today: date) -> PushChances:
+        asked.append(today)
+        return PushChances([PastGame(2024, 3.0, 3, None, 44)], min_games=1)
+
+    recorder.now = NOW
+    engine = make_engine(
+        recorder,
+        settings,
+        prices=prices,
+        odds=lambda cache: odds_api.client(cache=cache),
+        pushes=pushes,
+    )
+
+    page = make_client(engine).post("/api/smart-bets/prices", headers=FROM_APP).json()
+
+    # The one past game near the line landed on it, so the bet always pushes: no edge.
+    assert page["bets"] == []
+    assert asked == [NOW.astimezone(EASTERN).date()]

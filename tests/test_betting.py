@@ -1,14 +1,19 @@
 """What the command line and the web service share for the promotions' prices."""
 
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import timedelta
 
 from sportstools.betting import (
     GameRead,
+    SmartBetChoices,
     game_reads,
     pairs_props,
     players_from,
     read_cost,
+    smart_bet_report,
+    smart_prop_reads,
+    smart_read_cost,
     with_game,
 )
 from sportstools.odds.consensus import CONSENSUS_BOOKS, fair_chances
@@ -16,10 +21,30 @@ from sportstools.odds.models import Event, Market, OddsSource, Outcome, Usage
 from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.teams import NFL_TEAMS
 from sportstools.odds.the_odds_api import NFL, credit_cost
+from sportstools.projections.nflverse import NflverseError
 from sportstools.promos.models import AnyPromotion
+from sportstools.smart_bets.pushes import LazyPushes, PastGame, PushChances
+from sportstools.smart_bets.rules import StakePlan
 from tests.fakes import standard_sleeper
 from tests.markets import EVERYTHING
-from tests.promos.builders import NOW, UPDATED, book, event, moneyline, price, promotion
+from tests.promos.builders import (
+    NOW,
+    UPDATED,
+    book,
+    event,
+    moneyline,
+    price,
+    promotion,
+    spread,
+)
+
+
+def passing_yards(line: float, over: float, under: float) -> Market:
+    sides = (
+        Outcome("Over", price(over), line, "Quinn Backer"),
+        Outcome("Under", price(under), line, "Quinn Backer"),
+    )
+    return Market("player_pass_yds", UPDATED, sides)
 
 
 def points(player: str, line: float, over: float, under: float) -> Market:
@@ -198,3 +223,108 @@ def test_without_sleepers_player_list_no_player_is_placed() -> None:
 
     with sleeper.client() as client:
         assert players_from(client) is None
+
+
+SMART_PROPS = SmartBetChoices(markets=("h2h",), props=tuple(PROPS))
+
+
+def test_smart_bets_read_props_in_every_game_that_has_not_kicked_off() -> None:
+    reads = smart_prop_reads(SMART_PROPS, SCHEDULE, NOW, EVERYTHING)
+
+    assert reads == [GameRead(NFL, "game-1", tuple(PROPS)), GameRead(NFL, "game-2", tuple(PROPS))]
+    cost = smart_read_cost(SMART_PROPS, SCHEDULE, NOW, EVERYTHING)
+    assert cost.sport_wide == credit_cost(["h2h"], CONSENSUS_BOOKS)
+    assert cost.one_game == 2 * credit_cost(PROPS, CONSENSUS_BOOKS)
+
+
+def test_smart_bets_read_props_only_in_the_games_the_teams_named_play() -> None:
+    choices = replace(SMART_PROPS, markets=(), teams=("other HOME", "Nobody"))
+
+    assert smart_prop_reads(choices, SCHEDULE, NOW, EVERYTHING) == [
+        GameRead(NFL, "game-2", tuple(PROPS))
+    ]
+    assert smart_read_cost(choices, SCHEDULE, NOW, EVERYTHING).sport_wide == 0
+
+
+def test_smart_bets_read_no_prop_off_the_pennsylvania_list() -> None:
+    choices = replace(SMART_PROPS, props=("player_receptions", "player_pass_yds"))
+    unlisted = PaMarkets(frozenset())
+
+    assert smart_prop_reads(choices, SCHEDULE, NOW, EVERYTHING) == [
+        GameRead(NFL, "game-1", ("player_pass_yds",)),
+        GameRead(NFL, "game-2", ("player_pass_yds",)),
+    ]
+    assert smart_prop_reads(choices, SCHEDULE, NOW, unlisted) == []
+    assert smart_read_cost(choices, SCHEDULE, NOW, unlisted).total == 0
+    # Without props, nothing is read one game at a time and the list of games is not read.
+    assert smart_prop_reads(SmartBetChoices(), SCHEDULE, NOW, EVERYTHING) == []
+
+
+class Prices(Games):
+    """The made-up games, with one game's props read at the books that price them."""
+
+    def __init__(self, props: Event, *games: Event) -> None:
+        super().__init__(*games)
+        self.props = props
+        self.reads: list[tuple[str, tuple[str, ...]]] = []
+
+    def odds(self, sport: str, markets: Sequence[str], books: Sequence[str]) -> list[Event]:
+        return []
+
+    def event_odds(
+        self, sport: str, event_id: str, markets: Sequence[str], books: Sequence[str]
+    ) -> Event:
+        self.reads.append((event_id, tuple(markets)))
+        return replace(self.props, event_id=event_id)
+
+
+def test_the_smart_bets_list_a_prop_read_one_game_at_a_time() -> None:
+    sides = [
+        book(key, passing_yards(250.5, -110, -110))
+        for key in ("betmgm", "betrivers", "pinnacle", "lowvig")
+    ]
+    props = event(*sides, book("fanduel", passing_yards(250.5, +115, -140)))
+    source = Prices(props, event(event_id="game-1"))
+    choices = SmartBetChoices(markets=(), props=("player_pass_yds",))
+
+    report = smart_bet_report(choices, StakePlan(), source, NOW, EVERYTHING)
+
+    assert source.reads == [("game-1", ("player_pass_yds",))]
+    (found,) = report.bets
+    assert found.leg.market == "player_pass_yds"
+    assert found.leg.outcome.description == "Quinn Backer"
+    assert report.read
+    assert report.props == ("player_pass_yds",)
+    assert report.prop_games == 1
+    assert report.games == 1
+    assert report.push_error is None
+
+
+def test_the_smart_bets_count_a_push_and_say_when_its_chance_could_not_be_read() -> None:
+    sides = [
+        book(key, spread(-110, -110, point=-3.0))
+        for key in ("betmgm", "betrivers", "pinnacle", "lowvig")
+    ]
+    game = event(*sides, book("fanduel", spread(+115, -135, point=-3.0)))
+    source = Games(game)
+    source.odds = lambda sport, markets, books: [game]  # type: ignore[method-assign]
+
+    def offline() -> PushChances:
+        raise NflverseError("Could not load nflverse's results: offline")
+
+    def known() -> PushChances:
+        return PushChances([PastGame(2020, 3.0, 3, None, 40)], min_games=1)
+
+    choices = SmartBetChoices(markets=("spreads",))
+    failed = smart_bet_report(
+        choices, StakePlan(), source, NOW, EVERYTHING, pushes=LazyPushes(offline)
+    )
+    read = smart_bet_report(choices, StakePlan(), source, NOW, EVERYTHING, pushes=LazyPushes(known))
+
+    (unknown,) = failed.bets
+    assert unknown.can_push
+    assert unknown.push is None
+    assert failed.push_error == "Could not load nflverse's results: offline"
+    # Every past game near the line landed on it, so the bet always pushes and has no edge.
+    assert read.bets == []
+    assert read.push_error is None
