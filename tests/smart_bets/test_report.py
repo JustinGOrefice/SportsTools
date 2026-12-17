@@ -9,7 +9,7 @@ import pytest
 from sportstools.odds.consensus import FairChance
 from sportstools.odds.metered import Spent
 from sportstools.odds.models import Outcome, Usage
-from sportstools.promos.optimizer import Leg
+from sportstools.promos.legs import Leg
 from sportstools.smart_bets.finder import SmartBet, Stake, StakeLimits, find_bets, size_stakes
 from sportstools.smart_bets.pushes import PushChance
 from sportstools.smart_bets.report import (

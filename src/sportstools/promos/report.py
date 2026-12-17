@@ -4,15 +4,18 @@ It holds the owner's own promotions and a provider's prices, so it is printed an
 committed.
 """
 
+import math
+import shlex
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, time, timedelta, tzinfo
 
 from sportstools.bets.bankroll import Standing
 from sportstools.odds.consensus import TRUSTED_BOOKS, TYPICAL_ESTIMATE_MISS, FairChance
-from sportstools.odds.maths import american_from_decimal
+from sportstools.odds.maths import EVEN_MONEY, american_from_decimal
 from sportstools.odds.metered import Spent
 from sportstools.odds.models import BOOK_NAMES, MONEYLINE, OUTRIGHTS, SPREADS, Usage
+from sportstools.promos.legs import Leg
 from sportstools.promos.models import (
     END_OF_DAY,
     PENNSYLVANIA,
@@ -27,7 +30,8 @@ from sportstools.promos.models import (
     ProfitBoost,
     Promotion,
 )
-from sportstools.promos.optimizer import NO_FIT, Leg, Option, Recommendation
+from sportstools.promos.optimizer import NO_FIT, Option, Recommendation
+from sportstools.promos.same_game import SHOWN, SameGameCheck, SameGameParlay
 from sportstools.promos.valuation import parlay_price, parlay_probability
 
 NOTES = (
@@ -78,6 +82,17 @@ def money(amount: float) -> str:
 
 def american(price: float) -> str:
     return f"{american_from_decimal(price):+d}"
+
+
+def at_least(price: float) -> str:
+    """The shortest whole American odds at or above a decimal price.
+
+    A break-even price is rounded toward the longer side, so that the odds shown are worth
+    taking: +206.3 shows as +207, and -125.6 as -125.
+    """
+    exact = (price - 1.0) * 100.0 if price >= EVEN_MONEY else -100.0 / (price - 1.0)
+    # A hair off a whole number is that number, not the one after it.
+    return f"{math.ceil(round(exact, 6)):+d}"
 
 
 def when(moment: datetime, zone: tzinfo | None, now: datetime | None = None) -> str:
@@ -494,7 +509,119 @@ def _not_cash(promotion: AnyPromotion) -> list[str]:
     return [f"    {worth} of each figure is the reward at your value, not cash."]
 
 
-def _section(recommendation: Recommendation, now: datetime, standing: Standing | None) -> str:
+def _same_game(recommendation: Recommendation, now: datetime) -> list[str]:
+    """For a parlay boost: same-game parlays to look up, and the price each needs."""
+    if not recommendation.same_game:
+        return []
+    lines = [
+        "  Same-game parlays to look up in the app: the book sets its own price for these, "
+        "which the tool cannot see.",
+    ]
+    for number, parlay in enumerate(recommendation.same_game, start=1):
+        lines.append(f"    {number}. {_both(parlay)}")
+        lines += _parlay_lines(parlay, now)
+    lines.append(
+        "    In the NFL a game's side and its total were measured as unlinked, so each fair "
+        "chance is the two legs' chances multiplied."
+    )
+    return lines
+
+
+def _both(parlay: SameGameParlay) -> str:
+    """The pair as it would be read out: Chiefs -3.5 + Over 47.5."""
+    side, total = (_bare(leg) for leg in parlay.legs)
+    return f"{side} + {total}"
+
+
+def _parlay_lines(parlay: SameGameParlay, now: datetime, indent: str = "       ") -> list[str]:
+    seen = min(leg.updated for leg in parlay.legs)
+    return [
+        f"{indent}{game(parlay.side, now.tzinfo)}",
+        (
+            f"{indent}Fair chance {parlay.probability:.1%}. Apart, the legs make "
+            f"{american(parlay.separate_price)}. Worth taking at {at_least(parlay.break_even)} "
+            f"or longer. Prices seen {age(now - seen)} ago."
+        ),
+    ]
+
+
+def how_to_check(recommendation: Recommendation) -> list[str]:
+    """The command that checks the price the book offers for one of the same-game parlays."""
+    if not recommendation.same_game:
+        return []
+    name = shlex.quote(recommendation.promotion.name)
+    last = min(SHOWN, len(recommendation.same_game))
+    numbers = "1" if last == 1 else f"1 to {last}"
+    return [
+        f"    To check the price the app offers for parlay {numbers}, with N its number and "
+        "ODDS the price in American odds, such as +250:",
+        f"      uv run sportstools promos --promotion {name} --same-game N --price ODDS",
+    ]
+
+
+def check_lines(found: SameGameCheck, promotion: ParlayBoost, now: datetime) -> list[str]:
+    """What a price offered for a same-game parlay is worth with the boost."""
+    parlay = found.parlay
+    lines = [
+        f"{promotion.name}: {describe(promotion)}",
+        f"  {_both(parlay)}, offered at {american(found.price)}",
+        *_parlay_lines(parlay, now, "    "),
+    ]
+    if not found.qualifies:
+        lines.append(
+            f"  {american(found.price)} is outside this promotion's odds limits, so the boost "
+            "would not apply."
+        )
+        return lines
+    boost = promotion.boost_for(2) or 0.0
+    lines += [
+        f"  Stake: {money(found.stake)}, with the {boost:g}% boost",
+        f"  Expected value: {money(found.expected_value)}",
+    ]
+    if found.worth_taking:
+        lines.append("  Worth taking at this price.")
+    else:
+        lines.append(
+            f"  Not worth taking: the price is shorter than {at_least(parlay.break_even)}, so "
+            "it loses money on average even with the boost."
+        )
+    return lines
+
+
+def log_command(found: SameGameCheck, promotion: ParlayBoost) -> str:
+    """The command that logs a same-game parlay once it is placed at the price checked."""
+    parlay = found.parlay
+    event = parlay.side.event
+    teams = f"{event.away_team or 'Away team'} at {event.home_team or 'home team'}"
+    kickoff = event.kickoff.astimezone(PENNSYLVANIA).replace(tzinfo=None)
+    words = [
+        "uv run sportstools bets add",
+        f"--book {promotion.book}",
+        f"--event {shlex.quote(teams)}",
+        f"--kickoff {kickoff.isoformat(timespec='minutes')}",
+        "--market parlay",
+        "--legs 2",
+        f"--pick {shlex.quote(_both(parlay))}",
+        f"--odds {american(found.price)}",
+        f"--boost {promotion.boost_for(2) or 0.0:g}",
+    ]
+    if promotion.max_extra is not None:
+        words.append(f"--boost-cap {promotion.max_extra:g}")
+    words += [f"--stake {found.stake:.2f}", "--note 'same-game parlay'"]
+    return " ".join(words)
+
+
+def _bare(leg: Leg) -> str:
+    """A leg without its price or its book: Chiefs -3.5, Over 47.5."""
+    return pick(leg).rsplit(" at ", 1)[0].rsplit(" ", 1)[0]
+
+
+def _section(
+    recommendation: Recommendation,
+    now: datetime,
+    standing: Standing | None,
+    commands: bool = False,
+) -> str:
     lines = _heading(recommendation.promotion, now)
     said = recommendation.remarks
     if recommendation.unhedged is None:
@@ -505,6 +632,9 @@ def _section(recommendation: Recommendation, now: datetime, standing: Standing |
         lines += _legs_taken(recommendation)
         lines += [f"    {remark}" for remark in said]
         lines += _hedged(recommendation, now, standing)
+    lines += _same_game(recommendation, now)
+    if commands:
+        lines += how_to_check(recommendation)
     return "\n".join(lines)
 
 
@@ -569,10 +699,14 @@ def title(report: PromoReport) -> str:
     return f"Promotions at {when(now, now.tzinfo)}"
 
 
-def sections(report: PromoReport) -> list[str]:
-    """Each promotion's best use, as the lines the terminal shows for it."""
+def sections(report: PromoReport, commands: bool = False) -> list[str]:
+    """Each promotion's best use, as the lines the terminal shows for it.
+
+    With `commands`, a promotion with same-game parlays to look up also says how to check
+    the price offered for one, which only the terminal can do.
+    """
     return [
-        _section(recommendation, report.generated, report.standing)
+        _section(recommendation, report.generated, report.standing, commands)
         for recommendation in report.recommendations
     ]
 
@@ -615,7 +749,7 @@ def footnotes(report: PromoReport) -> list[str]:
 
 def render_text(report: PromoReport) -> str:
     """The report for the terminal."""
-    parts = [title(report), *sections(report), *remarks(report)]
+    parts = [title(report), *sections(report, commands=True), *remarks(report)]
     if notes := footnotes(report):
         parts.append("\n".join(notes))
     return "\n\n".join(parts)

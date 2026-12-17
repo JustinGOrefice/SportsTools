@@ -1,0 +1,259 @@
+"""Checking the price the app offers for a same-game parlay. Every game and price is made up."""
+
+import shlex
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import pytest
+
+from sportstools import cli
+from sportstools.bets.log import read_log
+from sportstools.cli import main
+from sportstools.config import Settings
+from tests.markets import write_markets
+from tests.odds.fakes import (
+    API_KEY,
+    EVENTS_PATH,
+    ODDS_PATH,
+    FakeOddsApi,
+    book_json,
+    event_json,
+    market_json,
+)
+
+EASTERN = ZoneInfo("America/New_York")
+NOW = datetime(2026, 12, 10, 21, 0, tzinfo=UTC).astimezone(EASTERN)
+
+BOOST = """
+[[promotion]]
+name = "Two-leg boost"
+book = "fanduel"
+kind = "parlay_boost"
+boost = 50
+legs = 2
+max_stake = 25
+max_extra = 10
+expires = 2026-12-20
+"""
+
+BONUS_BET = """
+[[promotion]]
+name = "Sunday bonus bet"
+book = "fanduel"
+kind = "bonus_bet"
+amount = 25
+expires = 2026-12-20
+"""
+
+
+def spreads(home: float, away: float) -> dict[str, Any]:
+    return market_json(
+        "spreads",
+        [
+            {"name": "Kansas City Chiefs", "price": home, "point": -6.5},
+            {"name": "Dallas Cowboys", "price": away, "point": 6.5},
+        ],
+    )
+
+
+def totals(over: float, under: float) -> dict[str, Any]:
+    return market_json(
+        "totals",
+        [
+            {"name": "Over", "price": over, "point": 47.5},
+            {"name": "Under", "price": under, "point": 47.5},
+        ],
+    )
+
+
+@pytest.fixture(autouse=True)
+def thursday(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(cli, "current_time", lambda: NOW)
+
+
+@pytest.fixture
+def odds_api() -> FakeOddsApi:
+    fake = FakeOddsApi()
+    fake.now = NOW.timestamp()
+    game = event_json(
+        bookmakers=[
+            book_json("fanduel", "FanDuel", [spreads(1.95, 1.87), totals(1.91, 2.0)]),
+            book_json("draftkings", "DraftKings", [spreads(1.91, 1.91), totals(1.91, 1.91)]),
+        ]
+    )
+    fake.routes = {EVENTS_PATH: [event_json()], ODDS_PATH: [game]}
+    return fake
+
+
+@pytest.fixture
+def settings(tmp_path: Path) -> Settings:
+    promos = tmp_path / "promos.toml"
+    promos.write_text(BOOST + BONUS_BET, encoding="utf-8")
+    return Settings(
+        sleeper_username=None,
+        cache_dir=tmp_path / "cache",
+        odds_api_key=API_KEY,
+        promos_file=promos,
+        bets_file=tmp_path / "bets.csv",
+        bankroll_file=tmp_path / "bankroll.toml",
+        markets_file=write_markets(tmp_path / "pa-markets.toml"),
+    )
+
+
+def run(settings: Settings, odds_api: FakeOddsApi, *args: str) -> int:
+    return main(["promos", *args], settings=settings, odds=odds_api.client())
+
+
+def test_the_report_numbers_the_pairs_and_says_how_to_check_one(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(settings, odds_api) == 0
+
+    out = capsys.readouterr().out
+    assert "    1. Kansas City Chiefs -6.5 + Under 47.5" in out
+    assert (
+        "      uv run sportstools promos --promotion 'Two-leg boost' --same-game N --price ODDS"
+    ) in out
+
+
+def test_a_price_worth_taking_comes_with_the_command_that_logs_it(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = ["--promotion", "two-leg BOOST", "--same-game", "1", "--price", "+300"]
+
+    assert run(settings, odds_api, *args) == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[0].startswith("Two-leg boost: FanDuel 50% boost on a parlay of 2 legs")
+    assert lines[1] == "  Kansas City Chiefs -6.5 + Under 47.5, offered at +300"
+    assert lines[-4] == "  Worth taking at this price."
+    assert lines[-2:] == [
+        "If you place it, log it with:",
+        (
+            "  uv run sportstools bets add --book fanduel --event 'Dallas Cowboys at Kansas "
+            "City Chiefs' --kickoff 2026-12-13T13:00 --market parlay --legs 2 --pick 'Kansas "
+            "City Chiefs -6.5 + Under 47.5' --odds +300 --boost 50 --boost-cap 10 --stake 6.67 "
+            "--note 'same-game parlay'"
+        ),
+    ]
+    # Only the promotion asked for is in it.
+    assert "Sunday bonus bet" not in "\n".join(lines)
+
+
+def test_the_command_logs_the_parlay(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run(settings, odds_api, "--promotion", "Two-leg boost", "--same-game", "1", "--price", "+300")
+    # The command as the terminal shows it, after `uv run sportstools`.
+    words = shlex.split(capsys.readouterr().out.splitlines()[-1])[3:]
+    assert main(words, settings=settings, odds=odds_api.client()) == 0
+
+    (bet,) = read_log(settings.bets_file)
+    assert bet.selection == "Kansas City Chiefs -6.5 + Under 47.5"
+    assert bet.notes == "same-game parlay"
+    # The two legs are known, so `bets leg` can match each one without being told.
+    assert bet.leg_count == 2
+
+
+def test_a_price_too_short_gets_no_command(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = ["--promotion", "Two-leg boost", "--same-game", "1", "--price", "-110"]
+
+    assert run(settings, odds_api, *args) == 0
+
+    out = capsys.readouterr().out
+    assert "Not worth taking" in out
+    assert "bets add" not in out
+
+
+@pytest.mark.parametrize(
+    ("args", "problem"),
+    [
+        (["--same-game", "1", "--price", "+300"], "--same-game needs --promotion and --price"),
+        (["--promotion", "Two-leg boost", "--same-game", "1"], "--same-game needs --promotion"),
+        (["--promotion", "Two-leg boost", "--price", "+300"], "--price goes with --same-game"),
+        (
+            ["--list", "--promotion", "Two-leg boost", "--same-game", "1", "--price", "+300"],
+            "--list reads no prices, so it cannot check one",
+        ),
+        (
+            ["--cost", "--promotion", "Two-leg boost", "--same-game", "1", "--price", "+300"],
+            "--cost reads no prices, so it cannot check one",
+        ),
+        (
+            ["--list", "--promotion", "Two-leg boost"],
+            "--list shows every promotion in the file, so it takes no --promotion",
+        ),
+    ],
+)
+def test_choices_that_do_not_go_together_are_refused(
+    odds_api: FakeOddsApi,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    args: list[str],
+    problem: str,
+) -> None:
+    assert run(settings, odds_api, *args) == 2
+
+    assert capsys.readouterr().err.startswith(f"error: {problem}")
+    assert odds_api.requests == []
+
+
+def test_a_price_that_is_not_american_odds_is_refused(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit):
+        run(
+            settings, odds_api, "--promotion", "Two-leg boost", "--same-game", "1", "--price", "+50"
+        )
+
+    assert "is not American odds, such as +250 or -120" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    ("asked", "problem"),
+    [
+        (("No such boost", "1"), "no active promotion is named 'No such boost'"),
+        (("Sunday bonus bet", "1"), "Sunday bonus bet is not a parlay boost"),
+        (
+            ("Two-leg boost", "2"),
+            "Two-leg boost has only 1 same-game parlay to check at these prices",
+        ),
+    ],
+)
+def test_a_parlay_that_cannot_be_checked_says_why(
+    odds_api: FakeOddsApi,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    asked: tuple[str, str],
+    problem: str,
+) -> None:
+    name, number = asked
+    args = ["--promotion", name, "--same-game", number, "--price", "+300"]
+
+    assert run(settings, odds_api, *args) == 1
+
+    assert capsys.readouterr().err == f"error: {problem}\n"
+
+
+def test_a_promotion_can_be_reported_alone(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(settings, odds_api, "--promotion", "Sunday bonus bet") == 0
+
+    out = capsys.readouterr().out
+    assert "Sunday bonus bet" in out
+    assert "Two-leg boost" not in out
+
+
+def test_two_promotions_with_one_name_are_refused(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings.promos_file.write_text(BOOST + BOOST, encoding="utf-8")
+
+    assert run(settings, odds_api, "--promotion", "Two-leg boost") == 1
+
+    assert capsys.readouterr().err == "error: 2 active promotions are named 'Two-leg boost'\n"
