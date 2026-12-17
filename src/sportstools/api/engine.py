@@ -34,6 +34,7 @@ from sportstools.backtest.command import (
 )
 from sportstools.backtest.page import FROM_APP, BacktestRun, latest_run, run_page, save_run
 from sportstools.bets.bankroll import BankrollError, load_rules, standing
+from sportstools.bets.commands import add_bet
 from sportstools.bets.log import BetLogError, read_log
 from sportstools.bets.summary import summarize, year_of
 from sportstools.betting import (
@@ -74,11 +75,13 @@ from sportstools.promos.models import (
     PENNSYLVANIA,
     AnyPromotion,
     BoostedPrice,
+    ParlayBoost,
     PromoFileError,
 )
 from sportstools.promos.players import Players
 from sportstools.promos.prune import Pruned, prune_promotions
-from sportstools.promos.report import pair_name
+from sportstools.promos.report import log_values, pair_name
+from sportstools.promos.same_game import SameGameCheck
 from sportstools.review import report as review_report
 from sportstools.review.draft_review import DraftsReview, Results, review_drafts, rookie_years
 from sportstools.review.season import Past, SeasonReview, past_weeks, review_season
@@ -130,6 +133,10 @@ PRICES_NOT_KEPT = (
 PAIRS_CHANGED = (
     "The same-game parlays listed have changed since the page was loaded. Load the page "
     "again and check the price against the new list."
+)
+NOT_WORTH_LOGGING = (
+    "This price is not worth taking with the boost, so it is not logged. Check it again, "
+    "or log a bet placed anyway with `sportstools bets add`."
 )
 
 # The first season the review offers: Sleeper's fantasy football began in 2017.
@@ -340,6 +347,7 @@ class Engine:
         # One read of prices at a time, so two presses cannot both pay for the same ones.
         self._reading = threading.Lock()
         self._backtesting = threading.Lock()
+        self._logging = threading.Lock()
         # The last backtest run here, when the store could not keep it.
         self._unsaved_run: BacktestRun | None = None
         self._limiter = RateLimiter(MAX_CALLS_PER_MINUTE, MINUTE)
@@ -579,15 +587,11 @@ class Engine:
         with self._lock, self._clients(False) as client:
             return players_from(client)
 
-    def check_same_game(
-        self, promotion: str, number: int, price: str, pair: str | None = None
-    ) -> reports.SameGameCheckOut:
-        """What `price`, typed in American odds, is worth for same-game parlay `number` of
-        `promotion`, as `promos --same-game` says on the command line.
-
-        It reads no prices: it checks against the prices the page shows, so a check costs no
-        credits. With `pair`, the parlay must still be the one the page named.
-        """
+    def _check_same_game(
+        self, promotion: str, number: int, price: str, pair: str | None
+    ) -> tuple[ParlayBoost, SameGameCheck, datetime]:
+        """The check of `price` for same-game parlay `number` of `promotion`, the promotion
+        it is for, and when it was made."""
         try:
             offered_price = decimal_from_american(float(price))
         except ValueError:
@@ -612,7 +616,37 @@ class Engine:
         boost, checked = check_same_game(report, number, offered_price)
         if pair is not None and pair != pair_name(checked.parlay):
             raise CannotError(PAIRS_CHANGED)
+        return boost, checked, now
+
+    def check_same_game(
+        self, promotion: str, number: int, price: str, pair: str | None = None
+    ) -> reports.SameGameCheckOut:
+        """What `price`, typed in American odds, is worth for same-game parlay `number` of
+        `promotion`, as `promos --same-game` says on the command line.
+
+        It reads no prices: it checks against the prices the page shows, so a check costs no
+        credits. With `pair`, the parlay must still be the one the page named.
+        """
+        boost, checked, now = self._check_same_game(promotion, number, price, pair)
         return reports.same_game_check(checked, boost, now)
+
+    def log_same_game(
+        self, promotion: str, number: int, price: str, pair: str
+    ) -> reports.SameGameLoggedOut:
+        """Log same-game parlay `number` of `promotion`, placed at `price`, as the `bets add`
+        command the check prints would, with its legs matched to their game as well.
+
+        The price is checked again first, against the prices the page shows, so only a
+        price worth taking is logged, at the stake the check gives. It reads no prices.
+        """
+        boost, checked, now = self._check_same_game(promotion, number, price, pair)
+        if not checked.worth_taking:
+            raise CannotError(NOT_WORTH_LOGGING)
+        # One bet is added at a time, so two presses cannot give two bets one number.
+        with self._logging:
+            placed = {"placed": now.replace(microsecond=0), **log_values(checked, boost)}
+            text = add_bet(self.settings.bets_file, placed, self.settings, now)
+        return reports.same_game_logged(text)
 
     def _promotions(self) -> Pruned | str:
         """The promotions entered, or what to say when there is no file of them yet.
