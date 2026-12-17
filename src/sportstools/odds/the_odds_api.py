@@ -150,7 +150,8 @@ def credit_cost(markets: Sequence[str], books: Sequence[str]) -> int:
 class KeepsPrices(Protocol):
     """A source that can say which prices it would reuse at no cost."""
 
-    def kept(self) -> KeptPrices | None: ...
+    def kept(self) -> KeptPrices | None:
+        """The prices the source would reuse at no cost, or None when it reads them all."""
 
 
 class TheOddsApiClient(OddsSource):
