@@ -17,6 +17,7 @@ from sportstools.lineup.matchup import (
     assess,
     count,
     side,
+    swing,
     win_chance,
 )
 from sportstools.projections.outlook import PlayerOutlook
@@ -342,3 +343,86 @@ def test_a_team_behind_after_the_first_week_of_a_round_is_shown_a_riskier_player
     assert swap.start == risky
     swapped = side("Synthetic Squad", [("RB", risky)], BEFORE, {})
     assert swap.chance == pytest.approx(win_chance(swapped, rival, other=behind))
+
+
+def normal(mean: float, spread: float) -> float:
+    """The chance that a normal variable with this mean and spread is above zero."""
+    return 0.5 * (1 + math.erf(mean / spread / math.sqrt(2)))
+
+
+def test_the_chance_to_win_moves_with_one_starter_s_score() -> None:
+    # 5 ahead, with spreads of 3 and 4. Once his own score is known, only the rival's spread
+    # is left, and a score one spread either side of his projection moves the gap by 3.
+    mine = team(projected(105.0, 3.0, name="Mine"))
+    theirs = team(projected(100.0, 4.0, name="Theirs"), name="Rival")
+
+    moved = swing(mine, theirs, "Mine")
+
+    assert moved is not None
+    assert moved.low == pytest.approx(normal(2.0, 4.0))
+    assert moved.high == pytest.approx(normal(8.0, 4.0))
+    assert moved.size == pytest.approx(moved.high - moved.low)
+    # A starter against you: his high score lowers the chance, by 4 either way.
+    against = swing(mine, theirs, "Theirs")
+    assert against is not None
+    assert against.low == pytest.approx(normal(9.0, 3.0))
+    assert against.high == pytest.approx(normal(1.0, 3.0))
+    assert against.size == pytest.approx(against.low - against.high)
+
+
+def test_a_starter_who_moves_more_of_the_gap_swings_the_chance_further() -> None:
+    steady = projected(10.0, 2.0, name="Steady")
+    wild = projected(10.0, 8.0, name="Wild")
+    mine, theirs = team(steady, wild), team(projected(20.0, 4.0), name="Rival")
+
+    found = [swing(mine, theirs, name) for name in ("Steady", "Wild")]
+
+    assert found[0] is not None
+    assert found[1] is not None
+    assert found[1].size > found[0].size
+    # Level teams: a score one spread up is as good as one spread down is bad.
+    assert found[1].low == pytest.approx(1 - found[1].high)
+
+
+def test_a_link_in_one_game_moves_the_gap_with_him_too() -> None:
+    # The passer and the rival in his game move together at 0.5: the gap and the passer
+    # share 36 - 0.5 * 6 * 6 = 18, and the gap's variance is 36 + 36 - 36 = 36.
+    passer = projected(24.0, 6.0, "QB", name="Passer", team="KC", opponent="DAL")
+    rival = projected(20.0, 6.0, "QB", name="Rival", team="DAL", opponent="KC")
+
+    moved = swing(team(passer), team(rival, name="Rival"), "Passer", link=0.5)
+
+    # The gap moves by 18 / 6 = 3, and what is left of its variance is 36 - 18 * 18 / 36 = 27.
+    assert moved is not None
+    assert moved.low == pytest.approx(normal(1.0, math.sqrt(27.0)))
+    assert moved.high == pytest.approx(normal(7.0, math.sqrt(27.0)))
+
+
+def test_over_a_round_of_two_weeks_the_other_week_counts_as_well() -> None:
+    mine = team(projected(100.0, 3.0, name="Mine"))
+    theirs = team(projected(105.0, 4.0), name="Rival")
+    later = OtherWeek(
+        (15, 16),
+        16,
+        Counted.ADVISED,
+        team(projected(110.0, 3.0)),
+        team(projected(101.0, 4.0), name="Rival"),
+    )
+
+    moved = swing(mine, theirs, "Mine", other=later)
+
+    # 4 ahead over the round, and the variance left is 50 - 9 = 41.
+    assert moved is not None
+    assert moved.low == pytest.approx(normal(1.0, math.sqrt(41.0)))
+    assert moved.high == pytest.approx(normal(7.0, math.sqrt(41.0)))
+
+
+def test_a_starter_at_fixed_points_or_in_no_lineup_moves_nothing() -> None:
+    done = Entry("FLEX", player("Done", "WR", 10.0), Basis.SCORED, 12.0, so_far=12.0)
+    mine = team(done, projected(10.0, 3.0, name="Mine"))
+    theirs = team(projected(20.0, 4.0), name="Rival")
+
+    assert swing(mine, theirs, "Done") is None
+    assert swing(mine, theirs, "Nobody") is None
+    # A player in both lineups cannot be told apart.
+    assert swing(mine, team(projected(10.0, 3.0, name="Mine"), name="Rival"), "Mine") is None

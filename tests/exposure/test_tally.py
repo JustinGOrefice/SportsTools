@@ -5,8 +5,19 @@ from typing import Any
 import pytest
 
 from sportstools.bets.models import Bet
-from sportstools.exposure.tally import Stake, game_of, is_over, name_key, tally, to_win
-from sportstools.lineup.matchup import GAME_LENGTH, Basis, Entry
+from sportstools.exposure.tally import (
+    Spanning,
+    Stake,
+    Unstarted,
+    game_of,
+    games_spanned,
+    is_over,
+    name_key,
+    stakes,
+    tally,
+    to_win,
+)
+from sportstools.lineup.matchup import GAME_LENGTH, Basis, Entry, Side
 from sportstools.lineup.matchup_report import NO_OPPONENT, NO_TEAM
 from sportstools.promos.models import PENNSYLVANIA
 from tests.bets.builders import bet, settled
@@ -127,7 +138,9 @@ def test_a_player_in_more_than_one_lineup_is_listed_with_each() -> None:
     quinn, twice = found.players
     assert quinn.player.name == "Quinn"
     assert quinn.places == 3
-    assert summary(quinn.mine) == [("Alpha League", "Quinn", 19.5), ("Beta League", "Quinn", 18.0)]
+    # Alpha League is all but won whatever he scores, so Beta League, where his score moves
+    # the chance to win more, comes first.
+    assert summary(quinn.mine) == [("Beta League", "Quinn", 18.0), ("Alpha League", "Quinn", 19.5)]
     assert summary(quinn.theirs) == [("Gamma League", "Quinn", 19.5)]
     assert summary(twice.mine) == [("Gamma League", "Twice", 8.0)]
     assert summary(twice.theirs) == [("Beta League", "Twice", 7.0)]
@@ -194,11 +207,12 @@ def test_a_bet_in_the_owners_words_is_tied_by_a_nickname_and_the_day() -> None:
         {"sport": "basketball_nba"},
         # Another day than the game's.
         {"kickoff": "2026-12-21"},
-        # A parlay on two games of the same day.
-        {"event": "Parlay: Chiefs and Dolphins", "market": "parlay", "point": None},
-        # A parlay with its legs on different days: the Chiefs on Sunday and the Jets, who
-        # played on Thursday.
-        {"event": "Parlay: Chiefs and Jets", "market": "parlay", "point": None},
+        # A parlay kicking off on no day of its games.
+        {"event": "Parlay: Chiefs and Dolphins", "market": "parlay", "kickoff": "2026-12-21"},
+        # A parlay with a leg in a game nobody plays this week.
+        {"event": "Parlay: Chiefs and Cardinals", "market": "parlay", "point": None},
+        # A parlay without a kickoff.
+        {"event": "Parlay: Chiefs and Dolphins", "market": "parlay", "kickoff": None},
         # No NFL team at all.
         {"event": "Made-up Bowl"},
         # A game nobody plays this week.
@@ -291,8 +305,6 @@ def test_a_prop_in_other_words_is_tied_to_its_game_through_its_player() -> None:
     [
         # Another sport, on the same Sunday, with a player who shares a starter's name.
         {"sport": "basketball_nba", "event": "Made-up Hoops at Other Hoops"},
-        # A parlay over two games of the day, one of them his.
-        {"event": "Parlay: Chiefs and Dolphins", "market": "parlay", "point": None},
         # A game the week has not got.
         {"event": "Arizona Cardinals at Denver Broncos"},
     ],
@@ -336,3 +348,123 @@ def test_a_prop_on_a_name_two_starters_share_is_tied_to_neither() -> None:
     (game,) = found.games
     assert game.bets == (shared,)
     assert found.players == ()
+
+
+def parlay(event: str, **fields: Any) -> Bet:
+    """An open parlay that kicks off with this week's Sunday games."""
+    values = {"event": event, "market": "parlay", "selection": "Every leg", "point": None}
+    return wager(**(values | {"odds": 250, "stake": 10} | fields))
+
+
+def test_a_parlay_rides_whole_on_each_game_it_spans() -> None:
+    two_games = parlay("Parlay: Chiefs and Dolphins", id=3)
+    single = wager(id=1)
+
+    found = tally(report(), SCHEDULE, [single, two_games])
+
+    first, late = found.games
+    spanned = Spanning(two_games, (KC_GAME, LATE_GAME))
+    assert (first.game, first.bets, first.spanning) == (KC_GAME, (single,), (spanned,))
+    assert (late.game, late.bets, late.spanning) == (LATE_GAME, (), (spanned,))
+    # Counted apart from the bets on one game alone.
+    assert (first.staked, late.staked) == (20.0, 0.0)
+    assert (late.spanning_staked, late.spanning_to_win) == (10.0, 25.0)
+    assert found.other_bets == ()
+
+
+def test_a_parlay_with_a_leg_that_is_over_rides_on_the_games_left() -> None:
+    # The Jets played on Thursday, and the parlay is still open, so it rides on the Chiefs.
+    with_jets = parlay("Parlay: Chiefs and Jets")
+
+    found = tally(report(), SCHEDULE, [with_jets])
+
+    (game,) = found.games
+    assert game.game == KC_GAME
+    assert game.spanning == (Spanning(with_jets, (THURSDAY_GAME, KC_GAME)),)
+    assert found.other_bets == ()
+
+
+def test_a_parlay_spans_games_on_another_day_than_its_kickoff() -> None:
+    # Logged with its last leg's kickoff, in the late game, and a leg in the untimed game.
+    later = parlay("Parlay: Chiefs, Dolphins and Lions", kickoff=LATE)
+
+    assert games_spanned(later, GAMES[:4]) == (KC_GAME, LATE_GAME, UNTIMED_GAME)
+    # A bet on one game spans none, and an open parlay of the week before is not this week's.
+    assert games_spanned(parlay("Chiefs and Cowboys"), GAMES) == ()
+    last_week = parlay("Chiefs and Dolphins", kickoff=KICKOFF - timedelta(weeks=1))
+    assert games_spanned(last_week, GAMES[:4]) == ()
+    assert games_spanned(parlay("Chiefs and Dolphins", sport="basketball_nba"), GAMES) == ()
+
+
+def test_a_parlay_with_a_player_is_not_tied_to_him() -> None:
+    alpha = team("Alpha League", [starter("Wade Receiver", "MIA", 9.0)], [])
+    legs = parlay("Parlay: Chiefs and Dolphins", player="Wade Receiver")
+
+    found = tally(report(alpha), SCHEDULE, [legs])
+
+    assert [game.spanning for game in found.games] == [(Spanning(legs, (KC_GAME, LATE_GAME)),)] * 2
+    assert found.players == ()
+    assert found.unstarted == ()
+
+
+def test_a_prop_on_a_player_in_no_lineup_is_listed_under_his_name() -> None:
+    alpha = team("Alpha League", [starter("Wade Receiver", "MIA", 9.0)], [])
+    first = prop("Bench Runner", id=4)
+    second = prop("BENCH RUNNER", id=5, selection="Under")
+    late = prop("Late Catcher", id=6, event="Buffalo Bills at Miami Dolphins", kickoff=LATE)
+    typed = prop("Typed Runner", id=7, event="Rushing yards")
+
+    found = tally(report(alpha), SCHEDULE, [late, first, second, typed])
+
+    assert found.unstarted == (
+        Unstarted("Bench Runner", KC_GAME, (first, second)),
+        Unstarted("Late Catcher", LATE_GAME, (late,)),
+    )
+    assert (found.unstarted[0].staked, found.unstarted[0].to_win) == pytest.approx(
+        (40.0, 36.36), abs=0.005
+    )
+    # Still on their games, and a prop in the owner's words on nobody's game stays apart.
+    kc, miami = found.games
+    assert (kc.bets, miami.bets) == ((first, second), (late,))
+    assert found.other_bets == (typed,)
+
+
+def test_a_prop_on_a_starter_who_will_not_score_is_not_one_in_no_lineup() -> None:
+    hurt = starter("Hurt Back", "KC", 0.0, basis=Basis.OUT, injury_status="Out")
+    on_him = prop("Hurt Back")
+
+    found = tally(report(team("Alpha League", [hurt], [])), SCHEDULE, [on_him])
+
+    (game,) = found.games
+    assert game.bets == (on_him,)
+    assert (found.players, found.unstarted) == ((), ())
+
+
+def test_each_starter_is_weighed_by_how_far_his_score_moves_the_chance_to_win() -> None:
+    # Level teams: the starter with the wider spread moves the chance most, so he comes
+    # first though he has fewer points to come. Without a projection, he moves nothing.
+    mine = [
+        starter("Steady", "KC", 15.0),
+        replace(starter("Wild", "KC", 10.0), spread=9.0),
+        starter("Shield", "KC", 0.0, basis=Basis.UNPROJECTED, position="DEF"),
+    ]
+    theirs = [replace(starter("Rival", "DAL", 25.0), spread=7.0)]
+
+    found = tally(report(team("Alpha League", mine, theirs)), SCHEDULE, None)
+
+    (game,) = found.games
+    assert [stake.player.name for stake in game.mine] == ["Wild", "Steady", "Shield"]
+    wild, steady, shield = game.mine
+    assert wild.swing is not None
+    assert steady.swing is not None
+    assert wild.weight > steady.weight > 0
+    assert (shield.swing, shield.weight) == (None, 0.0)
+    (rival,) = game.theirs
+    assert rival.swing is not None
+    assert rival.swing.high < rival.swing.low
+
+
+def test_a_stake_counted_without_its_matchup_has_no_swing() -> None:
+    (stake,) = stakes("Alpha League", Side("Synthetic Squad", (starter("Solo", "KC", 9.0),)))
+
+    assert (stake.swing, stake.weight) == (None, 0.0)
