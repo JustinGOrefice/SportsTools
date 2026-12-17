@@ -1052,10 +1052,13 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   web app's Promotions page show the schedule.
 - **Same-game parlays to look up.** The tool cannot see a book's own price for several
   legs from one game, so it does not pick one. For a parlay boost that gives a boost on
-  two legs, it lists up to three NFL games' side (moneyline or spread) with their total,
-  the best pair from each game, from the prices it already reads. Each comes with its fair
-  chance, what the two legs' prices multiply to and the shortest price that is still worth
-  taking with the boost. Look them up in the app, and check the price it offers for one:
+  two legs, it lists up to three NFL games' best pair, from the prices it already reads:
+  a side (moneyline or spread) with the total, or a team's moneyline with a half-point
+  spread from the same game. Each comes with its fair chance, what the two legs' prices
+  multiply to and the shortest price that is still worth taking with the boost. A
+  moneyline with a spread also says where the app's price is likelier to be, since the
+  book prices the two as one. Look them up in the app, and check the price it offers for
+  one:
 
   ```bash
   uv run sportstools promos --promotion "Two-leg boost" --same-game 1 --price +250
@@ -1064,11 +1067,19 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   That says what the price is worth with the boost and, when it is worth taking, prints
   the `bets add` command that logs it once you place it. `--promotion` alone reports one
   promotion. The web app's Promotions page has a box under each pair for the same check.
-  The fair chance is the two legs' chances multiplied: on nflverse's schedules
-  for 1999 to 2025, a game's side and its total were measured as unlinked.
-  `scripts/same_game_link.py` measures it again, and `ROADMAP.md` has the figures
-  ([#52](https://github.com/JustinGOrefice/SportsTools/issues/52)). Two sides of one
-  game, such as a moneyline with its spread, three legs or more, and props are not listed.
+  For a side with the total, the fair chance is the two legs' chances
+  multiplied: on nflverse's schedules for 1999 to 2025, a game's side and its total were
+  measured as unlinked, and `scripts/same_game_link.py` measures it again
+  ([#52](https://github.com/JustinGOrefice/SportsTools/issues/52)). For a moneyline with a
+  spread, the final margin settles both: for one team the fair chance is the less likely
+  leg's, and for the favourite's moneyline with the underdog's spread it is the chance the
+  favourite wins by less than the points, the two chances added less 1. The underdog's
+  moneyline with the favourite's spread never wins and is not listed, and neither is a
+  spread on a whole number, where a push changes what the parlay pays.
+  `scripts/same_game_sides.py` checks these chances on past games
+  ([#128](https://github.com/JustinGOrefice/SportsTools/issues/128)), and `ROADMAP.md`
+  has the figures. A book may refuse to combine a moneyline with a spread; if the app
+  refuses a pair, try the next. Three legs or more, and props, are not listed.
 - **A boosted price** is the one kind that does not look for its bet. You name it: the
   game, the market by The Odds API's key, the side, the line and, for a prop, the player.
   The tool reads that one game, at a credit for each market named, and sets the boosted
@@ -1234,6 +1245,32 @@ Stakes are 25% of the Kelly amount on a budget of $2,000.00, with at most $40.00
   budget is spent or the loss limit is reached, the prices are still listed, with no stake
   and the reason. `--bankroll` and `--max-stake` can lower a figure for one run
   and never raise it. A rules file or a bet log that cannot be read stops the command.
+- **A whole-number line can push.** A spread of 3 or a total of 44 can land exactly on
+  the line, and the stake comes back. The books' prices leave that out, so for an NFL
+  spread or total on a whole number the list says so and works the chance of a push into
+  the edge: the share of past games that landed on the line, among the 400 or more games
+  since 2015 whose closing line was nearest to it, from nflverse's results. A favourite of
+  3 won by exactly 3 in about one game in ten. The fair price and the stake are the same
+  with or without a push; only the edge shrinks. The results are read only when such a
+  line could make the list, and kept for a day. If they cannot be read, the list says so and each
+  such edge is a little high.
+- **Player props** are read with `--props`, one game at a time, which costs a credit for
+  each market in each game, so the command says what the read would cost first:
+
+  ```bash
+  uv run sportstools smart-bets --props player_pass_yds --cost          # the cost, nothing read
+  uv run sportstools smart-bets --markets --props player_pass_yds --games Chiefs Lions
+  ```
+
+  `--markets` with nothing after it leaves out the moneylines, spreads and totals, and
+  `--games` reads only the games those teams play. Props that could cost more than 20
+  credits is not made unless `--max-credits` allows it; prices kept from the last ten
+  minutes are not counted. A prop's fair chance is the consensus where four books price
+  both sides of its line. Where none does, it is estimated from the nearest line they
+  price in full, as for [profit boosts](#promotions), and the list says how rough that
+  is. A prop is listed only where your Pennsylvania markets list has it. A whole-number
+  prop line can push too, and that chance is not counted, so its edge says it is a
+  little high.
 - `--min-edge 2` lists only edges of 2% or more. `--markets h2h` reads only moneylines:
   each market read costs one credit, and prices are reused for ten minutes unless you
   pass `--refresh`. `--sport` reads another sport by its key at The Odds API.

@@ -1052,6 +1052,49 @@ That was built the same day:
   longer the one the page named, since a new read can list other pairs under the same
   numbers. Logging the bet from the page is left out: the page shows the command.
 
+A moneyline with a spread from one game
+([#128](https://github.com/JustinGOrefice/SportsTools/issues/128)) was added on 2026-12-17:
+
+- **The margin settles both, so nothing is fitted.** For one team, covering a spread it
+  gives means it has won, and winning means it has covered a spread it gets, so both win
+  at the less likely leg's chance. A favourite's moneyline with the underdog's spread wins
+  only when the favourite wins by less than the points, and one of the two always wins, so
+  both win at the two chances added less 1. The underdog's moneyline with the favourite's
+  spread never wins. Each follows from the two legs' own fair chances, with no link to
+  measure.
+- **Checked on past games.** `scripts/same_game_sides.py` reads nflverse's schedules for
+  every finished game from 2006, the first season with all four prices, to 2025 with a
+  half-point spread and prices for both sides of both markets, 2,402 games, with the
+  margin removed by the power method as the tool does. How often both won, against the
+  chance from the margin and the chances multiplied:
+
+  | Pairing | Both won | From the margin | Multiplied |
+  | --- | --- | --- | --- |
+  | Favourite's moneyline + its spread | 48.5% ± 1.0 | 49.9% | 34.1% |
+  | Underdog's moneyline + its spread | 32.6% ± 1.0 | 31.5% | 15.8% |
+  | Favourite's moneyline + underdog's spread | 19.0% ± 0.8 | 18.6% | 34.4% |
+  | Underdog's moneyline + favourite's spread | 0% | 0% | 15.7% |
+
+  By band of spreads (3.5 points or less, 3.5 to 7, more than 7) and by third of the
+  seasons, the favourite's moneyline with the underdog's spread is within about one
+  standard error every time, and 2020 to 2025 is within about one for all three. Of the
+  other 12 figures, one is past two standard errors, underdogs in 2006 to 2012 at 2.3,
+  about what 21 figures give by chance. What gap there is comes from the single legs' own
+  chances, such as favourites covering a little under half the time, which every bet the
+  tool prices shares, not from how the two legs go together. The sample does not support
+  a correction, so none is made. Multiplying the chances would claim 34% where 19%
+  happened, or half of what happened for an underdog, which is why #122 left these out.
+- **What is listed.** A team's moneyline with a half-point spread from the same NFL game,
+  either team's, beside the side and total pairs, the best pair of either kind from each
+  game. A spread on a whole number is left out, since a push on it changes what the
+  parlay pays. A tie, rare in the NFL and settled on a moneyline by each book's own rules,
+  is left out of the chance. A book prices linked legs as one, far from what they multiply
+  to, so the pairs are ranked, and held to the promotion's shortest price, at a likely
+  price: the fair price for the pair cut by what each leg's price keeps for the book. For
+  a side with the total that is the legs multiplied, as before. The report shows it for a moneyline
+  with a spread, and says to try the next pair if the app will not combine the two.
+- **Left out.** Other sports, where ties, pushes and run or puck lines need their own look.
+
 ### Phase 6: Smart bets and tracking
 
 - The fair price for a market is the consensus across books with the margin removed. FanDuel
@@ -1087,9 +1130,27 @@ show it:
   before the loss limit. When the rules allow no stake, the prices are listed without one.
 - The output says that the edges are small estimates and names 1-800-GAMBLER.
 
-Left out so far: player props and other markets that are read one game at a time, and
-the chance of a push on a whole-number line
-([#80](https://github.com/JustinGOrefice/SportsTools/issues/80)).
+Since 2026-12-17 ([#80](https://github.com/JustinGOrefice/SportsTools/issues/80)):
+
+- `--props` reads player props one game at a time, after the free list of games, and
+  `--games` names the teams whose games are read. The command says what the read would
+  cost first (`--cost`), and does not read props that could cost more than 20 credits
+  unless `--max-credits` allows it, as `promos` does since #49. A prop's fair chance is
+  the consensus where four books price both sides, and otherwise the one-sided estimate of
+  Phase 5 (#50), with its warning. Props are read on the command line only; the web page
+  reads the main markets, as before.
+- An NFL spread or total on a whole number can push. `smart_bets/pushes.py` takes the
+  chance from nflverse's results: the share of games that landed on the line, among the
+  games whose closing line was nearest to it, at least 400 of them, from the 2015 season
+  on, when the extra point moved back to 15 yards. On those seasons a spread of 3 landed
+  on 3 in about 10% of some 430 games, a spread of 7 in about 7% and a spread of 10 in
+  under 3%; totals landed on the line in about 3% to 5% of games. Before 2015 a spread of
+  3 landed on 3 in about 8%, which is why those seasons are left out. Nothing is fitted:
+  each chance is a count, and 400 games put a 5% chance within about 2 points, which
+  moves an edge by less than a twentieth of itself. The push takes its share from both
+  sides, so the edge is scaled by the chance of no push, and the fair price and the
+  Kelly fraction are unchanged. A whole-number player prop can push too; its chance is
+  not counted, and the list says the edge is a little high.
 
 An open bet in the log once lowered the bankroll and the room before the loss limit, but
 not the maximum stake on its own game, so the list could suggest a full stake on a game
