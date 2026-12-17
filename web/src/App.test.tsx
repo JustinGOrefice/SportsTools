@@ -153,6 +153,37 @@ describe("a league's lineup", () => {
     expect(kicker?.textContent).toContain("Nobody available");
   });
 
+  it("says how old the injury statuses are, quietly while they are current", async () => {
+    serve({ [`/api/leagues/${LEAGUE}/lineup`]: lineupPage });
+
+    open(links.lineup(LEAGUE));
+
+    const line = await screen.findByText(/^Injury statuses are current/);
+    expect(line.className).toBe("soft");
+    expect(line.closest(".warning")).toBeNull();
+  });
+
+  it("warns when the injury statuses are out of date", async () => {
+    const stale = {
+      ...lineupPage,
+      data_age: [
+        "Injury statuses are out of date: Sleeper's player list was fetched Mon Dec 14, 10:00 AM UTC, 3 d 2 h ago, past the 24-hour limit.",
+        "The injury statuses may be out of date, so each confidence assumes that every player shown as able to play does play.",
+      ],
+      stale: true,
+    };
+    serve({ [`/api/leagues/${LEAGUE}/lineup`]: stale });
+
+    open(links.lineup(LEAGUE));
+
+    const line = await screen.findByText(/^Injury statuses are out of date/);
+    const warning = line.closest(".card");
+    if (warning === null) throw new Error("the warning is a card");
+    expect(warning.className).toBe("card warning");
+    expect(warning.textContent).toContain("past the 24-hour limit");
+    expect(warning.textContent).toContain("each confidence assumes");
+  });
+
   it("puts a starter who only changes slot under the change he makes room for", async () => {
     const { lineup } = lineupPage;
     if (lineup === null) throw new Error("the fixture has a lineup");

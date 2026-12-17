@@ -1,7 +1,7 @@
 import json
 import sys
 from collections.abc import Iterator, Mapping, Sequence
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -470,6 +470,20 @@ def test_a_cached_dataset_is_read_without_loading_nflreadpy(
     dataset = load_dataset([2025, 2026], tmp_path, cache)
 
     assert same(dataset, standard_dataset())
+
+
+def test_a_dataset_says_when_it_was_built(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    FakeNflverse(monkeypatch)
+    now = [86_400.0]
+    cache = MemoryCache(clock=lambda: now[0])
+
+    fresh = load_dataset([2025, 2026], tmp_path, cache, clock=lambda: now[0])
+    # Read again from the cache two hours on, it keeps the time it was built.
+    now[0] += 7_200.0
+    cached = load_dataset([2025, 2026], tmp_path, cache, clock=lambda: now[0])
+
+    assert fresh.fetched_at == datetime(1970, 1, 2, tzinfo=UTC)
+    assert cached.fetched_at == datetime(1970, 1, 2, tzinfo=UTC)
 
 
 def test_the_loader_asks_for_columns_that_the_rows_are_read_by() -> None:

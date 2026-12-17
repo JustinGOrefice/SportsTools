@@ -11,7 +11,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from html import escape
 
+from sportstools.lineup import freshness
 from sportstools.lineup.advice import Advice, BenchCall, Call, Change, Move, Status
+from sportstools.lineup.freshness import DataAge
 from sportstools.projections.base import ProjectionSource
 from sportstools.projections.model import UsageModel
 from sportstools.projections.nflverse import ATTRIBUTION
@@ -67,6 +69,19 @@ class Report:
     notes: Sequence[str] = NOTES
     # Notes for the foot of the HTML page, after the start/sit notes.
     extra_notes: Sequence[str] = ()
+    # When the injury statuses and the projections' data were read. None when not known
+    # to the caller, as in a test that has no client.
+    data_age: DataAge | None = None
+
+    @property
+    def freshness(self) -> list[str]:
+        """What the report says, first of all, about the age of its data."""
+        return freshness.lines(self.data_age) if self.data_age else []
+
+    @property
+    def stale(self) -> bool:
+        """Whether the injury statuses cannot be presented as current."""
+        return self.data_age is not None and self.data_age.statuses_uncertain
 
 
 def percent(chance: float) -> str:
@@ -183,6 +198,8 @@ def _text_team(team: TeamAdvice, week: int) -> str:
     if not has_players(advice):
         return "\n".join([*lines, "  This team has no players."])
     lines.append(f"  {summary(advice)}")
+    if advice.stale_statuses:
+        lines.append(f"  WARNING: {freshness.TEAM_WARNING}")
     if advice.changes:
         lines.append("  Changes from your current lineup")
         for change in advice.changes:
@@ -200,10 +217,14 @@ def _text_team(team: TeamAdvice, week: int) -> str:
 
 
 def render_text(report: Report) -> str:
-    """The report for the terminal."""
+    """The report for the terminal, with the age of its data first."""
     sections = [_text_team(team, report.week) for team in report.teams]
     notes = "\n".join((*report.notes, ATTRIBUTION))
-    return "\n\n".join([*sections, notes])
+    ages = report.freshness
+    if ages and report.stale:
+        ages[0] = f"WARNING: {ages[0]}"
+    top = ["\n".join(ages)] if ages else []
+    return "\n\n".join([*top, *sections, notes])
 
 
 CSS = """
@@ -231,6 +252,8 @@ ul { margin: 0.25rem 0; padding-left: 1.25rem; }
   font-weight: 400; padding: 0 0.45rem; white-space: nowrap; }
 .tag.new { border-color: var(--new); color: var(--new); }
 .tag.flip, .tag.injury { border-color: var(--flip); color: var(--flip); }
+.stale { border: 1px solid var(--flip); border-left-width: 4px; border-radius: 8px;
+  margin: 0.75rem 0; padding: 0.5rem 0.8rem; }
 footer { border-top: 2px solid var(--line); margin-top: 2rem; padding-top: 1rem; }
 code { background: rgb(127 127 127 / 15%); border-radius: 4px; font-size: 0.9em;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 0.05em 0.3em; }
@@ -329,6 +352,8 @@ def _html_team(team: TeamAdvice, week: int) -> str:
     if not has_players(advice):
         return "\n".join([*parts, "<p>This team has no players.</p>", *extra, "</section>"])
     parts.append(f"<p><strong>{html_prose(summary(advice))}</strong></p>")
+    if advice.stale_statuses:
+        parts.append(f'<p class="stale">{html_prose(freshness.TEAM_WARNING)}</p>')
     if advice.changes:
         items = "".join(_html_change(change) for change in advice.changes)
         parts.append(f"<h3>Changes from your current lineup</h3><ul>{items}</ul>")
@@ -345,6 +370,11 @@ def render_html(report: Report) -> str:
     title = f"{report.title}: week {report.week} of {report.season}"
     teams = "\n".join(_html_team(team, report.week) for team in report.teams)
     every_note = (*report.notes, *report.extra_notes, ATTRIBUTION)
+    kind = "stale" if report.stale else "soft"
+    ages = "".join(
+        f'<p class="{kind if place == 0 else "soft"}">{html_prose(line)}</p>'
+        for place, line in enumerate(report.freshness)
+    )
     notes = "".join(f"<p>{html_prose(note)}</p>" for note in every_note)
     generated = report.generated.strftime("%Y-%m-%d %H:%M %Z").strip()
     about = html_prose(
@@ -358,7 +388,7 @@ def render_html(report: Report) -> str:
         '<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         f"<title>{escape(title)}</title>\n<style>\n{CSS}\n</style>\n</head>\n<body>\n"
-        f'<header><h1>{escape(title)}</h1><p class="soft">{about}</p></header>\n'
+        f'<header><h1>{escape(title)}</h1><p class="soft">{about}</p>{ages}</header>\n'
         f"<main>\n{teams}\n</main>\n"
         f'<footer class="soft">{notes}</footer>\n</body>\n</html>\n'
     )

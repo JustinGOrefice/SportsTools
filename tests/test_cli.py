@@ -1,5 +1,5 @@
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +17,7 @@ from tests.fakes import (
     LEAGUE_ID,
     USER_ID,
     FakeSleeper,
+    clock_at,
     league_json,
     set_week,
     standard_dataset,
@@ -431,6 +432,13 @@ START_SIT_FOOTER = (
 # Every synthetic game in week 15 kicks off at 18:00 UTC on 20 December 2026.
 FRIDAY = datetime(2026, 12, 18, 12, tzinfo=UTC)
 SUNDAY_NIGHT = datetime(2026, 12, 20, 23, tzinfo=UTC)
+# The player list in these tests was fetched two hours before Friday noon.
+FETCHED = FRIDAY - timedelta(hours=2)
+CURRENT_STATUSES = (
+    "Injury statuses are current: Sleeper's player list was fetched Fri Dec 18, 10:00 AM "
+    "UTC, 2 h 0 min ago. Sleeper asks for it at most once a day.\n"
+    "\n"
+)
 
 
 @pytest.fixture
@@ -442,12 +450,12 @@ def friday(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_start_sit_recommends_a_lineup_for_every_league(
     sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    code = main(
-        ["start-sit"], settings=settings, client=sleeper.client(), dataset=standard_dataset()
-    )
+    client = sleeper.client(clock=clock_at(FETCHED))
+    code = main(["start-sit"], settings=settings, client=client, dataset=standard_dataset())
 
     assert code == 0
     assert capsys.readouterr().out == (
+        f"{CURRENT_STATUSES}"
         "Synthetic League (2026), week 15: Synthetic Squad\n"
         "  Projected points: 55.3 now, 66.2 with these changes (+10.9).\n"
         "  Changes from your current lineup\n"
@@ -497,7 +505,8 @@ def test_the_weekly_commands_use_the_source_asked_for(
     sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
     def run(*argv: str, using: Settings = settings) -> str:
-        code = main(list(argv), settings=using, client=sleeper.client(), dataset=standard_dataset())
+        client = sleeper.client(clock=clock_at(FETCHED))
+        code = main(list(argv), settings=using, client=client, dataset=standard_dataset())
         assert code == 0
         return capsys.readouterr().out
 
@@ -505,7 +514,8 @@ def test_the_weekly_commands_use_the_source_asked_for(
     model = run("start-sit", "--source", "model")
 
     # The usage model projects other points, and the notes say whose projections they are.
-    assert model.splitlines()[1] != baseline.splitlines()[1]
+    # The first two lines say how old the data is.
+    assert model.splitlines()[3] != baseline.splitlines()[3]
     assert MODEL_NOTE in model
     assert "do not know about snap counts" not in model
     assert MODEL_NOTE not in baseline
@@ -594,11 +604,12 @@ def test_start_sit_changes_nothing_once_the_games_have_started(
     code = main(
         ["start-sit", "--league", LEAGUE_ID],
         settings=settings,
-        client=sleeper.client(),
+        client=sleeper.client(clock=clock_at(SUNDAY_NIGHT)),
         dataset=standard_dataset(),
     )
 
-    lines = capsys.readouterr().out.splitlines()
+    # The first two lines say how old the data is.
+    lines = capsys.readouterr().out.splitlines()[2:]
     assert code == 0
     assert lines[1] == "  Projected points: 55.3. No changes to make."
     assert lines[4].endswith("  locked")
@@ -619,13 +630,13 @@ def test_start_sit_once_every_game_of_the_week_has_kicked_off(
     code = main(
         ["start-sit", "--league", "synthetic"],
         settings=settings,
-        client=sleeper.client(),
+        client=sleeper.client(clock=clock_at(FETCHED)),
         dataset=standard_dataset(),
     )
 
     out = capsys.readouterr().out
     assert code == 0
-    assert out.startswith("Synthetic League (2026), week 14: Synthetic Squad\n")
+    assert out.startswith(f"{CURRENT_STATUSES}Synthetic League (2026), week 14: Synthetic Squad\n")
     # Week 14 was played the Sunday before, so every slot is locked.
     assert "No changes to make." in out
 
@@ -664,12 +675,13 @@ def test_start_sit_for_a_team_without_players(
     code = main(
         ["start-sit", "--league", LEAGUE_ID],
         settings=settings,
-        client=sleeper.client(),
+        client=sleeper.client(clock=clock_at(FETCHED)),
         dataset=standard_dataset(),
     )
 
     assert code == 0
     assert capsys.readouterr().out == (
+        f"{CURRENT_STATUSES}"
         "Synthetic League (2026), week 15: Synthetic Squad\n"
         "  This team has no players.\n"
         f"{START_SIT_FOOTER}"

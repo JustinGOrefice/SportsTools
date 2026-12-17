@@ -181,6 +181,12 @@ export const lineupPage: LineupPage = {
     "A call within 5 percentage points of 50% is a coin flip.",
     "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
   ],
+  data_age: [
+    "Injury statuses are current: Sleeper's player list was fetched Thu Dec 17, 10:00 AM UTC, 2 h 0 min ago. Sleeper asks for it at most once a day.",
+  ],
+  stale: false,
+  statuses_as_of: "2026-12-17T10:00:00Z",
+  projections_as_of: "2026-12-17T11:30:00Z",
 };
 
 export const waiversPage: WaiversPage = {
