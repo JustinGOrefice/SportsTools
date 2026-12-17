@@ -1038,6 +1038,16 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
 - **Kinds.** Bonus bets, profit boosts, no-sweat bets, deposit matches, bet-and-get offers,
   parlay boosts, parlay insurance and a boosted price on one named bet.
   `promos.example.toml` shows the settings for each.
+- **A parlay boost that grows with each leg**, such as 5% on two legs up to 105%, takes
+  `boost_by_legs = { 2 = 5, 3 = 10, 4 = 20 }` in place of `boost` and `legs`, as the
+  promotion's terms list it. The largest number of legs given counts for any parlay
+  longer than it, and a promotion that gives both is refused. Each leg added raises the
+  boost and lowers the chance that the parlay wins, so the tool finds the best parlay at
+  each number of legs the schedule gives, recommends the one with the highest expected
+  value, and says how many legs that is, the boost it earns and what each number of legs
+  was worth. A longer parlay than the schedule's largest is not tried. Each leg comes from
+  a sport already being read, so the search costs no more credits. `promos --list` and the
+  web app's Promotions page show the schedule.
 - **A boosted price** is the one kind that does not look for its bet. You name it: the
   game, the market by The Odds API's key, the side, the line and, for a prop, the player.
   The tool reads that one game, at a credit for each market named, and sets the boosted

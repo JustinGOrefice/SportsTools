@@ -891,6 +891,21 @@ the owner chose to keep a list. Built that day:
   wagers is public, so the owner confirms each market in the book's app. Player props and
   other sports wait until the owner has seen them offered there.
 
+The parlay boost that grows with each leg
+([#98](https://github.com/JustinGOrefice/SportsTools/issues/98)) was built on 2026-12-17:
+
+- A `parlay_boost` takes `boost_by_legs`, such as `{ 2 = 5, 3 = 10, 4 = 20 }`, in place of
+  `boost` and `legs`, as the promotion's terms list it. The largest number of legs given
+  counts for any parlay longer than it. A promotion that gives both, or neither, is
+  refused.
+- The parlay search runs once for each number of legs the schedule gives, with that
+  number's boost, and recommends the parlay with the highest expected value. The report
+  says how many legs to take, the boost they earn and what each number of legs was worth.
+  A parlay longer than the schedule's largest number is not tried: it earns no more boost.
+  Every leg comes from a sport already read, so it costs no more credits.
+- `promos --list` and the web app's Promotions page show the schedule, and
+  `promos.example.toml` has an example. It was tested on made-up prices only.
+
 ### Phase 6: Smart bets and tracking
 
 - The fair price for a market is the consensus across books with the margin removed. FanDuel
