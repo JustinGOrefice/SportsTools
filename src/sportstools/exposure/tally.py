@@ -12,19 +12,30 @@ which every team the bet's game names plays. A bet on another sport, on more tha
 such as a parlay over games on different days, or logged without a kickoff cannot be tied
 to one game, and is kept apart.
 
+A bet that spans more than one game, such as a parlay with legs in two games, rides on
+each of them: every team its game names must play in one of the week's games, and it must
+kick off on the day of one of them. It is counted on each game still to finish, whole,
+since losing any one leg loses it all, and apart from the bets on that game alone.
+
 A prop logged with its player rides on him as well, when he starts in one of the week's
 lineups: his name must match the starter's, and his game must be the bet's. An NFL prop
 whose game is in the owner's own words, naming no team, is tied to the game through him,
-when it kicks off that day.
+when it kicks off that day. A prop on a player in none of the week's lineups is listed
+under his name as well as on its game, when it is tied to a game still to finish and no
+starter of the week has his name.
+
+Each starter is weighed by how far the chance to win his matchup moves with his score: the
+chance when he scores one spread below the points he counts for, and when he scores one
+above, as `matchups` works the chance out.
 """
 
 import re
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 
 from sportstools.bets.models import Bet
-from sportstools.lineup.matchup import GAME_LENGTH, Basis, Side
+from sportstools.lineup.matchup import GAME_LENGTH, Basis, MatchupOutlook, Side, Swing, swing
 from sportstools.lineup.matchup_report import MatchupReport
 from sportstools.odds.teams import NFL_TEAMS, named_in
 from sportstools.odds.the_odds_api import NFL
@@ -55,6 +66,22 @@ class Stake:
     to_come: float
     # What Sleeper has for him so far, once his game has kicked off.
     so_far: float = 0.0
+    # How far the chance to win this matchup moves with his score. None when it does not,
+    # as for a starter without a projection.
+    swing: Swing | None = None
+
+    @property
+    def weight(self) -> float:
+        """How far apart the chances to win are as he scores low or high. 0 without a swing."""
+        return 0.0 if self.swing is None else self.swing.size
+
+
+@dataclass(frozen=True)
+class Spanning:
+    """A bet that spans more than one game, with the games it spans, the earliest first."""
+
+    bet: Bet
+    games: tuple[Game, ...]
 
 
 @dataclass(frozen=True)
@@ -67,6 +94,8 @@ class GameStakes:
     mine: tuple[Stake, ...] = ()
     theirs: tuple[Stake, ...] = ()
     bets: tuple[Bet, ...] = ()
+    # The bets that span this game and others, such as parlays.
+    spanning: tuple[Spanning, ...] = ()
 
     @property
     def mine_to_come(self) -> float:
@@ -85,6 +114,15 @@ class GameStakes:
     def to_win(self) -> float:
         return sum(to_win(bet) for bet in self.bets)
 
+    @property
+    def spanning_staked(self) -> float:
+        """The owner's own money on the bets that span this game and others."""
+        return sum(item.bet.cash_staked for item in self.spanning)
+
+    @property
+    def spanning_to_win(self) -> float:
+        return sum(to_win(item.bet) for item in self.spanning)
+
 
 @dataclass(frozen=True)
 class PlayerStakes:
@@ -101,8 +139,31 @@ class PlayerStakes:
         return len(self.mine) + len(self.theirs) + len(self.bets)
 
     @property
+    def weight(self) -> float:
+        """How far his score moves the chances to win, across every matchup he starts in."""
+        return sum(stake.weight for stake in (*self.mine, *self.theirs))
+
+    @property
     def staked(self) -> float:
         """The owner's own money on props on him."""
+        return sum(bet.cash_staked for bet in self.bets)
+
+    @property
+    def to_win(self) -> float:
+        return sum(to_win(bet) for bet in self.bets)
+
+
+@dataclass(frozen=True)
+class Unstarted:
+    """A player in none of the week's lineups, with the open props on him in one game."""
+
+    # His name as the first prop on him gives it.
+    name: str
+    game: Game
+    bets: tuple[Bet, ...]
+
+    @property
+    def staked(self) -> float:
         return sum(bet.cash_staked for bet in self.bets)
 
     @property
@@ -132,11 +193,15 @@ class Exposure:
     open_bets: tuple[Bet, ...] | None
     # The last note: what the source of the projections does not know.
     source_note: str = ""
+    # The players in no lineup with props on them, by game, the earliest first.
+    unstarted: tuple[Unstarted, ...] = ()
 
     @property
     def other_bets(self) -> tuple[Bet, ...]:
         """The open bets on no game still to finish this week."""
-        placed = {bet.id for game in self.games for bet in game.bets}
+        placed = {bet.id for game in self.games for bet in game.bets} | {
+            item.bet.id for game in self.games for item in game.spanning
+        }
         return tuple(bet for bet in self.open_bets or () if bet.id not in placed)
 
 
@@ -180,6 +245,33 @@ def game_of(bet: Bet, games: Sequence[Game]) -> Game | None:
     return found[0] if len(found) == 1 else None
 
 
+def games_spanned(bet: Bet, games: Sequence[Game]) -> tuple[Game, ...]:
+    """The games among `games` that a bet spans, when it spans more than one, else none.
+
+    Each team the bet's game names must play in one of them, and the bet must kick off on
+    the day of one of them, which keeps an open bet of another week out.
+    """
+    kickoff = bet.kickoff
+    named = teams_named(bet.event)
+    if bet.sport != NFL or kickoff is None or not named:
+        return ()
+    spanned: list[Game] = []
+    for name in sorted(named):
+        playing = [game for game in games if name in (game.home, game.away)]
+        if len(playing) != 1:
+            return ()
+        if playing[0] not in spanned:
+            spanned.append(playing[0])
+    if len(spanned) <= 1 or not any(_on_day(bet, game) for game in spanned):
+        return ()
+    return tuple(sorted(spanned, key=_kickoff_order))
+
+
+def _kickoff_order(game: Game) -> tuple[bool, float]:
+    """The earliest kickoff first, and a game without a time yet last."""
+    return (game.kickoff is None, game.kickoff.timestamp() if game.kickoff else 0.0)
+
+
 def name_key(name: str) -> str:
     """A name as two ways of writing it share it: "D.J. Moore Jr." is "dj moore"."""
     words = re.sub(r"[^\w\s]", "", name.casefold().replace("-", " ")).split()
@@ -212,12 +304,33 @@ def player_of(bet: Bet, named: Named, game: Game | None) -> tuple[PlayerOutlook,
     return found[0] if len(found) == 1 else None
 
 
-def stakes(league: str, side: Side) -> Iterator[Stake]:
-    """The starters on one side of a matchup who may still score."""
+def _in_no_lineup(bet: Bet, started: Collection[str]) -> bool:
+    """Whether a bet is a prop on a player whom no starter of the week shares a name with."""
+    return bet.player is not None and bet.sport == NFL and name_key(bet.player) not in started
+
+
+def stakes(league: str, side: Side, outlook: MatchupOutlook | None = None) -> Iterator[Stake]:
+    """The starters on one side of a matchup who may still score.
+
+    With `outlook`, the matchup the side is in, each is weighed by how far the chance to win
+    it moves with his score.
+    """
     for entry in side.entries:
         if entry.player is not None and entry.basis in RIDING:
             to_come = entry.points - entry.so_far
-            yield Stake(league, entry.player, entry.basis, to_come, entry.so_far)
+            moved = (
+                None
+                if outlook is None
+                else swing(
+                    outlook.mine, outlook.opponent, entry.player.player_id, other=outlook.other
+                )
+            )
+            yield Stake(league, entry.player, entry.basis, to_come, entry.so_far, moved)
+
+
+def _by_weight(held: Sequence[Stake]) -> tuple[Stake, ...]:
+    """Starters by how far their score moves the chance to win, then by points to come."""
+    return tuple(sorted(held, key=lambda stake: (-stake.weight, -stake.to_come)))
 
 
 def _named(games: Mapping[Game, Sequence[Stake]]) -> Named:
@@ -254,11 +367,57 @@ def _players(
             (player for player in shared if player.places > 1),
             key=lambda player: (
                 -player.places,
+                -player.weight,
                 -sum(stake.to_come for stake in player.mine),
                 player.player.name,
             ),
         )
     )
+
+
+@dataclass
+class _Placed:
+    """Where each open bet rides."""
+
+    # The bets on one game alone, and the bets that span it and others, by game.
+    on_game: dict[Game, list[Bet]]
+    spanning: dict[Game, list[Spanning]]
+    # The props on a starter, by his player id.
+    props: dict[str, list[Bet]]
+    # The props on a player in no lineup, by his name's key and the game.
+    unstarted: dict[tuple[str, Game], list[Bet]]
+
+
+def _place(
+    bets: Sequence[Bet],
+    week: Sequence[Game],
+    to_finish: Sequence[Game],
+    named: Named,
+    started: Collection[str],
+) -> _Placed:
+    """Where each open bet rides, among the week's games and the games still to finish.
+
+    `named` holds the starters who may still score, and `started` the name keys of every
+    starter of the week.
+    """
+    placed = _Placed({game: [] for game in to_finish}, {game: [] for game in to_finish}, {}, {})
+    for bet in bets:
+        game = game_of(bet, week)
+        on_player = player_of(bet, named, game)
+        if on_player is not None:
+            player, game = on_player
+            placed.props.setdefault(player.player_id, []).append(bet)
+        elif game in placed.on_game and _in_no_lineup(bet, started):
+            key = (name_key(bet.player or ""), game)
+            placed.unstarted.setdefault(key, []).append(bet)
+        if game in placed.on_game:
+            placed.on_game[game].append(bet)
+        elif game is None:
+            spanned = games_spanned(bet, week)
+            for each in spanned:
+                if each in placed.spanning:
+                    placed.spanning[each].append(Spanning(bet, spanned))
+    return placed
 
 
 def tally(report: MatchupReport, schedule: Schedule, bets: Sequence[Bet] | None) -> Exposure:
@@ -274,48 +433,52 @@ def tally(report: MatchupReport, schedule: Schedule, bets: Sequence[Bet] | None)
     mine: dict[Game, list[Stake]] = {game: [] for game in to_finish}
     theirs: dict[Game, list[Stake]] = {game: [] for game in to_finish}
     left_out = []
+    # The name of every starter of the week, whether or not he will score.
+    started: set[str] = set()
     for team in report.teams:
         league = team.entry.league.name
         if team.outlook is None:
             left_out.append(LeftOut(league, team.skipped or ""))
             continue
         for held, side in ((mine, team.outlook.mine), (theirs, team.outlook.opponent)):
-            for stake in stakes(league, side):
+            started |= {name_key(entry.player.name) for entry in side.entries if entry.player}
+            for stake in stakes(league, side, team.outlook):
                 game = schedule.game_for(report.season, report.week, stake.player.team)
                 if game in held:
                     held[game].append(stake)
     open_bets = None if bets is None else tuple(bet for bet in bets if bet.is_open)
     named = _named({game: [*mine[game], *theirs[game]] for game in to_finish})
-    on_game: dict[Game, list[Bet]] = {game: [] for game in to_finish}
-    props: dict[str, list[Bet]] = {}
-    for bet in open_bets or ():
-        game = game_of(bet, week)
-        on_player = player_of(bet, named, game)
-        if on_player is not None:
-            player, game = on_player
-            props.setdefault(player.player_id, []).append(bet)
-        if game in on_game:
-            on_game[game].append(bet)
+    placed = _place(open_bets or (), week, to_finish, named, started)
     games = [
         GameStakes(
             game,
             game.kickoff is not None and game.kickoff <= now,
-            tuple(sorted(mine[game], key=lambda stake: -stake.to_come)),
-            tuple(sorted(theirs[game], key=lambda stake: -stake.to_come)),
-            tuple(on_game[game]),
+            _by_weight(mine[game]),
+            _by_weight(theirs[game]),
+            tuple(placed.on_game[game]),
+            tuple(placed.spanning[game]),
         )
         for game in to_finish
-        if mine[game] or theirs[game] or on_game[game]
+        if mine[game] or theirs[game] or placed.on_game[game] or placed.spanning[game]
     ]
     # A game with no kickoff time yet goes last.
     games.sort(key=lambda item: (item.game.kickoff is None, item.game.kickoff or now))
+    order = {item.game: index for index, item in enumerate(games)}
+    alone = sorted(
+        (
+            Unstarted(found[0].player or "", game, tuple(found))
+            for (_, game), found in placed.unstarted.items()
+        ),
+        key=lambda item: (order[item.game], name_key(item.name)),
+    )
     return Exposure(
         report.season,
         report.week,
         now,
         tuple(games),
-        _players(games, props),
+        _players(games, placed.props),
         tuple(left_out),
         open_bets,
         report.source_note,
+        tuple(alone),
     )

@@ -150,6 +150,14 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     )
     settle.add_argument("--on", metavar="WHEN", help="when it settled (default: now)")
 
+    named = actions.add_parser(
+        "player",
+        parents=[shared],
+        help="name the player a prop is on, for one logged without --player",
+    )
+    named.add_argument("id", type=int, help="the bet's number, from `bets list`")
+    named.add_argument("name", help='the player\'s full name, such as "Patrick Mahomes"')
+
     close = actions.add_parser(
         "close",
         parents=[shared],
@@ -195,6 +203,7 @@ def run(args: argparse.Namespace, settings: Settings, now: datetime, odds: OpenO
         "add": lambda: _add(args, path, settings, now, odds),
         "import": lambda: _import(args.csv, path),
         "settle": lambda: _settle(args, path, now),
+        "player": lambda: _name_player(args, path),
         "close": lambda: _close(args, path, now, odds),
     }
     if args.action in changes:
@@ -421,6 +430,18 @@ def _settle(args: argparse.Namespace, path: Path, now: datetime) -> str:
     words = "broke even" if profit == 0 else ("won" if profit > 0 else "lost")
     amount = "" if profit == 0 else f" {money(abs(profit))}"
     return f"Settled bet #{changed.id} as {args.result}: {pick(changed)}\n    It {words}{amount}."
+
+
+def _name_player(args: argparse.Namespace, path: Path) -> str:
+    """Name the player of a prop in the log, such as one logged before the `player` column."""
+    bets = read_log(path)
+    bet = find(bets, args.id)
+    changed = _new_bet(bet.model_dump() | {"player": args.name})
+    if changed.player == bet.player:
+        return f"Bet #{bet.id} is already on {bet.player}: {pick(bet)}"
+    write_log(path, replace(bets, changed))
+    before = f" in place of {bet.player}" if bet.player else ""
+    return f"Bet #{changed.id} is now on {changed.player}{before}: {pick(changed)}"
 
 
 def _close(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) -> str:
