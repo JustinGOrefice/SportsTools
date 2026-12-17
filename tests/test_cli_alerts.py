@@ -17,7 +17,10 @@ NOTES = (
     "fetched at most once a day, as Sleeper asks, so check the latest news before kickoff.\n"
     "A starter whose game has kicked off is locked, so he is not checked.\n"
 )
-ATTRIBUTION = "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess.\n"
+ATTRIBUTION = (
+    "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+    "Player ids: DynastyProcess.\n"
+)
 
 
 @pytest.fixture

@@ -300,7 +300,8 @@ def test_the_whole_report() -> None:
     assert "\n\n  Week 6 waiver claim for $15, graded on weeks 6 to 14.\n" in text
     assert f"\n\nSynthetic League (2026): Synthetic Squad\n  {NO_MOVES}\n" in text
     attribution = (
-        "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess."
+        "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+        "Player ids: DynastyProcess."
     )
     assert text.endswith("\n".join((*NOTES, attribution)))
     assert KEEPER_NOTE not in text

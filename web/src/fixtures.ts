@@ -180,7 +180,7 @@ export const lineupPage: LineupPage = {
   },
   notes: [
     "A call within 5 percentage points of 50% is a coin flip.",
-    "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
+    "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
   ],
   data_age: [
     "Injury statuses are current: Sleeper's player list was fetched Thu Dec 17, 10:00 AM UTC, 2 h 0 min ago. Sleeper asks for it at most once a day.",
@@ -352,7 +352,7 @@ export const matchupPage: MatchupPage = {
   skipped: null,
   notes: [
     "Your opponent's lineup counts as it is set now.",
-    "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
+    "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
   ],
 };
 
@@ -394,7 +394,7 @@ export const playoffsPage: PlayoffsPage = {
   skipped: null,
   notes: [
     "The chance to win the title follows each team through the bracket.",
-    "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
+    "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
   ],
 };
 
@@ -738,7 +738,7 @@ export const exposurePage: ExposurePage = {
   ],
   notes: [
     "Your lineups and your opponents' count as they are set now. `start-sit` may change yours.",
-    "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
+    "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
   ],
 };
 
@@ -777,7 +777,7 @@ export const alertsPage: AlertsPage = {
       "fetched at most once a day, as Sleeper asks, so check the latest news before kickoff.",
     "A starter whose game has kicked off is locked, so he is not checked.",
     "`sportstools start-sit` says which bench player to start, from the projections.",
-    "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
+    "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
   ],
 };
 
@@ -887,7 +887,7 @@ export const reviewPage: ReviewPage = {
     "A stated percentage is the probability the tool gave that its pick would outscore yours. " +
       "One season of calls is too few to judge those figures by: `sportstools backtest` " +
       "checks them on many more.",
-    "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
+    "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
   ],
 };
 
@@ -977,7 +977,7 @@ export const tradesReview: RosterReviewPage = {
   notes: [
     "Both measures are results. The tool gave no advice on the trade, so it has nothing of " +
       "its own to compare.",
-    "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
+    "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
   ],
 };
 
@@ -1033,5 +1033,5 @@ export const draftReview: RosterReviewPage = {
     },
   ],
   message: null,
-  notes: ["Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess."],
+  notes: ["Player statistics, schedules and injury reports: nflverse (CC BY 4.0). Player ids: DynastyProcess."],
 };

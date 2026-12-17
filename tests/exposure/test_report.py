@@ -21,7 +21,10 @@ from tests.exposure.builders import LATE, SCHEDULE, report, skipped, starter, te
 from tests.exposure.test_tally import prop, wager
 from tests.lineup.builders import KICKOFF
 
-ATTRIBUTION = "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess."
+ATTRIBUTION = (
+    "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+    "Player ids: DynastyProcess."
+)
 SOURCE_NOTE = "Projections assume the player plays."
 
 

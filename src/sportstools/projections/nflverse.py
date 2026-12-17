@@ -20,7 +20,10 @@ from sportstools.sleeper.cache import Cache
 
 logger = logging.getLogger(__name__)
 
-ATTRIBUTION = "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess."
+ATTRIBUTION = (
+    "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+    "Player ids: DynastyProcess."
+)
 
 # nflverse publishes new results overnight, so the built dataset is reused for this long.
 DATASET_MAX_AGE = 6 * 60 * 60
@@ -108,6 +111,25 @@ SNAP_COLUMNS = ("season", "week", "game_type", "pfr_player_id", "offense_pct")
 # The first season nflverse has snap counts for.
 SNAP_FIRST_SEASON = 2012
 
+INJURY_COLUMNS = (
+    "season",
+    "week",
+    "game_type",
+    "team",
+    "gsis_id",
+    "report_status",
+    "date_modified",
+)
+
+# The injury report's game statuses for a player not expected to play. Over the 2016 to
+# 2026 seasons, of the players who had five chances or more in their team's game before,
+# 611 of 612 listed as out and 143 of 146 listed as doubtful missed the game. A
+# questionable player missed it about one time in four, so he is expected to play.
+ABSENT_STATUSES = frozenset({"Out", "Doubtful"})
+
+# The first season nflverse has injury reports for.
+INJURY_FIRST_SEASON = 2009
+
 Row = Mapping[str, object]
 
 # A player in one game: his nflverse (GSIS) id, the season and the week.
@@ -171,6 +193,40 @@ def snap_shares(snap_rows: Iterable[Row], player_rows: Iterable[Row]) -> dict[Sn
     return shares
 
 
+def absences(
+    injury_rows: Iterable[Row], id_rows: Iterable[Row], schedule: Schedule
+) -> dict[tuple[int, int], frozenset[str]]:
+    """The players each week's injury report ruled out or listed as doubtful, by Sleeper id.
+
+    Only the report as it stood before the game counts: a line last changed after its
+    team's kickoff is left out, because it may say what the game showed. A line with no
+    date is kept, since nflverse's older reports carry none.
+    """
+    ids = player_ids(id_rows)
+    out: dict[tuple[int, int], set[str]] = defaultdict(set)
+    for row in injury_rows:
+        sleeper_id = ids.get(str(row.get("gsis_id")).strip())
+        if (
+            sleeper_id is None
+            or row.get("game_type") != "REG"
+            or row.get("report_status") not in ABSENT_STATUSES
+        ):
+            continue
+        season, week = int(_number(row.get("season"))), int(_number(row.get("week")))
+        played = schedule.game_for(season, week, _team(row.get("team")))
+        changed = row.get("date_modified")
+        if (
+            played is not None
+            and played.kickoff is not None
+            and isinstance(changed, datetime)
+            and changed.tzinfo is not None
+            and changed > played.kickoff
+        ):
+            continue
+        out[(season, week)].add(sleeper_id)
+    return {when: frozenset(players) for when, players in out.items()}
+
+
 def kickoff(row: Row) -> datetime | None:
     try:
         moment = datetime.fromisoformat(f"{row.get('gameday')}T{row.get('gametime')}")
@@ -202,11 +258,14 @@ def build_dataset(
     schedule_rows: Iterable[Row],
     id_rows: Iterable[Row],
     snaps: Mapping[SnapKey, float] | None = None,
+    injury_rows: Iterable[Row] = (),
 ) -> Dataset:
     """Turn nflverse rows into game logs by Sleeper id. Only the regular season is kept.
 
-    `snaps` is what `snap_shares` gives. Without it no game log has a snap share.
+    `snaps` is what `snap_shares` gives. Without it no game log has a snap share. Without
+    `injury_rows` no one is known to be absent.
     """
+    id_rows = list(id_rows)
     ids = player_ids(id_rows)
     snaps = snaps or {}
     logs: dict[str, list[GameLog]] = defaultdict(list)
@@ -237,8 +296,14 @@ def build_dataset(
         player_logs.sort(key=lambda log: log.when)
     if unmatched:
         logger.info("%d nflverse players have no Sleeper id and were left out", len(unmatched))
-    games = (game(row) for row in schedule_rows if row.get("game_type") == "REG")
-    return Dataset(dict(logs), positions, Schedule(games), unmatched=len(unmatched))
+    schedule = Schedule(game(row) for row in schedule_rows if row.get("game_type") == "REG")
+    return Dataset(
+        dict(logs),
+        positions,
+        schedule,
+        unmatched=len(unmatched),
+        absences=absences(injury_rows, id_rows, schedule),
+    )
 
 
 def dataset_to_json(dataset: Dataset) -> dict[str, object]:
@@ -265,6 +330,10 @@ def dataset_to_json(dataset: Dataset) -> dict[str, object]:
             for item in dataset.schedule.games
         ],
         "unmatched": dataset.unmatched,
+        "absences": [
+            [season, week, sorted(players)]
+            for (season, week), players in sorted(dataset.absences.items())
+        ],
     }
 
 
@@ -290,7 +359,17 @@ def dataset_from_json(data: object) -> Dataset | None:
             )
             for season, week, home, away, start, home_implied, away_implied, played in data["games"]
         ]
-        return Dataset(logs, dict(data["positions"]), Schedule(games), int(data["unmatched"]))
+        absent = {
+            (int(season), int(week)): frozenset(str(player) for player in players)
+            for season, week, players in data["absences"]
+        }
+        return Dataset(
+            logs,
+            dict(data["positions"]),
+            Schedule(games),
+            int(data["unmatched"]),
+            absences=absent,
+        )
     except KeyError, TypeError, ValueError, AttributeError:
         return None
 
@@ -313,6 +392,23 @@ def _load_snap_shares(nflreadpy: ModuleType, seasons: list[int]) -> dict[SnapKey
     return snap_shares(snap_counts.iter_rows(named=True), players.iter_rows(named=True))
 
 
+def _load_injuries(nflreadpy: ModuleType, seasons: list[int]) -> list[Row]:
+    """The injury reports for these seasons. Empty, with a warning, when they cannot be read.
+
+    Only the usage model reads them, to hand an absent player's chances to his
+    teammates, and it works without them.
+    """
+    wanted = [season for season in seasons if season >= INJURY_FIRST_SEASON]
+    if not wanted:
+        return []
+    try:
+        reports = nflreadpy.load_injuries(wanted).select(INJURY_COLUMNS)
+    except (OSError, ValueError) as error:
+        logger.warning("Could not load nflverse's injury reports, so none are used: %s", error)
+        return []
+    return list(reports.iter_rows(named=True))
+
+
 def load_dataset(
     seasons: list[int], cache_dir: Path, cache: Cache, *, clock: Callable[[], float] = time.time
 ) -> Dataset:
@@ -321,8 +417,8 @@ def load_dataset(
     The dataset says when it was built. Raises NflverseError if a download fails or
     cannot be read.
     """
-    # The 2 marks the cached shape that holds snap shares.
-    key = f"nflverse-dataset:2:{','.join(str(season) for season in seasons)}"
+    # The 3 marks the cached shape that holds snap shares and absences.
+    key = f"nflverse-dataset:3:{','.join(str(season) for season in seasons)}"
     entry = cache.entry(key, DATASET_MAX_AGE)
     cached = dataset_from_json(entry[1]) if entry is not None else None
     if entry is not None and cached is not None:
@@ -346,6 +442,7 @@ def load_dataset(
         schedules.iter_rows(named=True),
         ids.iter_rows(named=True),
         _load_snap_shares(nflreadpy, seasons),
+        _load_injuries(nflreadpy, seasons),
     )
     cache.set(key, dataset_to_json(dataset))
     return replace(dataset, fetched_at=datetime.fromtimestamp(fetched_at, UTC))
