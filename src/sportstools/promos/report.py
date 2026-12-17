@@ -31,7 +31,7 @@ from sportstools.promos.models import (
     Promotion,
 )
 from sportstools.promos.optimizer import NO_FIT, Option, Recommendation
-from sportstools.promos.same_game import SHOWN, SameGameCheck, SameGameParlay
+from sportstools.promos.same_game import SameGameCheck, SameGameParlay, boost_for
 from sportstools.promos.valuation import parlay_price, parlay_probability
 
 NOTES = (
@@ -518,29 +518,40 @@ def _same_game(recommendation: Recommendation, now: datetime) -> list[str]:
         "which the tool cannot see.",
     ]
     for number, parlay in enumerate(recommendation.same_game, start=1):
-        lines.append(f"    {number}. {_both(parlay)}")
+        lines.append(f"    {number}. {_all(parlay)}")
         lines += _parlay_lines(parlay, now)
-    lines.append(
-        "    In the NFL a game's side and its total were measured as unlinked, so each fair "
-        "chance is the two legs' chances multiplied."
-    )
+    if all(len(parlay.legs) == 2 for parlay in recommendation.same_game):  # noqa: PLR2004
+        lines.append(
+            "    In the NFL a game's side and its total were measured as unlinked, so each fair "
+            "chance is the two legs' chances multiplied."
+        )
+        return lines
+    lines += [
+        "    In the NFL a game's margin and its total were measured as unlinked, so the legs "
+        "on each multiply.",
+        "    A moneyline and a spread are both won on the margin: a team's moneyline with its "
+        "own spread wins as the spread does, and a favourite's moneyline with the "
+        "underdog's points wins only when the favourite wins by less than the points.",
+    ]
     return lines
 
 
-def _both(parlay: SameGameParlay) -> str:
-    """The pair as it would be read out: Chiefs -3.5 + Over 47.5."""
-    side, total = (_bare(leg) for leg in parlay.legs)
-    return f"{side} + {total}"
+def _all(parlay: SameGameParlay) -> str:
+    """The parlay as it would be read out: Chiefs -3.5 + Over 47.5."""
+    return " + ".join(_bare(leg) for leg in parlay.legs)
 
 
 def _parlay_lines(parlay: SameGameParlay, now: datetime, indent: str = "       ") -> list[str]:
     seen = min(leg.updated for leg in parlay.legs)
+    apart = f"Apart, the legs make {american(parlay.separate_price)}."
+    if american(parlay.linked_price) != american(parlay.separate_price):
+        apart += f" Counting how they go together, {american(parlay.linked_price)}."
     return [
-        f"{indent}{game(parlay.side, now.tzinfo)}",
+        f"{indent}{game(parlay.legs[0], now.tzinfo)}",
         (
-            f"{indent}Fair chance {parlay.probability:.1%}. Apart, the legs make "
-            f"{american(parlay.separate_price)}. Worth taking at {at_least(parlay.break_even)} "
-            f"or longer. Prices seen {age(now - seen)} ago."
+            f"{indent}Fair chance {parlay.probability:.1%}. {apart} "
+            f"Worth taking at {at_least(parlay.break_even)} or longer. Prices seen "
+            f"{age(now - seen)} ago."
         ),
     ]
 
@@ -550,7 +561,7 @@ def how_to_check(recommendation: Recommendation) -> list[str]:
     if not recommendation.same_game:
         return []
     name = shlex.quote(recommendation.promotion.name)
-    last = min(SHOWN, len(recommendation.same_game))
+    last = len(recommendation.same_game)
     numbers = "1" if last == 1 else f"1 to {last}"
     return [
         f"    To check the price the app offers for parlay {numbers}, with N its number and "
@@ -564,7 +575,7 @@ def check_lines(found: SameGameCheck, promotion: ParlayBoost, now: datetime) -> 
     parlay = found.parlay
     lines = [
         f"{promotion.name}: {describe(promotion)}",
-        f"  {_both(parlay)}, offered at {american(found.price)}",
+        f"  {_all(parlay)}, offered at {american(found.price)}",
         *_parlay_lines(parlay, now, "    "),
     ]
     if not found.qualifies:
@@ -573,7 +584,7 @@ def check_lines(found: SameGameCheck, promotion: ParlayBoost, now: datetime) -> 
             "would not apply."
         )
         return lines
-    boost = promotion.boost_for(2) or 0.0
+    boost = boost_for(promotion, parlay)
     lines += [
         f"  Stake: {money(found.stake)}, with the {boost:g}% boost",
         f"  Expected value: {money(found.expected_value)}",
@@ -591,7 +602,7 @@ def check_lines(found: SameGameCheck, promotion: ParlayBoost, now: datetime) -> 
 def log_command(found: SameGameCheck, promotion: ParlayBoost) -> str:
     """The command that logs a same-game parlay once it is placed at the price checked."""
     parlay = found.parlay
-    event = parlay.side.event
+    event = parlay.event
     teams = f"{event.away_team or 'Away team'} at {event.home_team or 'home team'}"
     kickoff = event.kickoff.astimezone(PENNSYLVANIA).replace(tzinfo=None)
     words = [
@@ -600,10 +611,10 @@ def log_command(found: SameGameCheck, promotion: ParlayBoost) -> str:
         f"--event {shlex.quote(teams)}",
         f"--kickoff {kickoff.isoformat(timespec='minutes')}",
         "--market parlay",
-        "--legs 2",
-        f"--pick {shlex.quote(_both(parlay))}",
+        f"--legs {len(parlay.legs)}",
+        f"--pick {shlex.quote(_all(parlay))}",
         f"--odds {american(found.price)}",
-        f"--boost {promotion.boost_for(2) or 0.0:g}",
+        f"--boost {boost_for(promotion, parlay):g}",
     ]
     if promotion.max_extra is not None:
         words.append(f"--boost-cap {promotion.max_extra:g}")
