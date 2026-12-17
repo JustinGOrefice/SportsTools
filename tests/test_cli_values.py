@@ -37,8 +37,10 @@ def test_values_lists_your_players_and_the_leagues_best(
     assert out.splitlines()[:19] == [
         "Synthetic League (2026): Synthetic Squad",
         "  Values for weeks 15 to 17, with 2 teams.",
-        "  Replacement level: QB 0.0 (the 3rd best); RB 0.0 (the 3rd best); "
-        "TE 0.0 (the 3rd best); WR 10.3 (the 5th best).",
+        (
+            "  Replacement level: QB 0.0 (the 3rd best); RB 0.0 (the 3rd best); "
+            "TE 0.0 (the 3rd best); WR 10.3 (the 5th best)."
+        ),
         "",
         "      Your players                             Points   Value  Plays",
         "      Quinn Backer (QB, KC)                      54.5   +54.5   3 wk",
