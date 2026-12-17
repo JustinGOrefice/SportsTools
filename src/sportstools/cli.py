@@ -311,7 +311,7 @@ def weekly_page(report: Report, waivers: WaiverReport) -> str:
         report,
         teams=teams,
         title="Start/sit and waiver report",
-        extra_notes=waiver_report.FOOTNOTES,
+        extra_notes=waivers.notes,
     )
     return render_html(page)
 
