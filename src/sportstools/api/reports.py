@@ -31,6 +31,7 @@ from sportstools.promos.report import PromoReport, age, usage_note, when
 from sportstools.review import report as review_report
 from sportstools.review.layout import Layout, TeamLayout
 from sportstools.review.season import SeasonReview, TeamReview
+from sportstools.sleeper.models import League
 from sportstools.smart_bets import report as smart_bets_report
 from sportstools.smart_bets.report import SmartBetReport
 
@@ -179,10 +180,20 @@ class TeamReviewOut(Schema):
     weeks: list[ItemOut]
 
 
+class LeagueChoice(Schema):
+    """A league of the user's that can be chosen for the review, by its name."""
+
+    league_id: str
+    name: str
+
+
 class ReviewPage(Schema):
     season: int
     # Every season the user has leagues in, the latest first.
     seasons: list[int]
+    # The user's leagues in the season, in Sleeper's order, and the one reviewed.
+    leagues: list[LeagueChoice]
+    league: str
     # The season's finished weeks, any of which can be reviewed alone.
     finished: list[int]
     # The week reviewed alone, or None for every finished week.
@@ -208,18 +219,23 @@ def team_review_out(team: TeamReview) -> TeamReviewOut:
     )
 
 
-def review_page(
+def review_page(  # noqa: PLR0913 - each is a part of the page the engine found, by name
     report: SeasonReview,
     *,
     seasons: list[int],
+    leagues: Sequence[League],
+    league: str,
     finished: list[int],
     week: int | None,
     message: str | None,
 ) -> ReviewPage:
-    """The review of a season's lineups, with the seasons and the weeks to choose from."""
+    """The review of one league's lineups in a season, with the seasons, the leagues and the
+    weeks to choose from."""
     return ReviewPage(
         season=report.season,
         seasons=seasons,
+        leagues=[LeagueChoice(league_id=found.league_id, name=found.name) for found in leagues],
+        league=league,
         finished=finished,
         week=week,
         title=review_report.title(report) if report.weeks else "",

@@ -738,10 +738,18 @@ export const racePage: PlayoffsPage = {
   skipped: null,
 };
 
-/** The review of the lineups set in 2026, with an earlier season to choose. */
+/**
+ * The review of the lineups set in 2026 in the first of two leagues, with an earlier season
+ * to choose.
+ */
 export const reviewPage: ReviewPage = {
   season: 2026,
   seasons: [2026, 2025],
+  leagues: [
+    { league_id: "800000000000000001", name: "Synthetic League" },
+    { league_id: "800000000000000002", name: "Commissioner Only" },
+  ],
+  league: "800000000000000001",
   finished: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
   week: null,
   title: "Review of the lineups you set in weeks 1 to 14 of 2026",
@@ -783,6 +791,21 @@ export const reviewPage: ReviewPage = {
         item("Week 13: you set the best lineup there was, and the tool would have set the same one."),
       ],
     },
+  ],
+  message: null,
+  notes: [
+    "A stated percentage is the probability the tool gave that its pick would outscore yours. " +
+      "One season of calls is too few to judge those figures by: `sportstools backtest` " +
+      "checks them on many more.",
+    "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
+  ],
+};
+
+/** The review of the 2026 lineups in the league the user has no team in. */
+export const otherLeagueReview: ReviewPage = {
+  ...reviewPage,
+  league: "800000000000000002",
+  teams: [
     {
       league: {
         league_id: "800000000000000002",
@@ -796,13 +819,6 @@ export const reviewPage: ReviewPage = {
       table: { header: [], rows: [] },
       weeks: [],
     },
-  ],
-  message: null,
-  notes: [
-    "A stated percentage is the probability the tool gave that its pick would outscore yours. " +
-      "One season of calls is too few to judge those figures by: `sportstools backtest` " +
-      "checks them on many more.",
-    "Player statistics and schedules: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
   ],
 };
 
