@@ -991,6 +991,13 @@ def test_a_parlay_logged_with_its_count_reads_each_leg_s_close(
     assert parlay.legs[0].closing_odds == -208
     assert parlay.legs[1].closing_odds is None
     assert bets.odds_api.used == 1
+    # Once the second game has started, its close can no longer be read.
+    bets.at(SUNDAY.replace(hour=13, minute=5))
+    assert bets("list") == 0
+    assert capsys.readouterr().out.splitlines()[-1] == (
+        "    The game of leg 2 started before its closing price was read, so the parlay gets "
+        "no closing price."
+    )
 
 
 def test_a_prop_s_close_is_read_only_when_asked_and_its_cost_is_said_first(
@@ -1064,3 +1071,35 @@ def test_a_same_game_parlay_or_a_leg_already_kicked_off_is_told_it_gets_no_close
     assert capsys.readouterr().out.splitlines()[-1] == (
         "This leg's game has kicked off, so neither it nor the parlay gets a closing price."
     )
+
+
+@pytest.mark.parametrize(
+    ("market", "problem"),
+    [
+        (
+            ("--market", "player_pass_yds", "--pick", "over", "--point", "250.5"),
+            "a player prop leg needs its player. Add --player with the player's full name.",
+        ),
+        (
+            ("--market", "moneyline", "--pick", "chiefs"),
+            "--market for a leg is h2h, spreads, totals or a player prop with --player, so "
+            "the parlay can get a closing price, and moneyline is none of them",
+        ),
+    ],
+)
+def test_a_leg_that_could_never_get_a_close_is_not_kept(
+    bets: Bets,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    market: tuple[str, ...],
+    problem: str,
+) -> None:
+    assert bets("add", *PARLAY, "--legs", "2") == 0
+    capsys.readouterr()
+
+    assert bets("leg", "1", "--game", "chiefs", *market) == 1
+
+    assert capsys.readouterr().err.strip() == f"error: {problem}"
+    assert read_log(settings.bets_file)[0].legs == ()
+    # Refused before the game was looked up.
+    assert bets.odds_api.requests == []

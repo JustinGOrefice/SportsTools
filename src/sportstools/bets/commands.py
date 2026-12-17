@@ -495,6 +495,21 @@ def _check_line(market: str, side: str, player: str | None, point: float | None)
         )
 
 
+def _check_leg_market(market: str, player: str | None) -> None:
+    """A leg is kept only if its close can be read: a parlay with a leg that never gets one
+    would wait for it for good, and a leg cannot be taken out again."""
+    if market in FEATURED_MARKETS or player is not None:
+        return
+    if market.startswith("player_"):
+        raise BetLogError(
+            "a player prop leg needs its player. Add --player with the player's full name."
+        )
+    raise BetLogError(
+        f"--market for a leg is h2h, spreads, totals or a player prop with --player, so the "
+        f"parlay can get a closing price, and {market} is none of them"
+    )
+
+
 def _closing_hint(bet: Bet, event: Event | None, now: datetime) -> str:
     """Whether and how the bet can be given a closing price, for the owner to read."""
     if event is not None and event.started(now):
@@ -734,6 +749,7 @@ def _leg(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) ->
     if len(bet.legs) >= legs:
         raise BetLogError(f"all {legs} legs of bet #{bet.id} are matched already")
     market = args.market
+    _check_leg_market(market, args.player)
     _check_line(market, args.pick, args.player, args.point)
     with odds() as source:
         event = _matching_game(source.events(bet.sport), args, bet.placed, now)

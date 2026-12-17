@@ -311,7 +311,7 @@ def bet_lines(bet: Bet, now: datetime) -> list[str]:
     lines += leg_lines(bet, now)
     if close := closing_line(bet):
         lines.append(f"    {close}")
-    elif bet.is_open and (waiting := parlay_waiting(bet)):
+    elif bet.is_open and (waiting := parlay_waiting(bet, now)):
         lines.append(f"    {waiting}")
     if bet.notes:
         lines.append(f"    Note: {bet.notes}")
@@ -489,7 +489,7 @@ def render_capture(
             # Once, under the last leg read for the parlay.
             if close := closing_line(bet):
                 lines.append(f"    The parlay: {close}")
-            elif waiting := parlay_waiting(bet):
+            elif waiting := parlay_waiting(bet, now):
                 lines.append(f"    The parlay: {waiting}")
     for miss in result.missed:
         lines += [_heading(miss.target), f"    No closing price: {miss.reason}."]

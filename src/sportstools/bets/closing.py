@@ -363,15 +363,30 @@ def parlay_close(bet: Bet) -> ParlayClose | None:
     return ParlayClose(price, fair if None not in fairs else None)
 
 
-def parlay_waiting(bet: Bet) -> str | None:
+def parlay_waiting(bet: Bet, now: datetime | None = None) -> str | None:
     """Why a parlay has no closing price yet, in words. None when it has one, or for a bet
-    that is not a parlay or a parlay logged without its legs."""
+    that is not a parlay or a parlay logged without its legs.
+
+    With `now`, a leg whose game started before its close was read is named: that close
+    can no longer be read, so the parlay will not get one.
+    """
     if not bet.is_parlay or bet.leg_count is None or parlay_close(bet) is not None:
         return None
     if same_game(bet):
         return (
             "Two of its legs are on one game. A book prices a same-game parlay as a whole, "
             "so the closes of its legs do not make its closing price."
+        )
+    missed = [] if now is None else _missed_legs(bet, now)
+    if missed:
+        games = (
+            f"The game of leg {missed[0]}"
+            if len(missed) == 1
+            else f"The games of legs {', '.join(missed)}"
+        )
+        return (
+            f"{games} started before its closing price was read, so the parlay gets no "
+            "closing price."
         )
     if len(bet.legs) < bet.leg_count:
         return (
@@ -390,6 +405,15 @@ def parlay_waiting(bet: Bet) -> str | None:
         f"Closing prices read for {read} of its {bet.leg_count} legs. Each is read within an "
         "hour of its own game's kickoff."
     )
+
+
+def _missed_legs(bet: Bet, now: datetime) -> list[str]:
+    """The numbers of the legs whose game kicked off with no close read for them."""
+    return [
+        str(number)
+        for number, leg in enumerate(bet.legs, 1)
+        if leg.closing_odds is None and leg.kickoff <= now
+    ]
 
 
 def closing_value(bet: Bet) -> ClosingValue | None:

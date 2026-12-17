@@ -536,3 +536,22 @@ def test_a_parlay_still_to_be_matched_says_how_many_legs_are_in() -> None:
     )
     assert parlay_waiting(parlay(leg_count=None)) is None
     assert parlay_waiting(bet()) is None
+
+
+def test_a_parlay_whose_leg_kicked_off_unread_will_get_no_close() -> None:
+    closed = {"closing_seen": SEEN, "closing_odds": -170}
+    three = parlay(leg(**closed), lions(), leg(event_id="a" * 32, kickoff=LATER), count=3)
+
+    assert parlay_waiting(three, NOW) == (
+        "Closing prices read for 1 of its 3 legs. Each is read within an hour of its own "
+        "game's kickoff."
+    )
+    assert parlay_waiting(three, LATER) == (
+        "The games of legs 2, 3 started before its closing price was read, so the parlay "
+        "gets no closing price."
+    )
+    two = parlay(leg(), lions(**closed), count=3)
+    assert parlay_waiting(two, KICKOFF) == (
+        "The game of leg 1 started before its closing price was read, so the parlay gets "
+        "no closing price."
+    )
