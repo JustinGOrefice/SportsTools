@@ -1152,7 +1152,9 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
 - **What a read costs.** `promos --cost` says what reading the prices would cost and stops:
   it lists the games, which is free, and reads no prices. `promos` reads no game one at a
   time when those reads, for player props and boosted prices, could cost more than
-  `--max-credits` (20 by default); it says what they would cost instead. Both `promos` and
+  `--max-credits` (20 by default); it says what they would cost instead. Prices read in the
+  last ten minutes are reused at no cost, so neither counts them, unless `--refresh` is
+  given. Both `promos` and
   the web app's Promotions page say what credits a read used. The page reads nothing until
   you press its button, so until the list of games has been read it gives the cost of each
   game whose props are read beside the rest.

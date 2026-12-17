@@ -19,7 +19,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from types import TracebackType
-from typing import Self
+from typing import Protocol, Self, runtime_checkable
 from urllib.parse import quote, urlencode
 
 import httpx
@@ -146,6 +146,13 @@ def credit_cost(markets: Sequence[str], books: Sequence[str]) -> int:
     return len(set(markets)) * math.ceil(len(set(books)) / BOOKS_PER_REGION)
 
 
+@runtime_checkable
+class KeepsPrices(Protocol):
+    """A source that can say which prices it would reuse at no cost."""
+
+    def kept(self) -> KeptPrices | None: ...
+
+
 class TheOddsApiClient(OddsSource):
     """Reads events and prices from The Odds API."""
 
@@ -184,6 +191,11 @@ class TheOddsApiClient(OddsSource):
 
     def close(self) -> None:
         self._http.close()
+
+    def kept(self) -> KeptPrices | None:
+        """The prices this client would reuse at no cost, read from its cache. None when it
+        reads every price again, as with `refresh`."""
+        return None if self._refresh else KeptPrices(self._cache)
 
     def __enter__(self) -> Self:
         return self

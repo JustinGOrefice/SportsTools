@@ -520,11 +520,13 @@ def render_cost(sport_wide: int, games: int, one_game: int) -> str:
     """What reading the prices would cost, before a credit is spent.
 
     `sport_wide` is the reads of every game of a sport at once, and `one_game` the reads
-    of `games` games one at a time. Each is the most it can cost: an answer from the last
-    ten minutes is reused at no cost, and a game is charged only for the markets its books
+    of `games` games one at a time, leaving out what is kept from the last ten minutes.
+    Each is the most it can cost, as a game is charged only for the markets its books
     offer.
     """
     total = sport_wide + one_game
+    if total == 0:
+        return "Reading the prices these promotions need costs no credits of The Odds API now."
     lines = [
         f"Reading the prices these promotions need costs at most {_credits(total)} of The Odds API:"
     ]
@@ -534,7 +536,10 @@ def render_cost(sport_wide: int, games: int, one_game: int) -> str:
         f"  {_credits(one_game)} for {count} read one at a time, for player props or a "
         "boosted price"
     )
-    lines.append("Prices read in the last ten minutes are reused at no cost.")
+    lines.append(
+        "Prices read in the last ten minutes are reused at no cost and are not counted here, "
+        "unless --refresh is given."
+    )
     return "\n".join(lines)
 
 

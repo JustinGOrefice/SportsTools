@@ -12,6 +12,7 @@ from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.odds.consensus import CONSENSUS_BOOKS
 from sportstools.odds.maths import fair_probabilities
+from sportstools.sleeper.cache import MemoryCache
 from tests.markets import entry, write_markets
 from tests.odds.fakes import (
     API_KEY,
@@ -787,7 +788,8 @@ def test_promos_cost_says_what_a_read_would_cost_and_reads_no_prices(
         "Reading the prices these promotions need costs at most 5 credits of The Odds API:",
         "  3 credits for the main markets of every game at once",
         "  2 credits for 2 games read one at a time, for player props or a boosted price",
-        "Prices read in the last ten minutes are reused at no cost.",
+        "Prices read in the last ten minutes are reused at no cost and are not counted here, "
+        "unless --refresh is given.",
     ]
 
 
@@ -804,6 +806,45 @@ def test_promos_read_nothing_when_the_games_would_cost_more_than_allowed(
         "1 credit allowed. Name fewer games or markets in the promotion, or allow it with "
         "--max-credits 2."
     )
+
+
+def test_promos_leave_out_of_the_cap_the_games_read_in_the_last_ten_minutes(
+    odds_api: FakeOddsApi, settings: Settings, promos: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    promos.write_text(PROP_BOOST, encoding="utf-8")
+    cache = MemoryCache(clock=odds_api.clock)
+    assert main(["promos"], settings=settings, odds=odds_api.client(cache=cache)) == 0
+    read = len(odds_api.requests)
+    capsys.readouterr()
+
+    # The game's prop is kept, so a rerun costs nothing and gets past a cap of 0.
+    assert main(["promos", "--cost"], settings=settings, odds=odds_api.client(cache=cache)) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "Reading the prices these promotions need costs no credits of The Odds API now."
+    ]
+    odds_api.now += 60
+    args = ["promos", "--max-credits", "0"]
+    assert main(args, settings=settings, odds=odds_api.client(cache=cache)) == 0
+
+    assert len(odds_api.requests) == read
+    assert "This read used no credits" in capsys.readouterr().out
+
+
+def test_promos_count_kept_games_against_the_cap_when_reading_them_again(
+    odds_api: FakeOddsApi, settings: Settings, promos: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    promos.write_text(PROP_BOOST, encoding="utf-8")
+    cache = MemoryCache(clock=odds_api.clock)
+    assert main(["promos"], settings=settings, odds=odds_api.client(cache=cache)) == 0
+    read = len(odds_api.requests)
+
+    args = ["promos", "--max-credits", "0", "--refresh"]
+    refreshed = odds_api.client(cache=cache, refresh=True)
+    assert main(args, settings=settings, odds=refreshed) == 1
+
+    # Only the free list of games is read again.
+    assert [request.partition("?")[0] for request in odds_api.requests[read:]] == [EVENTS_PATH]
+    assert "could cost 1 credit," in capsys.readouterr().out.splitlines()[-1]
 
 
 @pytest.mark.parametrize("value", ["-1", "two"])

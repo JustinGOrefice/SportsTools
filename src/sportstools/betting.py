@@ -14,7 +14,7 @@ from sportstools.config import Settings
 from sportstools.odds.consensus import CONSENSUS_BOOKS
 from sportstools.odds.models import FEATURED_MARKETS, OWNER_BOOKS, Event, OddsSource
 from sportstools.odds.pa_markets import PaMarkets
-from sportstools.odds.the_odds_api import NFL, credit_cost
+from sportstools.odds.the_odds_api import NFL, ODDS_MAX_AGE, KeptPrices, credit_cost
 from sportstools.promos.models import AnyPromotion, BoostedPrice, ProfitBoost
 from sportstools.promos.optimizer import recommend
 from sportstools.promos.report import PromoReport
@@ -166,17 +166,32 @@ class ReadCost:
 
 
 def read_cost(
-    active: Sequence[AnyPromotion], source: OddsSource, now: datetime, offered: PaMarkets
+    active: Sequence[AnyPromotion],
+    source: OddsSource,
+    now: datetime,
+    offered: PaMarkets,
+    kept: KeptPrices | None = None,
 ) -> ReadCost:
     """What a read would cost now, before it is made. It reads only the free lists of games.
 
-    It is the most each call can cost: an answer kept from the last ten minutes is reused
-    at no cost, and a game is charged only for the markets its books offer.
+    It is the most each call can cost, as a game is charged only for the markets its books
+    offer. With `kept`, the prices the source would reuse, a read whose answer is kept from
+    the last ten minutes costs nothing and is left out.
     """
     sport_wide = sum(
-        credit_cost(markets, CONSENSUS_BOOKS) for markets in promo_markets(active, offered).values()
+        credit_cost(markets, CONSENSUS_BOOKS)
+        for sport, markets in promo_markets(active, offered).items()
+        if kept is None or not kept.holds(sport, markets, CONSENSUS_BOOKS, ODDS_MAX_AGE)
     )
-    return ReadCost(sport_wide, tuple(game_reads(active, source, now, offered)))
+    games = tuple(
+        read
+        for read in game_reads(active, source, now, offered)
+        if kept is None
+        or not kept.holds_event(
+            read.sport, read.event_id, read.markets, CONSENSUS_BOOKS, ODDS_MAX_AGE
+        )
+    )
+    return ReadCost(sport_wide, games)
 
 
 def read_promo_prices(

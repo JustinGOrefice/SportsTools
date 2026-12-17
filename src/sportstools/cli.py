@@ -35,7 +35,7 @@ from sportstools.odds import OddsError, OddsSource, TheOddsApiClient, estimate_c
 from sportstools.odds.metered import MeteredSource
 from sportstools.odds.models import FEATURED_MARKETS, ListsCompetitions
 from sportstools.odds.pa_markets import MarketsListError, load_pa_markets
-from sportstools.odds.the_odds_api import NFL
+from sportstools.odds.the_odds_api import NFL, KeepsPrices
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.nflverse import ATTRIBUTION, NflverseError, load_dataset
 from sportstools.projections.outlook import PlayerOutlook, Projector
@@ -626,7 +626,10 @@ def run_promos(args: argparse.Namespace, settings: Settings, odds: OddsSource | 
         offered = load_pa_markets(settings.markets_file)
         with odds_source(settings, odds, args.refresh) as source:
             # Listing the games is free, so the cost is known before a credit is spent.
-            cost = read_cost(active, source, now, offered)
+            # Prices kept from the last ten minutes are reused at no cost, so they are left
+            # out of the cost and the cap.
+            kept = source.kept() if isinstance(source, KeepsPrices) else None
+            cost = read_cost(active, source, now, offered, kept)
             if args.cost:
                 print(render_cost(cost.sport_wide, len(cost.games), cost.one_game))
                 return 0
