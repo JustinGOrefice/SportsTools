@@ -417,6 +417,25 @@ def test_a_bet_and_get_that_needs_a_win_goes_on_a_favourite() -> None:
     assert either.unhedged.expected_value > must_win.unhedged.expected_value
 
 
+def test_a_reward_that_is_not_a_bonus_bet_counts_at_its_whole_value() -> None:
+    reward = one(promotion("bet_and_get", stake=5, reward="a subscription", reward_value=105))
+    bonus = one(promotion("bet_and_get", stake=5, bonus=150))
+
+    # $150 of bonus bets at 70% and a reward the owner puts at $105 are worth the same.
+    assert reward.unhedged is not None
+    assert bonus.unhedged is not None
+    assert reward.unhedged.legs == bonus.unhedged.legs
+    assert reward.unhedged.expected_value == pytest.approx(bonus.unhedged.expected_value)
+
+
+def test_a_bet_and_get_over_several_bets_is_valued_as_bets_priced_alike() -> None:
+    spread = promotion("bet_and_get", stake=100, bonus=25, over_several_bets=True)
+    single = promotion("bet_and_get", stake=100, bonus=25)
+
+    assert position(spread, 2.5) == position(single, 2.5)  # type: ignore[arg-type]
+    assert position(spread, 2.5) == valuation.bet_and_get(100.0, 2.5, 17.5)  # type: ignore[arg-type]
+
+
 def test_position_matches_each_kind_to_its_valuation() -> None:
     bonus = promotion("bonus_bet", amount=25)
     boost = promotion("profit_boost", boost=30, max_stake=50, max_extra=9)

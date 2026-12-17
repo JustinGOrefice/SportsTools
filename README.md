@@ -1084,6 +1084,14 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   bet. Parlays get no hedge.
 - A bonus bet you would win from a promotion counts at 70% of its face value unless the
   promotion sets `bonus_bet_value`.
+- **A bet-and-get whose reward is not a bonus bet**, such as a subscription, takes
+  `reward`, what it is, and `reward_value`, what it is worth to you in dollars, in place of
+  `bonus`. The figure is yours and is counted whole: a reward you would not have bought is
+  worth less to you than its price. The report names the reward, says the figure is your
+  own value for it, and says how much of what a hedge locks in is the reward and not cash.
+  When the terms count the amount wagered and not one bet, `over_several_bets = true`
+  lets the stake be spread over bets, valued as bets priced like the one shown, as a
+  deposit match's wagering is.
 - A play that fewer than four books price says so: its fair chance is a rough estimate,
   and so is the value worked out from it. That happens with a game more than a week
   away, which few books have priced. [Smart bets](#smart-bets) leave such a line out;
@@ -1094,7 +1102,8 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   are held to the budget and the loss limit. Nothing is cut down, because a smaller hedge
   would not lock the profit in.
   A bonus bet's stake is not your money, and a deposit match's wagering is spread over
-  many bets, so neither is held against a rule. A rules file or a bet log that cannot be
+  many bets, as a bet-and-get's is with `over_several_bets`, so none of them is held
+  against a rule. A rules file or a bet log that cannot be
   read stops the command.
 - **Dates and sports.** `expires` is when the bet has to be placed by, and says nothing
   about when its game is played. A promotion for the games of certain days takes

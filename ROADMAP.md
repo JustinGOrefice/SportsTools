@@ -906,6 +906,23 @@ The parlay boost that grows with each leg
 - `promos --list` and the web app's Promotions page show the schedule, and
   `promos.example.toml` has an example. It was tested on made-up prices only.
 
+A bet-and-get whose reward is not a bonus bet
+([#53](https://github.com/JustinGOrefice/SportsTools/issues/53)) was built on 2026-12-17:
+
+- A `bet_and_get` takes `reward`, what the reward is, and `reward_value`, what it is worth
+  to the owner in dollars, in place of `bonus`. The figure is the owner's to set and is
+  counted whole, not at the 70% a bonus bet is: a reward he would not have bought is worth
+  less to him than its price, so the tool never guesses it. A promotion that gives both,
+  or a `reward` without its value, is refused, and so is `bonus_bet_value` beside a reward.
+- The report and `promos --list` name the reward, say that it is not a bonus bet, and say
+  that its figure is the owner's own value for it, beside the expected value. Under a
+  hedge, they say how much of what it locks in is the reward and not cash.
+- `over_several_bets = true` lets the qualifying amount be wagered over more than one bet,
+  when the terms count wagering and not a single bet. It is valued as bets priced like the
+  one shown and, like a deposit match's wagering, is not held to the bankroll rules as one
+  stake. It cannot be given with `requires_win`, which is for one bet.
+- `promos.example.toml` has an example. It was tested on made-up prices only.
+
 Futures ([#51](https://github.com/JustinGOrefice/SportsTools/issues/51)) were built on
 2026-12-17:
 
@@ -926,8 +943,9 @@ Futures ([#51](https://github.com/JustinGOrefice/SportsTools/issues/51)) were bu
   `markets = ["outrights"]`, which is how it names the market it is for. A part of a
   competition, such as a conference title, can be named only where The Odds API lists it
   as a competition of its own, and the list from `sportstools futures` shows which it
-  does. `games` takes parts of the outcomes' names. Only a profit boost, a bonus bet and a no-sweat bet take futures; the
-  other kinds, a kickoff window and futures mixed with other markets are refused.
+  does. `games` takes parts of the outcomes' names. Only a profit boost, a bonus bet and a
+  no-sweat bet take futures; the other kinds, a kickoff window and futures mixed with other
+  markets are refused.
 - **The fair chance** is the consensus of the books that price the whole field, the
   outcomes that more than half of the books pricing the competition price. A book that
   leaves part of it out is not counted, since its margin cannot be taken out of a cut-down
@@ -942,8 +960,8 @@ Futures ([#51](https://github.com/JustinGOrefice/SportsTools/issues/51)) were bu
   than its event's start, and that until then the stake is held back under the bankroll
   rules, or the bonus bet's winnings wait.
 - A competition is read only once `pa-markets.toml` has `outrights` for it at the
-  promotion's book. The list does not have any yet: the owner adds a competition once he
-  has seen its futures in the book's app in Pennsylvania.
+  promotion's book. The list does not have any yet: a competition is added once the
+  owner has seen its futures in the book's app in Pennsylvania.
 - It was tested on made-up prices only.
 
 ### Phase 6: Smart bets and tracking

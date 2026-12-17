@@ -162,12 +162,25 @@ def _offer(promotion: AnyPromotion) -> str:
                 f"{money(promotion.max_stake)}"
             )
         case _:  # a bet-and-get, the only kind left
-            only = ", only if the bet wins" if promotion.requires_win else ""
-            offer = (
-                f"bet {money(promotion.stake)}, get {money(promotion.bonus)} in "
-                f"{bonus_bets(promotion)}{only}"
-            )
+            offer = _bet_and_get_offer(promotion)
     return offer
+
+
+def _bet_and_get_offer(promotion: BetAndGet) -> str:
+    """A bet-and-get: what is wagered, and what it earns."""
+    if promotion.over_several_bets:
+        wager = f"wager {money(promotion.stake)} over one bet or more"
+    else:
+        wager = f"bet {money(promotion.stake)}"
+    if promotion.reward is not None:
+        get = (
+            f"{promotion.reward} (not a bonus bet), counted at {money(promotion.bonus_value)}, "
+            "your own value for it"
+        )
+    else:
+        get = f"{money(promotion.bonus or 0.0)} in {bonus_bets(promotion)}"
+    only = ", only if the bet wins" if promotion.requires_win else ""
+    return f"{wager}, get {get}{only}"
 
 
 def _parlay_offer(promotion: ParlayBoost | ParlayInsurance) -> str:
@@ -323,7 +336,7 @@ def _hedge_warning(
     before the hedge is placed, so the two together are held to the budget and the loss
     limit. A bonus bet's stake is not the owner's money and takes nothing from either.
     """
-    if standing is None or isinstance(promotion, DepositMatch):
+    if standing is None or _spread(promotion):
         return []
     if isinstance(promotion, BonusBet):
         return _over_the_rules("This hedge", hedge_stake, standing)
@@ -333,16 +346,23 @@ def _hedge_warning(
 
 def _stake_warning(promotion: AnyPromotion, option: Option, standing: Standing | None) -> list[str]:
     # A bonus bet is not the owner's money, and a deposit match's wagering is spread over
-    # many bets, so neither is one stake to hold against the rules.
-    if isinstance(promotion, BonusBet | DepositMatch):
+    # many bets, as a bet-and-get's can be, so none is one stake to hold against the rules.
+    if isinstance(promotion, BonusBet) or _spread(promotion):
         return []
     return _over_the_rules("This stake", option.stake, standing)
+
+
+def _spread(promotion: AnyPromotion) -> bool:
+    """Whether the promotion's stake is wagering that may be spread over many bets."""
+    return isinstance(promotion, DepositMatch) or (
+        isinstance(promotion, BetAndGet) and promotion.over_several_bets
+    )
 
 
 def _stake(promotion: AnyPromotion, option: Option) -> str:
     if isinstance(promotion, BonusBet):
         return f"Stake: the whole {money(option.stake)} bonus bet"
-    if isinstance(promotion, DepositMatch):
+    if _spread(promotion):
         return f"Stake: the {money(option.stake)} of wagering, on bets priced like this one"
     return f"Stake: {money(option.stake)}"
 
@@ -372,6 +392,8 @@ def _value(promotion: AnyPromotion, option: Option) -> str:
     text = f"Expected value: {money(option.expected_value)}"
     if isinstance(promotion, BonusBet):
         text += f", which is {option.expected_value / promotion.amount:.0%} of its face value"
+    if isinstance(promotion, BetAndGet) and promotion.reward is not None:
+        text += f", counting the reward at your own value of {money(promotion.bonus_value)}"
     return text
 
 
@@ -447,7 +469,18 @@ def _hedged(recommendation: Recommendation, now: datetime, standing: Standing | 
         f"    Locks in {money(hedge.guaranteed)}: {money(hedge.profit_if_bet_wins)} if the "
         f"first bet wins, {money(hedge.profit_if_hedge_wins)} if the hedge wins."
     )
+    lines += _not_cash(promotion)
     return lines
+
+
+def _not_cash(promotion: AnyPromotion) -> list[str]:
+    """For a reward that is not a bonus bet: how much of what a hedge locks in is not cash."""
+    if not isinstance(promotion, BetAndGet) or promotion.reward is None:
+        return []
+    worth = money(promotion.bonus_value)
+    if promotion.requires_win:
+        return [f"    If the first bet wins, {worth} of it is the reward at your value, not cash."]
+    return [f"    {worth} of each figure is the reward at your value, not cash."]
 
 
 def _section(recommendation: Recommendation, now: datetime, standing: Standing | None) -> str:
