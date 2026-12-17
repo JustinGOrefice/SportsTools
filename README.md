@@ -712,6 +712,21 @@ be a season whose regular season is over, so a season still being played is refu
 downloads about 27 seasons of statistics from nflverse on the first run, then reads them
 from the cache.
 
+A script checks the later values and the stash margin against past seasons, with the
+curves fitted only on the seasons before each one. It reads the same nflverse statistics,
+no league of yours, and prints only totals:
+
+```bash
+uv run python scripts/backtest_stash.py                  # valued at week 8, 2005 to 2020
+uv run python scripts/backtest_stash.py --week 4 --ahead 3
+```
+
+For each season from `--first` to `--last` it values the players near the starters of a
+12-team league at `--week`, sets the later value projected for the `--ahead` seasons after
+against what they added, and for each margin prints how often a stash of at least that much
+paid off, on the seasons before `--held-out-from` and on the ones from it. It takes about
+half a minute once the statistics are cached.
+
 ## Review
 
 `sportstools review` looks back at your own decisions: the lineups you set, with
