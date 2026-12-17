@@ -10,8 +10,9 @@ from sportstools.odds.models import Event, Market, Outcome
 from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.the_odds_api import NFL
 from sportstools.promos import optimizer, valuation
+from sportstools.promos.legs import Leg
 from sportstools.promos.models import AnyPromotion
-from sportstools.promos.optimizer import PARLAY_POOL, Leg, Recommendation, position, recommend
+from sportstools.promos.optimizer import PARLAY_POOL, Recommendation, position, recommend
 from tests.promos.builders import (
     KICKOFF,
     NOW,

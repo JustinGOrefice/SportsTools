@@ -16,16 +16,12 @@ are not read for a parlay. ROADMAP.md, Phase 5, has the measurement.
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
 from sportstools.odds.models import MONEYLINE, SPREADS, TOTALS
 from sportstools.odds.the_odds_api import NFL
 from sportstools.promos import valuation
+from sportstools.promos.legs import Leg
 from sportstools.promos.models import ParlayBoost
-
-if TYPE_CHECKING:
-    # The optimizer builds the legs and asks this module for the pairs.
-    from sportstools.promos.optimizer import Leg
 
 # The correlation between a game's side winning and its total going over, each counted as
 # won or lost, from the favourite's side. Measured on nflverse's NFL schedules for 1999 to
@@ -58,7 +54,7 @@ class SameGameParlay:
     # and usually shorter.
     separate_price: float
     # The shortest price worth taking with the boost: below it, the parlay loses money on
-    # average.
+    # average, or the price is shorter than the promotion allows and gets no boost.
     break_even: float
     # The expected profit if the book paid `separate_price`, which ranks the pairs.
     expected_value: float
@@ -120,7 +116,8 @@ def candidates(promotion: ParlayBoost, legs: Sequence[Leg]) -> tuple[SameGamePar
 
     None when the promotion gives no boost for two legs, or covers no sport the link was
     measured in. A leg shorter than the promotion's shortest leg is left out, and so is a
-    pair whose legs multiply to a price outside its odds limits.
+    pair whose legs multiply to a price outside its odds limits, or one that would need a
+    price longer than its longest to be worth taking.
     """
     boost = promotion.boost_for(2)
     if boost is None or not MEASURED_SPORTS & set(promotion.sports):
@@ -154,11 +151,17 @@ def _pair(promotion: ParlayBoost, side: Leg, total: Leg, boost: float) -> SameGa
         return None
     # Each leg's fair chance is above 0, and so, with the legs unlinked, is the pair's.
     probability = joint_chance(side, total)
+    # A price shorter than the promotion's shortest gets no boost, so it is not worth
+    # taking however long the break-even price is.
+    needed = max(break_even(probability, boost), promotion.min_price or 1.0)
+    if promotion.max_price is not None and needed > promotion.max_price:
+        # No price inside the limits is worth taking.
+        return None
     stake = valuation.largest_boosted_stake(price, boost, promotion.max_stake, promotion.max_extra)
     value = valuation.profit_boost(stake, price, boost, promotion.max_extra).expected_value(
         probability
     )
-    return SameGameParlay(side, total, probability, price, break_even(probability, boost), value)
+    return SameGameParlay(side, total, probability, price, needed, value)
 
 
 def check(promotion: ParlayBoost, parlay: SameGameParlay, price: float) -> SameGameCheck:

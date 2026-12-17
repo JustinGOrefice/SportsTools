@@ -9,8 +9,9 @@ from sportstools.odds.consensus import FairChance
 from sportstools.odds.models import Event, Outcome
 from sportstools.odds.the_odds_api import NFL
 from sportstools.promos import valuation
+from sportstools.promos.legs import Leg
 from sportstools.promos.models import AnyPromotion, ParlayBoost
-from sportstools.promos.optimizer import Leg, recommend
+from sportstools.promos.optimizer import recommend
 from sportstools.promos.report import (
     PromoReport,
     at_least,
@@ -209,6 +210,27 @@ def test_a_pair_whose_legs_multiply_past_the_odds_limits_is_left_out() -> None:
     # Every pair in these games multiplies to +243 or longer.
     assert pairs(boost(max_odds=240)) == ()
     assert len(pairs(boost(min_odds=240))) == SHOWN
+
+
+def test_the_price_worth_taking_is_never_shorter_than_the_promotion_allows() -> None:
+    # The pairs break even at +204 to +210 with the boost, but it applies only from +240.
+    found = pairs(boost(min_odds=240))
+
+    assert {round(pair.break_even, 6) for pair in found} == {price(240)}
+    lines = render_text(
+        PromoReport(LOCAL_NOW, recommend([boost(min_odds=240)], {NFL: slate()}, LOCAL_NOW))
+    ).splitlines()
+    assert sum("Worth taking at +240 or longer." in line for line in lines) == SHOWN
+
+
+def test_a_pair_worth_taking_only_past_the_longest_price_allowed_is_left_out() -> None:
+    # Each leg is an even chance at -130, so the pair multiplies to +213, inside the limit,
+    # but with a 10% boost it is worth taking only at +273 or longer.
+    short = [game(1, (-130, -130), (-130, -130))]
+
+    assert pairs(boost(boost=10, max_odds=250), short) == ()
+    (found,) = pairs(boost(boost=10, max_odds=300), short)
+    assert found.break_even == pytest.approx(break_even(0.25, 0.1))
 
 
 def test_a_parlay_insurance_has_no_pairs() -> None:

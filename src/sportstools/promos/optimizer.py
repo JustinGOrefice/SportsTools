@@ -35,6 +35,7 @@ from sportstools.odds.maths import Hedge, MarginMethod, american_from_decimal
 from sportstools.odds.models import BOOK_NAMES, Event, Market, Outcome
 from sportstools.odds.pa_markets import LIST_NAME, PaMarkets
 from sportstools.promos import valuation
+from sportstools.promos.legs import Leg
 from sportstools.promos.models import (
     AnyPromotion,
     BetAndGet,
@@ -97,32 +98,6 @@ MAX_PARLAYS_TRIED = 150_000
 # Past that, a search starts from this many games at most: the ones whose best leg gives
 # the least away. Twelve games make 924 parlays of six legs.
 PARLAY_POOL = 12
-
-
-@dataclass(frozen=True)
-class Leg:
-    """One outcome at one book, with its price and its fair chance."""
-
-    event: Event
-    book: str
-    market: str
-    outcome: Outcome
-    # When the provider last saw the price at the book.
-    updated: datetime
-    chance: FairChance
-
-    @property
-    def price(self) -> float:
-        return self.outcome.price
-
-    @property
-    def probability(self) -> float:
-        return self.chance.probability
-
-    @property
-    def fair_return(self) -> float:
-        """What a dollar staked returns on average: 1 at a fair price, less at most."""
-        return self.probability * self.price
 
 
 @dataclass(frozen=True)

@@ -176,6 +176,10 @@ def test_a_price_too_short_gets_no_command(
             ["--list", "--promotion", "Two-leg boost", "--same-game", "1", "--price", "+300"],
             "--list reads no prices, so it cannot check one",
         ),
+        (
+            ["--list", "--promotion", "Two-leg boost"],
+            "--list shows every promotion in the file, so it takes no --promotion",
+        ),
     ],
 )
 def test_choices_that_do_not_go_together_are_refused(

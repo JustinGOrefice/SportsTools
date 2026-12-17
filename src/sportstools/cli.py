@@ -646,6 +646,8 @@ def check_promo_arguments(args: argparse.Namespace) -> str | None:
         return "--price goes with --same-game"
     if args.list and args.same_game is not None:
         return "--list reads no prices, so it cannot check one"
+    if args.list and args.promotion is not None:
+        return "--list shows every promotion in the file, so it takes no --promotion"
     return None
 
 

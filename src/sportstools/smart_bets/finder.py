@@ -35,7 +35,7 @@ from sportstools.odds.maths import (
 )
 from sportstools.odds.models import OWNER_BOOKS, Event
 from sportstools.odds.pa_markets import PaMarkets
-from sportstools.promos.optimizer import Leg
+from sportstools.promos.legs import Leg
 
 # The smallest edge worth listing. Below it an edge is lost in the error of the estimate.
 DEFAULT_MIN_EDGE = 0.01

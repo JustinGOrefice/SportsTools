@@ -14,6 +14,7 @@ from sportstools.bets.bankroll import Standing
 from sportstools.odds.consensus import TRUSTED_BOOKS, TYPICAL_ESTIMATE_MISS, FairChance
 from sportstools.odds.maths import EVEN_MONEY, american_from_decimal
 from sportstools.odds.models import BOOK_NAMES, MONEYLINE, OUTRIGHTS, SPREADS, Usage
+from sportstools.promos.legs import Leg
 from sportstools.promos.models import (
     END_OF_DAY,
     PENNSYLVANIA,
@@ -28,7 +29,7 @@ from sportstools.promos.models import (
     ProfitBoost,
     Promotion,
 )
-from sportstools.promos.optimizer import NO_FIT, Leg, Option, Recommendation
+from sportstools.promos.optimizer import NO_FIT, Option, Recommendation
 from sportstools.promos.same_game import SHOWN, SameGameCheck, SameGameParlay
 from sportstools.promos.valuation import parlay_price, parlay_probability
 
