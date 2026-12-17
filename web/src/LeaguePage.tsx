@@ -286,6 +286,20 @@ function PlayoffsSection({ playoffs }: { playoffs: Playoffs }) {
           <DataTable table={playoffs.table} label={playoffs.table_lead} className="chances" />
         </section>
       )}
+      {playoffs.bracket.length > 0 && (
+        <section aria-label={playoffs.bracket_lead}>
+          <p>
+            <Prose text={playoffs.bracket_lead} />
+          </p>
+          <ul>
+            {playoffs.bracket.map((match) => (
+              <li key={match}>
+                <Prose text={match} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </>
   );
 }

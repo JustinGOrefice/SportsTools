@@ -480,6 +480,11 @@ def test_playoffs_gives_the_chance_to_win_the_title(recorder: Recorder, client: 
     mine, theirs = playoffs["table"]["rows"]
     assert mine == ["Synthetic Squad (you)", "100%", chance]
     assert theirs[:2] == ["Rival Manager", "100%"]
+    assert playoffs["bracket_lead"] == playoffs_report.BRACKET_LEAD
+    assert playoffs["bracket"] == [
+        f"The final, in week 15: Synthetic Squad (you) against Rival Manager. Chance to win it: "
+        f"Synthetic Squad (you) {chance}, Rival Manager {theirs[2]}."
+    ]
     assert playoffs["cautions"] == []
     # The command line's notes, word for word.
     assert body["notes"][: len(playoffs_report.NOTES)] == list(playoffs_report.NOTES)
@@ -515,6 +520,8 @@ def test_playoffs_before_they_start_give_the_chance_to_make_them(
     ]
     assert body["race_skipped"] is None
     assert body["playoffs"]["cautions"][0].startswith("The playoffs start in week 16.")
+    # The seeding waits on this week's games, so no bracket is drawn yet.
+    assert body["playoffs"]["bracket"] == []
     assert body["notes"][: len(playoffs_report.NOTES)] == list(playoffs_report.NOTES)
 
 

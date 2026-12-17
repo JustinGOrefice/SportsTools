@@ -488,6 +488,15 @@ width for the owner's league in its last regular-season week, which showed the t
 column wider than the screen; its gaps were narrowed the same day so that every column
 fits. No result of that run is recorded here.
 
+The tab gained the bracket on 2026-12-17, after the owner's test of week 14 found that it
+only showed his own next match, and nothing once his team missed the playoffs
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). Under the table it lists
+every match on the way to the title, every team's, with its result, Sleeper's points so
+far and each team's chance to win it, as `sportstools playoffs` prints them. A team outside
+the bracket, or knocked out of it, now sees the bracket and the table too, where the tab
+used to say only that the team was not in it. It has only been tested against made-up
+data so far.
+
 A Review page followed on 2026-12-12, in the main links, for the first part of
 [#74](https://github.com/JustinGOrefice/SportsTools/issues/74). It shows what
 `sportstools review` prints, from `/api/review`: in each league, the season in a few
@@ -1513,6 +1522,20 @@ rough order of value for the effort:
      earlier weeks are over, so its figures do not change.
 
    The Matchup tab shows it with no change of its own, since it shows the command's lines.
+
+   The owner's test after week 14 of a round over two weeks found the first week's points
+   added up nowhere in the round's view, so on 2026-12-17 (#76):
+
+   - `matchups` gives the round's score so far, Sleeper's points for every starter whose
+     game has kicked off in either week, and says which week is still to play. It is left
+     out until a game of the round has kicked off.
+   - It gives the projected round total too: the two weeks' projected scores added, their
+     spreads added as squares, since the weeks are independent.
+   - `playoffs` gives each match's points so far, over the weeks of its round that have
+     kicked off, in the next match of the headline and in the bracket.
+
+   The Matchup and Playoffs tabs show the same lines. Neither has been run against the
+   owner's leagues yet.
 
    The chance to win the title followed the same day, in
    `src/sportstools/lineup/playoffs.py`, with `sportstools playoffs` to show it:

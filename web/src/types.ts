@@ -196,6 +196,13 @@ export interface Playoffs {
    * title is decided.
    */
   table: Table;
+  /** The line that leads into the bracket. */
+  bracket_lead: string;
+  /**
+   * Each match on the way to the title in words, every team's, with its result, its points
+   * so far and its chances. Empty before the playoffs while the bracket can still change.
+   */
+  bracket: string[];
   /** What the figures rest on, for this league. */
   cautions: string[];
 }

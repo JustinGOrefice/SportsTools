@@ -10,7 +10,13 @@ from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.lineup import playoffs_report
-from sportstools.lineup.playoffs_report import NOTES, RACE_LEAD, TABLE_LEAD, TWO_WEEKS
+from sportstools.lineup.playoffs_report import (
+    BRACKET_LEAD,
+    NOTES,
+    RACE_LEAD,
+    TABLE_LEAD,
+    TWO_WEEKS,
+)
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.outlook import Projector
 from sportstools.sleeper.lineup import fetch_leagues, fetch_lineups
@@ -121,6 +127,9 @@ def test_a_final_this_week_has_the_chance_to_win_the_matchup(
         "    Team                                      Final  Title\n"
         "    Rival Manager                              100%    93%\n"
         "    Synthetic Squad (you)                      100%     7%\n"
+        f"  {BRACKET_LEAD}\n"
+        "    The final, in week 15: Synthetic Squad (you) against Rival Manager. Chance to win "
+        "it: Rival Manager 93%, Synthetic Squad (you) 7%.\n"
         "\n"
         "Commissioner Only (2026)\n"
         "  You have no team in this league.\n"
@@ -172,8 +181,64 @@ def test_a_week_of_the_round_already_played_counts_at_sleeper_s_points(
 
     assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
 
+    out = capsys.readouterr().out
     # 25 behind after week 14, and 2.3 more behind as week 15 is set: no chance to speak of.
-    assert "  Chance to win the title: <1%. You are in the final.\n" in capsys.readouterr().out
+    assert "  Chance to win the title: <1%. You are in the final.\n" in out
+    # The round's points so far are Sleeper's for week 14, as week 15 has not kicked off.
+    assert (
+        "  Next: the final, in weeks 14 and 15, against Rival Manager, 95.00 to 120.00 so far, "
+        "from week 14. Chance to win it: <1%.\n"
+    ) in out
+    assert (
+        "    The final, in weeks 14 and 15: Synthetic Squad (you) against Rival Manager, 95.00 to "
+        "120.00 so far, from week 14. Chance to win it: Rival Manager >99%, Synthetic Squad "
+        "(you) <1%.\n"
+    ) in out
+
+
+def test_a_team_outside_the_bracket_still_sees_the_other_teams_play_it(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Two made-up teams with nobody on them play the final without the user.
+    sleeper.routes[BRACKET] = [{"r": 1, "m": 1, "t1": 3, "t2": 4, "p": 1}]
+
+    assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[3:7] == [
+        f"  {playoffs_report.NOT_IN}",
+        f"  {TABLE_LEAD}",
+        "    Team                                      Final  Title",
+        "    Team 3                                     100%    50%",
+    ]
+    assert lines[8:10] == [
+        f"  {BRACKET_LEAD}",
+        (
+            "    The final, in week 15: Team 3 against Team 4. Chance to win it: Team 3 50%, "
+            "Team 4 50%."
+        ),
+    ]
+
+
+def test_a_decided_final_shows_its_result_over_the_round(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    league_settings(sleeper, playoff_week_start=13, playoff_round_type=TWO_WEEK_FINAL)
+    sleeper.routes[BRACKET] = [FINAL[0] | {"w": 2, "l": 1}]
+    for week, points in ((13, (95.0, 120.0)), (14, (110.5, 101.25))):
+        sleeper.routes[f"/league/{LEAGUE_ID}/matchups/{week}"] = [
+            {"roster_id": 1, "matchup_id": 1, "points": points[0]},
+            {"roster_id": 2, "matchup_id": 1, "points": points[1]},
+        ]
+
+    assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
+
+    out = capsys.readouterr().out
+    assert "  Rival Manager won the title.\n" in out
+    assert (
+        "    The final, in weeks 13 and 14: Rival Manager beat Synthetic Squad (you), 221.25 to "
+        "205.50.\n"
+    ) in out
 
 
 def test_a_team_sleeper_lists_no_lineup_for_counts_for_nothing(
