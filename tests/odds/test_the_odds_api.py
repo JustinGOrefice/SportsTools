@@ -9,6 +9,7 @@ from sportstools.odds.models import (
     DRAFTKINGS,
     FANDUEL,
     OWNER_BOOKS,
+    Competition,
     OddsError,
     OddsKeyError,
     OddsNotFoundError,
@@ -27,13 +28,17 @@ from tests.odds.fakes import (
     EVENT_ID,
     EVENT_ODDS_PATH,
     EVENTS_PATH,
+    FUTURES,
+    FUTURES_PATH,
     ODDS_PATH,
     OTHER_EVENT_ID,
     SPORT,
     FakeOddsApi,
     error_json,
     event_json,
+    futures_json,
     market_json,
+    sports_json,
     standard_odds_api,
 )
 
@@ -576,3 +581,58 @@ def test_the_default_client_points_at_the_odds_api_and_names_itself() -> None:
     assert http.headers["User-Agent"].startswith("sportstools/")
     # The key is added to each request, not kept in the connection's default headers.
     assert "x-api-key" not in http.headers
+
+
+def test_competitions_lists_the_sports_and_which_have_futures() -> None:
+    api = FakeOddsApi()
+    api.routes = {"/sports": sports_json()}
+
+    found = api.client().competitions()
+
+    assert [(item.key, item.has_outrights) for item in found] == [
+        (SPORT, False),
+        (FUTURES, True),
+        ("golf_masters_tournament_winner", True),
+    ]
+    assert found[1] == Competition(
+        FUTURES, "NFL Super Bowl Winner", "American Football", True, True
+    )
+    # The list is free, and kept like a list of events.
+    assert api.used == 0
+    api.client(cache=MemoryCache()).competitions()
+    assert api.requests == ["/sports", "/sports"]
+
+
+def test_competitions_are_reused_from_the_cache() -> None:
+    api = FakeOddsApi()
+    api.routes = {"/sports": sports_json()}
+    client = api.client()
+
+    client.competitions()
+    client.competitions()
+
+    assert api.requests == ["/sports"]
+
+
+def test_odds_reads_a_competitions_futures() -> None:
+    api = FakeOddsApi()
+    api.routes = {FUTURES_PATH: futures_json()}
+
+    (event,) = api.client().odds(FUTURES, ["outrights"], OWNER_BOOKS)
+
+    assert event.title == "NFL Super Bowl Winner"
+    assert (event.home_team, event.away_team) == (None, None)
+    assert event.kickoff == datetime(2027, 2, 7, 23, 30, tzinfo=UTC)
+    market = event.books[0].market("outrights")
+    assert market is not None
+    assert [outcome.name for outcome in market.outcomes] == [
+        "Alpha Team",
+        "Bravo Team",
+        "Charlie Team",
+    ]
+    # One market at up to ten books is one credit.
+    assert api.used == 1
+
+
+def test_a_game_carries_its_sports_title() -> None:
+    assert standard_odds_api().client().events(SPORT)[0].title == "NFL"

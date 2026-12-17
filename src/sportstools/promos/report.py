@@ -11,7 +11,7 @@ from datetime import datetime, time, timedelta, tzinfo
 from sportstools.bets.bankroll import Standing
 from sportstools.odds.consensus import TRUSTED_BOOKS, TYPICAL_ESTIMATE_MISS, FairChance
 from sportstools.odds.maths import american_from_decimal
-from sportstools.odds.models import BOOK_NAMES, MONEYLINE, SPREADS, Usage
+from sportstools.odds.models import BOOK_NAMES, MONEYLINE, OUTRIGHTS, SPREADS, Usage
 from sportstools.promos.models import (
     END_OF_DAY,
     PENNSYLVANIA,
@@ -101,13 +101,19 @@ def pick(leg: Leg) -> str:
     side = f"{outcome.description}: {outcome.name}" if outcome.description else outcome.name
     if leg.market == MONEYLINE:
         side += " moneyline"
+    elif leg.market == OUTRIGHTS:
+        side += " to win"
     elif outcome.point is not None:
         side += f" {outcome.point:+g}" if leg.market == SPREADS else f" {outcome.point:g}"
     return f"{side} {american(leg.price)} at {BOOK_NAMES.get(leg.book, leg.book)}"
 
 
-def game(leg: Leg, zone: tzinfo | None) -> str:
+def game(leg: Leg, zone: tzinfo | None, now: datetime | None = None) -> str:
     event = leg.event
+    if leg.market == OUTRIGHTS:
+        # A futures event has no teams: it is the competition, dated by when it is played,
+        # which can be in another year.
+        return f"{event.title or event.sport}, played from {when(event.kickoff, zone, now)}"
     teams = f"{event.away_team or 'Away team'} at {event.home_team or 'home team'}"
     return f"{teams}, {when(event.kickoff, zone)}"
 
@@ -216,13 +222,16 @@ def limits(promotion: AnyPromotion) -> list[str]:
         parts.append(f"odds of {promotion.max_odds:+g} or shorter")
     if isinstance(promotion, ParlayBoost | ParlayInsurance) and promotion.min_leg_odds is not None:
         parts.append(f"each leg {promotion.min_leg_odds:+g} or longer")
-    if promotion.markets != Promotion.model_fields["markets"].default:
+    if promotion.futures:
+        parts.append(f"a futures bet on who wins {', '.join(promotion.sports)}")
+    elif promotion.markets != Promotion.model_fields["markets"].default:
         parts.append(f"markets: {', '.join(promotion.markets)}")
     if promotion.games:
-        parts.append(f"games with: {', '.join(promotion.games)}")
+        named = "outcomes" if promotion.futures else "games"
+        parts.append(f"{named} with: {', '.join(promotion.games)}")
     if window := _kickoff_window(promotion):
         parts.append(window)
-    if len(promotion.sports) > 1:
+    if len(promotion.sports) > 1 and not promotion.futures:
         parts.append(f"sports: {', '.join(promotion.sports)}")
     return parts
 
@@ -267,7 +276,7 @@ def _leg_lines(leg: Leg, now: datetime) -> list[str]:
     books = "1 book" if chance.books == 1 else f"{chance.books} books"
     lines = [
         f"    {pick(leg)}",
-        f"      {game(leg, now.tzinfo)}",
+        f"      {game(leg, now.tzinfo, now)}",
         (
             f"      Fair chance {chance.probability:.1%} from {books}. "
             f"Price seen {age(now - leg.updated)} ago."
@@ -358,6 +367,27 @@ def _stake(promotion: AnyPromotion, option: Option) -> str:
     return f"Stake: {money(option.stake)}"
 
 
+def _settles(promotion: AnyPromotion, option: Option, now: datetime) -> list[str]:
+    """When a futures bet's money comes back: not before its competition is decided.
+
+    A bet on a game settles within hours. A futures bet ties its stake up for weeks or
+    months, and the bankroll rules count the money on an open bet as held back until then.
+    A bonus bet's stake is not the owner's money, so only its winnings wait.
+    """
+    if not any(leg.market == OUTRIGHTS for leg in option.legs):
+        return []
+    (leg,) = option.legs
+    held = (
+        "Until then its winnings wait."
+        if isinstance(promotion, BonusBet)
+        else "Until then the stake is tied up, and your bankroll rules count it as held back."
+    )
+    return [
+        f"    Settles once the competition is decided, no sooner than "
+        f"{when(leg.event.kickoff, now.tzinfo, now)}. {held}"
+    ]
+
+
 def _value(promotion: AnyPromotion, option: Option) -> str:
     text = f"Expected value: {money(option.expected_value)}"
     if isinstance(promotion, BonusBet):
@@ -385,6 +415,7 @@ def _unhedged(
         )
     lines.append(f"    {_stake(promotion, option)}")
     lines += _stake_warning(promotion, option, standing)
+    lines += _settles(promotion, option, now)
     lines.append(f"    {_value(promotion, option)}")
     if option.expected_value <= 0.0:
         lines.append(

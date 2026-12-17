@@ -27,8 +27,9 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, TypeAdapter, Validati
 
 from sportstools import __version__
 from sportstools.odds.models import (
-    FEATURED_MARKETS,
+    SPORT_WIDE_MARKETS,
     BookOdds,
+    Competition,
     Event,
     Market,
     OddsError,
@@ -61,8 +62,9 @@ MINUTE = 60.0
 HOUR = 60 * MINUTE
 DAY = 24 * HOUR
 
-# How long an answer is reused before it is fetched again, in seconds. Listing events is
-# free; prices cost credits, so they are reused unless the caller asks for fresher ones.
+# How long an answer is reused before it is fetched again, in seconds. Listing events and
+# sports is free; prices cost credits, so they are reused unless the caller asks for
+# fresher ones.
 EVENTS_MAX_AGE = HOUR
 ODDS_MAX_AGE = 10 * MINUTE
 # The quota resets every month, so an older report says nothing about what is left.
@@ -115,14 +117,24 @@ class _Bookmaker(_Model):
 class _Event(_Model):
     id: str
     sport_key: str
+    sport_title: str | None = None
     commence_time: AwareDatetime
     home_team: str | None = None
     away_team: str | None = None
     bookmakers: tuple[_Bookmaker, ...] = ()
 
 
+class _Sport(_Model):
+    key: str
+    title: str
+    group: str = ""
+    active: bool = True
+    has_outrights: bool = False
+
+
 _EVENT = TypeAdapter(_Event)
 _EVENTS = TypeAdapter(list[_Event])
+_SPORTS = TypeAdapter(list[_Sport])
 
 
 def credit_cost(markets: Sequence[str], books: Sequence[str]) -> int:
@@ -191,6 +203,18 @@ class TheOddsApiClient(OddsSource):
         )
         return [_to_event(raw, fetched_at) for raw in _parse(_EVENTS, data, "events")]
 
+    def competitions(self) -> list[Competition]:
+        """Every sport and competition in season, futures among them. This call is free.
+
+        A competition with futures, such as "americanfootball_nfl_super_bowl_winner", is a
+        sport of its own at The Odds API, read with the outrights market.
+        """
+        data, _ = self._get("/sports", {}, EVENTS_MAX_AGE)
+        return [
+            Competition(raw.key, raw.title, raw.group, raw.has_outrights, raw.active)
+            for raw in _parse(_SPORTS, data, "sports")
+        ]
+
     def odds(
         self,
         sport: str,
@@ -199,13 +223,15 @@ class TheOddsApiClient(OddsSource):
         *,
         max_age: float = ODDS_MAX_AGE,
     ) -> list[Event]:
-        """Every game of the sport, with the featured `markets` at each of the `books`.
+        """Every event of the sport, with the sport-wide `markets` at each of the `books`.
 
-        It costs `credit_cost(markets, books)` credits unless an answer no older than
-        `max_age` seconds is cached. Player props and other markets are not offered for
-        every game at once: ask for them with `event_odds`.
+        The sport-wide markets are the featured markets of a sport's games, and the
+        outrights of a competition's futures. It costs `credit_cost(markets, books)`
+        credits unless an answer no older than `max_age` seconds is cached. Player props
+        and other markets are not offered for every game at once: ask for them with
+        `event_odds`.
         """
-        other = sorted(set(markets) - FEATURED_MARKETS)
+        other = sorted(set(markets) - SPORT_WIDE_MARKETS)
         if other:
             raise ValueError(
                 f"{', '.join(other)} cannot be read for every game at once. "
@@ -507,6 +533,7 @@ def _to_event(raw: _Event, fetched_at: datetime) -> Event:
         away_team=raw.away_team,
         fetched_at=fetched_at,
         books=tuple(books),
+        title=raw.sport_title,
     )
 
 

@@ -49,6 +49,7 @@ uv run sportstools review waivers  # what the players you picked up and dropped 
 uv run sportstools promos        # the best play for each sportsbook promotion you have
 uv run sportstools smart-bets    # the prices at your books that beat the fair price
 uv run sportstools check-estimate  # measure the estimate for a line with one side (spends credits)
+uv run sportstools futures         # the competitions with futures, and which books price one
 uv run sportstools bets report   # the return and closing-line value of the bets you log
 uv run sportstools backtest      # how the projections and the confidence figures did on past weeks
 scripts/serve.sh                  # the web app at http://127.0.0.1:8000 (needs Node.js)
@@ -1112,8 +1113,32 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   `sport = ["mma_mixed_martial_arts", "boxing_boxing"]`. A parlay can then take its legs
   from more than one of them. Each sport is read apart, so each costs a credit for each
   market: name the markets a promotion can use, as in `markets = ["h2h"]` for fights.
-- Only moneylines, spreads and totals are priced, each market a promotion needs costs one
-  credit, and a promotion's own terms still decide what qualifies. Read them before you bet.
+- **Futures**, a bet on who wins a competition such as the Super Bowl, can take a profit
+  boost, a bonus bet or a no-sweat bet. The Odds API lists each competition as a sport of
+  its own with one market, `outrights`, so the promotion names the competition as its
+  `sport` and gives `markets = ["outrights"]`. `games`, if given, takes parts of the names
+  of the outcomes it may be used on. `promos.example.toml` has an example.
+  - The fair chance is the consensus of the books that price the competition's whole
+    field: the outcomes that more than half of them price. A book that leaves part of the
+    field out is not counted, since its margin cannot be taken out of a list it has cut.
+  - The margin is taken out as for any other market, more of it from the longer prices,
+    which matters more here than anywhere, because a field has many long prices. The
+    report also gives the fair chance and the expected value with the same share taken
+    from every price, so you can see how much the choice moves them. Nothing has been
+    fitted to choose between the two for futures.
+  - No hedge is worked out: one bet at your other book cannot cover every way a futures
+    bet loses. The report says so.
+  - The report says when the bet settles: once the competition is decided, no sooner than
+    the start of the event that decides it. Until then the stake is held back under your
+    [bankroll rules](#bankroll-rules).
+  - A competition is read only once your [Pennsylvania markets list](#pennsylvania-markets-list)
+    has `outrights` for it at the promotion's book, which it does not at first.
+    `sportstools futures` lists the competitions with futures for free, and
+    `sportstools futures KEY` reads one, for a credit, and says which books price its
+    whole field (see [Odds](#odds)).
+- Only moneylines, spreads, totals and futures are searched for a promotion's best play,
+  each market a promotion needs costs one credit, and a promotion's own terms still decide
+  what qualifies. Read them before you bet.
 
 The tool only reports. You place every bet yourself, and prices move, so check the price
 at the book first. Every time is shown in Eastern time.
@@ -1193,7 +1218,9 @@ note = "Where and when you checked."  # optional
 ```
 
 `markets` takes The Odds API's market keys, so a player prop such as `player_points`
-goes on the list the same way. It starts with the NFL's moneyline, spread and total at
+goes on the list the same way. A competition's futures go on it with the competition's
+key as the sport and `outrights` as the market, as in
+`sport = "americanfootball_nfl_super_bowl_winner"`. It starts with the NFL's moneyline, spread and total at
 both books. Pennsylvania's rules let the Gaming Control Board approve those wagers on
 professional games (58 Pa. Code § 1401a.6), but neither book publishes its list of
 Pennsylvania wagers, so check each market in the book's app before you rely on it, and
@@ -1512,6 +1539,23 @@ weekly commands see an earlier one.
 - **The consensus fair chance.** The average, across the books that show the same line,
   of each book's prices with its margin removed, as [Promotions](#promotions) and
   [Smart bets](#smart-bets) describe.
+
+### Futures at The Odds API
+
+The Odds API lists each competition with futures, such as the Super Bowl or a golf major,
+as a sport of its own, with one event and one market, `outrights`. Its documentation shows
+the market in the US region but does not say which books price it, so check before a
+promotion depends on it:
+
+```bash
+uv run sportstools futures                                          # the competitions with futures; free
+uv run sportstools futures americanfootball_nfl_super_bowl_winner   # which books price one; 1 credit
+```
+
+The second reads the competition at the books a fair chance is averaged over, and says for
+each whether it prices the whole field, part of it or none of it, with FanDuel and
+DraftKings first. It recommends nothing. `--refresh` reads again instead of reusing prices
+from the last ten minutes.
 
 ### Checking the estimate for a line with one side
 

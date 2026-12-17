@@ -13,7 +13,7 @@ import tomllib
 from collections.abc import Iterable
 from datetime import date, datetime, time
 from pathlib import Path
-from typing import Annotated, Literal, Self
+from typing import Annotated, ClassVar, Literal, Self
 from zoneinfo import ZoneInfo
 
 from pydantic import (
@@ -27,7 +27,7 @@ from pydantic import (
 )
 
 from sportstools.odds.maths import decimal_from_american
-from sportstools.odds.models import DRAFTKINGS, FANDUEL, FEATURED_MARKETS, Event
+from sportstools.odds.models import DRAFTKINGS, FANDUEL, FEATURED_MARKETS, OUTRIGHTS, Event
 from sportstools.odds.the_odds_api import NFL
 
 # The owner bets in Pennsylvania, so a date or a time without a zone is Eastern time.
@@ -52,10 +52,22 @@ class PromoFileError(Exception):
     """The promotions file is missing, or something in it cannot be used."""
 
 
+# The markets a promotion can name: a game's featured markets, or a competition's futures.
+PROMO_MARKETS = FEATURED_MARKETS | {OUTRIGHTS}
+
+
 class Promotion(BaseModel):
-    """What every promotion carries: where it is, when it ends and what limits it."""
+    """What every promotion carries: where it is, when it ends and what limits it.
+
+    A promotion on a futures bet, who wins a competition, names the competition as its
+    `sport`, by The Odds API's key such as "americanfootball_nfl_super_bowl_winner", and
+    `markets = ["outrights"]`. Only the kinds that are one bet on one outcome take it.
+    """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+    # Whether the kind can be played on a futures bet.
+    takes_futures: ClassVar[bool] = False
 
     name: Annotated[str, Field(min_length=1)]
     # Bets are only ever recommended at the books the owner has accounts at.
@@ -73,7 +85,8 @@ class Promotion(BaseModel):
     # American odds, as the books show them: -200 means "-200 or longer".
     min_odds: AmericanOdds | None = None
     max_odds: AmericanOdds | None = None
-    # Parts of team names. With any given, only games with a matching team count.
+    # Parts of team names. With any given, only games with a matching team count. On a
+    # futures market, only the outcomes with a matching name.
     games: tuple[str, ...] = ()
     # The first and the last moment a game may kick off, for a promotion that is only for
     # the games of certain days. `expires` is when the bet has to be placed by, which says
@@ -111,12 +124,32 @@ class Promotion(BaseModel):
 
     @field_validator("markets")
     @classmethod
-    def _featured_markets(cls, value: tuple[str, ...]) -> tuple[str, ...]:
-        other = sorted(set(value) - FEATURED_MARKETS)
+    def _priced_markets(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        other = sorted(set(value) - PROMO_MARKETS)
         if other or not value:
-            allowed = ", ".join(sorted(FEATURED_MARKETS))
+            allowed = ", ".join(sorted(PROMO_MARKETS))
             raise ValueError(f"only these markets are priced so far: {allowed}")
+        if OUTRIGHTS in value and len(set(value)) > 1:
+            raise ValueError(
+                'a futures market is a competition\'s alone: give markets = ["outrights"] '
+                "with the competition as the sport, and no other market"
+            )
         return tuple(sorted(set(value)))
+
+    @model_validator(mode="after")
+    def _futures_kind(self) -> Self:
+        if not self.futures:
+            return self
+        if not self.takes_futures:
+            raise ValueError(
+                "only a profit boost, a bonus bet or a no-sweat bet can be used on a futures market"
+            )
+        if self.kickoff_from is not None or self.kickoff_to is not None:
+            raise ValueError(
+                "a futures bet has no game to kick off: name the competition as the sport "
+                "and leave out kickoff_from and kickoff_to"
+            )
+        return self
 
     @field_validator("min_odds", "max_odds")
     @classmethod
@@ -139,6 +172,11 @@ class Promotion(BaseModel):
         return self
 
     @property
+    def futures(self) -> bool:
+        """Whether the promotion is for a futures bet: who wins a competition."""
+        return OUTRIGHTS in self.markets
+
+    @property
     def sports(self) -> tuple[str, ...]:
         """Every sport the promotion covers. Most cover one."""
         return (self.sport,) if isinstance(self.sport, str) else self.sport
@@ -152,10 +190,15 @@ class Promotion(BaseModel):
         """Whether a game is one the promotion is for: by its teams and by its kickoff."""
         if not self.covers(event.kickoff):
             return False
-        if not self.games:
+        # A futures event has no teams. Its `games` pick from its outcomes: see `picks`.
+        if not self.games or self.futures:
             return True
         teams = f"{event.away_team or ''} {event.home_team or ''}".casefold()
         return any(game.casefold() in teams for game in self.games)
+
+    def picks(self, name: str) -> bool:
+        """Whether an outcome of a futures market is one the promotion is for, by its name."""
+        return not self.games or any(game.casefold() in name.casefold() for game in self.games)
 
     @property
     def min_price(self) -> float | None:
@@ -191,12 +234,16 @@ class _PaysInBonusBets(Promotion):
 class BonusBet(Promotion):
     """A bet whose stake is not returned: a win pays only the profit."""
 
+    takes_futures: ClassVar[bool] = True
+
     kind: Literal["bonus_bet"]
     amount: Dollars
 
 
 class ProfitBoost(Promotion):
     """A boost to the winnings of one bet."""
+
+    takes_futures: ClassVar[bool] = True
 
     kind: Literal["profit_boost"]
     # 30 is a 30% profit boost.
@@ -208,6 +255,8 @@ class ProfitBoost(Promotion):
 
 class NoSweat(_PaysInBonusBets):
     """A bet that is refunded if it loses. Also called a second-chance bet."""
+
+    takes_futures: ClassVar[bool] = True
 
     kind: Literal["no_sweat"]
     max_stake: Dollars
