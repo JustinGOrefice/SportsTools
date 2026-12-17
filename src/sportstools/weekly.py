@@ -1,6 +1,6 @@
 """One week's work for a set of leagues: the outlooks, the start/sit calls, the waiver targets,
-the alerts on the lineups as they are set, the chance to win each matchup, the chance to win
-each title and what rides on each game.
+the player values, the alerts on the lineups as they are set, the chance to win each matchup,
+the chance to win each title and what rides on each game.
 
 The command line and the web service both call these, so each shows the same answers.
 """
@@ -65,7 +65,9 @@ from sportstools.sleeper.models import (
     Roster,
     User,
 )
-from sportstools.waivers.pool import budget_left, free_agents, open_spots
+from sportstools.values.report import TeamValues, ValuesReport
+from sportstools.values.worth import league_values
+from sportstools.waivers.pool import budget_left, free_agents, open_spots, rostered
 from sportstools.waivers.report import TeamWaivers, WaiverReport, footnotes_for
 from sportstools.waivers.targets import (
     FINAL_WEEK,
@@ -193,6 +195,40 @@ def waiver_targets(context: Week, lineups: Sequence[LeagueLineup]) -> WaiverRepo
     teams = [TeamWaivers(entry, team_waivers(context, entry, trending)) for entry in lineups]
     notes = footnotes_for(context.projector.source)
     return WaiverReport(context.season, context.week, teams, notes)
+
+
+def team_values(context: Week, entry: LeagueLineup) -> TeamValues:
+    """Each player's value in a league for the rest of the season, the owner's marked."""
+    league, lineup = entry.league, entry.lineup
+    if lineup is None:
+        return TeamValues(entry, None)
+    ahead = horizon(
+        context.projector.dataset.schedule,
+        context.season,
+        context.week,
+        last_playoff_week(league.settings) or FINAL_WEEK,
+    )
+    rosters = context.client.rosters(league.league_id)
+    taken = rostered(rosters)
+    # Everyone who could start in the league: the rostered players and the free agents.
+    wanted = [*taken, *free_agents(league, rosters, context.players)]
+    outlooks = [
+        {
+            outlook.player_id: outlook
+            for outlook in context.projector.outlooks(
+                league, wanted, context.players, context.season, week
+            )
+        }
+        for week in ahead
+    ]
+    teams = league.total_rosters or len(rosters)
+    values = league_values(league.roster_slots.starting, teams, ahead, outlooks)
+    return TeamValues(entry, values, frozenset(places(entry)), taken)
+
+
+def player_values(context: Week, lineups: Sequence[LeagueLineup], top: int) -> ValuesReport:
+    teams = [team_values(context, entry) for entry in lineups]
+    return ValuesReport(context.season, context.week, teams, top)
 
 
 def data_age(context: Week) -> DataAge:
