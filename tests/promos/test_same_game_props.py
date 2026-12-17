@@ -383,8 +383,9 @@ def test_a_prop_pair_and_a_prop_with_the_total_are_weighed_together() -> None:
         prop("player_pass_tds", "Pat Passer"),
     ]
 
-    (found,) = candidates(boost(), legs, PLAYERS)
+    found = only(*legs)
 
-    # The same player's two passing props are linked the most, so the book would price
-    # them shortest, and with the boost that is worth least.
-    assert found.legs[0].market == "totals"
+    # The more a pair is linked, the shorter the book would price it, and with the boost
+    # the less it is worth: the same player's two passing props are linked the most, and
+    # passing yards with the total the least.
+    assert [leg.market for leg in found.legs] == ["totals", "player_pass_yds"]
