@@ -1047,6 +1047,10 @@ def test_a_prop_s_close_is_read_only_when_asked_and_its_cost_is_said_first(
     ]
     assert bets.odds_api.requests[-1].startswith(f"{EVENT_ODDS_PATH}?markets=player_pass_yds&")
     assert bets.odds_api.used == 1
+    assert bets("close", "--props", "--refresh") == 0
+    assert capsys.readouterr().out.splitlines()[-3] == (
+        "Reading the props on 1 game could cost up to 1 credit. --refresh reads every game again."
+    )
     (closed,) = read_log(settings.bets_file)
     assert (closed.closing_odds, closed.closing_point) == (-115, 251.5)
 

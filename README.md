@@ -1260,8 +1260,8 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   gets a closing price too, but only with `bets close --props`. Props are read one game at
   a time, at up to a credit for each prop market on the game, so `bets close` alone lists
   the props it left and what they could cost, and `--props` says the cost as it reads them.
-  A game read in the last ten minutes costs nothing again. When your line has gone, the
-  nearest one is taken and the report says how far it moved.
+  A game read in the last ten minutes costs nothing again, unless `--refresh` is given.
+  When your line has gone, the nearest one is taken and the report says how far it moved.
 - **Bets in your own words.** A bet logged with `--event` gets a closing price once it is
   matched to its game: `bets link 2 --game chiefs` looks the game up, which is free, and
   replaces your words with the game's. `--pick` gives the side as the book names it when

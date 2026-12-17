@@ -617,9 +617,14 @@ def _close(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) 
     with odds() as source:
         events = _read_prices(source, featured, reads if args.props else [])
         if args.props and reads:
+            cache = (
+                "--refresh reads every game again."
+                if args.refresh
+                else "A game read in the last ten minutes costs none."
+            )
             unread = [
                 f"Reading the props on {count(len(reads), 'game')} could cost up to "
-                f"{count(most, 'credit')}. A game read in the last ten minutes costs none."
+                f"{count(most, 'credit')}. {cache}"
             ]
         usage = source.usage()
     result = capture(bets, reading, events, now)
