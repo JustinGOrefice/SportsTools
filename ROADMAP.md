@@ -665,8 +665,8 @@ Built on 2026-12-10 in `src/sportstools/promos/`, with `sportstools promos` to s
   and, for single bets, the play with the most profit locked in by a hedge at the
   owner's other book.
 
-Left out so far: same-game parlays
-([#52](https://github.com/JustinGOrefice/SportsTools/issues/52)), and player props apart
+Left out so far: same-game parlays, which since 2026-12-17 are listed to look up but not
+picked ([#52](https://github.com/JustinGOrefice/SportsTools/issues/52)), and player props apart
 from the one a boosted price names since 2026-12-11, below; the search for the best prop
 under a profit boost is [#49](https://github.com/JustinGOrefice/SportsTools/issues/49).
 Another sport is read when a promotion names one. A bonus bet won from a promotion counts
@@ -949,13 +949,36 @@ looked into on 2026-12-17, from each provider's own documentation:
   a plan the owner would have to choose.
 - **A fair chance would need more than the price.** It needs how far two outcomes of one
   game move together, for the pairs that are offered most. The backtest measures it for
-  two players' fantasy scores in one game, which is a start for player props. For a
-  game's result with its total, the nflverse schedules the tool already reads give each
-  game's spread and total lines, and both teams' scores are in the same schedules, so it
-  could be measured from past seasons. Neither has been done for a same-game parlay.
+  two players' fantasy scores in one game, which is a start for player props.
 
-So a parlay token is valued on parlays with one leg from each game, and the README says
-so under Promotions.
+The owner then asked for the tool to find three same-game parlays from the single prices
+it already reads, for him to look up in the app and type back the price he is offered.
+That was built the same day:
+
+- **A game's side and its total were measured as unlinked.** On nflverse's schedules for
+  1999 to 2025, every finished game with a spread line and a total line, the correlation
+  between the favourite covering and the over, each counted as won or lost, is 0.004 ±
+  0.012 over 6,947 games, and between the favourite winning and the over 0.006 ± 0.012
+  over 7,125 games. Both won 24.21% of the time where unlinked chances give 24.11%, and
+  33.07% where they give 32.92%. No band of spreads (3.5 points or less, 3.5 to 7, more
+  than 7) or third of the seasons differs from 0 by more than about one and a quarter
+  standard errors. The margins themselves are linked a little, 0.051 ± 0.012, but that
+  does not carry through to whether each side wins. So `SIDE_TOTAL_LINK` is 0, and a
+  pair's fair chance is its legs' chances multiplied. `scripts/same_game_link.py`
+  measures it again.
+- **What is listed.** For a parlay boost that gives a boost on two legs, the best pair of a
+  side (moneyline or spread) with the total from each NFL game, ranked by expected value
+  at the price the legs multiply to, up to three games. Each shows its fair chance and the
+  shortest price worth taking with the boost, rounded toward the longer side. A leg under
+  the promotion's shortest leg, and a pair that multiplies to a price outside its odds
+  limits, are left out. The price the book offers is its own and usually shorter.
+- **The check.** `promos --promotion NAME --same-game N --price ODDS` says what the price
+  offered is worth with the boost and whether it is inside the odds limits. When it is
+  worth taking, it prints the `bets add` command that logs it as a parlay.
+- **Left out.** Two sides of one game, such as a moneyline with its spread, move almost as
+  one and were not measured. Parlays of three legs or more from one game, other sports,
+  props and parlay insurance are not listed. The web app shows the list but not the
+  check, which is on the command line.
 
 ### Phase 6: Smart bets and tracking
 

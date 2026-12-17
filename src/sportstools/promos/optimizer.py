@@ -46,6 +46,7 @@ from sportstools.promos.models import (
     ParlayInsurance,
     ProfitBoost,
 )
+from sportstools.promos.same_game import SameGameParlay, candidates
 from sportstools.promos.valuation import Position
 
 # What a boosted price is told when none of the sport's games is its own.
@@ -147,6 +148,9 @@ class Recommendation:
     # For a parlay boost that grows with the legs: each number of legs tried, with the
     # expected value of its best parlay, or None when no parlay of that many fits.
     by_legs: tuple[tuple[int, float | None], ...] = ()
+    # For a parlay boost: same-game parlays to look up at the book, whose price the tool
+    # cannot see. See `sportstools.promos.same_game`.
+    same_game: tuple[SameGameParlay, ...] = ()
 
     @property
     def worth_using(self) -> bool:
@@ -193,6 +197,8 @@ def recommend(
         legs = _legs(promotion, games, chances, offered)
         if isinstance(promotion, ParlayBoost | ParlayInsurance):
             found = _parlay_recommendation(promotion, legs)
+            if isinstance(promotion, ParlayBoost):
+                found = replace(found, same_game=candidates(promotion, legs))
         else:
             found = _best_single(promotion, legs, offered)
         if left_out:
@@ -630,10 +636,11 @@ def _best_parlay(
 ) -> Option | None:
     """The best parlay of `count` legs with one leg from each of its games.
 
-    Legs from one game move together, so a same-game parlay cannot be priced from their
-    separate chances. Every parlay is tried when there are few enough to try, which
-    covers a parlay of two or three legs on a full slate. Beyond that the result is a
-    search and not a proof: see `_search`.
+    A book prices several legs from one game as a whole, so a same-game parlay is not
+    tried here: `sportstools.promos.same_game` finds pairs to look up at the book instead.
+    Every parlay is tried when there are few enough to try, which covers a parlay of two
+    or three legs on a full slate. Beyond that the result is a search and not a proof:
+    see `_search`.
     """
     floor = promotion.min_leg_price
     by_game: dict[str, list[Leg]] = {}
