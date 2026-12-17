@@ -25,6 +25,7 @@ from sportstools.smart_bets.finder import (
     find_bets,
     size_stakes,
 )
+from sportstools.smart_bets.pushes import LazyPushes
 from sportstools.smart_bets.report import SmartBetReport
 from sportstools.smart_bets.rules import StakePlan, plan_from_rules
 
@@ -278,34 +279,119 @@ class SmartBetChoices:
     kelly: float = DEFAULT_KELLY_FRACTION
     # The smallest edge to list, as a share of the stake.
     min_edge: float = DEFAULT_MIN_EDGE
+    # The player prop markets to read, by The Odds API's keys. Each is read one game at a
+    # time, at a credit for each market in each game.
+    props: Sequence[str] = ()
+    # The games to read props in, by part of a team's name, as in "Chiefs". None names
+    # every game that has not kicked off.
+    teams: Sequence[str] = ()
 
 
 def smart_bet_markets(choices: SmartBetChoices, offered: PaMarkets) -> list[str]:
     """The markets to read: those asked for that the Pennsylvania markets list has, for
     the sport, at one of the owner's books or both."""
+    return _listed(choices.markets, choices.sport, offered)
+
+
+def smart_prop_markets(choices: SmartBetChoices, offered: PaMarkets) -> list[str]:
+    """The player prop markets to read, as `smart_bet_markets` picks the main ones."""
+    return _listed(choices.props, choices.sport, offered)
+
+
+def _listed(markets: Sequence[str], sport: str, offered: PaMarkets) -> list[str]:
     return [
         market
-        for market in sorted(set(choices.markets))
-        if any(offered.offers(book, choices.sport, market) for book in OWNER_BOOKS)
+        for market in sorted(set(markets))
+        if any(offered.offers(book, sport, market) for book in OWNER_BOOKS)
     ]
 
 
-def smart_bet_report(
+def smart_prop_reads(
+    choices: SmartBetChoices, source: OddsSource, now: datetime, offered: PaMarkets
+) -> list[GameRead]:
+    """The games to read player props in, one read each.
+
+    Every game of the sport that has not kicked off and, when `choices.teams` names any,
+    that one of them plays in. Listing the games is free; each read costs a credit for
+    each prop market. None when no prop market asked for is on the Pennsylvania markets
+    list at either book.
+    """
+    markets = tuple(smart_prop_markets(choices, offered))
+    if not markets:
+        return []
+    return [
+        GameRead(choices.sport, event.event_id, markets)
+        for event in source.events(choices.sport)
+        if not event.started(now) and plays_in(event, choices.teams)
+    ]
+
+
+def plays_in(event: Event, teams: Sequence[str]) -> bool:
+    """Whether a team named, by any part of its name, plays in the game. True for none."""
+    playing = f"{event.away_team or ''} {event.home_team or ''}".casefold()
+    return not teams or any(team.casefold() in playing for team in teams)
+
+
+def smart_read_cost(
+    choices: SmartBetChoices,
+    source: OddsSource,
+    now: datetime,
+    offered: PaMarkets,
+    kept: KeptPrices | None = None,
+) -> ReadCost:
+    """What the smart bets' read would cost now, before it is made, as `read_cost` says.
+
+    The main markets are read for every game at once and the player props one game at a
+    time. A read kept from the last ten minutes costs nothing and is left out.
+    """
+    markets = smart_bet_markets(choices, offered)
+    sport_wide = (
+        credit_cost(markets, CONSENSUS_BOOKS)
+        if markets
+        and (kept is None or not kept.holds(choices.sport, markets, CONSENSUS_BOOKS, ODDS_MAX_AGE))
+        else 0
+    )
+    games = tuple(
+        read
+        for read in smart_prop_reads(choices, source, now, offered)
+        if kept is None
+        or not kept.holds_event(
+            read.sport, read.event_id, read.markets, CONSENSUS_BOOKS, ODDS_MAX_AGE
+        )
+    )
+    return ReadCost(sport_wide, games)
+
+
+def smart_bet_report(  # noqa: PLR0913 - the push chances are a keyword with a default
     choices: SmartBetChoices,
     plan: StakePlan,
     source: OddsSource,
     now: datetime,
     offered: PaMarkets,
+    *,
+    pushes: LazyPushes | None = None,
 ) -> SmartBetReport:
     """Read the prices, and list the bets that beat the fair price.
 
     A price counts only in a market the Pennsylvania markets list, `offered`, has at its
-    book for the sport. A market that neither book has there is not read at all.
+    book for the sport. A market that neither book has there is not read at all. The
+    player props are read one game at a time, in the games `smart_prop_reads` names.
+
+    `pushes` gives the chance of a push on a whole-number spread or total. It reads
+    nflverse only once such a line is found. Without it, such a line is listed as one that
+    can push.
     """
     markets = smart_bet_markets(choices, offered)
+    props = smart_prop_markets(choices, offered)
     events = source.odds(choices.sport, markets, CONSENSUS_BOOKS) if markets else []
-    bets = find_bets(events, now, min_edge=choices.min_edge, offered=offered)
-    asked = tuple(sorted(set(choices.markets)))
+    prop_reads = smart_prop_reads(choices, source, now, offered)
+    for read in prop_reads:
+        game = source.event_odds(read.sport, read.event_id, read.markets, CONSENSUS_BOOKS)
+        events = with_game(events, game)
+    bets = find_bets(
+        events, now, min_edge=choices.min_edge, offered=offered, props=props, pushes=pushes
+    )
+    asked = tuple(sorted({*choices.markets, *choices.props}))
     unlisted = tuple(
         (book, market)
         for book in OWNER_BOOKS
@@ -333,7 +419,10 @@ def smart_bet_report(
         uncounted,
         choices.sport,
         unlisted,
-        read=bool(markets),
+        read=bool(markets or props),
+        props=tuple(props),
+        prop_games=len(prop_reads),
+        push_error=None if pushes is None else pushes.error,
     )
 
 

@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 import httpx
@@ -9,6 +9,7 @@ from sportstools.api.engine import Engine, NotConfiguredError, NotFoundError, cu
 from sportstools.projections.models import Dataset
 from sportstools.projections.nflverse import DATASET_MAX_AGE
 from sportstools.sleeper import SleeperClient
+from sportstools.smart_bets.pushes import PushChances
 from tests.api.builders import NOW, Recorder, make_engine, make_settings
 from tests.fakes import LEAGUE_ID, OTHER_LEAGUE_ID, standard_dataset
 
@@ -126,3 +127,19 @@ def test_the_engine_reads_sleeper_and_nflverse_itself(
 
 def test_the_clock_has_a_time_zone() -> None:
     assert current_time().tzinfo is not None
+
+
+def test_the_engine_reads_past_results_for_pushes_from_nflverse_itself(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    loaded: list[tuple[Path, date]] = []
+
+    def load(cache_dir: Path, cache: object, today: date) -> PushChances:
+        loaded.append((cache_dir, today))
+        return PushChances([], min_games=1)
+
+    monkeypatch.setattr(engine_module, "load_push_chances", load)
+    engine = Engine(make_settings(tmp_path))
+
+    assert engine._load_pushes(date(2026, 12, 10)).spread(3.0) is None
+    assert loaded == [(tmp_path / "cache" / "nflverse", date(2026, 12, 10))]

@@ -1244,6 +1244,32 @@ Stakes are 25% of the Kelly amount on a budget of $2,000.00, with at most $40.00
   budget is spent or the loss limit is reached, the prices are still listed, with no stake
   and the reason. `--bankroll` and `--max-stake` can lower a figure for one run
   and never raise it. A rules file or a bet log that cannot be read stops the command.
+- **A whole-number line can push.** A spread of 3 or a total of 44 can land exactly on
+  the line, and the stake comes back. The books' prices leave that out, so for an NFL
+  spread or total on a whole number the list says so and works the chance of a push into
+  the edge: the share of past games that landed on the line, among the 400 or more games
+  since 2015 whose closing line was nearest to it, from nflverse's results. A favourite of
+  3 won by exactly 3 in about one game in ten. The fair price and the stake are the same
+  with or without a push; only the edge shrinks. The results are read only when such a
+  line could make the list, and kept for a day. If they cannot be read, the list says so and each
+  such edge is a little high.
+- **Player props** are read with `--props`, one game at a time, which costs a credit for
+  each market in each game, so the command says what the read would cost first:
+
+  ```bash
+  uv run sportstools smart-bets --props player_pass_yds --cost          # the cost, nothing read
+  uv run sportstools smart-bets --markets --props player_pass_yds --games Chiefs Lions
+  ```
+
+  `--markets` with nothing after it leaves out the moneylines, spreads and totals, and
+  `--games` reads only the games those teams play. Props that could cost more than 20
+  credits is not made unless `--max-credits` allows it; prices kept from the last ten
+  minutes are not counted. A prop's fair chance is the consensus where four books price
+  both sides of its line. Where none does, it is estimated from the nearest line they
+  price in full, as for [profit boosts](#promotions), and the list says how rough that
+  is. A prop is listed only where your Pennsylvania markets list has it. A whole-number
+  prop line can push too, and that chance is not counted, so its edge says it is a
+  little high.
 - `--min-edge 2` lists only edges of 2% or more. `--markets h2h` reads only moneylines:
   each market read costs one credit, and prices are reused for ten minutes unless you
   pass `--refresh`. `--sport` reads another sport by its key at The Odds API.
