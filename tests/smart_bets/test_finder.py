@@ -512,3 +512,22 @@ def test_a_whole_number_prop_can_push_with_its_chance_unknown() -> None:
 
     assert found.can_push
     assert pushes.asked == [(NFL, "player_pass_yds", 250.0)]
+
+
+def test_a_book_that_shows_a_prop_line_in_two_markets_counts_once() -> None:
+    # FanDuel shows 250.5 in the main and the alternate market; DraftKings in the main one.
+    game = player_game(
+        book(
+            "fanduel",
+            points("Quinn Backer", 250.5, +110, -135, key="player_pass_yds"),
+            points("Quinn Backer", 250.5, +105, -130, key="player_pass_yds_alternate"),
+        ),
+        book("draftkings", points("Quinn Backer", 250.5, +100, -125, key="player_pass_yds")),
+    )
+    props = ["player_pass_yds", "player_pass_yds_alternate"]
+
+    (found,) = find_bets([game], NOW, props=props)
+
+    assert (found.leg.book, found.leg.market) == ("fanduel", "player_pass_yds")
+    assert found.other is not None
+    assert (found.other.book, found.other.price) == ("draftkings", 2.0)

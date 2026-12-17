@@ -232,8 +232,13 @@ def find_bets(  # noqa: PLR0913 - every argument after `now` is a keyword with a
         found.setdefault(chosen, []).append(leg)
     bets = []
     for legs in found.values():
-        # The sort is stable, so the owner's books keep their order at the same price.
-        best, *rest = sorted(legs, key=lambda leg: -leg.price)
+        # The sort is stable, so the owner's books keep their order at the same price. A
+        # book can show a prop's line in its main and its alternate market: only its best
+        # price counts, so the other price named is always the other book's.
+        by_book: dict[str, Leg] = {}
+        for leg in sorted(legs, key=lambda leg: -leg.price):
+            by_book.setdefault(leg.book, leg)
+        best, *rest = by_book.values()
         bet = SmartBet(best, rest[0] if rest else None)
         # A push only lowers an edge, so a line already below the floor needs no chance.
         if bet.edge >= min_edge and pushes is not None and bet.can_push:
