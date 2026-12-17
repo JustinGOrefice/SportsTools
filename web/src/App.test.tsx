@@ -268,13 +268,18 @@ describe("a league's waivers", () => {
     expect(asked).toEqual([`/api/leagues/${LEAGUE}/lineup`, `/api/leagues/${LEAGUE}/waivers`]);
     const first = screen.getByText("Add 1").closest("li");
     expect(first?.textContent).toContain("Wire Wonder WR · DET · vs GB");
-    expect(first?.textContent).toContain("+15.0 points · >99%");
+    expect(first?.textContent).toContain("+15.0 points, >99% to add points");
     expect(first?.textContent).toContain("Drop Tad Ender (TE, DET).");
     expect(first?.textContent).toContain("Suggested bid: $25 of the $63 you have left.");
     expect(first?.textContent).not.toContain("Trending");
     const second = screen.getByText("Add 2").closest("li");
     expect(second?.textContent).toContain("Trending");
     expect(second?.textContent).not.toContain("Drop ");
+    // A stash shows the service's verdict, not a loss this season.
+    const third = screen.getByText("Add 3").closest("li");
+    expect(third?.textContent).toContain(
+      "stash for later seasons, +40.0 after this season and -2.0 points in it",
+    );
     expect(screen.getByText("This is a keeper or dynasty league.")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Most added on Sleeper and free in this league" })).toBeTruthy();
     expect(screen.getByText("700 adds in the last 24 hours. He has no projection.")).toBeTruthy();

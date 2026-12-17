@@ -105,6 +105,9 @@ export interface Target {
   gain: number;
   chance: number;
   chance_text: string;
+  later: number;
+  stash: boolean;
+  verdict: string;
   trending: boolean;
   reasons: string[];
 }

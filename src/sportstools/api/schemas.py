@@ -159,6 +159,12 @@ class TargetOut(Schema):
     gain: float
     chance: float
     chance_text: str
+    # What the move adds after this season, in a dynasty league, and whether it is a stash:
+    # a move for those seasons that does not clearly add points in this one.
+    later: float
+    stash: bool
+    # The command line's verdict on the move, word for word.
+    verdict: str
     trending: bool
     reasons: list[str]
 
@@ -514,6 +520,9 @@ def target_out(target: Target, budget_left: int | None) -> TargetOut:
         gain=target.gain,
         chance=target.chance,
         chance_text=lineup_report.percent(target.chance),
+        later=target.later,
+        stash=target.stash,
+        verdict=waiver_report.verdict(target),
         trending=target.adds is not None,
         reasons=[*([bid] if bid else []), *target.reasons],
     )
