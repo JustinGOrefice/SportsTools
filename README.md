@@ -1738,7 +1738,7 @@ code the command line runs, so the two cannot disagree:
   check uses the prices the page shows and reads none, so it costs no credits, and a pair
   that has changed since the page loaded is not checked. Once you have placed a price worth
   taking, **Log this bet** adds it to the bet log as that command would, at the stake the
-  check gives, with its two legs matched to the game. It checks the price again first, so a
+  check gives, with its legs matched to the game. It checks the price again first, so a
   price not worth taking is not logged.
 - **Smart bets.** What `smart-bets` prints with its defaults, with the stakes held to your
   bankroll rules when your rules file exists.

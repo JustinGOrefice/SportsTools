@@ -639,13 +639,13 @@ SAME_GAME_NOTE = "same-game parlay"
 
 
 def log_values(found: SameGameCheck, promotion: ParlayBoost) -> dict[str, object]:
-    """The bet `log_command` logs, as the bet log's fields, with its two legs matched.
+    """The bet `log_command` logs, as the bet log's fields, with its legs matched.
 
     The page logs it without the command line, and it knows each leg's game, so the legs
-    go in at once: the log then knows both are on one game, which gets no closing price.
+    go in at once: the log then knows they are on one game, which gets no closing price.
     """
     parlay = found.parlay
-    event = parlay.first.event
+    event = parlay.event
     game = f"{event.away_team or 'Away team'} at {event.home_team or 'home team'}"
     return {
         "book": promotion.book,
@@ -653,7 +653,7 @@ def log_values(found: SameGameCheck, promotion: ParlayBoost) -> dict[str, object
         # The command gives the kickoff to the minute, so the page does too.
         "kickoff": event.kickoff.astimezone(PENNSYLVANIA).replace(second=0, microsecond=0),
         "market": "parlay",
-        "leg_count": 2,
+        "leg_count": len(parlay.legs),
         "legs": [
             {
                 "event": game,
@@ -667,7 +667,7 @@ def log_values(found: SameGameCheck, promotion: ParlayBoost) -> dict[str, object
         ],
         "selection": pair_name(parlay),
         "odds": float(american_from_decimal(found.price)),
-        "boost": promotion.boost_for(2) or None,
+        "boost": boost_for(promotion, parlay) or None,
         "boost_cap": promotion.max_extra,
         "stake": round(found.stake, 2),
         "notes": SAME_GAME_NOTE,

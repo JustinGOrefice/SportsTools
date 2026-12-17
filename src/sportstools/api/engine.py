@@ -620,7 +620,7 @@ class Engine:
         self, promotion: str, number: int, price: str, pair: str
     ) -> reports.SameGameLoggedOut:
         """Log same-game parlay `number` of `promotion`, placed at `price`, as the `bets add`
-        command the check prints would, with its two legs matched to their game as well.
+        command the check prints would, with its legs matched to their game as well.
 
         The price is checked again first, against the prices the page shows, so only a
         price worth taking is logged, at the stake the check gives. It reads no prices.

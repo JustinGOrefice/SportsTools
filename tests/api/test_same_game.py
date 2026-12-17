@@ -409,3 +409,54 @@ def test_logging_is_off_with_the_betting_pages(engine: Engine) -> None:
 
     assert response.status_code == 403
     assert response.json() == {"detail": BETTING_OFF}
+
+
+THREE_LEG_BOOST = """
+[[promotion]]
+name = "Three-leg boost"
+book = "fanduel"
+kind = "parlay_boost"
+boost = 50
+legs = 3
+max_stake = 25
+expires = 2026-12-20
+"""
+THREE_LEGS = "Kansas City Chiefs moneyline + Dallas Cowboys +6.5 + Under 47.5"
+
+
+def test_a_three_leg_parlay_is_logged_with_its_three_legs(
+    client: TestClient, settings: Settings, odds_api: FakeOddsApi, command_line: Any
+) -> None:
+    settings.promos_file.write_text(THREE_LEG_BOOST, encoding="utf-8")
+    moneylines = market_json(
+        "h2h",
+        [{"name": "Kansas City Chiefs", "price": 1.4}, {"name": "Dallas Cowboys", "price": 3.1}],
+    )
+    game_json = event_json(
+        bookmakers=[
+            book_json("fanduel", "FanDuel", [moneylines, spreads(1.95, 1.87), totals(1.91, 2.0)]),
+            book_json("draftkings", "DraftKings", [spreads(1.91, 1.91), totals(1.91, 1.91)]),
+        ]
+    )
+    odds_api.routes = {EVENTS_PATH: [event_json()], ODDS_PATH: [game_json]}
+    read_prices(client)
+    asked = {"promotion": "Three-leg boost", "price": "+2000", "pair": THREE_LEGS}
+
+    response = log(client, **asked)
+
+    assert response.status_code == 200
+    assert flat(response.json()["lines"])[-1] == SAME_GAME_CLOSE
+    (logged,) = read_log(settings.bets_file)
+    assert logged.leg_count == 3
+    assert logged.boost == 50
+    assert [(leg.market, leg.selection, leg.point) for leg in logged.legs] == [
+        ("h2h", "Kansas City Chiefs", None),
+        ("spreads", "Dallas Cowboys", 6.5),
+        ("totals", "Under", 47.5),
+    ]
+    # The command the check prints logs the same bet, but for its legs.
+    command = check(client, **asked).json()["log"]["command"]
+    settings.bets_file.unlink()
+    command_line(*shlex.split(command)[3:])
+    (typed,) = read_log(settings.bets_file)
+    assert logged.model_dump(exclude={"legs"}) == typed.model_dump(exclude={"legs"})

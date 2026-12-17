@@ -1052,7 +1052,7 @@ That was built the same day:
   to read prices first when there are none to check against. It refuses a pair that is no
   longer the one the page named, since a new read can list other pairs under the same
   numbers. **Log this bet**, under a price worth taking, adds the bet to the log with
-  `POST /api/promos/same-game/log`: the bet the command logs, with its two legs matched to
+  `POST /api/promos/same-game/log`: the bet the command logs, with its legs matched to
   the game as well, so the log knows they are on one game and that it gets no closing
   price, and nothing waits for `bets leg`. It checks the price again and logs only a price
   worth taking, at the check's stake; a bet placed at another stake is logged with the
