@@ -940,9 +940,11 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   chance were counted like that. It is a rougher figure than a full line gives: on real
   lines where the answer was known from other books it was about 2.8 points out on
   average, and a little high, against about 1 point between books that price both sides.
-  That was one game, with lines near the main one, so a line whose price is more than 10
-  points of chance from the book's line in full gets no estimate from that book.
-  `sportstools check-estimate` measures it on more games (see [Odds](#odds)). When no book
+  A check on 20 games found it about 2.7 points out across 132 lines, no worse on lines 10
+  to 20 points of chance from the book's line in full than on those nearer, and worse
+  further out, so a line whose price is more than 20 points of chance from it gets no
+  estimate from that book. `sportstools check-estimate` measures it again (see
+  [Odds](#odds)). When no book
   prices any line for the player in full, or every such line is too far away, there is no
   fair chance, and the report says which and gives the chance at which the boosted price
   breaks even beside the chances the ordinary prices imply.
