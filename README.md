@@ -1367,6 +1367,7 @@ uv run sportstools bets import ~/Documents/my-bets.csv   # or add a whole file o
 uv run sportstools bets list                             # every bet, newest first
 uv run sportstools bets close                            # read closing prices before kickoff
 uv run sportstools bets close --props                    # props too, a game at a time
+uv run sportstools bets close --watch                    # keep running, read each near kickoff
 uv run sportstools bets link 2 --game chiefs             # match a bet logged with --event
 uv run sportstools bets leg 3 --game lions --market h2h --pick lions   # a parlay's leg
 uv run sportstools bets settle 1 won                     # record how bet 1 ended
@@ -1419,6 +1420,28 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   means anything. A boosted bet is compared at its price before the boost, since the
   boosted price beats the close by the boost alone, and what the boost added is shown
   beside it. A spread or total with no line gets no closing price.
+- **Closing prices without running anything.** `bets close --watch` keeps running and
+  reads each open bet's closing price 10 minutes before its game kicks off, or the
+  minutes `--lead` gives, once a game. It reads the log again every 5 minutes, so a bet
+  you add while it runs is picked up, and every game kicking off at the same time is read
+  in one call. So it costs one credit for each kind of market your open bets are on, for
+  each kickoff time with an open bet: a week with moneylines and spreads in three NFL
+  kickoff windows costs 6 credits, and a bet in every window on all three markets about
+  20, against the free plan's 500 a month. Each read is a fresh one, not one kept from
+  the last ten minutes. Player props are left out unless you add `--props`, which reads
+  them one game at a time at up to a credit for each prop market. A read that fails, or
+  whose prices can't be written because the log is open elsewhere, is tried once more a
+  minute later. A game that has started is not read, so a computer that
+  was asleep at the time misses it. When the month's credits are used up, The Odds API
+  refuses the read at no cost, and the watch says so. Stop it with Ctrl+C.
+
+  The log stays on your computer, so the watch runs there too. Leave it running in a
+  terminal, or start it when you log in: on Linux with a `systemd --user` service or a
+  `@reboot` line in `crontab -e`, and on Windows with WSL from Task Scheduler, with a task
+  that runs at log on and starts `wsl.exe -- bash -lc "cd ~/SportsTools && uv run
+  sportstools bets close --watch"` with your own folder in place of `~/SportsTools`. What
+  it prints names your bets, so if you send it to a file, keep the file outside the
+  repository or give it a `.log` name, which git ignores.
 - **Props.** A player prop on a looked-up game, with its player in `--player` and its line,
   gets a closing price too, but only with `bets close --props`. Props are read one game at
   a time, at up to a credit for each prop market on the game, so `bets close` alone lists
@@ -1437,10 +1460,10 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   then match each leg to its game with `bets leg`, giving its `--game`, `--market`,
   `--pick` and, where it needs them, `--player` and `--point`. The legs are kept in the
   log's `legs` column, and `bets close` reads each leg's close within the hour before its
-  own game. Once every leg has a close, the parlay's closing price is the closes of its
-  legs multiplied together. A same-game parlay gets none, since a book prices it as a
-  whole, and nor does a parlay where a leg's line moved, since the closes are then prices
-  for another bet.
+  own game, as `--watch` does near each leg's kickoff. Once every leg has a close, the
+  parlay's closing price is the closes of its legs multiplied together. A same-game
+  parlay gets none, since a book prices it as a whole, and nor does a parlay where a leg's
+  line moved, since the closes are then prices for another bet.
 - **Return.** Profit as a share of your own money staked on settled bets, overall and at
   each book. A bonus bet's stake is not your money, so it is not counted as staked.
 - **Year-end summary.** The winnings, losses and net of the bets that settled in a year,

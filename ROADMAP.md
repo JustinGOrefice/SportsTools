@@ -26,7 +26,9 @@ of two weeks as a whole, and the exposure view, all three in the web app as well
 chances to make each league's playoffs and to win its title follow the second, on the
 command line and in the web app. Not built yet are a login for the web app
 ([#68](https://github.com/JustinGOrefice/SportsTools/issues/68)), hosting, the scheduled
-jobs and notifications that wait for them, and the other extras.
+jobs and notifications that wait for them, and the other extras. Closing prices are the
+exception: since 2026-12-18 `bets close --watch` reads them near each kickoff on the
+owner's own computer.
 
 On 2026-12-10 the template was initialized as `sportstools`, and the facts the first draft
 could not check were read from the providers' own pages. The owner chose the projection
@@ -546,8 +548,11 @@ that can be changed in the app, which would let a service with no login rewrite 
 they wait for the login; adding, settling and closing bets in the app, and the promotions
 form of Phase 5, which are the app's first writes to the owner's money records and wait for
 the same; the bet log and the promotions in SQLite, which stay in their files while the
-command line writes them; and scheduled jobs, the weekly digest and the pre-kickoff alert
-([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)).
+command line writes them; and scheduled jobs that refresh players and projections, the
+weekly digest and the pre-kickoff alert
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). One job runs on its own
+since 2026-12-18: `bets close --watch` reads closing prices near each kickoff on the
+owner's computer, as Phase 6 records.
 
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, his bet log and his bankroll rules. Every path under `/api` answered, and each
@@ -1375,9 +1380,33 @@ closing price is the product of its legs' closing prices at its book, and the sa
 fair chance, which assumes the legs are independent; a same-game parlay, whose legs are
 not, gets none, and nor does one where a leg's line moved.
 
-Left out so far: closing prices are read only when the owner runs the command. A read near
-each kickoff without him waits on the scheduled jobs and hosting in
-[#6](https://github.com/JustinGOrefice/SportsTools/issues/6). A profit boost has been
+Closing prices are read near each kickoff without the owner since 2026-12-18
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6),
+[#78](https://github.com/JustinGOrefice/SportsTools/issues/78)). `bets close --watch`, in
+`bets/watch.py`, keeps running on the owner's computer, where the log is: a hosted job
+could not read a log that git ignores, and a public repository's scheduled runs would show
+what they printed. It reads the log every five minutes, sleeps until ten minutes before the
+next game an open bet or leg is on, reads every game kicking off then in one call and keeps
+the prices in the log as it stands after the read, so a bet added meanwhile is kept. Each
+game is read once, and a price already read within those ten minutes is not read again. A
+read is a fresh one, never a price kept from the last ten minutes. One that fails, or whose
+prices can't be written to the log, is tried again a minute later, once; a used-up quota or a
+wrong key is not tried again. Props are
+read only with `--props`.
+
+The cost is one credit for each of the three main markets the open bets are on, for each
+kickoff time that has an open bet. A week with moneylines and spreads in three NFL windows
+costs 6 credits; an open bet on all three markets in each of the seven windows of a late
+season week costs 21, against the free plan's 500 a month. Each prop market on a game adds
+up to a credit with `--props`.
+
+The ten minutes are a judgment, not a fit: nearer kickoff is nearer the true close, but
+leaves less time to try a failed read again, and games can start a minute or two early.
+Measuring how much prices move in the last hour needs past prices, which The Odds API sells
+on paid plans only, so `--lead` changes it. A game moved to another time after its bet was
+logged keeps the old kickoff in the log, and is read at the wrong time.
+
+A profit boost has been
 recorded when a bet is logged since [#72](https://github.com/JustinGOrefice/SportsTools/issues/72):
 `bets add --boost` and `--boost-cap` keep it beside the listed odds, the to-win counts it,
 a won bet settles at the boosted payout without `--payout`, and closing-line value compares
