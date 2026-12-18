@@ -1898,6 +1898,21 @@ steps were built that day; the last three are still open.
   ruled out by injury was left out of the stashes.
 - This ran on nflverse's public rosters and results, in scratch code that is not kept.
 
+#### A fresher injury report for the alerts
+
+The sources were checked on 2026-12-18 for an injury report fresher than Sleeper's daily
+player list. None that is free and documented updates more often than once a day:
+
+- Sleeper asks for its player list, which carries the injury statuses, to be fetched at
+  most once a day.
+- nflverse's injury reports are rebuilt about once a day. On 2026-12-17 the file was last
+  rebuilt at 17:01 UTC, and it already held that week's practice reports.
+- SportsDataIO prices its licences on request. Its free trial's data is scrambled on
+  purpose, so it cannot be used for real, and its free personal tier has only last
+  season's data.
+
+The owner chose on 2026-12-18 to keep the alerts on Sleeper's daily list.
+
 Left out of the injuries:
 
 - A questionable player hands nothing on to his teammates.
@@ -1905,8 +1920,8 @@ Left out of the injuries:
   chose on 2026-12-18 to leave it out.
 - The day a player on injured reserve will be back, which no documented source gives.
   Only the first week he may play and the chance that he does are counted.
-- An injury report fresher than Sleeper's daily player list, for the alerts, which needs
-  a documented source of its own.
+- An injury report fresher than Sleeper's daily player list, for the alerts. No free
+  documented source updates more often, as above.
 - Who takes over in practice. The share goes by the chances each teammate already
   expects, so a backup who has not played yet gets none of it.
 
@@ -2268,9 +2283,10 @@ rough order of value for the effort:
 
    Left out so far: a notification sent to a phone and a run on a timer, which wait for the
    scheduled jobs of Phase 4
-   ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), and an injury report
-   fresher than Sleeper's daily list, which needs a documented source of its own
-   ([#79](https://github.com/JustinGOrefice/SportsTools/issues/79)).
+   ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). An injury report
+   fresher than Sleeper's daily list was looked for on 2026-12-18
+   ([#79](https://github.com/JustinGOrefice/SportsTools/issues/79)): no free documented
+   source updates more often, so the alerts keep the daily list.
 
    The web app gained an Alerts page the same day, and a count of each league's alerts on
    its leagues page, which Phase 4 records.
