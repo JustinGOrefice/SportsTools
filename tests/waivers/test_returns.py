@@ -61,3 +61,11 @@ def test_no_return_without_a_team_or_games_left(placed: Placement, team: str | N
 
 def test_a_player_with_no_chance_left_plays_again_with_none() -> None:
     assert Return(1, 5, {}).by_end() == 0.0
+
+
+def test_the_chance_by_a_week_keeps_the_one_before_a_bye() -> None:
+    found = Return(placed=3, earliest=8, chances={8: 0.2, 9: 0.3, 11: 0.4})
+
+    assert [found.by(week) for week in (7, 8, 10, 11, 12)] == pytest.approx(
+        [0.0, 0.2, 0.3, 0.4, 0.4]
+    )

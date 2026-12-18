@@ -46,6 +46,11 @@ class Return:
         """The chance that he plays again this season."""
         return max(self.chances.values(), default=0.0)
 
+    def by(self, week: int) -> float:
+        """The chance that he has come back by `week`. A week without a chance of its own,
+        such as his team's bye, keeps the chance of the week before it."""
+        return max((chance for when, chance in self.chances.items() if when <= week), default=0.0)
+
 
 def expected_return(
     schedule: Schedule, placed: Placement, team: str | None, week: int

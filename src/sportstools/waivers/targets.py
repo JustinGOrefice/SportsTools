@@ -655,7 +655,7 @@ class _Roster:
                 f"On injured reserve since week {found.placed}, so week {found.earliest} is "
                 "the earliest he can play. Each week counts his projection times the chance "
                 "that he is back by then, from how often players on injured reserve have come "
-                f"back: {found.chances.get(last, found.by_end()):.0%} by week {last}."
+                f"back: {found.by(last):.0%} by week {last}."
             ]
         if not is_ruled_out(outlook):
             return []

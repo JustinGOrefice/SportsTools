@@ -894,6 +894,26 @@ def test_a_free_agent_on_injured_reserve_counts_the_chance_that_he_is_back() -> 
     ) in target.reasons
 
 
+def test_the_chance_by_the_last_week_shown_skips_a_bye_in_that_week() -> None:
+    starter, scrub = player("Starter", "WR", 8.0), player("Scrub", "WR", 1.0)
+    hurt = replace(player("Hurt", "WR", 40.0), injury_status="IR")
+    each = [starter, scrub, hurt]
+    # His team has a bye in week 17, so it has no chance of its own, and the season goes
+    # on after it.
+    back = Return(placed=11, earliest=16, chances={16: 0.25, 18: 0.5})
+
+    advice = find_targets(
+        one_receiver_team(starter, [scrub]),
+        ["Hurt"],
+        weeks(each, each, each),
+        BEFORE,
+        returns={"Hurt": back},
+    )
+
+    target = advice.targets[0]
+    assert "players on injured reserve have come back: 25% by week 17." in target.reasons[-1]
+
+
 def test_a_free_agent_on_injured_reserve_with_no_chance_left_is_left_out() -> None:
     starter, scrub = player("Starter", "WR", 8.0), player("Scrub", "WR", 1.0)
     hurt = replace(player("Hurt", "WR", 40.0), injury_status="IR")
