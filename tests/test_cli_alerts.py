@@ -18,7 +18,7 @@ NOTES = (
     "A starter whose game has kicked off is locked, so he is not checked.\n"
 )
 ATTRIBUTION = (
-    "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+    "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
     "Player ids: DynastyProcess.\n"
 )
 

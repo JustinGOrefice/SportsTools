@@ -167,11 +167,12 @@ nflverse players to Sleeper's comes from
 [DynastyProcess](https://github.com/dynastyprocess/data). The usage model also reads
 nflverse's snap counts, which start in 2012, and nflverse's table of players to match
 them, and nflverse's injury reports, which start in 2009. A past week counts the players
-its report listed as out or doubtful before kickoff. If the snap counts or the injury
-reports cannot be loaded, the commands carry on without them. The
-downloads are kept for up to a day in your user cache directory, outside the repository,
-and what is built from them for six hours, so the first run after that is slower than the
-rest.
+its report listed as out or doubtful before kickoff. The waiver targets read nflverse's
+weekly rosters for this season, to know which week each player on injured reserve went on
+it. If the snap counts, the injury reports or the weekly rosters cannot be loaded, the
+commands carry on without them. The downloads are kept for up to a day in your user cache
+directory, outside the repository, and what is built from them for six hours, so the
+first run after that is slower than the rest.
 
 ## Start/sit
 
@@ -624,10 +625,23 @@ Synthetic League (2026), week 15: Synthetic Squad
   this season is suggested as a stash, shown as "stash for later seasons", only when the
   move adds at least 17 points this season and after it together (a point a game over a
   17-game season) and more after this season than it costs in it. A free agent ruled out
-  by injury is not suggested as a stash. A player with no later value (no birth date or
-  age from Sleeper, or a position the age curves do not cover) counts as 0 after this
-  season, and the reason says so. With `--seasons N` the note says how many seasons are
+  by injury can be a stash too, and the reason says he adds nothing this season until he
+  is back. A player with no later value (no birth date or age from Sleeper, or a position
+  the age curves do not cover) counts as 0 after this season, and the reason says so. With `--seasons N` the note says how many seasons are
   counted. The HTML page and the web app show the same verdict as the terminal.
+- **A free agent on injured reserve** is counted from the first week he may play. Since
+  2022 a player on injured reserve has to miss four of his team's games, and nflverse's
+  weekly rosters say which week he went on it. No documented source says when he will
+  be back, so each week counts his projection times the chance that he has come back by
+  then: 19% in the first game he may play, then 16% of those still out in the second and
+  9% in each of the next four, and none after. Those chances come from players who had
+  scored 4 PPR points a game or more before going on injured reserve, in 2022 to 2024;
+  about 6 in 10 did not play again that season. On 2025 and 2026 they expected those
+  players back for 183 of the 482 games they were allowed to play, and they were back for
+  182. Counting a share of his points is less than he adds once he is back, so he is not
+  suggested on points he may not score, and the reason gives the week he went on injured
+  reserve, the first week he may play and his chance to be back by the last week shown.
+  Any other free agent ruled out by injury is not suggested for this season.
 - Each target is judged alone, against your roster as it is now. A dropped player's worth
   as cover for an injury, and his worth next season in a keeper league, are not counted,
   so look at the drop before you make it.

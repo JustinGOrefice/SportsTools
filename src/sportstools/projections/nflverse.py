@@ -15,13 +15,20 @@ from pathlib import Path
 from types import ModuleType
 from zoneinfo import ZoneInfo
 
-from sportstools.projections.models import POSITIONS, Dataset, Game, GameLog, Schedule
+from sportstools.projections.models import (
+    POSITIONS,
+    Dataset,
+    Game,
+    GameLog,
+    Placement,
+    Schedule,
+)
 from sportstools.sleeper.cache import Cache
 
 logger = logging.getLogger(__name__)
 
 ATTRIBUTION = (
-    "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+    "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
     "Player ids: DynastyProcess."
 )
 
@@ -130,6 +137,12 @@ ABSENT_STATUSES = frozenset({"Out", "Doubtful"})
 # The first season nflverse has injury reports for.
 INJURY_FIRST_SEASON = 2009
 
+ROSTER_COLUMNS = ("season", "week", "game_type", "gsis_id", "status", "status_description_abbr")
+
+# The weekly rosters' codes for a player on injured reserve: reserve/injured, and the same
+# once his team has designated him to return.
+RESERVE_CODES = frozenset({"R01", "R48"})
+
 Row = Mapping[str, object]
 
 # A player in one game: his nflverse (GSIS) id, the season and the week.
@@ -227,6 +240,42 @@ def absences(
     return {when: frozenset(players) for when, players in out.items()}
 
 
+def placements(roster_rows: Iterable[Row], id_rows: Iterable[Row]) -> dict[str, Placement]:
+    """The players on injured reserve in the latest regular-season week of the weekly
+    rosters, by Sleeper id, with the first week of their current stay on it.
+
+    A stay is the run of weeks in a row the rosters list him on injured reserve, so a
+    player who came off it and went back on starts a new one.
+    """
+    ids = player_ids(id_rows)
+    on_reserve: dict[str, set[tuple[int, int]]] = defaultdict(set)
+    latest: tuple[int, int] | None = None
+    for row in roster_rows:
+        if row.get("game_type") != "REG":
+            continue
+        when = (int(_number(row.get("season"))), int(_number(row.get("week"))))
+        latest = max(latest, when) if latest else when
+        sleeper_id = ids.get(str(row.get("gsis_id")).strip())
+        if (
+            sleeper_id is not None
+            and row.get("status") == "RES"
+            and row.get("status_description_abbr") in RESERVE_CODES
+        ):
+            on_reserve[sleeper_id].add(when)
+    if latest is None:
+        return {}
+    season, week = latest
+    found = {}
+    for sleeper_id, weeks in on_reserve.items():
+        if latest not in weeks:
+            continue
+        first = week
+        while (season, first - 1) in weeks:
+            first -= 1
+        found[sleeper_id] = Placement(season, first)
+    return found
+
+
 def kickoff(row: Row) -> datetime | None:
     try:
         moment = datetime.fromisoformat(f"{row.get('gameday')}T{row.get('gametime')}")
@@ -253,17 +302,20 @@ def game(row: Row) -> Game:
     )
 
 
-def build_dataset(
+def build_dataset(  # noqa: PLR0913 - the optional rows are named
     stat_rows: Iterable[Row],
     schedule_rows: Iterable[Row],
     id_rows: Iterable[Row],
     snaps: Mapping[SnapKey, float] | None = None,
+    *,
     injury_rows: Iterable[Row] = (),
+    roster_rows: Iterable[Row] = (),
 ) -> Dataset:
     """Turn nflverse rows into game logs by Sleeper id. Only the regular season is kept.
 
     `snaps` is what `snap_shares` gives. Without it no game log has a snap share. Without
-    `injury_rows` no one is known to be absent.
+    `injury_rows` no one is known to be absent, and without `roster_rows` no one is known
+    to be on injured reserve.
     """
     id_rows = list(id_rows)
     ids = player_ids(id_rows)
@@ -303,6 +355,7 @@ def build_dataset(
         schedule,
         unmatched=len(unmatched),
         absences=absences(injury_rows, id_rows, schedule),
+        reserve=placements(roster_rows, id_rows),
     )
 
 
@@ -333,6 +386,10 @@ def dataset_to_json(dataset: Dataset) -> dict[str, object]:
         "absences": [
             [season, week, sorted(players)]
             for (season, week), players in sorted(dataset.absences.items())
+        ],
+        "reserve": [
+            [player_id, placed.season, placed.week]
+            for player_id, placed in sorted(dataset.reserve.items())
         ],
     }
 
@@ -369,6 +426,10 @@ def dataset_from_json(data: object) -> Dataset | None:
             Schedule(games),
             int(data["unmatched"]),
             absences=absent,
+            reserve={
+                str(player_id): Placement(int(season), int(week))
+                for player_id, season, week in data["reserve"]
+            },
         )
     except KeyError, TypeError, ValueError, AttributeError:
         return None
@@ -409,6 +470,18 @@ def _load_injuries(nflreadpy: ModuleType, seasons: list[int]) -> list[Row]:
     return list(reports.iter_rows(named=True))
 
 
+def _load_rosters(nflreadpy: ModuleType, seasons: list[int]) -> list[Row]:
+    """The weekly rosters for the latest of these seasons, the only one whose injured
+    reserve the commands use. Empty, with a warning, when they cannot be read.
+    """
+    try:
+        rosters = nflreadpy.load_rosters_weekly(seasons[-1:]).select(ROSTER_COLUMNS)
+    except (OSError, ValueError) as error:
+        logger.warning("Could not load nflverse's weekly rosters, so none are used: %s", error)
+        return []
+    return list(rosters.iter_rows(named=True))
+
+
 def load_dataset(
     seasons: list[int], cache_dir: Path, cache: Cache, *, clock: Callable[[], float] = time.time
 ) -> Dataset:
@@ -417,8 +490,8 @@ def load_dataset(
     The dataset says when it was built. Raises NflverseError if a download fails or
     cannot be read.
     """
-    # The 3 marks the cached shape that holds snap shares and absences.
-    key = f"nflverse-dataset:3:{','.join(str(season) for season in seasons)}"
+    # The 4 marks the cached shape that holds snap shares, absences and injured reserve.
+    key = f"nflverse-dataset:4:{','.join(str(season) for season in seasons)}"
     entry = cache.entry(key, DATASET_MAX_AGE)
     cached = dataset_from_json(entry[1]) if entry is not None else None
     if entry is not None and cached is not None:
@@ -442,7 +515,8 @@ def load_dataset(
         schedules.iter_rows(named=True),
         ids.iter_rows(named=True),
         _load_snap_shares(nflreadpy, seasons),
-        _load_injuries(nflreadpy, seasons),
+        injury_rows=_load_injuries(nflreadpy, seasons),
+        roster_rows=_load_rosters(nflreadpy, seasons),
     )
     cache.set(key, dataset_to_json(dataset))
     return replace(dataset, fetched_at=datetime.fromtimestamp(fetched_at, UTC))

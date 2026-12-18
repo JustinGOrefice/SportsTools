@@ -25,7 +25,7 @@ from tests.fakes import league_json
 from tests.lineup.builders import BEFORE, player, team_lineup
 
 ATTRIBUTION = (
-    "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+    "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
     "Player ids: DynastyProcess."
 )
 

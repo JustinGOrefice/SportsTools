@@ -29,7 +29,7 @@ FOOTER = "\n".join(
     (
         *NOTES,
         (
-            "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+            "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
             "Player ids: DynastyProcess."
         ),
     )
@@ -218,7 +218,7 @@ DRAFT_FOOTER = "\n".join(
     (
         *draft_report.NOTES,
         (
-            "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+            "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
             "Player ids: DynastyProcess."
         ),
     )
@@ -440,7 +440,7 @@ TRADE_FOOTER = "\n".join(
     (
         *trade_report.NOTES,
         (
-            "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+            "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
             "Player ids: DynastyProcess."
         ),
     )
@@ -565,7 +565,7 @@ WAIVER_FOOTER = "\n".join(
     (
         *waiver_report.NOTES,
         (
-            "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+            "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
             "Player ids: DynastyProcess."
         ),
     )

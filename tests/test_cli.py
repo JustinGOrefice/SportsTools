@@ -225,7 +225,7 @@ PROJECTION_FOOTER = (
     "only players who went on to play, with each game's betting line as it stood near kickoff.\n"
     "A player listed questionable for the next game has his projection cut by 11%, which is "
     "how far below their projections such players have scored when they played.\n"
-    "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+    "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
     "Player ids: DynastyProcess.\n"
 )
 
@@ -432,7 +432,7 @@ START_SIT_FOOTER = (
     "how far below their projections such players have scored when they played.\n"
     "Projections assume the player plays, and do not know about snap counts or the "
     "opposing defence.\n"
-    "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+    "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
     "Player ids: DynastyProcess.\n"
 )
 
@@ -800,7 +800,7 @@ WAIVER_FOOTER = (
     "The projections are slow to notice a change in a player's role, which is often why a "
     "player is being added. Check the news on the most-added players.\n"
     "Trending adds: Sleeper.\n"
-    "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+    "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
     "Player ids: DynastyProcess.\n"
 )
 

@@ -47,7 +47,7 @@ FOOTER = (
     "The projections are slow to notice a change in a player's role, which is often why a "
     "player is being added. Check the news on the most-added players.\n"
     "Trending adds: Sleeper.\n"
-    "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+    "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
     "Player ids: DynastyProcess."
 )
 
