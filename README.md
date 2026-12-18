@@ -1081,7 +1081,8 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   spread from the same game, or, when the promotion's `markets` name player props beside
   the total or a side, a prop with its game's total or a side. For one that gives a boost
   on three legs, it lists up to three games' moneyline, half-point spread and total
-  together. Each comes with its fair chance, what the legs' prices multiply to and the
+  together, and with props, three or four legs of one game with a prop among them: see
+  below. Each comes with its fair chance, what the legs' prices multiply to and the
   shortest price that is still worth taking with the boost. A parlay with a moneyline and
   a spread, and a prop whose link makes the pair likelier, also say where the app's price
   is likelier to be, since the book prices the link too. Look them up in the app, and
@@ -1110,7 +1111,7 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   unlinked, and `scripts/same_game_three_legs.py` measures it again
   ([#127](https://github.com/JustinGOrefice/SportsTools/issues/127)). `ROADMAP.md` has the
   figures. A book may refuse to combine a moneyline with a spread; if the app refuses a
-  parlay, try the next. Four legs or more are not listed.
+  parlay, try the next. Five legs or more are not listed.
 - **Props in a same-game parlay.** A player prop goes with its game: a quarterback's
   passing yards with the over, a running back's rushing yards with their team's side. On
   nflverse's player stats for 2006 to 2025, `scripts/prop_link.py` measured that link for
@@ -1121,13 +1122,24 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   to be. To pair a prop, the tool needs the player's team and position, which it takes
   from Sleeper's player list, free and cached for a day. A player it cannot place on one
   of the game's two teams, or at a position the link was measured for, such as a
-  quarterback's rushing yards, is left unpaired; the report names any prop market that
-  was not measured at all, and says so when the player list could not be read. Two props
+  receiver's rushing yards, is left unpaired; the report names any prop market that was
+  not measured at all, and says so when the player list could not be read. A
+  quarterback's rushing yards, rushing attempts and anytime touchdown were measured apart
+  from a running back's, since a book posts them for quarterbacks who run and they go
+  with the game differently. Two props
   from one game are paired too, where `scripts/prop_pair_link.py` measured how they go
   together on the same seasons: one player's two props, such as passing yards and
   touchdowns, two teammates', such as a quarterback's passing yards and a receiver's
   receiving yards, or two opponents'. Two lines of one player's market, and a pair with
-  too few games to measure, are not paired. `ROADMAP.md` has the figures.
+  too few games to measure, are not paired. For a boost on three or four legs, or on a
+  number of legs or more, it also lists parlays of three or four legs from one game with
+  a prop among them: one side and one total at most, beside props, every pair of them
+  measured. The fair chance counts every pair's link at once, and
+  `scripts/prop_parlay_check.py` checked that on seasons the links were not fitted on.
+  The tool grows them from the best parlays of a leg fewer, so a longer one is the best it
+  found, not every one there is. Five legs or more are not listed: they take far longer
+  to work out, and too few past games show whether their chance holds. `ROADMAP.md` has
+  the figures.
 - **A boosted price** is the one kind that does not look for its bet. You name it: the
   game, the market by The Odds API's key, the side, the line and, for a prop, the player.
   The tool reads that one game, at a credit for each market named, and sets the boosted

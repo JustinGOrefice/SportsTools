@@ -1,11 +1,13 @@
 """The chance that two linked numbers each land in a range."""
 
 import math
+import random
 from statistics import NormalDist
 
 import pytest
 
-from sportstools.promos.copula import above, rectangle
+from sportstools.promos import copula
+from sportstools.promos.copula import above, below_all, positive_definite, rectangle
 
 NORMAL = NormalDist()
 
@@ -88,3 +90,78 @@ def test_a_middle_range_stays_inside_what_it_can_be() -> None:
 def test_an_empty_range_never_happens() -> None:
     assert rectangle((0.5, 0.5), (0.0, 1.0), 0.2) == 0.0
     assert rectangle((0.0, 1.0), (0.6, 0.4), 0.2) == 0.0
+
+
+def evenly(count: int, link: float) -> list[list[float]]:
+    return [[1.0 if row == column else link for column in range(count)] for row in range(count)]
+
+
+@pytest.mark.parametrize(("count", "expected"), [(3, 1 / 4), (4, 1 / 5)])
+def test_several_numbers_below_their_middles_at_a_half_link(count: int, expected: float) -> None:
+    # Numbers that go together by a half each fall in order at random, so all three are
+    # below their middles a quarter of the time and all four a fifth.
+    assert below_all([0.5] * count, evenly(count, 0.5)) == pytest.approx(expected, abs=1e-4)
+
+
+def test_three_numbers_below_their_middles_follow_the_arcsine_law() -> None:
+    links = [[1.0, 0.3, -0.4], [0.3, 1.0, 0.6], [-0.4, 0.6, 1.0]]
+    expected = 1 / 8 + (math.asin(0.3) + math.asin(-0.4) + math.asin(0.6)) / (4 * math.pi)
+
+    assert below_all([0.5] * 3, links) == pytest.approx(expected, abs=1e-4)
+
+
+def test_unlinked_numbers_multiply() -> None:
+    assert below_all([0.3, 0.6, 0.5, 0.8], evenly(4, 0.0)) == pytest.approx(0.072, abs=1e-6)
+
+
+def test_two_numbers_are_the_rectangle_from_nothing() -> None:
+    links = [[1.0, 0.4], [0.4, 1.0]]
+
+    assert below_all([0.3, 0.7], links) == pytest.approx(rectangle((0.0, 0.3), (0.0, 0.7), 0.4))
+    assert below_all([0.3], [[1.0]]) == pytest.approx(0.3)
+
+
+def test_a_certain_number_drops_out_and_an_impossible_one_ends_it() -> None:
+    links = [[1.0, 0.4, 0.2], [0.4, 1.0, 0.3], [0.2, 0.3, 1.0]]
+
+    certain = below_all([0.3, 0.7, 1.0], links)
+    assert certain == pytest.approx(rectangle((0.0, 0.3), (0.0, 0.7), 0.4))
+    assert below_all([0.3, 0.0, 0.5], links) == 0.0
+    assert below_all([1.0, 1.0, 1.0], links) == 1.0
+
+
+def test_several_numbers_match_a_far_finer_integral(monkeypatch: pytest.MonkeyPatch) -> None:
+    rng = random.Random(126)  # noqa: S311 - made-up cases to check, not a secret
+    cases = []
+    while len(cases) < 60:
+        count = rng.choice((3, 4))
+        links = evenly(count, 0.0)
+        for row in range(count):
+            for column in range(row):
+                links[row][column] = links[column][row] = rng.uniform(-0.9, 0.9)
+        if positive_definite(links):
+            cases.append(([rng.uniform(0.2, 0.8) for _ in range(count)], links))
+    found = [below_all(chances, links) for chances, links in cases]
+    monkeypatch.setattr(copula, "_GRID", copula._legendre(60))
+
+    for value, (chances, links) in zip(found, cases, strict=True):
+        assert value == pytest.approx(below_all(chances, links), rel=3e-3)
+
+
+def test_links_that_cannot_hold_together_are_refused() -> None:
+    links = [[1.0, 0.9, -0.9], [0.9, 1.0, 0.9], [-0.9, 0.9, 1.0]]
+
+    assert not positive_definite(links)
+    assert positive_definite(evenly(4, 0.5))
+    with pytest.raises(ValueError, match="cannot all hold"):
+        below_all([0.5] * 3, links)
+    with pytest.raises(ValueError, match="every pair"):
+        below_all([0.5, 0.5], evenly(3, 0.0))
+
+
+def test_the_integral_points_are_exact_for_a_polynomial() -> None:
+    points, weights = copula._legendre(16)
+
+    assert sum(weights) == pytest.approx(1.0, abs=1e-14)
+    assert sum(w * x**9 for x, w in zip(points, weights, strict=True)) == pytest.approx(0.1)
+    assert all(0.0 < x < 1.0 for x in points)

@@ -11,7 +11,9 @@ Two legs are a game's side (its moneyline or its spread) with its total, or a te
 moneyline with a half-point spread. Three are its moneyline, a half-point spread and its
 total. Two legs may also be, for a parlay boost that names prop markets, a player prop
 with its game's total or a side, linked as `PROP_LINKS` measured, or two props of one
-game, linked as `PROP_PAIR_LINKS` measured. Only the NFL is covered, where each was checked
+game, linked as `PROP_PAIR_LINKS` measured. Three or four may be props with a side and a
+total at most, every pair of them linked as measured and all of them at once as
+`copula.below_all` puts them together. Only the NFL is covered, where each was checked
 against what happened. ROADMAP.md, Phase 5, has the measurements.
 
 Every leg is won on one of two numbers from the game: the margin between the teams, for
@@ -25,7 +27,7 @@ by less than the points. The margin and the points are linked by `SIDE_TOTAL_LIN
 import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from itertools import product
+from itertools import combinations, product
 
 from sportstools.odds.consensus import family
 from sportstools.odds.models import FEATURED_MARKETS, MONEYLINE, SPREADS, TOTALS, Event
@@ -83,10 +85,19 @@ PROP_LINKS: Mapping[str, Mapping[str, float]] = {
     "player_reception_yds": {TOTALS: 0.154, SPREADS: 0.022, MONEYLINE: 0.027},
     "player_receptions": {TOTALS: 0.096, SPREADS: -0.060, MONEYLINE: -0.053},
     "player_anytime_td": {TOTALS: 0.253, SPREADS: 0.201, MONEYLINE: 0.222},
+    "qb:player_rush_yds": {TOTALS: 0.066, SPREADS: 0.0, MONEYLINE: 0.0},
+    "qb:player_rush_attempts": {TOTALS: 0.0, SPREADS: 0.186, MONEYLINE: 0.259},
+    "qb:player_anytime_td": {TOTALS: 0.207, SPREADS: 0.144, MONEYLINE: 0.173},
 }
 
-# The positions each prop's link was measured for. A quarterback's rushing yards, say,
-# were not, so their rushing props are not paired.
+# A quarterback's rushing props were measured apart from a running back's, since a book
+# posts them for quarterbacks who run and their links are not a running back's. Their
+# links are kept under `QUARTERBACK` and the market: see `link_key`.
+QUARTERBACK = "qb:"
+QB_RUSHING = frozenset({"player_rush_yds", "player_rush_attempts", "player_anytime_td"})
+
+# The positions each prop's link was measured for, by its link key. A wide receiver's
+# rushing yards, say, were not, so their rushing props are not paired.
 _PASSER = frozenset({"QB"})
 _CATCHERS = frozenset({"WR", "TE", "RB"})
 PROP_POSITIONS: Mapping[str, frozenset[str]] = {
@@ -99,6 +110,9 @@ PROP_POSITIONS: Mapping[str, frozenset[str]] = {
     "player_reception_yds": _CATCHERS,
     "player_receptions": _CATCHERS,
     "player_anytime_td": _CATCHERS,
+    "qb:player_rush_yds": _PASSER,
+    "qb:player_rush_attempts": _PASSER,
+    "qb:player_anytime_td": _PASSER,
 }
 
 # How two players' props in one game stand: the same player's, teammates' or opponents'.
@@ -107,7 +121,7 @@ TEAMMATES = "teammates"
 OPPONENTS = "opponents"
 
 # How two player props from one game go together, as the latent link `latent_joint` takes,
-# from both overs, by the two markets in order and how the players stand. Measured on
+# from both overs, by the two link keys in order and how the players stand. Measured on
 # nflverse's player stats and schedules for 2006 to 2025 by `scripts/prop_pair_link.py`,
 # with each prop's line set as `PROP_LINKS`' are. Each held on the seasons from 2018 on
 # when fitted on the ones before. One within two standard errors of nothing, or that the
@@ -124,6 +138,9 @@ PROP_PAIR_LINKS: Mapping[tuple[str, str, str], float] = {
     ("player_anytime_td", "player_receptions", OPPONENTS): 0.039,
     ("player_anytime_td", "player_rush_attempts", OPPONENTS): -0.092,
     ("player_anytime_td", "player_rush_yds", OPPONENTS): -0.067,
+    ("player_anytime_td", "qb:player_anytime_td", OPPONENTS): 0.000,
+    ("player_anytime_td", "qb:player_rush_attempts", OPPONENTS): 0.000,
+    ("player_anytime_td", "qb:player_rush_yds", OPPONENTS): 0.000,
     ("player_pass_attempts", "player_pass_attempts", OPPONENTS): -0.130,
     ("player_pass_attempts", "player_pass_completions", OPPONENTS): -0.112,
     ("player_pass_attempts", "player_pass_tds", OPPONENTS): 0.153,
@@ -132,6 +149,9 @@ PROP_PAIR_LINKS: Mapping[tuple[str, str, str], float] = {
     ("player_pass_attempts", "player_receptions", OPPONENTS): -0.044,
     ("player_pass_attempts", "player_rush_attempts", OPPONENTS): 0.079,
     ("player_pass_attempts", "player_rush_yds", OPPONENTS): 0.073,
+    ("player_pass_attempts", "qb:player_anytime_td", OPPONENTS): 0.000,
+    ("player_pass_attempts", "qb:player_rush_attempts", OPPONENTS): 0.000,
+    ("player_pass_attempts", "qb:player_rush_yds", OPPONENTS): 0.000,
     ("player_pass_completions", "player_pass_completions", OPPONENTS): -0.087,
     ("player_pass_completions", "player_pass_tds", OPPONENTS): 0.158,
     ("player_pass_completions", "player_pass_yds", OPPONENTS): 0.000,
@@ -139,27 +159,48 @@ PROP_PAIR_LINKS: Mapping[tuple[str, str, str], float] = {
     ("player_pass_completions", "player_receptions", OPPONENTS): -0.032,
     ("player_pass_completions", "player_rush_attempts", OPPONENTS): 0.000,
     ("player_pass_completions", "player_rush_yds", OPPONENTS): 0.000,
+    ("player_pass_completions", "qb:player_anytime_td", OPPONENTS): 0.000,
+    ("player_pass_completions", "qb:player_rush_attempts", OPPONENTS): 0.000,
+    ("player_pass_completions", "qb:player_rush_yds", OPPONENTS): 0.000,
     ("player_pass_tds", "player_pass_tds", OPPONENTS): 0.117,
     ("player_pass_tds", "player_pass_yds", OPPONENTS): 0.175,
     ("player_pass_tds", "player_reception_yds", OPPONENTS): 0.072,
     ("player_pass_tds", "player_receptions", OPPONENTS): 0.075,
     ("player_pass_tds", "player_rush_attempts", OPPONENTS): 0.000,
     ("player_pass_tds", "player_rush_yds", OPPONENTS): -0.048,
+    ("player_pass_tds", "qb:player_anytime_td", OPPONENTS): 0.000,
+    ("player_pass_tds", "qb:player_rush_attempts", OPPONENTS): 0.000,
+    ("player_pass_tds", "qb:player_rush_yds", OPPONENTS): 0.000,
     ("player_pass_yds", "player_pass_yds", OPPONENTS): 0.093,
     ("player_pass_yds", "player_reception_yds", OPPONENTS): 0.042,
     ("player_pass_yds", "player_receptions", OPPONENTS): 0.000,
     ("player_pass_yds", "player_rush_attempts", OPPONENTS): -0.039,
     ("player_pass_yds", "player_rush_yds", OPPONENTS): 0.000,
+    ("player_pass_yds", "qb:player_anytime_td", OPPONENTS): 0.000,
+    ("player_pass_yds", "qb:player_rush_attempts", OPPONENTS): 0.000,
+    ("player_pass_yds", "qb:player_rush_yds", OPPONENTS): 0.000,
     ("player_reception_yds", "player_reception_yds", OPPONENTS): 0.030,
     ("player_reception_yds", "player_receptions", OPPONENTS): 0.000,
     ("player_reception_yds", "player_rush_attempts", OPPONENTS): 0.000,
     ("player_reception_yds", "player_rush_yds", OPPONENTS): 0.000,
+    ("player_reception_yds", "qb:player_anytime_td", OPPONENTS): 0.000,
+    ("player_reception_yds", "qb:player_rush_attempts", OPPONENTS): 0.000,
+    ("player_reception_yds", "qb:player_rush_yds", OPPONENTS): -0.035,
     ("player_receptions", "player_receptions", OPPONENTS): -0.020,
     ("player_receptions", "player_rush_attempts", OPPONENTS): 0.000,
     ("player_receptions", "player_rush_yds", OPPONENTS): 0.000,
+    ("player_receptions", "qb:player_anytime_td", OPPONENTS): 0.000,
+    ("player_receptions", "qb:player_rush_attempts", OPPONENTS): 0.000,
+    ("player_receptions", "qb:player_rush_yds", OPPONENTS): 0.000,
     ("player_rush_attempts", "player_rush_attempts", OPPONENTS): -0.253,
     ("player_rush_attempts", "player_rush_yds", OPPONENTS): -0.198,
+    ("player_rush_attempts", "qb:player_anytime_td", OPPONENTS): -0.072,
+    ("player_rush_attempts", "qb:player_rush_attempts", OPPONENTS): -0.174,
+    ("player_rush_attempts", "qb:player_rush_yds", OPPONENTS): 0.000,
     ("player_rush_yds", "player_rush_yds", OPPONENTS): -0.145,
+    ("player_rush_yds", "qb:player_anytime_td", OPPONENTS): -0.066,
+    ("player_rush_yds", "qb:player_rush_attempts", OPPONENTS): -0.136,
+    ("player_rush_yds", "qb:player_rush_yds", OPPONENTS): 0.000,
     ("player_anytime_td", "player_reception_yds", SAME_PLAYER): 0.386,
     ("player_anytime_td", "player_receptions", SAME_PLAYER): 0.295,
     ("player_anytime_td", "player_rush_attempts", SAME_PLAYER): 0.385,
@@ -167,13 +208,26 @@ PROP_PAIR_LINKS: Mapping[tuple[str, str, str], float] = {
     ("player_pass_attempts", "player_pass_completions", SAME_PLAYER): 0.865,
     ("player_pass_attempts", "player_pass_tds", SAME_PLAYER): 0.149,
     ("player_pass_attempts", "player_pass_yds", SAME_PLAYER): 0.661,
+    ("player_pass_attempts", "qb:player_anytime_td", SAME_PLAYER): 0.000,
+    ("player_pass_attempts", "qb:player_rush_attempts", SAME_PLAYER): 0.000,
+    ("player_pass_attempts", "qb:player_rush_yds", SAME_PLAYER): 0.137,
     ("player_pass_completions", "player_pass_tds", SAME_PLAYER): 0.299,
     ("player_pass_completions", "player_pass_yds", SAME_PLAYER): 0.774,
+    ("player_pass_completions", "qb:player_anytime_td", SAME_PLAYER): 0.000,
+    ("player_pass_completions", "qb:player_rush_attempts", SAME_PLAYER): 0.081,
+    ("player_pass_completions", "qb:player_rush_yds", SAME_PLAYER): 0.130,
     ("player_pass_tds", "player_pass_yds", SAME_PLAYER): 0.471,
+    ("player_pass_tds", "qb:player_anytime_td", SAME_PLAYER): -0.150,
+    ("player_pass_tds", "qb:player_rush_attempts", SAME_PLAYER): 0.075,
+    ("player_pass_tds", "qb:player_rush_yds", SAME_PLAYER): 0.075,
+    ("player_pass_yds", "qb:player_anytime_td", SAME_PLAYER): 0.000,
+    ("player_pass_yds", "qb:player_rush_attempts", SAME_PLAYER): 0.000,
+    ("player_pass_yds", "qb:player_rush_yds", SAME_PLAYER): 0.000,
     ("player_reception_yds", "player_receptions", SAME_PLAYER): 0.810,
     ("player_receptions", "player_rush_attempts", SAME_PLAYER): 0.000,
     ("player_receptions", "player_rush_yds", SAME_PLAYER): 0.000,
     ("player_rush_attempts", "player_rush_yds", SAME_PLAYER): 0.784,
+    ("qb:player_rush_attempts", "qb:player_rush_yds", SAME_PLAYER): 0.689,
     ("player_anytime_td", "player_anytime_td", TEAMMATES): -0.043,
     ("player_anytime_td", "player_pass_attempts", TEAMMATES): -0.038,
     ("player_anytime_td", "player_pass_completions", TEAMMATES): 0.037,
@@ -183,6 +237,9 @@ PROP_PAIR_LINKS: Mapping[tuple[str, str, str], float] = {
     ("player_anytime_td", "player_receptions", TEAMMATES): -0.009,
     ("player_anytime_td", "player_rush_attempts", TEAMMATES): 0.000,
     ("player_anytime_td", "player_rush_yds", TEAMMATES): 0.000,
+    ("player_anytime_td", "qb:player_anytime_td", TEAMMATES): -0.087,
+    ("player_anytime_td", "qb:player_rush_attempts", TEAMMATES): 0.000,
+    ("player_anytime_td", "qb:player_rush_yds", TEAMMATES): 0.000,
     ("player_pass_attempts", "player_reception_yds", TEAMMATES): 0.239,
     ("player_pass_attempts", "player_receptions", TEAMMATES): 0.312,
     ("player_pass_attempts", "player_rush_attempts", TEAMMATES): -0.212,
@@ -203,27 +260,48 @@ PROP_PAIR_LINKS: Mapping[tuple[str, str, str], float] = {
     ("player_reception_yds", "player_receptions", TEAMMATES): 0.000,
     ("player_reception_yds", "player_rush_attempts", TEAMMATES): 0.000,
     ("player_reception_yds", "player_rush_yds", TEAMMATES): -0.053,
+    ("player_reception_yds", "qb:player_anytime_td", TEAMMATES): 0.000,
+    ("player_reception_yds", "qb:player_rush_attempts", TEAMMATES): 0.000,
+    ("player_reception_yds", "qb:player_rush_yds", TEAMMATES): 0.000,
     ("player_receptions", "player_receptions", TEAMMATES): 0.036,
     ("player_receptions", "player_rush_attempts", TEAMMATES): -0.062,
     ("player_receptions", "player_rush_yds", TEAMMATES): -0.079,
+    ("player_receptions", "qb:player_anytime_td", TEAMMATES): 0.000,
+    ("player_receptions", "qb:player_rush_attempts", TEAMMATES): 0.000,
+    ("player_receptions", "qb:player_rush_yds", TEAMMATES): 0.000,
     ("player_rush_attempts", "player_rush_attempts", TEAMMATES): -0.081,
     ("player_rush_attempts", "player_rush_yds", TEAMMATES): 0.000,
+    ("player_rush_attempts", "qb:player_anytime_td", TEAMMATES): 0.000,
+    ("player_rush_attempts", "qb:player_rush_attempts", TEAMMATES): 0.142,
+    ("player_rush_attempts", "qb:player_rush_yds", TEAMMATES): 0.000,
     ("player_rush_yds", "player_rush_yds", TEAMMATES): 0.000,
+    ("player_rush_yds", "qb:player_anytime_td", TEAMMATES): 0.000,
+    ("player_rush_yds", "qb:player_rush_attempts", TEAMMATES): 0.072,
+    ("player_rush_yds", "qb:player_rush_yds", TEAMMATES): 0.000,
 }
 
 # The outcomes of a prop that count as its over.
 _OVERS = frozenset({"over", "yes"})
 
-# A pair of a game's leg with a player prop, and the fair chance that both win.
-PropPair = tuple[tuple[Leg, Leg], float]
+# Legs from one game with a player prop, and the fair chance that they all win.
+Chosen = tuple[tuple[Leg, ...], float]
+
+# The most legs in a same-game parlay with props. Each leg past two leans on the pair
+# links holding together, which `scripts/prop_parlay_check.py` checked on held-out seasons,
+# and each takes longer to work out. ROADMAP.md, Phase 5, has the figures.
+MOST_LEGS = 4
+# A parlay of three legs or more with props is grown from the `BEAM` best of one leg
+# fewer, with legs from the `POOL` of its game that return the most on average.
+POOL = 12
+BEAM = 10
 
 
 @dataclass(frozen=True)
 class SameGameParlay:
     """Legs from one game, to look up at the book as one parlay."""
 
-    # The moneyline, then the spread, then the total, as many as it has; or the game's
-    # leg and then a player prop.
+    # The moneyline, then the spread, then the total, as many as it has, and then any
+    # player props.
     legs: tuple[Leg, ...]
     # The fair chance that all of them win.
     probability: float
@@ -422,29 +500,36 @@ def candidates(
     promotion: ParlayBoost, legs: Sequence[Leg], players: Players | None = None
 ) -> tuple[SameGameParlay, ...]:
     """Parlays to look up: for each size the promotion boosts, up to `SHOWN`, each the
-    best of its game, best first, the two-leg parlays before the three-leg ones.
+    best of its game, best first, the shorter parlays before the longer ones.
 
-    None when the promotion boosts neither two legs nor three, or covers no sport the
-    parlays were checked in. A leg shorter than the promotion's shortest leg is left out,
-    and so is a parlay whose likely price is shorter than its shortest, since the book's
-    own price is usually shorter still, or one that would need a price longer than its
-    longest to be worth taking. A parlay whose likely price is past its longest is kept:
-    the book's own price may fall inside. A moneyline with a spread on a whole number is
-    left out, since a push on the spread changes what the parlay pays.
+    None when the promotion boosts no parlay of two legs to `MOST_LEGS`, or covers no sport
+    the parlays were checked in. A leg shorter than the promotion's shortest leg is left
+    out, and so is a parlay whose likely price is shorter than its shortest, since the
+    book's own price is usually shorter still, or one that would need a price longer than
+    its longest to be worth taking. A parlay whose likely price is past its longest is
+    kept: the book's own price may fall inside. A moneyline with a spread on a whole
+    number is left out, since a push on the spread changes what the parlay pays.
 
-    A player prop is paired only with `players`, where its player is found on one of the
-    game's two teams at a position its link was measured for.
+    A player prop is used only with `players`, where its player is found on one of the
+    game's two teams at a position its links were measured for. Past three legs, every
+    parlay has one: a game's sides and total give three legs at most.
     """
     if not MEASURED_SPORTS & set(promotion.sports):
         return ()
-    games = _by_game(promotion, legs)
-    props = _prop_pairs(promotion, legs, games, players)
-    found: list[SameGameParlay] = []
-    for count, builds in BUILDS.items():
+    boosts: dict[int, float] = {}
+    for count in range(2, MOST_LEGS + 1):
         boost = promotion.boost_for(count)
         if boost is not None:
-            pairs = props if count == 2 else {}  # noqa: PLR2004 - a prop pair has two legs
-            found += _best(promotion, games, builds, boost / 100.0, pairs)[:SHOWN]
+            boosts[count] = boost / 100.0
+    games = _by_game(promotion, legs)
+    with_props = {
+        event_id: _prop_parlays(pieces, boosts)
+        for event_id, pieces in _pieces(promotion, legs, games, players).items()
+    }
+    found: list[SameGameParlay] = []
+    for count, boost in boosts.items():
+        props = {event_id: sizes.get(count, []) for event_id, sizes in with_props.items()}
+        found += _best(promotion, games, BUILDS.get(count, ()), boost, props)[:SHOWN]
     return tuple(found)
 
 
@@ -462,80 +547,216 @@ def _by_game(promotion: ParlayBoost, legs: Sequence[Leg]) -> dict[str, dict[str,
     return games
 
 
-def _prop_pairs(
+@dataclass(frozen=True)
+class _Piece:
+    """A leg that can go in a same-game parlay with props, with what its links need."""
+
+    leg: Leg
+    # The player's team for a prop, the team for a side, and nothing for a total.
+    team: str
+    # The key its links are kept under: its market for a side or a total, and a prop's
+    # `link_key`.
+    key: str
+
+    @property
+    def prop(self) -> bool:
+        return self.leg.market not in FEATURED_MARKETS
+
+
+def _pieces(
     promotion: ParlayBoost,
     legs: Sequence[Leg],
-    games: dict[str, dict[str, list[Leg]]],
+    games: Mapping[str, Mapping[str, Sequence[Leg]]],
     players: Players | None,
-) -> dict[str, list[PropPair]]:
-    """Each game's player props paired with its total, its sides and its other props,
-    with the fair chance of each pair, by game. None without `players`."""
+) -> dict[str, list[_Piece]]:
+    """Each game's sides and total, then its props that could be placed, for each game
+    with a prop. None without `players`."""
     if players is None:
         return {}
     floor = promotion.min_leg_price
-    placed: dict[str, list[tuple[Leg, str]]] = {}
+    placed: dict[str, list[_Piece]] = {}
     for prop in legs:
         if family(prop.market) not in PROP_LINKS or (floor is not None and prop.price < floor):
             continue
-        team = _placed(prop, players)
-        if team is not None:
-            placed.setdefault(prop.event.event_id, []).append((prop, team))
-    return {
-        event_id: [
-            pair
-            for index, (prop, team) in enumerate(props)
-            for pair in (
-                *_with_game(prop, team, games.get(event_id, {})),
-                *_with_props(prop, team, props[index + 1 :]),
-            )
+        piece = _placed(prop, players)
+        if piece is not None:
+            placed.setdefault(prop.event.event_id, []).append(piece)
+    found: dict[str, list[_Piece]] = {}
+    for event_id, props in placed.items():
+        markets = games.get(event_id, {})
+        found[event_id] = [
+            *(
+                _Piece(leg, leg.outcome.name, leg.market)
+                for market in (MONEYLINE, SPREADS)
+                for leg in markets.get(market, ())
+            ),
+            *(_Piece(leg, "", TOTALS) for leg in markets.get(TOTALS, ())),
+            *props,
         ]
-        for event_id, props in placed.items()
-    }
-
-
-def _with_game(prop: Leg, team: str, markets: Mapping[str, Sequence[Leg]]) -> list[PropPair]:
-    """The prop paired with its game's total and its sides."""
-    links = PROP_LINKS[family(prop.market)]
-    over = _prop_over(prop)
-    found: list[PropPair] = []
-    for total in markets.get(TOTALS, ()):
-        link = links[TOTALS] * (1.0 if over == _over(total) else -1.0)
-        found.append(((total, prop), latent_joint(total.probability, prop.probability, link)))
-    for side in (*markets.get(MONEYLINE, ()), *markets.get(SPREADS, ())):
-        # A side is the player's own team's or the other team's.
-        own_team = side.outcome.name == team
-        link = links[side.market] * (1.0 if over == own_team else -1.0)
-        found.append(((side, prop), latent_joint(side.probability, prop.probability, link)))
     return found
 
 
-def _with_props(prop: Leg, team: str, others: Sequence[tuple[Leg, str]]) -> list[PropPair]:
-    """The prop paired with each of the game's later props whose link was measured."""
-    found: list[PropPair] = []
-    for other, other_team in others:
-        link = prop_pair_link(prop, team, other, other_team)
-        if link is not None:
-            joint = latent_joint(prop.probability, other.probability, link)
-            found.append(((prop, other), joint))
-    return found
+def link_key(market: str, position: str) -> str:
+    """The key a prop's links are kept under: its market's family, with `QUARTERBACK` in
+    front for a quarterback's rushing."""
+    base = family(market)
+    return QUARTERBACK + base if position in _PASSER and base in QB_RUSHING else base
 
 
-def prop_pair_link(first: Leg, first_team: str, second: Leg, second_team: str) -> float | None:
-    """The latent link of two props of one game, from each one's market, side and team.
+def _placed(prop: Leg, players: Players) -> _Piece | None:
+    """The prop with its player's team and link key, where their position's links were
+    measured."""
+    name = prop.outcome.description
+    found = players.find(name, prop.event) if name else None
+    if found is None:
+        return None
+    key = link_key(prop.market, found.position)
+    if found.position not in PROP_POSITIONS.get(key, frozenset()):
+        return None
+    return _Piece(prop, found.team, key)
 
-    None where the pair was not measured, which includes two lines of one player's market.
+
+def _prop_parlays(pieces: Sequence[_Piece], boosts: Mapping[int, float]) -> dict[int, list[Chosen]]:
+    """A game's parlays with a prop, with the fair chance of each, by number of legs.
+
+    Every pair is tried. Longer parlays are grown from the best of the next size down,
+    from the `POOL` legs that return the most on average, `BEAM` at a time, so past two
+    legs it is a search and not a proof.
     """
-    if first_team != second_team:
+    found: dict[int, list[Chosen]] = {}
+    if 2 in boosts:  # noqa: PLR2004 - a pair is the shortest parlay
+        found[2] = [
+            (
+                _ordered((first, second)),
+                latent_joint(first.leg.probability, second.leg.probability, link),
+            )
+            for first, second in combinations(pieces, 2)
+            if (first.prop or second.prop) and (link := _pair_link(first, second)) is not None
+        ]
+    most = max(boosts, default=2)
+    if most < 3:  # noqa: PLR2004 - longer parlays are grown below
+        return found
+    pool = sorted(pieces, key=lambda piece: -piece.leg.fair_return)[:POOL]
+    links = {
+        (first, second): _pair_link(pool[first], pool[second])
+        for first, second in combinations(range(len(pool)), 2)
+    }
+    level: dict[tuple[int, ...], float] = {
+        pair: latent_joint(pool[pair[0]].leg.probability, pool[pair[1]].leg.probability, link)
+        for pair, link in links.items()
+        if link is not None
+    }
+    for size in range(3, most + 1):
+        boost = boosts.get(size - 1, max(boosts.values()))
+
+        def worth(item: tuple[tuple[int, ...], float], boost: float = boost) -> float:
+            return -_boosted_return([pool[index].leg for index in item[0]], item[1], boost)
+
+        grown: dict[tuple[int, ...], float] = {}
+        for chosen, _ in sorted(level.items(), key=worth)[:BEAM]:
+            for extra in range(len(pool)):
+                together = tuple(sorted((*chosen, extra)))
+                if extra in chosen or together in grown or not _fits([pool[i] for i in together]):
+                    continue
+                probability = _together(together, links, pool)
+                if probability is not None:
+                    grown[together] = probability
+        level = grown
+        if size in boosts:
+            found[size] = [
+                (_ordered([pool[index] for index in chosen]), probability)
+                for chosen, probability in level.items()
+            ]
+    return found
+
+
+def _fits(pieces: Sequence[_Piece]) -> bool:
+    """Whether a game's legs can go in one parlay with a prop: one side and one total at
+    most, since two sides are linked by the margin and not by a measured link."""
+    sides = sum(piece.leg.market in SIDES for piece in pieces)
+    totals = sum(piece.leg.market == TOTALS for piece in pieces)
+    return sides <= 1 and totals <= 1
+
+
+def _together(
+    chosen: Sequence[int],
+    links: Mapping[tuple[int, int], float | None],
+    pool: Sequence[_Piece],
+) -> float | None:
+    """The fair chance that the chosen legs all win, or None where a pair of them was not
+    measured or their links cannot all hold at once."""
+    matrix = [[1.0] * len(chosen) for _ in chosen]
+    for a, b in combinations(range(len(chosen)), 2):
+        link = links[(chosen[a], chosen[b])]
+        if link is None:
+            return None
+        matrix[a][b] = matrix[b][a] = link
+    if not copula.positive_definite(matrix):
+        return None
+    return copula.below_all([pool[index].leg.probability for index in chosen], matrix)
+
+
+def _boosted_return(legs: Sequence[Leg], probability: float, boost: float) -> float:
+    """What a dollar on the legs returns on average with the boost, at their likely price
+    and with no limit: how the search ranks a parlay it may still grow."""
+    price = valuation.parlay_price([leg.price for leg in legs])
+    likely = min(math.prod(leg.fair_return for leg in legs) / probability, price)
+    return probability * (1.0 + (likely - 1.0) * (1.0 + boost))
+
+
+def _ordered(pieces: Sequence[_Piece]) -> tuple[Leg, ...]:
+    """The legs in the order a parlay lists them: the side, the total, then the props."""
+    rank = {MONEYLINE: 0, SPREADS: 1, TOTALS: 2}
+    return tuple(
+        piece.leg for piece in sorted(pieces, key=lambda piece: rank.get(piece.leg.market, 3))
+    )
+
+
+def _pair_link(first: _Piece, second: _Piece) -> float | None:
+    """The latent link of two legs of one game that both win, as `latent_joint` takes it.
+
+    None where the pair was not measured: two sides, two totals, or two props `PROP_PAIR_LINKS`
+    does not have, which include two lines of one player's market.
+    """
+    if first.prop and second.prop:
+        return _props_link(first, second)
+    if first.prop or second.prop:
+        prop, game = (first, second) if first.prop else (second, first)
+        return _prop_game_link(prop, game.leg)
+    if {first.leg.market, second.leg.market} in ({MONEYLINE, TOTALS}, {SPREADS, TOTALS}):
+        side, total = (first, second) if first.leg.market in SIDES else (second, first)
+        # The link is counted from the favourite's margin with the over.
+        return SIDE_TOTAL_LINK if _favourite(side.leg) == _over(total.leg) else -SIDE_TOTAL_LINK
+    return None
+
+
+def _prop_game_link(prop: _Piece, leg: Leg) -> float:
+    """The latent link of a prop with its game's total or a side, both winning."""
+    links = PROP_LINKS[prop.key]
+    over = _prop_over(prop.leg)
+    if leg.market == TOTALS:
+        return links[TOTALS] * (1.0 if over == _over(leg) else -1.0)
+    # A side is the player's own team's or the other team's.
+    own_team = leg.outcome.name == prop.team
+    return links[leg.market] * (1.0 if over == own_team else -1.0)
+
+
+def _props_link(first: _Piece, second: _Piece) -> float | None:
+    """The latent link of two props of one game, both winning, from each one's link key,
+    side and team. None where the pair was not measured."""
+    if first.team != second.team:
         relation = OPPONENTS
-    elif name_key(first.outcome.description or "") == name_key(second.outcome.description or ""):
+    elif name_key(first.leg.outcome.description or "") == name_key(
+        second.leg.outcome.description or ""
+    ):
         relation = SAME_PLAYER
     else:
         relation = TEAMMATES
-    low, high = sorted((family(first.market), family(second.market)))
+    low, high = sorted((first.key, second.key))
     link = PROP_PAIR_LINKS.get((low, high, relation))
     if link is None:
         return None
-    return link if _prop_over(first) == _prop_over(second) else -link
+    return link if _prop_over(first.leg) == _prop_over(second.leg) else -link
 
 
 def _prop_over(prop: Leg) -> bool:
@@ -543,27 +764,20 @@ def _prop_over(prop: Leg) -> bool:
     return prop.outcome.name.casefold() in _OVERS
 
 
-def _placed(prop: Leg, players: Players) -> str | None:
-    """The team of the prop's player, where their position's link was measured."""
-    name = prop.outcome.description
-    positions = PROP_POSITIONS.get(family(prop.market), frozenset())
-    found = players.find(name, prop.event) if name else None
-    return found.team if found is not None and found.position in positions else None
-
-
 def _best(
     promotion: ParlayBoost,
     games: dict[str, dict[str, list[Leg]]],
     builds: tuple[tuple[str, ...], ...],
     boost: float,
-    props: Mapping[str, Sequence[PropPair]],
+    props: Mapping[str, Sequence[Chosen]],
 ) -> list[SameGameParlay]:
-    """The best parlay of each game from these builds and its prop pairs, best first."""
+    """The best parlay of each game from these builds and its parlays with props, best
+    first."""
     best: dict[str, SameGameParlay] = {}
-    # A game with only props read pairs its props alone.
+    # A game with only props read has parlays of its props alone.
     for event_id in {**dict.fromkeys(games), **dict.fromkeys(props)}:
         markets = games.get(event_id, {})
-        chosen = [
+        chosen: list[tuple[Sequence[Leg], float | None]] = [
             (legs, None)
             for build in builds
             for legs in product(*(markets.get(market, ()) for market in build))

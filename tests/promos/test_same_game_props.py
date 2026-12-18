@@ -9,6 +9,8 @@ import pytest
 from sportstools.odds.consensus import FairChance
 from sportstools.odds.models import Event, Outcome
 from sportstools.odds.the_odds_api import NFL
+from sportstools.promos import same_game
+from sportstools.promos.copula import below_all
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import ParlayBoost
 from sportstools.promos.optimizer import recommend
@@ -20,10 +22,12 @@ from sportstools.promos.same_game import (
     PROP_PAIR_LINKS,
     PROP_POSITIONS,
     SAME_PLAYER,
+    SIDE_TOTAL_LINK,
     TEAMMATES,
     SameGameParlay,
     candidates,
     latent_joint,
+    link_key,
 )
 from tests.promos.builders import (
     NOW,
@@ -49,6 +53,8 @@ PLAYERS = Players(
 
 def boost(**settings: object) -> ParlayBoost:
     values: dict[str, object] = {"boost": 50, "legs": 2, "max_stake": 25} | settings
+    # A boost for a number of legs or more names no number exactly.
+    values = {key: value for key, value in values.items() if value is not None}
     found = promotion("parlay_boost", **values)
     assert isinstance(found, ParlayBoost)
     return found
@@ -171,8 +177,8 @@ def test_an_alternate_line_takes_its_markets_link() -> None:
     [
         # Not on either team, or not found at all.
         ("player_pass_yds", "Someone Else"),
-        # A quarterback's rushing was not measured.
-        ("player_rush_yds", "Quinn Scrambler"),
+        # A receiver's rushing was not measured.
+        ("player_rush_yds", "Hal Hands"),
         # A market whose link was not measured.
         ("player_kicking_points", "Pat Passer"),
     ],
@@ -389,3 +395,150 @@ def test_a_prop_pair_and_a_prop_with_the_total_are_weighed_together() -> None:
     # the less it is worth: the same player's two passing props are linked the most, and
     # passing yards with the total the least.
     assert [leg.market for leg in found.legs] == ["totals", "player_pass_yds"]
+
+
+def test_a_quarterbacks_rushing_takes_the_links_measured_for_quarterbacks() -> None:
+    total = only(game_total(), prop("player_rush_yds", "Quinn Scrambler"))
+    winning = only(
+        leg("h2h", Outcome("Away Team", 1.91)), prop("player_rush_attempts", "Quinn Scrambler")
+    )
+
+    assert total.probability == pytest.approx(latent_joint(0.5, 0.5, 0.066))
+    assert winning.probability == pytest.approx(latent_joint(0.5, 0.5, 0.259))
+
+
+def test_a_quarterbacks_touchdown_is_not_a_receivers() -> None:
+    passer = only(game_total(), prop("player_anytime_td", "Pat Passer", "Yes", 0.2))
+    receiver = only(game_total(), prop("player_anytime_td", "Hal Hands", "Yes", 0.2))
+
+    assert passer.probability == pytest.approx(latent_joint(0.5, 0.2, 0.207))
+    assert receiver.probability == pytest.approx(latent_joint(0.5, 0.2, 0.253))
+
+
+def test_a_quarterbacks_rushing_and_passing_take_the_same_players_link() -> None:
+    found = only(
+        prop("player_pass_tds", "Pat Passer"), prop("player_anytime_td", "Pat Passer", "Yes", 0.2)
+    )
+
+    assert found.probability == pytest.approx(latent_joint(0.5, 0.2, -0.150))
+
+
+def test_the_link_key_sets_a_quarterbacks_rushing_apart() -> None:
+    assert link_key("player_rush_yds_alternate", "QB") == "qb:player_rush_yds"
+    assert link_key("player_rush_yds", "RB") == "player_rush_yds"
+    assert link_key("player_pass_yds", "QB") == "player_pass_yds"
+
+
+def three_legs(**settings: object) -> ParlayBoost:
+    return boost(**({"legs": 3} | settings))
+
+
+def test_a_side_a_total_and_a_prop_make_three_legs() -> None:
+    legs = [
+        game_total("Over", 0.5),
+        team_spread("Home Team", 0.5),
+        prop("player_rush_yds", "Rex Runner", chance=0.4),
+    ]
+
+    found = candidates(three_legs(), legs, PLAYERS)[0]
+
+    assert [leg.market for leg in found.legs] == ["spreads", "totals", "player_rush_yds"]
+    # The home team giving points is the favourite, so its margin goes with the over by
+    # the side's link with the total, and the runner's yards with both by theirs.
+    links = [[1.0, SIDE_TOTAL_LINK, 0.323], [SIDE_TOTAL_LINK, 1.0, 0.060], [0.323, 0.060, 1.0]]
+    assert found.probability == pytest.approx(below_all([0.5, 0.5, 0.4], links))
+    assert found.probability > 0.5 * 0.5 * 0.4
+    assert found.likely_price < found.separate_price
+
+
+def test_three_props_take_every_pairs_link_at_once() -> None:
+    legs = [
+        prop("player_pass_yds", "Pat Passer"),
+        prop("player_reception_yds", "Hal Hands", chance=0.4),
+        prop("player_reception_yds", "Cal Catcher", "Under", 0.6),
+    ]
+
+    found = candidates(three_legs(), legs, PLAYERS)
+
+    assert len(found) == 1
+    parlay = found[0]
+    assert len(parlay.legs) == 3
+    # Teammates go together, and an opponent's under goes against both overs.
+    links = [[1.0, 0.387, -0.042], [0.387, 1.0, -0.030], [-0.042, -0.030, 1.0]]
+    assert parlay.probability == pytest.approx(below_all([0.5, 0.4, 0.6], links))
+
+
+def test_a_boost_for_four_legs_or_more_gets_four_legs_with_props() -> None:
+    legs = [
+        game_total(),
+        team_spread("Home Team"),
+        prop("player_pass_yds", "Pat Passer"),
+        prop("player_reception_yds", "Hal Hands"),
+        prop("player_rush_yds", "Rex Runner"),
+    ]
+
+    found = candidates(boost(legs=None, min_legs=4), legs, PLAYERS)
+
+    assert [len(parlay.legs) for parlay in found] == [4]
+    assert found[0].has_prop
+    assert found[0].probability > 0.0
+
+
+def test_a_boost_for_four_legs_gets_none_from_sides_and_totals_alone() -> None:
+    legs = [game_total(), team_spread("Home Team"), leg("h2h", Outcome("Home Team", 1.5), 0.6)]
+
+    assert candidates(boost(legs=None, min_legs=4), legs, PLAYERS) == ()
+
+
+def test_no_more_than_four_legs_are_put_together() -> None:
+    legs = [
+        game_total(),
+        team_spread("Home Team"),
+        prop("player_pass_yds", "Pat Passer"),
+        prop("player_reception_yds", "Hal Hands"),
+        prop("player_rush_yds", "Rex Runner"),
+    ]
+
+    assert candidates(boost(legs=5), legs, PLAYERS) == ()
+
+
+def test_a_prop_parlay_takes_one_side_at_most() -> None:
+    legs = [
+        leg("h2h", Outcome("Home Team", 1.5), 0.6),
+        team_spread("Home Team"),
+        prop("player_rush_yds", "Rex Runner"),
+    ]
+
+    found = candidates(three_legs(), legs, PLAYERS)
+
+    # The moneyline with the spread is linked by the margin, not by a measured link.
+    assert found == ()
+
+
+def test_links_that_cannot_hold_together_are_not_put_in_one_parlay(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    links = dict(PROP_PAIR_LINKS)
+    links[("player_pass_attempts", "player_pass_completions", SAME_PLAYER)] = 0.9
+    links[("player_pass_completions", "player_pass_yds", SAME_PLAYER)] = 0.9
+    links[("player_pass_attempts", "player_pass_yds", SAME_PLAYER)] = -0.9
+    monkeypatch.setattr(same_game, "PROP_PAIR_LINKS", links)
+    legs = [
+        prop("player_pass_attempts", "Pat Passer"),
+        prop("player_pass_completions", "Pat Passer"),
+        prop("player_pass_yds", "Pat Passer"),
+    ]
+
+    assert candidates(three_legs(), legs, PLAYERS) == ()
+    assert len(candidates(boost(), legs, PLAYERS)) == 1
+
+
+def test_the_report_names_every_leg_of_a_longer_prop_parlay() -> None:
+    entry = three_legs(markets=["spreads", "totals", "player_pass_yds"])
+    report = PromoReport(NOW, recommend([entry], {NFL: [prop_game()]}, NOW, players=PLAYERS))
+
+    text = render_text(report)
+
+    assert " + Over 44.5 + Pat Passer passing yards: " in text
+    assert "every pair of its legs" in text
+    assert "chance of the sides and the chance of the total multiply" not in text
