@@ -195,11 +195,24 @@ class Watch:
                 events, failed = read_prices(source, featured, reads)
                 usage = source.usage()
         except OddsError as error:
-            self._failed(reading, now, error)
+            again, given_up = self._retry(reading, now, error)
+            self._say(
+                f"Closing prices at {when(now, now.tzinfo)}: The Odds API could not be read "
+                f"({str(error).rstrip('.')}). {_later(again, given_up)}"
+            )
             return
-        self._done.update(key(target) for target in reading)
+        # A game whose props the provider would not answer gets its own second try.
+        answered = [target for target in reading if failure(target, failed) is None]
+        self._done.update(key(target) for target in answered)
+        missed: list[Missed] = []
+        for target in reading:
+            if (reason := failure(target, failed)) is not None:
+                again, _ = self._retry([target], now, reason.error)
+                minutes = int(RETRY.total_seconds() // 60)
+                later = f". It is tried again in {minutes} minute" if again else ""
+                missed.append(Missed(target, reason.message + later))
         try:
-            result = self._keep(reading, events, failed, now)
+            result = self._keep(answered, missed, events, now)
         except BetsError as error:
             self._say(
                 f"Closing prices at {when(now, now.tzinfo)}: read, but not kept, because the "
@@ -209,7 +222,11 @@ class Watch:
         self._say(render_capture(result, now, usage, unread))
 
     def _keep(
-        self, reading: Sequence[Target], events: list[Event], failed: dict[str, str], now: datetime
+        self,
+        answered: Sequence[Target],
+        missed: Sequence[Missed],
+        events: list[Event],
+        now: datetime,
     ) -> Capture:
         """Keep the prices read in the log as it is now.
 
@@ -220,27 +237,24 @@ class Watch:
         current = {(target.bet.id, target.leg): target for bet in bets for target in targets(bet)}
         fresh = [
             current[(target.bet.id, target.leg)]
-            for target in reading
+            for target in answered
             if (target.bet.id, target.leg) in current
         ]
-        result = capture(
-            bets, [target for target in fresh if not failure(target, failed)], events, now
-        )
-        unanswered = [
-            Missed(target, reason)
-            for target in fresh
-            if (reason := failure(target, failed)) is not None
-        ]
+        result = capture(bets, fresh, events, now)
         if result.captured:
             write_log(self._path, result.bets)
-        return Capture(result.bets, result.captured, [*result.missed, *unanswered])
+        return Capture(result.bets, result.captured, [*result.missed, *missed])
 
-    def _failed(self, reading: Sequence[Target], now: datetime, error: OddsError) -> None:
-        given_up: list[Target] = []
+    def _retry(
+        self, chosen: Sequence[Target], now: datetime, error: OddsError
+    ) -> tuple[list[Target], list[Target]]:
+        """Count a failed try for each, and split them into those tried again a minute
+        later and those given up on."""
         again: list[Target] = []
+        given_up: list[Target] = []
         # A used-up quota or a wrong key will be refused again, so neither is retried.
         final = isinstance(error, OddsQuotaError | OddsKeyError)
-        for target in reading:
+        for target in chosen:
             tries = self._tries.get(key(target), 0) + 1
             self._tries[key(target)] = tries
             if final or tries >= TRIES:
@@ -249,17 +263,18 @@ class Watch:
             else:
                 self._retry_at[key(target)] = now + RETRY
                 again.append(target)
-        minutes = int(RETRY.total_seconds() // 60)
-        later = " ".join(
-            [
-                *([f"Not tried again: {_names(given_up)}."] if given_up else []),
-                *([f"Tried again in {minutes} minute: {_names(again)}."] if again else []),
-            ]
-        )
-        self._say(
-            f"Closing prices at {when(now, now.tzinfo)}: The Odds API could not be read "
-            f"({str(error).rstrip('.')}). {later}"
-        )
+        return again, given_up
+
+
+def _later(again: Sequence[Target], given_up: Sequence[Target]) -> str:
+    """Which failed bets and legs are tried again, and which are not."""
+    minutes = int(RETRY.total_seconds() // 60)
+    return " ".join(
+        [
+            *([f"Not tried again: {_names(given_up)}."] if given_up else []),
+            *([f"Tried again in {minutes} minute: {_names(again)}."] if again else []),
+        ]
+    )
 
 
 def _names(chosen: Sequence[Target]) -> str:

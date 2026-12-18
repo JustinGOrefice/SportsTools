@@ -1572,3 +1572,62 @@ def test_prices_read_while_the_log_cannot_be_written_are_reported_and_the_watch_
     # The game is not read again, and the watch goes on.
     assert watcher.step() == timedelta(minutes=5)
     assert bets.odds_api.used == 1
+
+
+def test_a_game_whose_props_fail_to_read_gets_a_second_try(
+    bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert bets("add", *PROP) == 0
+    assert bets("add", *MONEYLINE, "--odds", "+180", "--stake", "10") == 0
+    capsys.readouterr()
+    bets.at(SUNDAY)
+    # The moneyline's read answers; the props' read fails, after the client's own tries.
+    calls = {"count": 0}
+    handler = bets.odds_api.handler
+
+    def props_fail_at_first(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith(f"/events/{EVENT_ID}/odds") and calls["count"] < 4:
+            calls["count"] += 1
+            raise httpx.ConnectError("down")
+        return handler(request)
+
+    monkeypatch.setattr(bets.odds_api, "handler", props_fail_at_first)
+
+    watch_closes(bets, monkeypatch, AFTER_KICKOFF, "--props")
+
+    out = capsys.readouterr().out
+    assert (
+        "    No closing price: the props on this game (player_pass_yds) could not be read: The "
+        "Odds API did not answer /sports/americanfootball_nfl/events/"
+        f"{EVENT_ID}/odds after 4 attempts (ConnectError). It is tried again in 1 minute."
+    ) in out
+    assert "Next read at Sun Dec 13, 12:51 PM EST, for bet #1, Dallas Cowboys at" in out
+    prop, moneyline = read_log(settings.bets_file)
+    assert (prop.closing_odds, prop.closing_point) == (-115, 251.5)
+    assert prop.closing_seen == SUNDAY.replace(minute=51)
+    assert moneyline.closing_seen == SUNDAY.replace(minute=50)
+
+
+def test_a_used_up_quota_on_a_game_s_props_is_not_tried_again(
+    bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert bets("add", *PROP) == 0
+    capsys.readouterr()
+    bets.at(SUNDAY)
+    bets.odds_api.failures = [httpx.Response(401, json=error_json("OUT_OF_USAGE_CREDITS"))]
+
+    watch_closes(bets, monkeypatch, AFTER_KICKOFF, "--props")
+
+    out = capsys.readouterr().out
+    assert (
+        "    No closing price: the props on this game (player_pass_yds) could not be read: The "
+        "Odds API quota for this month is used up."
+    ) in out
+    assert out.count("could not be read") == 1
+    assert read_log(settings.bets_file)[0].closing_odds is None

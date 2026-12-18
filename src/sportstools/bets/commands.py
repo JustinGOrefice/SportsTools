@@ -8,6 +8,7 @@ provider, and only `close` costs credits.
 import argparse
 from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -683,7 +684,7 @@ def _close(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) 
         bets, [target for target in reading if not failure(target, failed)], events, now
     )
     unanswered = [
-        Missed(target, reason)
+        Missed(target, reason.message)
         for target in reading
         if (reason := failure(target, failed)) is not None
     ]
@@ -693,9 +694,17 @@ def _close(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) 
     return render_capture(result, now, usage, unread)
 
 
+@dataclass(frozen=True)
+class PropFailure:
+    """Why one game's props could not be read: the words, and the provider's error."""
+
+    message: str
+    error: OddsError
+
+
 def read_prices(
     source: OddsSource, featured: Sequence[Target], reads: Sequence[PropRead]
-) -> tuple[list[Event], dict[str, str]]:
+) -> tuple[list[Event], dict[str, PropFailure]]:
     """Every game with the markets the wanted bets and legs are on, and why the props of
     any game could not be read, by the game's id.
 
@@ -706,7 +715,7 @@ def read_prices(
     already paid for are still kept.
     """
     events: list[Event] = []
-    failed: dict[str, str] = {}
+    failed: dict[str, PropFailure] = {}
     for sport in sorted({target.bet.sport for target in featured}):
         markets = sorted({target.pick.market for target in featured if target.bet.sport == sport})
         events += source.odds(sport, markets, CONSENSUS_BOOKS)
@@ -718,15 +727,16 @@ def read_prices(
             continue
         except OddsError as error:
             asked = ", ".join(read.markets)
-            failed[read.event_id] = (
-                f"the props on this game ({asked}) could not be read: {str(error).rstrip('.')}"
+            failed[read.event_id] = PropFailure(
+                f"the props on this game ({asked}) could not be read: {str(error).rstrip('.')}",
+                error,
             )
             continue
         events = with_game(events, game)
     return events, failed
 
 
-def failure(target: Target, failed: Mapping[str, str]) -> str | None:
+def failure(target: Target, failed: Mapping[str, PropFailure]) -> PropFailure | None:
     """Why a prop's game could not be read, or None when it was or the target is no prop."""
     if not target.is_prop or target.pick.event_id is None:
         return None
