@@ -25,6 +25,10 @@ from sportstools.odds.models import FEATURED_MARKETS, SPREADS, TOTALS, Event, Ou
 
 # How long before kickoff a price is still read as the closing price.
 CLOSING_WINDOW = timedelta(minutes=60)
+# How long before kickoff `bets close --watch` reads a game's price. Nearer is nearer the
+# true close, but leaves less time to try again when a read fails, and a game can start a
+# minute or two early. Past prices are on paid plans only, so no sample decides it.
+WATCH_LEAD = timedelta(minutes=10)
 
 # Prices this close count as the same price: American odds are whole numbers.
 _SAME_PRICE = 1e-9
