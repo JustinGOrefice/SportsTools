@@ -241,7 +241,7 @@ def test_a_pair_that_has_changed_since_the_page_was_loaded_is_not_checked(
     ("params", "problem"),
     [
         ({"promotion": "No such boost"}, "No active promotion is named 'No such boost'"),
-        ({"promotion": "Sunday bonus bet"}, "Sunday bonus bet is not a parlay boost"),
+        ({"promotion": "Sunday bonus bet"}, "Sunday bonus bet takes no parlays"),
         ({"number": 2}, "Two-leg boost has only 1 same-game parlay to check at these prices"),
     ],
 )

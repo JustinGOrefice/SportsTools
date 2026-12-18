@@ -38,6 +38,19 @@ max_extra = 10
 expires = 2026-12-20
 """
 
+# A boost for a single or a parlay, whose whole price must be +200 or longer.
+EITHER = """
+[[promotion]]
+name = "Single or parlay"
+book = "fanduel"
+kind = "profit_boost"
+boost = 50
+max_stake = 10
+min_odds = 200
+parlays = true
+expires = 2026-12-20
+"""
+
 BONUS_BET = """
 [[promotion]]
 name = "Sunday bonus bet"
@@ -217,7 +230,7 @@ def test_a_price_that_is_not_american_odds_is_refused(
     ("asked", "problem"),
     [
         (("No such boost", "1"), "no active promotion is named 'No such boost'"),
-        (("Sunday bonus bet", "1"), "Sunday bonus bet is not a parlay boost"),
+        (("Sunday bonus bet", "1"), "Sunday bonus bet takes no parlays"),
         (
             ("Two-leg boost", "2"),
             "Two-leg boost has only 1 same-game parlay to check at these prices",
@@ -311,3 +324,24 @@ def test_a_three_leg_parlay_is_checked_and_logged_with_its_three_legs(
     (bet,) = read_log(settings.bets_file)
     assert bet.selection == "Kansas City Chiefs moneyline + Dallas Cowboys +6.5 + Under 47.5"
     assert bet.leg_count == 3
+
+
+@pytest.mark.parametrize(("offered", "worth"), [("+300", True), ("+150", False)])
+def test_a_profit_boost_that_takes_parlays_checks_a_same_game_price_against_its_whole_odds(
+    odds_api: FakeOddsApi,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    offered: str,
+    worth: bool,
+) -> None:
+    assert settings.promos_file is not None
+    settings.promos_file.write_text(EITHER, encoding="utf-8")
+    args = ["--promotion", "Single or parlay", "--same-game", "1", "--price", offered]
+
+    assert run(settings, odds_api, *args) == 0
+
+    out = capsys.readouterr().out
+    assert out.startswith("Single or parlay: FanDuel 50% boost on a parlay of 2 legs or more")
+    assert ("bets add" in out) is worth
+    if not worth:
+        assert "+150 is outside this promotion's odds limits, so the boost would not apply." in out

@@ -83,6 +83,16 @@ TOO_FAR = (
 # What a promotion is told when nothing fits its limits.
 NO_FIT = "No current market fits this promotion's limits."
 
+# What a parlay boost for same-game parlays alone is told, with some to look up or none.
+SAME_GAME_ONLY = (
+    "It is for same-game parlays alone, whose price the book sets itself, so no parlay "
+    "across games is recommended."
+)
+NO_SAME_GAME = (
+    "It is for same-game parlays alone, and none fits it: the tool lists same-game parlays "
+    "of two or three legs, from NFL games, for you to look up."
+)
+
 # Why a futures bet has no hedge, as a parlay has none.
 FUTURES_NO_HEDGE = (
     "No hedge is worked out for a futures bet: its market has many outcomes, so no one bet "
@@ -195,9 +205,9 @@ def recommend(  # noqa: PLR0913 - the list and the player teams are optional, by
         if isinstance(promotion, ParlayBoost | ParlayInsurance):
             found = _parlay_recommendation(promotion, legs, players)
         else:
-            found = _best_single(promotion, legs, offered)
-            if promotion.futures:
-                found = _futures(found, games, method)
+            found = _single_recommendation(
+                promotion, games, legs, method, offered=offered, players=players
+            )
         if props_said := _props_said(promotion, games, props, left_out, players):
             # A promotion with no play still says why, before what was read for it.
             said = found.remarks or (() if found.unhedged else (NO_FIT,))
@@ -208,6 +218,24 @@ def recommend(  # noqa: PLR0913 - the list and the player teams are optional, by
             found = replace(found, remarks=(*said, _partly_listed(promotion, left_out)))
         recommendations.append(found)
     return recommendations
+
+
+def _single_recommendation(  # noqa: PLR0913 - what a single bet's search needs
+    promotion: BonusBet | ProfitBoost | NoSweat | DepositMatch | BetAndGet,
+    games: Sequence[Event],
+    legs: Sequence[Leg],
+    method: MarginMethod,
+    *,
+    offered: PaMarkets | None,
+    players: Players | None,
+) -> Recommendation:
+    """The best single bet for a promotion, and its best parlay when it takes one."""
+    found = _best_single(promotion, legs, offered)
+    if isinstance(promotion, ProfitBoost) and promotion.parlays:
+        found = _with_parlays(found, promotion, legs, players)
+    if promotion.futures:
+        found = _futures(found, games, method)
+    return found
 
 
 def _markets_named(promotion: AnyPromotion, left_out: Sequence[tuple[str, str]]) -> str:
@@ -293,7 +321,10 @@ def _props_said(
     if not props or len(props_left_out) >= len(promotion.sports) * len(props):
         return []
     said = [_props_read(games, props)]
-    if isinstance(promotion, ParlayBoost) and (unpaired := _unpaired(props, players)):
+    parlays = isinstance(promotion, ParlayBoost) or (
+        isinstance(promotion, ProfitBoost) and promotion.parlays
+    )
+    if parlays and (unpaired := _unpaired(props, players)):
         said.append(unpaired)
     return said
 
@@ -717,9 +748,13 @@ def _parlay_recommendation(
     """
     if isinstance(promotion, ParlayInsurance):
         return Recommendation(promotion, _best_parlay(promotion, legs, promotion.legs))
-    # A parlay boost also lists same-game parlays to look up at the book.
-    same_game = candidates(promotion, legs, players)
-    if not promotion.grows:
+    # A parlay boost also lists same-game parlays to look up at the book, unless it is for
+    # parlays across games alone.
+    same_game = _same_game(promotion, legs, players)
+    if promotion.parlay_type == "same_game":
+        said = SAME_GAME_ONLY if same_game else NO_SAME_GAME
+        return Recommendation(promotion, remarks=(said,), same_game=same_game)
+    if not promotion.open_ended:
         ((count, _),) = promotion.schedule
         return Recommendation(promotion, _best_parlay(promotion, legs, count), same_game=same_game)
     tried = [(count, _best_parlay(promotion, legs, count)) for count, _ in promotion.schedule]
@@ -732,6 +767,40 @@ def _parlay_recommendation(
         (count, None if option is None else option.expected_value) for count, option in tried
     )
     return Recommendation(promotion, best, by_legs=by_legs, same_game=same_game)
+
+
+def _same_game(
+    promotion: ParlayBoost, legs: Sequence[Leg], players: Players | None
+) -> tuple[SameGameParlay, ...]:
+    """The same-game parlays to look up for a parlay boost, unless it takes none."""
+    if promotion.parlay_type == "across_games":
+        return ()
+    return candidates(promotion, legs, players)
+
+
+def _with_parlays(
+    found: Recommendation, promotion: ProfitBoost, legs: Sequence[Leg], players: Players | None
+) -> Recommendation:
+    """A profit boost that takes a parlay as well as a single: the better of the two.
+
+    The single is the best one, as for any profit boost, and keeps its hedge, since a
+    parlay gets none. The parlay is the best of two legs or more, as a parlay boost of
+    the same boost finds it, and its same-game parlays are listed to look up. On a tie
+    the single wins: it is less to get right.
+    """
+    parlay = promotion.as_parlay()
+    same_game = _same_game(parlay, legs, players)
+    tried: list[tuple[int, Option | None]] = [(1, found.unhedged)]
+    if parlay.parlay_type != "same_game":
+        tried += [(count, _best_parlay(parlay, legs, count)) for count, _ in parlay.schedule]
+    options = [option for _, option in tried if option is not None]
+    if len(tried) == 1 or not options:
+        return replace(found, same_game=same_game)
+    best = max(options, key=lambda option: option.expected_value)
+    by_legs = tuple(
+        (count, None if option is None else option.expected_value) for count, option in tried
+    )
+    return replace(found, unhedged=best, by_legs=by_legs, same_game=same_game)
 
 
 def _best_parlay(

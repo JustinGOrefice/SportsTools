@@ -228,6 +228,14 @@ def test_game_names_the_teams_and_the_kickoff() -> None:
             "$10.00, extra winnings up to $100.00",
         ),
         (
+            promotion("parlay_boost", boost=25, min_legs=3, max_stake=10),
+            "FanDuel 25% boost on a parlay of 3 legs or more, stake up to $10.00",
+        ),
+        (
+            promotion("profit_boost", boost=25, max_stake=10, parlays=True),
+            "FanDuel 25% profit boost on a single or a parlay, stake up to $10.00",
+        ),
+        (
             promotion("parlay_insurance", legs=4, max_stake=25),
             "FanDuel insurance on a parlay of 4 legs, stake up to $25.00, 100% back in bonus "
             "bets (counted at 70% of face value) if exactly one leg loses",
@@ -271,12 +279,26 @@ def test_limits_lists_only_what_was_entered() -> None:
 
     assert limits(plain) == []
     assert limits(limited) == [
-        "odds of -200 or longer",
-        "odds of +400 or shorter",
+        "the whole parlay at -200 or longer",
+        "the whole parlay at +400 or shorter",
         "each leg -300 or longer",
         "markets: h2h",
         "games with: Home, Third",
     ]
+
+
+def test_limits_say_a_parlay_s_odds_are_its_whole_price_and_which_parlays_it_takes() -> None:
+    same_game = promotion(
+        "parlay_boost", boost=30, min_legs=3, max_stake=10, parlay_type="same_game"
+    )
+    across = promotion("parlay_boost", boost=30, legs=3, max_stake=10, parlay_type="across_games")
+    either = promotion("profit_boost", boost=25, max_stake=10, min_odds=-200, parlays=True)
+    single = promotion("profit_boost", boost=25, max_stake=10, min_odds=-200)
+
+    assert limits(same_game) == ["same-game parlays only"]
+    assert limits(across) == ["parlays across games only, no same-game parlays"]
+    assert limits(either) == ["the whole bet, single or parlay, at -200 or longer"]
+    assert limits(single) == ["odds of -200 or longer"]
 
 
 def test_the_report_for_a_bonus_bet() -> None:
@@ -737,3 +759,53 @@ def test_markets_left_out_by_the_pennsylvania_list_are_named_under_the_promotion
     assert (
         "Left out, because your Pennsylvania markets list does not have them at FanDuel: totals."
     ) in text
+
+
+def test_a_boost_for_legs_or_more_says_how_many_to_take() -> None:
+    # Two games, so no parlay of three or four can be made.
+    entry = promotion("parlay_boost", boost=50, min_legs=2, max_stake=25)
+
+    lines = report(entry).splitlines()
+
+    start = lines.index("    Expected value: $6.10")
+    assert lines[start + 1 : start + 3] == [
+        (
+            "    Take 2 legs, for the 50% boost: of 2 to 4 legs, it has the highest expected "
+            "value at these prices."
+        ),
+        (
+            "    Expected value by number of legs: 2 legs at 50%, $6.10; 3 legs at 50%, no "
+            "parlay fits; 4 legs at 50%, no parlay fits."
+        ),
+    ]
+
+
+def test_a_profit_boost_that_takes_parlays_counts_a_single_as_one_leg() -> None:
+    entry = promotion("profit_boost", boost=50, max_stake=25, parlays=True)
+
+    lines = report(entry).splitlines()
+
+    assert "  Best parlay, one leg from each game:" in lines
+    taken = next(line for line in lines if line.startswith("    Take "))
+    assert taken == (
+        "    Take 2 legs, for the 50% boost: of 1 to 4 legs, it has the highest expected "
+        "value at these prices."
+    )
+    each = next(line for line in lines if line.startswith("    Expected value by number"))
+    assert each.startswith("    Expected value by number of legs: a single at 50%, $")
+    # The single keeps its hedge.
+    assert any(line.startswith("  With a hedge, on a different bet:") for line in lines)
+
+
+def test_a_same_game_only_boost_says_why_it_has_no_parlay_across_games() -> None:
+    entry = promotion("parlay_boost", boost=50, legs=4, max_stake=25, parlay_type="same_game")
+
+    lines = report(entry).splitlines()
+
+    start = lines.index("  Limits: same-game parlays only")
+    assert lines[start + 1 : start + 2] == [
+        (
+            "  It is for same-game parlays alone, and none fits it: the tool lists same-game "
+            "parlays of two or three legs, from NFL games, for you to look up."
+        ),
+    ]
