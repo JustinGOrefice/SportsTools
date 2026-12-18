@@ -94,6 +94,17 @@ MARKETS = (
         "touchdown",
         0.2,
     ),
+    # A quarterback's rushing, measured apart from a running back's: a book posts these for
+    # quarterbacks who run, and their link with the game need not be a running back's.
+    Market("qb:player_rush_yds", QB, lambda row: _number(row, "rushing_yards"), "yards", 15.0),
+    Market("qb:player_rush_attempts", QB, lambda row: _number(row, "carries"), "count", 3.0),
+    Market(
+        "qb:player_anytime_td",
+        QB,
+        lambda row: _number(row, "rushing_tds") + _number(row, "receiving_tds"),
+        "touchdown",
+        0.2,
+    ),
 )
 
 
