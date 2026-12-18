@@ -10,7 +10,8 @@ Four things limit the choice:
 - A player ruled out by his injury status, or on a bye, is not started.
 - A starter without a projection is left where the owner has him, because there is nothing
   to compare him with. A bench player without one only fills a slot that would be empty.
-- A player listed as questionable stays eligible at his full projection, with a warning.
+- A player listed as questionable stays eligible, at his projection cut for that status for
+  the next week to be played, with a warning.
 
 When the injury statuses are out of date, the same rules apply, because an old status is
 still the best guess there is, but every reason that rests on a status says it is out of

@@ -17,7 +17,8 @@ What each starter counts for:
   or suspended counts for nothing, as in the start/sit calls.
 - A starter without a projection, such as a team defence, counts for nothing, and the
   report says so.
-- A questionable starter counts at his full projection, as in the start/sit calls.
+- A questionable starter counts at his projection less the cut for being listed
+  questionable, as in the start/sit calls.
 
 The lineup that maximizes expected points does not always give the best chance to win. A
 team expected to lose needs a score that can swing high, so a player with a wider spread
