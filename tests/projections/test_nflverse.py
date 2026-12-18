@@ -8,10 +8,11 @@ from typing import Any
 
 import pytest
 
-from sportstools.projections.models import Dataset
+from sportstools.projections.models import Dataset, Placement
 from sportstools.projections.nflverse import (
     INJURY_COLUMNS,
     PLAYER_COLUMNS,
+    ROSTER_COLUMNS,
     SCHEDULE_COLUMNS,
     SNAP_COLUMNS,
     STAT_FRAME_COLUMNS,
@@ -23,6 +24,7 @@ from sportstools.projections.nflverse import (
     game,
     kickoff,
     load_dataset,
+    placements,
     player_ids,
     snap_shares,
     stat_line,
@@ -99,6 +101,20 @@ def injury_row(gsis_id: str | None, week: int, status: str | None, **fields: Any
     return row | fields
 
 
+def roster_row(
+    gsis_id: str | None, week: int, abbr: str | None = "R01", **fields: Any
+) -> dict[str, Any]:
+    row = {
+        "season": 2026,
+        "week": week,
+        "game_type": "REG",
+        "gsis_id": gsis_id,
+        "status": "RES" if abbr and abbr.startswith("R") else "ACT",
+        "status_description_abbr": abbr,
+    }
+    return row | fields
+
+
 def same(first: Dataset, second: Dataset) -> bool:
     return (
         {key: list(logs) for key, logs in first.logs.items()}
@@ -107,6 +123,7 @@ def same(first: Dataset, second: Dataset) -> bool:
         and first.schedule.games == second.schedule.games
         and first.unmatched == second.unmatched
         and first.absences == second.absences
+        and first.reserve == second.reserve
     )
 
 
@@ -343,6 +360,7 @@ class FakeNflverse:
         self.failure: Exception | None = None
         self.snap_failure: Exception | None = None
         self.injury_failure: Exception | None = None
+        self.roster_failure: Exception | None = None
         package, config = ModuleType("nflreadpy"), ModuleType("nflreadpy.config")
         package.__dict__.update(
             load_player_stats=self.load_player_stats,
@@ -351,6 +369,7 @@ class FakeNflverse:
             load_snap_counts=self.load_snap_counts,
             load_players=self.load_players,
             load_injuries=self.load_injuries,
+            load_rosters_weekly=self.load_rosters_weekly,
         )
         config.__dict__.update(update_config=self.config.update)
         monkeypatch.setitem(sys.modules, "nflreadpy", package)
@@ -396,6 +415,13 @@ class FakeNflverse:
             raise failure
         return FakeFrame([injury_row("00-0000002", 2, "Out", report_primary_injury="Knee")])
 
+    def load_rosters_weekly(self, seasons: list[int]) -> FakeFrame:
+        self.calls.append(("rosters", seasons))
+        failure = self.failure or self.roster_failure
+        if failure:
+            raise failure
+        return FakeFrame([roster_row("00-0000003", 1, jersey_number=88)])
+
 
 def test_load_dataset_downloads_and_caches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     nflverse = FakeNflverse(monkeypatch)
@@ -410,6 +436,7 @@ def test_load_dataset_downloads_and_caches(tmp_path: Path, monkeypatch: pytest.M
         ("snaps", [2025, 2026]),
         ("players", None),
         ("injuries", [2025, 2026]),
+        ("rosters", [2026]),
     ]
     # nflreadpy keeps its downloads in the user's cache directory, not in memory.
     assert nflverse.config == {"cache_mode": "filesystem", "cache_dir": tmp_path / "nflverse"}
@@ -419,11 +446,12 @@ def test_load_dataset_downloads_and_caches(tmp_path: Path, monkeypatch: pytest.M
     assert dataset.logs["101"][0].snap_share == 1.0
     assert dataset.logs["102"][0].snap_share is None
     assert dataset.absences == {(2026, 2): frozenset({"102"})}
+    assert dataset.reserve == {"103": Placement(2026, 1)}
 
     again = load_dataset([2025, 2026], tmp_path / "nflverse", cache)
 
     assert same(again, dataset)
-    assert len(nflverse.calls) == 6
+    assert len(nflverse.calls) == 7
 
 
 @pytest.mark.parametrize(
@@ -484,14 +512,14 @@ def test_a_download_that_fails_is_reported_and_not_cached(
     with pytest.raises(NflverseError, match=f"Could not load the nflverse data: {failure}"):
         load_dataset([2025, 2026], tmp_path, cache)
 
-    assert cache.get("nflverse-dataset:3:2025,2026", 60) is None
+    assert cache.get("nflverse-dataset:4:2025,2026", 60) is None
 
 
 def test_a_cached_dataset_is_read_without_loading_nflreadpy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     cache = MemoryCache()
-    cache.set("nflverse-dataset:3:2025,2026", dataset_to_json(standard_dataset()))
+    cache.set("nflverse-dataset:4:2025,2026", dataset_to_json(standard_dataset()))
     # Importing a module whose entry is None fails, so this proves it is not imported.
     monkeypatch.setitem(sys.modules, "nflreadpy", None)
 
@@ -521,6 +549,7 @@ def test_the_loader_asks_for_columns_that_the_rows_are_read_by() -> None:
     assert {"gsis_id", "pfr_id"} == set(PLAYER_COLUMNS)
     assert {"game_type", "pfr_player_id", "offense_pct"} <= set(SNAP_COLUMNS)
     assert {"gsis_id", "report_status", "date_modified"} <= set(INJURY_COLUMNS)
+    assert {"gsis_id", "status", "status_description_abbr"} <= set(ROSTER_COLUMNS)
 
 
 def test_a_dataset_cached_before_snap_shares_is_not_read(
@@ -532,7 +561,7 @@ def test_a_dataset_cached_before_snap_shares_is_not_read(
 
     dataset = load_dataset([2025, 2026], tmp_path, cache)
 
-    assert len(nflverse.calls) == 6
+    assert len(nflverse.calls) == 7
     assert dataset.logs["101"][0].snap_share == 1.0
 
 
@@ -547,7 +576,7 @@ def test_a_dataset_cached_before_absences_is_not_read(
 
     dataset = load_dataset([2025, 2026], tmp_path, cache)
 
-    assert len(nflverse.calls) == 6
+    assert len(nflverse.calls) == 7
     assert dataset.absences == {(2026, 2): frozenset({"102"})}
     assert dataset_from_json(older) is None
 
@@ -641,3 +670,81 @@ def test_kickoffs_keep_their_time_zone_in_the_cache() -> None:
     assert restored is not None
     start = restored.schedule.games[0].kickoff
     assert start == datetime.fromisoformat("2026-12-13T18:00:00+00:00")
+
+
+def test_a_dataset_cached_before_injured_reserve_is_not_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    nflverse = FakeNflverse(monkeypatch)
+    cache = MemoryCache()
+    older = dataset_to_json(standard_dataset())
+    del older["reserve"]
+    cache.set("nflverse-dataset:3:2025,2026", older)
+
+    dataset = load_dataset([2025, 2026], tmp_path, cache)
+
+    assert len(nflverse.calls) == 7
+    assert dataset.reserve == {"103": Placement(2026, 1)}
+    assert dataset_from_json(older) is None
+
+
+@pytest.mark.parametrize(
+    "failure", [ConnectionError("Failed to download"), ValueError("Failed to parse data")]
+)
+def test_the_projections_load_without_weekly_rosters_when_those_fail(
+    failure: Exception,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    nflverse = FakeNflverse(monkeypatch)
+    nflverse.roster_failure = failure
+
+    dataset = load_dataset([2025, 2026], tmp_path, MemoryCache())
+
+    assert dataset.logs["101"][0].stats == {"pass_yd": 240.0}
+    assert dataset.reserve == {}
+    assert f"Could not load nflverse's weekly rosters, so none are used: {failure}" in caplog.text
+
+
+def test_injured_reserve_dates_from_the_first_week_of_the_current_stay() -> None:
+    rows = [
+        # On injured reserve from week 3, and still on it in week 5, the latest week.
+        roster_row("00-0000001", 2, "A01"),
+        roster_row("00-0000001", 3),
+        roster_row("00-0000001", 4, "R48"),
+        roster_row("00-0000001", 5, "R48"),
+        # Back on it in week 5 after a game in week 4: a new stay.
+        roster_row("00-0000002", 2),
+        roster_row("00-0000002", 3),
+        roster_row("00-0000002", 4, "A01"),
+        roster_row("00-0000002", 5),
+        # Off it by the latest week.
+        roster_row("00-0000003", 4),
+        roster_row("00-0000003", 5, "A01"),
+        # Another reserve list, and a player without a Sleeper id.
+        roster_row("00-0000003", 1, "R04", season=2026),
+        roster_row("00-0000009", 5),
+        # The playoffs say nothing about the regular season's latest week.
+        roster_row("00-0000003", 19, game_type="WC"),
+    ]
+
+    assert placements(rows, ID_ROWS) == {
+        "101": Placement(2026, 3),
+        "102": Placement(2026, 5),
+    }
+    assert placements([], ID_ROWS) == {}
+
+
+def test_injured_reserve_survives_a_trip_through_json() -> None:
+    dataset = build_dataset(
+        [stat_row("00-0000001", "QB", 1)],
+        [schedule_row(1), schedule_row(2)],
+        ID_ROWS,
+        roster_rows=[roster_row("00-0000002", 1), roster_row("00-0000002", 2)],
+    )
+
+    restored = dataset_from_json(json.loads(json.dumps(dataset_to_json(dataset))))
+
+    assert restored is not None
+    assert restored.reserve == {"102": Placement(2026, 1)}

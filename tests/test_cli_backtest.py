@@ -100,7 +100,7 @@ def test_backtest_replays_the_latest_season_and_the_one_before(
     assert "The calls use a link of 0.00 (SAME_GAME_LINK)" in captured.out
     assert "Projections against results, for players projected for 5 points or more" in captured.out
     assert lines[-1] == (
-        "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+        "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
         "Player ids: DynastyProcess."
     )
     # Standard scoring needs nothing from Sleeper.
@@ -181,7 +181,7 @@ def test_backtest_compares_the_baseline_and_the_model(
     assert sum(line.startswith("Result: the model ") for line in lines) == 1
     assert "so this is a fair test." in captured.out
     assert lines[-1] == (
-        "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+        "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
         "Player ids: DynastyProcess."
     )
     assert sleeper.requests == []

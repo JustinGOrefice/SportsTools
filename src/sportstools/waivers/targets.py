@@ -29,6 +29,12 @@ targets are ranked by both together. A free agent who does not clearly add point
 season is listed as a stash only when the move adds at least `STASH_MARGIN` points this
 season and after it together, and more after this season than it costs in it.
 
+A free agent on injured reserve is valued from the first week he may play, each week at
+his projection times the chance that he has come back by then (`returns.py`). That counts
+less than he adds if he is back, so such a target is not listed on points he may not score.
+In a dynasty league a free agent ruled out by injury can still be a stash for the seasons
+after this one.
+
 Sleeper's trending adds are not points, so they are not mixed into the ranking. They
 settle a tie, they are given as a reason, and the most-added free agents the projections
 do not rate are listed separately, because the projections can be slow to notice a change
@@ -55,6 +61,7 @@ from sportstools.lineup.confidence import chance_to_outscore, is_coin_flip
 from sportstools.projections.models import Schedule
 from sportstools.projections.outlook import SHORT_TERM, PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, LineupSlot, TeamLineup
+from sportstools.waivers.returns import Return
 
 # The last week counted when a league's settings do not say when its playoffs end: the
 # last week of the fantasy season in most leagues.
@@ -231,6 +238,7 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     budget_left: int | None = None,
     later: Mapping[str, float] | None = None,
     later_cap: int | None = None,
+    returns: Mapping[str, Return] | None = None,
 ) -> WaiverAdvice:
     """The free agents worth picking up for a team, best first, with a drop for each.
 
@@ -239,14 +247,15 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     add counts by player id. `later` gives each player's value in the seasons after this
     one, by player id, where they count; a player it leaves out is worth nothing then.
     `later_cap` is the most seasons after this one those values count, where one is set.
-    `now` must carry a time zone.
+    `returns` gives, for free agents on injured reserve, when each may play again and the
+    chance that he has by each week. `now` must carry a time zone.
     """
     if not weeks:
         raise ValueError("at least one week is needed")
     if not has_players(lineup):
         return without_players(week.week for week in weeks)
     pool = list(free_agents)
-    roster = _Roster(lineup, weeks, now, later)
+    roster = _Roster(lineup, weeks, now, later, returns)
     trending = trending or {}
     targets = roster.targets(pool, open_spots, trending, budget_left)
     return WaiverAdvice(
@@ -281,6 +290,24 @@ def _healed(outlooks: Mapping[str, PlayerOutlook]) -> dict[str, PlayerOutlook]:
         else outlook
         for player_id, outlook in outlooks.items()
     }
+
+
+def _returning(week: WeekOutlooks, returns: Mapping[str, Return]) -> WeekOutlooks:
+    """A week's outlooks with each player on injured reserve who may be back that week
+    counted as available, at his projection times the chance that he is."""
+    outlooks = dict(week.outlooks)
+    for player_id, found in returns.items():
+        outlook = outlooks.get(player_id)
+        chance = found.chances.get(week.week, 0.0)
+        if outlook is None or outlook.points is None or chance <= 0:
+            continue
+        outlooks[player_id] = replace(
+            outlook,
+            injury_status=None,
+            points=outlook.points * chance,
+            covering_points=outlook.covering_points * chance,
+        )
+    return WeekOutlooks(week.week, outlooks)
 
 
 @dataclass(frozen=True)
@@ -346,6 +373,7 @@ class _Roster:
         weeks: Sequence[WeekOutlooks],
         now: datetime,
         later_values: Mapping[str, float] | None,
+        returns: Mapping[str, Return] | None = None,
     ) -> None:
         self.lineup = lineup
         self.now = now
@@ -355,7 +383,17 @@ class _Roster:
         # left out has no later value counted: he has no age, or no curve covers him.
         self.later = later_values or {}
         first, *later = weeks
-        self.weeks = (first, *(WeekOutlooks(week.week, _healed(week.outlooks)) for week in later))
+        # How each player on injured reserve is shown, before his weeks are counted at the
+        # chance he is back.
+        self.listed = first.outlooks
+        # The free agents on injured reserve with a chance to come back in these weeks.
+        self.returns = {
+            player_id: found
+            for player_id, found in (returns or {}).items()
+            if any(found.chances.get(week.week, 0.0) > 0 for week in weeks)
+        }
+        healed = (first, *(WeekOutlooks(week.week, _healed(week.outlooks)) for week in later))
+        self.weeks = tuple(_returning(week, self.returns) for week in healed)
         # The best lineup each week with the roster as it is.
         self.base = [best_starters(lineup, week.outlooks, now) for week in self.weeks]
         self.points = sum(_total(starters) for starters in self.base)
@@ -377,6 +415,12 @@ class _Roster:
 
     def _outlook(self, player_id: str) -> PlayerOutlook | None:
         return self.weeks[0].outlooks.get(player_id)
+
+    def _out(self, player_id: str) -> bool:
+        """Whether a player is ruled out by injury, with no chance to come back in these
+        weeks that is counted."""
+        outlook = self.listed.get(player_id)
+        return outlook is not None and is_ruled_out(outlook) and player_id not in self.returns
 
     def _rated(self, player_id: str) -> PlayerOutlook:
         """A player's outlook for the first week he is projected, which says what it rests on.
@@ -406,12 +450,13 @@ class _Roster:
         A free agent is left out when enough others at his position are projected for at
         least as many points in every week, and are worth at least as much after this
         season, because each of them adds at least as much to any lineup. Players ruled out
-        by injury are left out: when they return is unknown.
+        by injury are left out, as when they return is unknown, except those on injured
+        reserve with a chance to come back in these weeks.
         """
         by_position: dict[str | None, list[tuple[tuple[float, ...], str]]] = defaultdict(list)
         for player_id in pool:
             outlook = self._outlook(player_id)
-            if outlook is None or is_ruled_out(outlook):
+            if outlook is None or self._out(player_id):
                 continue
             points = self._points(player_id)
             if any(points):
@@ -435,14 +480,15 @@ class _Roster:
     def _stashes(self, pool: Iterable[str]) -> list[str]:
         """The free agents worth looking at as a stash, the most valuable later first.
 
-        Each is worth at least `STASH_MARGIN` points after this season. Players ruled out
-        by injury are left out, as from the shortlist.
+        Each is worth at least `STASH_MARGIN` points after this season. A player ruled out
+        by injury can be one: what he is worth after this season does not wait on his
+        return.
         """
         found = []
         for player_id in pool:
             outlook = self._outlook(player_id)
             worth = self.later.get(player_id, 0.0)
-            if outlook is None or is_ruled_out(outlook):
+            if outlook is None:
                 continue
             if worth >= STASH_MARGIN:
                 found.append((worth, player_id))
@@ -546,7 +592,7 @@ class _Roster:
         trending: Mapping[str, int],
         budget: int | None,
     ) -> Target | None:
-        outlook = self.weeks[0].outlooks[player_id]
+        outlook = self.listed[player_id]
         passed_over = False
         if droppable is None:
             judged: _Judged | None = self._judge(player_id, None, alone)
@@ -573,6 +619,7 @@ class _Roster:
             reasons.append(f"Week {self.weeks[0].week}: {covering}")
         if self.counts_later:
             reasons.append(self._later_reason(player_id, drop, later))
+        reasons += self._injury_reasons(player_id)
         if stash:
             reasons.append(
                 f"A stash for later seasons: he does not clearly add points this season, but "
@@ -597,6 +644,27 @@ class _Roster:
             later=later,
             stash=stash,
         )
+
+    def _injury_reasons(self, player_id: str) -> list[str]:
+        """When a target ruled out by injury may be back, and what that does to his points."""
+        outlook = self.listed[player_id]
+        found = self.returns.get(player_id)
+        if found is not None:
+            last = self.weeks[-1].week
+            return [
+                f"On injured reserve since week {found.placed}, so week {found.earliest} is "
+                "the earliest he can play. Each week counts his projection times the chance "
+                "that he is back by then, from how often players on injured reserve have come "
+                f"back: {found.chances.get(last, found.by_end()):.0%} by week {last}."
+            ]
+        if not is_ruled_out(outlook):
+            return []
+        if (outlook.injury_status or "").casefold() in SHORT_TERM:
+            return [f"Listed {outlook.injury_status}, so he adds nothing this week."]
+        return [
+            f"Listed {outlook.injury_status}, so he adds nothing this season until he is "
+            "back, and when that will be is not known."
+        ]
 
     def _later_reason(self, player_id: str, drop: Candidate | None, later: float) -> str:
         """What the move does beyond this season, in a league that counts it."""

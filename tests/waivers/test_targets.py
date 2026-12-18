@@ -6,6 +6,7 @@ import pytest
 from sportstools.projections.models import Schedule
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, TeamLineup
+from sportstools.waivers.returns import Return
 from sportstools.waivers.targets import (
     MAX_TARGETS,
     MAX_WATCHED,
@@ -812,7 +813,7 @@ def test_in_a_dynasty_league_a_stash_short_of_the_margin_is_not_a_target(
     assert advice.targets == ()
 
 
-def test_a_free_agent_ruled_out_by_injury_is_not_a_stash() -> None:
+def test_a_free_agent_ruled_out_by_injury_can_be_a_stash() -> None:
     starter, scrub = player("Starter", "WR", 8.0), player("Scrub", "WR", 1.0)
     young = replace(player("Young", "WR", 3.0), injury_status="IR")
 
@@ -822,6 +823,88 @@ def test_a_free_agent_ruled_out_by_injury_is_not_a_stash() -> None:
         weeks([starter, scrub, young]),
         BEFORE,
         later={"Young": 100.0},
+    )
+
+    assert targets(advice) == [("Young", "Scrub")]
+    target = advice.targets[0]
+    assert target.stash
+    assert target.gain == 0.0
+    assert target.player.injury_status == "IR"
+    assert (
+        "Listed IR, so he adds nothing this season until he is back, and when that will be "
+        "is not known."
+    ) in target.reasons
+
+
+def test_a_free_agent_out_this_week_can_be_a_stash() -> None:
+    starter, scrub = player("Starter", "WR", 8.0), player("Scrub", "WR", 1.0)
+    young = replace(player("Young", "WR", 3.0), injury_status="Out")
+
+    advice = find_targets(
+        one_receiver_team(starter, [scrub]),
+        ["Young"],
+        weeks([starter, scrub, young]),
+        BEFORE,
+        later={"Young": 100.0},
+    )
+
+    assert targets(advice) == [("Young", "Scrub")]
+    assert "Listed Out, so he adds nothing this week." in advice.targets[0].reasons
+
+
+def test_a_free_agent_ruled_out_by_injury_is_not_a_target_this_season() -> None:
+    starter, scrub = player("Starter", "WR", 8.0), player("Scrub", "WR", 1.0)
+    hurt = replace(player("Hurt", "WR", 40.0), injury_status="IR")
+    each = [starter, scrub, hurt]
+
+    advice = find_targets(
+        one_receiver_team(starter, [scrub]), ["Hurt"], weeks(each, each, each), BEFORE
+    )
+
+    assert advice.targets == ()
+
+
+def test_a_free_agent_on_injured_reserve_counts_the_chance_that_he_is_back() -> None:
+    starter, scrub = player("Starter", "WR", 8.0), player("Scrub", "WR", 1.0)
+    hurt = replace(player("Hurt", "WR", 40.0), injury_status="IR")
+    each = [starter, scrub, hurt]
+    # Back by week 16 one time in four, and by week 17 one time in two.
+    back = Return(placed=11, earliest=16, chances={16: 0.25, 17: 0.5})
+
+    advice = find_targets(
+        one_receiver_team(starter, [scrub]),
+        ["Hurt"],
+        weeks(each, each, each),
+        BEFORE,
+        returns={"Hurt": back, "Nobody": back},
+    )
+
+    assert targets(advice) == [("Hurt", "Scrub")]
+    target = advice.targets[0]
+    # Nothing in week 15; then 10 and 20 points, each over the starter's 8.
+    assert [week.gain for week in target.weeks] == pytest.approx([0.0, 2.0, 12.0])
+    assert target.gain == pytest.approx(14.0)
+    # He is shown as he is listed now.
+    assert target.player.injury_status == "IR"
+    assert target.player.points == 40.0
+    assert (
+        "On injured reserve since week 11, so week 16 is the earliest he can play. Each week "
+        "counts his projection times the chance that he is back by then, from how often "
+        "players on injured reserve have come back: 50% by week 17."
+    ) in target.reasons
+
+
+def test_a_free_agent_on_injured_reserve_with_no_chance_left_is_left_out() -> None:
+    starter, scrub = player("Starter", "WR", 8.0), player("Scrub", "WR", 1.0)
+    hurt = replace(player("Hurt", "WR", 40.0), injury_status="IR")
+    each = [starter, scrub, hurt]
+
+    advice = find_targets(
+        one_receiver_team(starter, [scrub]),
+        ["Hurt"],
+        weeks(each, each),
+        BEFORE,
+        returns={"Hurt": Return(placed=11, earliest=17, chances={17: 0.5})},
     )
 
     assert advice.targets == ()

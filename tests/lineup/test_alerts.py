@@ -285,7 +285,7 @@ def test_the_report_lists_each_alert_with_who_could_take_the_slot() -> None:
         "fetched at most once a day, as Sleeper asks, so check the latest news before kickoff.\n"
         "A starter whose game has kicked off is locked, so he is not checked.\n"
         "`sportstools start-sit` says which bench player to start, from the projections.\n"
-        "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+        "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
         "Player ids: DynastyProcess."
     )
 
@@ -302,7 +302,7 @@ def test_a_report_without_alerts_says_so() -> None:
         "Injury statuses come from Sleeper's player list. It is fetched at most once a day, as "
         "Sleeper asks, so check the latest news before kickoff.\n"
         "A starter whose game has kicked off is locked, so he is not checked.\n"
-        "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+        "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
         "Player ids: DynastyProcess."
     )
 

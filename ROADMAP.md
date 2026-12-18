@@ -352,13 +352,17 @@ Built on 2026-12-10, in `src/sportstools/waivers/`:
   targets are listed apart with why: listed as out, no projection, or not rated. Sleeper
   is credited wherever they are shown.
 - A team's player listed as out or doubtful this week counts in full in later weeks. A
-  free agent ruled out by injury is not a target, because when he returns is unknown.
+  free agent on injured reserve counts from the first week he may play, at his projection
+  times the chance that he is back by then (Phase 7, "Injured free agents"). Any other
+  free agent ruled out by injury is not a target this season, because when he returns is
+  unknown. In a dynasty league any of them can be a stash for the seasons after this one.
 
 What the waiver engine leaves out:
 
 - Depth. A dropped player's worth as cover for an injury is not counted, and neither is
   a pickup who would only sit on the bench.
-- Injured free agents worth stashing, and any return date.
+- The day a player on injured reserve will be back. No documented source gives it, so
+  only the first week he may play and the chance that he does are counted.
 - Two moves together. Each target is judged alone against the roster as it is, so two
   targets can share a drop.
 - Whether a free agent is on waivers or free to add at once. Sleeper's API does not say.
@@ -1861,13 +1865,46 @@ steps were built that day; the last three are still open.
 - This ran on nflverse's public results with stand-in ids, in scratch code that is not
   kept.
 
+#### Injured free agents
+
+- No documented source gives a return date. Sleeper's documented player object has an
+  `injury_start_date` and no return date, and nflverse's injury reports end at the game
+  status. Since 2022 the NFL lets a player on injured reserve come back once he has
+  missed four of his team's games, so the first week he may play follows from the week
+  he went on it. nflverse's weekly rosters, through `nflreadpy`'s `load_rosters_weekly`,
+  give that week: a player on injured reserve has the status code R01, or R48 once his
+  team designates him to return. They are under the same CC BY 4.0 licence, and the
+  credit line now names the rosters. Only the current season's rosters are read.
+- How often such players came back was measured on the 2022 to 2026 rosters and results,
+  for players who had scored 4 PPR points a game or more that season before going on
+  injured reserve. Of the 141 who went on it in 2022 to 2024 with games left to come back
+  for, 58% did not play again that season. Of those still out, 19% played in the first
+  game they were allowed to, 16% in the second, about 9% in each of the next four, and
+  none after that. On 2025 and 2026 (102 players) the first two were 20% and 11% and 61%
+  did not come back. Those chances, fitted on 2022 to 2024, expected the 2025 and 2026
+  players to have come back for 183 of the 482 games they were allowed to play, and they
+  had for 182. Those who had scored 8 points a game or more came back a little less
+  often, about one time in three in both spans, so for them the chances may run a little
+  high. The samples are too small to give them chances of their own.
+- A free agent listed IR by Sleeper and on injured reserve in the latest weekly roster is
+  counted in the waiver targets from the first week he may play, each week at his
+  projection times the chance that he has come back by then, from these chances. Games
+  he was allowed to play that have passed without him are not counted. That is less than
+  he adds once he is back, so he is never suggested on points he may not score. The reason
+  gives the week he went on injured reserve, the first week he may play and his chance
+  to be back by the last week shown.
+- In a dynasty league a free agent ruled out by injury can be a stash: what he is worth
+  in the seasons after this one does not wait on his return. Before, every free agent
+  ruled out by injury was left out of the stashes.
+- This ran on nflverse's public rosters and results, in scratch code that is not kept.
+
 Left out of the injuries:
 
 - A questionable player hands nothing on to his teammates.
 - The sit chance itself, for a manager who does not check before kickoff. The owner
   chose on 2026-12-18 to leave it out.
-- Injured free agents worth stashing, with a return date, which needs a documented source
-  that gives one.
+- The day a player on injured reserve will be back, which no documented source gives.
+  Only the first week he may play and the chance that he does are counted.
 - An injury report fresher than Sleeper's daily player list, for the alerts, which needs
   a documented source of its own.
 - Who takes over in practice. The share goes by the chances each teammate already
@@ -2611,7 +2648,7 @@ No source found is free, documented and at the statistic level all at once.
 
 | Source | Free | Documented | Weekly projections at the statistic level | Terms |
 |--------|------|------------|-------------------------------------------|-------|
-| nflverse player statistics, snap counts, schedules and injuries, through `nflreadpy` | Yes | Yes | No. These are results, not projections | CC BY 4.0, which asks for attribution |
+| nflverse player statistics, snap counts, schedules, weekly rosters and injuries, through `nflreadpy` | Yes | Yes | No. These are results, not projections | CC BY 4.0, which asks for attribution |
 | nflverse `load_ff_rankings` (FantasyPros consensus rankings) | Yes | Partly | No. A rank and one points figure whose scoring is not documented | Unclear. The data is collected from FantasyPros, whose site terms allow "a single copy made for personal use only" |
 | nflverse `load_ff_opportunity` | Yes | Yes | No. Expected points for games already played | CC BY-SA 4.0 |
 | Sleeper's projections endpoint | Yes | No | Yes | Ruled out above |

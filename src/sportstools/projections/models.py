@@ -69,6 +69,14 @@ class Schedule:
 
 
 @dataclass(frozen=True)
+class Placement:
+    """The week a player went on the NFL's injured reserve, for his current stay on it."""
+
+    season: int
+    week: int
+
+
+@dataclass(frozen=True)
 class Dataset:
     """Past game logs by Sleeper player id, oldest first, and the schedule."""
 
@@ -83,3 +91,6 @@ class Dataset:
     # The players not expected to play each week, by season and week: those the injury
     # report listed as out or doubtful before the game. Empty when not known.
     absences: Mapping[tuple[int, int], frozenset[str]] = field(default_factory=dict)
+    # The players on injured reserve in the latest week of nflverse's weekly rosters, by
+    # Sleeper id, with the week each went on it. Empty when not known.
+    reserve: Mapping[str, Placement] = field(default_factory=dict)

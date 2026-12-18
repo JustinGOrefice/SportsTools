@@ -5,7 +5,7 @@ the chance to win each title and what rides on each game.
 The command line and the web service both call these, so each shows the same answers.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
@@ -73,6 +73,7 @@ from sportstools.values.report import TeamValues, ValuesReport
 from sportstools.values.worth import Later, league_values
 from sportstools.waivers.pool import budget_left, free_agents, open_spots, rostered
 from sportstools.waivers.report import TeamWaivers, WaiverReport, footnotes_for
+from sportstools.waivers.returns import INJURED_RESERVE, Return, expected_return
 from sportstools.waivers.targets import (
     FINAL_WEEK,
     TRENDING_HOURS,
@@ -204,7 +205,30 @@ def team_waivers(
         budget_left=budget_left(league, find_roster(rosters, context.user.user_id)),
         later=later,
         later_cap=context.later_cap,
+        returns=returning(context, pool),
     )
+
+
+def returning(context: Week, pool: Iterable[str]) -> dict[str, Return]:
+    """When each free agent on injured reserve may play again, and the chance he has by
+    each week, for those nflverse's weekly rosters show on it this season."""
+    found = {}
+    for player_id in pool:
+        player = context.players.get(player_id)
+        placed = context.projector.dataset.reserve.get(player_id)
+        if (
+            player is None
+            or placed is None
+            or placed.season != context.season
+            or (player.injury_status or "").casefold() != INJURED_RESERVE
+        ):
+            continue
+        expected = expected_return(
+            context.projector.dataset.schedule, placed, player.team, context.week
+        )
+        if expected is not None:
+            found[player_id] = expected
+    return found
 
 
 def waiver_targets(context: Week, lineups: Sequence[LeagueLineup]) -> WaiverReport:

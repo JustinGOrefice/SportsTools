@@ -1,7 +1,14 @@
+from dataclasses import replace
+from datetime import UTC, datetime
+
 import pytest
 
+from sportstools.projections.models import Placement, Schedule
+from sportstools.projections.outlook import Projector
+from sportstools.sleeper.lineup import fetch_leagues
 from sportstools.sleeper.models import NflState, Player
-from sportstools.weekly import season_ages, week_over
+from sportstools.weekly import Week, returning, season_ages, week_over
+from tests.fakes import FakeSleeper, game, standard_dataset
 
 
 def state(season: str = "2026", week: int = 15) -> NflState:
@@ -57,3 +64,42 @@ def test_an_age_too_young_to_be_right_is_left_out() -> None:
     }
 
     assert season_ages(players, 2026) == {"3": 18}
+
+
+def test_free_agents_on_injured_reserve_this_season_get_their_return(
+    sleeper: FakeSleeper,
+) -> None:
+    # SEA plays every week but 15, through week 18.
+    schedule = Schedule(
+        [game(week, "SEA", "NYJ") for week in range(1, 19) if week != 15]
+        + [game(week, "MIA", "BUF") for week in range(1, 19)]
+    )
+    dataset = replace(
+        standard_dataset(),
+        schedule=schedule,
+        reserve={
+            # Hurt Runner (SEA), listed IR, went on injured reserve in week 11.
+            "107": Placement(2026, 11),
+            # On injured reserve last season: nothing to say about this one.
+            "106": Placement(2025, 11),
+            # Not listed IR by Sleeper, whatever the rosters say.
+            "103": Placement(2026, 11),
+            # Without an NFL team, so without games to come back for.
+            "110": Placement(2026, 11),
+        },
+    )
+    with sleeper.client() as client:
+        user, _, _ = fetch_leagues(client, "test_manager")
+        players = client.players()
+        for player_id in ("106", "110"):
+            players[player_id] = players[player_id].model_copy(update={"injury_status": "IR"})
+        context = Week(
+            client, user, Projector(dataset), players, 2026, 15, datetime(2026, 12, 18, tzinfo=UTC)
+        )
+
+        found = returning(context, ["107", "106", "103", "110", "108", "999"])
+
+    assert list(found) == ["107"]
+    # SEA's games in weeks 11 to 14 are the four he misses.
+    assert (found["107"].placed, found["107"].earliest) == (11, 16)
+    assert found["107"].chances[16] == pytest.approx(0.19)

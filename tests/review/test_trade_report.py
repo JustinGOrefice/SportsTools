@@ -342,7 +342,7 @@ def test_the_whole_report() -> None:
     assert "\n\nSynthetic League (2026): Synthetic Squad\n  Sleeper lists no trade" in text
     assert text.endswith(
         "\n".join(NOTES)
-        + "\nPlayer statistics, schedules and injury reports: nflverse (CC BY 4.0). "
+        + "\nPlayer statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
         + "Player ids: DynastyProcess."
     )
     assert KEEPER_NOTE not in text
