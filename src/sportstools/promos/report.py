@@ -566,7 +566,11 @@ def _same_game(recommendation: Recommendation, now: datetime) -> list[str]:
         lines += _parlay_lines(parlay, now)
     plain = [not parlay.linked and not parlay.has_prop for parlay in recommendation.same_game]
     props = any(parlay.has_prop for parlay in recommendation.same_game)
-    if any(len(parlay.legs) > 2 for parlay in recommendation.same_game):  # noqa: PLR2004
+    longer = [len(parlay.legs) > 2 for parlay in recommendation.same_game]  # noqa: PLR2004
+    if any(
+        long and not parlay.has_prop
+        for long, parlay in zip(longer, recommendation.same_game, strict=True)
+    ):
         lines.append(
             "    In the NFL a game's margin and its total were measured as unlinked, so the "
             "chance of the sides and the chance of the total multiply."
@@ -595,8 +599,16 @@ def _same_game(recommendation: Recommendation, now: datetime) -> list[str]:
         lines.append(
             "    A player prop was measured as linked with its game's total, its sides and the "
             "game's other props, and the fair chance counts that. A book counts it too, so "
-            "where the link makes a pair likelier, its price is likely nearer the one shown "
-            "with the link counted than the legs multiplied."
+            "where the links make the legs likelier together, its price is likely nearer the "
+            "one shown with the link counted than the legs multiplied."
+        )
+    if any(
+        long and parlay.has_prop
+        for long, parlay in zip(longer, recommendation.same_game, strict=True)
+    ):
+        lines.append(
+            "    With three or four legs, the fair chance counts the link of every pair of its "
+            "legs at once, which held up on past seasons."
         )
     return lines
 

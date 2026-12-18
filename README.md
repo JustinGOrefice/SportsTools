@@ -1091,7 +1091,8 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   spread from the same game, or, when the promotion's `markets` name player props beside
   the total or a side, a prop with its game's total or a side. For one that gives a boost
   on three legs, it lists up to three games' moneyline, half-point spread and total
-  together. Each comes with its fair chance, what the legs' prices multiply to and the
+  together, and with props, three or four legs of one game with a prop among them: see
+  below. Each comes with its fair chance, what the legs' prices multiply to and the
   shortest price that is still worth taking with the boost. A parlay with a moneyline and
   a spread, and a prop whose link makes the pair likelier, also say where the app's price
   is likelier to be, since the book prices the link too. Look them up in the app, and
@@ -1120,7 +1121,7 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   unlinked, and `scripts/same_game_three_legs.py` measures it again
   ([#127](https://github.com/JustinGOrefice/SportsTools/issues/127)). `ROADMAP.md` has the
   figures. A book may refuse to combine a moneyline with a spread; if the app refuses a
-  parlay, try the next. Four legs or more are not listed.
+  parlay, try the next. Five legs or more are not listed.
 - **Props in a same-game parlay.** A player prop goes with its game: a quarterback's
   passing yards with the over, a running back's rushing yards with their team's side. On
   nflverse's player stats for 2006 to 2025, `scripts/prop_link.py` measured that link for
@@ -1131,13 +1132,24 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   to be. To pair a prop, the tool needs the player's team and position, which it takes
   from Sleeper's player list, free and cached for a day. A player it cannot place on one
   of the game's two teams, or at a position the link was measured for, such as a
-  quarterback's rushing yards, is left unpaired; the report names any prop market that
-  was not measured at all, and says so when the player list could not be read. Two props
+  receiver's rushing yards, is left unpaired; the report names any prop market that was
+  not measured at all, and says so when the player list could not be read. A
+  quarterback's rushing yards, rushing attempts and anytime touchdown were measured apart
+  from a running back's, since a book posts them for quarterbacks who run and they go
+  with the game differently. Two props
   from one game are paired too, where `scripts/prop_pair_link.py` measured how they go
   together on the same seasons: one player's two props, such as passing yards and
   touchdowns, two teammates', such as a quarterback's passing yards and a receiver's
   receiving yards, or two opponents'. Two lines of one player's market, and a pair with
-  too few games to measure, are not paired. `ROADMAP.md` has the figures.
+  too few games to measure, are not paired. For a boost on three or four legs, or on a
+  number of legs or more, it also lists parlays of three or four legs from one game with
+  a prop among them: one side and one total at most, beside props, every pair of them
+  measured. The fair chance counts every pair's link at once, and
+  `scripts/prop_parlay_check.py` checked that on seasons the links were not fitted on.
+  The tool grows them from the best parlays of a leg fewer, so a longer one is the best it
+  found, not every one there is. Five legs or more are not listed: they take far longer
+  to work out, and too few past games show whether their chance holds. `ROADMAP.md` has
+  the figures.
 - **A boosted price** is the one kind that does not look for its bet. You name it: the
   game, the market by The Odds API's key, the side, the line and, for a prop, the player.
   The tool reads that one game, at a credit for each market named, and sets the boosted
@@ -1377,6 +1389,7 @@ uv run sportstools bets import ~/Documents/my-bets.csv   # or add a whole file o
 uv run sportstools bets list                             # every bet, newest first
 uv run sportstools bets close                            # read closing prices before kickoff
 uv run sportstools bets close --props                    # props too, a game at a time
+uv run sportstools bets close --watch                    # keep running, read each near kickoff
 uv run sportstools bets link 2 --game chiefs             # match a bet logged with --event
 uv run sportstools bets leg 3 --game lions --market h2h --pick lions   # a parlay's leg
 uv run sportstools bets settle 1 won                     # record how bet 1 ended
@@ -1429,6 +1442,28 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   means anything. A boosted bet is compared at its price before the boost, since the
   boosted price beats the close by the boost alone, and what the boost added is shown
   beside it. A spread or total with no line gets no closing price.
+- **Closing prices without running anything.** `bets close --watch` keeps running and
+  reads each open bet's closing price 10 minutes before its game kicks off, or the
+  minutes `--lead` gives, once a game. It reads the log again every 5 minutes, so a bet
+  you add while it runs is picked up, and every game kicking off at the same time is read
+  in one call. So it costs one credit for each kind of market your open bets are on, for
+  each kickoff time with an open bet: a week with moneylines and spreads in three NFL
+  kickoff windows costs 6 credits, and a bet in every window on all three markets about
+  20, against the free plan's 500 a month. Each read is a fresh one, not one kept from
+  the last ten minutes. Player props are left out unless you add `--props`, which reads
+  them one game at a time at up to a credit for each prop market. A read that fails, or
+  whose prices can't be written because the log is open elsewhere, is tried once more a
+  minute later. A game that has started is not read, so a computer that
+  was asleep at the time misses it. When the month's credits are used up, The Odds API
+  refuses the read at no cost, and the watch says so. Stop it with Ctrl+C.
+
+  The log stays on your computer, so the watch runs there too. Leave it running in a
+  terminal, or start it when you log in: on Linux with a `systemd --user` service or a
+  `@reboot` line in `crontab -e`, and on Windows with WSL from Task Scheduler, with a task
+  that runs at log on and starts `wsl.exe -- bash -lc "cd ~/SportsTools && uv run
+  sportstools bets close --watch"` with your own folder in place of `~/SportsTools`. What
+  it prints names your bets, so if you send it to a file, keep the file outside the
+  repository or give it a `.log` name, which git ignores.
 - **Props.** A player prop on a looked-up game, with its player in `--player` and its line,
   gets a closing price too, but only with `bets close --props`. Props are read one game at
   a time, at up to a credit for each prop market on the game, so `bets close` alone lists
@@ -1447,10 +1482,10 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   then match each leg to its game with `bets leg`, giving its `--game`, `--market`,
   `--pick` and, where it needs them, `--player` and `--point`. The legs are kept in the
   log's `legs` column, and `bets close` reads each leg's close within the hour before its
-  own game. Once every leg has a close, the parlay's closing price is the closes of its
-  legs multiplied together. A same-game parlay gets none, since a book prices it as a
-  whole, and nor does a parlay where a leg's line moved, since the closes are then prices
-  for another bet.
+  own game, as `--watch` does near each leg's kickoff. Once every leg has a close, the
+  parlay's closing price is the closes of its legs multiplied together. A same-game
+  parlay gets none, since a book prices it as a whole, and nor does a parlay where a leg's
+  line moved, since the closes are then prices for another bet.
 - **Return.** Profit as a share of your own money staked on settled bets, overall and at
   each book. A bonus bet's stake is not your money, so it is not counted as staked.
 - **Year-end summary.** The winnings, losses and net of the bets that settled in a year,

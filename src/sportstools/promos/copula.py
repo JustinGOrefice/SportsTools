@@ -13,6 +13,7 @@ multiplied, and at 1 or -1 the most or the least the two can share.
 """
 
 import math
+from collections.abc import Sequence
 from statistics import NormalDist
 
 _NORMAL = NormalDist()
@@ -185,3 +186,119 @@ def _strong(
         return -total
     between = _below(k) - _below(h) if h < 0.0 else _below(-h) - _below(-k)
     return between - total
+
+
+# Gauss-Legendre points on [0, 1] for `below_all`, which integrates one number out at a
+# time. Checked against a far finer integral in tests/promos/test_copula.py.
+_NODES = 16
+
+
+def _legendre(count: int) -> tuple[tuple[float, ...], tuple[float, ...]]:
+    """Gauss-Legendre points and weights for [0, 1], found by Newton's method."""
+    points, weights = [], []
+    for index in range(1, count + 1):
+        x = math.cos(math.pi * (index - 0.25) / (count + 0.5))
+        for _ in range(100):
+            before, value = 0.0, 1.0
+            for degree in range(1, count + 1):
+                before, value = (
+                    value,
+                    ((2 * degree - 1) * x * value - (degree - 1) * before) / degree,
+                )
+            slope = count * (x * value - before) / (x * x - 1.0)
+            step = value / slope
+            x -= step
+            if abs(step) < 1e-15:  # noqa: PLR2004 - as close as a float holds
+                break
+        points.append((1.0 - x) / 2.0)
+        weights.append(1.0 / ((1.0 - x * x) * slope * slope))
+    return tuple(points), tuple(weights)
+
+
+_GRID = _legendre(_NODES)
+
+
+def positive_definite(links: Sequence[Sequence[float]]) -> bool:
+    """Whether links, each pair's correlation, can all hold at once.
+
+    Links measured a pair at a time need not fit together: three numbers cannot each go
+    strongly with the next and strongly against the first. A Cholesky factorization
+    finds out.
+    """
+    size = len(links)
+    lower = [[0.0] * size for _ in range(size)]
+    for row in range(size):
+        for column in range(row + 1):
+            total = links[row][column] if row != column else 1.0
+            total -= sum(lower[row][k] * lower[column][k] for k in range(column))
+            if row == column:
+                if total <= _SINGULAR:
+                    return False
+                lower[row][row] = math.sqrt(total)
+            else:
+                lower[row][column] = total / lower[column][column]
+    return True
+
+
+# How far from whole a set of links has to stay to count as positive definite.
+_SINGULAR = 1e-9
+
+
+def below_all(chances: Sequence[float], links: Sequence[Sequence[float]]) -> float:
+    """The chance that several linked numbers each land below the point giving its chance.
+
+    Each number is normal once put on the scale of chances, and `links[i][j]` is the
+    correlation of the i-th and the j-th (a Gaussian copula), so a leg that wins below
+    its line with chance p is one entry. A leg won above its line is the same leg with
+    its links turned over. At no link it is the chances multiplied; for two it is
+    `rectangle` from 0.
+
+    Above two, one number is integrated out: for each value it may take, the others are
+    normal again, with their points moved and their links what is left once it is known.
+    Raises ValueError for links that cannot hold together: see `positive_definite`.
+    """
+    if len(chances) != len(links) or any(len(row) != len(links) for row in links):
+        raise ValueError("give a link for every pair of numbers")
+    if not positive_definite(links):
+        raise ValueError("these links cannot all hold at once")
+    return min(max(_orthant([_normal(chance) for chance in chances], links), 0.0), 1.0)
+
+
+def _orthant(points: Sequence[float], links: Sequence[Sequence[float]]) -> float:
+    """The chance that standard normals with these correlations are each below its point."""
+    if -math.inf in points:
+        return 0.0
+    kept = [index for index, point in enumerate(points) if point != math.inf]
+    if len(kept) == 0:
+        return 1.0
+    if len(kept) == 1:
+        return _below(points[kept[0]])
+    if len(kept) == 2:  # noqa: PLR2004 - two numbers have their own formula
+        first, second = kept
+        return above(-points[first], -points[second], links[first][second])
+    # The number with the smallest chance goes first: its range is the shortest to
+    # integrate over, and the others are most nearly settled once it is known.
+    pivot = min(kept, key=lambda index: points[index])
+    rest = [index for index in kept if index != pivot]
+    leaning = [links[pivot][index] for index in rest]
+    spread = [math.sqrt(1.0 - lean * lean) for lean in leaning]
+    left = [
+        [
+            1.0
+            if a == b
+            else (links[rest[a]][rest[b]] - leaning[a] * leaning[b]) / (spread[a] * spread[b])
+            for b in range(len(rest))
+        ]
+        for a in range(len(rest))
+    ]
+    # The pivot is integrated on the scale of chances, from 0 to its own chance.
+    top = _below(points[pivot])
+    total = 0.0
+    for node, weight in zip(*_GRID, strict=True):
+        value = _NORMAL.inv_cdf(top * node)
+        moved = [
+            (points[index] - lean * value) / root
+            for index, lean, root in zip(rest, leaning, spread, strict=True)
+        ]
+        total += weight * _orthant(moved, left)
+    return total * top

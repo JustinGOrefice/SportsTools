@@ -26,7 +26,9 @@ of two weeks as a whole, and the exposure view, all three in the web app as well
 chances to make each league's playoffs and to win its title follow the second, on the
 command line and in the web app. Not built yet are a login for the web app
 ([#68](https://github.com/JustinGOrefice/SportsTools/issues/68)), hosting, the scheduled
-jobs and notifications that wait for them, and the other extras.
+jobs and notifications that wait for them, and the other extras. Closing prices are the
+exception: since 2026-12-18 `bets close --watch` reads them near each kickoff on the
+owner's own computer.
 
 On 2026-12-10 the template was initialized as `sportstools`, and the facts the first draft
 could not check were read from the providers' own pages. The owner chose the projection
@@ -548,8 +550,11 @@ that can be changed in the app, which would let a service with no login rewrite 
 they wait for the login; adding, settling and closing bets in the app, and the promotions
 form of Phase 5, which are the app's first writes to the owner's money records and wait for
 the same; the bet log and the promotions in SQLite, which stay in their files while the
-command line writes them; and scheduled jobs, the weekly digest and the pre-kickoff alert
-([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)).
+command line writes them; and scheduled jobs that refresh players and projections, the
+weekly digest and the pre-kickoff alert
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). One job runs on its own
+since 2026-12-18: `bets close --watch` reads closing prices near each kickoff on the
+owner's computer, as Phase 6 records.
 
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, his bet log and his bankroll rules. Every path under `/api` answered, and each
@@ -1196,7 +1201,7 @@ Player props were added to the two-leg list the same day too
   found, or is at a position that was not measured, is left out quietly.
 - **Left out.** Two props from one game, whose links with each other were not measured
   (added below); a quarterback's rushing props and other positions' props; and props in
-  parlays of three legs or more.
+  parlays of three legs or more (both added below).
 
 Two props from one game were added next
 ([#126](https://github.com/JustinGOrefice/SportsTools/issues/126)):
@@ -1243,7 +1248,8 @@ Two props from one game were added next
   of a game's measured props whose players are placed, and lists the best pair from
   each game, ranked as a prop with its game is. A link that makes a pair less likely is
   not counted on to lengthen a book's price.
-- **Left out.** Props in parlays of three legs or more, and pairs that were not measured.
+- **Left out.** Props in parlays of three legs or more (added below), and pairs that were
+  not measured.
 
 Parlay rules ([#139](https://github.com/JustinGOrefice/SportsTools/issues/139)) were built
 on 2026-12-17, after the owner entered promotions whose terms the file could not state:
@@ -1261,6 +1267,72 @@ on 2026-12-17, after the owner entered promotions whose terms the file could not
   the boost takes. A same-game boost recommends no parlay across games and says why; one
   across games lists no same-game parlays. Same-game parlays of four legs or more are
   still not listed. It was tested on made-up prices only.
+
+A quarterback's rushing props, and props in parlays of three and four legs, were added on
+2026-12-18 ([#126](https://github.com/JustinGOrefice/SportsTools/issues/126)):
+
+- **A quarterback's rushing.** `scripts/prop_link.py` now measures a quarterback's rushing
+  yards, rushing attempts and anytime touchdown apart from a running back's, with lower
+  floors (15 yards, 3 attempts, a touchdown in a fifth of their other games), since a book
+  posts these for quarterbacks who run. On 2006 to 2025, as for the other props:
+
+  | Quarterback's prop | Player-games | With the over | With covering | With winning |
+  | --- | --- | --- | --- | --- |
+  | Rushing yards | 2,744 | +0.066 ± 0.030 | -0.007 ± 0.031 | +0.008 ± 0.032 |
+  | Rushing attempts | 4,365 | +0.032 ± 0.025 | +0.186 ± 0.023 | +0.259 ± 0.023 |
+  | Anytime touchdown | 2,470 | +0.207 ± 0.035 | +0.144 ± 0.037 | +0.173 ± 0.036 |
+
+  Held out from 2018, the fitted link was nearer how often both won than unlinked chances
+  in 7 of the 9 cells; the two misses are rushing yards with covering and with winning,
+  which are no link either way. `PROP_LINKS` keeps the 6 that are more than two standard
+  errors from zero and agree held out, and 0 for rushing yards with covering and winning
+  and rushing attempts with the over. They are kept under `qb:` and the market, so a
+  quarterback's rushing props take their own links and a running back's keep theirs.
+- **With other props.** `scripts/prop_pair_link.py`, which measures every market
+  `scripts/prop_link.py` does, now finds 149 cells with 2,000 pairs or more, 55 of them
+  with a quarterback's rushing. The other 94 are unchanged. Of the 55, the fitted link was
+  nearer held out in 32, and 15 are more than two standard errors from zero and agree held
+  out, which `PROP_PAIR_LINKS` keeps; it keeps 0 for the other 40. The strongest are one
+  quarterback's rushing yards and attempts (+0.689 ± 0.018), a back's rushing attempts with
+  the other team's quarterback's (-0.174 ± 0.021) and with their own team's (+0.142 ±
+  0.020), one quarterback's passing touchdowns with their anytime touchdown (-0.150 ±
+  0.033), and their pass attempts with their rushing yards (+0.137 ± 0.031).
+- **Three and four legs.** A parlay of a game's props, with one side and one total at
+  most, takes every pair's measured link at once: `copula.below_all` gives the chance
+  that several linked normal variables are each below their leg's point, integrating one
+  out at a time on 16 Gauss-Legendre points, within 0.3% of a 60-point integral on
+  made-up cases with links up to 0.9. Links measured a pair at a time need not fit
+  together, so a set that cannot is left out. Each pair being right does not make the
+  whole right, so `scripts/prop_parlay_check.py` fits every link on 2006 to 2017 alone and
+  draws parlays from each game of 2018 to 2025 (2,227 games), each leg on a side picked at
+  random, each leg's chance its market's rate in the fitted seasons. On log loss the
+  copula beat the chances multiplied for three legs (0.3647 against 0.3672, 87,379
+  parlays) and four (0.2240 against 0.2261, 85,921). Split by how far the copula moved
+  the chance from the chances multiplied, how often the parlays won moved with it:
+
+  | Copula against multiplied | Three legs: won, copula | Four legs: won, copula |
+  | --- | --- | --- |
+  | Under 0.8 | 0.674 ± 0.024, 0.648 | 0.637 ± 0.023, 0.620 |
+  | 0.8 to 0.95 | 0.862 ± 0.019, 0.887 | 0.871 ± 0.030, 0.884 |
+  | 0.95 to 1.05 | 1.015 ± 0.013, 0.999 | 0.983 ± 0.025, 0.999 |
+  | 1.05 to 1.25 | 1.090 ± 0.020, 1.126 | 1.118 ± 0.031, 1.131 |
+  | Over 1.25 | 1.430 ± 0.043, 1.442 | 1.445 ± 0.041, 1.480 |
+
+  Each figure is a share of the chances multiplied, and the errors come from resampling
+  whole games. The copula is within two errors of what happened in every band.
+- **What is listed.** For a parlay boost on three or four legs, or on a number of legs or
+  more, the best three- and four-leg parlay with a prop from each game, beside the
+  others, as many sizes as the boost counts for. Every pair is tried for two legs, but
+  three and four are grown from the 10 best of a leg fewer, with legs from the 12 of the
+  game that return the most on average, so they are the best the search found and not a
+  proof. A full slate of 16 games with three prop markets takes about a second. They are
+  ranked and held to the promotion's limits as a pair is.
+- **Left out.** Five legs or more. Drawn the same way, 10,475 five-leg parlays had errors
+  of 0.08 to 0.14 in each band, too wide to say whether the copula holds there, and each
+  takes about sixteen times as long as four legs to work out. A moneyline with a spread
+  beside a prop is left out too, since the two are linked by the margin and the prop's
+  links were measured with each alone. A link that makes the legs less likely is still
+  not counted on to lengthen a book's price.
 
 ### Phase 6: Smart bets and tracking
 
@@ -1377,9 +1449,33 @@ closing price is the product of its legs' closing prices at its book, and the sa
 fair chance, which assumes the legs are independent; a same-game parlay, whose legs are
 not, gets none, and nor does one where a leg's line moved.
 
-Left out so far: closing prices are read only when the owner runs the command. A read near
-each kickoff without him waits on the scheduled jobs and hosting in
-[#6](https://github.com/JustinGOrefice/SportsTools/issues/6). A profit boost has been
+Closing prices are read near each kickoff without the owner since 2026-12-18
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6),
+[#78](https://github.com/JustinGOrefice/SportsTools/issues/78)). `bets close --watch`, in
+`bets/watch.py`, keeps running on the owner's computer, where the log is: a hosted job
+could not read a log that git ignores, and a public repository's scheduled runs would show
+what they printed. It reads the log every five minutes, sleeps until ten minutes before the
+next game an open bet or leg is on, reads every game kicking off then in one call and keeps
+the prices in the log as it stands after the read, so a bet added meanwhile is kept. Each
+game is read once, and a price already read within those ten minutes is not read again. A
+read is a fresh one, never a price kept from the last ten minutes. One that fails, or whose
+prices can't be written to the log, is tried again a minute later, once; a used-up quota or a
+wrong key is not tried again. Props are
+read only with `--props`.
+
+The cost is one credit for each of the three main markets the open bets are on, for each
+kickoff time that has an open bet. A week with moneylines and spreads in three NFL windows
+costs 6 credits; an open bet on all three markets in each of the seven windows of a late
+season week costs 21, against the free plan's 500 a month. Each prop market on a game adds
+up to a credit with `--props`.
+
+The ten minutes are a judgment, not a fit: nearer kickoff is nearer the true close, but
+leaves less time to try a failed read again, and games can start a minute or two early.
+Measuring how much prices move in the last hour needs past prices, which The Odds API sells
+on paid plans only, so `--lead` changes it. A game moved to another time after its bet was
+logged keeps the old kickoff in the log, and is read at the wrong time.
+
+A profit boost has been
 recorded when a bet is logged since [#72](https://github.com/JustinGOrefice/SportsTools/issues/72):
 `bets add --boost` and `--boost-cap` keep it beside the listed odds, the to-win counts it,
 a won bet settles at the boosted payout without `--payout`, and closing-line value compares
