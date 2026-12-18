@@ -149,7 +149,8 @@ uv run sportstools start-sit --source baseline
   from an absent teammate, and when a start/sit call rests on it.
 - **Blend.** The result is four parts model to one part baseline. Kickers, and the
   statistics the model leaves alone, such as fumbles, keep the baseline's figures.
-- **What it leaves out.** A questionable player's teammates get nothing from him. It does not use player prop lines, which need a paid odds plan.
+- **What it leaves out.** A questionable player's teammates get nothing from him. It does
+  not use player prop lines, which need a paid odds plan.
 
 Its settings were fitted on the 2013 to 2019 seasons and on no later one. On the 2020 to
 2026 seasons it missed by less than the baseline and its lineups scored more, which is why
