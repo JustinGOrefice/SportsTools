@@ -290,6 +290,13 @@ def _close_call(first: Candidate, second: Candidate) -> str:
     )
 
 
+def _questionable_reasons(candidate: Candidate) -> list[str]:
+    """How being listed questionable cuts his projection. The other player in the call
+    says so on his own card."""
+    reason = candidate.outlook.questionable_reason()
+    return [reason] if reason and candidate.status is Status.AVAILABLE else []
+
+
 def _covering_reasons(ahead: Candidate, behind: Candidate | None) -> list[str]:
     """What absent teammates add to either player's projection, and whether the call
     between them turns on it."""
@@ -523,6 +530,7 @@ class _Plan:
             if confidence is not None and is_coin_flip(confidence):
                 reasons.append(_close_call(starter, alternative))
         reasons += _covering_reasons(starter, alternative)
+        reasons += _questionable_reasons(starter)
         status = starter.outlook.injury_status
         if status:
             fallback = f" If he is not, start {alternative.name}." if alternative else ""
@@ -591,6 +599,7 @@ class _Plan:
         if is_coin_flip(chance):
             reasons.append(_close_call(candidate, starter))
         reasons += _covering_reasons(starter, candidate)
+        reasons += _questionable_reasons(candidate)
         return BenchCall(
             candidate.outlook, candidate.status, starter.outlook, slot, chance, tuple(reasons)
         )

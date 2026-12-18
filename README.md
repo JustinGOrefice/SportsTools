@@ -89,7 +89,7 @@ made-up players:
 Synthetic League (2026), week 15: Synthetic Squad
   Now         Player                                      Opp   Points   +/-  Games
   QB          Quinn Backer (QB, KC)                       DAL     18.2   6.4     14
-  BN          Flex Option (WR, GB) [Questionable]         @DET    10.9   5.1     14
+  BN          Flex Option (WR, GB) [Questionable]         @DET     9.7   5.1     14
   IR          Hurt Runner (RB, SEA) [IR]                  bye
 ```
 
@@ -98,7 +98,9 @@ Synthetic League (2026), week 15: Synthetic Squad
   [usage model](#the-usage-model-and-the-baseline) built here from past results: his share
   of his team's chances and snaps, what he does with each chance, the opposing defence and
   the points the betting lines expect from his team. When a teammate is ruled out, part of
-  his chances is handed to the players left.
+  his chances is handed to the players left. A player listed questionable for the next
+  game is cut by 11%, which is how far below their projections such players have scored
+  when they played.
 - **+/-** is one standard deviation: how far past projections of that size, for that
   position, missed under the same scoring, made 1% narrower. The miss is measured by
   projecting each earlier week from only what was known before it, and the 1% is the
@@ -147,8 +149,7 @@ uv run sportstools start-sit --source baseline
   from an absent teammate, and when a start/sit call rests on it.
 - **Blend.** The result is four parts model to one part baseline. Kickers, and the
   statistics the model leaves alone, such as fumbles, keep the baseline's figures.
-- **What it leaves out.** A questionable player is projected in full, and his teammates
-  get nothing from him. It does not use player prop lines, which need a paid odds plan.
+- **What it leaves out.** A questionable player's teammates get nothing from him. It does not use player prop lines, which need a paid odds plan.
 
 Its settings were fitted on the 2013 to 2019 seasons and on no later one. On the 2020 to
 2026 seasons it missed by less than the baseline and its lineups scored more, which is why
@@ -182,21 +183,22 @@ With made-up players, and some rows left out:
 Injury statuses are current: Sleeper's player list was fetched Fri Dec 18, 10:00 AM UTC, 2 h 0 min ago. Sleeper asks for it at most once a day.
 
 Synthetic League (2026), week 15: Synthetic Squad
-  Projected points: 55.3 now, 66.2 with these changes (+10.9).
+  Projected points: 55.3 now, 65.5 with these changes (+10.2).
   Changes from your current lineup
-    Start Flex Option (WR, GB) [Questionable] at FLEX, which is empty now (+10.9)
+    Start Tad Ender (TE, DET) at FLEX, which is empty now (+10.2)
   Recommended lineup
     Slot        Start                                       Opp   Points   +/-  Confidence
-    QB          Quinn Backer (QB, KC)                       DAL     18.2   6.4  84%
-                  - Projected for 18.2 points, 8.0 more than Tad Ender, who would come into the lineup in his place.
-    FLEX        Flex Option (WR, GB) [Questionable]         @DET    10.9   5.1  54% coin flip  NEW
+    QB          Quinn Backer (QB, KC)                       DAL     18.2   6.4  85%
+                  - Projected for 18.2 points, 8.5 more than Flex Option, who would come into the lineup in his place.
+    FLEX        Tad Ender (TE, DET)                         GB      10.2   5.0  53% coin flip  NEW
                   - Fills a slot that is empty now.
-                  - Projected for 10.9 points, 0.7 more than Tad Ender, who would come into the lineup in his place.
-                  - That gap is small next to how far these projections usually miss (about 5.1 and 5.0 points), so this is close to a coin flip.
-                  - Listed Questionable: check that he is active before kickoff. If he is not, start Tad Ender.
+                  - Projected for 10.2 points, 0.5 more than Flex Option, who would come into the lineup in his place.
+                  - That gap is small next to how far these projections usually miss (about 5.0 and 5.1 points), so this is close to a coin flip.
   Bench
-    BN          Tad Ender (TE, DET)                         GB      10.2   5.0  46% to outscore Flex Option, a coin flip
-                  - Projected for 10.2 points, 0.7 fewer than Flex Option at FLEX.
+    BN          Flex Option (WR, GB) [Questionable]         @DET     9.7   5.1  47% to outscore Tad Ender, a coin flip
+                  - Projected for 9.7 points, 0.5 fewer than Tad Ender at FLEX.
+                  - That gap is small next to how far these projections usually miss (about 5.1 and 5.0 points), so this is close to a coin flip.
+                  - About 1 in 3 players listed questionable sit, and those who play score about 11% below their projection, so Flex Option's is cut by 1.2 points.
 ```
 
 `start-sit --html reports/week15.html` also writes the report as one HTML page, with each
@@ -232,7 +234,13 @@ committed or posted anywhere.
   projection that rests on only a few games.
 - A player whose game has kicked off is locked where he is. A player on a bye, or listed
   as out, doubtful, on injured reserve or suspended, is not started. A questionable
-  player stays in the running at his full projection, with a warning.
+  player stays in the running, with a warning and the player to start if he sits, but his
+  projection for the next game is cut by 11%: players listed questionable before kickoff
+  scored that much below their projections when they played, in 2013-2019 and in
+  2020-2026 alike. About 1 in 3 of them sat. The sit chance is not taken off, because you
+  can still start someone else once he is ruled inactive; on the 2020 to 2026 seasons
+  the 11% cut gave better calls whether or not you check, and taking the sit chance off
+  as well only helped when nobody checks. The reasons say how much was cut.
 - A starter with no projection, such as a team defence, is left where you have him.
   Players on your reserve and taxi lists are not considered.
 - The report, its HTML page and the web app's league page say when Sleeper's player list,
@@ -332,7 +340,8 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
   rough, so the report names those games and asks you to run it again once they end.
 - A starter on a bye, without an NFL team or ruled out counts as 0, as does a starter with
   no projection, such as a team defence. The report names each one without a projection,
-  on either team. A questionable starter counts in full, as in `start-sit`.
+  on either team. A questionable starter counts as if he plays, at his projection less
+  the cut for being listed questionable, as in `start-sit`.
 - **A riskier or steadier choice.** The lineup with the most expected points does not
   always give the best chance to win: a team expected to lose needs a score that can swing
   high, and one expected to win a steady one. For each bench player, the report checks
@@ -645,7 +654,7 @@ Synthetic League (2026): Synthetic Squad
       Wade Receiver (WR, MIA)                    52.4   +42.0   3 wk
       Tad Ender (TE, DET)                        19.3   +19.3   2 wk
       Rush Carrier (RB, DAL)                     14.9   +14.9   3 wk
-      Flex Option (WR, GB) [Questionable]        21.9   +11.6   2 wk
+      Flex Option (WR, GB) [Questionable]        20.7   +10.4   2 wk
       Last Man (WR, DAL)                         10.3    +0.0   3 wk
       Not valued: 2 with no projection or no slot to start in.
 

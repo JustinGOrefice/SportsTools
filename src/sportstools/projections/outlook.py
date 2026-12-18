@@ -22,6 +22,27 @@ SHORT_TERM = frozenset({"out", "doubtful"})
 # The fewest points from absent teammates' chances that a reason mentions.
 COVERING_SHOWN = 1.0
 
+# Sleeper's status for a player who may or may not play, compared without case.
+QUESTIONABLE = "questionable"
+
+# What share of his projection a player listed questionable scored when he played. In
+# nflverse's injury reports for 2013 to 2026, players projected for 5 points or more who
+# were listed questionable before kickoff scored 0.89 of their projection when they played,
+# both in 2013-2019 and in 2020-2026, against 0.99 for players with no status. About one in
+# three of them did not play at all.
+QUESTIONABLE_SCORE = 0.89
+_QUESTIONABLE_CUT = round((1 - QUESTIONABLE_SCORE) * 100)
+
+# The smallest cut a reason mentions: anything less rounds to nothing.
+QUESTIONABLE_SHOWN = 0.05
+
+# The note beside projections that may include that cut.
+QUESTIONABLE_NOTE = (
+    "A player listed questionable for the next game has his projection cut by "
+    f"{_QUESTIONABLE_CUT}%, which is how far below their projections "
+    "such players have scored when they played."
+)
+
 
 @dataclass(frozen=True)
 class PlayerOutlook:
@@ -44,6 +65,8 @@ class PlayerOutlook:
     # points those chances add to it.
     covering: tuple[str, ...] = ()
     covering_points: float = 0.0
+    # The points taken off his projection because he is listed questionable.
+    questionable_cut: float = 0.0
 
     @property
     def projection(self) -> PointsProjection | None:
@@ -61,6 +84,16 @@ class PlayerOutlook:
         return (
             f"{self.covering_points:.1f} of {self.name}'s projected points come from chances "
             f"left by {listed}, not expected to play."
+        )
+
+    def questionable_reason(self) -> str | None:
+        """What being listed questionable does to his projection, when it does anything."""
+        if self.questionable_cut < QUESTIONABLE_SHOWN:
+            return None
+        return (
+            f"About 1 in 3 players listed questionable sit, and those who play score about "
+            f"{_QUESTIONABLE_CUT}% below their projection, so {self.name}'s is cut by "
+            f"{self.questionable_cut:.1f} points."
         )
 
     def same_game(self, other: PlayerOutlook) -> bool:
@@ -113,11 +146,15 @@ class Projector:
         be played, so a later week counts only the longer absences, such as injured reserve.
         Today's statuses say nothing about a week already played, so the source goes by its
         own data there.
+
+        A player listed questionable for the next week to be played has his projection cut
+        to `QUESTIONABLE_SCORE` of it, which is what such players scored when they played.
+        The chance that he sits is left to the reasons, because a manager who checks before
+        kickoff can still start someone else.
         """
         teams = {player_id: player.team for player_id, player in players.items()}
-        absent = (
-            self.absent(players, season, week) if week >= self._next_week(season, week) else None
-        )
+        next_week = self._next_week(season, week)
+        absent = self.absent(players, season, week) if week >= next_week else None
         projections = self.source.project_week(season, week, teams, absent=absent)
         spreads = self.spread_model(league.scoring, season, week)
         outlooks = []
@@ -129,6 +166,17 @@ class Projector:
             game = self.dataset.schedule.game_for(season, week, player.team)
             stat_projection = projections.get(player_id)
             scored = score(stat_projection, league.scoring, spreads) if stat_projection else None
+            covering_points = (
+                league.scoring.points(stat_projection.covering_stats) if stat_projection else 0.0
+            )
+            share = (
+                QUESTIONABLE_SCORE
+                if week == next_week
+                and (player.injury_status or "").casefold() == QUESTIONABLE
+                and scored is not None
+                and scored.mean > 0
+                else 1.0
+            )
             outlooks.append(
                 PlayerOutlook(
                     player_id=player_id,
@@ -136,7 +184,7 @@ class Projector:
                     position=player.position,
                     team=player.team,
                     injury_status=player.injury_status,
-                    points=scored.mean if scored else None,
+                    points=scored.mean * share if scored else None,
                     spread=scored.sd if scored else None,
                     opponent=game.opponent_of(player.team) if game and player.team else None,
                     home=game.home == player.team if game else None,
@@ -149,9 +197,8 @@ class Projector:
                     )
                     if stat_projection
                     else (),
-                    covering_points=league.scoring.points(stat_projection.covering_stats)
-                    if stat_projection
-                    else 0.0,
+                    covering_points=covering_points * share,
+                    questionable_cut=scored.mean * (1 - share) if scored else 0.0,
                 )
             )
         return outlooks

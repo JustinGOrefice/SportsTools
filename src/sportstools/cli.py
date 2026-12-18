@@ -46,7 +46,7 @@ from sportstools.odds.pa_markets import MarketsListError, load_pa_markets
 from sportstools.odds.the_odds_api import NFL, KeepsPrices
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.nflverse import ATTRIBUTION, NflverseError, load_dataset
-from sportstools.projections.outlook import PlayerOutlook, Projector
+from sportstools.projections.outlook import QUESTIONABLE_NOTE, PlayerOutlook, Projector
 from sportstools.projections.sources import (
     DEFAULT_SOURCE,
     SOURCES,
@@ -116,7 +116,8 @@ PROJECTION_NOTES = (
     "Points are the expected score under each league's own rules, if the player plays.\n"
     "+/- is how far projections of that size have typically missed (one standard deviation).\n"
     "Both are estimates. `sportstools backtest` checks them against past seasons, counting "
-    "only players who went on to play, with each game's betting line as it stood near kickoff."
+    "only players who went on to play, with each game's betting line as it stood near kickoff.\n"
+    f"{QUESTIONABLE_NOTE}"
 )
 
 

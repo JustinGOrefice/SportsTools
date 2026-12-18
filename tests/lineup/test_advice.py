@@ -704,3 +704,35 @@ def test_a_bench_player_covering_for_an_absent_teammate_says_so() -> None:
     assert bench.reasons[-1] == (
         "2.0 of Covering's projected points come from chances left by Absent, not expected to play."
     )
+
+
+def test_a_questionable_starter_says_how_his_projection_was_cut() -> None:
+    hurt = player("Hurt", "WR", 14.0, injury_status="Questionable", questionable_cut=1.7)
+    backup = player("Backup", "WR", 12.0)
+
+    advice = recommend([("WR", hurt)], [backup])
+
+    (call,) = advice.calls
+    assert call.player == hurt
+    assert call.reasons[1:] == (
+        "About 1 in 3 players listed questionable sit, and those who play score about 11% "
+        "below their projection, so Hurt's is cut by 1.7 points.",
+        "Listed Questionable: check that he is active before kickoff. If he is not, start Backup.",
+    )
+    # Backup's card leaves the cut to Hurt's own card.
+    (bench,) = advice.bench
+    assert not any("questionable" in reason for reason in bench.reasons)
+
+
+def test_a_questionable_bench_player_says_how_his_projection_was_cut() -> None:
+    starter = player("Starter", "WR", 14.0)
+    hurt = player("Hurt", "WR", 12.0, injury_status="Questionable", questionable_cut=1.5)
+
+    advice = recommend([("WR", starter)], [hurt])
+
+    assert not any("questionable" in reason for reason in advice.calls[0].reasons)
+    (bench,) = advice.bench
+    assert bench.reasons[-1] == (
+        "About 1 in 3 players listed questionable sit, and those who play score about 11% "
+        "below their projection, so Hurt's is cut by 1.5 points."
+    )

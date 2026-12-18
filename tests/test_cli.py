@@ -223,6 +223,8 @@ PROJECTION_FOOTER = (
     "+/- is how far projections of that size have typically missed (one standard deviation).\n"
     "Both are estimates. `sportstools backtest` checks them against past seasons, counting "
     "only players who went on to play, with each game's betting line as it stood near kickoff.\n"
+    "A player listed questionable for the next game has his projection cut by 11%, which is "
+    "how far below their projections such players have scored when they played.\n"
     "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
     "Player ids: DynastyProcess.\n"
 )
@@ -248,8 +250,8 @@ def test_projections_show_every_player_under_the_league_s_scoring(
         "  QB          Quinn Backer (QB, KC)                       DAL     18.2   0.7     14\n"
         "  WR          Wade Receiver (WR, MIA)                     BUF     17.4   0.7     14\n"
         "  SUPER_FLEX  Sam Signal (QB, BUF)                        @MIA    15.0   0.7     14\n"
-        "  BN          Flex Option (WR, GB) [Questionable]         @DET    10.9   0.7     14\n"
         "  BN          Tad Ender (TE, DET)                         GB      10.0   0.7     14\n"
+        "  BN          Flex Option (WR, GB) [Questionable]         @DET     9.7   0.7     14\n"
         "  RB          Rush Carrier (RB, DAL)                      @KC      4.7   0.7     14\n"
         "  BN          Unknown player 999                          no projection\n"
         "  IR          Hurt Runner (RB, SEA) [IR]                  bye\n"
@@ -426,6 +428,8 @@ START_SIT_FOOTER = (
     "These figures are estimates. `sportstools backtest` checks them against past seasons, "
     "on made-up leagues and not your own rosters, counting only players who went on to play, "
     "with each game's betting line as it stood near kickoff.\n"
+    "A player listed questionable for the next game has his projection cut by 11%, which is "
+    "how far below their projections such players have scored when they played.\n"
     "Projections assume the player plays, and do not know about snap counts or the "
     "opposing defence.\n"
     "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
@@ -460,34 +464,34 @@ def test_start_sit_recommends_a_lineup_for_every_league(
     assert capsys.readouterr().out == (
         f"{CURRENT_STATUSES}"
         "Synthetic League (2026), week 15: Synthetic Squad\n"
-        "  Projected points: 55.3 now, 66.2 with these changes (+10.9).\n"
+        "  Projected points: 55.3 now, 65.3 with these changes (+10.0).\n"
         "  Changes from your current lineup\n"
-        "    Start Flex Option (WR, GB) [Questionable] at FLEX, which is empty now (+10.9)\n"
+        "    Start Tad Ender (TE, DET) at FLEX, which is empty now (+10.0)\n"
         "  Recommended lineup\n"
         "    Slot        Start                                       Opp   Points   +/-"
         "  Confidence\n"
         "    QB          Quinn Backer (QB, KC)                       DAL     18.2   0.7  >99%\n"
-        "                  - Projected for 18.2 points, 8.2 more than Tad Ender, who would "
+        "                  - Projected for 18.2 points, 8.5 more than Flex Option, who would "
         "come into the lineup in his place.\n"
         "    RB          Rush Carrier (RB, DAL)                      @KC      4.7   0.7\n"
         "                  - Nobody available on the bench can take his place.\n"
         "    WR          Wade Receiver (WR, MIA)                     BUF     17.4   0.7  >99%\n"
-        "                  - Projected for 17.4 points, 7.4 more than Tad Ender, who would "
+        "                  - Projected for 17.4 points, 7.7 more than Flex Option, who would "
         "come into the lineup in his place.\n"
-        "    FLEX        Flex Option (WR, GB) [Questionable]         @DET    10.9   0.7"
-        "  83%  NEW\n"
+        "    FLEX        Tad Ender (TE, DET)                         GB      10.0   0.7"
+        "  63%  NEW\n"
         "                  - Fills a slot that is empty now.\n"
-        "                  - Projected for 10.9 points, 0.9 more than Tad Ender, who would "
+        "                  - Projected for 10.0 points, 0.3 more than Flex Option, who would "
         "come into the lineup in his place.\n"
-        "                  - Listed Questionable: check that he is active before kickoff. "
-        "If he is not, start Tad Ender.\n"
         "    SUPER_FLEX  Sam Signal (QB, BUF)                        @MIA    15.0   0.7  >99%\n"
-        "                  - Projected for 15.0 points, 5.0 more than Tad Ender, who would "
+        "                  - Projected for 15.0 points, 5.3 more than Flex Option, who would "
         "come into the lineup in his place.\n"
         "  Bench\n"
-        "    BN          Tad Ender (TE, DET)                         GB      10.0   0.7"
-        "  17% to outscore Flex Option\n"
-        "                  - Projected for 10.0 points, 0.9 fewer than Flex Option at FLEX.\n"
+        "    BN          Flex Option (WR, GB) [Questionable]         @DET     9.7   0.7"
+        "  37% to outscore Tad Ender\n"
+        "                  - Projected for 9.7 points, 0.3 fewer than Tad Ender at FLEX.\n"
+        "                  - About 1 in 3 players listed questionable sit, and those who play "
+        "score about 11% below their projection, so Flex Option's is cut by 1.2 points.\n"
         "    BN          Unknown player 999\n"
         "                  - He has no projection.\n"
         "\n"
@@ -748,7 +752,7 @@ def test_start_sit_writes_the_html_report(
     assert "Generated 2026-12-18 12:00 UTC." in page
     assert "<h2>Synthetic League</h2>" in page
     assert "<h2>Commissioner Only</h2>" in page
-    assert "Start Flex Option (WR, GB) [Questionable] at FLEX, which is empty now (+10.9)" in page
+    assert "Start Tad Ender (TE, DET) at FLEX, which is empty now (+10.0)" in page
     # The waiver targets go under the team's lineup. Nobody in this league is free.
     assert "<h3>Waiver targets for week 15</h3>" in page
     assert "<p>No move this week: nobody available clearly beats your bench.</p>" in page
@@ -819,11 +823,11 @@ def test_waivers_rank_pickups_with_a_drop_for_each(
     assert capsys.readouterr().out == (
         "Synthetic League (2026), week 15: Synthetic Squad\n"
         "  Waiver targets for weeks 15 to 17\n"
-        "    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): +15.0 points, >99% to "
+        "    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): +16.3 points, >99% to "
         "add points\n"
-        "         - Suggested bid: $25 of the $63 you have left.\n"
+        "         - Suggested bid: $27 of the $63 you have left.\n"
         "         - Week 15: starts at FLEX for a projected 18.5 points, and Flex Option "
-        "leaves your lineup (+7.5).\n"
+        "leaves your lineup (+8.7).\n"
         "         - Week 17: starts at FLEX for a projected 18.5 points, and Flex Option "
         "leaves your lineup (+7.5).\n"
         "         - Dropping Tad Ender costs your lineup nothing in these weeks.\n"
@@ -891,7 +895,7 @@ def test_waivers_need_no_drop_when_the_roster_has_room(
 
     lines = capsys.readouterr().out.splitlines()
     assert code == 0
-    assert lines[2] == "    1. Add Wire Wonder (WR, DET): +15.0 points, >99% to add points"
+    assert lines[2] == "    1. Add Wire Wonder (WR, DET): +16.3 points, >99% to add points"
     assert "         - You have an open roster spot, so nobody has to be dropped." in lines
 
 
@@ -982,7 +986,7 @@ def test_waivers_count_the_weeks_to_the_league_s_last_playoff_week(
     assert code == 0
     # Wire Wonder's team has a bye in week 16, so only week 15 counts for him.
     first_target = (
-        "    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): +7.5 points, >99% to "
+        "    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): +8.7 points, >99% to "
         "add points"
     )
     assert lines[:3] == [
@@ -1037,7 +1041,7 @@ def test_waivers_write_the_page_with_the_start_sit_calls(
     )
     assert '<span class="slot">Add 1</span><span class="name">Wire Wonder ' in page
     assert "<li>Drop Tad Ender (TE, DET).</li>" in page
-    assert "<li>Suggested bid: $25 of the $63 you have left.</li>" in page
+    assert "<li>Suggested bid: $27 of the $63 you have left.</li>" in page
     assert "<h3>Most added on Sleeper and free in this league</h3>" in page
     # The league without a team has no waiver section.
     assert page.count("<h3>Waiver targets") == 1

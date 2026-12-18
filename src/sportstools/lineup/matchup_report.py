@@ -62,7 +62,7 @@ NOTES = (
     "at his points so far and the share of his projection for the time left, taking a game to "
     "last three and a half hours from kickoff and to score at an even rate. A starter on a bye, "
     "without an NFL team, ruled out or without a projection counts as 0. A questionable starter "
-    "counts in full.",
+    "counts as if he plays, at his projection less the cut for being listed questionable.",
     "Your opponent's lineup counts as it is set now.",
     "These figures are estimates. `sportstools backtest` checks the start/sit calls against "
     "past seasons, and not this chance to win.",
