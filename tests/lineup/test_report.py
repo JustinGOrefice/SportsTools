@@ -36,6 +36,8 @@ FOOTER = (
     "These figures are estimates. `sportstools backtest` checks them against past seasons, "
     "on made-up leagues and not your own rosters, counting only players who went on to play, "
     "with each game's betting line as it stood near kickoff.\n"
+    "A player listed questionable for the next game has his projection cut by 11%, which is "
+    "how far below their projections such players have scored when they played.\n"
     "Projections assume the player plays, and do not know about snap counts or the "
     "opposing defence.\n"
     "Player statistics, schedules and injury reports: nflverse (CC BY 4.0). "
@@ -350,7 +352,7 @@ def test_the_notes_say_what_the_source_of_the_projections_does_not_know() -> Non
     dataset = standard_dataset()
 
     assert notes_for(Baseline(dataset)) == NOTES
-    assert notes_for(UsageModel(dataset)) == (*NOTES[:3], MODEL_NOTE)
+    assert notes_for(UsageModel(dataset)) == (*NOTES[:4], MODEL_NOTE)
 
 
 def test_a_report_shows_the_notes_it_was_given() -> None:

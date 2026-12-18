@@ -17,7 +17,7 @@ from sportstools.lineup.freshness import DataAge
 from sportstools.projections.base import ProjectionSource
 from sportstools.projections.model import UsageModel
 from sportstools.projections.nflverse import ATTRIBUTION
-from sportstools.projections.outlook import PlayerOutlook
+from sportstools.projections.outlook import QUESTIONABLE_NOTE, PlayerOutlook
 from sportstools.sleeper.lineup import LeagueLineup
 
 SLOT_WIDTH = 12
@@ -33,6 +33,7 @@ NOTES = (
     "These figures are estimates. `sportstools backtest` checks them against past seasons, "
     "on made-up leagues and not your own rosters, counting only players who went on to play, "
     "with each game's betting line as it stood near kickoff.",
+    QUESTIONABLE_NOTE,
     "Projections assume the player plays, and do not know about snap counts or the "
     "opposing defence.",
 )

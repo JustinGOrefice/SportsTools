@@ -25,7 +25,9 @@ MATCHUPS = f"/league/{LEAGUE_ID}/matchups"
 NEXT_FRIDAY = datetime(2026, 12, 25, 12, tzinfo=UTC)
 # What the made-up teams count for in week 15 as set, as `matchups` has it for that week
 # alone: 55.3 as set and 66.2 with the empty flex filled, against 57.6.
-AS_SET = "55.3 ± 1.0 as set and 66.2 ± 1.4 with the changes, against 57.6 ± 1.2"
+AS_SET = "55.3 ± 1.0 as set and 65.1 ± 1.2 with the changes, against 57.6 ± 1.2"
+# A later week, where the questionable receiver's status no longer cuts his projection.
+LATER_AS_SET = "55.3 ± 1.0 as set and 66.2 ± 1.4 with the changes, against 57.6 ± 1.2"
 ADVISED = (
     "Nobody has set a lineup for week 16 yet, so each team counts as the start/sit engine "
     "would set it, with the injury statuses of today. Either may change."
@@ -118,7 +120,7 @@ def test_the_first_week_of_a_round_counts_next_week_as_each_team_would_set_it(
         ),
         # Nothing has kicked off in either week, so the round has no points so far.
         (
-            "  Projected round total: 121.4 ± 1.7 as set and 132.3 ± 1.9 with the changes, "
+            "  Projected round total: 121.4 ± 1.7 as set and 131.3 ± 1.8 with the changes, "
             "against 115.2 ± 1.6."
         ),
     ]
@@ -149,7 +151,7 @@ def test_the_second_week_of_a_round_starts_from_the_first_week_s_final_score(
             "the start/sit changes."
         ),
         "  Final score in week 15: 100.00 against 98.00, so you start week 16 2.00 points ahead.",
-        f"  Projected score in week 16: {AS_SET}.",
+        f"  Projected score in week 16: {LATER_AS_SET}.",
         "  Round score so far, from week 15: 100.00 against 98.00. Week 16 is still to play.",
         (
             "  Projected round total: 155.3 ± 1.0 as set and 166.2 ± 1.4 with the changes, "
@@ -206,7 +208,7 @@ def test_a_later_week_of_the_round_counts_this_week_as_set_with_the_points_so_fa
             "  Projected score in week 15, as set, with the points so far: 55.3 ± 1.0 against "
             "57.6 ± 1.2."
         ),
-        f"  Projected score in week 16: {AS_SET}.",
+        f"  Projected score in week 16: {LATER_AS_SET}.",
         (
             "  Projected round total: 110.5 ± 1.5 as set and 121.4 ± 1.7 with the changes, "
             "against 115.2 ± 1.6."

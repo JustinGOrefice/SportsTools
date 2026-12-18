@@ -53,7 +53,7 @@ def test_values_lists_your_players_and_the_leagues_best(
         "      Wade Receiver (WR, MIA)                    52.4   +42.0   3 wk",
         "      Tad Ender (TE, DET)                        19.3   +19.3   2 wk",
         "      Rush Carrier (RB, DAL)                     14.9   +14.9   3 wk",
-        "      Flex Option (WR, GB) [Questionable]        21.9   +11.6   2 wk",
+        "      Flex Option (WR, GB) [Questionable]        20.7   +10.4   2 wk",
         "      Last Man (WR, DAL)                         10.3    +0.0   3 wk",
         "      Not valued: 2 with no projection or no slot to start in.",
         "",
@@ -137,8 +137,8 @@ def test_a_dynasty_league_adds_the_next_seasons(
             " +481.7   +500.9"
         ),
         (
-            "      Flex Option (WR, GB) [Questionable]        21.9   +11.6   2 wk     7.7  "
-            " +237.6   +249.2"
+            "      Flex Option (WR, GB) [Questionable]        20.7   +10.4   2 wk     7.7  "
+            " +237.6   +248.0"
         ),
         (
             "      Rush Carrier (RB, DAL)                     14.9   +14.9   3 wk     5.5  "

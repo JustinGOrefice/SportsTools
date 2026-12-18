@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from dataclasses import replace
 
 import pytest
 
@@ -103,6 +104,16 @@ def test_season_points_count_the_weeks_a_player_can_play() -> None:
     assert (totals["2"].points, totals["2"].weeks, totals["2"].rate) == (16, 2, 8)
     # A status that is not only this week's still counts in the week it is given for.
     assert (totals["3"].points, totals["3"].weeks) == (18, 2)
+
+
+def test_a_questionable_player_counts_his_cut_this_week_and_not_in_his_rate() -> None:
+    hurt = replace(outlook("1", "WR", 8.9, injury="Questionable"), questionable_cut=1.1)
+    weeks = [week(hurt), week(outlook("1", "WR", 10))]
+
+    found = season_points(weeks)["1"]
+
+    assert (found.points, found.weeks) == (pytest.approx(18.9), 2)
+    assert found.rate == pytest.approx(10)
 
 
 def test_injured_reserve_counts_nothing_in_any_week() -> None:

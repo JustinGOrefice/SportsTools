@@ -714,6 +714,8 @@ def _reasons(
                 "without a clear gain in it."
             )
     if outlook.injury_status:
+        if questionable := outlook.questionable_reason():
+            reasons.append(questionable)
         reasons.append(
             f"Listed {outlook.injury_status}: check that he is expected to play before you "
             "pick him up."

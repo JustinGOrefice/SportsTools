@@ -498,6 +498,21 @@ def test_a_target_covering_for_an_absent_teammate_says_so() -> None:
     )
 
 
+def test_a_questionable_target_says_how_his_projection_was_cut() -> None:
+    starter, scrub = player("Starter", "WR", 8.0), player("Scrub", "WR", 1.0)
+    wire = player("Wire", "WR", 15.0, injury_status="Questionable", questionable_cut=1.9)
+
+    advice = find_targets(
+        one_receiver_team(starter, [scrub]), ["Wire"], weeks([starter, scrub, wire]), BEFORE
+    )
+
+    assert advice.targets[0].reasons[-2:] == (
+        "About 1 in 3 players listed questionable sit, and those who play score about 11% "
+        "below their projection, so Wire's is cut by 1.9 points.",
+        "Listed Questionable: check that he is expected to play before you pick him up.",
+    )
+
+
 def test_a_questionable_target_carries_a_warning() -> None:
     starter, scrub = player("Starter", "WR", 8.0), player("Scrub", "WR", 1.0)
     wire = player("Wire", "WR", 15.0, injury_status="Questionable")

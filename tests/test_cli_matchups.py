@@ -132,10 +132,10 @@ def test_matchups_give_the_chance_to_win_as_set_and_with_the_changes(
         "\n"
         "Synthetic League (2026), week 15: Synthetic Squad against Rival Manager\n"
         "  Chance to win: 7% with your lineup as set, >99% with the start/sit changes.\n"
-        "  Projected score: 55.3 ± 1.0 as set and 66.2 ± 1.4 with the changes, against "
+        "  Projected score: 55.3 ± 1.0 as set and 65.1 ± 1.2 with the changes, against "
         "57.6 ± 1.2.\n"
         "  The start/sit changes\n"
-        "    Start Flex Option (WR, GB) [Questionable] at FLEX, which is empty now (+10.9)\n"
+        "    Start Tad Ender (TE, DET) at FLEX, which is empty now (+9.9)\n"
         "  A riskier or steadier choice\n"
         f"    {BEST_ALREADY}\n"
         "  Your starters as set\n"
@@ -180,10 +180,10 @@ def test_a_game_already_played_counts_at_the_points_scored(
     ]
     for row in rows:
         assert f"{row}\n" in out
-    # 11.0 + 30.25 + 17.4 + 15.0 = 73.65 as set, and 10.9 more with the changes, against
+    # 11.0 + 30.25 + 17.4 + 15.0 = 73.65 as set, and 9.9 more with the changes, against
     # 25.5 + 0.0 + 13.9 + 7.8 + 15.7 = 62.9. Only the starters still to play have a spread.
     assert (
-        "  Projected score: 73.6 ± 0.9 as set and 84.5 ± 1.3 with the changes, against "
+        "  Projected score: 73.6 ± 0.9 as set and 83.5 ± 1.1 with the changes, against "
         "62.9 ± 1.1.\n"
     ) in out
     assert "Games on now" not in out

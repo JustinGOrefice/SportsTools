@@ -269,15 +269,17 @@ Built on 2026-12-10, in `src/sportstools/lineup/`:
   kickoff, and a projection that rests on fewer than four games.
 - A player whose game has kicked off is locked where he is. A player on a bye, or listed
   as out, doubtful, on injured reserve or suspended, is not started. A questionable
-  player stays eligible at his full projection, with a warning and the player to start
-  if he sits.
+  player stays eligible at his projection cut by 11%, with a warning and the player to
+  start if he sits.
 - A starter without a projection, such as a team defence, is left where the owner has
   him. A bench player without one only fills a slot that would otherwise be empty.
 
 What the lineup engine leaves out:
 
 - Players on the reserve and taxi lists. Starting one takes a roster move first.
-- The chance that a questionable player sits. His projection is not discounted.
+- The chance that a questionable player sits, which only the reasons give. His projection
+  is cut by 11% for the next game, for the smaller score of those who play (Phase 7,
+  "Questionable players").
 - A second position. The outlook carries one position for each player, so a player
   Sleeper lists at two is only moved into slots for the first. He is never moved out of
   a slot Sleeper already has him in.
@@ -1820,10 +1822,50 @@ steps were built that day; the last three are still open.
   those chances, they say it rests on the absence. The waiver reasons say the same for
   the week ahead, and the model's notes under start/sit and waivers say what it does.
 
+#### Questionable players
+
+- nflverse's own injury reports give the sit chance, so no other source is needed. They
+  were read as above, for the 2013 to 2026 regular seasons: each player's last status
+  before his team's kickoff, against whether he then played, and the usage model's
+  projection for him that week from only what was known before it, under half-point
+  scoring, for players projected for at least 5 points.
+- Players listed questionable sat 33.5% of the time in 2013-2019 and 32.2% in 2020-2026,
+  about one in three. (The one in four above counts every player with 5 chances the game
+  before, projected high or not.) Those who played scored 0.891 of their projection in
+  2013-2019 and 0.887 in 2020-2026, against 0.989 and 0.992 for players with no status.
+  By position the shares moved from one span to the other with no steady pattern, so
+  one share covers all positions. Practice reports split them further. Sleeper's
+  documented player object has a `practice_participation` field, empty in its example;
+  the tool does not read it yet.
+- The cut was tested on start/sit choices: each questionable player against every
+  healthy player at his position projected for 0.4 to 1.1 times his points that week,
+  starting whichever ranks higher. Fitted on 2013-2019, a cut to 0.85 to 0.9 scored best
+  for a manager who starts someone else once the player is ruled inactive, and a cut to
+  0.65 for one who never checks. On 2020-2026 (54,127 pairs), cutting to 0.89 gained
+  0.06 ± 0.01 points a choice for the manager who checks and 0.55 ± 0.02 for one who
+  does not. Taking the sit chance off as well, to 0.61, gained 1.06 ± 0.03 for the one
+  who does not check but lost 0.40 ± 0.03 for the one who does. The pairs share players,
+  so those margins are too narrow, but the signs held in both spans.
+- The tool tells the manager to check that a questionable starter is active and names
+  who to start if he is not, so it takes the cut, `QUESTIONABLE_SCORE` of 0.89, and
+  leaves the sit chance to the reasons. A player listed questionable for the next week to
+  be played is projected at 0.89 of his projection in start/sit, waivers, values and the
+  chance to win, and the points his absent teammates hand him are cut the same way. A
+  later week, and a week already played, are not cut. The reasons say how much was cut
+  and that about one in three sit. A player's value in the seasons after this one goes by
+  his projection before the cut.
+- On the same 2020-2026 players, the cut took the typical miss of questionable players
+  who played from 4.41 to 4.08 points, and their projections, 1.12 points too high
+  before, to 0.03 too low. The backtest itself still grades only players who played and
+  does not read questionable statuses, so it does not show the cut.
+- This ran on nflverse's public results with stand-in ids, in scratch code that is not
+  kept.
+
 Left out of the injuries:
 
-- A questionable player is projected in full and hands nothing on, though about one in
-  four sat. Counting his chance to sit in start/sit needs a source that gives it.
+- A questionable player hands nothing on to his teammates.
+- The sit chance itself, for a manager who does not check before kickoff. The owner
+  chose on 2026-12-18 to leave it out.
 - Injured free agents worth stashing, with a return date, which needs a documented source
   that gives one.
 - An injury report fresher than Sleeper's daily player list, for the alerts, which needs

@@ -19,9 +19,11 @@ A value below zero is a player a team in this league would not start.
 Each league's own scoring, slots and size go in, so the same player can be worth more in
 one league than another. Weeks in which a player has a bye, or is ruled out by an injury
 that only covers this week (out or doubtful), count nothing; he counts in full in the
-later weeks. A player on injured reserve, or with another status that rules him out,
-counts nothing in any week. Positions without projections, such as team defences and
-individual defenders, are not valued, and their slots are left out of the count.
+later weeks. A player listed questionable counts this week at his projection less the cut
+for that status, and his later seasons go by his projection before the cut. A player on
+injured reserve, or with another status that rules him out, counts nothing in any week.
+Positions without projections, such as team defences and individual defenders, are not
+valued, and their slots are left out of the count.
 
 In a dynasty league a player is also worth what he is expected to add in the seasons after
 this one, for as long as he is projected to play. With the age curve at his position
@@ -185,7 +187,10 @@ def season_points(weeks: Sequence[Mapping[str, PlayerOutlook]]) -> dict[str, Sea
     totals = {}
     for player_id in first:
         found = [week[player_id] for week in readings if player_id in week]
-        projected = [item.points for item in found if item.points is not None]
+        # The rate goes by his projection before any cut for being listed questionable.
+        projected = [
+            item.points + item.questionable_cut for item in found if item.points is not None
+        ]
         if not projected:
             continue
         played = [points for item in found if (points := _expected(item))]

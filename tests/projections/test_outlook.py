@@ -1,12 +1,13 @@
 import math
 from collections.abc import Collection, Mapping
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
 
 from sportstools.projections.base import PointsProjection, StatProjection
 from sportstools.projections.baseline import BaselineConfig
-from sportstools.projections.outlook import PlayerOutlook, Projector
+from sportstools.projections.outlook import QUESTIONABLE_SCORE, PlayerOutlook, Projector
 from sportstools.projections.spread import BASELINE_SPREAD_SCALE, DEFAULT_SPREAD
 from sportstools.sleeper.models import League, Player, ScoringSettings
 from tests.fakes import league_json, players_json, standard_dataset
@@ -250,3 +251,42 @@ def test_today_s_statuses_are_not_applied_to_a_week_already_played() -> None:
     projector.outlooks(league, ["103"], players, 2026, WEEK - 1)
 
     assert source.absent[0] is None
+
+
+@pytest.mark.parametrize(
+    ("status", "week", "points"),
+    [
+        (None, WEEK, 6.0),
+        ("Questionable", WEEK, 6.0 * QUESTIONABLE_SCORE),
+        ("questionable", WEEK, 6.0 * QUESTIONABLE_SCORE),
+        # The status covers the next game only, and says nothing about a week already played.
+        ("Questionable", WEEK + 1, 6.0),
+        ("Questionable", WEEK - 1, 6.0),
+    ],
+)
+def test_a_questionable_player_is_cut_for_the_next_week_only(
+    status: str | None, week: int, points: float
+) -> None:
+    players = {key: Player.model_validate(row) for key, row in players_json().items()}
+    players["103"] = players["103"].model_copy(update={"injury_status": status})
+    league = League.model_validate(league_json())
+
+    (receiver,) = Projector(standard_dataset(), source=CoveringSource()).outlooks(
+        league, ["103"], players, 2026, week
+    )
+
+    assert receiver.points == pytest.approx(points)
+    assert receiver.questionable_cut == pytest.approx(6.0 - points)
+    # The points from absent teammates are cut by the same share.
+    assert receiver.covering_points == pytest.approx(3.5 * points / 6.0)
+
+
+def test_the_questionable_reason_says_how_much_was_cut() -> None:
+    receiver = PlayerOutlook("103", "Wade Receiver", points=8.9, questionable_cut=1.1)
+
+    assert receiver.questionable_reason() == (
+        "About 1 in 3 players listed questionable sit, and those who play score about 11% "
+        "below their projection, so Wade Receiver's is cut by 1.1 points."
+    )
+    assert replace(receiver, questionable_cut=0.04).questionable_reason() is None
+    assert replace(receiver, questionable_cut=0.0).questionable_reason() is None
