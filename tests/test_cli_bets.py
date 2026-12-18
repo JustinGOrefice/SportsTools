@@ -1548,16 +1548,23 @@ def test_a_bet_added_after_a_failed_read_gets_its_own_second_try(
     assert said[-1].endswith("Not tried again: bet #1. Tried again in 1 minute: bet #2.")
 
 
-def test_prices_read_while_the_log_cannot_be_written_are_reported_and_the_watch_goes_on(
+def test_prices_read_while_the_log_cannot_be_written_are_read_again_a_minute_later(
     bets: Bets, settings: Settings
 ) -> None:
     assert bets("add", *MONEYLINE, "--odds", "+180", "--stake", "10") == 0
+    log = settings.bets_file.read_text(encoding="utf-8")
     bets.at(SUNDAY.replace(minute=50))
-    client = bets.odds_api.client()
+
+    def clock() -> float:  # the runner's time as it moves, not the time now
+        return bets.now.timestamp()
+
+    client = bets.odds_api.client(clock=clock, refresh=True)
 
     class SpoilsTheLog(AddsABet):
         def odds(self, sport: str, markets: Sequence[str], books: Sequence[str]) -> list[Event]:
-            settings.bets_file.write_text("not,a,bet,log\n1,2,3,4\n", encoding="utf-8")
+            if not self.added:
+                self.added = True
+                settings.bets_file.write_text("not,a,bet,log\n1,2,3,4\n", encoding="utf-8")
             return self.source.odds(sport, markets, books)
 
     said: list[str] = []
@@ -1569,9 +1576,16 @@ def test_prices_read_while_the_log_cannot_be_written_are_reported_and_the_watch_
         "Closing prices at Sun Dec 13, 12:50 PM EST: read, but not kept, because the bet log "
         "cannot be read or written now. "
     )
-    # The game is not read again, and the watch goes on.
-    assert watcher.step() == timedelta(minutes=5)
-    assert bets.odds_api.used == 1
+    assert said[-1].endswith(" Tried again in 1 minute: bet #1.")
+    # The owner finishes editing the log, and the game is read again a minute later.
+    settings.bets_file.write_text(log, encoding="utf-8")
+    assert watcher.step() == timedelta(minutes=1)
+    bets.at(SUNDAY.replace(minute=51))
+    assert watcher.step() == timedelta(0)
+    assert said[-1].startswith("Closing prices at Sun Dec 13, 12:51 PM EST\n#1 Dallas Cowboys")
+    (bet,) = read_log(settings.bets_file)
+    assert (bet.closing_odds, bet.closing_seen) == (180, SUNDAY.replace(minute=51))
+    assert bets.odds_api.used == 2
 
 
 def test_a_game_whose_props_fail_to_read_gets_a_second_try(

@@ -1429,8 +1429,9 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   kickoff windows costs 6 credits, and a bet in every window on all three markets about
   20, against the free plan's 500 a month. Each read is a fresh one, not one kept from
   the last ten minutes. Player props are left out unless you add `--props`, which reads
-  them one game at a time at up to a credit for each prop market. A read that fails is
-  tried once more a minute later. A game that has started is not read, so a computer that
+  them one game at a time at up to a credit for each prop market. A read that fails, or
+  whose prices can't be written because the log is open elsewhere, is tried once more a
+  minute later. A game that has started is not read, so a computer that
   was asleep at the time misses it. When the month's credits are used up, The Odds API
   refuses the read at no cost, and the watch says so. Stop it with Ctrl+C.
 

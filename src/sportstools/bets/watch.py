@@ -195,7 +195,7 @@ class Watch:
                 events, failed = read_prices(source, featured, reads)
                 usage = source.usage()
         except OddsError as error:
-            again, given_up = self._retry(reading, now, error)
+            again, given_up = self._retry(reading, now, final=_final(error))
             self._say(
                 f"Closing prices at {when(now, now.tzinfo)}: The Odds API could not be read "
                 f"({str(error).rstrip('.')}). {_later(again, given_up)}"
@@ -203,22 +203,25 @@ class Watch:
             return
         # A game whose props the provider would not answer gets its own second try.
         answered = [target for target in reading if failure(target, failed) is None]
-        self._done.update(key(target) for target in answered)
         missed: list[Missed] = []
         for target in reading:
             if (reason := failure(target, failed)) is not None:
-                again, _ = self._retry([target], now, reason.error)
+                again, _ = self._retry([target], now, final=_final(reason.error))
                 minutes = int(RETRY.total_seconds() // 60)
                 later = f". It is tried again in {minutes} minute" if again else ""
                 missed.append(Missed(target, reason.message + later))
         try:
             result = self._keep(answered, missed, events, now)
         except BetsError as error:
+            # The owner may be part way through editing the log. A read a minute later
+            # costs the same credits again, and still beats no closing price.
+            again, given_up = self._retry(answered, now, final=False)
             self._say(
                 f"Closing prices at {when(now, now.tzinfo)}: read, but not kept, because the "
-                f"bet log cannot be read or written now. {error}"
+                f"bet log cannot be read or written now. {error} {_later(again, given_up)}"
             )
             return
+        self._done.update(key(target) for target in answered)
         self._say(render_capture(result, now, usage, unread))
 
     def _keep(
@@ -246,14 +249,12 @@ class Watch:
         return Capture(result.bets, result.captured, [*result.missed, *missed])
 
     def _retry(
-        self, chosen: Sequence[Target], now: datetime, error: OddsError
+        self, chosen: Sequence[Target], now: datetime, *, final: bool
     ) -> tuple[list[Target], list[Target]]:
         """Count a failed try for each, and split them into those tried again a minute
-        later and those given up on."""
+        later and those given up on. A final failure is not tried again."""
         again: list[Target] = []
         given_up: list[Target] = []
-        # A used-up quota or a wrong key will be refused again, so neither is retried.
-        final = isinstance(error, OddsQuotaError | OddsKeyError)
         for target in chosen:
             tries = self._tries.get(key(target), 0) + 1
             self._tries[key(target)] = tries
@@ -264,6 +265,11 @@ class Watch:
                 self._retry_at[key(target)] = now + RETRY
                 again.append(target)
         return again, given_up
+
+
+def _final(error: OddsError) -> bool:
+    """A used-up quota or a wrong key will be refused again, so neither is retried."""
+    return isinstance(error, OddsQuotaError | OddsKeyError)
 
 
 def _later(again: Sequence[Target], given_up: Sequence[Target]) -> str:

@@ -1389,8 +1389,9 @@ what they printed. It reads the log every five minutes, sleeps until ten minutes
 next game an open bet or leg is on, reads every game kicking off then in one call and keeps
 the prices in the log as it stands after the read, so a bet added meanwhile is kept. Each
 game is read once, and a price already read within those ten minutes is not read again. A
-read is a fresh one, never a price kept from the last ten minutes. One that fails is tried
-again a minute later, once; a used-up quota or a wrong key is not tried again. Props are
+read is a fresh one, never a price kept from the last ten minutes. One that fails, or whose
+prices can't be written to the log, is tried again a minute later, once; a used-up quota or a
+wrong key is not tried again. Props are
 read only with `--props`.
 
 The cost is one credit for each of the three main markets the open bets are on, for each
