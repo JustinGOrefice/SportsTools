@@ -17,6 +17,7 @@ from sportstools.bets.bankroll import BankrollError, load_rules, standing
 from sportstools.bets.closing import (
     CLOSING_WINDOW,
     MARKET_KEY,
+    WATCH_LEAD,
     Capture,
     Missed,
     PropRead,
@@ -202,6 +203,19 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "--refresh",
         action="store_true",
         help="read prices again instead of reusing ones up to ten minutes old",
+    )
+    close.add_argument(
+        "--watch",
+        action="store_true",
+        help="keep running, and read each open bet's closing price shortly before its game "
+        "kicks off, once a game. Stop it with Ctrl+C",
+    )
+    close.add_argument(
+        "--lead",
+        type=int,
+        default=int(WATCH_LEAD.total_seconds() // 60),
+        metavar="MINUTES",
+        help="with --watch, how long before kickoff each price is read (default: %(default)s)",
     )
     close.add_argument(
         "--props",
@@ -639,7 +653,7 @@ def _close(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) 
         upcoming = next_due(bets, now)
         if upcoming is not None and upcoming.pick.kickoff is not None:
             text += (
-                f"\nThe next is {_what(upcoming)}, {upcoming.pick.event}, "
+                f"\nThe next is {what(upcoming)}, {upcoming.pick.event}, "
                 f"{when(upcoming.pick.kickoff, now.tzinfo)}."
             )
         return text
@@ -652,7 +666,7 @@ def _close(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) 
     if not reading:
         return "\n".join(unread)
     with odds() as source:
-        events, failed = _read_prices(source, featured, reads if args.props else [])
+        events, failed = read_prices(source, featured, reads if args.props else [])
         if args.props and reads:
             cache = (
                 "--refresh reads every game again."
@@ -666,12 +680,12 @@ def _close(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) 
         usage = source.usage()
     # A game whose props could not be read leaves those props unread, and the rest stands.
     result = capture(
-        bets, [target for target in reading if not _failed(target, failed)], events, now
+        bets, [target for target in reading if not failure(target, failed)], events, now
     )
     unanswered = [
         Missed(target, reason)
         for target in reading
-        if (reason := _failed(target, failed)) is not None
+        if (reason := failure(target, failed)) is not None
     ]
     result = Capture(result.bets, result.captured, [*result.missed, *unanswered])
     if result.captured:
@@ -679,7 +693,7 @@ def _close(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) 
     return render_capture(result, now, usage, unread)
 
 
-def _read_prices(
+def read_prices(
     source: OddsSource, featured: Sequence[Target], reads: Sequence[PropRead]
 ) -> tuple[list[Event], dict[str, str]]:
     """Every game with the markets the wanted bets and legs are on, and why the props of
@@ -712,14 +726,14 @@ def _read_prices(
     return events, failed
 
 
-def _failed(target: Target, failed: Mapping[str, str]) -> str | None:
+def failure(target: Target, failed: Mapping[str, str]) -> str | None:
     """Why a prop's game could not be read, or None when it was or the target is no prop."""
     if not target.is_prop or target.pick.event_id is None:
         return None
     return failed.get(target.pick.event_id)
 
 
-def _what(target: Target) -> str:
+def what(target: Target) -> str:
     """A bet, or a parlay's leg, by its number."""
     if target.leg is None:
         return f"bet #{target.bet.id}"

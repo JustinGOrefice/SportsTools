@@ -4,10 +4,11 @@ import argparse
 import math
 import re
 import sys
+import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from sportstools import __version__
@@ -16,6 +17,7 @@ from sportstools.backtest.command import add_backtest_command, run_backtest
 from sportstools.bets import commands as bets
 from sportstools.bets.log import read_log
 from sportstools.bets.models import BetsError
+from sportstools.bets.watch import Watch
 from sportstools.betting import (
     ReadCost,
     SmartBetChoices,
@@ -341,6 +343,10 @@ def whole_number_or_zero(text: str) -> int:
     if number < 0:
         raise argparse.ArgumentTypeError(f"{text!r} is not a whole number of 0 or more")
     return number
+
+
+# How the watch waits between looks at the bet log. Tests put a stand-in here.
+pause = time.sleep
 
 
 def current_time() -> datetime:
@@ -974,11 +980,37 @@ def run_bets(args: argparse.Namespace, settings: Settings, odds: OddsSource | No
     """The bets commands. They need no Sleeper account, and a key only to read prices."""
     now = current_time().astimezone(PENNSYLVANIA)
     refresh = getattr(args, "refresh", False)
+    if args.action == "close" and args.watch:
+        return watch_closes(args, settings, odds)
     try:
         print(bets.run(args, settings, now, lambda: odds_source(settings, odds, refresh)))
     except (bets.BetsError, OddsError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
+    return 0
+
+
+def watch_closes(args: argparse.Namespace, settings: Settings, odds: OddsSource | None) -> int:
+    """`bets close --watch`: read closing prices near each kickoff until stopped.
+
+    Each read is a fresh one, since a price kept from minutes before is not the close.
+    """
+    try:
+        watcher = Watch(
+            args.file or settings.bets_file,
+            lambda: odds_source(settings, odds, refresh=True),
+            lead=timedelta(minutes=args.lead),
+            props=args.props,
+            clock=lambda: current_time().astimezone(PENNSYLVANIA),
+            sleep=pause,
+            say=lambda line: print(line, flush=True),
+        )
+        watcher.run()
+    except BetsError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print("Stopped watching.", flush=True)
     return 0
 
 

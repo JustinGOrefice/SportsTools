@@ -1,6 +1,8 @@
 """The bets commands, run against a stand-in for The Odds API with made-up games and bets."""
 
-from datetime import datetime
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -9,9 +11,11 @@ import pytest
 from sportstools import cli
 from sportstools.bets.bankroll import HELPLINE
 from sportstools.bets.log import read_log
+from sportstools.bets.watch import Watch
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.odds.consensus import CONSENSUS_BOOKS
+from sportstools.odds.models import Event, OddsSource, Usage
 from sportstools.promos.models import PENNSYLVANIA
 from tests.odds.fakes import (
     API_KEY,
@@ -1189,3 +1193,382 @@ def test_a_prop_whose_market_is_not_the_provider_s_key_is_told_it_gets_no_close(
 
     assert bets("close", "--props") == 0
     assert bets.odds_api.used == 0
+
+
+# `bets close --watch`, with a clock the tests move on in place of sleeping.
+
+# Half an hour after the fake games kick off.
+AFTER_KICKOFF = datetime(2026, 12, 13, 13, 30, tzinfo=PENNSYLVANIA)
+PROP = (
+    "--book",
+    "fanduel",
+    "--game",
+    "chiefs",
+    "--market",
+    "player_pass_yds",
+    "--player",
+    "Quinn Backer",
+    "--pick",
+    "over",
+    "--point",
+    "250.5",
+    "--odds",
+    "-115",
+    "--stake",
+    "5",
+)
+
+
+class Pauses:
+    """Stands in for sleeping: moves the test's clock on, and stops the watch, as Ctrl+C
+    would, once the clock passes `until`."""
+
+    def __init__(self, runner: Bets, until: datetime) -> None:
+        self.runner = runner
+        self.until = until
+        self.seconds: list[float] = []
+        # Moments to jump to when the clock reaches them, as a computer that slept would.
+        self.jumps: dict[datetime, datetime] = {}
+
+    def __call__(self, seconds: float) -> None:
+        self.seconds.append(seconds)
+        moment = self.runner.now + timedelta(seconds=seconds)
+        moment = self.jumps.pop(moment, moment)
+        if moment > self.until:
+            raise KeyboardInterrupt
+        self.runner.at(moment)
+
+
+def watch_closes(
+    runner: Bets, monkeypatch: pytest.MonkeyPatch, until: datetime, *arguments: str
+) -> Pauses:
+    pauses = Pauses(runner, until)
+    monkeypatch.setattr(cli, "pause", pauses)
+    assert runner("close", "--watch", *arguments) == 0
+    return pauses
+
+
+def test_the_watch_reads_each_game_once_shortly_before_kickoff(
+    two_bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pauses = watch_closes(two_bets, monkeypatch, AFTER_KICKOFF)
+
+    assert capsys.readouterr().out.splitlines() == [
+        (
+            f"Watching {settings.bets_file}. Each open bet's closing price is read 10 minutes "
+            "before its game kicks off, once a game. Player props are left out: --props reads "
+            "them too. Stop with Ctrl+C."
+        ),
+        (
+            "Next read at Sun Dec 13, 12:50 PM EST, for bet #1 and bet #2, Dallas Cowboys at "
+            "Kansas City Chiefs."
+        ),
+        "Closing prices at Sun Dec 13, 12:50 PM EST",
+        "#1 Dallas Cowboys moneyline +180 at FanDuel, $10.00",
+        "    Dallas Cowboys at Kansas City Chiefs",
+        (
+            "    Closing price: +180, seen 10 min before kickoff. You took the same price, "
+            "an edge of -3.8% at the closing fair chance."
+        ),
+        "#2 Kansas City Chiefs -6.5 -105 at DraftKings, $20.00",
+        "    Dallas Cowboys at Kansas City Chiefs",
+        (
+            "    Closing line: -6.5 at -110, seen 10 min before kickoff. Your price pays "
+            "2.3% more, an edge of -2.4% at the closing fair chance."
+        ),
+        "",
+        (
+            "Prices come from The Odds API, which reported 498 credits left this month at "
+            "Sun Dec 13, 12:50 PM EST."
+        ),
+        "No open bet is waiting for a closing price. The log is read again every 5 minutes.",
+        "Stopped watching.",
+    ]
+    # One call, for the two markets the bets are on, and nothing after it.
+    assert two_bets.odds_api.used == 2
+    assert two_bets.odds_api.requests[-1].startswith(f"{ODDS_PATH}?markets=h2h%2Cspreads&")
+    moneyline, spread = read_log(settings.bets_file)
+    read_at = SUNDAY.replace(minute=50)
+    assert moneyline.closing_seen == spread.closing_seen == read_at
+    # It looked at the log every five minutes at most, and woke exactly at the read.
+    assert max(pauses.seconds) == 300
+    assert any(
+        two_bets.now - timedelta(seconds=sum(pauses.seconds[index:])) == read_at
+        for index in range(len(pauses.seconds))
+    )
+
+
+def test_a_price_read_by_hand_an_hour_out_is_read_again_nearer_kickoff(
+    two_bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    two_bets.at(SUNDAY)
+    assert two_bets("close") == 0
+    two_bets.at(SUNDAY.replace(minute=45))
+    capsys.readouterr()
+
+    watch_closes(two_bets, monkeypatch, AFTER_KICKOFF, "--lead", "5")
+
+    out = capsys.readouterr().out
+    assert "Next read at Sun Dec 13, 12:55 PM EST, for bet #1 and bet #2" in out
+    assert "seen 5 min before kickoff" in out
+    assert two_bets.odds_api.used == 4
+    assert {bet.closing_seen for bet in read_log(settings.bets_file)} == {SUNDAY.replace(minute=55)}
+
+
+def test_a_bet_whose_price_is_already_read_near_kickoff_is_not_read_again(
+    two_bets: Bets, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    two_bets.at(SUNDAY.replace(minute=55))
+    assert two_bets("close") == 0
+    capsys.readouterr()
+
+    watch_closes(two_bets, monkeypatch, AFTER_KICKOFF)
+
+    assert "No open bet is waiting for a closing price." in capsys.readouterr().out
+    assert two_bets.odds_api.used == 2
+
+
+def test_a_prop_is_read_only_when_the_watch_is_told_to(
+    bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert bets("add", *PROP) == 0
+    capsys.readouterr()
+
+    watch_closes(bets, monkeypatch, AFTER_KICKOFF)
+
+    assert capsys.readouterr().out.splitlines()[2:5] == [
+        "Closing prices at Sun Dec 13, 12:50 PM EST",
+        "",
+        (
+            "Not read: 1 player prop, which could cost up to 1 credit. Watch with --props to "
+            "read them."
+        ),
+    ]
+    assert bets.odds_api.used == 0
+    assert read_log(settings.bets_file)[0].closing_odds is None
+
+    bets.at(SUNDAY)
+    watch_closes(bets, monkeypatch, AFTER_KICKOFF, "--props")
+
+    lines = capsys.readouterr().out.splitlines()
+    assert (
+        "Player props are read too, at up to a credit for each prop market on a game." in (lines[0])
+    )
+    assert lines[3:6] == [
+        "#1 Quinn Backer over 250.5 (player_pass_yds) -115 at FanDuel, $5.00",
+        "    Dallas Cowboys at Kansas City Chiefs",
+        (
+            "    Closing line: 251.5 at -115, seen 10 min before kickoff. Your line is 1 point "
+            "better than the close."
+        ),
+    ]
+    assert bets.odds_api.used == 1
+
+
+def test_a_failed_read_is_tried_once_more_a_minute_later(
+    two_bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    two_bets.at(SUNDAY)
+    # The client tries a call four times before it gives up.
+    two_bets.odds_api.failures = [httpx.ConnectError("down")] * 4
+
+    watch_closes(two_bets, monkeypatch, AFTER_KICKOFF)
+
+    out = capsys.readouterr().out
+    assert (
+        "Closing prices at Sun Dec 13, 12:50 PM EST: The Odds API could not be read "
+        "(The Odds API did not answer /sports/americanfootball_nfl/odds after 4 attempts "
+        "(ConnectError)). Tried again in 1 minute: bet #1 and bet #2."
+    ) in out
+    assert "Next read at Sun Dec 13, 12:51 PM EST, for bet #1 and bet #2" in out
+    assert "Closing prices at Sun Dec 13, 12:51 PM EST\n#1 Dallas Cowboys" in out
+    assert all(bet.closing_odds is not None for bet in read_log(settings.bets_file))
+
+
+def test_a_read_that_fails_twice_or_a_used_up_quota_is_not_tried_again(
+    two_bets: Bets, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    two_bets.at(SUNDAY)
+    two_bets.odds_api.failures = [httpx.ConnectError("down")] * 8
+
+    watch_closes(two_bets, monkeypatch, AFTER_KICKOFF)
+
+    out = capsys.readouterr().out
+    assert "after 4 attempts (ConnectError)). Not tried again: bet #1 and bet #2." in out
+    assert out.count("could not be read") == 2
+
+    two_bets.at(SUNDAY)
+    quota = httpx.Response(401, json=error_json("OUT_OF_USAGE_CREDITS"))
+    two_bets.odds_api.failures = [quota]
+
+    watch_closes(two_bets, monkeypatch, AFTER_KICKOFF)
+
+    out = capsys.readouterr().out
+    assert (
+        "could not be read (The Odds API quota for this month is used up). Not tried again: "
+        "bet #1 and bet #2."
+    ) in out
+    assert out.count("could not be read") == 1
+    assert two_bets.odds_api.used == 0
+
+
+def test_a_computer_that_slept_through_kickoff_reads_nothing_late(
+    two_bets: Bets, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    two_bets.at(SUNDAY)
+    pauses = Pauses(two_bets, AFTER_KICKOFF)
+    pauses.jumps[SUNDAY.replace(minute=35)] = SUNDAY.replace(hour=13, minute=5)
+    monkeypatch.setattr(cli, "pause", pauses)
+
+    assert two_bets("close", "--watch") == 0
+
+    assert "Closing prices" not in capsys.readouterr().out
+    assert two_bets.odds_api.used == 0
+
+
+def test_the_watch_waits_for_a_log_and_says_when_it_cannot_read_one(
+    bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    bets.at(SUNDAY)
+    watch_closes(bets, monkeypatch, SUNDAY.replace(minute=45))
+    assert capsys.readouterr().out.splitlines()[1] == (
+        "No open bet is waiting for a closing price. The log is read again every 5 minutes."
+    )
+
+    settings.bets_file.write_text("not,a,bet,log\n1,2,3,4\n", encoding="utf-8")
+    watch_closes(bets, monkeypatch, SUNDAY.replace(minute=59))
+    out = capsys.readouterr().out
+    assert out.splitlines()[1].startswith(
+        "The bet log cannot be read now, so it is read again shortly. the bet log at "
+    )
+    # Said once, not on every look.
+    assert out.count("cannot be read now") == 1
+    assert out.splitlines()[-1] == "Stopped watching."
+
+    assert bets("close", "--watch", "--lead", "0") == 1
+    assert capsys.readouterr().err.strip() == "error: --lead is a number of minutes above zero"
+
+
+class AddsABet(OddsSource):
+    """Passes calls on, and logs a bet of its own while the prices are being read, as the
+    owner might while the watch runs."""
+
+    def __init__(self, source: OddsSource, runner: Bets) -> None:
+        self.source = source
+        self.runner = runner
+        self.added = False
+
+    def events(self, sport: str) -> list[Event]:
+        return self.source.events(sport)
+
+    def odds(self, sport: str, markets: Sequence[str], books: Sequence[str]) -> list[Event]:
+        if not self.added:
+            self.added = True
+            added = self.runner(
+                "add", *SPREAD, "--point", "-6.5", "--odds", "-105", "--stake", "20"
+            )
+            assert added == 0
+        return self.source.odds(sport, markets, books)
+
+    def event_odds(
+        self, sport: str, event_id: str, markets: Sequence[str], books: Sequence[str]
+    ) -> Event:
+        return self.source.event_odds(sport, event_id, markets, books)
+
+    def usage(self) -> Usage | None:
+        return self.source.usage()
+
+
+def test_a_bet_logged_during_a_read_is_kept(bets: Bets, settings: Settings) -> None:
+    assert bets("add", *MONEYLINE, "--odds", "+180", "--stake", "10") == 0
+    bets.at(SUNDAY.replace(minute=50))
+    source = AddsABet(bets.odds_api.client(), bets)
+
+    @contextmanager
+    def odds() -> Iterator[OddsSource]:
+        yield source
+
+    said: list[str] = []
+    watcher = Watch(
+        settings.bets_file, odds, clock=lambda: bets.now, sleep=lambda _: None, say=said.append
+    )
+
+    assert watcher.step() == timedelta(0)
+
+    moneyline, spread = read_log(settings.bets_file)
+    assert moneyline.closing_odds == 180
+    # The new bet is kept. Its price was not asked for in this read, so the next look reads it.
+    assert (spread.id, spread.closing_odds) == (2, None)
+    assert watcher.step() == timedelta(0)
+    assert read_log(settings.bets_file)[1].closing_odds == -110
+    assert said[0].startswith("Closing prices at Sun Dec 13, 12:50 PM EST")
+
+
+def a_watch(runner: Bets, settings: Settings, source: OddsSource, said: list[str]) -> Watch:
+    @contextmanager
+    def odds() -> Iterator[OddsSource]:
+        yield source
+
+    return Watch(
+        settings.bets_file, odds, clock=lambda: runner.now, sleep=lambda _: None, say=said.append
+    )
+
+
+def test_a_bet_added_after_a_failed_read_gets_its_own_second_try(
+    bets: Bets, settings: Settings
+) -> None:
+    assert bets("add", *MONEYLINE, "--odds", "+180", "--stake", "10") == 0
+    bets.at(SUNDAY.replace(minute=50))
+    said: list[str] = []
+    watcher = a_watch(bets, settings, bets.odds_api.client(), said)
+    bets.odds_api.failures = [httpx.ConnectError("down")] * 4
+    assert watcher.step() == timedelta(0)
+    assert said[-1].endswith("Tried again in 1 minute: bet #1.")
+
+    assert bets("add", *SPREAD, "--point", "-6.5", "--odds", "-105", "--stake", "20") == 0
+    bets.at(SUNDAY.replace(minute=51))
+    bets.odds_api.failures = [httpx.ConnectError("down")] * 4
+    assert watcher.step() == timedelta(0)
+
+    assert said[-1].endswith("Not tried again: bet #1. Tried again in 1 minute: bet #2.")
+
+
+def test_prices_read_while_the_log_cannot_be_written_are_reported_and_the_watch_goes_on(
+    bets: Bets, settings: Settings
+) -> None:
+    assert bets("add", *MONEYLINE, "--odds", "+180", "--stake", "10") == 0
+    bets.at(SUNDAY.replace(minute=50))
+    client = bets.odds_api.client()
+
+    class SpoilsTheLog(AddsABet):
+        def odds(self, sport: str, markets: Sequence[str], books: Sequence[str]) -> list[Event]:
+            settings.bets_file.write_text("not,a,bet,log\n1,2,3,4\n", encoding="utf-8")
+            return self.source.odds(sport, markets, books)
+
+    said: list[str] = []
+    watcher = a_watch(bets, settings, SpoilsTheLog(client, bets), said)
+
+    assert watcher.step() == timedelta(0)
+
+    assert said[-1].startswith(
+        "Closing prices at Sun Dec 13, 12:50 PM EST: read, but not kept, because the bet log "
+        "cannot be read or written now. "
+    )
+    # The game is not read again, and the watch goes on.
+    assert watcher.step() == timedelta(minutes=5)
+    assert bets.odds_api.used == 1
