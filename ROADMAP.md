@@ -1738,8 +1738,9 @@ steps were built that day; the last three are still open.
   before, projected high or not.) Those who played scored 0.891 of their projection in
   2013-2019 and 0.887 in 2020-2026, against 0.989 and 0.992 for players with no status.
   By position the shares moved from one span to the other with no steady pattern, so
-  one share covers all positions. Practice reports split them further, but Sleeper's
-  player list does not carry them.
+  one share covers all positions. Practice reports split them further. Sleeper's
+  documented player object has a `practice_participation` field, empty in its example;
+  the tool does not read it yet.
 - The cut was tested on start/sit choices: each questionable player against every
   healthy player at his position projected for 0.4 to 1.1 times his points that week,
   starting whichever ranks higher. Fitted on 2013-2019, a cut to 0.85 to 0.9 scored best
