@@ -593,10 +593,10 @@ def _same_game(recommendation: Recommendation, now: datetime) -> list[str]:
         ]
     if props:
         lines.append(
-            "    A player prop was measured as linked with its game's total and its sides, and "
-            "the fair chance counts that. A book counts it too, so where the link makes a "
-            "pair likelier, its price is likely nearer the one shown with the link counted "
-            "than the legs multiplied."
+            "    A player prop was measured as linked with its game's total, its sides and the "
+            "game's other props, and the fair chance counts that. A book counts it too, so "
+            "where the link makes a pair likelier, its price is likely nearer the one shown "
+            "with the link counted than the legs multiplied."
         )
     return lines
 
