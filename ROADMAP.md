@@ -1768,8 +1768,8 @@ steps were built that day; the last three are still open.
 Left out of the injuries:
 
 - A questionable player hands nothing on to his teammates.
-- Whether to take the sit chance off too, for a manager who does not check before
-  kickoff. That is the owner's call.
+- The sit chance itself, for a manager who does not check before kickoff. The owner
+  chose on 2026-12-18 to leave it out.
 - Injured free agents worth stashing, with a return date, which needs a documented source
   that gives one.
 - An injury report fresher than Sleeper's daily player list, for the alerts, which needs
