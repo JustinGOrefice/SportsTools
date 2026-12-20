@@ -77,6 +77,13 @@ REUSED = (
     f"Prices under {ODDS_MAX_AGE / 60:g} minutes old are reused, so reading again now "
     "costs nothing."
 )
+# With the moneylines, spreads and totals due kept, but not the games of every player prop
+# due, whose button says what reading them could cost.
+MAIN_REUSED = (
+    f"Prices under {ODDS_MAX_AGE / 60:g} minutes old are reused, so reading the moneylines, "
+    "spreads and totals again now costs nothing. Reading the player props as well still "
+    "costs credits."
+)
 
 
 Words = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
@@ -952,7 +959,8 @@ def closing_out(  # noqa: PLR0913 - each figure is the engine's, named
 
     `credits` is what reading the moneylines, spreads and totals due costs now, and
     `prop_credits` the most reading the props as well adds, with the prices kept from the
-    last ten minutes reused.
+    last ten minutes reused. A read is said to cost nothing only when neither costs a
+    credit: with the props still to pay for, only the rest is.
     """
     due_now = [*found.featured, *found.props]
     if due_now:
@@ -969,8 +977,10 @@ def closing_out(  # noqa: PLR0913 - each figure is the engine's, named
         return None
     if not key_set:
         lines.append(NO_KEY)
-    elif found.featured and not credits:
+    elif due_now and not credits and not prop_credits:
         lines.append(REUSED)
+    elif found.featured and not credits:
+        lines.append(MAIN_REUSED)
     if usage is not None:
         lines.append(usage_note(usage, now.tzinfo))
     return ClosingOut(

@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 from sportstools import cli
 from sportstools.api.engine import Engine, sentence
 from sportstools.api.login import NOT_LOGGED_IN
-from sportstools.api.reports import BETS_PAGE, NO_KEY, REUSED
+from sportstools.api.reports import BETS_PAGE, MAIN_REUSED, NO_KEY, REUSED
 from sportstools.bets.log import read_log, write_log
 from sportstools.bets.models import Bet
 from sportstools.cli import main
@@ -265,6 +265,27 @@ def test_a_prop_s_closing_price_is_read_only_with_the_props(
     assert odds_api.used == 1
     (prop,) = read_log(settings.bets_file)
     assert (prop.closing_odds, prop.closing_point) == (-115, 251.5)
+
+
+def test_with_only_the_moneylines_kept_the_page_says_the_props_still_cost(
+    client: TestClient, odds_api: FakeOddsApi, at: Callable[[datetime], None]
+) -> None:
+    add(client, **MONEYLINE, odds=180, stake=10)
+    add(client, **PROP, player=PASSER, point=250.5, odds=-115, stake=5)
+    at(SUNDAY)
+    without = read(client)
+
+    kept = closing(client)
+    with_props = read(client, props=True)
+    both = closing(client)
+
+    assert (without.status_code, with_props.status_code) == (200, 200)
+    # The moneyline's prices are kept, but not the prop's game: only that read is free.
+    assert (kept["credits"], kept["prop_credits"]) == (0, 1)
+    assert kept["lines"][2] == MAIN_REUSED
+    assert (both["credits"], both["prop_credits"]) == (0, 0)
+    assert both["lines"][2] == REUSED
+    assert odds_api.used == 2
 
 
 def test_with_nothing_due_a_read_reads_nothing_and_says_what_is_next(
