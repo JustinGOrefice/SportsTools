@@ -142,12 +142,55 @@ def test_a_prop_on_a_looked_up_game_keeps_your_own_words(
 
     assert code == 0
     assert capsys.readouterr().out.splitlines()[2] == (
-        "It will not get a closing price: a player prop needs its player, with --player, "
-        "and its side as the book names it, such as over or under, with --pick."
+        "It will not get a closing price until its player is named: "
+        "`sportstools bets player 1 NAME`, with the player's full name. If its pick, "
+        "Made-up Passer Over 249.5, is not the side as the book names it, such as over or "
+        "under, correct it in the log's selection column, with an over or under's line in "
+        "the point column."
     )
     (bet,) = read_log(settings.bets_file)
     assert (bet.selection, bet.event_id) == ("Made-up Passer Over 249.5", EVENT_ID)
     assert bet.event == "Dallas Cowboys at Kansas City Chiefs"
+
+
+def test_a_prop_logged_without_its_player_is_told_the_command_that_names_it(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = bets(
+        "add",
+        *("--book", "fanduel", "--game", "chiefs", "--market", "player_pass_yds"),
+        *("--pick", "over", "--point", "250.5", "--odds", "-115", "--stake", "5"),
+    )
+
+    assert code == 0
+    # An over has a side the book names, so only the player is asked for.
+    assert capsys.readouterr().out.splitlines()[2] == (
+        "It will not get a closing price until its player is named: "
+        "`sportstools bets player 1 NAME`, with the player's full name."
+    )
+    assert bets("close") == 0
+    assert "The next is" not in capsys.readouterr().out
+
+    assert bets("player", "1", "Made-up Passer") == 0
+    assert bets("close") == 0
+    assert capsys.readouterr().out.splitlines()[-1].startswith("The next is bet #1, ")
+
+
+def test_a_prop_with_another_side_is_asked_about_the_side_but_not_its_line(
+    bets: Bets, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = bets(
+        "add",
+        *("--book", "fanduel", "--game", "chiefs", "--market", "player_pass_yds"),
+        *("--pick", "Passer over", "--point", "250.5", "--odds", "-115", "--stake", "5"),
+    )
+
+    assert code == 0
+    closing = capsys.readouterr().out.splitlines()[2]
+    assert closing.endswith(
+        "with the player's full name. If its pick, Passer over, is not the side as the book "
+        "names it, such as over or under, correct it in the log's selection column."
+    )
 
 
 def test_a_prop_names_its_player(
@@ -1368,7 +1411,7 @@ def test_a_prop_whose_market_is_not_the_provider_s_key_is_told_it_gets_no_close(
     assert bets("add", "--book", "fanduel", "--game", "chiefs", *prop, *stake) == 0
     assert capsys.readouterr().out.splitlines()[-1] == (
         "It will not get a closing price: a player prop's --market is the odds provider's "
-        "name for it, in lower case with underscores, such as player_pass_yds"
+        "name for it, in lower case with underscores, such as player_pass_yds."
     )
     bets.at(SUNDAY)
 

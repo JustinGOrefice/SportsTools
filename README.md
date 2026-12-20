@@ -1509,7 +1509,8 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   log keeps your own words for any market but a moneyline, a spread or a total, which are
   on a team and take no player. A file to import can carry a `player` column too, and a
   log from before that column reads as it did. `bets player 2 "First Last"` names the
-  player of a prop already in the log, such as one logged before that column.
+  player of a prop already in the log, such as one logged before that column or without
+  `--player`, as the line `bets add` prints for it says.
 - **Profit boosts.** Give `--odds` as the book listed them, before the boost, and the boost
   in `--boost`: `--boost 50` for a 50% boost on the profit. When the book caps the extra
   winnings, `--boost-cap 25` gives the most it adds, in dollars. The log keeps both beside

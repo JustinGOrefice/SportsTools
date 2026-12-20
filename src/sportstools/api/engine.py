@@ -644,7 +644,10 @@ class Engine:
         # One bet is added at a time, so two presses cannot give two bets one number.
         with self._logging:
             placed = {"placed": now.replace(microsecond=0), **log_values(checked, boost)}
-            text = add_bet(self.settings.bets_file, placed, self.settings, now)
+            # Logged from the page, which names its own fields. A parlay's lines name none.
+            text = add_bet(
+                self.settings.bets_file, placed, self.settings, now, fields=reports.BET_FORM
+            )
         return reports.same_game_logged(text)
 
     def _promotions(self) -> Pruned | str:

@@ -349,7 +349,8 @@ class When:
 
 @dataclass(frozen=True)
 class Fields:
-    """What a refusal asks the owner to change, by the names of the fields they typed in.
+    """What a refusal asks the owner to change, and the line on a bet's closing price
+    names, by the names of the fields they typed in.
 
     A refusal points to what can be changed where it is read. `OPTIONS` names the options
     of `bets add`, and the web app's form names its own boxes. `LINK` and `LEG` name the
@@ -360,6 +361,8 @@ class Fields:
     kickoff: When
     # Asks for the line, after the sentence saying that the bet needs one.
     line: str
+    # Where the market is named, for a prop whose market is not the odds provider's key.
+    market: str
     # When no listed game fits: how to log the bet without one, or what becomes of a bet
     # already logged. It follows "Check the name, or" and "… is no longer listed:".
     unmatched: str
@@ -376,6 +379,7 @@ OPTIONS = Fields(
     placed=When("--placed"),
     kickoff=When("--kickoff"),
     line="Add --point, such as --point -6.5.",
+    market="--market",
     unmatched="log the bet with --event instead",
     after_kickoff=(
         "Log it with --event instead. If it was placed before kickoff, give that time with "
@@ -390,6 +394,7 @@ LINK = Fields(
     placed=OPTIONS.placed,
     kickoff=OPTIONS.kickoff,
     line=OPTIONS.line,
+    market=OPTIONS.market,
     unmatched="the bet stays in your own words, without a closing price",
     after_kickoff=(
         "It stays in your own words, without a closing price. If it was placed before "
@@ -407,6 +412,7 @@ LEG = Fields(
     placed=OPTIONS.placed,
     kickoff=OPTIONS.kickoff,
     line=OPTIONS.line,
+    market=OPTIONS.market,
     unmatched="the leg goes unmatched, and the parlay gets no closing price",
     after_kickoff=(
         "The leg goes unmatched, and the parlay gets no closing price. If the parlay was "
@@ -663,27 +669,31 @@ def log_placed(  # noqa: PLR0913 - `fields` names the caller's fields in a refus
         settings,
         now,
         event,
+        fields=fields,
     )
 
 
-def add_bet(
+def add_bet(  # noqa: PLR0913 - `fields` names the caller's fields in the closing line
     path: Path,
     values: Mapping[str, object],
     settings: Settings,
     now: datetime,
     event: Event | None = None,
+    *,
+    fields: Fields,
 ) -> str:
     """Add a bet to the log, numbered after the last one, and say what was logged.
 
     `values` are the bet's fields but its number. `event` is its game, when it was looked
-    up. A stake over the bankroll rules is logged all the same, with a line saying so.
+    up. A stake over the bankroll rules is logged all the same, with a line saying so. The
+    line on its closing price names a field as `fields` does.
     """
     bets = read_log(path, missing_ok=True)
     bet = _new_bet({"id": next_id(bets), **values})
     warning = _over_the_rules(bet, bets, settings, now)
     write_log(path, [*bets, bet])
     game = bet.event if bet.kickoff is None else f"{bet.event}, {when(bet.kickoff, now.tzinfo)}"
-    closing = _closing_hint(bet, event, now)
+    closing = _closing_hint(bet, event, now, fields)
     return f"Logged bet #{bet.id}: {pick(bet)}\n    {game}\n{closing}{warning}"
 
 
@@ -701,11 +711,13 @@ def _check_line(
         )
 
 
-# Why a prop whose market is not written as the odds provider's key gets no closing price.
-PROP_KEY = (
-    "a player prop's --market is the odds provider's name for it, in lower case with "
-    "underscores, such as player_pass_yds"
-)
+def _prop_key(fields: Fields) -> str:
+    """Why a prop whose market is not written as the odds provider's key gets no closing
+    price, naming the market as `fields` does."""
+    return (
+        f"a player prop's {fields.market} is the odds provider's name for it, in lower case "
+        "with underscores, such as player_pass_yds"
+    )
 
 
 def _check_leg_market(market: str, player: str | None) -> None:
@@ -715,7 +727,7 @@ def _check_leg_market(market: str, player: str | None) -> None:
         return
     if player is not None:
         if not MARKET_KEY.fullmatch(market):
-            raise BetLogError(PROP_KEY)
+            raise BetLogError(_prop_key(LEG))
         return
     if market.startswith("player_"):
         raise BetLogError(
@@ -727,8 +739,9 @@ def _check_leg_market(market: str, player: str | None) -> None:
     )
 
 
-def _closing_hint(bet: Bet, event: Event | None, now: datetime) -> str:
-    """Whether and how the bet can be given a closing price, for the owner to read."""
+def _closing_hint(bet: Bet, event: Event | None, now: datetime, fields: Fields) -> str:
+    """Whether and how the bet can be given a closing price, for the owner to read. A field
+    it names is named as `fields` does: the command line's options, or a form's boxes."""
     if event is not None and event.started(now):
         return "It will not get a closing price: the game has kicked off."
     if bet.is_parlay and same_game(bet):
@@ -748,13 +761,13 @@ def _closing_hint(bet: Bet, event: Event | None, now: datetime) -> str:
             "closing price. A prop is read one game at a time, at up to a credit for each "
             "prop market on the game."
         )
-    return _no_close_yet(bet)
+    return _no_close_yet(bet, fields)
 
 
-def _no_close_yet(bet: Bet) -> str:
+def _no_close_yet(bet: Bet, fields: Fields) -> str:
     """Why a bet that is not a parlay cannot be given a closing price as it is logged."""
     if bet.player is not None and not MARKET_KEY.fullmatch(bet.market):
-        return f"It will not get a closing price: {PROP_KEY}"
+        return f"It will not get a closing price: {_prop_key(fields)}."
     on_a_player = bet.player is not None or bet.market.startswith("player_")
     if bet.event_id is None and (bet.market in FEATURED_MARKETS or on_a_player):
         player = " --player NAME" if bet.player is None and on_a_player else ""
@@ -763,13 +776,31 @@ def _no_close_yet(bet: Bet) -> str:
             f"`sportstools bets link {bet.id} --game TEAM{player}`."
         )
     if bet.event_id is not None and on_a_player and bet.player is None:
+        # The bet is matched to its game, so `bets link` refuses it: `bets player` names
+        # the player, from the command line and the page alike.
         return (
-            "It will not get a closing price: a player prop needs its player, with --player, "
-            "and its side as the book names it, such as over or under, with --pick."
+            "It will not get a closing price until its player is named: "
+            f"`sportstools bets player {bet.id} NAME`, with the player's full name."
+            f"{_side_to_correct(bet)}"
         )
     return (
         "It will not get a closing price: that needs a moneyline, a spread, a total or a "
         "player prop, on a game and with its line, or a parlay whose legs are matched."
+    )
+
+
+def _side_to_correct(bet: Bet) -> str:
+    """For a prop whose pick may not be the book's name for its side, how to correct it.
+
+    An over or an under is one. Any other pick is read as the side's name, and no command
+    changes the pick of a bet in the log, so the log is where to correct it.
+    """
+    if bet.selection.casefold() in OVER_UNDER:
+        return ""
+    line = "" if bet.point is not None else ", with an over or under's line in the point column"
+    return (
+        f" If its pick, {bet.selection}, is not the side as the book names it, such as over "
+        f"or under, correct it in the log's selection column{line}."
     )
 
 
@@ -1004,7 +1035,7 @@ def _link(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) -
     )
     write_log(path, replace(bets, changed))
     game = f"{changed.event}, {when(event.kickoff, now.tzinfo)}"
-    closing = _closing_hint(changed, event, now)
+    closing = _closing_hint(changed, event, now, LINK)
     return f"Matched bet #{changed.id} to its game: {pick(changed)}\n    {game}\n{closing}"
 
 

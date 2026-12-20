@@ -1546,6 +1546,15 @@ price, and a leg goes unmatched, which leaves its parlay without one. A bet plac
 than the log says is corrected in the log's `placed` column, since neither command changes
 it.
 
+A prop matched to its game but logged without its player was told to add `--player` and
+`--pick`, which no command takes for a bet in the log, since `bets link` refuses one
+matched already ([#157](https://github.com/JustinGOrefice/SportsTools/issues/157)). Since
+2026-12-20 the line names `sportstools bets player N NAME`, which gives the prop its player
+from either the command line or the page. It asks about the side only when the pick is not
+over or under, and points to the log's `selection` column for it, as with `placed`. A prop
+whose market is not the provider's key is told so by the field it was typed in:
+`--market` on the command line, Market name on the Bets page.
+
 Closing prices are read near each kickoff without the owner since 2026-12-18
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6),
 [#78](https://github.com/JustinGOrefice/SportsTools/issues/78)). `bets close --watch`, in

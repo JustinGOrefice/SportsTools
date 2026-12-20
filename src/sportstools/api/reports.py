@@ -177,13 +177,15 @@ Words = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Figure = Annotated[float, Field(allow_inf_nan=False)]
 
 
-# What a refusal of a bet asks the owner to change, by the boxes of the Bets page's Add a
-# bet form (web/src/BetForms.tsx), where the command line names its options. The form
-# joins a day and a time typed in boxes of their own, so a time with no day comes alone.
+# What a refusal of a bet asks the owner to change, and the line on its closing price
+# names, by the boxes of the Bets page's Add a bet form (web/src/BetForms.tsx), where the
+# command line names its options. The form joins a day and a time typed in boxes of their
+# own, so a time with no day comes alone.
 BET_FORM = Fields(
     placed=When("Day placed", "Time placed"),
     kickoff=When("Day of the game", "Kickoff time"),
     line="Fill in Line, such as -6.5.",
+    market="Market name",
     unmatched="pick In my own words for the game instead",
     after_kickoff=(
         "Pick In my own words for the game instead. If it was placed before kickoff, fill "
