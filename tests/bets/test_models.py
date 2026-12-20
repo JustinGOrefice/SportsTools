@@ -148,6 +148,16 @@ def test_a_prop_names_its_player() -> None:
     assert bet().player is None
 
 
+def test_a_parlay_names_no_player_of_its_own() -> None:
+    parlay = {"market": "parlay", "selection": "Chiefs and Lions", "point": None, "leg_count": 2}
+
+    # Each leg names its player as it is matched, so the parlay's own would only read as if
+    # the bet were on him.
+    with pytest.raises(ValidationError, match="a parlay has no player of its own"):
+        bet(**parlay, event_id=None, player="Quinn Backer")
+    assert bet(**parlay, event_id=None).player is None
+
+
 def test_a_profit_boost_adds_to_what_a_win_pays_beyond_the_stake() -> None:
     plain = bet(market="h2h", point=None, odds=150, stake=20)
     boosted = bet(market="h2h", point=None, odds=150, stake=20, boost=50)

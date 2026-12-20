@@ -247,6 +247,23 @@ def test_a_log_from_before_the_player_column_still_reads() -> None:
     assert "player" in render_csv([only]).splitlines()[0].split(",")
 
 
+def test_a_parlay_with_a_player_of_its_own_stops_the_log_at_its_line() -> None:
+    parlay = bet(market="parlay", selection="Chiefs and Lions", point=None, leg_count=2)
+    header, row = render_csv([parlay]).splitlines()
+    cells = row.split(",")
+    cells[header.split(",").index("player")] = "Quinn Backer"
+    text = f"{header}\n{','.join(cells)}\n"
+
+    # As with any row the bet's checks refuse, the log reads again once the cell is cleared.
+    with pytest.raises(BetLogError) as refused:
+        parse_bets(text)
+
+    assert str(refused.value) == (
+        "the bet log has problems:\n"
+        "  line 2: a parlay has no player of its own: each leg names its player as it is matched"
+    )
+
+
 def test_a_log_from_before_the_boost_columns_still_reads() -> None:
     header = ",".join(OLD_COLUMNS)
     row = "1,2026-12-10T16:00:00-05:00,fanduel,americanfootball_nfl,Cowboys at Chiefs,,h2h,"

@@ -1508,7 +1508,8 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   For a player prop, give the player's full name in `--player` and the side in `--pick`,
   as in `--market player_pass_yds --player "First Last" --pick over --point 249.5`. The
   log keeps your own words for any market but a moneyline, a spread or a total, which are
-  on a team and take no player. A file to import can carry a `player` column too, and a
+  on a team and take no player. Nor does a parlay: each leg names its own player as it is
+  matched with `bets leg --player`. A file to import can carry a `player` column too, and a
   log from before that column reads as it did. `bets player 2 "First Last"` names the
   player of a prop already in the log, such as one logged before that column or without
   `--player`, as the line `bets add` prints for it says.
