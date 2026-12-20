@@ -51,6 +51,7 @@ from sportstools.odds.metered import MeteredSource
 from sportstools.odds.models import FEATURED_MARKETS, SPORT_WIDE_MARKETS, ListsCompetitions
 from sportstools.odds.pa_markets import MarketsListError, load_pa_markets
 from sportstools.odds.the_odds_api import NFL, KeepsPrices
+from sportstools.places import COMMANDS
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.nflverse import ATTRIBUTION, NflverseError, load_dataset
 from sportstools.projections.outlook import QUESTIONABLE_NOTE, PlayerOutlook, Projector
@@ -507,15 +508,15 @@ def show_week(
 ) -> int:
     """Print the start/sit calls or the waiver targets, and write the HTML page if asked."""
     if command == "waivers":
-        waivers = waiver_targets(context, lineups)
+        waivers = waiver_targets(context, lineups, COMMANDS)
         print(waiver_report.render_text(waivers))
         if html is not None:
-            write_page(html, start_sit(context, lineups), waivers)
+            write_page(html, start_sit(context, lineups, COMMANDS), waivers)
         return 0
-    report = start_sit(context, lineups)
+    report = start_sit(context, lineups, COMMANDS)
     print(render_text(report))
     if html is not None:
-        write_page(html, report, waiver_targets(context, lineups))
+        write_page(html, report, waiver_targets(context, lineups, COMMANDS))
     return 0
 
 
@@ -523,9 +524,9 @@ def chosen_week(args: argparse.Namespace, client: SleeperClient, season: int) ->
     """The week asked for, or this one. None, with an error printed, for a week that is over."""
     state = client.state()
     week: int = args.week or state.week
-    reason = week_over(state, season, week)
-    if reason is not None:
-        print(f"error: {reason}", file=sys.stderr)
+    over = week_over(state, season, week)
+    if over is not None:
+        print(f"error: {over.reason} {over.review}", file=sys.stderr)
         return None
     return week
 

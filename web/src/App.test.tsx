@@ -714,13 +714,12 @@ describe("the week picker", () => {
     );
   });
 
-  it("links a week that is over to its review, with the command as code", async () => {
+  it("links a week that is over to its review", async () => {
     serve({
       [`/api/leagues/${LEAGUE}/lineup?week=8`]: new Refusal(
         404,
         "Week 8 of 2026 is over. Each lineup is read as it is set now, so only week 15 and " +
-          "later can be looked at. `sportstools review --week 8` grades the lineup you set " +
-          "in week 8.",
+          "later can be looked at.",
         { review: { season: 2026, week: 8, text: "Review the lineup you set in week 8" } },
       ),
     });
@@ -728,10 +727,9 @@ describe("the week picker", () => {
     open(links.lineup(LEAGUE, 8));
 
     const refusal = await screen.findByRole("alert");
-    expect(refusal.querySelector("code")?.textContent).toBe("sportstools review --week 8");
     expect(refusal.textContent).toBe(
       "Week 8 of 2026 is over. Each lineup is read as it is set now, so only week 15 and later " +
-        "can be looked at. sportstools review --week 8 grades the lineup you set in week 8.",
+        "can be looked at.",
     );
     expect(
       screen.getByRole("link", { name: "Review the lineup you set in week 8" }).getAttribute("href"),

@@ -14,6 +14,7 @@ from sportstools.bets.log import write_log
 from sportstools.config import Settings
 from sportstools.exposure import report as exposure_report
 from sportstools.lineup import alerts, matchup_report, playoffs_report
+from sportstools.places import WEB_APP
 from sportstools.projections.models import Dataset
 from sportstools.projections.nflverse import ATTRIBUTION, NflverseError
 from sportstools.sleeper.models import RESEEDED, TWO_WEEK_FINAL
@@ -189,6 +190,10 @@ def test_lineup_gives_each_call_with_its_confidence(client: TestClient) -> None:
     assert lineup["calls"][1]["confidence_text"] == ""
     assert "Tad Ender" in names(lineup["bench"])
     assert body["notes"][0].startswith("Confidence is the probability")
+    # Where the command line names `sportstools backtest`, the page names its own.
+    assert body["notes"][2].startswith(
+        "These figures are estimates. The Backtest page checks them against past seasons"
+    )
     assert body["notes"][-2].startswith("Projections assume the player plays, and do not know")
     assert body["notes"][-1].startswith(
         "Player statistics, schedules, rosters and injury reports: nflverse"
@@ -298,8 +303,11 @@ def test_waivers_rank_the_targets_with_a_drop_and_a_bid(client: TestClient) -> N
     assert watched["Sore Catcher"].startswith("900 adds in the last 24 hours.")
     # Sleeper asks for the credit wherever its trending data is shown.
     assert "Trending adds: Sleeper." in body["notes"]
-    # The command line's notes, word for word, then the credit for the statistics.
-    assert body["notes"] == [*waiver_report.FOOTNOTES, ATTRIBUTION]
+    # The command line's notes, word for word but for the backtest, which the page names as
+    # the Backtest page, then the credit for the statistics.
+    expected = list(waiver_report.FOOTNOTES)
+    expected[expected.index(waiver_report.CHECKS)] = waiver_report.checks(WEB_APP)
+    assert body["notes"] == [*expected, ATTRIBUTION]
 
 
 def test_waivers_with_no_move_worth_making(recorder: Recorder, client: TestClient) -> None:
@@ -422,8 +430,14 @@ def test_matchup_gives_the_chance_to_win_and_both_lineups(
         ),
         "No projection, so each counts as 0: Kick Booter (K, KC).",
     ]
-    # The command line's notes, word for word.
-    assert body["notes"][: len(matchup_report.NOTES)] == list(matchup_report.NOTES)
+    # The command line's notes, word for word but for the backtest, which the page names.
+    *how, backtest = matchup_report.NOTES
+    assert body["notes"][: len(how)] == how
+    assert body["notes"][len(how)] == (
+        "These figures are estimates. The Backtest page checks the start/sit calls against "
+        "past seasons, and not this chance to win."
+    )
+    assert backtest not in body["notes"]
     assert body["notes"][-2].startswith("Projections assume the player plays")
     assert body["notes"][-1] == ATTRIBUTION
 
@@ -546,8 +560,13 @@ def test_playoffs_gives_the_chance_to_win_the_title(recorder: Recorder, client: 
         f"Synthetic Squad (you) {chance}, Rival Manager {theirs[2]}."
     ]
     assert playoffs["cautions"] == []
-    # The command line's notes, word for word.
-    assert body["notes"][: len(playoffs_report.NOTES)] == list(playoffs_report.NOTES)
+    # The command line's notes, word for word but for the backtest, which the page names.
+    *how, _ = playoffs_report.NOTES
+    assert body["notes"][: len(how)] == how
+    assert body["notes"][len(how)] == (
+        "These figures are estimates. The Backtest page checks the start/sit calls against "
+        "past seasons, and not this chance."
+    )
     assert body["notes"][-1] == ATTRIBUTION
 
 
@@ -582,7 +601,7 @@ def test_playoffs_before_they_start_give_the_chance_to_make_them(
     assert body["playoffs"]["cautions"][0].startswith("The playoffs start in week 16.")
     # The seeding waits on this week's games, so no bracket is drawn yet.
     assert body["playoffs"]["bracket"] == []
-    assert body["notes"][: len(playoffs_report.NOTES)] == list(playoffs_report.NOTES)
+    assert body["notes"][: len(playoffs_report.NOTES) - 1] == list(playoffs_report.NOTES[:-1])
 
 
 def test_playoffs_say_why_there_is_no_chance_to_make_them(
@@ -668,12 +687,13 @@ def test_alerts_list_what_needs_fixing_in_every_league(client: TestClient) -> No
     ]
     assert no_team["league"]["league_id"] == OTHER_LEAGUE_ID
     assert (no_team["alerts"], no_team["remark"]) == ([], alerts.NO_TEAM)
-    # The command line's notes, word for word after the age of the injury statuses.
+    # The command line's notes after the age of the injury statuses, but for the place that
+    # says whom to start: the page has a Lineup tab for each league.
     first, *rest = body["notes"]
     assert first.startswith("Injury statuses come from Sleeper's player list")
     assert rest == [
         "A starter whose game has kicked off is locked, so he is not checked.",
-        alerts.WHICH_ONE,
+        "The league's Lineup tab says which bench player to start, from the projections.",
         ATTRIBUTION,
     ]
 
@@ -697,6 +717,38 @@ def test_an_empty_slot_names_the_bench_players_who_could_fill_it(
     }
 
 
+def test_a_slot_nobody_on_the_bench_fits_sends_you_to_the_waivers_tab(
+    recorder: Recorder, client: TestClient
+) -> None:
+    roster = recorder.sleeper.routes[f"/league/{LEAGUE_ID}/rosters"][0]
+    # The running back is gone, and nobody else on the roster plays the position.
+    roster["starters"] = ["101", "0", "103", "106", "105"]
+    roster["players"] = ["101", "103", "105", "106", "108"]
+    roster["reserve"] = []
+
+    (alert,) = client.get(ALERTS).json()["teams"][0]["alerts"]
+
+    # The command line names `sportstools waivers`, where the page has a Waivers tab.
+    assert (alert["slot"], alert["remedy"]) == (
+        "RB",
+        "Nobody on your bench fits this slot. The league's Waivers tab ranks the free agents.",
+    )
+
+
+@pytest.mark.parametrize("path", ["/api/overview", ALERTS, LINEUP, WAIVERS, MATCHUP, PLAYOFFS])
+def test_a_league_page_names_no_command_it_has_a_tab_or_a_page_for(
+    recorder: Recorder, client: TestClient, path: str
+) -> None:
+    """The command line's notes name its commands. A page names its tabs and pages."""
+    # Two empty slots, so the alerts say whom to start.
+    roster = recorder.sleeper.routes[f"/league/{LEAGUE_ID}/rosters"][0]
+    roster["starters"] = ["101", "0", "103", "0", "105"]
+
+    body = client.get(path).json()
+
+    assert "sportstools" not in str(body)
+
+
 def test_alerts_say_when_nothing_needs_fixing(recorder: Recorder, client: TestClient) -> None:
     roster = recorder.sleeper.routes[f"/league/{LEAGUE_ID}/rosters"][0]
     roster["starters"] = ["101", "102", "103", "109", "105"]
@@ -706,7 +758,7 @@ def test_alerts_say_when_nothing_needs_fixing(recorder: Recorder, client: TestCl
 
     assert body["heading"] == "Lineup alerts for week 15 of 2026: none"
     assert (team["alerts"], team["remark"]) == ([], alerts.NOTHING_TO_FIX)
-    assert alerts.WHICH_ONE not in body["notes"]
+    assert not any("bench player to start" in note for note in body["notes"])
     assert client.get("/api/overview").json()["teams"][0]["alerts"] == 0
 
 
@@ -849,10 +901,10 @@ def test_a_week_that_is_over_is_not_found(client: TestClient, path: str) -> None
 
     assert response.status_code == 404
     assert response.json() == {
+        # The command line names `sportstools review`, where the page has the link below.
         "detail": (
             "Week 14 of 2026 is over. Each lineup is read as it is set now, so only week 15 "
-            "and later can be looked at. `sportstools review --week 14` grades the lineup "
-            "you set in week 14."
+            "and later can be looked at."
         ),
         # The page links to the week's review, in the engine's words.
         "review": {"season": 2026, "week": 14, "text": "Review the lineup you set in week 14"},

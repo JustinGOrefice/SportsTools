@@ -12,6 +12,7 @@ from sportstools.lineup.confidence import SAME_GAME_LINK
 from sportstools.lineup.playoffs import MatchOdds, TitleOdds
 from sportstools.lineup.race import RUNS, RaceOdds, Record, SeededTitle, seeds
 from sportstools.lineup.report import percent
+from sportstools.places import COMMANDS, Places, capital
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.sleeper.lineup import LeagueLineup
 
@@ -82,7 +83,7 @@ def race_no_games(week: int) -> str:
     return f"Sleeper does not pair every team in week {week}, {LEFT_OUT}"
 
 
-NOTES = (
+_HOW = (
     "The chance to make the playoffs plays out the regular season's games left "
     f"{RUNS:,} times, with each team's score in a week as below, and ranks the teams by "
     "record, then by points scored, as Sleeper seeds its bracket. A team is shown at 0% or "
@@ -101,9 +102,20 @@ NOTES = (
     "points.",
     "A starter on a bye, without an NFL team, ruled out or without a projection, such as a team "
     "defence, counts as 0, for every team.",
-    "These figures are estimates. `sportstools backtest` checks the start/sit calls against "
-    "past seasons, and not this chance.",
 )
+
+
+def _notes(places: Places) -> tuple[str, ...]:
+    """The notes, with the backtest named as `places` names it: a command, or a page."""
+    return (
+        *_HOW,
+        f"These figures are estimates. {capital(places.backtest)} checks the start/sit calls "
+        "against past seasons, and not this chance.",
+    )
+
+
+# The notes as the command line prints them.
+NOTES = _notes(COMMANDS)
 
 
 @dataclass(frozen=True)
@@ -471,8 +483,8 @@ def _text_team(team: TeamPlayoffs) -> str:
     return "\n".join(lines)
 
 
-def notes(report: PlayoffsReport) -> list[str]:
-    return [*NOTES, *([report.source_note] if report.source_note else []), ATTRIBUTION]
+def notes(report: PlayoffsReport, places: Places) -> list[str]:
+    return [*_notes(places), *([report.source_note] if report.source_note else []), ATTRIBUTION]
 
 
 def heading(report: PlayoffsReport) -> str:
@@ -481,4 +493,4 @@ def heading(report: PlayoffsReport) -> str:
 
 def render_text(report: PlayoffsReport) -> str:
     sections = [heading(report), *(_text_team(team) for team in report.teams)]
-    return "\n\n".join(sections) + "\n\n" + "\n".join(notes(report))
+    return "\n\n".join(sections) + "\n\n" + "\n".join(notes(report, COMMANDS))

@@ -14,6 +14,7 @@ from html import escape
 from sportstools.lineup import freshness
 from sportstools.lineup.advice import Advice, BenchCall, Call, Change, Move, Status
 from sportstools.lineup.freshness import DataAge
+from sportstools.places import COMMANDS, Places, capital
 from sportstools.projections.base import ProjectionSource
 from sportstools.projections.model import UsageModel
 from sportstools.projections.nflverse import ATTRIBUTION
@@ -26,16 +27,10 @@ NAME_WIDTH = 44
 # Beyond these a probability is shown as a bound, because the model is not that precise.
 NEAR_CERTAIN = 0.995
 
-NOTES = (
-    "Confidence is the probability that the starter outscores the best alternative: the "
-    "player who would come into the lineup in his place.",
-    "A call within 5 percentage points of 50% is a coin flip.",
-    "These figures are estimates. `sportstools backtest` checks them against past seasons, "
-    "on made-up leagues and not your own rosters, counting only players who went on to play, "
-    "with each game's betting line as it stood near kickoff.",
-    QUESTIONABLE_NOTE,
+# The last note when the baseline made the projections: what they do not know.
+BASELINE_NOTE = (
     "Projections assume the player plays, and do not know about snap counts or the "
-    "opposing defence.",
+    "opposing defence."
 )
 
 # The last note when the usage model made the projections, in place of the baseline's.
@@ -45,9 +40,32 @@ MODEL_NOTE = (
 )
 
 
-def notes_for(source: ProjectionSource) -> tuple[str, ...]:
-    """The start/sit notes, with what the source of the projections does not know."""
-    return (*NOTES[:-1], MODEL_NOTE) if isinstance(source, UsageModel) else NOTES
+def _notes(places: Places, last: str) -> tuple[str, ...]:
+    return (
+        "Confidence is the probability that the starter outscores the best alternative: the "
+        "player who would come into the lineup in his place.",
+        "A call within 5 percentage points of 50% is a coin flip.",
+        f"These figures are estimates. {capital(places.backtest)} checks them against past "
+        "seasons, on made-up leagues and not your own rosters, counting only players who went "
+        "on to play, with each game's betting line as it stood near kickoff.",
+        QUESTIONABLE_NOTE,
+        last,
+    )
+
+
+# The notes as the command line prints them, under the baseline's projections.
+NOTES = _notes(COMMANDS, BASELINE_NOTE)
+
+
+def source_note(source: ProjectionSource) -> str:
+    """What the source of the projections does not know, the last of the notes."""
+    return MODEL_NOTE if isinstance(source, UsageModel) else BASELINE_NOTE
+
+
+def notes_for(source: ProjectionSource, places: Places) -> tuple[str, ...]:
+    """The start/sit notes, with what the source of the projections does not know. The
+    backtest that checks the figures is named as `places` names it: a command, or a page."""
+    return _notes(places, source_note(source))
 
 
 @dataclass(frozen=True)

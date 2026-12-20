@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
+from sportstools.places import COMMANDS, Places, capital
 from sportstools.projections.models import Schedule
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.projections.outlook import RULED_OUT
@@ -43,13 +44,31 @@ LOCKED = "Every game this week has kicked off, so the lineup is locked."
 NOTHING_TO_FIX = (
     "Nothing to fix: every starter whose game is still to come has a game and no injury listed."
 )
-FREE_AGENTS = "`sportstools waivers` ranks the free agents."
-NOBODY_FITS = f"Nobody on your bench fits this slot. {FREE_AGENTS}"
-NOBODY_CAN_PLAY = (
-    "Nobody on your bench who fits this slot can play: each is on a bye, in a game that "
-    f"has kicked off, or ruled out by injury. {FREE_AGENTS}"
-)
-WHICH_ONE = "`sportstools start-sit` says which bench player to start, from the projections."
+
+
+def _free_agents(places: Places) -> str:
+    return f"{capital(places.waivers)} ranks the free agents."
+
+
+def _nobody_fits(places: Places) -> str:
+    return f"Nobody on your bench fits this slot. {_free_agents(places)}"
+
+
+def _nobody_can_play(places: Places) -> str:
+    return (
+        "Nobody on your bench who fits this slot can play: each is on a bye, in a game that "
+        f"has kicked off, or ruled out by injury. {_free_agents(places)}"
+    )
+
+
+def _which_one(places: Places) -> str:
+    return f"{capital(places.start_sit)} says which bench player to start, from the projections."
+
+
+# The command line's words. A page names its own tabs in their place.
+NOBODY_FITS = _nobody_fits(COMMANDS)
+NOBODY_CAN_PLAY = _nobody_can_play(COMMANDS)
+WHICH_ONE = _which_one(COMMANDS)
 
 
 class Problem(StrEnum):
@@ -216,10 +235,11 @@ def team_alerts(entry: LeagueLineup, matchup: Matchup | None, context: GameWeek)
     return TeamAlerts(entry, find_alerts(lineup, context))
 
 
-def remedy(alert: Alert) -> str:
-    """Who on the bench could take the slot, or why nobody there can."""
+def remedy(alert: Alert, places: Places) -> str:
+    """Who on the bench could take the slot, or why nobody there can, with where the free
+    agents are ranked as `places` names it."""
     if not alert.options:
-        return NOBODY_CAN_PLAY if alert.fitting else NOBODY_FITS
+        return _nobody_can_play(places) if alert.fitting else _nobody_fits(places)
     lead = "If he sits, you could start" if not alert.certain else "You could start"
     return f"{lead}: {', '.join(describe(player) for player in alert.options)}."
 
@@ -236,7 +256,7 @@ def remark(team: TeamAlerts) -> str | None:
 
 def _text_alert(alert: Alert) -> list[str]:
     indent = " " * (2 + SLOT_WIDTH)
-    return [f"  {alert.slot:<{SLOT_WIDTH}}{alert.message}", f"{indent}{remedy(alert)}"]
+    return [f"  {alert.slot:<{SLOT_WIDTH}}{alert.message}", f"{indent}{remedy(alert, COMMANDS)}"]
 
 
 def _text_team(team: TeamAlerts) -> str:
@@ -253,7 +273,7 @@ def _text_team(team: TeamAlerts) -> str:
     return "\n".join(lines)
 
 
-def notes(report: AlertReport) -> list[str]:
+def notes(report: AlertReport, places: Places) -> list[str]:
     zone = report.context.now.tzinfo
     fetched = (
         f" as of {when(report.statuses_as_of, zone)}" if report.statuses_as_of is not None else ""
@@ -264,7 +284,7 @@ def notes(report: AlertReport) -> list[str]:
         "A starter whose game has kicked off is locked, so he is not checked.",
     ]
     if report.count:
-        lines.append(WHICH_ONE)
+        lines.append(_which_one(places))
     lines.append(ATTRIBUTION)
     return lines
 
@@ -279,4 +299,4 @@ def heading(report: AlertReport) -> str:
 
 def render_text(report: AlertReport) -> str:
     sections = [heading(report), *(_text_team(team) for team in report.teams)]
-    return "\n\n".join(sections) + "\n\n" + "\n".join(notes(report))
+    return "\n\n".join(sections) + "\n\n" + "\n".join(notes(report, COMMANDS))

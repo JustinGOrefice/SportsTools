@@ -44,7 +44,21 @@ def test_the_review_grades_every_finished_week(client: TestClient) -> None:
     assert body["title"] == "Review of the lineups you set in weeks 1 to 14 of 2026"
     assert body["source"] == SOURCE
     assert body["message"] is None
-    assert body["notes"] == [*NOTES, ATTRIBUTION]
+    # The command line's notes, but for the places two of them send you to.
+    assert body["notes"] == [
+        *NOTES[:2],
+        (
+            "The tool's lineup is the one the league's Lineup tab would have picked from your "
+            "lineup and bench, with each week projected from only the results before it."
+        ),
+        (
+            "A stated percentage is the probability the tool gave that its pick would outscore "
+            "yours. One season of calls is too few to judge those figures by: the Backtest "
+            "page checks them on many more."
+        ),
+        *NOTES[4:],
+        ATTRIBUTION,
+    ]
     assert body["leagues"] == LEAGUES
     # The season's first league is the one reviewed when none is asked for.
     assert body["league"] == LEAGUE_ID
@@ -153,7 +167,8 @@ def test_the_review_says_what_the_command_says(
     printed = capsys.readouterr().out
 
     team = body["teams"][0]
-    lines = [body["title"], body["source"], *body["notes"]]
+    # Two notes name the page's tab and the Backtest page where the command names commands.
+    lines = [body["title"], body["source"], *body["notes"][:2], *body["notes"][4:]]
     lines += [*texts(team["summary"]), *texts(team["weeks"])]
     for line in lines:
         assert line in printed

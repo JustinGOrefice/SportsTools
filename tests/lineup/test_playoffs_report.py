@@ -43,6 +43,7 @@ from sportstools.lineup.playoffs_report import (
     weeks_label,
 )
 from sportstools.lineup.race import RaceOdds, Record, SeededTitle
+from sportstools.places import COMMANDS, WEB_APP
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.sleeper.lineup import LeagueLineup
 from sportstools.sleeper.models import League
@@ -342,7 +343,18 @@ def test_the_report_shows_each_league() -> None:
             ATTRIBUTION,
         ]
     )
-    assert notes(PlayoffsReport(2026, 15, report.generated, [])) == [*NOTES, ATTRIBUTION]
+    empty = PlayoffsReport(2026, 15, report.generated, [])
+    printed, shown = notes(empty, COMMANDS), notes(empty, WEB_APP)
+    assert printed == [*NOTES, ATTRIBUTION]
+    # A page names the Backtest page in place of the command.
+    assert shown == [
+        *NOTES[:-1],
+        (
+            "These figures are estimates. The Backtest page checks the start/sit calls against "
+            "past seasons, and not this chance."
+        ),
+        ATTRIBUTION,
+    ]
 
 
 # Four made-up teams a week from the end of the regular season, two of them in the playoffs.

@@ -20,6 +20,7 @@ from sportstools.lineup.report import (
     render_html,
     render_text,
 )
+from sportstools.places import COMMANDS, WEB_APP
 from sportstools.projections.baseline import Baseline
 from sportstools.projections.model import UsageModel
 from sportstools.sleeper.lineup import LeagueLineup
@@ -351,13 +352,29 @@ def test_names_are_escaped_in_the_html_report() -> None:
 def test_the_notes_say_what_the_source_of_the_projections_does_not_know() -> None:
     dataset = standard_dataset()
 
-    assert notes_for(Baseline(dataset)) == NOTES
-    assert notes_for(UsageModel(dataset)) == (*NOTES[:4], MODEL_NOTE)
+    baseline = notes_for(Baseline(dataset), COMMANDS)
+    model = notes_for(UsageModel(dataset), COMMANDS)
+
+    assert baseline == NOTES
+    assert model == (*NOTES[:4], MODEL_NOTE)
+
+
+def test_the_page_names_the_backtest_page_where_the_command_line_names_the_command() -> None:
+    notes = notes_for(Baseline(standard_dataset()), WEB_APP)
+
+    assert notes[2] == (
+        "These figures are estimates. The Backtest page checks them against past seasons, on "
+        "made-up leagues and not your own rosters, counting only players who went on to play, "
+        "with each game's betting line as it stood near kickoff."
+    )
+    # Every other note is the command line's.
+    assert notes[:2] == NOTES[:2]
+    assert notes[3:] == NOTES[3:]
 
 
 def test_a_report_shows_the_notes_it_was_given() -> None:
     starters = (("QB", player("1", "QB", 20.0)),)
-    shown = replace(report(starters), notes=notes_for(UsageModel(standard_dataset())))
+    shown = replace(report(starters), notes=notes_for(UsageModel(standard_dataset()), COMMANDS))
 
     text = render_text(shown)
     page = render_html(shown)

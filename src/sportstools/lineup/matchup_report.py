@@ -23,6 +23,7 @@ from sportstools.lineup.matchup import (
     Swap,
 )
 from sportstools.lineup.report import describe, describe_change, opponent, percent
+from sportstools.places import COMMANDS, Places, capital
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.sleeper.lineup import LeagueLineup
 
@@ -53,7 +54,8 @@ MINE_TITLE = "Your starters as set"
 UNDERDOG = "You are expected to lose, so a score that can swing high helps."
 FAVOURITE = "You are expected to win, so a steadier score helps."
 
-NOTES = (
+
+_HOW = (
     "The chance to win treats each starter's score as the start/sit calls do: spread "
     "normally around his projection, and independent of the others except that two players "
     f"in one game, on either team, are linked by the same setting as those calls, which is "
@@ -64,9 +66,20 @@ NOTES = (
     "without an NFL team, ruled out or without a projection counts as 0. A questionable starter "
     "counts as if he plays, at his projection less the cut for being listed questionable.",
     "Your opponent's lineup counts as it is set now.",
-    "These figures are estimates. `sportstools backtest` checks the start/sit calls against "
-    "past seasons, and not this chance to win.",
 )
+
+
+def _notes(places: Places) -> tuple[str, ...]:
+    """The notes, with the backtest named as `places` names it: a command, or a page."""
+    return (
+        *_HOW,
+        f"These figures are estimates. {capital(places.backtest)} checks the start/sit calls "
+        "against past seasons, and not this chance to win.",
+    )
+
+
+# The notes as the command line prints them.
+NOTES = _notes(COMMANDS)
 
 
 @dataclass(frozen=True)
@@ -339,8 +352,8 @@ def _text_team(team: TeamMatchup, week: int) -> str:
     return "\n".join(lines)
 
 
-def notes(report: MatchupReport) -> list[str]:
-    lines = list(NOTES)
+def notes(report: MatchupReport, places: Places) -> list[str]:
+    lines = list(_notes(places))
     if report.source_note:
         lines.append(report.source_note)
     lines.append(ATTRIBUTION)
@@ -350,4 +363,4 @@ def notes(report: MatchupReport) -> list[str]:
 def render_text(report: MatchupReport) -> str:
     heading = f"Chance to win in week {report.week} of {report.season}"
     sections = [heading, *(_text_team(team, report.week) for team in report.teams)]
-    return "\n\n".join(sections) + "\n\n" + "\n".join(notes(report))
+    return "\n\n".join(sections) + "\n\n" + "\n".join(notes(report, COMMANDS))

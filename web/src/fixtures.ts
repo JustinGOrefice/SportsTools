@@ -822,7 +822,7 @@ export const alertsPage: AlertsPage = {
     "Injury statuses come from Sleeper's player list as of Thu Dec 17, 7:00 AM EST. It is " +
       "fetched at most once a day, as Sleeper asks, so check the latest news before kickoff.",
     "A starter whose game has kicked off is locked, so he is not checked.",
-    "`sportstools start-sit` says which bench player to start, from the projections.",
+    "The league's Lineup tab says which bench player to start, from the projections.",
     "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
   ],
 };
@@ -931,8 +931,8 @@ export const reviewPage: ReviewPage = {
   message: null,
   notes: [
     "A stated percentage is the probability the tool gave that its pick would outscore yours. " +
-      "One season of calls is too few to judge those figures by: `sportstools backtest` " +
-      "checks them on many more.",
+      "One season of calls is too few to judge those figures by: the Backtest page checks " +
+      "them on many more.",
     "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
   ],
 };

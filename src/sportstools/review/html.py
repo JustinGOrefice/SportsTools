@@ -13,6 +13,7 @@ from html import escape
 
 from sportstools.lineup.report import CSS, html_prose
 from sportstools.outline import Item, nest
+from sportstools.places import COMMANDS
 from sportstools.review import report as review_report
 from sportstools.review.layout import Layout, Section, Table, TeamLayout
 from sportstools.review.season import SeasonReview, TeamReview
@@ -126,7 +127,7 @@ def lineups_html(report: SeasonReview) -> str:
         review_report.title(report),
         review_report.source_line(report),
         teams,
-        review_report.notes(),
+        review_report.notes(COMMANDS),
     )
 
 

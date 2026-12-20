@@ -744,6 +744,18 @@ Promotions page sends a price no longer worth taking to Add a bet on the Bets pa
 command line says each as before. The league pages name commands in the same way, which
 [#170](https://github.com/JustinGOrefice/SportsTools/issues/170) tracks.
 
+The league pages followed the same day
+([#170](https://github.com/JustinGOrefice/SportsTools/issues/170)). Where the command line
+names `sportstools backtest`, the estimates notes on a league's Lineup, Waivers, Matchup and
+Playoffs tabs and on the Review page name the Backtest page, whose run with its defaults
+checks what those notes describe. The alerts name the league's Lineup and Waivers tabs, and
+the Review page's note on the tool's lineup names the Lineup tab. A week that is over no
+longer names `sportstools review` on a page, which links to that week's review beneath it.
+The places are in `places.py`, as `bets/steps.py` has them for the betting pages, and the
+command line says each as before. Still named on a page: the Exposure page's note on a
+prop's player names `--player` and `bets player`, which the Bets page now has a form for.
+The trade and values notes name `sportstools backtest` too, but reach no page yet.
+
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, his bet log and his bankroll rules. Every path under `/api` answered, and each
 answer said what the command line had just printed: the lineup's changes with their

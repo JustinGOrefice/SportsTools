@@ -43,6 +43,7 @@ from sportstools.exposure.tally import Exposure
 from sportstools.odds.models import Usage
 from sportstools.odds.the_odds_api import API_KEY_SETTING, NFL, ODDS_MAX_AGE
 from sportstools.outline import Item, nest
+from sportstools.places import WEB_APP
 from sportstools.promos import report as promos_report
 from sportstools.promos.models import AnyPromotion, ParlayBoost
 from sportstools.promos.report import PromoReport, age, pair_name, usage_note, when
@@ -689,7 +690,7 @@ def review_page(  # noqa: PLR0913 - each is a part of the page the engine found,
         source=review_report.source_line(report),
         teams=[team_review_out(team) for team in report.teams],
         message=message,
-        notes=review_report.notes(),
+        notes=review_report.notes(WEB_APP),
     )
 
 

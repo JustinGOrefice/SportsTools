@@ -8,21 +8,19 @@ other reports. The figures here are results, so they keep Sleeper's two.
 from collections.abc import Sequence
 
 from sportstools.lineup.report import percent
+from sportstools.places import COMMANDS, Places
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.projections.sources import DESCRIPTIONS
 from sportstools.review.lineups import Calls, Scored, Summary, Swap, WeekReview, summarize
 from sportstools.review.season import SeasonReview, TeamReview
 from sportstools.waivers.report import weeks_label
 
-NOTES = (
+_RESULTS = (
     "Points are what each player scored under the league's own rules, as Sleeper recorded them.",
     "The best lineup is picked with the results in hand. Nobody could have set it every "
     "week: it shows what was there, not what could have been known.",
-    "The tool's lineup is the one `sportstools start-sit` would have picked from your "
-    "lineup and bench, with each week projected from only the results before it.",
-    "A stated percentage is the probability the tool gave that its pick would outscore "
-    "yours. One season of calls is too few to judge those figures by: `sportstools "
-    "backtest` checks them on many more.",
+)
+_REPLAY = (
     "A player did not play when his team had a game and nflverse has no statistics for him "
     "that week, which is also true of a player who was on the field and recorded none. The "
     "replay sits such a starter. The tool could only have sat him if Sleeper listed him as "
@@ -32,6 +30,23 @@ NOTES = (
     "Sleeper's past weeks do not say who was on the reserve or taxi list, so every player "
     "who was not starting counts as bench.",
 )
+
+
+def _notes(places: Places) -> tuple[str, ...]:
+    """The notes, with the commands they point to named as `places` names them."""
+    return (
+        *_RESULTS,
+        f"The tool's lineup is the one {places.start_sit} would have picked from your "
+        "lineup and bench, with each week projected from only the results before it.",
+        "A stated percentage is the probability the tool gave that its pick would outscore "
+        "yours. One season of calls is too few to judge those figures by: "
+        f"{places.backtest} checks them on many more.",
+        *_REPLAY,
+    )
+
+
+# The notes as the command line prints them.
+NOTES = _notes(COMMANDS)
 
 TABLE_HEADER = ("Week", "Yours", "Best", "On bench", "Tool", "Tool - yours", "Result")
 # How wide each of the table's columns is in the terminal, the result aside.
@@ -278,9 +293,10 @@ def graded_line(weeks: Sequence[int]) -> str:
     return f"Graded on {weeks_label(weeks)}."
 
 
-def notes() -> list[str]:
-    """The notes under the review, the credit for the statistics last."""
-    return [*NOTES, ATTRIBUTION]
+def notes(places: Places) -> list[str]:
+    """The notes under the review, the credit for the statistics last. The commands the
+    notes point to are named as `places` names them: commands, or the app's pages."""
+    return [*_notes(places), ATTRIBUTION]
 
 
 def review_link(season: int, week: int | None) -> str:
@@ -294,4 +310,4 @@ def render_text(report: SeasonReview) -> str:
     """The review for the terminal."""
     header = f"{title(report)}\n{source_line(report)}"
     sections = [_text_team(team) for team in report.teams]
-    return "\n\n".join([header, *sections, "\n".join(notes())])
+    return "\n\n".join([header, *sections, "\n".join(notes(COMMANDS))])

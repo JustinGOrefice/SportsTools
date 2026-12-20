@@ -81,6 +81,7 @@ from sportstools.odds.maths import decimal_from_american
 from sportstools.odds.metered import MeteredSource, Spent
 from sportstools.odds.pa_markets import PaMarkets, load_pa_markets
 from sportstools.odds.the_odds_api import ODDS_MAX_AGE, credit_cost
+from sportstools.places import WEB_APP
 from sportstools.projections.models import Dataset
 from sportstools.projections.nflverse import DATASET_MAX_AGE, load_dataset
 from sportstools.projections.outlook import Projector
@@ -388,7 +389,7 @@ class Engine:
         """The start/sit calls for every league the user is in, and the alerts on each."""
         with self._week(week, refresh) as (context, lineups, weeks):
             alerts = lineup_alerts(context.client, context.user, context.game_week(), lineups)
-            return WeekReport(context.user, start_sit(context, lineups), weeks, alerts)
+            return WeekReport(context.user, start_sit(context, lineups, WEB_APP), weeks, alerts)
 
     def alerts(self, week: int | None = None, *, refresh: bool = False) -> AlertsWeek:
         """What needs fixing in every league's lineup as it is set.
@@ -405,14 +406,14 @@ class Engine:
     ) -> WeekReport:
         """The start/sit calls for one league."""
         with self._week(week, refresh, league_id) as (context, lineups, weeks):
-            return WeekReport(context.user, start_sit(context, lineups), weeks)
+            return WeekReport(context.user, start_sit(context, lineups, WEB_APP), weeks)
 
     def waivers(
         self, league_id: str, week: int | None = None, *, refresh: bool = False
     ) -> WaiverWeek:
         """The waiver targets for one league."""
         with self._week(week, refresh, league_id) as (context, lineups, weeks):
-            return WaiverWeek(waiver_targets(context, lineups), weeks)
+            return WaiverWeek(waiver_targets(context, lineups, WEB_APP), weeks)
 
     def matchup(
         self, league_id: str, week: int | None = None, *, refresh: bool = False
@@ -984,9 +985,8 @@ class Engine:
             week = week or state.week
             over = week_over(state, year, week)
             if over is not None:
-                # The review looks back at the week, or at the whole of a season that is over.
-                reviewed = week if year == int(state.season) else None
-                raise WeekOverError(sentence(over), year, reviewed)
+                # The page links to the review of the week, or of the whole season, under it.
+                raise WeekOverError(sentence(over.reason), over.season, over.week)
             if not schedule.has_games(year, week):
                 raise NotFoundError(
                     f"The schedule has no regular-season games in week {week} of {season}."
