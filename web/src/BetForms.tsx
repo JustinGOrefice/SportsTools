@@ -128,7 +128,11 @@ function Field({
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      {hint !== undefined && <span className="soft">{hint}</span>}
+      {hint !== undefined && (
+        <span className="soft" id={`${id}-hint`}>
+          {hint}
+        </span>
+      )}
       {children}
     </div>
   );
@@ -147,13 +151,17 @@ export function AddBet({ onAdded }: { onAdded: () => void }) {
     setDraft((now) => ({ ...now, [name]: value }));
   }
 
-  function text(name: keyof Draft, id: string, extra: { placeholder?: string; type?: string } = {}) {
+  /**
+   * A box for one field. It has no placeholder: an example in grey reads as a value already
+   * there once the form clears, so examples go in the field's hint, which `hinted` ties to it.
+   */
+  function text(name: keyof Draft, id: string, extra: { type?: string; hinted?: boolean } = {}) {
     const value = draft[name];
     return (
       <input
         id={id}
         type={extra.type ?? "text"}
-        placeholder={extra.placeholder}
+        aria-describedby={extra.hinted === true ? `${id}-hint` : undefined}
         autoComplete="off"
         value={typeof value === "string" ? value : ""}
         onChange={(event) => {
@@ -224,16 +232,16 @@ export function AddBet({ onAdded }: { onAdded: () => void }) {
         {draft.lookup ? (
           <>
             <Field id="bet-team" label="Team" hint="Part of a team's name, such as chiefs.">
-              {text("game", "bet-team")}
+              {text("game", "bet-team", { hinted: true })}
             </Field>
             <Field id="bet-day" label="Day of the game" hint="For a bet placed a while ago.">
-              {text("kickoff", "bet-day", { type: "date" })}
+              {text("kickoff", "bet-day", { type: "date", hinted: true })}
             </Field>
           </>
         ) : (
           <>
-            <Field id="bet-event" label="Game">
-              {text("event", "bet-event", { placeholder: "Cowboys at Chiefs" })}
+            <Field id="bet-event" label="Game" hint="Such as Cowboys at Chiefs.">
+              {text("event", "bet-event", { hinted: true })}
             </Field>
             <Field id="bet-kickoff" label="Kickoff">
               {text("kickoff", "bet-kickoff", { type: "datetime-local" })}
@@ -257,32 +265,40 @@ export function AddBet({ onAdded }: { onAdded: () => void }) {
         </Field>
         {draft.market === "other" && (
           <>
-            <Field id="bet-other" label="Market name" hint="The odds provider's, for a prop.">
-              {text("other", "bet-other", { placeholder: "player_pass_yds" })}
+            <Field
+              id="bet-other"
+              label="Market name"
+              hint="The odds provider's, for a prop, such as player_pass_yds."
+            >
+              {text("other", "bet-other", { hinted: true })}
             </Field>
-            <Field id="bet-player" label="Player">
-              {text("player", "bet-player", { placeholder: "Patrick Mahomes" })}
+            <Field id="bet-player" label="Player" hint="The full name, for a prop.">
+              {text("player", "bet-player", { hinted: true })}
             </Field>
           </>
         )}
-        <Field id="bet-pick" label="Pick">
-          {text("pick", "bet-pick", { placeholder: "A team, over or under" })}
+        <Field id="bet-pick" label="Pick" hint="A team, over or under.">
+          {text("pick", "bet-pick", { hinted: true })}
         </Field>
         {WITH_A_LINE.has(draft.market) && (
-          <Field id="bet-point" label="Line">
-            {text("point", "bet-point", { placeholder: "-6.5" })}
+          <Field id="bet-point" label="Line" hint="Such as -6.5 or 44.5.">
+            {text("point", "bet-point", { hinted: true })}
           </Field>
         )}
         {draft.market === "parlay" && (
           <Field id="bet-legs" label="Legs">
-            {text("legs", "bet-legs", { placeholder: "3" })}
+            {text("legs", "bet-legs")}
           </Field>
         )}
-        <Field id="bet-odds" label="Odds" hint="As the book listed them, before any boost.">
-          {text("odds", "bet-odds", { placeholder: "-110" })}
+        <Field
+          id="bet-odds"
+          label="Odds"
+          hint="As the book listed them, before any boost, such as -110 or +150."
+        >
+          {text("odds", "bet-odds", { hinted: true })}
         </Field>
-        <Field id="bet-stake" label="Stake">
-          {text("stake", "bet-stake", { placeholder: "10" })}
+        <Field id="bet-stake" label="Stake" hint="In dollars.">
+          {text("stake", "bet-stake", { hinted: true })}
         </Field>
         <label className="check">
           <input
@@ -295,13 +311,13 @@ export function AddBet({ onAdded }: { onAdded: () => void }) {
           The stake was a bonus bet
         </label>
         <Field id="bet-boost" label="Profit boost, in percent">
-          {text("boost", "bet-boost", { placeholder: "50" })}
+          {text("boost", "bet-boost")}
         </Field>
         <Field id="bet-boost-cap" label="Boost cap, in dollars">
           {text("boostCap", "bet-boost-cap")}
         </Field>
         <Field id="bet-placed" label="Placed" hint="Now, if left empty.">
-          {text("placed", "bet-placed", { type: "datetime-local" })}
+          {text("placed", "bet-placed", { type: "datetime-local", hinted: true })}
         </Field>
         <Field id="bet-note" label="Note">
           {text("note", "bet-note")}
@@ -380,7 +396,6 @@ export function SettleBet({
           <input
             id={`${id}-payout`}
             type="text"
-            placeholder="12.50"
             autoComplete="off"
             value={payout}
             onChange={(event) => {

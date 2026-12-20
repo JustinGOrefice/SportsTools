@@ -161,6 +161,16 @@ describe("adding a bet", () => {
     expect(screen.getByRole("button", { name: "Log this bet" })).toHaveProperty("disabled", false);
   });
 
+  it("gives its examples in each field's hint, not as a placeholder that would read as a value", async () => {
+    await openLog();
+
+    const odds = screen.getByRole("textbox", { name: "Odds", description: /such as -110 or \+150\.$/ });
+    expect(odds.getAttribute("placeholder")).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Team", description: /such as chiefs\.$/ })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Stake", description: "In dollars." })).toBeTruthy();
+    expect(document.querySelectorAll(".bet-form [placeholder]")).toHaveLength(0);
+  });
+
   it("is there before the log is, to add the first bet", async () => {
     serve({ "/api/bets": noBetsPage });
 
