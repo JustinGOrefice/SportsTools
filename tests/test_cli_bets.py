@@ -265,7 +265,15 @@ def test_a_bet_on_a_team_names_no_player(
     assert not settings.bets_file.exists()
 
 
-@pytest.mark.parametrize(("market", "pick"), [("spreads", "chiefs"), ("totals", "over")])
+@pytest.mark.parametrize(
+    ("market", "pick"),
+    [
+        ("spreads", "chiefs"),
+        ("totals", "over"),
+        # A prop's over, before its player is named.
+        ("player_pass_yds", "over"),
+    ],
+)
 def test_a_spread_or_a_total_on_a_game_needs_its_line(
     bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str], market: str, pick: str
 ) -> None:

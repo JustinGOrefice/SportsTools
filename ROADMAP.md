@@ -1551,7 +1551,9 @@ A prop matched to its game but logged without its player was told to add `--play
 matched already ([#157](https://github.com/JustinGOrefice/SportsTools/issues/157)). Since
 2026-12-20 the line names `sportstools bets player N NAME`, which gives the prop its player
 from either the command line or the page. It asks about the side only when the pick is not
-over or under, and points to the log's `selection` column for it, as with `placed`. A prop
+over or under, and points to the log's `selection` column for it, as with `placed`. An over
+or under in a market named as a player prop's, such as `player_pass_yds`, is refused without
+its line even before its player is named, since no command adds the line later. A prop
 whose market is not the provider's key is told so by the field it was typed in:
 `--market` on the command line, Market name on the Bets page.
 

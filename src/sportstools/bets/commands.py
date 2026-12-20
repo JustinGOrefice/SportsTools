@@ -702,9 +702,12 @@ def _check_line(
 ) -> None:
     """A spread, a total or a player's over or under on a game needs its line.
 
-    Without it, the closing price could be for another line altogether.
+    Without it, the closing price could be for another line altogether. A prop is on a
+    player once it names one, or by its market's name, such as player_pass_yds, before
+    `bets player` names the player. No command adds the line to a bet matched to its game.
     """
-    over_under = player is not None and side.casefold() in OVER_UNDER
+    on_a_player = player is not None or market.startswith("player_")
+    over_under = on_a_player and side.casefold() in OVER_UNDER
     if point is None and (market in (SPREADS, TOTALS) or over_under):
         raise BetLogError(
             f"a spread, a total or an over or under on a player needs its line. {fields.line}"

@@ -435,6 +435,17 @@ class Refusal:
         ),
         pytest.param(
             Refusal(
+                {"game": "chiefs", "market": "player_pass_yds", "pick": "over"},
+                ("--game", "chiefs", "--market", "player_pass_yds", "--pick", "over"),
+                "A spread, a total or an over or under on a player needs its line. Fill in "
+                "Line, such as -6.5.",
+                "A spread, a total or an over or under on a player needs its line. Add "
+                "--point, such as --point -6.5.",
+            ),
+            id="a prop's over with no line, before its player is named",
+        ),
+        pytest.param(
+            Refusal(
                 {"event": "A game", "placed": "20:15"},
                 ("--event", "A game", "--placed", "20:15"),
                 "Time placed needs its day: fill in Day placed too.",
