@@ -644,6 +644,43 @@ words of its own, such as that American odds are at least +100, keeps them. The 
 reader still names its columns, since its answer is read beside the file, and the service's
 other paths name the value they refused, as before.
 
+The promotions form of Phase 5 followed on 2026-12-20
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), so a promotion that shows
+up in a book's app on a phone can be entered there:
+
+- The Promotions page has an **Add a promotion** form with a box for each setting of
+  `promos.toml`, and the boxes change with the kind: an amount for a bonus bet, a boost
+  and a stake for a profit boost, a boost for each number of legs for a parlay boost that
+  grows with them, a competition for a futures bet, and so on. The service takes the
+  settings by their names in the file (`promos/entry.py`), writes them as a `[[promotion]]`
+  table and reads that text back through the file's own checks, so what is checked is what
+  the file will say. Every promotion in `promos.example.toml` reads back the same way.
+- The table goes at the end of the file, which is made if there is none, and every line
+  already there stays as typed. The file is written beside itself and then over itself, as
+  pruning writes it, and only when it then reads as the promotions it held and the new one.
+  A promotion that is over already, or whose name another one has, is not added: the
+  same-game checks find a promotion by its name.
+- Under each promotion, **Remove** takes it out of the file after asking, with the comment
+  lines just above it, as pruning takes out one that is over. Using a promotion is the
+  owner's to say, since the tool never sees the book's account.
+- A refusal names the form's boxes, as the Add a bet form's do (#153): "Fill in Amount, in
+  dollars.", "Shortest odds are longer than Longest odds." Each check of a promotion as a
+  whole now has an error kind of its own (`promos/models.py`), which the file's refusals
+  word as before and the form's word by its boxes (`api/promo_form.py`). A test checks that
+  each box named is on the form and that each kind has its words.
+- A problem in a boosted price in the file was placed under `boosted_price`, as in
+  "promotion 1 (A): boosted_price: a boosted price needs its game", because the list of
+  kinds the file's refusals leave out of a place had missed it. The list is now read from
+  the kinds themselves.
+- With no promotions file, the page says the form makes one, where it pointed to `--file`,
+  which only the command line has.
+
+Left out: changing a promotion already entered, other than by taking it out and adding it
+again; a promotion entered on the command line other than in the file; and a check that its
+markets are on the Pennsylvania markets list, which the report makes when it reads prices.
+The form was drawn at a phone's width over a scratch file, and has not yet been used against
+the owner's promotions.
+
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, his bet log and his bankroll rules. Every path under `/api` answered, and each
 answer said what the command line had just printed: the lineup's changes with their

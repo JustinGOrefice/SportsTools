@@ -8,7 +8,8 @@ without one, since the login page is part of the app.
 
 Every GET only reads: nothing changes a league, a file or a setting, and none reads
 prices, which cost credits. The few POSTs do what a button in the web app asks for: log
-in or out, read prices, run the backtest, or add a bet placed to the log or settle one.
+in or out, read prices, run the backtest, add a bet placed to the log or settle one, or
+add a promotion to the promotions file or take one out.
 They are refused unless they come from the web app itself, so no other website can set
 one off through the owner's browser.
 """
@@ -17,7 +18,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, Header, Query, Request, Response
+from fastapi import Body, Depends, FastAPI, Header, Query, Request, Response
 from fastapi import Path as PathParam
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -27,7 +28,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from sportstools import __version__
 from sportstools.api import login as logins
-from sportstools.api import reports, schemas
+from sportstools.api import promo_form, reports, schemas
 from sportstools.api.engine import (
     LAST_WEEK,
     Engine,
@@ -175,13 +176,19 @@ def _add_headers(app: FastAPI) -> None:
 # page's boxes and none of the request's fields.
 BET_PATHS = frozenset({"/api/bets", "/api/bets/{bet_id}/settle"})
 
+# The path that takes a promotion typed in on the Promotions page.
+PROMO_PATH = "/api/promos"
+
 
 def _add_refusal_handler(app: FastAPI) -> None:
     @app.exception_handler(RequestValidationError)
     def invalid(request: Request, error: RequestValidationError) -> JSONResponse:
-        if getattr(request.scope.get("route"), "path", None) in BET_PATHS:
+        path = getattr(request.scope.get("route"), "path", None)
+        if path in BET_PATHS:
             # The first part of each place says where the value was, such as the body.
             return _error(422, sentence(cannot_save(error.errors(), skip=1)))
+        if path == PROMO_PATH and request.method == "POST":
+            return _error(422, sentence(promo_form.request_problems(error.errors())))
         return _error(422, refused_values(error))
 
 
@@ -280,6 +287,29 @@ def _add_promo_routes(app: FastAPI, engine: Engine, acted: Sequence[Any]) -> Non
     def promos() -> reports.PromosPage:
         """The best use of each promotion, from prices already read. It reads none."""
         return engine.promos()
+
+    @app.post(PROMO_PATH, dependencies=acted)
+    def add_promotion(
+        settings: Annotated[
+            dict[str, Any],
+            Body(
+                description=(
+                    "The promotion's settings, each named as in promos.toml, as "
+                    "promos.example.toml shows them for every kind."
+                ),
+            ),
+        ],
+    ) -> reports.PromoChangedOut:
+        """Add a promotion to the end of the promotions file, and say what was added.
+
+        The file is made if there is none yet. Every line already in it stays as it was.
+        """
+        return engine.add_promotion(settings)
+
+    @app.post("/api/promos/remove", dependencies=acted)
+    def remove_promotion(removed: reports.PromoRemoveIn) -> reports.PromoChangedOut:
+        """Take a promotion out of the promotions file, as when it has been used."""
+        return engine.remove_promotion(removed.name)
 
     @app.post("/api/promos/prices", dependencies=acted)
     def read_promo_prices() -> reports.PromosPage:

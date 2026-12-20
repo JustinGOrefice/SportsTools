@@ -65,6 +65,10 @@ REUSED = (
 )
 
 
+Words = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+Figure = Annotated[float, Field(allow_inf_nan=False)]
+
+
 class ItemOut(Schema):
     """A line of a report, with the lines the command line indents under it."""
 
@@ -102,12 +106,31 @@ class SameGameOut(Schema):
 
 class PromosPage(Schema):
     heading: str
+    # One card for each promotion, in the order of the report, so that `entered` and each
+    # same-game parlay's `section` name a card by its place.
     promotions: list[ItemOut]
+    # The name of the promotion each of `promotions` is about, in the same order, by which
+    # the page can take one out of the file.
+    entered: list[str]
     remarks: list[str]
     notes: list[str]
     prices: PricesOut
     # The same-game parlays whose price can be checked. Empty when there are none.
     same_game: list[SameGameOut]
+
+
+class PromoRemoveIn(Schema):
+    """A promotion to take out of the promotions file, such as one that has been used."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    name: Annotated[Words, Field(description="The promotion's name, as the page lists it.")]
+
+
+class PromoChangedOut(Schema):
+    """A promotion added to the file or taken out of it, in the engine's words."""
+
+    lines: list[ItemOut]
 
 
 class LogOut(Schema):
@@ -171,10 +194,6 @@ class BetsPage(Schema):
     open: str | None
     bets: list[BetItemOut]
     notes: list[str]
-
-
-Words = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
-Figure = Annotated[float, Field(allow_inf_nan=False)]
 
 
 # What a refusal of a bet asks the owner to change, and the line on its closing price
@@ -323,6 +342,21 @@ def outline(lines: Iterable[str]) -> list[ItemOut]:
 def sections(texts: Iterable[str]) -> list[ItemOut]:
     """Each section of a report, which starts at the margin, as one item."""
     return [item for text in texts for item in outline(text.splitlines())]
+
+
+def cards(texts: Iterable[str]) -> list[ItemOut]:
+    """Each section of a report as exactly one item, for a page that names an item by its
+    section's place, as the promotions page does to take a promotion out.
+
+    A section's lines are indented under its first, so this is `sections` as long as they
+    are. A line that is not is kept in its section's item, where `sections` would make it an
+    item of its own and put every item after it one place out.
+    """
+    found = []
+    for text in texts:
+        first, *more = outline(text.splitlines()) or [ItemOut(text="", items=[])]
+        found.append(ItemOut(text=first.text, items=[*first.items, *more]))
+    return found
 
 
 class TeamReviewOut(Schema):
@@ -550,7 +584,8 @@ def promos_page(report: PromoReport, state: PriceState) -> PromosPage:
     """The promotions with the best use of each, from prices already read."""
     return PromosPage(
         heading=promos_report.title(report),
-        promotions=sections(promos_report.sections(report)),
+        promotions=cards(promos_report.sections(report)),
+        entered=[recommendation.promotion.name for recommendation in report.recommendations],
         remarks=promos_report.remarks(report),
         notes=promos_report.footnotes(report),
         prices=prices_out(state, report.generated),
@@ -596,6 +631,11 @@ def bet_changed(text: str) -> BetChangedOut:
     return BetChangedOut(lines=outline(text.splitlines()))
 
 
+def promo_changed(text: str) -> PromoChangedOut:
+    """What adding a promotion or taking one out says, as the engine words it."""
+    return PromoChangedOut(lines=outline(text.splitlines()))
+
+
 def promos_unread(
     active: Sequence[AnyPromotion],
     expired: Sequence[AnyPromotion],
@@ -606,7 +646,8 @@ def promos_unread(
     """The active promotions as they were entered, while there are no prices to rate them."""
     return PromosPage(
         heading=promos_report.title(PromoReport(now, [])),
-        promotions=sections(promos_report.listing(active, now)),
+        promotions=cards(promos_report.listing(active, now)),
+        entered=[promotion.name for promotion in active],
         remarks=promos_report.expiry_remarks(removed, expired),
         notes=[],
         prices=prices_out(state, now),
@@ -620,6 +661,7 @@ def promos_missing(notice: str, now: datetime) -> PromosPage:
     return PromosPage(
         heading=promos_report.title(PromoReport(now, [])),
         promotions=[],
+        entered=[],
         remarks=[notice],
         notes=[],
         prices=prices_out(state, now),

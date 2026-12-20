@@ -354,6 +354,8 @@ export interface SameGamePair {
 export interface PromosPage {
   heading: string;
   promotions: Item[];
+  /** The name of the promotion each of `promotions` is about, in the same order. */
+  entered: string[];
   remarks: string[];
   notes: string[];
   prices: Prices;
@@ -367,6 +369,11 @@ export interface SameGameCheck {
   worth_taking: boolean;
   /** When it is worth taking, the command that logs it once placed. */
   log: { text: string; command: string } | null;
+}
+
+/** A promotion added to the promotions file or taken out of it, in the engine's words. */
+export interface PromoChanged {
+  lines: Item[];
 }
 
 /** A same-game parlay logged from the page, in the words `bets add` prints. */

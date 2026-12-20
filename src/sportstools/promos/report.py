@@ -321,7 +321,23 @@ def _heading(promotion: AnyPromotion, now: datetime) -> list[str]:
         lines.append(f"  Limits: {'; '.join(entered)}")
     if promotion.terms:
         lines.append(f"  Terms: {promotion.terms}")
-    return lines
+    return [kept_under(line) for line in lines]
+
+
+def kept_under(line: str) -> str:
+    """A line with what was typed in it, such as a promotion's terms, and every line break
+    typed there kept beneath the line: each line after the first is indented under it, and a
+    blank one is left out.
+
+    Without it, a second line of the terms would start at the margin, where the terminal
+    and the page both take it for the start of another promotion.
+    """
+    indent = len(line) - len(line.lstrip(" "))
+    parts = [part.strip() for part in line.splitlines() if part.strip()]
+    if not parts:
+        return line
+    first, *rest = parts
+    return "\n".join([" " * indent + first, *(" " * (indent + 2) + part for part in rest)])
 
 
 def _leg_lines(leg: Leg, now: datetime) -> list[str]:
@@ -680,7 +696,7 @@ def check_lines(found: SameGameCheck, promotion: ParlayBoost, now: datetime) -> 
     """What a price offered for a same-game parlay is worth with the boost."""
     parlay = found.parlay
     lines = [
-        f"{promotion.name}: {describe(promotion)}",
+        kept_under(f"{promotion.name}: {describe(promotion)}"),
         f"  {pair_name(parlay)}, offered at {american(found.price)}",
         *_parlay_lines(parlay, now, "    "),
     ]

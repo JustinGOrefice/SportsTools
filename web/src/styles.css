@@ -380,8 +380,8 @@ footer {
   overflow-wrap: anywhere;
 }
 
-/* The form on the bet log that adds a bet, one field under another to suit a phone. At
-   1rem, Safari on an iPhone does not zoom in to a field. */
+/* The forms that add a bet to the log and a promotion to the promotions file, one field
+   under another to suit a phone. At 1rem, Safari on an iPhone does not zoom in to a field. */
 .bet-form {
   background: var(--card);
   border: 1px solid var(--line);
@@ -433,8 +433,17 @@ footer {
   font-size: 1rem;
 }
 
-/* The form under each open bet that settles it. */
-.settle {
+/* A parlay boost that grows with the legs: a small box for each number of legs. */
+.bet-form .legs .field {
+  display: inline-flex;
+  margin: 0.5rem 0.75rem 0 0;
+  width: 4.5rem;
+}
+
+/* The form under each open bet that settles it, and the button under each promotion that
+   takes it out of the promotions file. */
+.settle,
+.remove {
   border-top: 1px solid var(--line);
   font-size: 0.9rem;
   margin-top: 0.6rem;
