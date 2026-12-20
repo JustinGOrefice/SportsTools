@@ -178,6 +178,45 @@ def test_a_bet_on_a_game_is_logged_as_the_command_line_logs_it(
     assert read_log(settings.bets_file) == [logged]
 
 
+PROP = {"book": "fanduel", "game": "chiefs", "market": "player_pass_yds", "pick": "over"}
+PROP_OPTIONS = (
+    "add", "--book", "fanduel", "--game", "chiefs", "--market", "player_pass_yds",
+    "--pick", "over", "--point", "250.5", "--odds", "-115", "--stake", "5",
+)  # fmt: skip
+
+
+def test_a_prop_logged_without_its_player_is_told_the_command_that_names_it(
+    client: TestClient, settings: Settings, command_line: Callable[..., list[str]]
+) -> None:
+    response = add(client, **PROP, point=250.5, odds=-115, stake=5)
+
+    lines = flat(response.json()["lines"])
+    assert lines[-1] == (
+        "It will not get a closing price until its player is named: "
+        "`sportstools bets player 1 NAME`, with the player's full name."
+    )
+    settings.bets_file.unlink()
+    assert command_line(*PROP_OPTIONS) == lines
+
+
+def test_a_prop_whose_market_is_not_the_provider_s_key_is_told_so_by_the_form_s_box(
+    client: TestClient, command_line: Callable[..., list[str]]
+) -> None:
+    prop = PROP | {"market": "Passing Yards", "player": "Made-up Passer"}
+
+    response = add(client, **prop, point=250.5, odds=-115, stake=5)
+
+    assert flat(response.json()["lines"])[-1] == (
+        "It will not get a closing price: a player prop's Market name is the odds provider's "
+        "name for it, in lower case with underscores, such as player_pass_yds."
+    )
+    printed = command_line(*PROP_OPTIONS, "--market", "Passing Yards", "--player", "Made-up Passer")
+    assert printed[-1] == (
+        "It will not get a closing price: a player prop's --market is the odds provider's "
+        "name for it, in lower case with underscores, such as player_pass_yds."
+    )
+
+
 COLLEGE = "americanfootball_ncaaf"
 COLLEGE_EVENTS = f"/sports/{COLLEGE}/events"
 
@@ -396,6 +435,17 @@ class Refusal:
         ),
         pytest.param(
             Refusal(
+                {"game": "chiefs", "market": "player_pass_yds", "pick": "over"},
+                ("--game", "chiefs", "--market", "player_pass_yds", "--pick", "over"),
+                "A spread, a total or an over or under on a player needs its line. Fill in "
+                "Line, such as -6.5.",
+                "A spread, a total or an over or under on a player needs its line. Add "
+                "--point, such as --point -6.5.",
+            ),
+            id="a prop's over with no line, before its player is named",
+        ),
+        pytest.param(
+            Refusal(
                 {"event": "A game", "placed": "20:15"},
                 ("--event", "A game", "--placed", "20:15"),
                 "Time placed needs its day: fill in Day placed too.",
@@ -502,7 +552,12 @@ def test_the_boxes_a_refusal_names_are_on_the_add_a_bet_form() -> None:
     form = BET_FORMS.read_text(encoding="utf-8")
     moments = (BET_FORM.placed, BET_FORM.kickoff)
 
-    for box in ["Line", *(name for when in moments for name in (when.name, when.time))]:
+    boxes = [
+        "Line",
+        BET_FORM.market,
+        *(name for when in moments for name in (when.name, when.time)),
+    ]
+    for box in boxes:
         assert f'label="{box}"' in form
     # The choice to name the game in your own words, beside looking it up by a team.
     assert "In my own words" in form
