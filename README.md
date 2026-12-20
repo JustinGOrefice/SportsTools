@@ -2013,7 +2013,8 @@ It keeps its own pages, so it opens without the service, but it never keeps an a
 #### On a phone
 
 These steps were tried on 2026-12-11 with an Android phone in Chrome, and with the service
-under WSL on Windows. The iPhone steps have not been tried yet.
+under WSL on Windows, and on 2026-12-20 with the service on Windows itself, with WSL in
+mirrored networking. The iPhone steps have not been tried yet.
 
 While the service listens on your network, every device there can reach it, and the
 password is all that keeps them out. Choose one you use nowhere else, and stop the service
@@ -2055,8 +2056,9 @@ when you are done.
      --tls-key ~/.config/sportstools/tls/server-key.pem
    ```
 
-5. **Under WSL, pass the port on from Windows.** WSL has an address of its own, which the
-   phone cannot reach. In PowerShell, run as administrator:
+5. **Under WSL, pass the port on from Windows.** This is for WSL's default networking,
+   NAT, where WSL has an address of its own, which the phone cannot reach. In PowerShell,
+   run as administrator:
 
    ```powershell
    $wsl = (wsl hostname -I).Trim().Split()[0]
@@ -2067,18 +2069,40 @@ when you are done.
    The rule opens the port only on a network Windows counts as private. If your home
    Wi-Fi is set to public, change it in Windows' network settings. WSL's address changes
    when WSL or Windows restarts, so after a restart run the first two lines again, with
-   `set` in place of `add`. On a computer that runs the service without WSL, skip this
-   step, though its firewall may still need port 8443 open.
+   `set` in place of `add`.
 
-6. **Check it from the computer.** From WSL,
+   Skip the port proxy, the first two lines, if WSL uses mirrored networking
+   (`networkingMode=mirrored` in `.wslconfig`). There WSL shares Windows' addresses, so the
+   phone reaches the service at Windows' address as it is. Skip it too on a computer that
+   runs the service without WSL, such as on Windows itself. Either way, the firewall may
+   still need port 8443 open.
+
+6. **Check it from the computer**, in the shell where you started the service, from the
+   top of the repository:
 
    ```bash
-   curl --cacert ~/.config/sportstools/tls/sportstools-ca.crt https://192.168.1.20:8443/api/notice
+   uv run python -c "import ssl, sys, urllib.request as r; c = ssl.create_default_context(cafile=sys.argv[1]); print(r.urlopen(sys.argv[2], context=c).read().decode())" ~/.config/sportstools/tls/sportstools-ca.crt https://192.168.1.20:8443/api/notice
    ```
 
-   answers `{"lines":[...]}`, and in PowerShell `Test-NetConnection 192.168.1.20 -Port 8443`
-   says `TcpTestSucceeded : True`. Every other path under `/api` answers 401 until you log
-   in.
+   It answers `{"lines":[...]}`. Every other path under `/api` answers 401 until you log
+   in. The line runs as it is in PowerShell too, with the authority's Windows path in place
+   of `~/...`: for certificates made under WSL, such as
+   `\\wsl.localhost\Ubuntu\home\<you>\.config\sportstools\tls\sportstools-ca.crt`. With
+   the port proxy of step 5, or with the service on Windows itself,
+   `Test-NetConnection 192.168.1.20 -Port 8443` in PowerShell also says
+   `TcpTestSucceeded : True`.
+
+   Two other checks fail although the service is fine:
+
+   - **Windows' own `curl.exe` cannot check this certificate.** It refuses it even with
+     `--cacert`: first with `schannel: the revocation status is unknown`, and with
+     `--ssl-no-revoke` with `schannel: error 0x00004000`. Windows reads the name in the
+     service's certificate, `SportsTools`, as a site name, which the authority does not
+     vouch for. The phone accepts the certificate, and so does OpenSSL, which the line
+     above and the `curl` of WSL use.
+   - **From WSL under mirrored networking, a service that runs on Windows** cannot be
+     reached at Windows' address: the connection is refused. Run the check in PowerShell
+     instead.
 
 7. **Trust the authority on the phone.** Send `sportstools-ca.crt` to the phone, by
    Google Drive or email. It holds no secret: without its key it cannot sign anything.
@@ -2104,8 +2128,8 @@ when you are done.
 To undo it all, remove the authority from the phone: on Android under Settings, User
 credentials (search for it), and on an iPhone by removing the profile under VPN & Device
 Management. Then delete both `~/.config/sportstools/tls` and the old
-`~/.config/sports-tools/tls` if it exists, and under WSL run in PowerShell as
-administrator:
+`~/.config/sports-tools/tls` if it exists. If you added the port proxy or the firewall
+rule of step 5, run in PowerShell as administrator:
 
 ```powershell
 netsh interface portproxy delete v4tov4 listenaddress=192.168.1.20 listenport=8443
