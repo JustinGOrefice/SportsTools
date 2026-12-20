@@ -89,8 +89,8 @@ describe("the review page", () => {
     expect(picker("League")).toHaveProperty("value", FIRST);
     expect(screen.queryByRole("option", { name: /All leagues/ })).toBeNull();
     expect(screen.queryByRole("heading", { name: "Commissioner Only", level: 2 })).toBeNull();
-    // The note that one season is too few calls to judge by, with the command as code.
-    expect(screen.getByText("sportstools backtest").tagName).toBe("CODE");
+    // The note that one season is too few calls to judge by, naming the Backtest page.
+    expect(screen.getByText(/the Backtest page checks them on many more/)).toBeTruthy();
     expect(screen.getByText(/nflverse \(CC BY 4.0\)/)).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Show the latest season" })).toBeNull();
   });

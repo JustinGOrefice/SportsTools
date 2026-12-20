@@ -1897,7 +1897,9 @@ code the command line runs, so the two cannot disagree:
   season has games left, with each team's record, points and chances, then the chance to
   win the title and the next match on the way, and each team that can still win it with
   its chance to reach the final and to win it. It has no week picker, because it always
-  looks ahead from the week it is now.
+  looks ahead from the week it is now. Where the command line's notes name
+  `sportstools backtest`, `start-sit` or `waivers`, the notes on these tabs, the alerts and
+  the review name the Backtest page and the league's Lineup and Waivers tabs.
 - **Promotions.** What `promos` prints: each active promotion in `promos.toml` with its
   best play, with and without a hedge. Opening it takes promotions that are over out of
   the file, as `promos` does. Under a parlay boost, each same-game parlay listed has a box

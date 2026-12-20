@@ -7,7 +7,7 @@ from sportstools.projections.models import Placement, Schedule
 from sportstools.projections.outlook import Projector
 from sportstools.sleeper.lineup import fetch_leagues
 from sportstools.sleeper.models import NflState, Player
-from sportstools.weekly import Week, returning, season_ages, week_over
+from sportstools.weekly import PastWeek, Week, returning, season_ages, week_over
 from tests.fakes import FakeSleeper, game, standard_dataset
 
 
@@ -21,21 +21,31 @@ def test_this_week_and_the_later_ones_are_not_over(week: int) -> None:
 
 
 def test_an_earlier_week_is_over_and_the_review_grades_it() -> None:
-    assert week_over(state(), 2026, 14) == (
+    over = week_over(state(), 2026, 14)
+
+    assert over is not None
+    assert (over.season, over.week) == (2026, 14)
+    assert over.reason == (
         "week 14 of 2026 is over. Each lineup is read as it is set now, so only week 15 and "
-        "later can be looked at. `sportstools review --week 14` grades the lineup you set in "
-        "week 14."
+        "later can be looked at."
     )
+    # The command line says how to look back at it. A page links to its review instead.
+    assert over.review == "`sportstools review --week 14` grades the lineup you set in week 14."
 
 
 def test_every_week_of_an_earlier_season_is_over() -> None:
-    expected = (
+    expected = PastWeek(
+        2025,
+        None,
         "the 2025 season is over. Each lineup is read as it is set now, so only this season "
-        "can be looked at. `sportstools review --season 2025` grades the lineups you set in it."
+        "can be looked at.",
     )
 
     assert week_over(state(), 2025, 15) == expected
     assert week_over(state(), 2025, 18) == expected
+    assert expected.review == (
+        "`sportstools review --season 2025` grades the lineups you set in it."
+    )
 
 
 def test_a_later_season_is_not_over() -> None:

@@ -43,7 +43,8 @@ from sportstools.lineup.race import (
     seeded_title,
     seeds,
 )
-from sportstools.lineup.report import Report, TeamAdvice, notes_for
+from sportstools.lineup.report import Report, TeamAdvice, notes_for, source_note
+from sportstools.places import Places
 from sportstools.projections.outlook import PlayerOutlook, Projector
 from sportstools.sleeper import SleeperClient
 from sportstools.sleeper.lineup import (
@@ -128,24 +129,47 @@ class Week:
         return GameWeek(self.projector.dataset.schedule, self.season, self.week, self.now)
 
 
-def week_over(state: NflState, season: int, week: int) -> str | None:
-    """Why a week is not looked at, because it is over. None for this week or a later one.
+@dataclass(frozen=True)
+class PastWeek:
+    """A week, or a whole season, that is over, so its lineups are not looked at."""
+
+    season: int
+    # None when the whole season is over.
+    week: int | None
+    # Why it is not looked at, without where to look back at it.
+    reason: str
+
+    @property
+    def review(self) -> str:
+        """The command that grades the lineups set in it. A page links to its review."""
+        if self.week is None:
+            return f"`sportstools review --season {self.season}` grades the lineups you set in it."
+        return (
+            f"`sportstools review --week {self.week}` grades the lineup you set in week "
+            f"{self.week}."
+        )
+
+
+def week_over(state: NflState, season: int, week: int) -> PastWeek | None:
+    """The week, or its season, when it is over. None for this week or a later one.
 
     Each lineup is read as it is set now, so an earlier week would put today's lineup in
     games that are over. The review grades the lineups that were set in them.
     """
     current = int(state.season)
     if season < current:
-        return (
+        return PastWeek(
+            season,
+            None,
             f"the {season} season is over. Each lineup is read as it is set now, so only "
-            f"this season can be looked at. `sportstools review --season {season}` grades "
-            "the lineups you set in it."
+            "this season can be looked at.",
         )
     if season == current and week < state.week:
-        return (
+        return PastWeek(
+            season,
+            week,
             f"week {week} of {season} is over. Each lineup is read as it is set now, so "
-            f"only week {state.week} and later can be looked at. `sportstools review "
-            f"--week {week}` grades the lineup you set in week {week}."
+            f"only week {state.week} and later can be looked at.",
         )
     return None
 
@@ -235,11 +259,12 @@ def returning(context: Week, pool: Iterable[str]) -> dict[str, Return]:
     return found
 
 
-def waiver_targets(context: Week, lineups: Sequence[LeagueLineup]) -> WaiverReport:
+def waiver_targets(context: Week, lineups: Sequence[LeagueLineup], places: Places) -> WaiverReport:
+    """The waiver targets of each team, with notes that name the backtest as `places` does."""
     adds = context.client.trending("add", lookback_hours=TRENDING_HOURS, limit=TRENDING_LIMIT)
     trending = {player.player_id: player.count for player in adds}
     teams = [TeamWaivers(entry, team_waivers(context, entry, trending)) for entry in lineups]
-    notes = footnotes_for(context.projector.source)
+    notes = footnotes_for(context.projector.source, places)
     return WaiverReport(context.season, context.week, teams, notes)
 
 
@@ -412,7 +437,8 @@ def data_age(context: Week) -> DataAge:
     )
 
 
-def start_sit(context: Week, lineups: Sequence[LeagueLineup]) -> Report:
+def start_sit(context: Week, lineups: Sequence[LeagueLineup], places: Places) -> Report:
+    """The start/sit calls of each team, with notes that name the backtest as `places` does."""
     ages = data_age(context)
     teams = [
         TeamAdvice(
@@ -428,7 +454,7 @@ def start_sit(context: Week, lineups: Sequence[LeagueLineup]) -> Report:
         )
         for entry in lineups
     ]
-    notes = notes_for(context.projector.source)
+    notes = notes_for(context.projector.source, places)
     return Report(context.season, context.week, context.now, teams, notes=notes, data_age=ages)
 
 
@@ -614,8 +640,8 @@ def matchup_chances(
     teams = [
         team_matchup(context, entry, locked=locked, whole_round=whole_round) for entry in lineups
     ]
-    source_note = notes_for(context.projector.source)[-1]
-    return MatchupReport(context.season, context.week, context.now, teams, source_note)
+    note = source_note(context.projector.source)
+    return MatchupReport(context.season, context.week, context.now, teams, note)
 
 
 class _LeagueWeeks:
@@ -1027,8 +1053,8 @@ def _match_scores(
 def title_chances(context: Week, lineups: Sequence[LeagueLineup]) -> PlayoffsReport:
     """The chance to win each league's title, through its playoff bracket."""
     teams = [team_playoffs(context, entry) for entry in lineups]
-    source_note = notes_for(context.projector.source)[-1]
-    return PlayoffsReport(context.season, context.week, context.now, teams, source_note)
+    note = source_note(context.projector.source)
+    return PlayoffsReport(context.season, context.week, context.now, teams, note)
 
 
 def exposure(

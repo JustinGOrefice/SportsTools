@@ -1,11 +1,13 @@
 from dataclasses import replace
 
 from sportstools.lineup.report import html_prose
+from sportstools.places import COMMANDS, WEB_APP
 from sportstools.projections.baseline import Baseline
 from sportstools.projections.model import UsageModel
 from sportstools.sleeper.lineup import LeagueLineup
 from sportstools.sleeper.models import League
 from sportstools.waivers.report import (
+    CHECKS,
     DYNASTY_INTRO,
     DYNASTY_NOTE,
     FOOTNOTES,
@@ -16,6 +18,7 @@ from sportstools.waivers.report import (
     ROLE_NOTE,
     TeamWaivers,
     WaiverReport,
+    checks,
     describe_bid,
     describe_move,
     dynasty_note,
@@ -85,16 +88,32 @@ def report(advice: WaiverAdvice | None, league: League = LEAGUE) -> WaiverReport
 def test_the_notes_say_what_the_source_of_the_projections_is_slow_to_notice() -> None:
     dataset = standard_dataset()
 
-    assert footnotes_for(Baseline(dataset)) == FOOTNOTES
-    model = footnotes_for(UsageModel(dataset))
+    baseline = footnotes_for(Baseline(dataset), COMMANDS)
+    model = footnotes_for(UsageModel(dataset), COMMANDS)
+
+    assert baseline == FOOTNOTES
     # The same notes in the same order, with the model's note on a change of role.
     assert model == tuple(MODEL_ROLE_NOTE if note == ROLE_NOTE else note for note in FOOTNOTES)
     assert ROLE_NOTE in FOOTNOTES
     assert ROLE_NOTE not in model
 
 
+def test_the_page_names_the_backtest_page_where_the_command_line_names_the_command() -> None:
+    dataset = standard_dataset()
+    shown = footnotes_for(UsageModel(dataset), WEB_APP)
+    printed = footnotes_for(UsageModel(dataset), COMMANDS)
+    backtest = checks(WEB_APP)
+
+    assert backtest == (
+        "These figures are estimates. The Backtest page checks the projections behind them "
+        "against past seasons, but not the waiver percentages or the bids."
+    )
+    # Every other note is the command line's.
+    assert shown == tuple(backtest if note == CHECKS else note for note in printed)
+
+
 def test_the_text_report_prints_the_notes_it_was_given() -> None:
-    notes = footnotes_for(UsageModel(standard_dataset()))
+    notes = footnotes_for(UsageModel(standard_dataset()), COMMANDS)
     entry = LeagueLineup(LEAGUE, None)
 
     text = render_text(WaiverReport(2026, 15, [TeamWaivers(entry, None)], notes))

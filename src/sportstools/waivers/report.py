@@ -18,6 +18,7 @@ from sportstools.lineup.report import (
     percent,
     team_title,
 )
+from sportstools.places import COMMANDS, Places, capital
 from sportstools.projections.base import ProjectionSource
 from sportstools.projections.model import UsageModel
 from sportstools.projections.nflverse import ATTRIBUTION
@@ -73,14 +74,26 @@ NOTES = (
     "Trending adds: Sleeper.",
 )
 
-# What the backtest covers here. It grades projections and start/sit calls, not waiver moves.
-CHECKS = (
-    "These figures are estimates. `sportstools backtest` checks the projections behind them "
-    "against past seasons, but not the waiver percentages or the bids."
-)
 
-# Every note in the order it is shown, without the credit for the statistics.
-FOOTNOTES = (*NOTES[:2], CHECKS, *NOTES[2:])
+def checks(places: Places) -> str:
+    """What the backtest covers here. It grades projections and start/sit calls, not waiver
+    moves. It is named as `places` names it: a command, or a page."""
+    return (
+        f"These figures are estimates. {capital(places.backtest)} checks the projections "
+        "behind them against past seasons, but not the waiver percentages or the bids."
+    )
+
+
+# The command line's note on what the backtest covers.
+CHECKS = checks(COMMANDS)
+
+
+def _footnotes(places: Places) -> tuple[str, ...]:
+    return (*NOTES[:2], checks(places), *NOTES[2:])
+
+
+# Every note in the order the command line shows it, without the credit for the statistics.
+FOOTNOTES = _footnotes(COMMANDS)
 
 # The note on a change of role when the usage model made the projections, in place of
 # `ROLE_NOTE`. The model reads snap counts and injury statuses, so it sees a new role
@@ -93,11 +106,13 @@ MODEL_ROLE_NOTE = (
 )
 
 
-def footnotes_for(source: ProjectionSource) -> tuple[str, ...]:
-    """The waiver notes, with what the source of the projections is slow to notice."""
+def footnotes_for(source: ProjectionSource, places: Places) -> tuple[str, ...]:
+    """The waiver notes, with what the source of the projections is slow to notice, and the
+    backtest named as `places` names it."""
+    footnotes = _footnotes(places)
     if not isinstance(source, UsageModel):
-        return FOOTNOTES
-    return tuple(MODEL_ROLE_NOTE if note == ROLE_NOTE else note for note in FOOTNOTES)
+        return footnotes
+    return tuple(MODEL_ROLE_NOTE if note == ROLE_NOTE else note for note in footnotes)
 
 
 @dataclass(frozen=True)

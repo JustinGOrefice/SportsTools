@@ -20,6 +20,7 @@ from sportstools.lineup.matchup import Entry, MatchupOutlook, Side
 from sportstools.lineup.matchup_report import MatchupReport
 from sportstools.lineup.playoffs_report import PlayoffOutlook, PlayoffRace, PlayoffsReport
 from sportstools.lineup.report import Report, TeamAdvice
+from sportstools.places import WEB_APP
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LeagueLineup
@@ -485,7 +486,7 @@ def alert_out(alert: Alert) -> AlertOut:
         slot=alert.slot,
         certain=alert.certain,
         message=alert.message,
-        remedy=lineup_alerts.remedy(alert),
+        remedy=lineup_alerts.remedy(alert, WEB_APP),
     )
 
 
@@ -508,7 +509,7 @@ def alerts_page(report: AlertReport, weeks: Weeks) -> AlertsPage:
         generated=context.now,
         heading=lineup_alerts.heading(report),
         teams=[team_alerts_out(team) for team in report.teams],
-        notes=lineup_alerts.notes(report),
+        notes=lineup_alerts.notes(report, WEB_APP),
     )
 
 
@@ -639,7 +640,7 @@ def matchup_page(report: MatchupReport, weeks: Weeks) -> MatchupPage:
             else None
         ),
         skipped=team.skipped,
-        notes=matchup_report.notes(report),
+        notes=matchup_report.notes(report, WEB_APP),
     )
 
 
@@ -680,5 +681,5 @@ def playoffs_page(report: PlayoffsReport) -> PlayoffsPage:
         race_skipped=team.race_skipped,
         playoffs=playoffs_out(team.outlook) if team.outlook else None,
         skipped=team.skipped,
-        notes=playoffs_report.notes(report),
+        notes=playoffs_report.notes(report, WEB_APP),
     )
