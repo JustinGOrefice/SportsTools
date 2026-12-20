@@ -2073,9 +2073,21 @@ when you are done.
 
    Skip the port proxy, the first two lines, if WSL uses mirrored networking
    (`networkingMode=mirrored` in `.wslconfig`). There WSL shares Windows' addresses, so the
-   phone reaches the service at Windows' address as it is. Skip it too on a computer that
-   runs the service without WSL, such as on Windows itself. Either way, the firewall may
-   still need port 8443 open.
+   phone reaches the service at Windows' address as it is. The rule above is not enough
+   there: traffic coming in to WSL also passes the Hyper-V firewall, which blocks it by
+   default. Allow the port in that firewall too, in PowerShell as administrator:
+
+   ```powershell
+   New-NetFirewallHyperVRule -Name "SportsTools8443" -DisplayName "SportsTools 8443" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8443 -Profiles Private
+   ```
+
+   The ID stands for WSL. This is the rule in Microsoft's documentation of WSL networking,
+   kept to private networks like the one above. It has not been tried with SportsTools
+   yet.
+
+   On a computer that runs the service without WSL, such as on Windows itself, skip the
+   port proxy too. Its firewall may still need port 8443 open, as the third line above
+   does.
 
 6. **Check it from the computer**, in the shell where you started the service, from the
    top of the repository:
@@ -2128,13 +2140,14 @@ when you are done.
 To undo it all, remove the authority from the phone: on Android under Settings, User
 credentials (search for it), and on an iPhone by removing the profile under VPN & Device
 Management. Then delete both `~/.config/sportstools/tls` and the old
-`~/.config/sports-tools/tls` if it exists. If you added the port proxy or the firewall
-rule of step 5, run in PowerShell as administrator:
+`~/.config/sports-tools/tls` if it exists. If you added the port proxy or a firewall rule
+in step 5, run the lines for what you added in PowerShell as administrator:
 
 ```powershell
 netsh interface portproxy delete v4tov4 listenaddress=192.168.1.20 listenport=8443
 Remove-NetFirewallRule -DisplayName "SportsTools 8443"
 Remove-NetFirewallRule -DisplayName "Sports Tools 8443" -ErrorAction SilentlyContinue
+Remove-NetFirewallHyperVRule -Name "SportsTools8443"
 ```
 
 ### The service
