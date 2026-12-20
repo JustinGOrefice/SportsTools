@@ -783,7 +783,8 @@ export const exposurePage: ExposurePage = {
     },
   ],
   notes: [
-    "Your lineups and your opponents' count as they are set now. `start-sit` may change yours.",
+    "Your lineups and your opponents' count as they are set now. Each league's Lineup tab may " +
+      "change yours.",
     "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
   ],
 };

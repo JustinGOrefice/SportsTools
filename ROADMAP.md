@@ -756,6 +756,13 @@ command line says each as before. Still named on a page: the Exposure page's not
 prop's player names `--player` and `bets player`, which the Bets page now has a form for.
 The trade and values notes name `sportstools backtest` too, but reach no page yet.
 
+The Exposure page followed the same day. Its notes name each league's Lineup tab and the
+league's Matchup tab where the command line names `start-sit` and `matchups`. The note on
+a prop's player sends one logged without its player to the Bets page, where Match to its
+game or Name its player gives it one until its game kicks off, and names
+`sportstools bets player` only for after kickoff, which the page has no form for. The
+command line's notes are as before.
+
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, his bet log and his bankroll rules. Every path under `/api` answered, and each
 answer said what the command line had just printed: the lineup's changes with their

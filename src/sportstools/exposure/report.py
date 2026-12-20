@@ -7,6 +7,7 @@ so the output is real league and betting data and belongs outside the repository
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import tzinfo
 
 from sportstools.bets.bankroll import HELPLINE
@@ -36,29 +37,74 @@ NO_GAMES = (
 )
 NO_BETS = "No bets are open."
 
-NOTES = (
-    "Your lineups and your opponents' count as they are set now. `start-sit` may change yours.",
-    "Each starter counts for the points he still has to score under that league's scoring: "
-    "his projection, or in a game that is on, the share of it for the time left, as "
-    "`matchups` counts it. A starter on a bye, ruled out or without an NFL team is left out, "
-    "and so is a game that is over.",
-    "A league is left out for the reason `matchups` gives.",
-    "The two chances after a starter's points are your chance to win that matchup if he "
-    "scores one spread below his points and one spread above them, the spread the chance to "
-    "win counts for him. The further apart they are, the more his score moves the matchup, "
-    "and the starters who move it most come first.",
-    "A bet counts on a game that kicks off on the bet's day when every team its game names "
-    "plays in it. One on a game that is over, on another week or sport, or logged without a "
-    "kickoff, is listed apart. To win is the profit a bet pays, without the stake back.",
-    "A bet across more than one game, such as a parlay, counts whole on each of its games "
-    "still to finish, since losing any leg loses it all: every team its game names must play "
-    "this week, and it must kick off on the day of one of its games. Its money is counted "
-    "apart from the game's own bets, and once in the open bets above.",
-    "A prop logged with `--player` counts on him too when he starts in one of the week's "
-    "lineups in the bet's game, matched by his full name. A prop on a player in no lineup is "
-    "listed under his name as well as on its game. `bets player` names the player of a prop "
-    "logged without one.",
+
+@dataclass(frozen=True)
+class Pointers:
+    """What the notes send the owner to: a command, or a tab or a form of the web app.
+
+    Each one ends or starts a sentence of a note, as its comment says.
+    """
+
+    # Says whether to change a lineup, the subject of "… may change yours."
+    lineup: str
+    # Counts the chance to win a matchup, ending "as … counts it" and "the reason … gives".
+    matchup: str
+    # A prop that names its player, the subject of "… counts on him too".
+    named_prop: str
+    # How a prop logged without its player is given one, a sentence or two of its own.
+    name_player: str
+
+
+# The command line's, which names its commands and options.
+COMMAND_LINE = Pointers(
+    lineup="`start-sit`",
+    matchup="`matchups`",
+    named_prop="A prop logged with `--player`",
+    name_player="`bets player` names the player of a prop logged without one.",
 )
+
+# The Exposure page's, which names a league's tabs and the Bets page's forms. Those forms
+# are offered only until the bet's game kicks off, so after it the command names the player.
+PAGE = Pointers(
+    lineup="Each league's Lineup tab",
+    matchup="the league's Matchup tab",
+    named_prop="A prop that names its player",
+    name_player=(
+        "On the Bets page, a prop logged without its player is given one as it is matched to "
+        "its game, or with Name its player once it is, until its game kicks off. After that, "
+        "`sportstools bets player` names the player."
+    ),
+)
+
+
+def _notes(pointers: Pointers) -> tuple[str, ...]:
+    return (
+        "Your lineups and your opponents' count as they are set now. "
+        f"{pointers.lineup} may change yours.",
+        "Each starter counts for the points he still has to score under that league's "
+        "scoring: his projection, or in a game that is on, the share of it for the time left, "
+        f"as {pointers.matchup} counts it. A starter on a bye, ruled out or without an NFL team "
+        "is left out, and so is a game that is over.",
+        f"A league is left out for the reason {pointers.matchup} gives.",
+        "The two chances after a starter's points are your chance to win that matchup if he "
+        "scores one spread below his points and one spread above them, the spread the chance "
+        "to win counts for him. The further apart they are, the more his score moves the "
+        "matchup, and the starters who move it most come first.",
+        "A bet counts on a game that kicks off on the bet's day when every team its game names "
+        "plays in it. One on a game that is over, on another week or sport, or logged without "
+        "a kickoff, is listed apart. To win is the profit a bet pays, without the stake back.",
+        "A bet across more than one game, such as a parlay, counts whole on each of its games "
+        "still to finish, since losing any leg loses it all: every team its game names must "
+        "play this week, and it must kick off on the day of one of its games. Its money is "
+        "counted apart from the game's own bets, and once in the open bets above.",
+        f"{pointers.named_prop} counts on him too when he starts in one of the week's lineups "
+        "in the bet's game, matched by his full name. A prop on a player in no lineup is "
+        f"listed under his name as well as on its game. {pointers.name_player}",
+    )
+
+
+# The notes as the command line prints them.
+NOTES = _notes(COMMAND_LINE)
 
 
 def heading(exposure: Exposure) -> str:
@@ -226,8 +272,10 @@ def remarks(exposure: Exposure) -> list[str]:
     return lines
 
 
-def notes(exposure: Exposure) -> list[str]:
-    lines = list(NOTES)
+def notes(exposure: Exposure, pointers: Pointers) -> list[str]:
+    """The notes under the report, sending the owner where `pointers` says: a command, or a
+    tab or a form of the web app."""
+    lines = list(_notes(pointers))
     if exposure.source_note:
         lines.append(exposure.source_note)
     lines.append(ATTRIBUTION)
@@ -244,4 +292,4 @@ def render_text(exposure: Exposure) -> str:
         "\n".join([title, *(f"  {line}" for line in lines)])
         for title, lines in sections(exposure, steps=COMMANDS)
     ]
-    return "\n\n".join(parts) + "\n\n" + "\n".join(notes(exposure))
+    return "\n\n".join(parts) + "\n\n" + "\n".join(notes(exposure, COMMAND_LINE))

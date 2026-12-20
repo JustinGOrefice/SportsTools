@@ -4,10 +4,12 @@ from datetime import timedelta
 from sportstools.bets.bankroll import HELPLINE
 from sportstools.bets.steps import COMMANDS
 from sportstools.exposure.report import (
+    COMMAND_LINE,
     LEFT_OUT,
     NO_BETS,
     NO_GAMES,
     NOTES,
+    PAGE,
     PLAYERS,
     notes,
     player_line,
@@ -220,7 +222,41 @@ def test_a_player_only_against_you_and_a_source_without_a_note() -> None:
     assert player_line(player) == (
         "Rival (WR, KC): against you in Alpha League (10.0) and Beta League (10.0)"
     )
-    assert notes(found) == [*NOTES, ATTRIBUTION]
+    shown = notes(found, COMMAND_LINE)
+    assert shown == [*NOTES, ATTRIBUTION]
+
+
+def test_the_page_names_its_tabs_and_forms_where_the_command_line_names_commands() -> None:
+    found = replace(tally(report(), SCHEDULE, []), source_note="")
+
+    shown = notes(found, PAGE)
+
+    *page, attribution = shown
+    assert attribution == ATTRIBUTION
+    assert page[:3] == [
+        (
+            "Your lineups and your opponents' count as they are set now. Each league's Lineup "
+            "tab may change yours."
+        ),
+        (
+            "Each starter counts for the points he still has to score under that league's "
+            "scoring: his projection, or in a game that is on, the share of it for the time "
+            "left, as the league's Matchup tab counts it. A starter on a bye, ruled out or "
+            "without an NFL team is left out, and so is a game that is over."
+        ),
+        "A league is left out for the reason the league's Matchup tab gives.",
+    ]
+    assert page[3:-1] == list(NOTES[3:-1])
+    # The Bets page's forms name a prop's player until its game kicks off, and the command
+    # only after that, where the page has no form.
+    assert page[-1] == (
+        "A prop that names its player counts on him too when he starts in one of the week's "
+        "lineups in the bet's game, matched by his full name. A prop on a player in no lineup "
+        "is listed under his name as well as on its game. On the Bets page, a prop logged "
+        "without its player is given one as it is matched to its game, or with Name its "
+        "player once it is, until its game kicks off. After that, `sportstools bets player` "
+        "names the player."
+    )
 
 
 def test_with_nothing_to_come_and_no_bets_open_the_report_says_so() -> None:
@@ -231,7 +267,8 @@ def test_with_nothing_to_come_and_no_bets_open_the_report_says_so() -> None:
         (LEFT_OUT, ["Gamma League: Sleeper lists no opponent for this team this week."])
     ]
     # With no bet open, the helpline is left to the bet log's own reports.
-    assert notes(found) == [*NOTES, SOURCE_NOTE, ATTRIBUTION]
+    shown = notes(found, COMMAND_LINE)
+    assert shown == [*NOTES, SOURCE_NOTE, ATTRIBUTION]
 
 
 def test_without_the_bet_log_the_bets_go_unmentioned() -> None:
