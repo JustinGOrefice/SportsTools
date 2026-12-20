@@ -588,6 +588,38 @@ weekly digest and the pre-kickoff alert
 since 2026-12-18: `bets close --watch` reads closing prices near each kickoff on the
 owner's computer, as Phase 6 records.
 
+Adding and settling bets followed on 2026-12-19
+([#149](https://github.com/JustinGOrefice/SportsTools/issues/149)), the first of the
+writes the login was waiting on:
+
+- The Bets page has a form that logs a bet placed, with the fields of `bets add`, and a
+  form under each open bet that settles it, with the results of `bets settle`. Both answer
+  with what the command prints, and the page reads the log again.
+- `bets add` and `bets settle` now run one function each, which the service calls too, so
+  the checks and the words are the command line's. A game named by a team is looked up at
+  The Odds API, which costs no credits, as `bets add --game` does.
+- The page settles only a bet that is still open, so a page loaded before a bet settled
+  cannot change it again. `bets settle` can still correct one.
+- A value the service cannot use, such as odds typed in words, is refused in words that
+  say which and why, on every path, where FastAPI's list of errors used to go back.
+
+Left out: matching a bet or a parlay's leg to its game later (`bets link`, `bets leg`),
+reading closing prices with a press (`bets close`), and the other writes of
+[#6](https://github.com/JustinGOrefice/SportsTools/issues/6). The forms were tested over
+made-up bets, and have not yet been used against the owner's log.
+
+On 2026-12-20 the owner opened them on an Android phone, over https on the home network,
+with the service writing to a scratch log. Two things came of it:
+
+- Chrome closed as the time chosen for when the bet was placed was confirmed, before the
+  bet was sent. That box held a day and a time together, whose picker Chrome on Android
+  draws itself. Each day and each time now has a box of its own, which open the phone's
+  own date and time pickers.
+- A game outside the NFL could not be looked up, since the form had no sport and the
+  lookup defaults to the NFL, as `bets add` did on 2026-12-11. The form now names the
+  sport, from the NFL, college football, the NBA, college basketball, the NHL and MLB, and
+  the service takes any sport `--sport` does.
+
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, his bet log and his bankroll rules. Every path under `/api` answered, and each
 answer said what the command line had just printed: the lineup's changes with their

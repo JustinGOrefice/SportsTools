@@ -193,17 +193,29 @@ function Nested({ items }: { items: Item[] }) {
  * under it, with those lines nested as deep as they go, and a plain line for one that has
  * none. The words are the engine's own. `after` adds what a page puts at the foot of a
  * card, such as a form, by the card's place in `items`.
+ *
+ * `keyOf` names what each card is, such as a bet's number, when a list can change under a
+ * card with a form in it. Then a form keeps what was typed in it with its own card, where
+ * otherwise it would stay at the same place in the list as other cards move in.
  */
-export function Outline({ items, after }: { items: Item[]; after?: (index: number) => ReactNode }) {
+export function Outline({
+  items,
+  after,
+  keyOf = (index) => index,
+}: {
+  items: Item[];
+  after?: (index: number) => ReactNode;
+  keyOf?: (index: number) => string | number;
+}) {
   return (
     <div className="outline">
       {items.map((item, index) =>
         item.items.length === 0 ? (
-          <p key={index}>
+          <p key={keyOf(index)}>
             <Prose text={item.text} />
           </p>
         ) : (
-          <section key={index} className="card">
+          <section key={keyOf(index)} className="card">
             <h3>
               <Prose text={item.text} />
             </h3>

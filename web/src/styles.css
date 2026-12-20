@@ -149,6 +149,8 @@ button[aria-pressed="true"] {
 
 select,
 .price-check input,
+.bet-form input:not([type="radio"], [type="checkbox"]),
+.settle input,
 .login input {
   background: var(--card);
   border: 1px solid var(--line);
@@ -376,6 +378,71 @@ footer {
   overflow-x: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* The form on the bet log that adds a bet, one field under another to suit a phone. At
+   1rem, Safari on an iPhone does not zoom in to a field. */
+.bet-form {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin: 0.75rem 0;
+  padding: 0.6rem 0.8rem;
+}
+
+.bet-form summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.bet-form fieldset {
+  border: 0;
+  flex-wrap: wrap;
+  margin: 0.75rem 0 0;
+  padding: 0;
+}
+
+.bet-form legend {
+  font-size: 0.9rem;
+  margin-bottom: 0.25rem;
+  padding: 0;
+}
+
+.bet-form .field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin: 0.75rem 0;
+  max-width: 20rem;
+}
+
+.bet-form .field label,
+.bet-form .check {
+  font-size: 0.9rem;
+}
+
+.bet-form .check {
+  display: block;
+  margin: 0.75rem 0;
+}
+
+.bet-form input:not([type="radio"], [type="checkbox"]),
+.bet-form select,
+.settle input,
+.settle select {
+  font-size: 1rem;
+}
+
+/* The form under each open bet that settles it. */
+.settle {
+  border-top: 1px solid var(--line);
+  font-size: 0.9rem;
+  margin-top: 0.6rem;
+  padding-top: 0.6rem;
+}
+
+.settle input {
+  width: 6rem;
 }
 
 /* The table and the chart match the backtest's HTML report in backtest/report.py. */

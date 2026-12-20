@@ -8,9 +8,9 @@ without one, since the login page is part of the app.
 
 Every GET only reads: nothing changes a league, a file or a setting, and none reads
 prices, which cost credits. The few POSTs do what a button in the web app asks for: log
-in or out, read prices, run the backtest, or log a same-game parlay placed. They are
-refused unless they come from the web app itself, so no other website can set one off
-through the owner's browser.
+in or out, read prices, run the backtest, or add a bet placed to the log or settle one.
+They are refused unless they come from the web app itself, so no other website can set
+one off through the owner's browser.
 """
 
 from collections.abc import Awaitable, Callable, Sequence
@@ -18,6 +18,8 @@ from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Header, Query, Request, Response
+from fastapi import Path as PathParam
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
@@ -141,6 +143,18 @@ def _error(status: int, message: str) -> JSONResponse:
     return JSONResponse({"detail": message}, status_code=status)
 
 
+def refused_values(error: RequestValidationError) -> str:
+    """The values a request was refused for, in words, as every other refusal is, so a
+    page can show it as it is."""
+    problems = []
+    for issue in error.errors():
+        # The first part says where the value was, such as the body or the query.
+        field = ".".join(str(part) for part in issue["loc"][1:])
+        message = str(issue["msg"]).removeprefix("Value error, ")
+        problems.append(f"{field}: {message}" if field else message)
+    return "The request cannot be used:\n  " + "\n  ".join(problems)
+
+
 def _add_headers(app: FastAPI) -> None:
     @app.middleware("http")
     async def add_headers(
@@ -153,6 +167,12 @@ def _add_headers(app: FastAPI) -> None:
             # The answers are real league data, so no browser or proxy should keep them.
             response.headers["Cache-Control"] = "no-store"
         return response
+
+
+def _add_refusal_handler(app: FastAPI) -> None:
+    @app.exception_handler(RequestValidationError)
+    def invalid(_: Request, error: RequestValidationError) -> JSONResponse:
+        return _error(422, refused_values(error))
 
 
 def _add_error_handlers(app: FastAPI) -> None:
@@ -216,6 +236,21 @@ def _add_betting_routes(app: FastAPI, engine: Engine) -> None:
     def bets() -> reports.BetsPage:
         """The bet log: its return, its closing-line value and every bet."""
         return engine.bets()
+
+    @app.post("/api/bets", dependencies=acted)
+    def log_bet(placed: reports.BetIn) -> reports.BetChangedOut:
+        """Log a bet placed, as `sportstools bets add` does, and say what was logged.
+
+        A game named by a team is looked up at the odds provider, which costs no credits.
+        """
+        return engine.log_bet(placed)
+
+    @app.post("/api/bets/{bet_id}/settle", dependencies=acted)
+    def settle_bet(
+        bet_id: Annotated[int, PathParam(ge=1)], settled: reports.SettleIn
+    ) -> reports.BetChangedOut:
+        """Record how an open bet ended, as `sportstools bets settle` does."""
+        return engine.settle_bet(bet_id, settled)
 
     @app.get("/api/bets/bankroll")
     def bankroll() -> reports.BankrollPage:
@@ -508,6 +543,7 @@ def create_app(
         _add_login(app, login)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(allowed_hosts))
     _add_headers(app)
+    _add_refusal_handler(app)
     _add_error_handlers(app)
     _add_routes(app, engine, login)
     _add_league_routes(app, engine)

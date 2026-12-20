@@ -1908,7 +1908,15 @@ code the command line runs, so the two cannot disagree:
   bankroll rules when your rules file exists.
 - **Bets.** What `bets report`, `bets list`, `bets bankroll` and `bets summary` print, on
   three tabs: the log with its return and closing-line value, the bankroll rules and where
-  they stand, and the year's record. The log can be narrowed to the open bets.
+  they stand, and the year's record. The log can be narrowed to the open bets. **Add a
+  bet** logs a bet you have placed with the fields of `bets add`, and says what that
+  command would: the game can be looked up by a team's name, which costs no credits, so
+  the bet can get a closing price. The game is looked up in the sport chosen, the NFL
+  unless you pick college football, the NBA, college basketball, the NHL or MLB, as
+  `--sport` does. Under each open bet, **Settle** records how it ended, as
+  `bets settle` does, with what the book paid back for a cash-out. A bet that has settled
+  is not changed from the page; correct one with `bets settle`. Matching a bet to its game
+  later and reading closing prices stay with `bets link`, `bets leg` and `bets close`.
 - **Review.** What `review` prints, on four tabs. Lineups has, for one league at a time,
   the lineups you set against the best there was each week and the tool's own, with the
   season in a few sentences, the table week by week and what each lineup would have
@@ -1952,14 +1960,13 @@ prices under 10 minutes old are reused at no cost, as on the command line. Befor
 prices are read, the Promotions page lists your promotions as you entered them.
 
 The service reads your leagues, your promotions, your bet log and your bankroll rules. It
-changes none of them, but for one thing: **Log this bet** on the Promotions page adds a
-same-game parlay you have placed to the bet log, as `bets add` would. It cannot change a
-lineup, make a waiver claim, settle a bet or place one: those stay with Sleeper, the `bets`
-commands and you. The pages load nothing from outside the service: no fonts, scripts or
-logos. Besides the answers it caches in your user cache directory, as the command line
-does, and the bets you log from the Promotions page, the only things it writes are the
-backtest runs it keeps and, on a network, a hash of each login's token, in the SQLite file
-described under [Backtest](#backtest).
+changes none of them but the bet log, and that only when you add or settle a bet on the
+Bets page, or press **Log this bet** on the Promotions page, as the `bets` commands would.
+It cannot change a lineup, make a waiver claim or place a bet: those stay with Sleeper and
+you. The pages load nothing from outside the service: no fonts, scripts or logos. Besides
+the answers it caches in your user cache directory, as the command line does, and the bet
+log, the only things it writes are the backtest runs it keeps and, on a network, a hash
+of each login's token, in the SQLite file described under [Backtest](#backtest).
 
 **It listens on this computer only, unless told otherwise, and there it asks for no
 password.** On any address other devices can reach, such as `--host 0.0.0.0` for a phone
@@ -2142,12 +2149,15 @@ link to that week's review; the playoffs always look ahead from the week it is n
 reviews take `?season=2025` for another season, and the lineups' `?week=8` for one
 finished week alone. Each of them takes `?refresh=true` to skip the cache.
 
-Four more paths do something, and answer only a `POST` from the app itself:
+Six more paths do something, and answer only a `POST` from the app itself:
 `/api/promos/prices` and `/api/smart-bets/prices` read prices, `/api/promos/same-game/log`
-logs a same-game parlay checked as worth taking, and `/api/backtest/run` runs the backtest.
-Each needs the header `X-SportsTools: 1`, which another website cannot send through your
-browser. On a network, two more do: `/api/login` takes the password as JSON
-(`{"password": "..."}`) and sets the session's cookie, and `/api/logout` ends the session.
+logs a same-game parlay checked as worth taking, `/api/bets` logs a bet placed, with the
+fields of `bets add` as JSON, `/api/bets/{bet_id}/settle` settles an open bet
+(`{"result": "won"}`, with `payout` for a cash-out), and `/api/backtest/run` runs the
+backtest. Each needs the header `X-SportsTools: 1`, which another website cannot send
+through your browser. A value a path cannot use answers 422, saying which and why. On a
+network, two more do: `/api/login` takes the password as JSON (`{"password": "..."}`) and
+sets the session's cookie, and `/api/logout` ends the session.
 There every other path answers 401 without a session, `/api/login` answers 401 for a wrong
 password and 429, with a `Retry-After` header, during the wait after too many.
 

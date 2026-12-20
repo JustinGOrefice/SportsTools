@@ -11,8 +11,9 @@ read costs credits: only `read_promo_prices` and `read_smart_bet_prices` do, and
 service calls them for a press of a button alone.
 
 Everything returned is real league or betting data. It is sent to the browser and stored
-nowhere. The one thing the engine keeps is the result of a backtest it runs, which is
-made of public results and made-up leagues.
+nowhere. The engine keeps the result of a backtest it runs, which is made of public
+results and made-up leagues, and writes the bet log when a bet is added or settled from
+the app, as the command line would.
 """
 
 import threading
@@ -34,7 +35,7 @@ from sportstools.backtest.command import (
 )
 from sportstools.backtest.page import FROM_APP, BacktestRun, latest_run, run_page, save_run
 from sportstools.bets.bankroll import BankrollError, load_rules, standing
-from sportstools.bets.commands import add_bet
+from sportstools.bets.commands import add_bet, log_placed, settle_bet
 from sportstools.bets.log import BetLogError, read_log
 from sportstools.bets.summary import summarize, year_of
 from sportstools.betting import (
@@ -707,6 +708,43 @@ class Engine:
                 raise
             # There is no log yet, which is where every log starts and not a failure.
             return reports.bets_page([], now, notice=sentence(str(error)))
+
+    def log_bet(self, placed: reports.BetIn) -> reports.BetChangedOut:
+        """Add a bet the owner placed to the log, as `sportstools bets add` does.
+
+        A bet whose game is named by a team is matched to it at the odds provider, which
+        reads the list of games: that is free, so it costs no credits.
+        """
+        now = self._now()
+        # One bet is changed at a time, so two presses cannot give two bets one number.
+        with self._logging:
+            text = log_placed(
+                placed.placed_bet(),
+                self.settings.bets_file,
+                self.settings,
+                now,
+                lambda: self._odds(self._prices),
+            )
+        return reports.bet_changed(text)
+
+    def settle_bet(self, bet_id: int, settled: reports.SettleIn) -> reports.BetChangedOut:
+        """Record how an open bet ended, as `sportstools bets settle` does.
+
+        Only an open bet is settled here: a page loaded before it settled could otherwise
+        change it again. The command line can still correct one.
+        """
+        now = self._now()
+        with self._logging:
+            text = settle_bet(
+                self.settings.bets_file,
+                bet_id,
+                settled.result,
+                now,
+                payout=settled.payout,
+                on=settled.on,
+                open_only=True,
+            )
+        return reports.bet_changed(text)
 
     def bankroll(self) -> reports.BankrollPage:
         """The bankroll rules, and where the bankroll stands under them."""
