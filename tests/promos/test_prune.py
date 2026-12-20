@@ -1,5 +1,6 @@
 """Taking promotions whose time has passed out of a made-up promotions file."""
 
+import os
 import stat
 from datetime import UTC, datetime
 from pathlib import Path
@@ -55,6 +56,8 @@ def test_a_promotion_that_is_over_goes_and_the_rest_stays_as_typed(path: Path) -
     assert [promotion.name for promotion in pruned.promotions] == ["New bet", "Later bet"]
     assert [promotion.name for promotion in pruned.removed] == ["Old bet"]
     assert path.read_text(encoding="utf-8") == f"# Mine.\n\n# New.\n{NEW}\n# Later.\n{LATER}"
+    # The file written beside it took its place, and nothing else is left there.
+    assert [file.name for file in path.parent.iterdir()] == ["promos.toml"]
 
 
 def test_the_last_promotion_going_leaves_no_blank_lines_at_the_end(path: Path) -> None:
@@ -85,6 +88,9 @@ def test_a_file_with_nothing_over_is_not_written(path: Path) -> None:
     assert path.read_text(encoding="utf-8") == f"{NEW}\n\n\n"
 
 
+@pytest.mark.skipif(
+    os.name == "nt", reason="Windows keeps no POSIX modes: chmod only sets or clears read-only"
+)
 def test_the_file_keeps_its_permissions(path: Path) -> None:
     path.write_text(OLD + NEW, "utf-8")
     path.chmod(0o640)
@@ -95,13 +101,27 @@ def test_the_file_keeps_its_permissions(path: Path) -> None:
     assert [file.name for file in path.parent.iterdir()] == ["promos.toml"]
 
 
+def link_to(link: Path, target: Path) -> None:
+    """Make `link` a link to `target`, or skip the test where this account may not.
+
+    Windows lets an account make a link only in Developer Mode or as an administrator, and
+    refuses otherwise (WinError 1314). Anywhere else a link that cannot be made is a fault.
+    """
+    try:
+        link.symlink_to(target)
+    except OSError as error:
+        if os.name != "nt":
+            raise
+        pytest.skip(f"this account cannot make a link on Windows: {error}")
+
+
 def test_a_file_reached_through_a_link_is_rewritten_where_it_is(tmp_path: Path) -> None:
     # A promotions file kept in another folder, such as a synced one, and linked to.
     (tmp_path / "synced").mkdir()
     target = tmp_path / "synced" / "promos.toml"
     target.write_text(OLD + NEW, "utf-8")
     link = tmp_path / "promos.toml"
-    link.symlink_to(target)
+    link_to(link, target)
 
     pruned = prune_promotions(link, NOW)
 
