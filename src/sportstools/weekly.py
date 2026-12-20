@@ -1,6 +1,6 @@
 """One week's work for a set of leagues: the outlooks, the start/sit calls, the waiver targets,
-the player values, the alerts on the lineups as they are set, the chance to win each matchup,
-the chance to win each title and what rides on each game.
+the player values, a trade's worth, the alerts on the lineups as they are set, the chance to
+win each matchup, the chance to win each title and what rides on each game.
 
 The command line and the web service both call these, so each shows the same answers.
 """
@@ -67,10 +67,19 @@ from sportstools.sleeper.models import (
     Roster,
     User,
 )
+from sportstools.trades.analysis import (
+    Limits,
+    Trade,
+    TradeError,
+    analyze_trade,
+    find_player,
+    members,
+)
+from sportstools.trades.report import TradeReport
 from sportstools.values.ages import age_on
 from sportstools.values.curves import fitted_curves
 from sportstools.values.report import TeamValues, ValuesReport
-from sportstools.values.worth import Later, league_values
+from sportstools.values.worth import Later, LeagueValues, league_values
 from sportstools.waivers.pool import budget_left, free_agents, open_spots, rostered
 from sportstools.waivers.report import TeamWaivers, WaiverReport, footnotes_for
 from sportstools.waivers.returns import INJURED_RESERVE, Return, expected_return
@@ -166,12 +175,7 @@ def team_waivers(
     league, lineup = entry.league, entry.lineup
     if lineup is None:
         return None
-    ahead = horizon(
-        context.projector.dataset.schedule,
-        context.season,
-        context.week,
-        last_playoff_week(league.settings) or FINAL_WEEK,
-    )
+    ahead = _ahead(context, league)
     if not has_players(lineup):
         # Nothing is projected for a team that can claim nobody.
         return without_players(ahead)
@@ -239,23 +243,21 @@ def waiver_targets(context: Week, lineups: Sequence[LeagueLineup]) -> WaiverRepo
     return WaiverReport(context.season, context.week, teams, notes)
 
 
-def team_values(context: Week, entry: LeagueLineup) -> TeamValues:
-    """Each player's value in a league for the rest of the season, and in a dynasty league
-    the seasons after it, the owner's marked."""
-    league, lineup = entry.league, entry.lineup
-    if lineup is None:
-        return TeamValues(entry, None)
-    ahead = horizon(
+def _ahead(context: Week, league: League) -> tuple[int, ...]:
+    """The weeks a league's moves and values count: from this one to its last of playoffs."""
+    return horizon(
         context.projector.dataset.schedule,
         context.season,
         context.week,
         last_playoff_week(league.settings) or FINAL_WEEK,
     )
-    rosters = context.client.rosters(league.league_id)
-    taken = rostered(rosters)
-    # Everyone who could start in the league: the rostered players and the free agents.
-    wanted = [*taken, *free_agents(league, rosters, context.players)]
-    outlooks = [
+
+
+def _league_outlooks(
+    context: Week, league: League, wanted: Sequence[str], ahead: Sequence[int]
+) -> list[dict[str, PlayerOutlook]]:
+    """Each week's outlooks for the players wanted, by id."""
+    return [
         {
             outlook.player_id: outlook
             for outlook in context.projector.outlooks(
@@ -264,10 +266,103 @@ def team_values(context: Week, entry: LeagueLineup) -> TeamValues:
         }
         for week in ahead
     ]
+
+
+def _league_values(
+    context: Week,
+    league: League,
+    rosters: Sequence[Roster],
+    ahead: Sequence[int],
+    outlooks: Sequence[Mapping[str, PlayerOutlook]],
+) -> LeagueValues:
     teams = league.total_rosters or len(rosters)
     later = later_seasons(context, league)
-    values = league_values(league.roster_slots.starting, teams, ahead, outlooks, later)
+    return league_values(league.roster_slots.starting, teams, ahead, outlooks, later)
+
+
+def team_values(context: Week, entry: LeagueLineup) -> TeamValues:
+    """Each player's value in a league for the rest of the season, and in a dynasty league
+    the seasons after it, the owner's marked."""
+    league, lineup = entry.league, entry.lineup
+    if lineup is None:
+        return TeamValues(entry, None)
+    ahead = _ahead(context, league)
+    rosters = context.client.rosters(league.league_id)
+    taken = rostered(rosters)
+    # Everyone who could start in the league: the rostered players and the free agents.
+    wanted = [*taken, *free_agents(league, rosters, context.players)]
+    outlooks = _league_outlooks(context, league, wanted, ahead)
+    values = _league_values(context, league, rosters, ahead, outlooks)
     return TeamValues(entry, values, frozenset(places(entry)), taken)
+
+
+def _held_by(roster: Roster) -> list[str]:
+    """Every player on a roster, the reserve and taxi lists included."""
+    found = [*roster.players, *roster.starters, *roster.reserve, *roster.taxi]
+    return [player_id for player_id in dict.fromkeys(found) if player_id != EMPTY_SLOT]
+
+
+def _named_once(player_ids: Sequence[str], players: Mapping[str, Player]) -> None:
+    seen: set[str] = set()
+    for player_id in player_ids:
+        if player_id in seen:
+            player = players.get(player_id)
+            name = player.name if player is not None else player_id
+            raise TradeError(f"{name} is named more than once.")
+        seen.add(player_id)
+
+
+def team_trade(
+    context: Week, entry: LeagueLineup, give: Sequence[str], get: Sequence[str]
+) -> TradeReport:
+    """What a trade does for the owner's team and for the other team in it.
+
+    `give` names the owner's players and `get` the other team's, each by name, part of a
+    name or Sleeper id. The players to get must all be on one team. A trade that cannot be
+    looked at raises `TradeError` with the reason.
+    """
+    league, lineup = entry.league, entry.lineup
+    if lineup is None:
+        raise TradeError(f"You have no team in {league.name}.")
+    rosters = context.client.rosters(league.league_id)
+    mine = find_roster(rosters, context.user.user_id)
+    yours = [player.player_id for player in members(lineup)]
+    give_ids = [find_player(name, yours, context.players, "on your team") for name in give]
+    holders = {
+        player_id: roster
+        for roster in rosters
+        if mine is None or roster.roster_id != mine.roster_id
+        for player_id in _held_by(roster)
+    }
+    where = f"on another team in {league.name}"
+    get_ids = [find_player(name, holders, context.players, where) for name in get]
+    _named_once([*give_ids, *get_ids], context.players)
+    names = {
+        roster_id: team_name(context.client, league, rosters, roster_id)
+        for roster_id in dict.fromkeys(holders[player_id].roster_id for player_id in get_ids)
+    }
+    if len(names) > 1:
+        raise TradeError(
+            "A trade here is between two teams, and the players to get are on "
+            f"{len(names)}: {', '.join(names.values())}."
+        )
+    theirs = holders[get_ids[0]]
+    their_lineup = build_lineup(league, theirs, context.players, names[theirs.roster_id])
+    ahead = _ahead(context, league)
+    pool = free_agents(league, rosters, context.players)
+    outlooks = _league_outlooks(context, league, [*rostered(rosters), *pool], ahead)
+    analysis = analyze_trade(
+        lineup,
+        their_lineup,
+        Trade(tuple(give_ids), tuple(get_ids)),
+        [WeekOutlooks(week, found) for week, found in zip(ahead, outlooks, strict=True)],
+        context.now,
+        values=_league_values(context, league, rosters, ahead, outlooks),
+        limits=Limits.of(league),
+        free_agents=pool,
+        returns=returning(context, pool),
+    )
+    return TradeReport(entry, context.week, analysis)
 
 
 def later_seasons(context: Week, league: League) -> Later | None:

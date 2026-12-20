@@ -96,6 +96,8 @@ from sportstools.smart_bets.pushes import LazyPushes, PushChances, load_push_cha
 from sportstools.smart_bets.report import over_the_cap as smart_over_the_cap
 from sportstools.smart_bets.report import render_cost as render_smart_cost
 from sportstools.smart_bets.report import render_text as render_smart_bets
+from sportstools.trades.analysis import TradeError
+from sportstools.trades.report import render_text as render_trade
 from sportstools.values.curves import FITTED_SEASONS
 from sportstools.values.fit import FIRST_SEASON, last_finished_season, load_fit, render_fit
 from sportstools.values.report import DEFAULT_TOP
@@ -111,6 +113,7 @@ from sportstools.weekly import (
     player_values,
     roster_outlooks,
     start_sit,
+    team_trade,
     title_chances,
     waiver_targets,
     week_over,
@@ -187,7 +190,30 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="N",
         help="how many of each league's most valuable players to list (default: %(default)s)",
     )
-    for dynasty in (waivers, values):
+    trade = commands.add_parser(
+        "trade",
+        parents=[shared, one_league],
+        help="what a trade you name does for your team and for the other team in it: the "
+        "points it adds to each team's lineups for the rest of the season, and in a dynasty "
+        "league after it",
+    )
+    trade.add_argument(
+        "--give",
+        action="append",
+        required=True,
+        metavar="PLAYER",
+        help="a player of yours to trade away, by name, part of a name or Sleeper id. Give it "
+        "once for each player",
+    )
+    trade.add_argument(
+        "--get",
+        action="append",
+        required=True,
+        metavar="PLAYER",
+        help="a player to get, by name, part of a name or Sleeper id. Give it once for each "
+        "player; they must all be on one team",
+    )
+    for dynasty in (waivers, values, trade):
         dynasty.add_argument(
             "--seasons",
             type=whole_number,
@@ -238,11 +264,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="what rides on each NFL game this week, across your lineups, your opponents' "
         "and your open bets",
     )
-    for weekly in (projections, start_sit, waivers, values, matchups, exposure_command):
+    for weekly in (projections, start_sit, waivers, values, trade, matchups, exposure_command):
         weekly.add_argument(
             "--week", type=int, help="week to project, this one or a later one (default: this one)"
         )
-    for weekly in (projections, start_sit, waivers, values, matchups, playoffs, exposure_command):
+    for weekly in (
+        projections,
+        start_sit,
+        waivers,
+        values,
+        trade,
+        matchups,
+        playoffs,
+        exposure_command,
+    ):
         weekly.add_argument(
             "--source",
             choices=SOURCES,
@@ -573,6 +608,28 @@ def run_week(
     return show_week(args.command, context, lineups, args.html)
 
 
+def show_trade(context: Week, entry: LeagueLineup, give: Sequence[str], get: Sequence[str]) -> int:
+    """What a trade does for both teams in it, or why it cannot be looked at."""
+    try:
+        report = team_trade(context, entry, give, get)
+    except TradeError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    print(render_trade(report))
+    return 0
+
+
+def one_league_only(command: str, leagues: Sequence[League]) -> str | None:
+    """Why a command that looks at one league cannot run on these, or None when it can."""
+    if command != "trade" or len(leagues) == 1:
+        return None
+    names = ", ".join(league.name for league in leagues)
+    return (
+        "a trade is in one league. Pass --league with its id, or a part of its name that no "
+        f"other league has, among: {names}."
+    )
+
+
 def show_leagues(user: User, season: str, leagues: Sequence[League]) -> int:
     print(f"{user.name}'s NFL leagues in {season}:\n")
     print("\n\n".join(format_league(league) for league in leagues))
@@ -604,6 +661,8 @@ def run_with_dataset(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passe
         status_max_age=settings.status_max_age,
         later_cap=getattr(args, "seasons", None),
     )
+    if args.command == "trade":
+        return show_trade(context, lineups[0], args.give, args.get)
     return run_week(args, context, lineups, settings)
 
 
@@ -623,7 +682,11 @@ def run(
         return 0
     if args.command == "leagues":
         return show_leagues(user, season, leagues)
-    lineups = fetch_lineups(client, user, select_leagues(leagues, args.league))
+    chosen = select_leagues(leagues, args.league)
+    if (reason := one_league_only(args.command, chosen)) is not None:
+        print(f"error: {reason}", file=sys.stderr)
+        return 2
+    lineups = fetch_lineups(client, user, chosen)
     if args.command != "lineup":
         year = int(season)
         if dataset is None:

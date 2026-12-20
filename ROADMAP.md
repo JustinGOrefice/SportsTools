@@ -2090,9 +2090,9 @@ for the third kind:
 
 Left out of the review of the trades:
 
-- The decision as it stood on the day. Both measures are results, and the tool gave no
-  advice on the trade, so it has nothing of its own to compare. The trade analyzer in
-  "Other features worth building" would supply one.
+- The decision as it stood on the day. Both measures are results. The trade analyzer in
+  "Other features worth building", built since, judges a trade before it is made but keeps
+  no record of its call, so there is still nothing of the tool's own to compare.
 - A value for a pick that has not been used, and for a player beyond this season in a
   keeper or dynasty league.
 - Team defences and individual defenders, which have no statistics here and so count
@@ -2254,8 +2254,8 @@ Still to do:
   some regression to the mean. Fitting each season ahead from now instead overshot the top
   half of the starters on 2016-2020 (134.5 projected against 114.0), so the step is carried
   from season to season.
-- The trade analyzer, draft day against today, and a pick's worth beyond this season in
-  the reviews, which build on these values.
+- Draft day against today, and a value for a draft pick, which the trade analyzer and the
+  reviews leave out. The trade analyzer, built on 2026-12-19, uses these values.
 - Team defences and individual defenders, which have no projections.
 
 ## Suggested order against the calendar
@@ -2281,10 +2281,12 @@ is built:
   ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)).
 - **March to July 2027.** The offseason work. Hosting for the web app, which has had a login
   since 2026-12-19 ([#68](https://github.com/JustinGOrefice/SportsTools/issues/68)), with
-  the scheduled jobs and notifications that wait for it. The player values of
-  [#1](https://github.com/JustinGOrefice/SportsTools/issues/1), which the trade analyzer
-  and "draft day against today" wait for. Week 1 of a season, which the baseline cannot
-  project yet ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)).
+  the scheduled jobs and notifications that wait for it. What is left of the player values
+  of [#1](https://github.com/JustinGOrefice/SportsTools/issues/1): a value for a draft
+  pick, which the trade analyzer leaves out, and "draft day against today". Week 1 of a
+  season, which the baseline cannot project yet
+  ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)), and which the trade
+  analyzer needs in the offseason.
 - **August 2027.** Draft tools from the extras list.
 - **September 2027.** The first full season on the complete tool.
 
@@ -2605,7 +2607,37 @@ rough order of value for the effort:
    players was left out. No result of that run is recorded here.
 5. **Trade analyzer.** Rest-of-season value for both sides, set against each roster's needs.
    It builds on the player values in
-   [#1](https://github.com/JustinGOrefice/SportsTools/issues/1).
+   [#1](https://github.com/JustinGOrefice/SportsTools/issues/1). Built on 2026-12-19 in
+   `src/sportstools/trades/`, with `sportstools trade` to show it:
+   - The owner names the trade: `--give` for each of his players and `--get` for each of
+     the other team's, by name, part of a name or Sleeper id, in one league. The players to
+     get must all be on one team. Sleeper's documented API lists only completed
+     transactions, so there is no proposed trade to read.
+   - Each team is set against its own roster. The trade is worth what it adds to the
+     team's best lineup, summed from this week to the league's last week of playoffs, with
+     each week's lineup as the start/sit engine would set it, the measure a waiver pickup
+     is valued by. Its spread comes from the players who join or leave a lineup, and the
+     verdict uses the start/sit calls' coin-flip range: worth making, not worth making, or
+     too close to call. The other team gets the same figures and a verdict of its own.
+   - A team left over its roster limit drops the player whose loss costs least, never one
+     it gets. A team whose roster was full and that ends up with open spots fills each with
+     its best waiver target, if one is worth adding; a team with open spots already gets no
+     pickup counted, because one worth making is worth making without the trade. A player
+     on a reserve or taxi list counts in no lineup, and goes on the same list at his new
+     team if it has room there.
+   - When a player in the trade has played this week, the trade counts from next week.
+   - Each player's value above a replacement player is shown beside the figures: what he
+     is worth to any team in the league, whatever its roster.
+   - In a dynasty league the later values count too: those got and picked up less those
+     given and dropped. A trade that does not clearly add points this season is worth making
+     when it adds at least 17 points this season and after it together, the stash margin.
+
+   Left out so far: draft picks and waiver budget, which have no value yet; a route in the
+   service and a page in the web app, which the player values do not have either; and the
+   offseason, when the command stops with an error as `values` does, because the schedule
+   has no week left to count from, so a dynasty trade then cannot be judged on its later
+   values alone ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)). It has
+   not yet been run against the owner's leagues.
 6. **Draft assistant.** Sleeper's API exposes draft picks as they happen.
 7. **Weekly brief in plain language.** A short written summary of each league's calls,
    generated with the Claude API.
@@ -2627,6 +2659,7 @@ src/sportstools/
   waivers/       free-agent ranking, drop candidates, bid suggestions
   values/        each player's worth above a replacement player in a league, and the age
                  curves a dynasty league's later seasons use
+  trades/        a trade's worth to both teams in it, from each team's lineups
   exposure/      what rides on each game across the leagues and the open bets
   review/        past lineups graded against the best there were and the tool's own,
                  the draft's picks against the going rate, the trades and the waiver moves,
@@ -2639,8 +2672,8 @@ src/sportstools/
   api/           FastAPI service
   cli.py         the command line
   config.py      settings from the environment and `.env`
-  weekly.py      one week's lineup, waiver, value, alert, matchup, playoff and exposure work,
-                 shared by the CLI and the service
+  weekly.py      one week's lineup, waiver, value, trade, alert, matchup, playoff and
+                 exposure work, shared by the CLI and the service
   betting.py     the promotions and smart bets work, shared the same way
   store.py       SQLite, for the backtest runs the web app shows
   outline.py     a report's indented lines read as an outline, for the web app and the

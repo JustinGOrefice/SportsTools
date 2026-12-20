@@ -41,6 +41,7 @@ uv run sportstools playoffs      # the chance to make each league's playoffs and
 uv run sportstools exposure      # what rides on each game: your starters, your opponents' and your bets
 uv run sportstools waivers       # the free agents worth picking up, and who to drop
 uv run sportstools values        # each player's worth above a replacement player, by league
+uv run sportstools trade --give A --get B  # what a trade does for both teams in it
 uv run sportstools age-curves    # fit again the age curves a dynasty league's values use
 uv run sportstools review        # how the lineups you set did, week by week
 uv run sportstools review draft  # how the picks you drafted have turned out
@@ -57,9 +58,9 @@ uv run sportstools password       # set the password the web app asks for on you
 ```
 
 `--league <id or part of the name>` shows one league, and `--username` overrides the
-setting. `--week 15` on `projections`, `start-sit`, `waivers`, `values`, `alerts`, `matchups`
-and `exposure` looks at a later week, and on `review` at that week alone. Those seven read each
-lineup as it is set now, so they refuse a week that is over, and an earlier season, and
+setting. `--week 15` on `projections`, `start-sit`, `waivers`, `values`, `trade`, `alerts`,
+`matchups` and `exposure` looks at a later week, and on `review` at that week alone. Those eight
+read each lineup as it is set now, so they refuse a week that is over, and an earlier season, and
 point to `review`, which grades the lineups you set then. `playoffs` refuses an earlier
 season the same way. `--season 2025` looks at another season with `leagues`, `lineup` and
 `review`. `uv run sportstools --help` lists everything.
@@ -698,7 +699,8 @@ Synthetic League (2026): Synthetic Squad
   player can be worth more than he shows.
 
 `--top N` lists that many of each league's most valuable players (20 by default). The
-same values are what the trade analyzer is to set both sides of a trade against.
+[trade analyzer](#trade-analyzer) shows the same values beside what a trade does to each
+team's lineups.
 
 ### Later seasons, in a dynasty league
 
@@ -728,7 +730,8 @@ is sorted by `Total`:
   are indexed by. Sleeper's age stands in when it has no birth date, and a player with
   neither, or with an age under 18 that can only be wrong, has no later value, shown as
   `-`.
-- `--seasons N` counts at most N seasons after this one, for `values` and `waivers`.
+- `--seasons N` counts at most N seasons after this one, for `values`, `waivers` and
+  `trade`.
   `Seasons` still shows the whole projection.
 
 ```bash
@@ -781,6 +784,74 @@ against what they added, and for each margin prints how often a stash of at leas
 paid off, on the seasons before `--held-out-from` and on the ones from it. `--last` plus
 `--ahead` has to be a season played in full, so a season still being played is refused. It
 takes about half a minute once the statistics are cached.
+
+## Trade analyzer
+
+`sportstools trade` looks at a trade you name before you make it: what it does for your
+team and for the other team in it. Name each player you give with `--give` and each player
+you get with `--get`, by name, a part of a name or Sleeper id. The players you get must all
+be on one team, which is the other side of the trade. It looks at one league, so pass
+`--league` if you have more than one. With made-up players:
+
+```bash
+uv run sportstools trade --league Synthetic --give "Rush Carrier" --get "Wire Wonder"
+```
+
+```
+Synthetic League (2026), week 15: Synthetic Squad
+  A trade with Rival Manager, counted over weeks 15 to 17.
+  You give Rush Carrier (RB, DAL).
+  You get Wire Wonder (WR, DET).
+  Worth making: it clearly adds points to your lineups.
+
+  For you: +1.4 points, 67% to add points.
+    - Week 15: +3.8. In: Wire Wonder (WR, DET). Out: Rush Carrier (RB, DAL), Flex Option (WR, GB) [Questionable].
+    - Week 16: -5.0. Out: Rush Carrier (RB, DAL).
+    - Week 17: +2.6. In: Wire Wonder (WR, DET). Out: Rush Carrier (RB, DAL), Flex Option (WR, GB) [Questionable].
+  For Rival Manager: -22.1 points, <1% to add points. By these projections it costs them.
+    - Week 15: -13.5. In: Rush Carrier (RB, DAL). Out: Wire Wonder (WR, DET).
+    - Week 16: +5.0. In: Rush Carrier (RB, DAL).
+    - Week 17: -13.5. In: Rush Carrier (RB, DAL). Out: Wire Wonder (WR, DET).
+
+  Value above a replacement player                    Value
+    Give   Rush Carrier (RB, DAL)                     +14.9
+    Get    Wire Wonder (WR, DET)                      +26.7
+    In all you give +14.9 and get +26.7, a difference of +11.8.
+```
+
+- **The points** are what the trade adds to each team's best lineup, summed from this week
+  to the last week of the league's playoffs, as a waiver pickup's are. Each week's lineup
+  is the one the start/sit engine would set, so a player at a team's weakest position adds
+  the most, one who would only sit on the bench adds nothing, and byes and injuries count
+  week by week. Each team is set against its own roster, so one trade can help both teams.
+- **The verdict** calls the trade worth making when it adds points and the probability
+  that it does is more than 5 percentage points from 50%, not worth making when it costs
+  points as clearly, and too close to call otherwise. The other team gets its own verdict,
+  in a sentence after its figures.
+- **The roster limit.** A team left with more players than its roster holds drops the one
+  whose loss costs least, as a waiver target's drop is chosen; a player it gets is never
+  the drop. A team whose roster was full and that ends up with open spots picks up the
+  best waiver target for each, if one is worth adding, and he may have to be claimed on
+  waivers first. A team with open spots already gets no pickup counted, because one worth
+  making there is worth making without the trade.
+- **Reserve and taxi.** A player on either list counts in no lineup. One who changes hands
+  goes on the same list at his new team if it has room there, and on its bench if not.
+- **A player who has played this week** moves the trade to next week, because which team
+  his points this week go to is not known here.
+- **Value** is each player's value above a replacement player, from `sportstools values`:
+  what he is worth to any team in the league, whatever its roster. The points above are
+  what the players are worth to these two teams, which is why the two can differ.
+- **In a dynasty league** the trade also counts what the players are worth after this
+  season: those got and picked up, less those given and dropped. The values gain `Later`
+  and `Total` columns. A trade that does not clearly add points this season is worth
+  making when it adds at least 17 points this season and after it together. `--seasons N`
+  counts at most N seasons after this one.
+- **Left out.** Only players can be named: draft picks have no value here yet, and waiver
+  budget that changes hands is not counted. Sleeper's documented API lists no proposed
+  trades, so the trade is the one you name. Team defences and individual defenders have no
+  projections, so they count in no lineup here.
+
+The output holds your real league data, so it should not be committed or posted anywhere.
 
 ## Review
 
@@ -970,7 +1041,8 @@ Synthetic League (2026): Synthetic Squad
   valued, because that needs a value for each pick. Waiver budget that changed hands is
   listed too.
 - **Both measures are results.** An injury after a trade counts as much as a bad choice
-  does. The tool gave no advice on the trade, so it has nothing of its own to compare.
+  does. The [trade analyzer](#trade-analyzer) looks at a trade before it is made and keeps
+  no record of its call, so the review has nothing of its own to compare.
 - **What is read.** Sleeper's transactions, week by week from week 1 to the last
   finished week; only your team's completed trades are kept. Team defences and
   individual defenders have no statistics here, so they count only in the lineup.
@@ -2141,6 +2213,8 @@ src/sportstools/   the package
   waivers/          the free-agent pool, the ranked targets with drops and bids
   values/           each player's worth above a replacement player in a league, and the
                     age curves a dynasty league's later seasons use
+  trades/           a trade's worth to both teams in it, from each team's lineups, and
+                    its report
   exposure/         what rides on each game across the leagues and the open bets
   review/           past weeks' lineups against the best there were and the tool's own,
                     the draft's picks against the going rate, the trades and the waiver
@@ -2155,8 +2229,8 @@ src/sportstools/   the package
                     projection source against another
   api/              the FastAPI service behind the web app, its login, and the `serve` and
                     `password` commands
-  weekly.py         one week's lineup, waiver, value, alert, matchup, playoff and exposure work,
-                    shared by the CLI and the service
+  weekly.py         one week's lineup, waiver, value, trade, alert, matchup, playoff and
+                    exposure work, shared by the CLI and the service
   betting.py        the promotions and smart bets work, shared the same way
   store.py          the SQLite file that keeps backtest runs and login sessions for the web app
   outline.py        a report's indented lines as an outline, for the web app and the HTML

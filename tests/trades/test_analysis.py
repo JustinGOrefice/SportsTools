@@ -1,0 +1,631 @@
+"""Trades between two made-up teams. Nothing here is real league data."""
+
+from collections.abc import Mapping, Sequence
+from dataclasses import replace
+from datetime import timedelta
+
+import pytest
+
+from sportstools.projections.outlook import PlayerOutlook
+from sportstools.sleeper.lineup import LineupPlayer, TeamLineup
+from sportstools.sleeper.models import League, Player
+from sportstools.trades.analysis import (
+    LATER_MARGIN,
+    Limits,
+    Trade,
+    TradeError,
+    Verdict,
+    analyze_trade,
+    find_player,
+    held,
+    members,
+    traded,
+    verdict,
+)
+from sportstools.values.worth import LeagueValues, PlayerValue
+from sportstools.waivers.targets import WeekOutlooks
+from tests.lineup.builders import AFTER, BEFORE, player, team_lineup
+
+WEEK = 15
+
+# Roomy enough that no trade below needs a drop or frees a spot, unless a test says so.
+ROOMY = Limits(roster=10)
+
+
+def later_week(outlook: PlayerOutlook, weeks: int = 1) -> PlayerOutlook:
+    """The same player some weeks later, projected for the same points."""
+    assert outlook.kickoff is not None
+    return replace(outlook, kickoff=outlook.kickoff + timedelta(weeks=weeks))
+
+
+def weeks(*each: Sequence[PlayerOutlook]) -> list[WeekOutlooks]:
+    return [
+        WeekOutlooks(WEEK + index, {item.player_id: item for item in outlooks})
+        for index, outlooks in enumerate(each)
+    ]
+
+
+def valued(*outlooks: PlayerOutlook, later: Mapping[str, float] | None = None) -> LeagueValues:
+    """Each player worth his projection over a replacement worth nothing, and his later
+    value where `later` gives one."""
+    values = tuple(
+        PlayerValue(
+            item,
+            item.points or 0.0,
+            1,
+            0.0,
+            later=None if later is None else later.get(item.player_id),
+        )
+        for item in outlooks
+    )
+    return LeagueValues((WEEK,), 2, values, {}, counts_later=later is not None)
+
+
+def listed(item: PlayerOutlook) -> LineupPlayer:
+    return LineupPlayer(item.player_id, item.name, item.position, item.team, item.injury_status)
+
+
+WEAK_RB = player("Weak Back", "RB", 5.0)
+STAR_WR = player("Star Wide", "WR", 15.0)
+SPARE_WR = player("Spare Wide", "WR", 12.0)
+GOOD_RB = player("Good Back", "RB", 14.0)
+THEIR_WR = player("Their Wide", "WR", 6.0)
+BACKUP_RB = player("Backup Back", "RB", 10.0)
+EVERYONE = (WEAK_RB, STAR_WR, SPARE_WR, GOOD_RB, THEIR_WR, BACKUP_RB)
+
+
+def ours(bench: Sequence[PlayerOutlook] = (SPARE_WR,)) -> TeamLineup:
+    return team_lineup([("RB", WEAK_RB), ("WR", STAR_WR)], bench)
+
+
+def theirs(bench: Sequence[PlayerOutlook] = (BACKUP_RB,)) -> TeamLineup:
+    return team_lineup([("RB", GOOD_RB), ("WR", THEIR_WR)], bench, team_name="Rival Squad")
+
+
+def test_a_player_at_your_weakest_position_adds_the_most() -> None:
+    analysis = analyze_trade(
+        ours(),
+        theirs(),
+        Trade(("Spare Wide",), ("Good Back",)),
+        weeks(EVERYONE),
+        BEFORE,
+        values=valued(*EVERYONE),
+        limits=ROOMY,
+    )
+
+    yours = analysis.yours
+    assert analysis.weeks == (WEEK,)
+    assert analysis.played is None
+    # Good Back takes the RB slot from Weak Back. Spare Wide only sat on the bench.
+    assert yours.gain == pytest.approx(9.0)
+    (week,) = yours.weeks
+    assert (week.joins, week.leaves) == ((GOOD_RB,), (WEAK_RB,))
+    assert week.variance == pytest.approx(50.0)
+    assert yours.chance == pytest.approx(0.898, abs=1e-3)
+    assert yours.verdict is Verdict.MAKE
+    assert yours.clear
+    assert [item.outlook for item in yours.gives] == [SPARE_WR]
+    assert [item.outlook for item in yours.gets] == [GOOD_RB]
+    assert [item.value.value for item in yours.gets if item.value] == [14.0]
+    assert (yours.drops, yours.adds, yours.undropped, yours.freed) == ((), (), 0, 0)
+    assert (yours.later, yours.total) == (0.0, yours.gain)
+
+
+def test_the_other_team_is_valued_against_its_own_roster() -> None:
+    analysis = analyze_trade(
+        ours(),
+        theirs(),
+        Trade(("Spare Wide",), ("Good Back",)),
+        weeks(EVERYONE),
+        BEFORE,
+        values=valued(*EVERYONE),
+        limits=ROOMY,
+    )
+
+    other = analysis.theirs
+    assert other.team_name == "Rival Squad"
+    # Backup Back takes the RB slot and Spare Wide the WR slot: 10 + 12 against 14 + 6.
+    assert other.gain == pytest.approx(2.0)
+    (week,) = other.weeks
+    assert (week.joins, week.leaves) == ((BACKUP_RB, SPARE_WR), (GOOD_RB, THEIR_WR))
+    assert other.chance == pytest.approx(0.579, abs=1e-3)
+    assert other.verdict is Verdict.MAKE
+    assert [item.outlook for item in other.gives] == [GOOD_RB]
+
+
+def test_a_player_who_would_only_sit_changes_no_lineup() -> None:
+    scrub = player("Scrub Wide", "WR", 2.0)
+
+    analysis = analyze_trade(
+        ours(),
+        theirs([BACKUP_RB, scrub]),
+        Trade(("Spare Wide",), ("Scrub Wide",)),
+        weeks([*EVERYONE, scrub]),
+        BEFORE,
+        values=valued(*EVERYONE, scrub),
+        limits=ROOMY,
+    )
+
+    yours = analysis.yours
+    assert yours.gain == 0
+    assert yours.chance == pytest.approx(0.5)
+    assert not yours.clear
+    assert yours.verdict is Verdict.CLOSE
+    assert (yours.weeks[0].joins, yours.weeks[0].leaves) == ((), ())
+
+
+def test_a_trade_that_costs_points_is_not_worth_making() -> None:
+    analysis = analyze_trade(
+        ours(),
+        theirs(),
+        Trade(("Star Wide",), ("Their Wide",)),
+        weeks(EVERYONE),
+        BEFORE,
+        values=valued(*EVERYONE),
+        limits=ROOMY,
+    )
+
+    # Spare Wide takes the WR slot, 3 points short of Star Wide.
+    assert analysis.yours.gain == pytest.approx(-3.0)
+    assert analysis.yours.verdict is Verdict.DECLINE
+
+
+def test_weeks_add_up_with_byes() -> None:
+    bye = replace(later_week(GOOD_RB), points=None, spread=None, kickoff=None, games=0, bye=True)
+    second = [*(later_week(item) for item in EVERYONE if item is not GOOD_RB), bye]
+
+    analysis = analyze_trade(
+        ours(),
+        theirs(),
+        Trade(("Spare Wide",), ("Good Back",)),
+        weeks(EVERYONE, second),
+        BEFORE,
+        values=valued(*EVERYONE),
+        limits=ROOMY,
+    )
+
+    first, off = analysis.yours.weeks
+    assert (first.week, first.gain) == (WEEK, pytest.approx(9.0))
+    # Good Back is on a bye, and Weak Back starts as he would have.
+    assert (off.week, off.gain, off.joins, off.leaves) == (WEEK + 1, 0.0, (), ())
+    assert analysis.yours.gain == pytest.approx(9.0)
+    assert analysis.weeks == (WEEK, WEEK + 1)
+
+
+def test_a_team_over_its_roster_limit_drops_the_player_who_costs_least() -> None:
+    lineup = ours()
+    # Getting two players for one leaves the team one over the three it can hold.
+    analysis = analyze_trade(
+        lineup,
+        theirs(),
+        Trade(("Spare Wide",), ("Good Back", "Backup Back")),
+        weeks(EVERYONE),
+        BEFORE,
+        values=valued(*EVERYONE),
+        limits=Limits(roster=held(lineup)),
+    )
+
+    yours = analysis.yours
+    (drop,) = yours.drops
+    # Weak Back sits behind Good Back, so losing him costs nothing; Star Wide would cost 15.
+    assert drop.outlook == WEAK_RB
+    assert (drop.cost, drop.later) == (0.0, 0.0)
+    assert yours.undropped == 0
+    assert yours.gain == pytest.approx(9.0)
+
+
+def test_a_player_the_team_gets_is_never_the_drop() -> None:
+    scrub = player("Scrub Back", "RB", 1.0)
+    lineup = ours()
+
+    analysis = analyze_trade(
+        lineup,
+        theirs([BACKUP_RB, scrub]),
+        Trade(("Spare Wide",), ("Good Back", "Scrub Back")),
+        weeks([*EVERYONE, scrub]),
+        BEFORE,
+        values=valued(*EVERYONE, scrub),
+        limits=Limits(roster=held(lineup)),
+    )
+
+    # Scrub Back costs least of all, but he is one of the players got.
+    assert [drop.outlook for drop in analysis.yours.drops] == [WEAK_RB]
+
+
+def test_players_the_tool_cannot_judge_are_never_dropped() -> None:
+    hurt = player("Hurt Back", "RB", 8.0, injury_status="Out")
+    mystery = player("Mystery Wide", "WR", None)
+    lineup = team_lineup([("RB", hurt), ("WR", STAR_WR)], [mystery])
+    everyone = [*EVERYONE, hurt, mystery]
+
+    analysis = analyze_trade(
+        lineup,
+        theirs(),
+        Trade(("Star Wide",), ("Good Back", "Backup Back")),
+        weeks(everyone),
+        BEFORE,
+        values=valued(*everyone),
+        limits=Limits(roster=held(lineup)),
+    )
+
+    # Hurt Back is ruled out, Mystery Wide has no projection, and the rest were got.
+    assert analysis.yours.drops == ()
+    assert analysis.yours.undropped == 1
+
+
+def test_a_player_whose_game_has_started_is_never_dropped() -> None:
+    early = player("Early Wide", "WR", 3.0, kickoff=BEFORE - timedelta(hours=1))
+    lineup = team_lineup([("RB", WEAK_RB), ("WR", STAR_WR)], [early, SPARE_WR])
+    everyone = [*EVERYONE, early]
+
+    analysis = analyze_trade(
+        lineup,
+        theirs(),
+        Trade(("Star Wide",), ("Good Back", "Backup Back")),
+        weeks(everyone),
+        BEFORE,
+        values=valued(*everyone),
+        limits=Limits(roster=held(lineup)),
+    )
+
+    # Early Wide costs nothing on the bench, but his game has kicked off. Weak Back, behind
+    # Good Back, costs nothing either.
+    assert [drop.outlook for drop in analysis.yours.drops] == [WEAK_RB]
+
+
+def test_a_full_roster_fills_a_spot_the_trade_frees_with_the_best_free_agent() -> None:
+    lineup = team_lineup([("RB", WEAK_RB), ("WR", STAR_WR), ("FLEX", SPARE_WR)])
+    wire = player("Wire Wide", "WR", 8.0)
+    everyone = [*EVERYONE, wire]
+
+    analysis = analyze_trade(
+        lineup,
+        theirs(),
+        Trade(("Weak Back", "Spare Wide"), ("Good Back",)),
+        weeks(everyone),
+        BEFORE,
+        values=valued(*everyone),
+        limits=Limits(roster=held(lineup)),
+        free_agents=["Wire Wide"],
+    )
+
+    yours = analysis.yours
+    assert (yours.freed, yours.open_before) == (1, 0)
+    (pickup,) = yours.adds
+    assert pickup.player == wire
+    assert pickup.drop is None
+    # Good Back, Star Wide and Wire Wide, against Weak Back, Star Wide and Spare Wide.
+    assert yours.gain == pytest.approx(5.0)
+
+
+def test_a_freed_spot_with_no_free_agent_worth_adding_stays_open() -> None:
+    lineup = team_lineup([("RB", WEAK_RB), ("WR", STAR_WR), ("FLEX", SPARE_WR)])
+    scrub = player("Scrub Wide", "WR", None)
+
+    analysis = analyze_trade(
+        lineup,
+        theirs(),
+        Trade(("Weak Back", "Spare Wide"), ("Good Back",)),
+        weeks([*EVERYONE, scrub]),
+        BEFORE,
+        values=valued(*EVERYONE),
+        limits=Limits(roster=held(lineup)),
+        free_agents=["Scrub Wide"],
+    )
+
+    assert (analysis.yours.freed, analysis.yours.adds) == (1, ())
+    assert analysis.yours.gain == pytest.approx(-3.0)
+
+
+def test_a_team_with_an_open_spot_already_gets_no_pickup_counted() -> None:
+    lineup = team_lineup([("RB", WEAK_RB), ("WR", STAR_WR), ("FLEX", SPARE_WR)])
+    wire = player("Wire Wide", "WR", 8.0)
+    everyone = [*EVERYONE, wire]
+
+    analysis = analyze_trade(
+        lineup,
+        theirs(),
+        Trade(("Weak Back", "Spare Wide"), ("Good Back",)),
+        weeks(everyone),
+        BEFORE,
+        values=valued(*everyone),
+        limits=Limits(roster=held(lineup) + 1),
+        free_agents=["Wire Wide"],
+    )
+
+    yours = analysis.yours
+    assert (yours.freed, yours.open_before, yours.adds) == (1, 1, ())
+    assert yours.gain == pytest.approx(-3.0)
+
+
+def test_the_trade_counts_from_next_week_once_a_player_in_it_has_played() -> None:
+    # Good Back is out this week only, which next week's outlook still lists.
+    out = replace(GOOD_RB, injury_status="Out")
+    first = [*(item for item in EVERYONE if item is not GOOD_RB), out]
+    second = [later_week(item) for item in first]
+
+    analysis = analyze_trade(
+        ours(),
+        theirs(),
+        Trade(("Spare Wide",), ("Good Back",)),
+        weeks(first, second),
+        AFTER,
+        values=valued(*EVERYONE),
+        limits=ROOMY,
+    )
+
+    assert (analysis.played, analysis.weeks) == (WEEK, (WEEK + 1,))
+    (week,) = analysis.yours.weeks
+    # His short absence covers this week, so he counts next week.
+    assert week.week == WEEK + 1
+    assert analysis.yours.gain == pytest.approx(9.0)
+
+
+def test_with_no_week_left_to_count_the_trade_adds_nothing_this_season() -> None:
+    lineup = ours()
+
+    analysis = analyze_trade(
+        lineup,
+        theirs(),
+        Trade(("Spare Wide",), ("Good Back", "Backup Back")),
+        weeks(EVERYONE),
+        AFTER,
+        values=valued(*EVERYONE, later={"Weak Back": 40.0, "Star Wide": 30.0}),
+        limits=Limits(roster=held(lineup)),
+    )
+
+    yours = analysis.yours
+    assert (analysis.played, analysis.weeks, yours.weeks) == (WEEK, (), ())
+    assert (yours.gain, yours.chance) == (0.0, pytest.approx(0.5))
+    assert not yours.clear
+    # Only what each is worth after this season is at stake: Star Wide is worth least then.
+    assert [(drop.outlook, drop.later) for drop in yours.drops] == [(STAR_WR, 30.0)]
+    assert yours.later == pytest.approx(-30.0)
+
+
+def test_with_no_week_left_no_pickup_is_counted() -> None:
+    lineup = team_lineup([("RB", WEAK_RB), ("WR", STAR_WR), ("FLEX", SPARE_WR)])
+    wire = player("Wire Wide", "WR", 8.0)
+
+    analysis = analyze_trade(
+        lineup,
+        theirs(),
+        Trade(("Weak Back", "Spare Wide"), ("Good Back",)),
+        weeks([*EVERYONE, wire]),
+        AFTER,
+        values=valued(*EVERYONE, wire),
+        limits=Limits(roster=held(lineup)),
+        free_agents=["Wire Wide"],
+    )
+
+    assert (analysis.yours.freed, analysis.yours.adds) == (1, ())
+
+
+def test_a_dynasty_league_counts_what_the_players_are_worth_after_this_season() -> None:
+    scrub = player("Young Wide", "WR", 2.0)
+    later = {"Spare Wide": 5.0, "Young Wide": 30.0}
+
+    analysis = analyze_trade(
+        ours(),
+        theirs([BACKUP_RB, scrub]),
+        Trade(("Spare Wide",), ("Young Wide",)),
+        weeks([*EVERYONE, scrub]),
+        BEFORE,
+        values=replace(valued(*EVERYONE, scrub, later=later), later_cap=4),
+        limits=ROOMY,
+    )
+
+    assert (analysis.counts_later, analysis.later_cap) == (True, 4)
+    yours, other = analysis.yours, analysis.theirs
+    # Neither sits in a lineup, but Young Wide is worth 25 more after this season.
+    assert (yours.gain, yours.later, yours.total) == (0.0, 25.0, 25.0)
+    assert yours.verdict is Verdict.MAKE
+    assert (other.later, other.verdict) == (-25.0, Verdict.DECLINE)
+
+
+def test_the_later_cap_is_left_out_outside_a_dynasty_league() -> None:
+    analysis = analyze_trade(
+        ours(),
+        theirs(),
+        Trade(("Spare Wide",), ("Good Back",)),
+        weeks(EVERYONE),
+        BEFORE,
+        values=replace(valued(*EVERYONE), later_cap=4),
+        limits=ROOMY,
+    )
+
+    assert (analysis.counts_later, analysis.later_cap) == (False, None)
+
+
+def test_a_player_without_an_outlook_is_shown_as_he_is_listed() -> None:
+    analysis = analyze_trade(
+        ours(),
+        theirs(),
+        Trade(("Spare Wide",), ("Good Back",)),
+        weeks([item for item in EVERYONE if item is not SPARE_WR]),
+        BEFORE,
+        values=valued(*EVERYONE),
+        limits=ROOMY,
+    )
+
+    (given,) = analysis.yours.gives
+    assert given.outlook == PlayerOutlook("Spare Wide", "Spare Wide", "WR", "KC")
+
+
+@pytest.mark.parametrize(
+    ("gain", "chance", "later", "counts_later", "expected"),
+    [
+        (5.0, 0.8, 0.0, False, Verdict.MAKE),
+        (5.0, 0.52, 0.0, False, Verdict.CLOSE),
+        (-5.0, 0.2, 0.0, False, Verdict.DECLINE),
+        (0.0, 0.5, LATER_MARGIN, True, Verdict.MAKE),
+        (0.0, 0.5, LATER_MARGIN - 1, True, Verdict.CLOSE),
+        (0.0, 0.5, -LATER_MARGIN, True, Verdict.DECLINE),
+        # The points this season are clear, and outweigh what it costs after.
+        (5.0, 0.8, -3.0, True, Verdict.MAKE),
+        # Clear this season, but it costs more after it.
+        (5.0, 0.8, -10.0, True, Verdict.CLOSE),
+        (-5.0, 0.2, 30.0, True, Verdict.MAKE),
+        (-5.0, 0.2, 10.0, True, Verdict.CLOSE),
+        # Outside a dynasty league what it adds after this season is not counted.
+        (0.0, 0.5, LATER_MARGIN, False, Verdict.CLOSE),
+    ],
+)
+def test_the_verdict(
+    gain: float, chance: float, later: float, counts_later: bool, expected: Verdict
+) -> None:
+    assert verdict(gain, chance, later, counts_later=counts_later) is expected
+
+
+def test_a_player_got_goes_on_the_list_he_is_on_when_there_is_room() -> None:
+    hurt, rookie = player("Hurt Back", "RB", None), player("New Wide", "WR", 4.0)
+    other = replace(theirs(), reserve=(listed(hurt),), taxi=(listed(rookie),))
+
+    after = traded(ours(), other, ["Spare Wide"], ["Hurt Back", "New Wide"], Limits(10, 1, 1))
+
+    assert after.reserve == (listed(hurt),)
+    assert after.taxi == (listed(rookie),)
+    assert after.bench == ()
+
+
+def test_a_player_got_goes_on_the_bench_when_his_list_is_full() -> None:
+    hurt, rookie = player("Hurt Back", "RB", None), player("New Wide", "WR", 4.0)
+    other = replace(theirs(), reserve=(listed(hurt),), taxi=(listed(rookie),))
+    lineup = replace(ours(), reserve=(listed(WEAK_RB),))
+
+    after = traded(lineup, other, ["Spare Wide"], ["Hurt Back", "New Wide"], Limits(10, 1, 0))
+
+    assert after.bench == (listed(hurt), listed(rookie))
+    assert after.reserve == (listed(WEAK_RB),)
+
+
+def test_a_player_given_away_leaves_whatever_list_he_is_on() -> None:
+    lineup = replace(ours(), reserve=(listed(BACKUP_RB),), taxi=(listed(THEIR_WR),))
+
+    after = traded(lineup, theirs(), ["Weak Back", "Backup Back", "Their Wide"], [], ROOMY)
+
+    assert after.starters[0].player is None
+    assert (after.reserve, after.taxi) == ((), ())
+    assert held(after) == 2
+
+
+def test_members_are_every_player_on_every_list() -> None:
+    lineup = replace(
+        team_lineup([("RB", WEAK_RB), ("WR", None)], [SPARE_WR]),
+        reserve=(listed(BACKUP_RB),),
+        taxi=(listed(THEIR_WR),),
+    )
+
+    assert [item.player_id for item in members(lineup)] == [
+        "Weak Back",
+        "Spare Wide",
+        "Backup Back",
+        "Their Wide",
+    ]
+    assert held(lineup) == 2
+
+
+@pytest.mark.parametrize(
+    ("settings", "limits"),
+    [({"reserve_slots": 2, "taxi_slots": 3}, Limits(4, 2, 3)), ({}, Limits(4, 0, 0))],
+)
+def test_the_limits_come_from_the_league(settings: dict[str, int], limits: Limits) -> None:
+    league = League.model_validate(
+        {
+            "league_id": "1",
+            "name": "Synthetic",
+            "season": "2026",
+            "roster_positions": ["QB", "RB", "BN", "BN"],
+            "settings": settings,
+        }
+    )
+
+    assert Limits.of(league) == limits
+
+
+@pytest.mark.parametrize(
+    ("trade", "message"),
+    [
+        (Trade((), ("Good Back",)), "a trade needs a player on each side"),
+        (Trade(("Good Back",), ("Good Back",)), "a player named is not on yours"),
+        (Trade(("Spare Wide",), ("Spare Wide",)), "a player named is not on theirs"),
+        (Trade(("Spare Wide", "Spare Wide"), ("Good Back",)), "named more than once"),
+    ],
+)
+def test_a_trade_must_name_players_on_each_team(trade: Trade, message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        analyze_trade(
+            ours(), theirs(), trade, weeks(EVERYONE), BEFORE, values=valued(), limits=ROOMY
+        )
+
+
+def test_a_trade_needs_at_least_one_week() -> None:
+    with pytest.raises(ValueError, match="at least one week"):
+        analyze_trade(
+            ours(),
+            theirs(),
+            Trade(("Spare Wide",), ("Good Back",)),
+            [],
+            BEFORE,
+            values=valued(),
+            limits=ROOMY,
+        )
+
+
+def players() -> dict[str, Player]:
+    def made(player_id: str, name: str, position: str, team: str) -> Player:
+        return Player(player_id=player_id, full_name=name, position=position, team=team)
+
+    return {
+        "1": made("1", "Rush Carrier", "RB", "DAL"),
+        "2": made("2", "Rush Runner", "RB", "SEA"),
+        "3": made("3", "Sam Signal", "QB", "BUF"),
+        "4": made("4", "Sam Signalman", "QB", "NYJ"),
+    }
+
+
+@pytest.mark.parametrize(
+    ("wanted", "found"),
+    [
+        ("1", "1"),
+        ("rush carrier", "1"),
+        ("  Rush Carrier ", "1"),
+        ("carr", "1"),
+        # A full name is taken over a longer one it is part of.
+        ("Sam Signal", "3"),
+        ("signalman", "4"),
+        # An id Sleeper has no player for is named by its id.
+        ("9", "9"),
+    ],
+)
+def test_a_player_is_found_by_id_or_name(wanted: str, found: str) -> None:
+    assert find_player(wanted, ["1", "2", "3", "4", "9"], players(), "on your team") == found
+
+
+def test_a_name_that_matches_nobody_is_an_error() -> None:
+    with pytest.raises(TradeError, match=r"^No player on your team matches 'Nobody'\.$"):
+        find_player("Nobody", ["1", "2"], players(), "on your team")
+
+
+def test_an_empty_name_matches_nobody() -> None:
+    with pytest.raises(TradeError, match="No player"):
+        find_player(" ", ["1", "2"], players(), "on your team")
+
+
+def test_a_name_that_matches_several_players_lists_them() -> None:
+    with pytest.raises(TradeError) as error:
+        find_player("rush", ["1", "2", "3"], players(), "here")
+
+    assert str(error.value) == (
+        "'rush' matches more than one player here: Rush Carrier (RB, DAL); Rush Runner (RB, "
+        "SEA). Give more of the name, or the player's Sleeper id."
+    )
+
+
+def test_players_without_details_are_listed_by_name_or_id() -> None:
+    found = {"5": Player(player_id="5", full_name="Same Name"), "6": Player(player_id="6")}
+
+    with pytest.raises(TradeError) as error:
+        find_player("e", ["5", "6", "7e"], found, "here")
+
+    assert "Same Name; 7e." in str(error.value)
