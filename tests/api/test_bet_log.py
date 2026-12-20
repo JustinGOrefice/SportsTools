@@ -6,6 +6,8 @@ file or calls The Odds API: the log is in the test's own folder, and the games c
 a stand-in that counts each request it gets.
 """
 
+import re
+import shlex
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -375,18 +377,23 @@ def test_a_bet_that_has_settled_is_not_settled_again_from_the_page(
     assert response.status_code == 409
     assert response.json() == {
         "detail": (
-            "Bet #1 has settled already, as lost. To change it, run `sportstools bets settle 1`."
+            "Bet #1 has settled already, as lost. To change it, run "
+            "`sportstools bets settle 1 RESULT`, with RESULT one of won, lost, push, void or "
+            "cash_out."
         )
     }
     assert [bet.result for bet in read_log(settings.bets_file)] == ["lost", "open"]
 
 
-def test_the_command_line_can_still_correct_a_settled_bet(
+def test_the_command_the_refusal_names_corrects_a_settled_bet(
     two_bets: TestClient, settings: Settings, command_line: Callable[..., list[str]]
 ) -> None:
     settle(two_bets, 1, result="lost")
+    detail = settle(two_bets, 1, result="won").json()["detail"]
+    named = re.search(r"`sportstools bets (.+?)`", detail)
+    assert named is not None
 
-    command_line("settle", "1", "won")
+    command_line(*shlex.split(named.group(1).replace("RESULT", "won")))
 
     assert [bet.result for bet in read_log(settings.bets_file)] == ["won", "open"]
 

@@ -700,9 +700,10 @@ def settle_bet(  # noqa: PLR0913 - each is one of `bets settle`'s options, by na
     bets = read_log(path)
     bet = find(bets, bet_id)
     if open_only and not bet.is_open:
+        results = f"{', '.join(_SETTLED[:-1])} or {_SETTLED[-1]}"
         raise BetLogError(
             f"bet #{bet.id} has settled already, as {bet.result}. To change it, run "
-            f"`sportstools bets settle {bet.id}`."
+            f"`sportstools bets settle {bet.id} RESULT`, with RESULT one of {results}."
         )
     settled = _moment(on, "--on") if on else now.replace(microsecond=0)
     values = bet.model_dump() | {"result": result, "payout": payout, "settled": settled}

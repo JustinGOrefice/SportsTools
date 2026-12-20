@@ -230,7 +230,8 @@ describe("settling a bet", () => {
     await openLog({
       "POST /api/bets/3/settle": new Refusal(
         409,
-        "Bet #3 has settled already, as lost. To change it, run `sportstools bets settle 3`.",
+        "Bet #3 has settled already, as lost. To change it, run `sportstools bets settle 3 RESULT`, " +
+          "with RESULT one of won, lost, push, void or cash_out.",
       ),
     });
 
@@ -238,9 +239,10 @@ describe("settling a bet", () => {
 
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toBe(
-      "Bet #3 has settled already, as lost. To change it, run sportstools bets settle 3.",
+      "Bet #3 has settled already, as lost. To change it, run sportstools bets settle 3 RESULT, " +
+        "with RESULT one of won, lost, push, void or cash_out.",
     );
-    expect(alert.querySelector("code")?.textContent).toBe("sportstools bets settle 3");
+    expect(alert.querySelector("code")?.textContent).toBe("sportstools bets settle 3 RESULT");
     expect(screen.getByRole("button", { name: "Settle bet 3" })).toHaveProperty("disabled", false);
   });
 });
