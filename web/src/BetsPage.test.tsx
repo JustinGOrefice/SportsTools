@@ -80,7 +80,7 @@ describe("the bet log", () => {
     expect(notice.querySelector("code")?.textContent).toBe("sportstools bets add");
     expect(notice.textContent).toBe("There is no bet log yet. Add your first bet with sportstools bets add.");
     expect(screen.queryByRole("heading", { name: "Bets" })).toBeNull();
-    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open" })).toBeNull();
     expect(screen.getByText(HELPLINE)).toBeTruthy();
   });
 

@@ -1,18 +1,47 @@
 import { useState } from "react";
 
 import { paths } from "./api";
+import { AddBet, SettleBet } from "./BetForms";
 import { Lines, Loaded, Notes, Outline, Prose } from "./components";
 import { go, links } from "./router";
 import type { BetsTab } from "./router";
-import type { BankrollPage, BetItem, BetsPage as Bets, SummaryPage } from "./types";
+import type { BankrollPage, BetChanged, BetItem, BetsPage as Bets, SummaryPage } from "./types";
 import { useReport } from "./useReport";
 
-// The bet log is read as the service finds it. Bets are added and settled from the
-// command line: these pages change nothing.
+// The bet log is read as the service finds it. A bet can be added to it, and an open one
+// settled, as the `bets add` and `bets settle` commands do. Everything else about the log,
+// such as a correction or a closing price, stays with the command line.
 
-function BetList({ bets }: { bets: BetItem[] }) {
+function BetList({ bets, changed }: { bets: BetItem[]; changed: () => void }) {
   const [openOnly, setOpenOnly] = useState(false);
-  const shown = openOnly ? bets.filter((bet) => bet.open) : bets;
+  // What settling each bet here said, by its number. A bet settled here stays in view with
+  // it, even among the open bets, until the page is left.
+  const [settled, setSettled] = useState<Map<number, BetChanged>>(new Map());
+  const shown = openOnly ? bets.filter((bet) => bet.open || settled.has(bet.id)) : bets;
+
+  function after(index: number) {
+    const bet = shown[index];
+    if (bet === undefined) return null;
+    const said = settled.get(bet.id);
+    if (said !== undefined) {
+      return (
+        <div role="status">
+          <Outline items={said.lines} />
+        </div>
+      );
+    }
+    if (!bet.open) return null;
+    return (
+      <SettleBet
+        betId={bet.id}
+        onSettled={(answer) => {
+          setSettled((now) => new Map(now).set(bet.id, answer));
+          changed();
+        }}
+      />
+    );
+  }
+
   return (
     <section>
       <div className="heading">
@@ -41,14 +70,14 @@ function BetList({ bets }: { bets: BetItem[] }) {
       {shown.length === 0 ? (
         <p className="soft">No open bets.</p>
       ) : (
-        <Outline items={shown.map((bet) => bet.item)} />
+        <Outline items={shown.map((bet) => bet.item)} after={after} />
       )}
     </section>
   );
 }
 
 function LogTab() {
-  const { report } = useReport<Bets>(paths.bets);
+  const { report, again } = useReport<Bets>(paths.bets);
   return (
     <Loaded report={report} loading="Loading.">
       {(page) => (
@@ -59,13 +88,14 @@ function LogTab() {
               <Prose text={page.notice} />
             </p>
           )}
+          <AddBet onAdded={again} />
           <Outline items={page.sections} />
           {page.open !== null && (
             <p>
               <Prose text={page.open} />
             </p>
           )}
-          {page.bets.length > 0 && <BetList bets={page.bets} />}
+          {page.bets.length > 0 && <BetList bets={page.bets} changed={again} />}
           <Notes notes={page.notes} />
         </>
       )}

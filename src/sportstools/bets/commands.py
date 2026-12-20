@@ -460,37 +460,100 @@ def _over_the_rules(bet: Bet, bets: Sequence[Bet], settings: Settings, now: date
     )
 
 
+@dataclass(frozen=True)
+class Placed:
+    """A bet to log, as `bets add` takes it, from the command line or the web app.
+
+    Each field is the option of the same name. Exactly one of `game` and `event` is
+    given: `game` is part of a team's name, to look the game up at the odds provider, and
+    `event` is the game in the owner's own words. The times are as typed, in Eastern time.
+    """
+
+    book: str
+    market: str
+    pick: str
+    odds: float
+    stake: float
+    game: str | None = None
+    event: str | None = None
+    kickoff: str | None = None
+    player: str | None = None
+    point: float | None = None
+    legs: int | None = None
+    boost: float | None = None
+    boost_cap: float | None = None
+    bonus_bet: bool = False
+    placed: str | None = None
+    sport: str = NFL
+    note: str = ""
+
+
 def _add(
     args: argparse.Namespace, path: Path, settings: Settings, now: datetime, odds: OpenOdds
 ) -> str:
+    placed = Placed(
+        book=args.book,
+        market=args.market,
+        pick=args.pick,
+        odds=args.odds,
+        stake=args.stake,
+        game=args.game,
+        event=args.event,
+        kickoff=args.kickoff,
+        player=args.player,
+        point=args.point,
+        legs=args.legs,
+        boost=args.boost,
+        boost_cap=args.boost_cap,
+        bonus_bet=args.bonus_bet,
+        placed=args.placed,
+        sport=args.sport,
+        note=args.note,
+    )
+    return log_placed(placed, path, settings, now, odds)
+
+
+def log_placed(
+    placed: Placed, path: Path, settings: Settings, now: datetime, odds: OpenOdds
+) -> str:
+    """Log a bet the owner has placed, and say what was logged, as `bets add` does.
+
+    With `game`, the game is looked up at the odds provider, which is free, so the bet
+    can be given a closing price later. Only then is the provider opened.
+    """
+    if (placed.game is None) == (placed.event is None):
+        raise BetLogError(
+            "give the game, as part of a team's name to look it up, or the event in your "
+            "own words: one of them"
+        )
     event: Event | None = None
-    kickoff = _moment(args.kickoff, "--kickoff") if args.kickoff else None
-    placed = _moment(args.placed, "--placed") if args.placed else now.replace(microsecond=0)
-    if args.game:
-        _check_line(args.market, args.pick, args.player, args.point)
+    kickoff = _moment(placed.kickoff, "--kickoff") if placed.kickoff else None
+    moment = _moment(placed.placed, "--placed") if placed.placed else now.replace(microsecond=0)
+    if placed.game is not None:
+        _check_line(placed.market, placed.pick, placed.player, placed.point)
         day = _day(kickoff) if kickoff else None
         with odds() as source:
-            event = find_game(source.events(args.sport), args.game, placed, now, day)
+            event = find_game(source.events(placed.sport), placed.game, moment, now, day)
     return add_bet(
         path,
         {
-            "placed": placed,
-            "book": args.book,
-            "sport": args.sport,
-            "event": _game_text(event) if event else args.event,
+            "placed": moment,
+            "book": placed.book,
+            "sport": placed.sport,
+            "event": _game_text(event) if event else placed.event,
             "kickoff": event.kickoff if event else kickoff,
-            "market": args.market,
-            "selection": _side(args.market, args.pick, event),
-            "player": args.player,
-            "point": args.point,
-            "odds": args.odds,
-            "boost": args.boost,
-            "boost_cap": args.boost_cap,
-            "stake": args.stake,
-            "bonus_bet": args.bonus_bet,
+            "market": placed.market,
+            "selection": _side(placed.market, placed.pick, event),
+            "player": placed.player,
+            "point": placed.point,
+            "odds": placed.odds,
+            "boost": placed.boost,
+            "boost_cap": placed.boost_cap,
+            "stake": placed.stake,
+            "bonus_bet": placed.bonus_bet,
             "event_id": event.event_id if event else None,
-            "leg_count": args.legs,
-            "notes": args.note,
+            "leg_count": placed.legs,
+            "notes": placed.note,
         },
         settings,
         now,
@@ -615,20 +678,40 @@ def _import(source: Path, path: Path) -> str:
 
 
 def _settle(args: argparse.Namespace, path: Path, now: datetime) -> str:
+    return settle_bet(path, args.id, args.result, now, payout=args.payout, on=args.on)
+
+
+def settle_bet(  # noqa: PLR0913 - each is one of `bets settle`'s options, by name
+    path: Path,
+    bet_id: int,
+    result: str,
+    now: datetime,
+    *,
+    payout: float | None = None,
+    on: str | None = None,
+    open_only: bool = False,
+) -> str:
+    """Record how a bet ended, and say what it won or lost, as `bets settle` does.
+
+    `on` is when it settled, as typed: now if left out. The command line can settle a
+    bet again to correct it. `open_only` refuses that, for a page that may have been
+    loaded before the bet settled.
+    """
     bets = read_log(path)
-    bet = find(bets, args.id)
-    settled = _moment(args.on, "--on") if args.on else now.replace(microsecond=0)
-    values = bet.model_dump() | {
-        "result": args.result,
-        "payout": args.payout,
-        "settled": settled,
-    }
+    bet = find(bets, bet_id)
+    if open_only and not bet.is_open:
+        raise BetLogError(
+            f"bet #{bet.id} has settled already, as {bet.result}. To change it, run "
+            f"`sportstools bets settle {bet.id}`."
+        )
+    settled = _moment(on, "--on") if on else now.replace(microsecond=0)
+    values = bet.model_dump() | {"result": result, "payout": payout, "settled": settled}
     changed = _new_bet(values)
     write_log(path, replace(bets, changed))
     profit = changed.profit or 0.0
     words = "broke even" if profit == 0 else ("won" if profit > 0 else "lost")
     amount = "" if profit == 0 else f" {money(abs(profit))}"
-    return f"Settled bet #{changed.id} as {args.result}: {pick(changed)}\n    It {words}{amount}."
+    return f"Settled bet #{changed.id} as {result}: {pick(changed)}\n    It {words}{amount}."
 
 
 def _name_player(args: argparse.Namespace, path: Path) -> str:

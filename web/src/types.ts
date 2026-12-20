@@ -382,6 +382,11 @@ export interface SmartBetsPage {
   prices: Prices;
 }
 
+/** A bet added or settled from the page, in the words `bets add` or `bets settle` prints. */
+export interface BetChanged {
+  lines: Item[];
+}
+
 export interface BetItem {
   id: number;
   /** Whether the bet is still to be settled. */

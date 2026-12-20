@@ -12,15 +12,16 @@ leagues as well. They are sent to the browser and stored nowhere.
 from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import ConfigDict, Field
+from pydantic import ConfigDict, Field, StringConstraints
 
 from sportstools.api.schemas import LeagueOut, Schema, TableOut, Weeks, league_out
 from sportstools.backtest.page import BacktestRun
 from sportstools.bets import report as bets_report
 from sportstools.bets import summary as bets_summary
 from sportstools.bets.bankroll import Standing
+from sportstools.bets.commands import Placed
 from sportstools.bets.models import Bet
 from sportstools.bets.summary import YearSummary
 from sportstools.exposure import report as exposure_report
@@ -170,6 +171,77 @@ class BetsPage(Schema):
     open: str | None
     bets: list[BetItemOut]
     notes: list[str]
+
+
+Words = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+Figure = Annotated[float, Field(allow_inf_nan=False)]
+
+
+class BetIn(Schema):
+    """A bet the owner has placed, to log as `sportstools bets add` would.
+
+    Each field is the option of the same name. Give `game` or `event`, not both.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    book: Annotated[
+        Literal["fanduel", "draftkings"], Field(description="The book it was placed at.")
+    ]
+    game: Annotated[
+        Words | None,
+        Field(description="Part of a team's name, to look the game up at the odds provider."),
+    ] = None
+    event: Annotated[
+        Words | None, Field(description="The game in your own words, without a lookup.")
+    ] = None
+    kickoff: Annotated[
+        Words | None,
+        Field(description="With event, when the game starts; with game, the day of the game."),
+    ] = None
+    market: Annotated[Words, Field(description="h2h, spreads, totals, parlay, or another name.")]
+    pick: Annotated[Words, Field(description="The side: a team, over or under.")]
+    player: Annotated[Words | None, Field(description="For a player prop, the player.")] = None
+    point: Annotated[Figure | None, Field(description="The line, such as -6.5 or 44.5.")] = None
+    legs: Annotated[int | None, Field(ge=2, description="For a parlay, how many legs.")] = None
+    odds: Annotated[Figure, Field(description="American odds as listed, before any boost.")]
+    boost: Annotated[Figure | None, Field(description="A profit boost, in percent.")] = None
+    boost_cap: Annotated[
+        Figure | None, Field(description="The most the boost adds to a win, in dollars.")
+    ] = None
+    stake: Annotated[Figure, Field(description="The stake in dollars.")]
+    bonus_bet: Annotated[bool, Field(description="Whether the stake was a bonus bet.")] = False
+    placed: Annotated[
+        Words | None, Field(description="When it was placed, in Eastern time. Now if left out.")
+    ] = None
+    note: Annotated[str, Field(description="Anything to remember about the bet.")] = ""
+
+    def placed_bet(self) -> Placed:
+        """The bet as `bets add` takes it."""
+        return Placed(**self.model_dump())
+
+
+class SettleIn(Schema):
+    """How an open bet ended, to record as `sportstools bets settle` would."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    result: Annotated[
+        Literal["won", "lost", "push", "void", "cash_out"], Field(description="How it ended.")
+    ]
+    payout: Annotated[
+        Figure | None,
+        Field(description="What the book paid back, stake included. A cash-out needs it."),
+    ] = None
+    on: Annotated[
+        Words | None, Field(description="When it settled, in Eastern time. Now if left out.")
+    ] = None
+
+
+class BetChangedOut(Schema):
+    """A bet added or settled from the page, in the words the command line prints."""
+
+    lines: list[ItemOut]
 
 
 class BankrollPage(Schema):
@@ -491,6 +563,11 @@ def same_game_check(
 def same_game_logged(text: str) -> SameGameLoggedOut:
     """What logging a same-game parlay says, as the command line prints it."""
     return SameGameLoggedOut(lines=outline(text.splitlines()))
+
+
+def bet_changed(text: str) -> BetChangedOut:
+    """What adding or settling a bet says, as the command line prints it."""
+    return BetChangedOut(lines=outline(text.splitlines()))
 
 
 def promos_unread(
