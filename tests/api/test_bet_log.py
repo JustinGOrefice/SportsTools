@@ -1,14 +1,16 @@
 """Adding and settling bets from the web app, over made-up games and bets.
 
 Each answer is checked against what `sportstools bets add` or `bets settle` prints at the
-same moment, because the web app must say what the terminal says. No test reads a real
-file or calls The Odds API: the log is in the test's own folder, and the games come from
-a stand-in that counts each request it gets.
+same moment, because the web app must say what the terminal says. A refusal that asks for
+a field is the one difference: the page names the form's box where the terminal names its
+option. No test reads a real file or calls The Odds API: the log is in the test's own
+folder, and the games come from a stand-in that counts each request it gets.
 """
 
 import re
 import shlex
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -17,8 +19,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sportstools import cli
-from sportstools.api.engine import Engine
+from sportstools.api.engine import Engine, sentence
 from sportstools.api.login import NOT_LOGGED_IN
+from sportstools.api.reports import BET_FORM
 from sportstools.bets.log import read_log
 from sportstools.cli import main
 from sportstools.config import Settings
@@ -80,20 +83,46 @@ def client(engine: Engine) -> TestClient:
 
 
 @pytest.fixture
-def command_line(
+def bets_command(
     monkeypatch: pytest.MonkeyPatch,
     recorder: Recorder,
     settings: Settings,
     odds_api: FakeOddsApi,
     capsys: pytest.CaptureFixture[str],
-) -> Callable[..., list[str]]:
-    """Runs `sportstools bets` at the engine's moment, on the same log and the same games."""
+) -> Callable[..., tuple[int, str, str]]:
+    """Runs `sportstools bets` at the engine's moment, on the same log and the same games,
+    and gives its exit code, what it printed and what it said was wrong."""
     monkeypatch.setattr(cli, "current_time", lambda: recorder.now)
 
-    def run(*argv: str) -> list[str]:
+    def run(*argv: str) -> tuple[int, str, str]:
         capsys.readouterr()
-        assert main(["bets", *argv], settings=settings, odds=odds_api.client()) == 0
-        return capsys.readouterr().out.splitlines()
+        code = main(["bets", *argv], settings=settings, odds=odds_api.client())
+        out, err = capsys.readouterr()
+        return code, out, err
+
+    return run
+
+
+@pytest.fixture
+def command_line(bets_command: Callable[..., tuple[int, str, str]]) -> Callable[..., list[str]]:
+    """What `sportstools bets` prints for a command that works, line by line."""
+
+    def run(*argv: str) -> list[str]:
+        code, out, _ = bets_command(*argv)
+        assert code == 0
+        return out.splitlines()
+
+    return run
+
+
+@pytest.fixture
+def command_line_refusal(bets_command: Callable[..., tuple[int, str, str]]) -> Callable[..., str]:
+    """Why `sportstools bets` refused a command, with the capital a page starts it with."""
+
+    def run(*argv: str) -> str:
+        code, _, err = bets_command(*argv)
+        assert code == 1
+        return sentence(err.strip().removeprefix("error: "))
 
     return run
 
@@ -267,6 +296,13 @@ ONE_OF_THEM = (
     "Give the game, as part of a team's name to look it up, or the event in your own "
     "words: one of them"
 )
+# A bet the tests below change one way or another until it is refused, as the page sends it
+# and as `bets add` takes it.
+REFUSED = {"book": "fanduel", "market": "h2h", "pick": "chiefs", "odds": 150, "stake": 10}
+REFUSED_OPTIONS = (
+    "add", "--book", "fanduel", "--market", "h2h", "--pick", "chiefs",
+    "--odds", "150", "--stake", "10",
+)  # fmt: skip
 
 
 @pytest.mark.parametrize(
@@ -280,11 +316,6 @@ ONE_OF_THEM = (
             "Kansas City Chiefs. Say which.",
         ),
         (
-            {"game": "chiefs", "market": "spreads"},
-            "A spread, a total or an over or under on a player needs its line. Add --point, "
-            "such as --point -6.5.",
-        ),
-        (
             {"game": "chiefs", "odds": 50},
             "The bet cannot be saved:\n"
             "  odds: American odds are at least +100 or at most -100, not 50.0",
@@ -293,22 +324,174 @@ ONE_OF_THEM = (
             {"event": "A game", "boost_cap": 25},
             "The bet cannot be saved:\n  boost_cap caps a boost: give the boost too",
         ),
-        (
-            {"event": "A game", "kickoff": "soon"},
-            "--kickoff: soon is not a date or a time, such as 2026-12-13T13:00",
-        ),
     ],
 )
 def test_a_bet_that_cannot_be_logged_says_why_in_the_command_line_s_words(
     client: TestClient, settings: Settings, values: dict[str, Any], problem: str
 ) -> None:
-    bet = {"book": "fanduel", "market": "h2h", "pick": "chiefs", "odds": 150, "stake": 10}
-
-    response = add(client, **(bet | values))
+    response = add(client, **(REFUSED | values))
 
     assert response.status_code == 409
     assert response.json() == {"detail": problem}
     assert not settings.bets_file.exists()
+
+
+@pytest.mark.parametrize(
+    ("values", "options"),
+    [
+        ({"game": "s"}, ("--game", "s")),
+        ({"game": "chiefs", "pick": "s"}, ("--game", "chiefs", "--pick", "s")),
+    ],
+)
+def test_a_refusal_that_names_no_field_is_the_command_line_s(
+    client: TestClient,
+    command_line_refusal: Callable[..., str],
+    values: dict[str, Any],
+    options: tuple[str, ...],
+) -> None:
+    response = add(client, **(REFUSED | values))
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == command_line_refusal(*REFUSED_OPTIONS, *options)
+
+
+@dataclass(frozen=True)
+class Refusal:
+    """A bet refused for a field, as the page sends it and as `bets add` takes it, and what
+    each says: the page names the Add a bet form's boxes, and the command line its options."""
+
+    values: dict[str, Any]
+    options: tuple[str, ...]
+    page: str
+    command_line: str
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        pytest.param(
+            Refusal(
+                {"game": "chiefs", "market": "spreads"},
+                ("--game", "chiefs", "--market", "spreads"),
+                "A spread, a total or an over or under on a player needs its line. Fill in "
+                "Line, such as -6.5.",
+                "A spread, a total or an over or under on a player needs its line. Add "
+                "--point, such as --point -6.5.",
+            ),
+            id="a line left empty",
+        ),
+        pytest.param(
+            Refusal(
+                {"event": "A game", "placed": "20:15"},
+                ("--event", "A game", "--placed", "20:15"),
+                "Time placed needs its day: fill in Day placed too.",
+                "--placed: 20:15 is not a date or a time, such as 2026-12-13T13:00",
+            ),
+            id="a time placed with no day",
+        ),
+        pytest.param(
+            Refusal(
+                {"event": "A game", "kickoff": "13:00"},
+                ("--event", "A game", "--kickoff", "13:00"),
+                "Kickoff time needs its day: fill in Day of the game too.",
+                "--kickoff: 13:00 is not a date or a time, such as 2026-12-13T13:00",
+            ),
+            id="a kickoff time with no day",
+        ),
+        pytest.param(
+            Refusal(
+                {"event": "A game", "kickoff": "soon"},
+                ("--event", "A game", "--kickoff", "soon"),
+                "Day of the game: soon is not a date or a time, such as 2026-12-13T13:00",
+                "--kickoff: soon is not a date or a time, such as 2026-12-13T13:00",
+            ),
+            id="a day of the game that is no day",
+        ),
+        pytest.param(
+            Refusal(
+                {"game": "eagles"},
+                ("--game", "eagles"),
+                "No listed game has a team called eagles. Check the name, or pick In my own "
+                "words for the game instead.",
+                "No listed game has a team called eagles. Check the name, or log the bet with "
+                "--event instead.",
+            ),
+            id="no such team",
+        ),
+        pytest.param(
+            Refusal(
+                {"game": "chiefs", "placed": "2026-12-13T13:30"},
+                ("--game", "chiefs", "--placed", "2026-12-13T13:30"),
+                "Dallas Cowboys at Kansas City Chiefs had kicked off when the bet was placed, "
+                "so it is not matched to a game. Pick In my own words for the game instead. "
+                "If it was placed before kickoff, fill in Day placed, Time placed and Day of "
+                "the game.",
+                "Dallas Cowboys at Kansas City Chiefs had kicked off when the bet was placed, "
+                "so it is not matched to a game. Log it with --event instead. If it was "
+                "placed before kickoff, give that time with --placed and the day of the game "
+                "with --kickoff.",
+            ),
+            id="placed after kickoff",
+        ),
+        pytest.param(
+            Refusal(
+                {"game": "chiefs", "placed": "2026-12-13T12:00"},
+                ("--game", "chiefs", "--placed", "2026-12-13T12:00"),
+                "The bet was placed a while ago, and a game that has ended is no longer "
+                "listed. If it is on Dallas Cowboys at Kansas City Chiefs, fill in Day of the "
+                "game with 2026-12-13 to confirm it. If not, pick In my own words for the "
+                "game instead.",
+                "The bet was placed a while ago, and a game that has ended is no longer "
+                "listed. If it is on Dallas Cowboys at Kansas City Chiefs, add --kickoff "
+                "2026-12-13 to confirm it. If not, log it with --event instead.",
+            ),
+            id="logged a while after it was placed",
+        ),
+        pytest.param(
+            Refusal(
+                {"game": "chiefs", "kickoff": "2026-12-20"},
+                ("--game", "chiefs", "--kickoff", "2026-12-20"),
+                "No listed game with a team called chiefs kicks off on 2026-12-20. A game "
+                "that has ended is no longer listed: pick In my own words for the game "
+                "instead.",
+                "No listed game with a team called chiefs kicks off on 2026-12-20. A game "
+                "that has ended is no longer listed: log the bet with --event instead.",
+            ),
+            id="no game that day",
+        ),
+    ],
+)
+def test_a_refusal_names_the_form_s_boxes_where_the_command_line_names_its_options(
+    client: TestClient,
+    recorder: Recorder,
+    settings: Settings,
+    command_line_refusal: Callable[..., str],
+    refusal: Refusal,
+) -> None:
+    # Sunday evening: the first game kicked off at 1:00 PM, and a bet placed before noon
+    # was placed a while ago.
+    recorder.now = SUNDAY_EVENING
+
+    response = add(client, **(REFUSED | refusal.values))
+
+    assert response.status_code == 409
+    assert response.json() == {"detail": refusal.page}
+    assert command_line_refusal(*REFUSED_OPTIONS, *refusal.options) == refusal.command_line
+    assert not settings.bets_file.exists()
+
+
+# The Add a bet form, whose boxes the page's refusals name.
+BET_FORMS = Path(__file__).parents[2] / "web" / "src" / "BetForms.tsx"
+
+
+def test_the_boxes_a_refusal_names_are_on_the_add_a_bet_form() -> None:
+    form = BET_FORMS.read_text(encoding="utf-8")
+    moments = (BET_FORM.placed, BET_FORM.kickoff)
+
+    for box in ["Line", *(name for when in moments for name in (when.name, when.time))]:
+        assert f'label="{box}"' in form
+    # The choice to name the game in your own words, beside looking it up by a team.
+    assert "In my own words" in form
 
 
 @pytest.mark.parametrize(

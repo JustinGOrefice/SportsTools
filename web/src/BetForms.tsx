@@ -7,7 +7,10 @@ import type { BetChanged } from "./types";
 
 // The forms that add a bet to the log and settle one, as `bets add` and `bets settle` do.
 // The service checks every value and says, in the command line's words, what was logged
-// or why it was not: these forms only gather what was typed.
+// or why it was not: these forms only gather what was typed. Where the command line would
+// name one of its options, a refusal names one of this form's boxes by its label, from
+// BET_FORM in src/sportstools/api/reports.py. A label renamed here is renamed there too:
+// tests/api/test_bet_log.py fails until it is.
 
 type Sending =
   | { status: "idle" }
