@@ -620,6 +620,19 @@ with the service writing to a scratch log. Two things came of it:
   sport, from the NFL, college football, the NBA, college basketball, the NHL and MLB, and
   the service takes any sport `--sport` does.
 
+Some refusals the form showed were written for `bets add` and named its options, which
+mean nothing on the page: a line left empty asked for `--point`, a time placed with no day
+was called no date or time for `--placed`, and a game that could not be matched pointed to
+`--event`, `--placed` and `--kickoff`
+([#153](https://github.com/JustinGOrefice/SportsTools/issues/153)). Of the two fixes the
+issue gave, the owner chose that the engine take those names from its caller, over wording
+that names no field. Since 2026-12-20 the command line's refusals are word for word as they
+were, and the form's name its boxes: Line, Day placed, Time placed, Day of the game, Kickoff
+time, and In my own words for the game. A time typed with no day is refused on the form for
+the day it lacks. A refusal that names no field is the command line's on both, and a test
+checks that each box a refusal names is on the form. The checks of the bet itself, such as
+a boost cap given without its boost, name the log's columns on both, as before.
+
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, his bet log and his bankroll rules. Every path under `/api` answered, and each
 answer said what the command line had just printed: the lineup's changes with their
