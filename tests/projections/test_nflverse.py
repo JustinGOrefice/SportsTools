@@ -7,9 +7,11 @@ from types import ModuleType
 from typing import Any
 
 import pytest
+from polars.exceptions import ColumnNotFoundError
 
 from sportstools.projections.models import Dataset, Placement
 from sportstools.projections.nflverse import (
+    INJURY_CHANGED,
     INJURY_COLUMNS,
     PLAYER_COLUMNS,
     ROSTER_COLUMNS,
@@ -56,6 +58,15 @@ def snap_row(pfr_id: str | None, week: int, share: Any, **fields: Any) -> dict[s
         "offense_pct": share,
     }
     return row | fields
+
+
+# What reading nflverse's data can fail with: a download, a file nflreadpy cannot read,
+# and a column nflverse has stopped publishing, which polars refuses in its own words.
+FAILURES = [
+    ConnectionError("Failed to download"),
+    ValueError("Failed to parse data"),
+    ColumnNotFoundError('unable to find column "date_modified"'),
+]
 
 
 def stat_row(player_id: str, position: str, week: int, **fields: Any) -> dict[str, Any]:
@@ -334,15 +345,19 @@ def test_a_cached_dataset_in_another_shape_is_ignored(cached: object) -> None:
 
 
 class FakeFrame:
-    """The two polars methods the loader uses."""
+    """The polars methods the loader uses. Like polars, it refuses a column it lacks."""
 
     def __init__(self, rows: Sequence[Mapping[str, Any]]) -> None:
         self.rows = rows
+        self.columns = list(dict.fromkeys(name for row in rows for name in row))
 
     def select(self, *columns: str | Sequence[str]) -> FakeFrame:
         names = tuple(
             name for column in columns for name in ([column] if isinstance(column, str) else column)
         )
+        missing = [name for name in names if self.rows and name not in self.columns]
+        if missing:
+            raise ColumnNotFoundError(f'unable to find column "{missing[0]}"')
         return FakeFrame([{name: row.get(name) for name in names} for row in self.rows])
 
     def iter_rows(self, *, named: bool) -> Iterator[Mapping[str, Any]]:
@@ -361,6 +376,10 @@ class FakeNflverse:
         self.snap_failure: Exception | None = None
         self.injury_failure: Exception | None = None
         self.roster_failure: Exception | None = None
+        # The injury report's lines, as nflverse publishes them up to 2024, with a date.
+        self.injuries: list[dict[str, Any]] = [
+            injury_row("00-0000002", 2, "Out", report_primary_injury="Knee")
+        ]
         package, config = ModuleType("nflreadpy"), ModuleType("nflreadpy.config")
         package.__dict__.update(
             load_player_stats=self.load_player_stats,
@@ -386,7 +405,9 @@ class FakeNflverse:
             stat_row("00-0000001", "QB", 1, passing_yards=240.0, ignored_column=1),
             stat_row("00-0000002", "RB", 1, team="DAL", opponent_team="KC", rushing_yards=90.0),
         ]
-        return self.frame("stats", seasons, rows)
+        # nflverse's frame has every column, empty where a player has no figure.
+        every = dict.fromkeys(STAT_FRAME_COLUMNS)
+        return self.frame("stats", seasons, [every | row for row in rows])
 
     def load_schedules(self, seasons: list[int]) -> FakeFrame:
         return self.frame("schedules", seasons, [schedule_row(1), schedule_row(2, home_score=None)])
@@ -413,7 +434,7 @@ class FakeNflverse:
         failure = self.failure or self.injury_failure
         if failure:
             raise failure
-        return FakeFrame([injury_row("00-0000002", 2, "Out", report_primary_injury="Knee")])
+        return FakeFrame(self.injuries)
 
     def load_rosters_weekly(self, seasons: list[int]) -> FakeFrame:
         self.calls.append(("rosters", seasons))
@@ -454,9 +475,7 @@ def test_load_dataset_downloads_and_caches(tmp_path: Path, monkeypatch: pytest.M
     assert len(nflverse.calls) == 7
 
 
-@pytest.mark.parametrize(
-    "failure", [ConnectionError("Failed to download"), ValueError("Failed to parse data")]
-)
+@pytest.mark.parametrize("failure", FAILURES)
 def test_the_projections_load_without_snap_counts_when_those_fail(
     failure: Exception,
     tmp_path: Path,
@@ -499,9 +518,7 @@ def test_load_dataset_caches_each_set_of_seasons_apart(
     ]
 
 
-@pytest.mark.parametrize(
-    "failure", [ConnectionError("Failed to download"), ValueError("Failed to parse data")]
-)
+@pytest.mark.parametrize("failure", FAILURES)
 def test_a_download_that_fails_is_reported_and_not_cached(
     failure: Exception, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -548,7 +565,10 @@ def test_the_loader_asks_for_columns_that_the_rows_are_read_by() -> None:
     assert {"game_type", "home_score", "spread_line", "total_line"} <= set(SCHEDULE_COLUMNS)
     assert {"gsis_id", "pfr_id"} == set(PLAYER_COLUMNS)
     assert {"game_type", "pfr_player_id", "offense_pct"} <= set(SNAP_COLUMNS)
-    assert {"gsis_id", "report_status", "date_modified"} <= set(INJURY_COLUMNS)
+    assert {"gsis_id", "report_status"} <= set(INJURY_COLUMNS)
+    # Read only where it is there: nflverse's reports from 2025 on do not carry it.
+    assert INJURY_CHANGED == "date_modified"
+    assert INJURY_CHANGED not in INJURY_COLUMNS
     assert {"gsis_id", "status", "status_description_abbr"} <= set(ROSTER_COLUMNS)
 
 
@@ -581,9 +601,7 @@ def test_a_dataset_cached_before_absences_is_not_read(
     assert dataset_from_json(older) is None
 
 
-@pytest.mark.parametrize(
-    "failure", [ConnectionError("Failed to download"), ValueError("Failed to parse data")]
-)
+@pytest.mark.parametrize("failure", FAILURES)
 def test_the_projections_load_without_injury_reports_when_those_fail(
     failure: Exception,
     tmp_path: Path,
@@ -598,6 +616,20 @@ def test_the_projections_load_without_injury_reports_when_those_fail(
     assert dataset.logs["101"][0].stats == {"pass_yd": 240.0}
     assert dataset.absences == {}
     assert f"Could not load nflverse's injury reports, so none are used: {failure}" in caplog.text
+
+
+def test_injury_reports_without_a_date_as_nflverse_publishes_them_from_2025_are_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    nflverse = FakeNflverse(monkeypatch)
+    undated = injury_row("00-0000002", 2, "Out")
+    del undated[INJURY_CHANGED]
+    nflverse.injuries = [undated]
+
+    dataset = load_dataset([2025, 2026], tmp_path, MemoryCache())
+
+    assert dataset.absences == {(2026, 2): frozenset({"102"})}
+    assert "Could not load" not in caplog.text
 
 
 def test_injury_reports_are_asked_for_only_where_nflverse_has_them(
@@ -688,9 +720,7 @@ def test_a_dataset_cached_before_injured_reserve_is_not_read(
     assert dataset_from_json(older) is None
 
 
-@pytest.mark.parametrize(
-    "failure", [ConnectionError("Failed to download"), ValueError("Failed to parse data")]
-)
+@pytest.mark.parametrize("failure", FAILURES)
 def test_the_projections_load_without_weekly_rosters_when_those_fail(
     failure: Exception,
     tmp_path: Path,

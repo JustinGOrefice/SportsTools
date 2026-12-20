@@ -125,8 +125,10 @@ INJURY_COLUMNS = (
     "team",
     "gsis_id",
     "report_status",
-    "date_modified",
 )
+# When each line of the injury report last changed. nflverse's reports up to the 2024
+# season carry it, and those from 2025 on do not, so it is read only where it is there.
+INJURY_CHANGED = "date_modified"
 
 # The injury report's game statuses for a player not expected to play. Over the 2016 to
 # 2026 seasons, of the players who had five chances or more in their team's game before,
@@ -213,7 +215,7 @@ def absences(
 
     Only the report as it stood before the game counts: a line last changed after its
     team's kickoff is left out, because it may say what the game showed. A line with no
-    date is kept, since nflverse's older reports carry none.
+    date is kept, since nflverse's reports from 2025 on carry none.
     """
     ids = player_ids(id_rows)
     out: dict[tuple[int, int], set[str]] = defaultdict(set)
@@ -227,7 +229,7 @@ def absences(
             continue
         season, week = int(_number(row.get("season"))), int(_number(row.get("week")))
         played = schedule.game_for(season, week, _team(row.get("team")))
-        changed = row.get("date_modified")
+        changed = row.get(INJURY_CHANGED)
         if (
             played is not None
             and played.kickoff is not None
@@ -435,6 +437,19 @@ def dataset_from_json(data: object) -> Dataset | None:
         return None
 
 
+def _download_errors() -> tuple[type[Exception], ...]:
+    """What reading nflverse's data can fail with.
+
+    nflreadpy raises ConnectionError for a failed download and ValueError for a file it
+    cannot read or a season nflverse does not have. Polars raises errors of its own, which
+    are neither, such as for a column nflverse has stopped publishing.
+    """
+    # nflreadpy has loaded polars by the time anything is read, so this costs nothing.
+    from polars.exceptions import PolarsError  # noqa: PLC0415
+
+    return (OSError, ValueError, PolarsError)
+
+
 def _load_snap_shares(nflreadpy: ModuleType, seasons: list[int]) -> dict[SnapKey, float]:
     """The snap shares for these seasons. Empty, with a warning, when they cannot be read.
 
@@ -447,7 +462,7 @@ def _load_snap_shares(nflreadpy: ModuleType, seasons: list[int]) -> dict[SnapKey
     try:
         snap_counts = nflreadpy.load_snap_counts(wanted).select(SNAP_COLUMNS)
         players = nflreadpy.load_players().select(PLAYER_COLUMNS)
-    except (OSError, ValueError) as error:
+    except _download_errors() as error:
         logger.warning("Could not load nflverse's snap counts, so none are used: %s", error)
         return {}
     return snap_shares(snap_counts.iter_rows(named=True), players.iter_rows(named=True))
@@ -463,8 +478,10 @@ def _load_injuries(nflreadpy: ModuleType, seasons: list[int]) -> list[Row]:
     if not wanted:
         return []
     try:
-        reports = nflreadpy.load_injuries(wanted).select(INJURY_COLUMNS)
-    except (OSError, ValueError) as error:
+        loaded = nflreadpy.load_injuries(wanted)
+        changed = [INJURY_CHANGED] if INJURY_CHANGED in loaded.columns else []
+        reports = loaded.select([*INJURY_COLUMNS, *changed])
+    except _download_errors() as error:
         logger.warning("Could not load nflverse's injury reports, so none are used: %s", error)
         return []
     return list(reports.iter_rows(named=True))
@@ -476,7 +493,7 @@ def _load_rosters(nflreadpy: ModuleType, seasons: list[int]) -> list[Row]:
     """
     try:
         rosters = nflreadpy.load_rosters_weekly(seasons[-1:]).select(ROSTER_COLUMNS)
-    except (OSError, ValueError) as error:
+    except _download_errors() as error:
         logger.warning("Could not load nflverse's weekly rosters, so none are used: %s", error)
         return []
     return list(rosters.iter_rows(named=True))
@@ -506,9 +523,9 @@ def load_dataset(
         stats = nflreadpy.load_player_stats(seasons).select(STAT_FRAME_COLUMNS)
         schedules = nflreadpy.load_schedules(seasons).select(SCHEDULE_COLUMNS)
         ids = nflreadpy.load_ff_playerids().select("gsis_id", "sleeper_id")
-    except (OSError, ValueError) as error:
-        # nflreadpy raises ConnectionError for a failed download and ValueError for a
-        # file it cannot read or a season nflverse does not have.
+    except _download_errors() as error:
+        # The page or command says why in words, where an error of polars' own would
+        # have stopped the service with no reason given.
         raise NflverseError(f"Could not load the nflverse data: {error}") from error
     dataset = build_dataset(
         stats.iter_rows(named=True),
