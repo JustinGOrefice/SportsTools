@@ -38,6 +38,7 @@ from sportstools.api.engine import (
     sentence,
 )
 from sportstools.api.login import COOKIE, SESSION_LENGTH, Login, RefusedError
+from sportstools.bets.checks import cannot_save
 from sportstools.bets.models import BetsError
 from sportstools.odds import OddsError, OddsKeyError, OddsQuotaError
 from sportstools.odds.pa_markets import MarketsListError
@@ -169,9 +170,18 @@ def _add_headers(app: FastAPI) -> None:
         return response
 
 
+# The paths that take a bet typed in on the Bets page. A refusal there says what is wrong
+# in the plain words the command line uses (`bets/checks.py`), which name none of the
+# page's boxes and none of the request's fields.
+BET_PATHS = frozenset({"/api/bets", "/api/bets/{bet_id}/settle"})
+
+
 def _add_refusal_handler(app: FastAPI) -> None:
     @app.exception_handler(RequestValidationError)
-    def invalid(_: Request, error: RequestValidationError) -> JSONResponse:
+    def invalid(request: Request, error: RequestValidationError) -> JSONResponse:
+        if getattr(request.scope.get("route"), "path", None) in BET_PATHS:
+            # The first part of each place says where the value was, such as the body.
+            return _error(422, sentence(cannot_save(error.errors(), skip=1)))
         return _error(422, refused_values(error))
 
 

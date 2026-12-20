@@ -22,6 +22,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from pydantic_core import PydanticCustomError
 
 from sportstools.odds.maths import decimal_from_american
 from sportstools.odds.models import FEATURED_MARKETS
@@ -77,6 +78,10 @@ Text = Annotated[str, Field(min_length=1)]
 # The largest profit boost the log takes, in percent. The books' boosts run from 10% to
 # 100%, and a few go higher, so this only stops a stake or a price typed in its place.
 MAX_BOOST = 1000.0
+
+# The kind of refusal for a boost cap given without its boost. The log's reader names the
+# columns, and a bet typed in says it in words of its own (`bets/checks.py`).
+CAP_WITHOUT_BOOST = "cap_without_boost"
 
 
 def parse_legs(value: object) -> object:
@@ -215,7 +220,9 @@ class Bet(BaseModel):
         if self.result == "lost" and self.payout:
             raise ValueError("a lost bet pays nothing")
         if self.boost_cap is not None and self.boost is None:
-            raise ValueError("boost_cap caps a boost: give the boost too")
+            raise PydanticCustomError(
+                CAP_WITHOUT_BOOST, "boost_cap caps a boost: give the boost too"
+            )
         if (self.closing_odds is None) != (self.closing_seen is None):
             raise ValueError("closing_odds and closing_seen go together")
         if self.player is not None and self.market in FEATURED_MARKETS:
