@@ -606,7 +606,19 @@ writes the login was waiting on:
 Left out: matching a bet or a parlay's leg to its game later (`bets link`, `bets leg`),
 reading closing prices with a press (`bets close`), and the other writes of
 [#6](https://github.com/JustinGOrefice/SportsTools/issues/6). The forms were tested over
-made-up bets, and have not yet been used on a phone against the owner's log.
+made-up bets, and have not yet been used against the owner's log.
+
+On 2026-12-20 the owner opened them on an Android phone, over https on the home network,
+with the service writing to a scratch log. Two things came of it:
+
+- Chrome closed as the time chosen for when the bet was placed was confirmed, before the
+  bet was sent. That box held a day and a time together, whose picker Chrome on Android
+  draws itself. Each day and each time now has a box of its own, which open the phone's
+  own date and time pickers.
+- A game outside the NFL could not be looked up, since the form had no sport and the
+  lookup defaults to the NFL, as `bets add` did on 2026-12-11. The form now names the
+  sport, from the NFL, college football, the NBA, college basketball, the NHL and MLB, and
+  the service takes any sport `--sport` does.
 
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, his bet log and his bankroll rules. Every path under `/api` answered, and each

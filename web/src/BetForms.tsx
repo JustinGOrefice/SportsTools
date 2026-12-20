@@ -46,6 +46,16 @@ function moment(day: string, time: string): string | undefined {
   return parts.length === 0 ? undefined : parts.join("T");
 }
 
+/** The sports a game can be looked up in, each by the odds provider's name for it. */
+const SPORTS: [string, string][] = [
+  ["americanfootball_nfl", "NFL"],
+  ["americanfootball_ncaaf", "College football"],
+  ["basketball_nba", "NBA"],
+  ["basketball_ncaab", "College basketball"],
+  ["icehockey_nhl", "NHL"],
+  ["baseball_mlb", "MLB"],
+];
+
 const MARKETS: [string, string][] = [
   ["h2h", "Moneyline"],
   ["spreads", "Spread"],
@@ -59,6 +69,7 @@ const WITH_A_LINE = new Set(["spreads", "totals", "other"]);
 
 interface Draft {
   book: "fanduel" | "draftkings";
+  sport: string;
   /** Whether the game is looked up by a team's name, or given in your own words. */
   lookup: boolean;
   game: string;
@@ -88,6 +99,7 @@ interface Draft {
 
 const EMPTY: Draft = {
   book: "fanduel",
+  sport: "americanfootball_nfl",
   lookup: true,
   game: "",
   event: "",
@@ -114,6 +126,7 @@ function betBody(draft: Draft): Record<string, unknown> {
   const other = draft.market === "other";
   return {
     book: draft.book,
+    sport: draft.sport,
     game: draft.lookup ? words(draft.game) : undefined,
     event: draft.lookup ? undefined : words(draft.event),
     kickoff: moment(draft.kickoffDay, draft.kickoffTime),
@@ -195,8 +208,9 @@ export function AddBet({ onAdded }: { onAdded: () => void }) {
     post<BetChanged>(paths.bets, betBody(draft)).then(
       (changed) => {
         setSending({ status: "done", changed });
-        // The next bet starts empty but for where it was placed and how its game is named.
-        setDraft({ ...EMPTY, book: draft.book, lookup: draft.lookup });
+        // The next bet starts empty but for where it was placed, its sport and how its game
+        // is named.
+        setDraft({ ...EMPTY, book: draft.book, sport: draft.sport, lookup: draft.lookup });
         onAdded();
       },
       (error: unknown) => {
@@ -220,6 +234,21 @@ export function AddBet({ onAdded }: { onAdded: () => void }) {
           >
             <option value="fanduel">FanDuel</option>
             <option value="draftkings">DraftKings</option>
+          </select>
+        </Field>
+        <Field id="bet-sport" label="Sport">
+          <select
+            id="bet-sport"
+            value={draft.sport}
+            onChange={(event) => {
+              set("sport", event.target.value);
+            }}
+          >
+            {SPORTS.map(([value, name]) => (
+              <option key={value} value={value}>
+                {name}
+              </option>
+            ))}
           </select>
         </Field>
         <fieldset className="choice">

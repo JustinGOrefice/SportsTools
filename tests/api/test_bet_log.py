@@ -33,7 +33,15 @@ from tests.api.builders import (
     make_settings,
     network_client,
 )
-from tests.odds.fakes import API_KEY, EVENT_ID, EVENTS_PATH, FakeOddsApi, standard_odds_api
+from tests.odds.fakes import (
+    API_KEY,
+    EVENT_ID,
+    EVENTS_PATH,
+    OTHER_EVENT_ID,
+    FakeOddsApi,
+    event_json,
+    standard_odds_api,
+)
 
 # The Thursday before the fake games, which kick off on Sunday at 1:00 PM Eastern.
 THURSDAY = datetime(2026, 12, 10, 16, 0, tzinfo=PENNSYLVANIA)
@@ -136,6 +144,52 @@ def test_a_bet_on_a_game_is_logged_as_the_command_line_logs_it(
     printed = command_line(
         "add", *("--book", "fanduel", "--game", "chiefs", "--market", "h2h"),
         *("--pick", "cowboys", "--odds", "+180", "--stake", "10"),
+    )  # fmt: skip
+    assert printed == lines
+    assert read_log(settings.bets_file) == [logged]
+
+
+COLLEGE = "americanfootball_ncaaf"
+COLLEGE_EVENTS = f"/sports/{COLLEGE}/events"
+
+
+def test_a_game_in_another_sport_is_looked_up_in_that_sport_as_with_sport(
+    client: TestClient,
+    settings: Settings,
+    odds_api: FakeOddsApi,
+    command_line: Callable[..., list[str]],
+) -> None:
+    # A made-up college game, listed under its own sport and not among the NFL's.
+    odds_api.routes[COLLEGE_EVENTS] = [
+        event_json(
+            OTHER_EVENT_ID,
+            sport_key=COLLEGE,
+            sport_title="NCAAF",
+            home_team="Synthetic State Owls",
+            away_team="Made-up Tech Hawks",
+        )
+    ]
+    bet = {"book": "fanduel", "game": "hawks", "market": "h2h", "pick": "hawks"}
+    # The NFL is the default, as with `bets add`, and it has no such team.
+    assert add(client, **bet, odds=-120, stake=10).status_code == 409
+    odds_api.requests.clear()
+
+    response = add(client, **bet, sport=COLLEGE, odds=-120, stake=10)
+
+    assert response.status_code == 200
+    lines = flat(response.json()["lines"])
+    assert lines[:2] == [
+        "Logged bet #1: Made-up Tech Hawks moneyline -120 at FanDuel, $10.00",
+        "    Made-up Tech Hawks at Synthetic State Owls, Sun Dec 13, 1:00 PM EST",
+    ]
+    assert [request.partition("?")[0] for request in odds_api.requests] == [COLLEGE_EVENTS]
+    (logged,) = read_log(settings.bets_file)
+    assert (logged.sport, logged.event_id) == (COLLEGE, OTHER_EVENT_ID)
+
+    settings.bets_file.unlink()
+    printed = command_line(
+        "add", *("--book", "fanduel", "--sport", COLLEGE, "--game", "hawks"),
+        *("--market", "h2h", "--pick", "hawks", "--odds", "-120", "--stake", "10"),
     )  # fmt: skip
     assert printed == lines
     assert read_log(settings.bets_file) == [logged]
@@ -261,6 +315,7 @@ def test_a_bet_that_cannot_be_logged_says_why_in_the_command_line_s_words(
     "values",
     [
         {"book": "betmgm"},
+        {"sport": " "},
         {"stake": None},
         {"pick": ""},
         {"pick": "   "},

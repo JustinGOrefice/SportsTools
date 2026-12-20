@@ -1911,7 +1911,9 @@ code the command line runs, so the two cannot disagree:
   they stand, and the year's record. The log can be narrowed to the open bets. **Add a
   bet** logs a bet you have placed with the fields of `bets add`, and says what that
   command would: the game can be looked up by a team's name, which costs no credits, so
-  the bet can get a closing price. Under each open bet, **Settle** records how it ended, as
+  the bet can get a closing price. The game is looked up in the sport chosen, the NFL
+  unless you pick college football, the NBA, college basketball, the NHL or MLB, as
+  `--sport` does. Under each open bet, **Settle** records how it ended, as
   `bets settle` does, with what the book paid back for a cash-out. A bet that has settled
   is not changed from the page; correct one with `bets settle`. Matching a bet to its game
   later and reading closing prices stay with `bets link`, `bets leg` and `bets close`.

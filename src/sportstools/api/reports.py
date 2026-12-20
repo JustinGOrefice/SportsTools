@@ -27,7 +27,7 @@ from sportstools.bets.summary import YearSummary
 from sportstools.exposure import report as exposure_report
 from sportstools.exposure.tally import Exposure
 from sportstools.odds.models import Usage
-from sportstools.odds.the_odds_api import API_KEY_SETTING, ODDS_MAX_AGE
+from sportstools.odds.the_odds_api import API_KEY_SETTING, NFL, ODDS_MAX_AGE
 from sportstools.outline import Item, nest
 from sportstools.promos import report as promos_report
 from sportstools.promos.models import AnyPromotion, ParlayBoost
@@ -188,6 +188,10 @@ class BetIn(Schema):
     book: Annotated[
         Literal["fanduel", "draftkings"], Field(description="The book it was placed at.")
     ]
+    sport: Annotated[
+        Words,
+        Field(description="The odds provider's name for the sport, such as basketball_nba."),
+    ] = NFL
     game: Annotated[
         Words | None,
         Field(description="Part of a team's name, to look the game up at the odds provider."),

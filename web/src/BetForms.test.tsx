@@ -56,6 +56,7 @@ describe("adding a bet", () => {
     // A box left empty is left out, so the service's default holds.
     expect(sent(1)).toEqual({
       book: "fanduel",
+      sport: "americanfootball_nfl",
       game: "chiefs",
       market: "h2h",
       pick: "cowboys",
@@ -93,6 +94,7 @@ describe("adding a bet", () => {
     await screen.findByRole("status");
     expect(sent(1)).toEqual({
       book: "draftkings",
+      sport: "americanfootball_nfl",
       event: "Three-leg parlay",
       kickoff: "2026-12-13T16:25",
       market: "parlay",
@@ -109,6 +111,25 @@ describe("adding a bet", () => {
     expect(screen.getByLabelText("Game")).toHaveProperty("value", "");
     expect(screen.getByLabelText("Kickoff time")).toHaveProperty("value", "");
     expect(screen.getByLabelText("Time placed")).toHaveProperty("value", "");
+  });
+
+  it("looks a game up in the sport chosen, and keeps the sport for the next bet", async () => {
+    await openLog({ "POST /api/bets": logged });
+    expect(screen.getByLabelText("Sport")).toHaveProperty("value", "americanfootball_nfl");
+
+    fireEvent.change(screen.getByLabelText("Sport"), {
+      target: { value: "americanfootball_ncaaf" },
+    });
+    type("Team", "hawks");
+    type("Pick", "hawks");
+    type("Odds", "-120");
+    type("Stake", "10");
+    fireEvent.click(screen.getByRole("button", { name: "Log this bet" }));
+
+    await screen.findByRole("status");
+    expect(sent(1)).toMatchObject({ sport: "americanfootball_ncaaf", game: "hawks" });
+    expect(screen.getByLabelText("Sport")).toHaveProperty("value", "americanfootball_ncaaf");
+    expect(screen.getByLabelText("Team")).toHaveProperty("value", "");
   });
 
   it("sends a day alone as it is, and a time alone as typed for the service to answer", async () => {
@@ -157,6 +178,7 @@ describe("adding a bet", () => {
     await screen.findByRole("status");
     expect(sent(1)).toEqual({
       book: "fanduel",
+      sport: "americanfootball_nfl",
       game: "chiefs",
       market: "player_pass_yds",
       pick: "over",
