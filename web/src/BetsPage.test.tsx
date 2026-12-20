@@ -75,10 +75,13 @@ describe("the bet log", () => {
 
     open(links.bets);
 
-    const notice = await screen.findByText(/^There is no bet log yet\./);
+    const notice = await screen.findByText(/^There is no bet log at bets\.csv yet\./);
     // The command it names is shown as code, without the backticks.
-    expect(notice.querySelector("code")?.textContent).toBe("sportstools bets add");
-    expect(notice.textContent).toBe("There is no bet log yet. Add your first bet with sportstools bets add.");
+    expect(notice.querySelector("code")?.textContent).toBe("sportstools bets import");
+    expect(notice.textContent).toBe(
+      "There is no bet log at bets.csv yet. Add a bet here, which makes it, or import a file of " +
+        "bets with sportstools bets import.",
+    );
     expect(screen.queryByRole("heading", { name: "Bets" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Open" })).toBeNull();
     expect(screen.getByText(HELPLINE)).toBeTruthy();

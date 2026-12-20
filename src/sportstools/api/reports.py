@@ -289,6 +289,7 @@ BETS_PAGE = Steps(
         "team as it is added or matched under the bet later, or a parlay whose legs are "
         "matched under it"
     ),
+    settle="Settle each one under it on the Log tab to record how it ended.",
 )
 
 # Elsewhere in the web app, such as among the open bets on the Exposure page, each of
@@ -301,6 +302,7 @@ OTHER_PAGES = Steps(
         "a moneyline, a spread, a total or a player prop matched to its game, or a parlay "
         "whose legs are matched, on the Bets page"
     ),
+    settle="Settle each one on the Bets page to record how it ended.",
 )
 
 
@@ -1049,7 +1051,7 @@ def summary_page(summary: YearSummary, years: Sequence[int], now: datetime) -> S
         years=list(years),
         title=bets_summary.summary_title(summary, now),
         sections=sections(bets_summary.summary_sections(summary)),
-        remarks=bets_summary.summary_remarks(summary),
+        remarks=bets_summary.summary_remarks(summary, steps=BETS_PAGE),
         notes=list(bets_summary.NOTES),
     )
 

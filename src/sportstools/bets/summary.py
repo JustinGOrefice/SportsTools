@@ -11,6 +11,7 @@ from datetime import datetime
 
 from sportstools.bets.models import Bet
 from sportstools.bets.report import count, signed
+from sportstools.bets.steps import COMMANDS, Steps
 from sportstools.odds.models import BOOK_NAMES, OWNER_BOOKS
 from sportstools.promos.models import PENNSYLVANIA
 from sportstools.promos.report import money
@@ -135,8 +136,9 @@ def summary_sections(summary: YearSummary) -> list[str]:
     return sections
 
 
-def summary_remarks(summary: YearSummary) -> list[str]:
-    """What to know about the totals: bonus bets, missing dates and bets still open."""
+def summary_remarks(summary: YearSummary, *, steps: Steps) -> list[str]:
+    """What to know about the totals: bonus bets, missing dates and bets still open, with
+    how to settle those named as `steps` names it: a command, or the Bets page's forms."""
     year = summary.year
     remarks = []
     if summary.bonus_bets:
@@ -154,7 +156,7 @@ def summary_remarks(summary: YearSummary) -> list[str]:
         verb = "is" if summary.still_open == 1 else "are"
         remarks.append(
             f"{count(summary.still_open, 'bet')} placed in {year} or earlier {verb} still "
-            "open and not counted. `sportstools bets settle` records how each one ended."
+            f"open and not counted. {steps.settle}"
         )
     return remarks
 
@@ -162,7 +164,7 @@ def summary_remarks(summary: YearSummary) -> list[str]:
 def render_summary(summary: YearSummary, now: datetime) -> str:
     """The summary for the terminal."""
     sections = ["\n".join(summary_title(summary, now)), *summary_sections(summary)]
-    if remarks := summary_remarks(summary):
+    if remarks := summary_remarks(summary, steps=COMMANDS):
         sections.append("\n".join(remarks))
     sections.append("\n".join(NOTES))
     return "\n\n".join(sections)

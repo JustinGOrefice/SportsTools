@@ -735,6 +735,15 @@ closing prices only when a button is pressed: `bets close --watch` still reads t
 each kickoff on the owner's computer. The page was drawn at a phone's width over a scratch
 log, and has not yet been used against the owner's log.
 
+The three messages left out followed on 2026-12-20
+([#169](https://github.com/JustinGOrefice/SportsTools/issues/169)), each now in the page's
+own words. The year's record sends a bet still open to its Settle form on the Log tab (a
+`settle` step in `bets/steps.py`). The notice before a log exists says Add a bet makes the
+log, and still names `bets import`, which has no form; the service takes no `--file`. The
+Promotions page sends a price no longer worth taking to Add a bet on the Bets page. The
+command line says each as before. The league pages name commands in the same way, which
+[#170](https://github.com/JustinGOrefice/SportsTools/issues/170) tracks.
+
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, his bet log and his bankroll rules. Every path under `/api` answered, and each
 answer said what the command line had just printed: the lineup's changes with their

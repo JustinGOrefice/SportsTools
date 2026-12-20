@@ -127,7 +127,7 @@ FROM_APP = {"X-SportsTools": "1"}
 
 # The steps a line about the bet log can name, the longest first: a step that starts
 # another, as `bets close` starts `bets close --props`, is swapped after it.
-_STEPS = ("needs", "close_props", "close", "match_rest")
+_STEPS = ("needs", "close_props", "close", "match_rest", "settle")
 
 
 def on_the_page(line: str, steps: Steps = BETS_PAGE) -> str:

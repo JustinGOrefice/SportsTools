@@ -156,7 +156,13 @@ NO_PROMOS_FILE = (
 )
 NOT_WORTH_LOGGING = (
     "This price is not worth taking with the boost, so it is not logged. Check it again, "
-    "or log a bet placed anyway with `sportstools bets add`."
+    "or log a bet placed anyway under Add a bet on the Bets page."
+)
+# What the Bets page says while there is no bet log: its Add a bet form makes one. A file
+# of bets is imported on the command line alone.
+NO_BET_LOG = (
+    "There is no bet log at {path} yet. Add a bet here, which makes it, or import a file of "
+    "bets with `sportstools bets import`."
 )
 
 # The first season the review offers: Sleeper's fantasy football began in 2017.
@@ -753,11 +759,11 @@ class Engine:
         path = self.settings.bets_file
         try:
             bets = read_log(path)
-        except BetLogError as error:
+        except BetLogError:
             if path.exists():
                 raise
             # There is no log yet, which is where every log starts and not a failure.
-            return reports.bets_page([], now, notice=sentence(str(error)))
+            return reports.bets_page([], now, notice=NO_BET_LOG.format(path=path))
         return reports.bets_page(bets, now, self._closing(bets, now))
 
     def _closing(self, bets: Sequence[Bet], now: datetime) -> reports.ClosingOut | None:
