@@ -36,6 +36,16 @@ function figure(text: string): number | string | undefined {
   return Number.isFinite(value) ? value : typed;
 }
 
+/**
+ * A day and a time of day joined as the service reads them, such as 2026-12-13T13:00. A day
+ * alone is the start of it there. A time with no day goes as typed, so the service says what
+ * is missing.
+ */
+function moment(day: string, time: string): string | undefined {
+  const parts = [words(day), words(time)].filter((part) => part !== undefined);
+  return parts.length === 0 ? undefined : parts.join("T");
+}
+
 const MARKETS: [string, string][] = [
   ["h2h", "Moneyline"],
   ["spreads", "Spread"],
@@ -53,7 +63,12 @@ interface Draft {
   lookup: boolean;
   game: string;
   event: string;
-  kickoff: string;
+  /**
+   * When things happened, as a day and a time of day in boxes of their own. One box for
+   * both would be a `datetime-local`, whose picker closes Chrome on some Android phones.
+   */
+  kickoffDay: string;
+  kickoffTime: string;
   market: string;
   /** The market's own name, when it is not one of the choices. */
   other: string;
@@ -66,7 +81,8 @@ interface Draft {
   boost: string;
   boostCap: string;
   bonusBet: boolean;
-  placed: string;
+  placedDay: string;
+  placedTime: string;
   note: string;
 }
 
@@ -75,7 +91,8 @@ const EMPTY: Draft = {
   lookup: true,
   game: "",
   event: "",
-  kickoff: "",
+  kickoffDay: "",
+  kickoffTime: "",
   market: "h2h",
   other: "",
   pick: "",
@@ -87,7 +104,8 @@ const EMPTY: Draft = {
   boost: "",
   boostCap: "",
   bonusBet: false,
-  placed: "",
+  placedDay: "",
+  placedTime: "",
   note: "",
 };
 
@@ -98,7 +116,7 @@ function betBody(draft: Draft): Record<string, unknown> {
     book: draft.book,
     game: draft.lookup ? words(draft.game) : undefined,
     event: draft.lookup ? undefined : words(draft.event),
-    kickoff: words(draft.kickoff),
+    kickoff: moment(draft.kickoffDay, draft.kickoffTime),
     market: other ? words(draft.other) : draft.market,
     pick: words(draft.pick),
     player: other ? words(draft.player) : undefined,
@@ -109,7 +127,7 @@ function betBody(draft: Draft): Record<string, unknown> {
     boost: figure(draft.boost),
     boost_cap: figure(draft.boostCap),
     bonus_bet: draft.bonusBet,
-    placed: words(draft.placed),
+    placed: moment(draft.placedDay, draft.placedTime),
     note: draft.note.trim(),
   };
 }
@@ -212,7 +230,7 @@ export function AddBet({ onAdded }: { onAdded: () => void }) {
               name="bet-game"
               checked={draft.lookup}
               onChange={() => {
-                setDraft((now) => ({ ...now, lookup: true, kickoff: "" }));
+                setDraft((now) => ({ ...now, lookup: true, kickoffDay: "", kickoffTime: "" }));
               }}
             />{" "}
             Look it up by team
@@ -223,7 +241,7 @@ export function AddBet({ onAdded }: { onAdded: () => void }) {
               name="bet-game"
               checked={!draft.lookup}
               onChange={() => {
-                setDraft((now) => ({ ...now, lookup: false, kickoff: "" }));
+                setDraft((now) => ({ ...now, lookup: false, kickoffDay: "", kickoffTime: "" }));
               }}
             />{" "}
             In my own words
@@ -235,7 +253,7 @@ export function AddBet({ onAdded }: { onAdded: () => void }) {
               {text("game", "bet-team", { hinted: true })}
             </Field>
             <Field id="bet-day" label="Day of the game" hint="For a bet placed a while ago.">
-              {text("kickoff", "bet-day", { type: "date", hinted: true })}
+              {text("kickoffDay", "bet-day", { type: "date", hinted: true })}
             </Field>
           </>
         ) : (
@@ -243,8 +261,11 @@ export function AddBet({ onAdded }: { onAdded: () => void }) {
             <Field id="bet-event" label="Game" hint="Such as Cowboys at Chiefs.">
               {text("event", "bet-event", { hinted: true })}
             </Field>
-            <Field id="bet-kickoff" label="Kickoff">
-              {text("kickoff", "bet-kickoff", { type: "datetime-local" })}
+            <Field id="bet-day" label="Day of the game">
+              {text("kickoffDay", "bet-day", { type: "date" })}
+            </Field>
+            <Field id="bet-kickoff" label="Kickoff time">
+              {text("kickoffTime", "bet-kickoff", { type: "time" })}
             </Field>
           </>
         )}
@@ -316,8 +337,11 @@ export function AddBet({ onAdded }: { onAdded: () => void }) {
         <Field id="bet-boost-cap" label="Boost cap, in dollars">
           {text("boostCap", "bet-boost-cap")}
         </Field>
-        <Field id="bet-placed" label="Placed" hint="Now, if left empty.">
-          {text("placed", "bet-placed", { type: "datetime-local", hinted: true })}
+        <Field id="bet-placed" label="Day placed" hint="Now, if left empty.">
+          {text("placedDay", "bet-placed", { type: "date", hinted: true })}
+        </Field>
+        <Field id="bet-placed-time" label="Time placed" hint="The start of the day, if left empty.">
+          {text("placedTime", "bet-placed-time", { type: "time", hinted: true })}
         </Field>
         <Field id="bet-note" label="Note">
           {text("note", "bet-note")}

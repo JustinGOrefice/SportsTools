@@ -76,7 +76,8 @@ describe("adding a bet", () => {
     fireEvent.click(screen.getByLabelText("In my own words"));
     expect(screen.queryByLabelText("Team")).toBeNull();
     type("Game", "Three-leg parlay");
-    type("Kickoff", "2026-12-13T16:25");
+    type("Day of the game", "2026-12-13");
+    type("Kickoff time", "16:25");
     fireEvent.change(screen.getByLabelText("Market"), { target: { value: "parlay" } });
     expect(screen.queryByLabelText("Line")).toBeNull();
     type("Legs", "3");
@@ -84,7 +85,8 @@ describe("adding a bet", () => {
     type("Odds", "595");
     type("Stake", "5");
     fireEvent.click(screen.getByLabelText("The stake was a bonus bet"));
-    type("Placed", "2026-12-09T20:15");
+    type("Day placed", "2026-12-09");
+    type("Time placed", "20:15");
     type("Note", "Made up");
     fireEvent.click(screen.getByRole("button", { name: "Log this bet" }));
 
@@ -105,6 +107,36 @@ describe("adding a bet", () => {
     // The next bet keeps the book and the way its game is named.
     expect(screen.getByLabelText("Book")).toHaveProperty("value", "draftkings");
     expect(screen.getByLabelText("Game")).toHaveProperty("value", "");
+    expect(screen.getByLabelText("Kickoff time")).toHaveProperty("value", "");
+    expect(screen.getByLabelText("Time placed")).toHaveProperty("value", "");
+  });
+
+  it("sends a day alone as it is, and a time alone as typed for the service to answer", async () => {
+    await openLog({ "POST /api/bets": logged });
+
+    type("Team", "chiefs");
+    type("Day of the game", "2026-12-13");
+    type("Pick", "cowboys");
+    type("Odds", "+180");
+    type("Stake", "10");
+    type("Time placed", "20:15");
+    fireEvent.click(screen.getByRole("button", { name: "Log this bet" }));
+
+    await screen.findByRole("status");
+    expect(sent(1)).toMatchObject({ kickoff: "2026-12-13", placed: "20:15" });
+  });
+
+  it("asks for each day and time in a box of its own, as a phone's pickers need", async () => {
+    await openLog();
+    // Chrome on some Android phones closes in the picker of a box for a day and a time
+    // together. A box for each opens the phone's own date and time pickers instead.
+    const together = () => document.querySelectorAll('input[type="datetime-local"]');
+    expect(screen.getByLabelText("Day placed")).toHaveProperty("type", "date");
+    expect(screen.getByLabelText("Time placed")).toHaveProperty("type", "time");
+    expect(together()).toHaveLength(0);
+    fireEvent.click(screen.getByLabelText("In my own words"));
+    expect(screen.getByLabelText("Kickoff time")).toHaveProperty("type", "time");
+    expect(together()).toHaveLength(0);
   });
 
   it("logs a player prop with its market, player, line and boost", async () => {
