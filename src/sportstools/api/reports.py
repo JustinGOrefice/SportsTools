@@ -21,7 +21,7 @@ from sportstools.backtest.page import BacktestRun
 from sportstools.bets import report as bets_report
 from sportstools.bets import summary as bets_summary
 from sportstools.bets.bankroll import Standing
-from sportstools.bets.commands import Placed
+from sportstools.bets.commands import Fields, Placed, When
 from sportstools.bets.models import Bet
 from sportstools.bets.summary import YearSummary
 from sportstools.exposure import report as exposure_report
@@ -177,10 +177,30 @@ Words = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Figure = Annotated[float, Field(allow_inf_nan=False)]
 
 
+# What a refusal of a bet asks the owner to change, by the boxes of the Bets page's Add a
+# bet form (web/src/BetForms.tsx), where the command line names its options. The form
+# joins a day and a time typed in boxes of their own, so a time with no day comes alone.
+BET_FORM = Fields(
+    placed=When("Day placed", "Time placed"),
+    kickoff=When("Day of the game", "Kickoff time"),
+    line="Fill in Line, such as -6.5.",
+    own_words="pick In my own words for the game",
+    after_kickoff=(
+        "Pick In my own words for the game instead. If it was placed before kickoff, fill "
+        "in Day placed, Time placed and Day of the game."
+    ),
+    confirm_day=(
+        "fill in Day of the game with {day} to confirm it. If not, pick In my own words for "
+        "the game instead."
+    ),
+)
+
+
 class BetIn(Schema):
     """A bet the owner has placed, to log as `sportstools bets add` would.
 
-    Each field is the option of the same name. Give `game` or `event`, not both.
+    Each field is the option of the same name. Give `game` or `event`, not both. A refusal
+    names the Add a bet form's boxes, as `BET_FORM` does, which is where it is read.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")

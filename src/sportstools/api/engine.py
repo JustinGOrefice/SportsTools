@@ -713,7 +713,8 @@ class Engine:
         """Add a bet the owner placed to the log, as `sportstools bets add` does.
 
         A bet whose game is named by a team is matched to it at the odds provider, which
-        reads the list of games: that is free, so it costs no credits.
+        reads the list of games: that is free, so it costs no credits. A refusal names the
+        Add a bet form's boxes where the command line would name its options.
         """
         now = self._now()
         # One bet is changed at a time, so two presses cannot give two bets one number.
@@ -724,6 +725,7 @@ class Engine:
                 self.settings,
                 now,
                 lambda: self._odds(self._prices),
+                fields=reports.BET_FORM,
             )
         return reports.bet_changed(text)
 
