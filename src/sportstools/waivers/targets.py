@@ -61,6 +61,7 @@ from sportstools.lineup.confidence import chance_to_outscore, is_coin_flip
 from sportstools.projections.models import Schedule
 from sportstools.projections.outlook import SHORT_TERM, PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, LineupSlot, TeamLineup
+from sportstools.values.worth import healed
 from sportstools.waivers.returns import Return
 
 # The last week counted when a league's settings do not say when its playoffs end: the
@@ -282,16 +283,6 @@ def _gain(weeks: Iterable[WeekGain]) -> float:
     return _clean(sum(week.gain for week in weeks))
 
 
-def _healed(outlooks: Mapping[str, PlayerOutlook]) -> dict[str, PlayerOutlook]:
-    """Outlooks for a later week, without the injury statuses that only cover this week."""
-    return {
-        player_id: replace(outlook, injury_status=None)
-        if (outlook.injury_status or "").casefold() in SHORT_TERM
-        else outlook
-        for player_id, outlook in outlooks.items()
-    }
-
-
 def _returning(week: WeekOutlooks, returns: Mapping[str, Return]) -> WeekOutlooks:
     """A week's outlooks with each player on injured reserve who may be back that week
     counted as available, at his projection times the chance that he is."""
@@ -308,6 +299,19 @@ def _returning(week: WeekOutlooks, returns: Mapping[str, Return]) -> WeekOutlook
             covering_points=outlook.covering_points * chance,
         )
     return WeekOutlooks(week.week, outlooks)
+
+
+def counted_weeks(
+    weeks: Sequence[WeekOutlooks], returns: Mapping[str, Return]
+) -> tuple[WeekOutlooks, ...]:
+    """The outlooks each week is counted with, the first being this week.
+
+    A later week leaves out the injury statuses that only cover this week, and counts each
+    player in `returns` who may be back by then at his projection times the chance that he is.
+    """
+    first, *later = weeks
+    healed_weeks = (first, *(WeekOutlooks(week.week, healed(week.outlooks)) for week in later))
+    return tuple(_returning(week, returns) for week in healed_weeks)
 
 
 @dataclass(frozen=True)
@@ -382,18 +386,16 @@ class _Roster:
         # Each player's value in the seasons after this one, where they count. A player
         # left out has no later value counted: he has no age, or no curve covers him.
         self.later = later_values or {}
-        first, *later = weeks
         # How each player on injured reserve is shown, before his weeks are counted at the
         # chance he is back.
-        self.listed = first.outlooks
+        self.listed = weeks[0].outlooks
         # The free agents on injured reserve with a chance to come back in these weeks.
         self.returns = {
             player_id: found
             for player_id, found in (returns or {}).items()
             if any(found.chances.get(week.week, 0.0) > 0 for week in weeks)
         }
-        healed = (first, *(WeekOutlooks(week.week, _healed(week.outlooks)) for week in later))
-        self.weeks = tuple(_returning(week, self.returns) for week in healed)
+        self.weeks = counted_weeks(weeks, self.returns)
         # The best lineup each week with the roster as it is.
         self.base = [best_starters(lineup, week.outlooks, now) for week in self.weeks]
         self.points = sum(_total(starters) for starters in self.base)
