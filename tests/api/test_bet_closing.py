@@ -9,7 +9,7 @@ folder, and the prices come from a stand-in that counts the credits each request
 """
 
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +21,7 @@ from sportstools.api.engine import Engine, sentence
 from sportstools.api.login import NOT_LOGGED_IN
 from sportstools.api.reports import BETS_PAGE, NO_KEY, REUSED
 from sportstools.bets.log import read_log, write_log
+from sportstools.bets.models import Bet
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.promos.models import PENNSYLVANIA
@@ -35,7 +36,7 @@ from tests.api.builders import (
     network_client,
     on_the_page,
 )
-from tests.bets.builders import bet
+from tests.bets.builders import bet, settled
 from tests.odds.fakes import API_KEY, EVENT_ODDS_PATH, ODDS_PATH, FakeOddsApi, standard_odds_api
 
 # The Thursday before the fake games, and half an hour before they kick off on Sunday at
@@ -398,6 +399,63 @@ def test_a_bet_that_takes_no_player_is_refused_as_the_command_line_refuses_it(
     assert [answer.json()["detail"] for answer in answers] == said
     assert said[1] == "The log has no bet 9"
     assert read_log(settings.bets_file) == logged
+
+
+MATCHED_PROP = {"market": "player_pass_yds", "selection": "Over", "point": 250.5}
+
+
+@pytest.mark.parametrize(
+    ("logged", "detail"),
+    [
+        (settled("won", **MATCHED_PROP), "Bet #1 has settled, so it needs no closing price"),
+        (
+            bet(**MATCHED_PROP, player="Other Passer"),
+            (
+                "Bet #1 names its player already: Other Passer. To change it, run "
+                "`sportstools bets player 1 NAME`."
+            ),
+        ),
+        (
+            bet(
+                market="parlay",
+                selection="Chiefs and Lions",
+                point=None,
+                event="Two games",
+                event_id=None,
+                kickoff=None,
+                leg_count=2,
+            ),
+            "Bet #1 is not a player prop, so it has no player to name",
+        ),
+        (
+            bet(**MATCHED_PROP, event_id=None),
+            "Bet #1 is not matched to its game yet. Name its player as you match it.",
+        ),
+        (
+            bet(
+                **MATCHED_PROP,
+                placed=THURSDAY - timedelta(days=3),
+                kickoff=THURSDAY - timedelta(hours=1),
+            ),
+            "Bet #1 will not get a closing price: its game has kicked off",
+        ),
+    ],
+    ids=["settled", "named", "parlay", "not matched", "kicked off"],
+)
+def test_a_bet_the_page_offers_no_form_for_keeps_its_player(
+    client: TestClient, settings: Settings, logged: Bet, detail: str
+) -> None:
+    # A page loaded before the bet settled, or before its player was named from the command
+    # line, still shows the form: a press then must not rewrite the bet.
+    write_log(settings.bets_file, [logged])
+    page = client.get(BETS).json()
+
+    response = name(client, 1, player=PASSER)
+
+    assert [item["name_player"] for item in page["bets"]] == [False]
+    assert response.status_code == 409
+    assert response.json() == {"detail": detail}
+    assert read_log(settings.bets_file) == [logged]
 
 
 def test_only_the_web_app_can_name_a_player(client: TestClient, settings: Settings) -> None:

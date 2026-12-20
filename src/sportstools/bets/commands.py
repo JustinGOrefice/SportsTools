@@ -923,16 +923,36 @@ def settle_bet(  # noqa: PLR0913 - each is one of `bets settle`'s options, by na
     return f"Settled bet #{changed.id} as {result}: {pick(changed)}\n    It {words}{amount}."
 
 
-def name_player(path: Path, bet_id: int, name: str, now: datetime, *, fields: Fields) -> str:
+def name_player(  # noqa: PLR0913 - `fields` names the caller's steps in its answer
+    path: Path,
+    bet_id: int,
+    name: str,
+    now: datetime,
+    *,
+    fields: Fields,
+    unnamed_only: bool = False,
+) -> str:
     """Name the player of a prop in the log, and say so, as `bets player` does: one logged
     without its player, or before the `player` column.
 
     An open bet is then told whether it can get a closing price, with each field and step
     named as `fields` names them: the command line's, or the web app's.
+
+    The command line can name the player of any prop, settled or not, and name another in
+    place of one. `unnamed_only` refuses all but a bet the page offers its form for
+    (`player_to_name`), for a page that may have been loaded before the bet settled or its
+    player was named.
     """
     bets = read_log(path)
-    bet = find(bets, bet_id)
+    bet = _open_bet(bets, bet_id) if unnamed_only else find(bets, bet_id)
+    if unnamed_only and bet.player is not None:
+        raise BetLogError(
+            f"bet #{bet.id} names its player already: {bet.player}. To change it, run "
+            f"`sportstools bets player {bet.id} NAME`."
+        )
     changed = _new_bet(bet.model_dump() | {"player": name})
+    if unnamed_only and not player_to_name(bet, now):
+        raise BetLogError(_no_player_to_name(bet))
     if changed.player == bet.player:
         return f"Bet #{bet.id} is already on {bet.player}: {pick(bet)}"
     write_log(path, replace(bets, changed))
@@ -956,6 +976,17 @@ def player_to_name(bet: Bet, now: datetime) -> bool:
         and bet.market.startswith("player_")
         and not _kicked_off(bet, None, now)
     )
+
+
+def _no_player_to_name(bet: Bet) -> str:
+    """Why an open bet without its player is not given one from the page, as
+    `player_to_name` found: it is not a prop of its own, it is not matched to its game, or
+    its game has kicked off."""
+    if bet.is_parlay or not bet.market.startswith("player_"):
+        return f"bet #{bet.id} is not a player prop, so it has no player to name"
+    if bet.event_id is None:
+        return f"bet #{bet.id} is not matched to its game yet. Name its player as you match it."
+    return f"bet #{bet.id} will not get a closing price: its game has kicked off"
 
 
 @dataclass(frozen=True)

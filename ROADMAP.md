@@ -718,8 +718,9 @@ for each step it names:
   which the service calls too, and the service holds the log while it reads.
 - Under a prop matched to its game without its player, **Name its player** names it, as
   `bets player` does. The engine says which bets get the form (`bets/commands.py`,
-  `player_to_name`). `bets player` now says, for an open bet, how it gets its closing
-  price, as `bets add` and `bets link` do.
+  `player_to_name`), and the service names no other, so a page loaded before a bet settled
+  or its player was named cannot change it. `bets player` can still rename one. It now
+  says, for an open bet, how it gets its closing price, as `bets add` and `bets link` do.
 - Lines that the command line and the page share name each step as the place they are
   read in has it (`bets/steps.py`): the closing-line summary, a parlay's count of legs
   matched, what a read of closing prices left unread, and what a bet added or matched

@@ -807,11 +807,20 @@ class Engine:
 
     def name_player(self, bet_id: int, named: reports.PlayerIn) -> reports.BetChangedOut:
         """Name the player of a prop in the log, as `sportstools bets player` does, and say
-        whether it can now get a closing price, in the words of the forms under the bet."""
+        whether it can now get a closing price, in the words of the forms under the bet.
+
+        Only a bet the page offers the form for is named: a page loaded before the bet
+        settled, or before its player was named, cannot change it.
+        """
         now = self._now()
         with self._logging:
             text = name_player(
-                self.settings.bets_file, bet_id, named.player, now, fields=reports.PLAYER_FORM
+                self.settings.bets_file,
+                bet_id,
+                named.player,
+                now,
+                fields=reports.PLAYER_FORM,
+                unnamed_only=True,
             )
         return reports.bet_changed(text)
 
