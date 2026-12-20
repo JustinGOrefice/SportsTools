@@ -396,13 +396,15 @@ def test_a_parlay_spans_games_on_another_day_than_its_kickoff() -> None:
     assert games_spanned(parlay("Chiefs and Dolphins", sport="basketball_nba"), GAMES) == ()
 
 
-def test_a_parlay_with_a_player_is_not_tied_to_him() -> None:
+def test_a_bet_on_two_games_with_a_player_is_not_tied_to_him() -> None:
+    # A prop in the owner's own words over two games, such as his yards in both. A parlay
+    # has no player of its own: each of its legs names one.
     alpha = team("Alpha League", [starter("Wade Receiver", "MIA", 9.0)], [])
-    legs = parlay("Parlay: Chiefs and Dolphins", player="Wade Receiver")
+    both = prop("Wade Receiver", event="Chiefs and Dolphins: his yards in both")
 
-    found = tally(report(alpha), SCHEDULE, [legs])
+    found = tally(report(alpha), SCHEDULE, [both])
 
-    assert [game.spanning for game in found.games] == [(Spanning(legs, (KC_GAME, LATE_GAME)),)] * 2
+    assert [game.spanning for game in found.games] == [(Spanning(both, (KC_GAME, LATE_GAME)),)] * 2
     assert found.players == ()
     assert found.unstarted == ()
 

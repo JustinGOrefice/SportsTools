@@ -446,6 +446,13 @@ MATCHED_PROP = {"market": "player_pass_yds", "selection": "Over", "point": 250.5
                 kickoff=None,
                 leg_count=2,
             ),
+            (
+                "The bet cannot be saved:\n  A parlay has no player of its own: each leg names "
+                "its player as it is matched."
+            ),
+        ),
+        (
+            bet(market="alternate_spreads", selection="Kansas City Chiefs", point=-7.5),
             "Bet #1 is not a player prop, so it has no player to name",
         ),
         (
@@ -461,7 +468,7 @@ MATCHED_PROP = {"market": "player_pass_yds", "selection": "Over", "point": 250.5
             "Bet #1 will not get a closing price: its game has kicked off",
         ),
     ],
-    ids=["settled", "named", "parlay", "not matched", "kicked off"],
+    ids=["settled", "named", "parlay", "not a prop", "not matched", "kicked off"],
 )
 def test_a_bet_the_page_offers_no_form_for_keeps_its_player(
     client: TestClient, settings: Settings, logged: Bet, detail: str

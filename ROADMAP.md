@@ -1669,6 +1669,14 @@ its line even before its player is named, since no command adds the line later. 
 whose market is not the provider's key is told so by the field it was typed in:
 `--market` on the command line, Market name on the Bets page.
 
+A parlay could be given a player of its own, with `bets add --player` or `bets player`, and
+then read as if the bet were on him
+([#171](https://github.com/JustinGOrefice/SportsTools/issues/171)). Since 2026-12-20 the
+bet's own checks refuse one, as they refuse a player on a moneyline, a spread or a total:
+each leg names its player as it is matched. The owner chose to refuse it everywhere, so a
+log that already holds such a row stops loading at that line until its `player` cell is
+cleared, as with any other row the checks refuse.
+
 Closing prices are read near each kickoff without the owner since 2026-12-18
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6),
 [#78](https://github.com/JustinGOrefice/SportsTools/issues/78)). `bets close --watch`, in
