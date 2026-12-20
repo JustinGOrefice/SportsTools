@@ -2041,6 +2041,10 @@ when you are done.
    The certificates last a year. After that, or for a new address, delete the three files
    and run it again.
 
+   Run it under WSL or Linux, or in Git Bash on Windows. Under Git Bash the folder is in
+   your Windows profile, `C:\Users\<you>\.config\sportstools\tls`, and the script shows its
+   paths in Windows' form, which PowerShell reads too.
+
 3. **Set the password the app will ask for**, from the top of the repository, where `.env`
    is:
 
@@ -2098,20 +2102,23 @@ when you are done.
 
    It answers `{"lines":[...]}`. Every other path under `/api` answers 401 until you log
    in. The line runs as it is in PowerShell too, with the authority's Windows path in place
-   of `~/...`: for certificates made under WSL, such as
+   of `~/...`: `$HOME\.config\sportstools\tls\sportstools-ca.crt` for certificates made in
+   Git Bash, and for ones made under WSL a path such as
    `\\wsl.localhost\Ubuntu\home\<you>\.config\sportstools\tls\sportstools-ca.crt`. With
    the port proxy of step 5, or with the service on Windows itself,
    `Test-NetConnection 192.168.1.20 -Port 8443` in PowerShell also says
    `TcpTestSucceeded : True`.
 
-   Two other checks fail although the service is fine:
+   Two other checks need care:
 
-   - **Windows' own `curl.exe` cannot check this certificate.** It refuses it even with
-     `--cacert`: first with `schannel: the revocation status is unknown`, and with
-     `--ssl-no-revoke` with `schannel: error 0x00004000`. Windows reads the name in the
-     service's certificate, `SportsTools`, as a site name, which the authority does not
-     vouch for. The phone accepts the certificate, and so does OpenSSL, which the line
-     above and the `curl` of WSL use.
+   - **Windows' own `curl.exe`** needs `--ssl-no-revoke` as well as `--cacert`, because the
+     authority names no list of revoked certificates. Without it, it stops at
+     `schannel: the revocation status is unknown`. Certificates made by an older copy of
+     the script, whose service certificate has the common name `SportsTools`, fail there
+     even with it, with `schannel: error 0x00004000`. Windows reads that name as a site
+     name, which the authority does not vouch for. The phone and OpenSSL, which the line
+     above and the `curl` of WSL use, accept those certificates, so there is no need to
+     make new ones for the phone.
    - **From WSL under mirrored networking, a service that runs on Windows** cannot be
      reached at Windows' address: the connection is refused. Run the check in PowerShell
      instead.

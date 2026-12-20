@@ -4,8 +4,8 @@
 #   scripts/phone-cert.sh 192.168.1.20
 #
 # The address is this computer's on the home network: on Windows, the IPv4 address that
-# `ipconfig` gives for the Wi-Fi or Ethernet adapter, also under WSL. It makes, in
-# ~/.config/sportstools/tls:
+# `ipconfig` gives for the Wi-Fi or Ethernet adapter, also under WSL. It runs under Linux,
+# WSL and Git Bash, and makes, in ~/.config/sportstools/tls:
 #
 #   sportstools-ca.crt  a certificate authority, to install on the phone
 #   server.pem           the service's certificate, for --tls-cert
@@ -17,6 +17,10 @@
 # ever be signed with it. The certificates last a year. A new address, or a new year, needs a new run,
 # and the phone the new authority. See "On a phone" in README.md for the other steps.
 set -euo pipefail
+# Git Bash turns an argument that starts with a slash, such as `-subj /O=...`, into a Windows
+# path before a Windows program such as its openssl sees it. Every file the script gives
+# openssl is named from its working folder, so nothing needs turning.
+export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
 
 usage="usage: scripts/phone-cert.sh ADDRESS   (this computer's IPv4 address, such as 192.168.1.20)"
 [[ $# -eq 1 ]] || { echo "$usage" >&2; exit 2; }
@@ -74,10 +78,15 @@ quietly openssl req -x509 "${curve[@]}" -keyout ca-key.pem -out sportstools-ca.c
   -addext "nameConstraints=critical,permitted;IP:$address/255.255.255.255,permitted;DNS:invalid"
 # A constraint binds only the kinds of name it lists, so the authority permits the one
 # address and, of names, only the reserved `invalid` (RFC 2606), which no site can have.
-# The service's subject is not the address: openssl would check it as a name, and refuse.
-quietly openssl req "${curve[@]}" -keyout server-key.pem -out server.csr -subj "/CN=SportsTools"
+# The service's certificate names its address only as an alternative name, and its subject
+# has no common name: Windows checks any common name, and openssl one with a dot, as a site
+# name, which the authority does not permit.
+quietly openssl req "${curve[@]}" -keyout server-key.pem -out server.csr -subj "/O=SportsTools"
+# The key identifiers are asked for, since not every openssl adds them, and strict checks
+# want the one that names the authority.
 printf '%s\n' "subjectAltName=IP:$address" "basicConstraints=critical,CA:FALSE" \
-  "keyUsage=critical,digitalSignature" "extendedKeyUsage=serverAuth" >server.ext
+  "keyUsage=critical,digitalSignature" "extendedKeyUsage=serverAuth" \
+  "subjectKeyIdentifier=hash" "authorityKeyIdentifier=keyid:always" >server.ext
 quietly openssl x509 -req -in server.csr -CA sportstools-ca.crt -CAkey ca-key.pem -CAcreateserial \
   -out server.pem -days 365 -extfile server.ext
 quietly openssl verify -x509_strict -purpose sslserver -CAfile sportstools-ca.crt server.pem
@@ -87,6 +96,9 @@ forget_key "$work"
 chmod 644 sportstools-ca.crt server.pem
 mv sportstools-ca.crt server.pem server-key.pem "$dir/"
 
+# Under Git Bash, the paths shown are Windows', as C:/Users/..., which PowerShell and
+# Windows programs read too.
+if command -v cygpath >/dev/null; then dir="$(cygpath -m "$dir")"; fi
 cat <<EOF
 Made in $dir:
   sportstools-ca.crt  install it on the phone as a CA certificate
