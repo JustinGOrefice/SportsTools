@@ -351,20 +351,22 @@ class Fields:
     """What a refusal asks the owner to change, by the names of the fields they typed in.
 
     A refusal points to what can be changed where it is read. `OPTIONS` names the options
-    of `bets add`, `link` and `leg`, and the web app's form names its own boxes.
+    of `bets add`, and the web app's form names its own boxes. `LINK` and `LEG` name the
+    options of `bets link` and `bets leg`, which match a bet already in the log.
     """
 
     placed: When
     kickoff: When
     # Asks for the line, after the sentence saying that the bet needs one.
     line: str
-    # Asks for the bet to be logged with its game in the owner's own words. "instead" follows.
-    own_words: str
-    # Of a bet placed once its game had kicked off: log it with the game in the owner's own
-    # words, or give when it was placed, if that was before kickoff.
+    # When no listed game fits: how to log the bet without one, or what becomes of a bet
+    # already logged. It follows "Check the name, or" and "… is no longer listed:".
+    unmatched: str
+    # Of a bet placed once its game had kicked off: what becomes of it, and what to change
+    # if it was placed before kickoff.
     after_kickoff: str
     # Of a bet logged a while after it was placed: confirm its game by the day of the game,
-    # which `{day}` stands for, or log it with the game in the owner's own words.
+    # which `{day}` stands for, or what becomes of it otherwise.
     confirm_day: str
 
 
@@ -373,12 +375,47 @@ OPTIONS = Fields(
     placed=When("--placed"),
     kickoff=When("--kickoff"),
     line="Add --point, such as --point -6.5.",
-    own_words="log the bet with --event",
+    unmatched="log the bet with --event instead",
     after_kickoff=(
         "Log it with --event instead. If it was placed before kickoff, give that time with "
         "--placed and the day of the game with --kickoff."
     ),
     confirm_day="add --kickoff {day} to confirm it. If not, log it with --event instead.",
+)
+
+# `bets link` matches a bet logged in the owner's own words, which stays so when no game
+# fits. It takes the time the bet was placed from the log, so only the log can correct it.
+LINK = Fields(
+    placed=OPTIONS.placed,
+    kickoff=OPTIONS.kickoff,
+    line=OPTIONS.line,
+    unmatched="the bet stays in your own words, without a closing price",
+    after_kickoff=(
+        "It stays in your own words, without a closing price. If it was placed before "
+        "kickoff, correct its time in the log's placed column and link it again."
+    ),
+    confirm_day=(
+        "add --kickoff {day} to confirm it. If not, it stays in your own words, without a "
+        "closing price."
+    ),
+)
+
+# `bets leg` matches one leg of a parlay in the log. A leg no game fits is not kept, and a
+# parlay gets a closing price only once every leg is matched.
+LEG = Fields(
+    placed=OPTIONS.placed,
+    kickoff=OPTIONS.kickoff,
+    line=OPTIONS.line,
+    unmatched="the leg goes unmatched, and the parlay gets no closing price",
+    after_kickoff=(
+        "The leg goes unmatched, and the parlay gets no closing price. If the parlay was "
+        "placed before kickoff, correct its time in the log's placed column and match the "
+        "leg again."
+    ),
+    confirm_day=(
+        "add --kickoff {day} to confirm it. If not, the leg goes unmatched, and the parlay "
+        "gets no closing price."
+    ),
 )
 
 
@@ -392,8 +429,7 @@ def _games_of(events: Sequence[Event], team: str, fields: Fields) -> list[Event]
     ]
     if not matches:
         raise BetLogError(
-            f"no listed game has a team called {team}. Check the name, or "
-            f"{fields.own_words} instead."
+            f"no listed game has a team called {team}. Check the name, or {fields.unmatched}."
         )
     teams = sorted(
         {
@@ -437,7 +473,7 @@ def find_game(  # noqa: PLR0913 - `fields` names the caller's fields in a refusa
         if not games:
             raise BetLogError(
                 f"no listed game with a team called {team} kicks off on {day.isoformat()}. "
-                f"A game that has ended is no longer listed: {fields.own_words} instead."
+                f"A game that has ended is no longer listed: {fields.unmatched}."
             )
     game = min(games, key=lambda event: event.kickoff)
     if game.started(placed):
@@ -919,17 +955,10 @@ def _props_unread(props: list[Target], games: int, most: int) -> list[str]:
     ]
 
 
-def _matching_game(
-    events: Sequence[Event],
-    args: argparse.Namespace,
-    placed: datetime,
-    now: datetime,
-    known: datetime | None = None,
-) -> Event:
-    """The game `--game` names, on the day `--kickoff` gives or the bet already holds."""
+def _game_day(args: argparse.Namespace, known: datetime | None = None) -> date | None:
+    """The day of the game `--game` names: the one `--kickoff` gives, or the bet holds."""
     kickoff = _moment(args.kickoff, OPTIONS.kickoff) if args.kickoff else known
-    day = _day(kickoff) if kickoff else None
-    return find_game(events, args.game, placed, now, fields=OPTIONS, day=day)
+    return _day(kickoff) if kickoff else None
 
 
 def _open_bet(bets: list[Bet], bet_id: int) -> Bet:
@@ -956,9 +985,11 @@ def _link(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) -
     point = bet.point if args.point is None else args.point
     player = bet.player if args.player is None else args.player
     selection = args.pick or bet.selection
-    _check_line(bet.market, selection, player, point, OPTIONS)
+    _check_line(bet.market, selection, player, point, LINK)
+    day = _game_day(args, bet.kickoff)
     with odds() as source:
-        event = _matching_game(source.events(bet.sport), args, bet.placed, now, bet.kickoff)
+        events = source.events(bet.sport)
+        event = find_game(events, args.game, bet.placed, now, fields=LINK, day=day)
     try:
         side = _side(bet.market, selection, event)
     except BetLogError as error:
@@ -1000,9 +1031,11 @@ def _leg(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) ->
         raise BetLogError(f"all {legs} legs of bet #{bet.id} are matched already")
     market = args.market
     _check_leg_market(market, args.player)
-    _check_line(market, args.pick, args.player, args.point, OPTIONS)
+    _check_line(market, args.pick, args.player, args.point, LEG)
+    day = _game_day(args)
     with odds() as source:
-        event = _matching_game(source.events(bet.sport), args, bet.placed, now)
+        events = source.events(bet.sport)
+        event = find_game(events, args.game, bet.placed, now, fields=LEG, day=day)
     leg = {
         "event": _game_text(event),
         "event_id": event.event_id,

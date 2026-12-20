@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -915,6 +916,143 @@ def test_a_settled_bet_or_a_parlay_is_not_linked(
     )
     assert bets("leg", "1", "--game", "chiefs", "--market", "h2h", "--pick", "chiefs") == 1
     assert "bet #1" in capsys.readouterr().err
+
+
+# A moneyline in the owner's own words, and a two-leg parlay, each waiting to be matched.
+LINKABLE = (
+    *("--book", "fanduel", "--event", "Sunday's early game", "--market", "h2h"),
+    *("--pick", "chiefs", "--odds", "-110", "--stake", "10"),
+)
+TWO_LEGS = (*PARLAY, "--legs", "2")
+CHIEFS_LEG = ("--game", "chiefs", "--market", "h2h", "--pick", "chiefs")
+# Half an hour into the Chiefs' game, which kicks off on Sunday at 1:00 PM.
+LIVE = ("--placed", "2026-12-13T13:30")
+SUNDAY_EVENING = SUNDAY.replace(hour=16, minute=20)
+# Four hours before Thursday's moment: a while ago, but before any game.
+EARLY = ("--placed", "2026-12-10T12:00")
+STAYS = "the bet stays in your own words, without a closing price"
+UNMATCHED = "the leg goes unmatched, and the parlay gets no closing price"
+
+
+@dataclass(frozen=True)
+class Unmatched:
+    """A bet logged at `now`, and the `bets link` or `bets leg` that no listed game fits,
+    with what it says."""
+
+    logged: tuple[str, ...]
+    now: datetime
+    matching: tuple[str, ...]
+    error: str
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        pytest.param(
+            Unmatched(
+                LINKABLE,
+                THURSDAY,
+                ("link", "1", "--game", "eagles"),
+                f"no listed game has a team called eagles. Check the name, or {STAYS}.",
+            ),
+            id="link: no such team",
+        ),
+        pytest.param(
+            Unmatched(
+                (*LINKABLE, "--kickoff", "2026-12-13T13:00"),
+                THURSDAY,
+                ("link", "1", "--game", "chiefs", "--kickoff", "2026-12-20"),
+                "no listed game with a team called chiefs kicks off on 2026-12-20. A game that "
+                f"has ended is no longer listed: {STAYS}.",
+            ),
+            id="link: no game that day",
+        ),
+        pytest.param(
+            Unmatched(
+                (*LINKABLE, *LIVE),
+                SUNDAY_EVENING,
+                ("link", "1", "--game", "chiefs"),
+                "Dallas Cowboys at Kansas City Chiefs had kicked off when the bet was placed, so "
+                "it is not matched to a game. It stays in your own words, without a closing "
+                "price. If it was placed before kickoff, correct its time in the log's placed "
+                "column and link it again.",
+            ),
+            id="link: placed after kickoff",
+        ),
+        pytest.param(
+            Unmatched(
+                (*LINKABLE, *EARLY),
+                THURSDAY,
+                ("link", "1", "--game", "chiefs"),
+                "the bet was placed a while ago, and a game that has ended is no longer listed. "
+                "If it is on Dallas Cowboys at Kansas City Chiefs, add --kickoff 2026-12-13 to "
+                "confirm it. If not, it stays in your own words, without a closing price.",
+            ),
+            id="link: placed a while ago",
+        ),
+        pytest.param(
+            Unmatched(
+                TWO_LEGS,
+                THURSDAY,
+                ("leg", "1", "--game", "eagles", "--market", "h2h", "--pick", "eagles"),
+                f"no listed game has a team called eagles. Check the name, or {UNMATCHED}.",
+            ),
+            id="leg: no such team",
+        ),
+        pytest.param(
+            Unmatched(
+                (*TWO_LEGS, *LIVE),
+                SUNDAY_EVENING,
+                ("leg", "1", *CHIEFS_LEG),
+                "Dallas Cowboys at Kansas City Chiefs had kicked off when the bet was placed, so "
+                "it is not matched to a game. The leg goes unmatched, and the parlay gets no "
+                "closing price. If the parlay was placed before kickoff, correct its time in the "
+                "log's placed column and match the leg again.",
+            ),
+            id="leg: placed after kickoff",
+        ),
+        pytest.param(
+            Unmatched(
+                (*TWO_LEGS, *EARLY),
+                THURSDAY,
+                ("leg", "1", *CHIEFS_LEG),
+                "the bet was placed a while ago, and a game that has ended is no longer listed. "
+                "If it is on Dallas Cowboys at Kansas City Chiefs, add --kickoff 2026-12-13 to "
+                f"confirm it. If not, {UNMATCHED}.",
+            ),
+            id="leg: placed a while ago",
+        ),
+    ],
+)
+def test_a_bet_in_the_log_no_game_fits_is_told_what_becomes_of_it(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str], case: Unmatched
+) -> None:
+    bets.at(case.now)
+    assert bets("add", *case.logged) == 0
+    before = read_log(settings.bets_file)
+    capsys.readouterr()
+
+    assert bets(*case.matching) == 1
+
+    # It points to no option of `bets add` that the command doesn't take, such as --event.
+    assert capsys.readouterr().err.strip() == f"error: {case.error}"
+    assert read_log(settings.bets_file) == before
+
+
+@pytest.mark.parametrize(
+    ("logged", "matching"),
+    [(LINKABLE, ("link", "1")), (TWO_LEGS, ("leg", "1", "--market", "h2h", "--pick", "chiefs"))],
+)
+def test_the_day_a_refusal_gives_matches_a_bet_placed_a_while_ago(
+    bets: Bets, settings: Settings, logged: tuple[str, ...], matching: tuple[str, ...]
+) -> None:
+    assert bets("add", *logged, *EARLY) == 0
+    assert bets(*matching, "--game", "chiefs") == 1
+
+    assert bets(*matching, "--game", "chiefs", "--kickoff", "2026-12-13") == 0
+
+    (bet,) = read_log(settings.bets_file)
+    assert EVENT_ID in (bet.event_id, *(leg.event_id for leg in bet.legs))
 
 
 def test_a_parlay_s_legs_are_matched_one_at_a_time(

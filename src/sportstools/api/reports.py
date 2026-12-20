@@ -184,7 +184,7 @@ BET_FORM = Fields(
     placed=When("Day placed", "Time placed"),
     kickoff=When("Day of the game", "Kickoff time"),
     line="Fill in Line, such as -6.5.",
-    own_words="pick In my own words for the game",
+    unmatched="pick In my own words for the game instead",
     after_kickoff=(
         "Pick In my own words for the game instead. If it was placed before kickoff, fill "
         "in Day placed, Time placed and Day of the game."
