@@ -70,7 +70,13 @@ function BetList({ bets, changed }: { bets: BetItem[]; changed: () => void }) {
       {shown.length === 0 ? (
         <p className="soft">No open bets.</p>
       ) : (
-        <Outline items={shown.map((bet) => bet.item)} after={after} />
+        // Each card is keyed by its bet, so a result picked under one bet stays with it when
+        // a new bet goes in above it or the Open filter changes what is shown.
+        <Outline
+          items={shown.map((bet) => bet.item)}
+          after={after}
+          keyOf={(index) => shown[index]?.id ?? `at ${String(index)}`}
+        />
       )}
     </section>
   );

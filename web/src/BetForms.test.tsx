@@ -213,6 +213,53 @@ describe("settling a bet", () => {
     expect(screen.queryByRole("button", { name: "Settle bet 3" })).toBeNull();
   });
 
+  it("keeps a result picked under a bet with that bet when a new bet goes in above it", async () => {
+    const answers: Record<string, unknown> = { "/api/bets": betsPage, "POST /api/bets": logged };
+    serve(answers);
+    open(links.bets);
+    await screen.findByRole("heading", { name: "Bet log: 3 bets" });
+    const third = "3. Dallas Cowboys +3.5 -105 at DraftKings";
+    fireEvent.change(within(card(third)).getByLabelText("Result"), { target: { value: "lost" } });
+
+    // The log read again after the add has the new bet first, newest first.
+    const fourth = "4. Kansas City Chiefs moneyline -150 at FanDuel";
+    answers["/api/bets"] = {
+      ...betsPage,
+      heading: "Bet log: 4 bets",
+      bets: [{ id: 4, open: true, item: item(fourth, "Placed Sat Dec 19. Stake $10.00. Open.") }, ...betsPage.bets],
+    };
+    type("Team", "chiefs");
+    type("Pick", "chiefs");
+    type("Odds", "-150");
+    type("Stake", "10");
+    fireEvent.click(screen.getByRole("button", { name: "Log this bet" }));
+    await screen.findByRole("heading", { name: "Bet log: 4 bets" });
+
+    expect(within(card(third)).getByLabelText("Result")).toHaveProperty("value", "lost");
+    expect(within(card(fourth)).getByLabelText("Result")).toHaveProperty("value", "won");
+  });
+
+  it("keeps a result picked under a bet with that bet when the Open filter is turned on", async () => {
+    const first = "1. Green Bay Packers moneyline +130 at FanDuel";
+    serve({
+      "/api/bets": {
+        ...betsPage,
+        bets: betsPage.bets.map((bet) => (bet.id === 1 ? { ...bet, open: true } : bet)),
+      },
+    });
+    open(links.bets);
+    await screen.findByRole("heading", { name: "Bet log: 3 bets" });
+    fireEvent.change(within(card(first)).getByLabelText("Result"), { target: { value: "push" } });
+
+    // Bet 2 has settled, so the filter moves bet 1 up from third place to second.
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+    expect(within(card(first)).getByLabelText("Result")).toHaveProperty("value", "push");
+    expect(
+      within(card("3. Dallas Cowboys +3.5 -105 at DraftKings")).getByLabelText("Result"),
+    ).toHaveProperty("value", "won");
+  });
+
   it("asks a cash-out for what the book paid back", async () => {
     await openLog({ "POST /api/bets/3/settle": settled });
     const bet = within(card("3. Dallas Cowboys +3.5 -105 at DraftKings"));
