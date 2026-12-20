@@ -230,7 +230,7 @@ describe("adding a bet", () => {
 
     open(links.bets);
 
-    await screen.findByText(/^There is no bet log yet\./);
+    await screen.findByText(/^There is no bet log at bets\.csv yet\./);
     expect(screen.getByText("Add a bet")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Log this bet" })).toBeTruthy();
   });

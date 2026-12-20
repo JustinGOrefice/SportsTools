@@ -18,9 +18,9 @@ from fastapi.testclient import TestClient
 
 from sportstools import cli
 from sportstools.api.app import NOT_FROM_APP
-from sportstools.api.engine import Engine
+from sportstools.api.engine import NO_BET_LOG, NOT_WORTH_LOGGING, Engine
 from sportstools.api.login import NOT_LOGGED_IN
-from sportstools.api.reports import NO_KEY, NOT_READ, NOTHING_TO_READ, REUSED
+from sportstools.api.reports import BETS_PAGE, NO_KEY, NOT_READ, NOTHING_TO_READ, REUSED
 from sportstools.bets.bankroll import HELPLINE as BANKROLL_HELPLINE
 from sportstools.bets.log import read_log, write_log
 from sportstools.cli import main
@@ -686,12 +686,33 @@ def test_before_any_bet_the_log_page_says_how_to_start_one(
     page = client.get("/api/bets").json()
 
     assert page["heading"] == "Bet log"
+    # The page's Add a bet form makes the log. Importing a file is the command line's alone,
+    # and the service takes no --file: its log is SPORTSTOOLS_BETS_FILE.
     assert page["notice"] == (
-        f"There is no bet log at {settings.bets_file} yet. Add a bet with `sportstools bets "
-        "add`, import a file with `sportstools bets import`, or pass --file."
+        f"There is no bet log at {settings.bets_file} yet. Add a bet here, which makes it, or "
+        "import a file of bets with `sportstools bets import`."
     )
     assert (page["sections"], page["bets"], page["open"]) == ([], [], None)
     assert page["notes"][-1] == BANKROLL_HELPLINE
+
+
+# The web app's own files, whose forms and tabs the betting pages' words name.
+WEB = Path(__file__).parents[2] / "web" / "src"
+
+
+def test_the_forms_and_the_tab_the_betting_pages_name_are_on_the_bets_page() -> None:
+    forms = (WEB / "BetForms.tsx").read_text(encoding="utf-8")
+    tabs = (WEB / "BetsPage.tsx").read_text(encoding="utf-8")
+
+    # Before a log exists, and when a parlay is no longer worth logging from Promotions,
+    # the words send the owner to Add a bet.
+    assert "<summary>Add a bet</summary>" in forms
+    assert "Add a bet here" in NO_BET_LOG
+    assert "under Add a bet on the Bets page" in NOT_WORTH_LOGGING
+    # The year's record sends the owner to the form that settles each bet on the Log tab.
+    assert "`Settle bet ${String(betId)}`" in forms
+    assert '["log", "Log", links.bets]' in tabs
+    assert BETS_PAGE.settle.startswith("Settle each one under it on the Log tab")
 
 
 def test_the_log_page_says_what_the_command_line_says(
@@ -776,15 +797,24 @@ def test_the_year_page_says_what_the_command_line_says(
 
     assert (page["year"], page["years"]) == (2026, [2025, 2026])
     lines = [*page["title"], *flat(page["sections"]), *page["remarks"], *page["notes"]]
-    assert lines == command_line("bets", "summary")
+    printed = command_line("bets", "summary")
+    # The bet still open is settled on the page's Log tab, where the command line names
+    # `bets settle`. The rest is the command line's, word for word.
+    assert lines == [on_the_page(line) for line in printed]
+    still_open = "1 bet placed in 2026 or earlier is still open and not counted."
+    assert page["remarks"][-1] == (
+        f"{still_open} Settle each one under it on the Log tab to record how it ended."
+    )
+    assert f"{still_open} `sportstools bets settle` records how each one ended." in printed
     assert page["title"][1] == "The year is not over, so these totals are not final."
     assert earlier["year"] == 2025
+    earlier_printed = command_line("bets", "summary", "--year", "2025")
     assert [
         *earlier["title"],
         *flat(earlier["sections"]),
         *earlier["remarks"],
         *earlier["notes"],
-    ] == command_line("bets", "summary", "--year", "2025")
+    ] == [on_the_page(line) for line in earlier_printed]
 
 
 def test_a_year_without_a_log_is_empty_and_a_year_that_cannot_be_one_is_refused(

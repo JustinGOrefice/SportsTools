@@ -646,7 +646,9 @@ export const betsPage: BetsPage = {
 
 export const noBetsPage: BetsPage = {
   heading: "Bet log",
-  notice: "There is no bet log yet. Add your first bet with `sportstools bets add`.",
+  notice:
+    "There is no bet log at bets.csv yet. Add a bet here, which makes it, or import a file of " +
+    "bets with `sportstools bets import`.",
   sections: [],
   open: null,
   closing: null,
