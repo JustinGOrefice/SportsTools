@@ -184,6 +184,20 @@ def same_game(bet: Bet) -> bool:
     return len(set(games)) < len(games)
 
 
+def legs_to_match(bet: Bet, now: datetime) -> bool:
+    """Whether an open parlay has a leg still to be matched to its game, and could get a
+    closing price once every leg is.
+
+    It could not once two legs are on one game, or once a leg's game has started with no
+    close read for it, or after its line moved, since a leg is not read again then.
+    """
+    if not bet.is_open or not bet.is_parlay:
+        return False
+    if bet.leg_count is not None and len(bet.legs) >= bet.leg_count:
+        return False
+    return not same_game(bet) and not _settled_without_close(bet, now)
+
+
 def capturable(bet: Bet) -> bool:
     """Whether a closing price can be read for the bet at all.
 

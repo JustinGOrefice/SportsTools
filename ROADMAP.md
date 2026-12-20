@@ -604,8 +604,8 @@ writes the login was waiting on:
   say which and why, on every path, where FastAPI's list of errors used to go back.
 
 Left out: matching a bet or a parlay's leg to its game later (`bets link`, `bets leg`),
-reading closing prices with a press (`bets close`), and the other writes of
-[#6](https://github.com/JustinGOrefice/SportsTools/issues/6). The forms were tested over
+which followed (see below), reading closing prices with a press (`bets close`), and the
+other writes of [#6](https://github.com/JustinGOrefice/SportsTools/issues/6). The forms were tested over
 made-up bets, and have not yet been used against the owner's log.
 
 On 2026-12-20 the owner opened them on an Android phone, over https on the home network,
@@ -680,6 +680,31 @@ again; a promotion entered on the command line other than in the file; and a che
 markets are on the Pennsylvania markets list, which the report makes when it reads prices.
 The form was drawn at a phone's width over a scratch file, and has not yet been used against
 the owner's promotions.
+
+Matching a bet to its game from the Bets page followed on 2026-12-20
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), so a bet logged on a phone
+in the owner's own words can still get a closing price:
+
+- Under an open bet in the owner's own words, **Match to its game** looks the game up by a
+  team's name, as `bets link` does, and under a parlay **Match leg** matches its next leg,
+  as `bets leg` does. The game is looked up for no credits. `bets link` and `bets leg` now
+  run one function each, which the service calls too, as `bets add` and `bets settle` do.
+- The engine says which bets have something left to match and what the form asks for
+  (`bets/commands.py`, `to_match`): the line or the player a bet was logged without, and
+  a parlay's count of legs until it is known. A bet whose game has kicked off, a market
+  that never gets a closing price, a same-game parlay and a parlay with a leg whose game
+  started unread are offered no form, since matching would give them none.
+- A refusal names the form's boxes, as the Add a bet form's do (#153): "Fill in Pick with
+  one of the teams.", "Fill in Legs with how many legs bet #2 has". The command line's are
+  word for word as they were, and a test checks that each box named is on the form.
+- What adding a bet on the page says about matching it now points to the form under the
+  bet, where it named `bets link` and `bets leg`.
+
+Left out: reading closing prices with a press (`bets close`); naming a prop's player once
+the bet is matched (`bets player`); and the wording that still names `bets link` and `bets
+leg` where the command line and the page share it, in the log's closing-line summary and a
+parlay's count of legs matched. The forms were drawn at a phone's width over a scratch log
+and have not yet been used against the owner's log.
 
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, his bet log and his bankroll rules. Every path under `/api` answered, and each

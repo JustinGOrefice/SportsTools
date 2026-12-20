@@ -10,7 +10,7 @@ leagues as well. They are sent to the browser and stored nowhere.
 """
 
 from collections.abc import Iterable, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from typing import Annotated, Literal
 
@@ -21,7 +21,16 @@ from sportstools.backtest.page import BacktestRun
 from sportstools.bets import report as bets_report
 from sportstools.bets import summary as bets_summary
 from sportstools.bets.bankroll import Standing
-from sportstools.bets.commands import Fields, Placed, When
+from sportstools.bets.commands import (
+    Fields,
+    Link,
+    MatchFields,
+    NewLeg,
+    Placed,
+    ToMatch,
+    When,
+    to_match,
+)
 from sportstools.bets.models import Bet
 from sportstools.bets.summary import YearSummary
 from sportstools.exposure import report as exposure_report
@@ -179,11 +188,43 @@ class SmartBetsPage(Schema):
     prices: PricesOut
 
 
+class MatchOut(Schema):
+    """What the form under an open bet asks for to match it to its game, so it can get a
+    closing price, as `sportstools bets link` or `bets leg` would."""
+
+    # "bet" to match the bet itself, as `bets link` does, or "leg" to match a parlay's next
+    # leg, as `bets leg` does.
+    kind: Literal["bet", "leg"]
+    # For a bet: whether it still needs its line, and its player, which the form asks for.
+    line: bool
+    player: bool
+    # For a leg: its number, and how many legs the parlay has. `legs` is None when the
+    # parlay was logged without its count, which the form then asks for.
+    leg: int | None
+    legs: int | None
+
+
+def match_out(needed: ToMatch | None) -> MatchOut | None:
+    """What matching a bet asks for, as the engine works it out. None for nothing to match."""
+    if needed is None:
+        return None
+    return MatchOut(
+        kind="bet" if needed.leg is None else "leg",
+        line=needed.line,
+        player=needed.player,
+        leg=needed.leg,
+        legs=needed.legs,
+    )
+
+
 class BetItemOut(Schema):
     id: int
     # Whether the bet is still to be settled.
     open: bool
     item: ItemOut
+    # What matching it to its game asks for, or None when matching would give it no
+    # closing price, or it has nothing left to match.
+    match: MatchOut | None
 
 
 class BetsPage(Schema):
@@ -213,6 +254,59 @@ BET_FORM = Fields(
     confirm_day=(
         "fill in Day of the game with {day} to confirm it. If not, pick In my own words for "
         "the game instead."
+    ),
+    match_bet=(
+        "It will not get a closing price until it is matched to its game. Match it under "
+        "the bet, in the list below."
+    ),
+    match_legs=(
+        "It can get a closing price once each leg is matched to its game. Match them one at "
+        "a time under the bet, in the list below."
+    ),
+)
+
+# What the form under a bet asks for when a refusal names a field: Match to its game, which
+# matches a bet logged in the owner's own words (web/src/MatchForms.tsx). It names its own
+# boxes, where `bets link` names its options. The game's day is a box of its own, with no
+# time beside it, and the time a bet was placed is taken from the log.
+LINK_FORM = MatchFields(
+    placed=BET_FORM.placed,
+    kickoff=When("Day of the game"),
+    line=BET_FORM.line,
+    market=BET_FORM.market,
+    unmatched="the bet stays in your own words, without a closing price",
+    after_kickoff=(
+        "It stays in your own words, without a closing price. If it was placed before "
+        "kickoff, correct its time in the log's placed column and match it again."
+    ),
+    confirm_day=(
+        "fill in Day of the game with {day} to confirm it. If not, it stays in your own "
+        "words, without a closing price."
+    ),
+    match_bet=BET_FORM.match_bet,
+    match_legs=BET_FORM.match_legs,
+    side="Fill in Pick with one of the teams.",
+    player="Fill in Player with the player's full name.",
+    legs="fill in Legs with how many legs bet #{id} has, so it is known when all are in",
+    leg_market=(
+        "a leg is a moneyline, a spread, a total or a player prop with its Player, so the "
+        "parlay can get a closing price, and {market} with no Player is none of them"
+    ),
+)
+
+# The same for Match a leg, which matches a parlay's next leg, as `bets leg` does. A leg no
+# game fits is not kept.
+LEG_FORM = replace(
+    LINK_FORM,
+    unmatched="the leg goes unmatched, and the parlay gets no closing price",
+    after_kickoff=(
+        "The leg goes unmatched, and the parlay gets no closing price. If the parlay was "
+        "placed before kickoff, correct its time in the log's placed column and match the "
+        "leg again."
+    ),
+    confirm_day=(
+        "fill in Day of the game with {day} to confirm it. If not, the leg goes unmatched, "
+        "and the parlay gets no closing price."
     ),
 )
 
@@ -283,8 +377,69 @@ class SettleIn(Schema):
     ] = None
 
 
+class LinkIn(Schema):
+    """A bet in the log to match to its game, as `sportstools bets link` would.
+
+    Each field is the option of the same name. A refusal names the Match to its game form's
+    boxes, as `LINK_FORM` does.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    game: Annotated[
+        Words, Field(description="Part of a team's name, to look the game up at the provider.")
+    ]
+    kickoff: Annotated[
+        Words | None, Field(description="The day of the game, for a bet placed a while ago.")
+    ] = None
+    pick: Annotated[
+        Words | None,
+        Field(description="The side as the book names it, when the bet was logged otherwise."),
+    ] = None
+    player: Annotated[
+        Words | None, Field(description="For a player prop logged without it, the player.")
+    ] = None
+    point: Annotated[Figure | None, Field(description="The line, for a bet logged without it.")] = (
+        None
+    )
+
+    def link(self) -> Link:
+        """The match as `bets link` takes it."""
+        return Link(**self.model_dump())
+
+
+class LegIn(Schema):
+    """The next leg of a parlay in the log to match to its game, as `sportstools bets leg`
+    would.
+
+    Each field is the option of the same name. A refusal names the Match a leg form's
+    boxes, as `LEG_FORM` does.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    game: Annotated[
+        Words, Field(description="Part of a team's name, to look the game up at the provider.")
+    ]
+    kickoff: Annotated[
+        Words | None, Field(description="The day of the game, for a parlay placed a while ago.")
+    ] = None
+    market: Annotated[Words, Field(description="h2h, spreads, totals, or a player prop's key.")]
+    pick: Annotated[Words, Field(description="The side: a team, over or under.")]
+    player: Annotated[Words | None, Field(description="For a player prop, the player.")] = None
+    point: Annotated[Figure | None, Field(description="The line, such as -6.5 or 44.5.")] = None
+    legs: Annotated[
+        int | None,
+        Field(ge=2, description="How many legs the parlay has, if it was logged without it."),
+    ] = None
+
+    def new_leg(self) -> NewLeg:
+        """The leg as `bets leg` takes it."""
+        return NewLeg(**self.model_dump())
+
+
 class BetChangedOut(Schema):
-    """A bet added or settled from the page, in the words the command line prints."""
+    """A bet added, matched or settled from the page, in the words the command line prints."""
 
     lines: list[ItemOut]
 
@@ -627,7 +782,7 @@ def same_game_logged(text: str) -> SameGameLoggedOut:
 
 
 def bet_changed(text: str) -> BetChangedOut:
-    """What adding or settling a bet says, as the command line prints it."""
+    """What adding, matching or settling a bet says, as the command line prints it."""
     return BetChangedOut(lines=outline(text.splitlines()))
 
 
@@ -712,6 +867,7 @@ def bets_page(bets: Sequence[Bet], now: datetime, notice: str | None = None) -> 
                 id=bet.id,
                 open=bet.is_open,
                 item=outline(bets_report.bet_lines(bet, now))[0],
+                match=match_out(to_match(bet, now)),
             )
             for bet in bets_report.newest_first(bets)
         ],

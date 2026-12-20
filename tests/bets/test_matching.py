@@ -1,0 +1,111 @@
+"""Which open bets are still to be matched to their games, and what matching each asks for.
+
+The web app puts a form under each such bet, and no other. All the bets are made up.
+"""
+
+from datetime import timedelta
+from typing import Any
+
+import pytest
+
+from sportstools.bets.closing import legs_to_match
+from sportstools.bets.commands import ToMatch, to_match
+from sportstools.bets.models import Bet
+from tests.bets.builders import GAME, KICKOFF, NOW, bet, settled
+from tests.odds.fakes import EVENT_ID, OTHER_EVENT_ID
+
+# A bet logged in the owner's own words, before its game kicks off.
+OWN_WORDS: dict[str, Any] = {"event": "Sunday's early game", "event_id": None}
+
+
+def leg(**overrides: Any) -> dict[str, Any]:
+    """A leg matched to the made-up game, which kicks off half an hour after NOW."""
+    values: dict[str, Any] = {
+        "event": GAME,
+        "event_id": EVENT_ID,
+        "kickoff": KICKOFF,
+        "market": "h2h",
+        "selection": "Kansas City Chiefs",
+    }
+    return values | overrides
+
+
+def parlay(*legs: dict[str, Any], count: int | None = 3, **overrides: Any) -> Bet:
+    values: dict[str, Any] = {
+        "event": "Three-leg parlay",
+        "event_id": None,
+        "kickoff": None,
+        "market": "parlay",
+        "selection": "Three legs",
+        "point": None,
+        "odds": 595,
+        "leg_count": count,
+        "legs": list(legs),
+    }
+    return bet(**(values | overrides))
+
+
+@pytest.mark.parametrize(
+    ("overrides", "needed"),
+    [
+        ({}, ToMatch()),
+        ({"point": None}, ToMatch(line=True)),
+        ({"market": "h2h", "selection": "Chiefs", "point": None}, ToMatch()),
+        (
+            {"market": "player_pass_yds", "selection": "over", "point": None},
+            ToMatch(line=True, player=True),
+        ),
+        ({"market": "player_pass_yds", "selection": "over", "player": "Quinn Backer"}, ToMatch()),
+        # A yes on a player has no line.
+        ({"market": "player_anytime_td", "selection": "Yes", "point": None}, ToMatch(player=True)),
+        # Its game is not known, so it is not known to have kicked off.
+        ({"kickoff": None}, ToMatch()),
+    ],
+)
+def test_a_bet_in_your_own_words_asks_for_its_game_and_what_else_a_close_needs(
+    overrides: dict[str, Any], needed: ToMatch
+) -> None:
+    assert to_match(bet(**(OWN_WORDS | overrides)), NOW) == needed
+
+
+@pytest.mark.parametrize(
+    "unmatchable",
+    [
+        # Matched already.
+        bet(),
+        settled("won", **OWN_WORDS),
+        # Its game has kicked off, so its closing price can no longer be read.
+        bet(**OWN_WORDS, kickoff=NOW),
+        # No closing price is read for a market other than the three or a prop by its key.
+        bet(**OWN_WORDS, market="Futures", selection="Chiefs", point=None),
+        bet(**OWN_WORDS, market="Passing yards", selection="over", player="Quinn Backer"),
+        bet(**OWN_WORDS, market="Passing yards", selection="over"),
+    ],
+)
+def test_a_bet_that_matching_would_give_no_close_is_not_offered_it(unmatchable: Bet) -> None:
+    assert to_match(unmatchable, NOW) is None
+
+
+def test_a_parlay_asks_for_its_next_leg_and_for_its_count_when_it_has_none() -> None:
+    assert to_match(parlay(count=None), NOW) == ToMatch(leg=1)
+    assert to_match(parlay(), NOW) == ToMatch(leg=1, legs=3)
+    assert to_match(parlay(leg()), NOW) == ToMatch(leg=2, legs=3)
+
+
+def test_a_parlay_whose_close_can_no_longer_be_read_is_not_offered_a_leg() -> None:
+    other = leg(event_id=OTHER_EVENT_ID, selection="Detroit Lions")
+    unmatchable = [
+        parlay(leg(), other, leg(event_id="third-game"), count=3),
+        parlay(result="lost", settled=KICKOFF + timedelta(hours=3)),
+        # Two legs on one game: a book prices a same-game parlay as a whole.
+        parlay(leg(), leg(market="totals", selection="Over", point=44.5)),
+        # A leg's game kicked off with no close read for it.
+        parlay(leg(kickoff=NOW - timedelta(minutes=1))),
+    ]
+
+    for each in unmatchable:
+        assert to_match(each, NOW) is None
+        assert not legs_to_match(each, NOW)
+    assert legs_to_match(parlay(leg()), NOW)
+    # A bet of its own has no legs.
+    assert not legs_to_match(bet(**OWN_WORDS), NOW)

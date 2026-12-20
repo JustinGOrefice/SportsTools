@@ -12,9 +12,9 @@ service calls them for a press of a button alone.
 
 Everything returned is real league or betting data. It is sent to the browser and stored
 nowhere. The engine keeps the result of a backtest it runs, which is made of public
-results and made-up leagues. It writes the bet log when a bet is added or settled from
-the app, as the command line would, and the promotions file when a promotion is added or
-taken out there.
+results and made-up leagues. It writes the bet log when a bet is added, matched to its
+game or settled from the app, as the command line would, and the promotions file when a
+promotion is added or taken out there.
 """
 
 import threading
@@ -36,7 +36,7 @@ from sportstools.backtest.command import (
 )
 from sportstools.backtest.page import FROM_APP, BacktestRun, latest_run, run_page, save_run
 from sportstools.bets.bankroll import BankrollError, load_rules, standing
-from sportstools.bets.commands import add_bet, log_placed, settle_bet
+from sportstools.bets.commands import add_bet, link_bet, log_placed, match_leg, settle_bet
 from sportstools.bets.log import BetLogError, read_log
 from sportstools.bets.summary import summarize, year_of
 from sportstools.betting import (
@@ -763,6 +763,43 @@ class Engine:
                 now,
                 lambda: self._odds(self._prices),
                 fields=reports.BET_FORM,
+            )
+        return reports.bet_changed(text)
+
+    def link_bet(self, bet_id: int, link: reports.LinkIn) -> reports.BetChangedOut:
+        """Match a bet logged in the owner's own words to its game, as `sportstools bets
+        link` does, so it can get a closing price.
+
+        The game is looked up at the odds provider, which reads the list of games: that is
+        free, so it costs no credits. A refusal names the Match to its game form's boxes.
+        """
+        now = self._now()
+        with self._logging:
+            text = link_bet(
+                self.settings.bets_file,
+                bet_id,
+                link.link(),
+                now,
+                lambda: self._odds(self._prices),
+                fields=reports.LINK_FORM,
+            )
+        return reports.bet_changed(text)
+
+    def match_leg(self, bet_id: int, leg: reports.LegIn) -> reports.BetChangedOut:
+        """Match the next leg of a parlay to its game, as `sportstools bets leg` does.
+
+        As with a bet, the game is looked up for free. A refusal names the Match a leg
+        form's boxes.
+        """
+        now = self._now()
+        with self._logging:
+            text = match_leg(
+                self.settings.bets_file,
+                bet_id,
+                leg.new_leg(),
+                now,
+                lambda: self._odds(self._prices),
+                fields=reports.LEG_FORM,
             )
         return reports.bet_changed(text)
 
