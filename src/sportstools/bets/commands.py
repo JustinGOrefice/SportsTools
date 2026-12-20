@@ -15,6 +15,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from sportstools.bets.bankroll import BankrollError, load_rules, standing
+from sportstools.bets.checks import cannot_save
 from sportstools.bets.closing import (
     CLOSING_WINDOW,
     MARKET_KEY,
@@ -535,12 +536,7 @@ def _new_bet(values: dict[str, object]) -> Bet:
     try:
         return Bet.model_validate(values)
     except ValidationError as error:
-        problems = []
-        for issue in error.errors():
-            field = ".".join(str(part) for part in issue["loc"])
-            message = issue["msg"].removeprefix("Value error, ")
-            problems.append(f"{field}: {message}" if field else message)
-        raise BetLogError("the bet cannot be saved:\n  " + "\n  ".join(problems)) from None
+        raise BetLogError(cannot_save(error.errors())) from None
 
 
 def _over_the_rules(bet: Bet, bets: Sequence[Bet], settings: Settings, now: datetime) -> str:

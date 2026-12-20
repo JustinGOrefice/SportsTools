@@ -203,7 +203,7 @@ def test_only_a_prop_in_the_log_is_given_a_player(
     two_bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert two_bets("player", "1", "Made-up Passer") == 1
-    assert "a moneyline, a spread or a total is on a team" in capsys.readouterr().err
+    assert "A moneyline, a spread or a total is on a team" in capsys.readouterr().err
     assert two_bets("player", "9", "Made-up Passer") == 1
     assert capsys.readouterr().err.strip() == "error: the log has no bet 9"
     assert [bet.player for bet in read_log(settings.bets_file)] == [None, None]
@@ -215,7 +215,10 @@ def test_a_bet_on_a_team_names_no_player(
     code = bets("add", *MONEYLINE, "--player", "Made-up Passer", "--odds", "+180", "--stake", "5")
 
     assert code == 1
-    assert "a moneyline, a spread or a total is on a team" in capsys.readouterr().err
+    assert capsys.readouterr().err.strip() == (
+        "error: the bet cannot be saved:\n"
+        "  A moneyline, a spread or a total is on a team: a player is for a prop."
+    )
     assert not settings.bets_file.exists()
 
 
@@ -272,7 +275,7 @@ def test_a_total_is_logged_as_over_or_under(bets: Bets, settings: Settings) -> N
         (
             ("--game", "chiefs", "--pick", "chiefs", "--odds", "50"),
             "error: the bet cannot be saved:\n"
-            "  odds: American odds are at least +100 or at most -100, not 50.0",
+            "  American odds are at least +100 or at most -100, not 50.0.",
         ),
         (
             ("--event", "A game", "--kickoff", "soon", "--pick", "chiefs", "--odds", "150"),
@@ -280,11 +283,46 @@ def test_a_total_is_logged_as_over_or_under(bets: Bets, settings: Settings) -> N
         ),
         (
             ("--event", "A game", "--pick", "chiefs", "--odds", "150", "--boost-cap", "25"),
-            "error: the bet cannot be saved:\n  boost_cap caps a boost: give the boost too",
+            "error: the bet cannot be saved:\n  A boost cap needs a profit boost.",
         ),
         (
             ("--event", "A game", "--pick", "chiefs", "--odds", "150", "--boost", "0"),
-            "error: the bet cannot be saved:\n  boost: Input should be greater than 0",
+            "error: the bet cannot be saved:\n"
+            "  A profit boost is a percentage, more than 0 and at most 1000.",
+        ),
+        (
+            ("--event", "A game", "--pick", "chiefs", "--odds", "150", "--boost", "1500"),
+            "error: the bet cannot be saved:\n"
+            "  A profit boost is a percentage, more than 0 and at most 1000.",
+        ),
+        (
+            ("--event", "A game", "--pick", "chiefs", "--odds", "150", "--boost", "nan"),
+            "error: the bet cannot be saved:\n"
+            "  A profit boost is a percentage, more than 0 and at most 1000.",
+        ),
+        (
+            ("--event", "A game", "--pick", " ", "--odds", "150", "--stake", "0"),
+            "error: the bet cannot be saved:\n"
+            "  The bet needs its pick.\n"
+            "  The stake is a number of dollars, more than 0.",
+        ),
+        (
+            ("--event", " ", "--pick", "chiefs", "--odds", "150"),
+            "error: the bet cannot be saved:\n  The bet needs its game.",
+        ),
+        (
+            (
+                *("--event", "A game", "--pick", "x", "--odds", "150"),
+                *("--boost", "25", "--boost-cap", "0"),
+            ),
+            "error: the bet cannot be saved:\n  A boost cap is a number of dollars, more than 0.",
+        ),
+        (
+            (
+                *("--event", "A game", "--market", "parlay", "--legs", "1"),
+                *("--pick", "x", "--odds", "400"),
+            ),
+            "error: the bet cannot be saved:\n  A parlay has a whole number of legs, 2 or more.",
         ),
     ],
 )
@@ -571,7 +609,12 @@ def test_a_push_breaks_even_and_a_wrong_settlement_changes_nothing(
 
     assert two_bets("settle", "1", "cash_out") == 1
     assert capsys.readouterr().err.strip() == (
-        "error: the bet cannot be saved:\n  a cashed-out bet needs its payout"
+        "error: the bet cannot be saved:\n  A cashed-out bet needs its payout."
+    )
+    assert two_bets("settle", "1", "cash_out", "--payout", "-5") == 1
+    assert capsys.readouterr().err.strip() == (
+        "error: the bet cannot be saved:\n"
+        "  What the book paid back is a number of dollars, 0 or more."
     )
     assert two_bets("settle", "9", "won") == 1
     assert capsys.readouterr().err.strip() == "error: the log has no bet 9"

@@ -197,7 +197,7 @@ describe("adding a bet", () => {
     const asked = await openLog({
       "POST /api/bets": new Refusal(
         422,
-        "The request cannot be used:\n  odds: Input should be a valid number, unable to parse string as a number",
+        "The bet cannot be saved:\n  The odds are a number, such as -110 or +150.",
       ),
     });
 
@@ -207,7 +207,7 @@ describe("adding a bet", () => {
     type("Stake", "10");
     fireEvent.click(screen.getByRole("button", { name: "Log this bet" }));
 
-    expect((await screen.findByRole("alert")).textContent).toMatch(/odds: Input should be a valid number/);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/The odds are a number/);
     expect((sent(1) as { odds: unknown }).odds).toBe("plus 180");
     // Nothing was logged, so the log is not read again, and what was typed stays.
     expect(asked).toEqual(["/api/bets", "POST /api/bets"]);

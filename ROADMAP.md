@@ -630,8 +630,19 @@ that names no field. Since 2026-12-20 the command line's refusals are word for w
 were, and the form's name its boxes: Line, Day placed, Time placed, Day of the game, Kickoff
 time, and In my own words for the game. A time typed with no day is refused on the form for
 the day it lacks. A refusal that names no field is the command line's on both, and a test
-checks that each box a refusal names is on the form. The checks of the bet itself, such as
-a boost cap given without its boost, name the log's columns on both, as before.
+checks that each box a refusal names is on the form.
+
+The checks of the bet itself still named the log's columns on both, and a value the
+service's request refused was named by its JSON key, in pydantic's words: "boost: Input
+should be greater than 0", or "boost_cap caps a boost: give the boost too"
+([#158](https://github.com/JustinGOrefice/SportsTools/issues/158)). The owner chose plain
+words that fit the command line and the page alike and name no option or box. Since
+2026-12-20 each problem is a sentence of its own that says which value is wrong, such as
+"The stake is a number of dollars, more than 0." or "A boost cap needs a profit boost.",
+whether the request's checks refuse the value or the bet's (`bets/checks.py`). A check with
+words of its own, such as that American odds are at least +100, keeps them. The bet log's
+reader still names its columns, since its answer is read beside the file, and the service's
+other paths name the value they refused, as before.
 
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, his bet log and his bankroll rules. Every path under `/api` answered, and each

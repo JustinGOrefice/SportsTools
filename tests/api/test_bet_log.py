@@ -318,11 +318,17 @@ REFUSED_OPTIONS = (
         (
             {"game": "chiefs", "odds": 50},
             "The bet cannot be saved:\n"
-            "  odds: American odds are at least +100 or at most -100, not 50.0",
+            "  American odds are at least +100 or at most -100, not 50.0.",
         ),
         (
             {"event": "A game", "boost_cap": 25},
-            "The bet cannot be saved:\n  boost_cap caps a boost: give the boost too",
+            "The bet cannot be saved:\n  A boost cap needs a profit boost.",
+        ),
+        (
+            {"event": "A game", "boost": 0, "stake": 0},
+            "The bet cannot be saved:\n"
+            "  A profit boost is a percentage, more than 0 and at most 1000.\n"
+            "  The stake is a number of dollars, more than 0.",
         ),
     ],
 )
@@ -341,6 +347,14 @@ def test_a_bet_that_cannot_be_logged_says_why_in_the_command_line_s_words(
     [
         ({"game": "s"}, ("--game", "s")),
         ({"game": "chiefs", "pick": "s"}, ("--game", "chiefs", "--pick", "s")),
+        # The bet's own checks say which value is wrong in words that fit the form and the
+        # command line alike.
+        ({"game": "chiefs", "odds": 50}, ("--game", "chiefs", "--odds", "50")),
+        ({"event": "A game", "boost_cap": 25}, ("--event", "A game", "--boost-cap", "25")),
+        (
+            {"event": "A game", "boost": 0, "stake": 0},
+            ("--event", "A game", "--boost", "0", "--stake", "0"),
+        ),
     ],
 )
 def test_a_refusal_that_names_no_field_is_the_command_line_s(
@@ -517,17 +531,80 @@ def test_a_bet_with_a_value_wrong_missing_or_extra_is_refused(
     assert not settings.bets_file.exists()
 
 
-def test_a_refused_value_is_named_in_words_the_page_can_show(client: TestClient) -> None:
+def test_a_refused_value_is_said_in_words_the_page_can_show(client: TestClient) -> None:
     bet = {"event": "A game", "book": "betmgm", "market": "h2h", "pick": "chiefs"}
 
     response = add(client, **bet, odds="plus one fifty", stake=10)
 
     assert response.json() == {
         "detail": (
-            "The request cannot be used:\n"
-            "  book: Input should be 'fanduel' or 'draftkings'\n"
-            "  odds: Input should be a valid number, unable to parse string as a number"
+            "The bet cannot be saved:\n"
+            "  The book is FanDuel or DraftKings.\n"
+            "  The odds are a number, such as -110 or +150."
         )
+    }
+
+
+@pytest.mark.parametrize(
+    ("values", "left_out", "problems"),
+    [
+        ({}, ("pick",), ["The bet needs its pick."]),
+        ({}, ("odds", "stake"), ["The bet needs its odds.", "The bet needs its stake."]),
+        ({"pick": " "}, (), ["The bet needs its pick."]),
+        (
+            {"boost": 20, "boost_cap": "twenty"},
+            (),
+            ["A boost cap is a number of dollars, more than 0."],
+        ),
+        ({"point": "minus six"}, (), ["The line is a number, such as -6.5 or 44.5."]),
+        (
+            {"market": "parlay", "legs": 2.5},
+            (),
+            ["A parlay has a whole number of legs, 2 or more."],
+        ),
+    ],
+)
+def test_a_value_the_request_refuses_is_said_as_the_bet_s_own_checks_say_it(
+    client: TestClient, values: dict[str, Any], left_out: tuple[str, ...], problems: list[str]
+) -> None:
+    bet = {"event": "A game"} | REFUSED | values
+
+    response = add(client, **{name: value for name, value in bet.items() if name not in left_out})
+
+    assert response.status_code == 422
+    assert response.json() == {"detail": "\n  ".join(["The bet cannot be saved:", *problems])}
+
+
+@pytest.mark.parametrize(
+    ("values", "options"),
+    [
+        ({"pick": " "}, ("--pick", " ")),
+        ({"market": "parlay", "legs": 1}, ("--market", "parlay", "--legs", "1")),
+    ],
+)
+def test_a_value_both_check_is_refused_on_the_page_as_on_the_command_line(
+    client: TestClient,
+    command_line_refusal: Callable[..., str],
+    values: dict[str, Any],
+    options: tuple[str, ...],
+) -> None:
+    # The page's request is checked before the bet is, and the command line checks only
+    # the bet, so each refusal comes from a check of its own.
+    response = add(client, **({"event": "A game"} | REFUSED | values))
+
+    assert response.status_code == 422
+    assert response.json()["detail"] == command_line_refusal(
+        *REFUSED_OPTIONS, "--event", "A game", *options
+    )
+
+
+def test_a_path_that_takes_no_bet_names_the_value_it_refused(client: TestClient) -> None:
+    response = client.get("/api/bets/summary", params={"year": "soon"})
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "detail": "The request cannot be used:\n"
+        "  year: Input should be a valid integer, unable to parse string as an integer"
     }
 
 
@@ -588,7 +665,7 @@ def test_a_cash_out_needs_its_payout_and_can_say_when(
     refused = settle(two_bets, 2, result="cash_out")
     assert refused.status_code == 409
     assert refused.json() == {
-        "detail": "The bet cannot be saved:\n  a cashed-out bet needs its payout"
+        "detail": "The bet cannot be saved:\n  A cashed-out bet needs its payout."
     }
 
     response = settle(two_bets, 2, result="cash_out", payout=12.5, on="2026-12-13T14:45")
@@ -597,6 +674,22 @@ def test_a_cash_out_needs_its_payout_and_can_say_when(
     _, second = read_log(settings.bets_file)
     assert (second.result, second.payout) == ("cash_out", 12.5)
     assert second.settled == datetime(2026, 12, 13, 14, 45, tzinfo=PENNSYLVANIA)
+
+
+# A payout below 0 is refused by the bet's own checks, and one that is no number by the
+# request's, in the same words.
+@pytest.mark.parametrize(("payout", "status"), [(-5, 409), ("twelve", 422)])
+def test_a_payout_that_cannot_be_one_is_refused_in_plain_words(
+    two_bets: TestClient, settings: Settings, payout: object, status: int
+) -> None:
+    response = settle(two_bets, 2, result="cash_out", payout=payout)
+
+    assert response.status_code == status
+    assert response.json() == {
+        "detail": "The bet cannot be saved:\n"
+        "  What the book paid back is a number of dollars, 0 or more."
+    }
+    assert [bet.result for bet in read_log(settings.bets_file)] == ["open", "open"]
 
 
 def test_a_push_breaks_even(two_bets: TestClient) -> None:
