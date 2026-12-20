@@ -1566,7 +1566,8 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   matched to its game: `bets link 2 --game chiefs` looks the game up, which is free, and
   replaces your words with the game's. `--pick` gives the side as the book names it when
   your words name no team, `--player` the player of a prop, `--point` a missing line, and
-  `--kickoff` the day of a game placed a while ago.
+  `--kickoff` the day of a game placed a while ago. The web app's Bets page does the same
+  under each such bet.
 - **Parlays.** Log a parlay with `--market parlay` and how many legs it has in `--legs`,
   then match each leg to its game with `bets leg`, giving its `--game`, `--market`,
   `--pick` and, where it needs them, `--player` and `--point`. The legs are kept in the
@@ -1924,8 +1925,13 @@ code the command line runs, so the two cannot disagree:
   unless you pick college football, the NBA, college basketball, the NHL or MLB, as
   `--sport` does. Under each open bet, **Settle** records how it ended, as
   `bets settle` does, with what the book paid back for a cash-out. A bet that has settled
-  is not changed from the page; correct one with `bets settle`. Matching a bet to its game
-  later and reading closing prices stay with `bets link`, `bets leg` and `bets close`.
+  is not changed from the page; correct one with `bets settle`. Under an open bet logged in
+  your own words, **Match to its game** looks its game up by a team's name, as `bets link`
+  does, so it can get a closing price, and asks for its line or its player when the bet
+  was logged without one. Under a parlay, **Match leg** matches its legs one at a time, as
+  `bets leg` does, and asks how many legs it has until that is known. Neither costs
+  credits, and either is offered only while the bet can still get a closing price, before
+  its game kicks off. Reading closing prices stays with `bets close`.
 - **Review.** What `review` prints, on four tabs. Lineups has, for one league at a time,
   the lineups you set against the best there was each week and the tool's own, with the
   season in a few sentences, the table week by week and what each lineup would have
@@ -1969,13 +1975,16 @@ prices under 10 minutes old are reused at no cost, as on the command line. Befor
 prices are read, the Promotions page lists your promotions as you entered them.
 
 The service reads your leagues, your promotions, your bet log and your bankroll rules. It
-changes none of them but the bet log, and that only when you add or settle a bet on the
-Bets page, or press **Log this bet** on the Promotions page, as the `bets` commands would.
+changes none of them but the bet log and the promotions file. It changes the bet log only
+when you add, match or settle a bet on the Bets page, or press **Log this bet** on the
+Promotions page, as the `bets` commands would, and the promotions file only when you add a
+promotion or remove one on the Promotions page.
 It cannot change a lineup, make a waiver claim or place a bet: those stay with Sleeper and
 you. The pages load nothing from outside the service: no fonts, scripts or logos. Besides
-the answers it caches in your user cache directory, as the command line does, and the bet
-log, the only things it writes are the backtest runs it keeps and, on a network, a hash
-of each login's token, in the SQLite file described under [Backtest](#backtest).
+the answers it caches in your user cache directory, as the command line does, the bet log
+and the promotions file, the only things it writes are the backtest runs it keeps and, on a
+network, a hash of each login's token, in the SQLite file described under
+[Backtest](#backtest).
 
 **It listens on this computer only, unless told otherwise, and there it asks for no
 password.** On any address other devices can reach, such as `--host 0.0.0.0` for a phone
@@ -2202,12 +2211,15 @@ link to that week's review; the playoffs always look ahead from the week it is n
 reviews take `?season=2025` for another season, and the lineups' `?week=8` for one
 finished week alone. Each of them takes `?refresh=true` to skip the cache.
 
-Six more paths do something, and answer only a `POST` from the app itself:
+Ten more paths do something, and answer only a `POST` from the app itself:
 `/api/promos/prices` and `/api/smart-bets/prices` read prices, `/api/promos/same-game/log`
-logs a same-game parlay checked as worth taking, `/api/bets` logs a bet placed, with the
-fields of `bets add` as JSON, `/api/bets/{bet_id}/settle` settles an open bet
-(`{"result": "won"}`, with `payout` for a cash-out), and `/api/backtest/run` runs the
-backtest. Each needs the header `X-SportsTools: 1`, which another website cannot send
+logs a same-game parlay checked as worth taking, `/api/promos` adds a promotion, with its
+settings named as in `promos.toml`, `/api/promos/remove` takes one out by its name
+(`{"name": "Sunday bonus"}`), `/api/bets` logs a bet placed, with the fields of `bets add`
+as JSON, `/api/bets/{bet_id}/link` matches a bet to its game with those of `bets link`
+(`{"game": "chiefs"}`), `/api/bets/{bet_id}/leg` matches a parlay's next leg with those of
+`bets leg`, `/api/bets/{bet_id}/settle` settles an open bet (`{"result": "won"}`, with
+`payout` for a cash-out), and `/api/backtest/run` runs the backtest. Each needs the header `X-SportsTools: 1`, which another website cannot send
 through your browser. A value a path cannot use answers 422, saying which and why. On a
 network, two more do: `/api/login` takes the password as JSON (`{"password": "..."}`) and
 sets the session's cookie, and `/api/logout` ends the session.

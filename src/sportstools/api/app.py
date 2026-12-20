@@ -8,8 +8,8 @@ without one, since the login page is part of the app.
 
 Every GET only reads: nothing changes a league, a file or a setting, and none reads
 prices, which cost credits. The few POSTs do what a button in the web app asks for: log
-in or out, read prices, run the backtest, add a bet placed to the log or settle one, or
-add a promotion to the promotions file or take one out.
+in or out, read prices, run the backtest, add a bet placed to the log, match one to its
+game or settle one, or add a promotion to the promotions file or take one out.
 They are refused unless they come from the web app itself, so no other website can set
 one off through the owner's browser.
 """
@@ -174,7 +174,9 @@ def _add_headers(app: FastAPI) -> None:
 # The paths that take a bet typed in on the Bets page. A refusal there says what is wrong
 # in the plain words the command line uses (`bets/checks.py`), which name none of the
 # page's boxes and none of the request's fields.
-BET_PATHS = frozenset({"/api/bets", "/api/bets/{bet_id}/settle"})
+BET_PATHS = frozenset(
+    {"/api/bets", "/api/bets/{bet_id}/link", "/api/bets/{bet_id}/leg", "/api/bets/{bet_id}/settle"}
+)
 
 # The path that takes a promotion typed in on the Promotions page.
 PROMO_PATH = "/api/promos"
@@ -261,6 +263,22 @@ def _add_betting_routes(app: FastAPI, engine: Engine) -> None:
         A game named by a team is looked up at the odds provider, which costs no credits.
         """
         return engine.log_bet(placed)
+
+    @app.post("/api/bets/{bet_id}/link", dependencies=acted)
+    def link_bet(
+        bet_id: Annotated[int, PathParam(ge=1)], link: reports.LinkIn
+    ) -> reports.BetChangedOut:
+        """Match a bet logged in your own words to its game, as `sportstools bets link`
+        does, so it can get a closing price. The game is looked up for no credits."""
+        return engine.link_bet(bet_id, link)
+
+    @app.post("/api/bets/{bet_id}/leg", dependencies=acted)
+    def match_leg(
+        bet_id: Annotated[int, PathParam(ge=1)], leg: reports.LegIn
+    ) -> reports.BetChangedOut:
+        """Match a parlay's next leg to its game, as `sportstools bets leg` does. The game
+        is looked up for no credits."""
+        return engine.match_leg(bet_id, leg)
 
     @app.post("/api/bets/{bet_id}/settle", dependencies=acted)
     def settle_bet(

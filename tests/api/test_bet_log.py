@@ -285,9 +285,10 @@ def test_a_bet_in_your_own_words_reads_nothing_and_keeps_every_field(
     assert flat(response.json()["lines"]) == [
         "Logged bet #1: Three legs (parlay) +595 at FanDuel, $5.00 bonus bet",
         "    Three-leg parlay, Sun Dec 13, 4:25 PM EST",
+        # The page's own form matches the legs, where the command line names `bets leg`.
         (
-            "It can get a closing price once each leg is matched to its game with "
-            "`sportstools bets leg 1`."
+            "It can get a closing price once each leg is matched to its game. Match them one "
+            "at a time under the bet, in the list below."
         ),
     ]
     assert odds_api.requests == []

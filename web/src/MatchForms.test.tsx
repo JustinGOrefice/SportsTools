@@ -1,0 +1,179 @@
+import { fireEvent, screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+import { betsPage, item } from "./fixtures";
+import { links } from "./router";
+import { bodiesSent, open, Refusal, serve } from "./testing";
+import type { BetChanged, BetItem, BetsPage, Match } from "./types";
+
+const A_BET: Match = { kind: "bet", line: false, player: false, leg: null, legs: null };
+const A_LEG: Match = { kind: "leg", line: false, player: false, leg: 1, legs: null };
+
+const SPREAD = "6. KC -6.5 -110 at FanDuel";
+const PROP = "5. over (player_pass_yds) -110 at FanDuel";
+const PARLAY = "4. Chiefs and Lions (parlay) +264 at FanDuel";
+const LOOKED_UP = "3. Dallas Cowboys +3.5 -105 at DraftKings";
+
+function bet(id: number, title: string, match: Match | null): BetItem {
+  return { id, open: true, item: item(title, "Sunday's early game. Placed Sun Dec 13."), match };
+}
+
+/** The log with three bets in your own words, each still to be matched, above the others. */
+function log(spread: Match | null = A_BET, parlay: Match | null = A_LEG): BetsPage {
+  return {
+    ...betsPage,
+    heading: "Bet log: 6 bets",
+    bets: [
+      bet(6, SPREAD, spread),
+      bet(5, PROP, { ...A_BET, line: true, player: true }),
+      bet(4, PARLAY, parlay),
+      ...betsPage.bets,
+    ],
+  };
+}
+
+const matched: BetChanged = {
+  lines: [
+    item(
+      "Matched bet #6 to its game: Kansas City Chiefs -6.5 -110 at FanDuel, $10.00",
+      "Dallas Cowboys at Kansas City Chiefs, Sun Dec 13, 1:00 PM EST",
+    ),
+    item("Run `sportstools bets close` within an hour of kickoff to read its closing price."),
+  ],
+};
+
+const legMatched: BetChanged = {
+  lines: [
+    item(
+      "Matched leg 1 of 2 of bet #4: Quinn Backer over 250.5 (player_pass_yds)",
+      "Dallas Cowboys at Kansas City Chiefs, Sun Dec 13, 1:00 PM EST",
+    ),
+  ],
+};
+
+function card(title: string) {
+  const found = screen.getByRole("heading", { name: title }).closest("section");
+  if (found === null) throw new Error("each bet has a card");
+  return within(found);
+}
+
+function type(title: string, label: string, value: string) {
+  fireEvent.change(card(title).getByLabelText(label), { target: { value } });
+}
+
+function sent(index: number): unknown {
+  return JSON.parse(bodiesSent()[index] as string);
+}
+
+async function openLog(answers: Record<string, unknown> = {}) {
+  const table: Record<string, unknown> = { "/api/bets": log(), ...answers };
+  const asked = serve(table);
+  open(links.bets);
+  await screen.findByRole("heading", { name: "Bet log: 6 bets" });
+  return { asked, table };
+}
+
+describe("matching a bet to its game", () => {
+  it("is offered under each bet the service says is still to be matched, and no other", async () => {
+    await openLog();
+
+    expect(card(SPREAD).getByText("Match to its game")).toBeTruthy();
+    // Its heading, above the button that matches the leg.
+    expect(card(PARLAY).getByText("Match leg 1", { selector: "summary" })).toBeTruthy();
+    expect(card(LOOKED_UP).queryByText("Match to its game")).toBeNull();
+    // A bet logged with its line and in a market without a player asks for neither.
+    expect(card(SPREAD).queryByLabelText("Line")).toBeNull();
+    expect(card(SPREAD).queryByLabelText("Player")).toBeNull();
+    expect(card(SPREAD).queryByLabelText("Legs")).toBeNull();
+  });
+
+  it("looks the game up by team and day, says what the service said and reloads the log", async () => {
+    const { asked, table } = await openLog({ "POST /api/bets/6/link": matched });
+    fireEvent.click(card(SPREAD).getByText("Match to its game"));
+    type(SPREAD, "Team", " chiefs ");
+    type(SPREAD, "Day of the game", "2026-12-13");
+
+    table["/api/bets"] = log(null);
+    fireEvent.click(card(SPREAD).getByRole("button", { name: "Match bet 6" }));
+
+    const said = await card(SPREAD).findByText(/^Matched bet #6 to its game/);
+    expect(said.closest("[role=status]")?.textContent).toContain("Dallas Cowboys at Kansas City Chiefs");
+    expect(asked).toEqual(["/api/bets", "POST /api/bets/6/link", "/api/bets"]);
+    // A pick left empty is left out, so the bet keeps its own.
+    expect(sent(1)).toEqual({ game: "chiefs", kickoff: "2026-12-13" });
+    // Matched, the bet has nothing left to match, and is still there to settle.
+    expect(card(SPREAD).queryByText("Match to its game")).toBeNull();
+    expect(card(SPREAD).getByRole("button", { name: "Settle bet 6" })).toBeTruthy();
+  });
+
+  it("asks a prop for the player and the line it was logged without", async () => {
+    await openLog({ "POST /api/bets/5/link": matched });
+
+    type(PROP, "Team", "chiefs");
+    type(PROP, "Player", "Quinn Backer");
+    type(PROP, "Line", "250.5");
+    type(PROP, "Pick", "Over");
+    fireEvent.click(card(PROP).getByRole("button", { name: "Match bet 5" }));
+
+    await screen.findByText(/^Matched bet #6/);
+    expect(sent(1)).toEqual({ game: "chiefs", pick: "Over", player: "Quinn Backer", point: 250.5 });
+  });
+
+  it("matches a parlay's legs one at a time, and asks for its count of legs until it is known", async () => {
+    const { asked, table } = await openLog({ "POST /api/bets/4/leg": legMatched });
+    expect(card(PARLAY).queryByLabelText("Market name")).toBeNull();
+
+    fireEvent.change(card(PARLAY).getByLabelText("Market"), { target: { value: "prop" } });
+    type(PARLAY, "Team", "chiefs");
+    type(PARLAY, "Market name", "player_pass_yds");
+    type(PARLAY, "Player", "Quinn Backer");
+    type(PARLAY, "Pick", "over");
+    type(PARLAY, "Line", "250.5");
+    type(PARLAY, "Legs", "2");
+    table["/api/bets"] = log(A_BET, { ...A_LEG, leg: 2, legs: 2 });
+    fireEvent.click(card(PARLAY).getByRole("button", { name: "Match leg 1" }));
+
+    await card(PARLAY).findByText("Match leg 2 of 2");
+    expect(asked).toEqual(["/api/bets", "POST /api/bets/4/leg", "/api/bets"]);
+    expect(sent(1)).toEqual({
+      game: "chiefs",
+      market: "player_pass_yds",
+      pick: "over",
+      player: "Quinn Backer",
+      point: 250.5,
+      legs: 2,
+    });
+    expect(card(PARLAY).getByRole("status").textContent).toContain("Matched leg 1 of 2 of bet #4");
+    // The next leg starts empty, in the same market, and the count of legs is known now.
+    expect(card(PARLAY).getByLabelText("Team")).toHaveProperty("value", "");
+    expect(card(PARLAY).getByLabelText("Market")).toHaveProperty("value", "prop");
+    expect(card(PARLAY).queryByLabelText("Legs")).toBeNull();
+  });
+
+  it("sends a moneyline leg without a line, player or market name", async () => {
+    await openLog({ "POST /api/bets/4/leg": legMatched });
+
+    type(PARLAY, "Team", "chiefs");
+    type(PARLAY, "Pick", "chiefs");
+    type(PARLAY, "Legs", "2");
+    expect(card(PARLAY).queryByLabelText("Line")).toBeNull();
+    fireEvent.click(card(PARLAY).getByRole("button", { name: "Match leg 1" }));
+
+    await screen.findByText(/^Matched leg 1 of 2/);
+    expect(sent(1)).toEqual({ game: "chiefs", market: "h2h", pick: "chiefs", legs: 2 });
+  });
+
+  it("says why in the service's words when a bet cannot be matched, and keeps what was typed", async () => {
+    const why =
+      "KC does not pick one side of Dallas Cowboys at Kansas City Chiefs. Fill in Pick with one of the teams.";
+    const { asked } = await openLog({ "POST /api/bets/6/link": new Refusal(409, why) });
+
+    type(SPREAD, "Team", "chiefs");
+    fireEvent.click(card(SPREAD).getByRole("button", { name: "Match bet 6" }));
+
+    expect((await card(SPREAD).findByRole("alert")).textContent).toBe(why);
+    expect(asked).toEqual(["/api/bets", "POST /api/bets/6/link"]);
+    expect(card(SPREAD).getByLabelText("Team")).toHaveProperty("value", "chiefs");
+    expect(card(SPREAD).getByRole("button", { name: "Match bet 6" })).toHaveProperty("disabled", false);
+  });
+});

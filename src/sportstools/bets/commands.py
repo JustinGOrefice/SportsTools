@@ -28,6 +28,7 @@ from sportstools.bets.closing import (
     capture,
     complete,
     due,
+    legs_to_match,
     next_due,
     parlay_waiting,
     prop_reads,
@@ -354,7 +355,8 @@ class Fields:
 
     A refusal points to what can be changed where it is read. `OPTIONS` names the options
     of `bets add`, and the web app's form names its own boxes. `LINK` and `LEG` name the
-    options of `bets link` and `bets leg`, which match a bet already in the log.
+    options of `bets link` and `bets leg`, which match a bet already in the log, with the
+    more they ask for in `MatchFields`.
     """
 
     placed: When
@@ -372,6 +374,30 @@ class Fields:
     # Of a bet logged a while after it was placed: confirm its game by the day of the game,
     # which `{day}` stands for, or what becomes of it otherwise.
     confirm_day: str
+    # Of a bet logged without its game: how to match it, so it can get a closing price.
+    # `{id}` stands for its number, and `{player}` asks for its player when it is a prop
+    # logged without one.
+    match_bet: str
+    # Of a parlay logged without its legs: how to match them. `{id}` is its number.
+    match_legs: str
+
+
+@dataclass(frozen=True)
+class MatchFields(Fields):
+    """What a refusal of `bets link` or `bets leg` asks for beyond `Fields`, by the names of
+    the fields the owner typed in: the command's options, or the boxes of the form under a
+    bet on the web app's Bets page.
+    """
+
+    # Of a pick that names neither team: where to name one.
+    side: str
+    # Of a player prop leg without its player: where to name the player.
+    player: str
+    # Asks for the count of legs of a parlay logged without one. `{id}` is its number.
+    legs: str
+    # The markets a leg can be in, so the parlay can get a closing price, ending with the
+    # one asked for, `{market}`, which is none of them.
+    leg_market: str
 
 
 # The command line's own names, its options.
@@ -386,11 +412,30 @@ OPTIONS = Fields(
         "--placed and the day of the game with --kickoff."
     ),
     confirm_day="add --kickoff {day} to confirm it. If not, log it with --event instead.",
+    match_bet=(
+        "It will not get a closing price until it is matched to its game: "
+        "`sportstools bets link {id} --game TEAM{player}`."
+    ),
+    match_legs=(
+        "It can get a closing price once each leg is matched to its game with "
+        "`sportstools bets leg {id}`."
+    ),
 )
+
+# The options `bets link` and `bets leg` both take.
+_MATCHING = {
+    "side": "Name one of the teams with --pick.",
+    "player": "Add --player with the player's full name.",
+    "legs": "say how many legs bet #{id} has with --legs, so it is known when all are in",
+    "leg_market": (
+        "--market for a leg is h2h, spreads, totals or a player prop with --player, so the "
+        "parlay can get a closing price, and {market} is none of them"
+    ),
+}
 
 # `bets link` matches a bet logged in the owner's own words, which stays so when no game
 # fits. It takes the time the bet was placed from the log, so only the log can correct it.
-LINK = Fields(
+LINK = MatchFields(
     placed=OPTIONS.placed,
     kickoff=OPTIONS.kickoff,
     line=OPTIONS.line,
@@ -404,11 +449,14 @@ LINK = Fields(
         "add --kickoff {day} to confirm it. If not, it stays in your own words, without a "
         "closing price."
     ),
+    match_bet=OPTIONS.match_bet,
+    match_legs=OPTIONS.match_legs,
+    **_MATCHING,
 )
 
 # `bets leg` matches one leg of a parlay in the log. A leg no game fits is not kept, and a
 # parlay gets a closing price only once every leg is matched.
-LEG = Fields(
+LEG = MatchFields(
     placed=OPTIONS.placed,
     kickoff=OPTIONS.kickoff,
     line=OPTIONS.line,
@@ -423,6 +471,9 @@ LEG = Fields(
         "add --kickoff {day} to confirm it. If not, the leg goes unmatched, and the parlay "
         "gets no closing price."
     ),
+    match_bet=OPTIONS.match_bet,
+    match_legs=OPTIONS.match_legs,
+    **_MATCHING,
 )
 
 
@@ -706,12 +757,16 @@ def _check_line(
     player once it names one, or by its market's name, such as player_pass_yds, before
     `bets player` names the player. No command adds the line to a bet matched to its game.
     """
-    on_a_player = player is not None or market.startswith("player_")
-    over_under = on_a_player and side.casefold() in OVER_UNDER
-    if point is None and (market in (SPREADS, TOTALS) or over_under):
+    if point is None and _needs_line(market, side, player):
         raise BetLogError(
             f"a spread, a total or an over or under on a player needs its line. {fields.line}"
         )
+
+
+def _needs_line(market: str, side: str, player: str | None) -> bool:
+    """Whether a pick has a line: a spread, a total, or a player's over or under."""
+    on_a_player = player is not None or market.startswith("player_")
+    return market in (SPREADS, TOTALS) or (on_a_player and side.casefold() in OVER_UNDER)
 
 
 def _prop_key(fields: Fields) -> str:
@@ -723,37 +778,33 @@ def _prop_key(fields: Fields) -> str:
     )
 
 
-def _check_leg_market(market: str, player: str | None) -> None:
+def _check_leg_market(market: str, player: str | None, fields: MatchFields) -> None:
     """A leg is kept only if its close can be read: a parlay with a leg that never gets one
     would wait for it for good, and a leg cannot be taken out again."""
     if market in FEATURED_MARKETS:
         return
     if player is not None:
         if not MARKET_KEY.fullmatch(market):
-            raise BetLogError(_prop_key(LEG))
+            raise BetLogError(_prop_key(fields))
         return
     if market.startswith("player_"):
-        raise BetLogError(
-            "a player prop leg needs its player. Add --player with the player's full name."
-        )
-    raise BetLogError(
-        f"--market for a leg is h2h, spreads, totals or a player prop with --player, so the "
-        f"parlay can get a closing price, and {market} is none of them"
-    )
+        raise BetLogError(f"a player prop leg needs its player. {fields.player}")
+    raise BetLogError(fields.leg_market.format(market=market))
+
+
+# Of a bet whose game had kicked off when it was logged or matched.
+KICKED_OFF = "It will not get a closing price: the game has kicked off."
 
 
 def _closing_hint(bet: Bet, event: Event | None, now: datetime, fields: Fields) -> str:
     """Whether and how the bet can be given a closing price, for the owner to read. A field
     it names is named as `fields` does: the command line's options, or a form's boxes."""
-    if event is not None and event.started(now):
-        return "It will not get a closing price: the game has kicked off."
+    if _kicked_off(bet, event, now):
+        return KICKED_OFF
     if bet.is_parlay and same_game(bet):
         return f"It will not get a closing price. {parlay_waiting(bet)}"
     if bet.is_parlay:
-        return (
-            "It can get a closing price once each leg is matched to its game with "
-            f"`sportstools bets leg {bet.id}`."
-        )
+        return fields.match_legs.format(id=bet.id)
     if capturable(bet):
         if bet.market in FEATURED_MARKETS:
             return (
@@ -767,6 +818,17 @@ def _closing_hint(bet: Bet, event: Event | None, now: datetime, fields: Fields) 
     return _no_close_yet(bet, fields)
 
 
+def _kicked_off(bet: Bet, event: Event | None, now: datetime) -> bool:
+    """Whether a bet's game has kicked off, so no close is left to read for it: the game
+    looked up, or the one a bet in your own words gives. A bet in your own words whose game
+    has kicked off is not offered a match either (`to_match`). A parlay's own kickoff is
+    not its legs', which are matched one at a time.
+    """
+    if event is not None:
+        return event.started(now)
+    return not bet.is_parlay and bet.kickoff is not None and bet.kickoff <= now
+
+
 def _no_close_yet(bet: Bet, fields: Fields) -> str:
     """Why a bet that is not a parlay cannot be given a closing price as it is logged."""
     if bet.player is not None and not MARKET_KEY.fullmatch(bet.market):
@@ -774,10 +836,7 @@ def _no_close_yet(bet: Bet, fields: Fields) -> str:
     on_a_player = bet.player is not None or bet.market.startswith("player_")
     if bet.event_id is None and (bet.market in FEATURED_MARKETS or on_a_player):
         player = " --player NAME" if bet.player is None and on_a_player else ""
-        return (
-            "It will not get a closing price until it is matched to its game: "
-            f"`sportstools bets link {bet.id} --game TEAM{player}`."
-        )
+        return fields.match_bet.format(id=bet.id, player=player)
     if bet.event_id is not None and on_a_player and bet.player is None:
         # The bet is matched to its game, so `bets link` refuses it: `bets player` names
         # the player, from the command line and the page alike.
@@ -985,10 +1044,11 @@ def _props_unread(props: list[Target], games: int, most: int) -> list[str]:
     ]
 
 
-def _game_day(args: argparse.Namespace, known: datetime | None = None) -> date | None:
-    """The day of the game `--game` names: the one `--kickoff` gives, or the bet holds."""
-    kickoff = _moment(args.kickoff, OPTIONS.kickoff) if args.kickoff else known
-    return _day(kickoff) if kickoff else None
+def _game_day(kickoff: str | None, fields: Fields, known: datetime | None = None) -> date | None:
+    """The day of the game a bet or a leg is matched to: the one `kickoff` gives, as typed,
+    or the one the bet holds."""
+    moment = _moment(kickoff, fields.kickoff) if kickoff else known
+    return _day(moment) if moment else None
 
 
 def _open_bet(bets: list[Bet], bet_id: int) -> Bet:
@@ -998,9 +1058,86 @@ def _open_bet(bets: list[Bet], bet_id: int) -> Bet:
     return bet
 
 
+@dataclass(frozen=True)
+class ToMatch:
+    """What matching an open bet to its game asks for, as `bets link` or `bets leg` takes
+    it, for a form that asks for no more than that."""
+
+    # The number of the parlay's leg to match next, or None for a bet of its own.
+    leg: int | None = None
+    # The parlay's count of legs, or None when it was logged without one, which matching
+    # its first leg asks for.
+    legs: int | None = None
+    # Whether a bet of its own needs its line, and its player, for a closing price.
+    line: bool = False
+    player: bool = False
+
+
+def to_match(bet: Bet, now: datetime) -> ToMatch | None:
+    """What of an open bet is still to be matched to its game before it can get a closing
+    price: the bet itself, as `bets link` matches it, or a parlay's next leg, as `bets leg`
+    does. None when matching would give it no closing price, such as once its game has
+    kicked off, or when there is nothing to match.
+    """
+    if bet.is_parlay:
+        if not legs_to_match(bet, now):
+            return None
+        return ToMatch(leg=len(bet.legs) + 1, legs=bet.leg_count)
+    if not bet.is_open or bet.event_id is not None:
+        return None
+    if bet.kickoff is not None and bet.kickoff <= now:
+        return None
+    on_a_player = bet.player is not None or bet.market.startswith("player_")
+    prop = on_a_player and MARKET_KEY.fullmatch(bet.market) is not None
+    if bet.market not in FEATURED_MARKETS and not prop:
+        return None
+    return ToMatch(
+        line=bet.point is None and _needs_line(bet.market, bet.selection, bet.player),
+        player=bet.player is None and on_a_player,
+    )
+
+
+@dataclass(frozen=True)
+class Link:
+    """What matching a bet in the log to its game takes, as `bets link` takes it, from the
+    command line or the web app.
+
+    Each field is the option of the same name, as typed: `game` is part of a team's name,
+    and `kickoff` the day of the game, in Eastern time.
+    """
+
+    game: str
+    kickoff: str | None = None
+    pick: str | None = None
+    player: str | None = None
+    point: float | None = None
+
+
 def _link(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) -> str:
+    link = Link(
+        game=args.game, kickoff=args.kickoff, pick=args.pick, player=args.player, point=args.point
+    )
+    return link_bet(path, args.id, link, now, odds, fields=LINK)
+
+
+def link_bet(  # noqa: PLR0913 - `fields` names the caller's fields in a refusal
+    path: Path,
+    bet_id: int,
+    link: Link,
+    now: datetime,
+    odds: OpenOdds,
+    *,
+    fields: MatchFields,
+) -> str:
+    """Match a bet logged in the owner's own words to its game, and say so, as `bets link`
+    does, so it can get a closing price.
+
+    The game is looked up at the odds provider, which reads the list of games and is free.
+    A refusal names the fields it asks for as `fields` does: the command line's options,
+    or a form's boxes.
+    """
     bets = read_log(path)
-    bet = _open_bet(bets, args.id)
+    bet = _open_bet(bets, bet_id)
     if bet.is_parlay:
         raise BetLogError(
             f"bet #{bet.id} is a parlay. Match each of its legs to its game with "
@@ -1008,23 +1145,23 @@ def _link(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) -
         )
     if bet.event_id is not None:
         raise BetLogError(f"bet #{bet.id} is matched to its game already: {bet.event}")
-    if args.point is not None and bet.point is not None:
+    if link.point is not None and bet.point is not None:
         raise BetLogError(f"bet #{bet.id} has its line already: {bet.point:g}")
-    if args.player is not None and bet.player is not None:
+    if link.player is not None and bet.player is not None:
         raise BetLogError(f"bet #{bet.id} names its player already: {bet.player}")
-    point = bet.point if args.point is None else args.point
-    player = bet.player if args.player is None else args.player
-    selection = args.pick or bet.selection
-    _check_line(bet.market, selection, player, point, LINK)
-    day = _game_day(args, bet.kickoff)
+    point = bet.point if link.point is None else link.point
+    player = bet.player if link.player is None else link.player
+    selection = link.pick or bet.selection
+    _check_line(bet.market, selection, player, point, fields)
+    day = _game_day(link.kickoff, fields, bet.kickoff)
     with odds() as source:
         events = source.events(bet.sport)
-        event = find_game(events, args.game, bet.placed, now, fields=LINK, day=day)
+        event = find_game(events, link.game, bet.placed, now, fields=fields, day=day)
     try:
         side = _side(bet.market, selection, event)
     except BetLogError as error:
         text = str(error).removesuffix(" Name one of the teams.")
-        raise BetLogError(f"{text} Name one of the teams with --pick.") from None
+        raise BetLogError(f"{text} {fields.side}") from None
     changed = _new_bet(
         bet.model_dump()
         | {
@@ -1038,42 +1175,86 @@ def _link(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) -
     )
     write_log(path, replace(bets, changed))
     game = f"{changed.event}, {when(event.kickoff, now.tzinfo)}"
-    closing = _closing_hint(changed, event, now, LINK)
+    closing = _closing_hint(changed, event, now, fields)
     return f"Matched bet #{changed.id} to its game: {pick(changed)}\n    {game}\n{closing}"
 
 
+@dataclass(frozen=True)
+class NewLeg:
+    """One leg of a parlay in the log to match to its game, as `bets leg` takes it, from
+    the command line or the web app.
+
+    Each field is the option of the same name, as typed: `game` is part of a team's name,
+    and `kickoff` the day of the game, in Eastern time.
+    """
+
+    game: str
+    market: str
+    pick: str
+    kickoff: str | None = None
+    player: str | None = None
+    point: float | None = None
+    legs: int | None = None
+
+
 def _leg(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) -> str:
+    leg = NewLeg(
+        game=args.game,
+        market=args.market,
+        pick=args.pick,
+        kickoff=args.kickoff,
+        player=args.player,
+        point=args.point,
+        legs=args.legs,
+    )
+    return match_leg(path, args.id, leg, now, odds, fields=LEG)
+
+
+def match_leg(  # noqa: PLR0913 - `fields` names the caller's fields in a refusal
+    path: Path,
+    bet_id: int,
+    new: NewLeg,
+    now: datetime,
+    odds: OpenOdds,
+    *,
+    fields: MatchFields,
+) -> str:
+    """Match the next leg of a parlay in the log to its game, and say so, as `bets leg`
+    does. The parlay can get a closing price once every leg is matched.
+
+    The game is looked up at the odds provider, which reads the list of games and is free.
+    A refusal names the fields it asks for as `fields` does: the command line's options,
+    or a form's boxes.
+    """
     bets = read_log(path)
-    bet = _open_bet(bets, args.id)
+    bet = _open_bet(bets, bet_id)
     if not bet.is_parlay:
         raise BetLogError(
             f"bet #{bet.id} is not a parlay. A bet of its own is matched to its game with "
             f"`sportstools bets link {bet.id}`."
         )
-    if args.legs is not None and bet.leg_count is not None and args.legs != bet.leg_count:
+    if new.legs is not None and bet.leg_count is not None and new.legs != bet.leg_count:
         raise BetLogError(f"bet #{bet.id} was logged with {bet.leg_count} legs")
-    legs = args.legs or bet.leg_count
+    legs = new.legs or bet.leg_count
     if legs is None:
-        raise BetLogError(
-            f"say how many legs bet #{bet.id} has with --legs, so it is known when all are in"
-        )
+        raise BetLogError(fields.legs.format(id=bet.id))
     if len(bet.legs) >= legs:
         raise BetLogError(f"all {legs} legs of bet #{bet.id} are matched already")
-    market = args.market
-    _check_leg_market(market, args.player)
-    _check_line(market, args.pick, args.player, args.point, LEG)
-    day = _game_day(args)
+    market = new.market
+    _check_leg_market(market, new.player, fields)
+    _check_line(market, new.pick, new.player, new.point, fields)
+    day = _game_day(new.kickoff, fields)
     with odds() as source:
         events = source.events(bet.sport)
-        event = find_game(events, args.game, bet.placed, now, fields=LEG, day=day)
+        event = find_game(events, new.game, bet.placed, now, fields=fields, day=day)
     leg = {
         "event": _game_text(event),
         "event_id": event.event_id,
         "kickoff": event.kickoff,
         "market": market,
-        "selection": _side(market, args.pick, event),
-        "player": args.player,
-        "point": args.point,
+        "selection": _side(market, new.pick, event),
+        "player": new.player,
+        "point": new.point,
     }
     held = [each.model_dump(exclude_none=True) for each in bet.legs]
     changed = _new_bet(bet.model_dump() | {"leg_count": legs, "legs": [*held, leg]})

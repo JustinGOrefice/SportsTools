@@ -394,11 +394,28 @@ export interface BetChanged {
   lines: Item[];
 }
 
+/**
+ * What the form under an open bet asks for to match it to its game, so it can get a closing
+ * price, as the service works it out.
+ */
+export interface Match {
+  /** "bet" matches the bet itself, as `bets link` does; "leg" a parlay's next leg, as `bets leg` does. */
+  kind: "bet" | "leg";
+  /** For a bet: whether it still needs its line, and its player. */
+  line: boolean;
+  player: boolean;
+  /** For a leg: its number, and how many legs the parlay has: null when the form asks for it. */
+  leg: number | null;
+  legs: number | null;
+}
+
 export interface BetItem {
   id: number;
   /** Whether the bet is still to be settled. */
   open: boolean;
   item: Item;
+  /** What matching it to its game asks for, or null when there is nothing to match. */
+  match: Match | null;
 }
 
 export interface BetsPage {

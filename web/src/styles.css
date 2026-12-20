@@ -454,6 +454,21 @@ footer {
   width: 6rem;
 }
 
+/* The form under an open bet that matches it, or a parlay's next leg, to its game: a line
+   above it, as above the settle form, where the Add a bet form has a box around it. */
+.bet-form.match {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid var(--line);
+  margin: 0.6rem 0 0;
+  padding: 0.6rem 0 0;
+}
+
+.bet-form.match summary {
+  font-size: 0.9rem;
+}
+
 /* The table and the chart match the backtest's HTML report in backtest/report.py. */
 .scroll {
   overflow-x: auto;
