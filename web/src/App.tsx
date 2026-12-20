@@ -6,6 +6,8 @@ import { BetsPage } from "./BetsPage";
 import { Dashboard } from "./Dashboard";
 import { ExposurePage } from "./ExposurePage";
 import { LeaguePage } from "./LeaguePage";
+import { useLogin } from "./login";
+import { LoginPage } from "./LoginPage";
 import { PromosPage } from "./PromosPage";
 import { ReviewPage } from "./ReviewPage";
 import { links, parse, useHash } from "./router";
@@ -79,6 +81,7 @@ function NoticeFooter() {
 
 export function App() {
   const route = parse(useHash());
+  const login = useLogin();
   // A week chosen on a page that has one is kept on the way to the others.
   const week =
     route.page === "dashboard" ||
@@ -104,15 +107,22 @@ export function App() {
         <a className="brand" href={links.dashboard()}>
           SportsTools
         </a>
-        <nav aria-label="Main">
-          {pages.map(([page, label, href]) => (
-            <a key={page} href={href} aria-current={route.page === page ? "page" : undefined}>
-              {label}
-            </a>
-          ))}
-        </nav>
+        {login.out === null && (
+          <nav aria-label="Main">
+            {pages.map(([page, label, href]) => (
+              <a key={page} href={href} aria-current={route.page === page ? "page" : undefined}>
+                {label}
+              </a>
+            ))}
+          </nav>
+        )}
       </header>
-      <Page route={route} />
+      {login.out === null ? (
+        // Each login starts the page afresh, so it asks the service again.
+        <Page key={login.logins} route={route} />
+      ) : (
+        <LoginPage text={login.out} onLoggedIn={login.loggedIn} />
+      )}
       <NoticeFooter />
     </>
   );

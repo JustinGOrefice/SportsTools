@@ -148,7 +148,8 @@ button[aria-pressed="true"] {
 }
 
 select,
-.price-check input {
+.price-check input,
+.login input {
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -350,6 +351,13 @@ footer {
 .prices .error {
   flex-basis: 100%;
   margin-top: 0;
+}
+
+/* The login page's password field. At 1rem, Safari on an iPhone does not zoom in to it. */
+.login input {
+  font-size: 1rem;
+  max-width: 100%;
+  width: 16rem;
 }
 
 /* The form under a parlay boost that checks the price the app offers for a same-game parlay. */

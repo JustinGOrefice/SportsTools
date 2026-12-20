@@ -8,8 +8,9 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
+from sportstools.api.login import MOST_CHARACTERS
 from sportstools.lineup import alerts as lineup_alerts
 from sportstools.lineup import freshness, matchup_report, playoffs_report
 from sportstools.lineup import report as lineup_report
@@ -341,10 +342,26 @@ class SettingsOut(Schema):
     # Whether a key is set. The key itself is never sent.
     odds_api_key_set: bool
     credits: list[str]
+    # Whether the service asks for a password, so the page can offer to log out.
+    login_required: bool
+    # What the page says about it: until when this device is logged in, or why no password
+    # is asked for.
+    login: str
 
 
 class NoticeOut(Schema):
     lines: list[str]
+
+
+class LoginIn(Schema):
+    # The password, sent once over https to be checked. It is never kept or logged.
+    password: str = Field(min_length=1, max_length=MOST_CHARACTERS)
+
+
+class LoginOut(Schema):
+    """What the app says once it has logged in or out."""
+
+    text: str
 
 
 def player_out(player: PlayerOutlook) -> PlayerOut:

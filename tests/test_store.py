@@ -78,3 +78,70 @@ def test_settings_without_a_data_directory_have_no_store(tmp_path: Path) -> None
     store = open_store(kept)
     assert store is not None
     assert store.path == tmp_path / "data" / FILE_NAME
+
+
+# Sessions of the web app's login. `api/login.py` hands the store a hash of each token and
+# the salt of the password's hash, which these made-up strings stand in for.
+
+
+def test_a_session_is_found_until_it_runs_out(store: Store) -> None:
+    expires = NOW + timedelta(days=30)
+    store.save_session("made-up-token-hash", "made-up-salt", expires, NOW)
+
+    assert store.find_session("made-up-token-hash", "made-up-salt", NOW) == expires
+    assert Store(store.path).find_session("made-up-token-hash", "made-up-salt", NOW) == expires
+    assert store.find_session("made-up-token-hash", "made-up-salt", expires) is None
+
+
+def test_a_session_opened_with_another_salt_is_not_found(store: Store) -> None:
+    store.save_session("made-up-token-hash", "made-up-salt", NOW + timedelta(days=1), NOW)
+
+    assert store.find_session("made-up-token-hash", "another-salt", NOW) is None
+    assert store.find_session("another-token-hash", "made-up-salt", NOW) is None
+
+
+def test_an_ended_session_is_not_found(store: Store) -> None:
+    store.save_session("made-up-token-hash", "made-up-salt", NOW + timedelta(days=1), NOW)
+
+    store.end_session("made-up-token-hash")
+
+    assert store.find_session("made-up-token-hash", "made-up-salt", NOW) is None
+
+
+def test_sessions_that_ran_out_are_dropped_when_one_is_saved(store: Store) -> None:
+    store.save_session("old-token-hash", "made-up-salt", NOW + timedelta(days=1), NOW)
+
+    later = NOW + timedelta(days=2)
+    store.save_session("new-token-hash", "made-up-salt", later + timedelta(days=1), later)
+
+    with closing(sqlite3.connect(store.path)) as connection:
+        rows = connection.execute("SELECT token FROM sessions").fetchall()
+    assert rows == [("new-token-hash",)]
+
+
+def test_looking_for_a_session_makes_no_file(store: Store) -> None:
+    assert store.find_session("made-up-token-hash", "made-up-salt", NOW) is None
+    store.end_session("made-up-token-hash")
+
+    assert not store.path.exists()
+
+
+def test_a_file_of_the_first_version_gains_the_sessions_and_keeps_its_runs(store: Store) -> None:
+    store.path.parent.mkdir(parents=True)
+    with closing(sqlite3.connect(store.path)) as connection, connection:
+        connection.execute(
+            "CREATE TABLE backtest_runs (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+            "generated TEXT NOT NULL, source TEXT NOT NULL, payload TEXT NOT NULL)"
+        )
+        connection.execute(
+            "INSERT INTO backtest_runs (generated, source, payload) VALUES (?, ?, ?)",
+            (NOW.isoformat(), "the app", '{"run": 1}'),
+        )
+        connection.execute("PRAGMA user_version = 1")
+
+    store.save_session("made-up-token-hash", "made-up-salt", NOW + timedelta(days=1), NOW)
+
+    assert store.latest_backtest() == '{"run": 1}'
+    assert store.find_session("made-up-token-hash", "made-up-salt", NOW) is not None
+    with closing(sqlite3.connect(store.path)) as connection:
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 2

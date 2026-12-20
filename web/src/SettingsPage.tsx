@@ -1,8 +1,46 @@
-import { paths } from "./api";
+import { useState } from "react";
+
+import { loggedOut, paths, post } from "./api";
 import { Loaded, Prose } from "./components";
 import { useInstall } from "./install";
-import type { Settings } from "./types";
+import type { LoginResult, Settings } from "./types";
 import { useReport } from "./useReport";
+
+type Leaving = { status: "idle" } | { status: "leaving" } | { status: "error"; message: string };
+
+/** Ends this device's session. The app then shows the login page, in the service's words. */
+function LogOut() {
+  const [leaving, setLeaving] = useState<Leaving>({ status: "idle" });
+
+  function press() {
+    setLeaving({ status: "leaving" });
+    post<LoginResult>(paths.logout).then(
+      (result) => {
+        loggedOut(result.text);
+      },
+      (error: unknown) => {
+        const message = error instanceof Error ? error.message : "Something went wrong.";
+        setLeaving({ status: "error", message });
+      },
+    );
+  }
+
+  const busy = leaving.status === "leaving";
+  return (
+    <>
+      <p>
+        <button type="button" onClick={press} disabled={busy} aria-busy={busy}>
+          {busy ? "Logging out…" : "Log out"}
+        </button>
+      </p>
+      {leaving.status === "error" && (
+        <p className="error" role="alert">
+          <Prose text={leaving.message} />
+        </p>
+      )}
+    </>
+  );
+}
 
 function Details({ settings }: { settings: Settings }) {
   return (
@@ -19,6 +57,11 @@ function Details({ settings }: { settings: Settings }) {
         These are read from the .env file when the service starts. To change one, edit .env
         and start the service again. The key itself is never sent to this page.
       </p>
+      <h2>Login</h2>
+      <p>
+        <Prose text={settings.login} />
+      </p>
+      {settings.login_required && <LogOut />}
       <h2>Data</h2>
       {settings.credits.map((credit) => (
         <p key={credit} className="soft">
@@ -75,8 +118,8 @@ function InstallSection() {
             </li>
           </ul>
           <p className="soft">
-            A phone needs the service on https to install the app. Over plain http it only
-            gets a shortcut that opens in the browser.
+            A phone reaches the service over https, with a password set, and installs the app
+            from there. The README&apos;s On a phone section has the steps.
           </p>
         </>
       )}

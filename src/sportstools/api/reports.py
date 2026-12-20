@@ -601,12 +601,8 @@ def backtest_page(run: BacktestRun | None, running: bool) -> BacktestPage:
     return BacktestPage(run=run, running=running, how=list(BACKTEST_HOW))
 
 
-BETS_OFF = "Your bets are left out, because the betting pages are off."
-
-
-def exposure_page(report: Exposure, weeks: Weeks, *, bets_off: bool = False) -> ExposurePage:
-    """What rides on each game, as `exposure` prints it. `bets_off` says the bets are left out."""
-    remarks = exposure_report.remarks(report)
+def exposure_page(report: Exposure, weeks: Weeks) -> ExposurePage:
+    """What rides on each game, as `exposure` prints it."""
     return ExposurePage(
         season=report.season,
         week=report.week,
@@ -614,7 +610,7 @@ def exposure_page(report: Exposure, weeks: Weeks, *, bets_off: bool = False) -> 
         current_week=weeks.current,
         generated=report.generated,
         heading=exposure_report.heading(report),
-        remarks=[*remarks, BETS_OFF] if bets_off else remarks,
+        remarks=exposure_report.remarks(report),
         sections=[
             SectionOut(title=title, items=outline(lines))
             for title, lines in exposure_report.sections(report)

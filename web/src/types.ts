@@ -253,6 +253,15 @@ export interface Settings {
   sleeper_username: string | null;
   odds_api_key_set: boolean;
   credits: string[];
+  /** Whether the service asks for a password, so the page offers to log out. */
+  login_required: boolean;
+  /** Until when this device is logged in, or why no password is asked for. */
+  login: string;
+}
+
+/** What the service says once the app has logged in or out. */
+export interface LoginResult {
+  text: string;
 }
 
 /** What the app says under every page: whose project it is and where to get help. */

@@ -1,7 +1,10 @@
-"""The serve command: run the web service on this machine."""
+"""The serve command, which runs the web service on this machine, and the password command,
+which sets the password the service asks for when it listens beyond it."""
 
 import argparse
+import getpass
 import ipaddress
+import os
 import sys
 from pathlib import Path
 
@@ -9,7 +12,17 @@ import uvicorn
 
 from sportstools.api.app import LOCAL_HOSTS, create_app
 from sportstools.api.engine import Engine
-from sportstools.config import Settings
+from sportstools.api.login import (
+    FEWEST_CHARACTERS,
+    MOST_CHARACTERS,
+    SESSION_LENGTH,
+    Login,
+    LoginError,
+    hash_password,
+    parse_hash,
+)
+from sportstools.config import PASSWORD_HASH, Settings
+from sportstools.store import open_store
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8000
@@ -17,20 +30,35 @@ DEFAULT_PORT = 8000
 # Where `npm run build` leaves the web app, from the top of the repository.
 DEFAULT_WEB_DIR = Path("web/dist")
 
-OPEN_WARNING = (
-    "warning: the service has no login. With --host {host}, anyone who can reach this "
-    "machine on port {port} can read your leagues. Use it only on a network you trust."
+# The file the settings are read from, which `sportstools password` writes the hash to.
+ENV_FILE = Path(".env")
+
+NEEDS_HTTPS = (
+    "error: with --host {host} other devices can reach the service, and the password it "
+    "asks for must not cross the network in the clear. Pass --tls-cert and --tls-key to "
+    "serve over https (README.md, On a phone, has the steps)."
 )
 
-BETTING_OFF_NOTE = (
-    "The promotions, smart bets and bet log pages are switched off while the service "
-    "listens beyond this computer. --betting-on-network switches them on."
+NO_LOGIN_SET = (
+    "error: with --host {host} other devices can reach the service, so it asks for a "
+    "password, and none is set. Set one with `uv run sportstools password`, then start the "
+    "service again."
 )
 
-BETTING_ON_WARNING = (
-    "warning: with --betting-on-network, anyone who can reach this machine on port {port} "
-    "can also read your promotions, bets and bankroll, and can spend your credits of The "
-    "Odds API by reading prices."
+ON_NETWORK = (
+    "The service is on your network. Every page asks for the password set with "
+    "`sportstools password`, and a login lasts {days} days on each device."
+)
+
+SAVED = (
+    "Saved a hash of the password in {file}, not the password itself. Start the service "
+    "again for it to take effect. A device logged in with an earlier password will need to "
+    "log in again."
+)
+
+SHADOWED = (
+    "warning: {name} is also set in the environment, which comes before {file}, so the "
+    "service will keep using that one. Remove it from the environment."
 )
 
 
@@ -43,8 +71,8 @@ def add_serve_command(commands: argparse._SubParsersAction[argparse.ArgumentPars
         "--host",
         default=DEFAULT_HOST,
         help="the address to listen on (default: %(default)s, which only this machine can "
-        "reach). The service has no login, so any other address opens your leagues to "
-        "whoever can reach it",
+        "reach). Any other address needs https (--tls-cert and --tls-key) and a password "
+        "(`sportstools password`), which every page then asks for",
     )
     serve.add_argument(
         "--port",
@@ -60,14 +88,6 @@ def add_serve_command(commands: argparse._SubParsersAction[argparse.ArgumentPars
         help="the built web app (default: %(default)s, which `npm --prefix web run build` "
         "writes). Without it the service still answers under /api",
     )
-
-    serve.add_argument(
-        "--betting-on-network",
-        action="store_true",
-        help="with a --host that other machines can reach, also serve the promotions, "
-        "smart bets and bet log pages. They are off there by default, because the service "
-        "has no login and they hold your money records",
-    )
     serve.add_argument(
         "--tls-cert",
         type=Path,
@@ -76,6 +96,14 @@ def add_serve_command(commands: argparse._SubParsersAction[argparse.ArgumentPars
         "phone installs the app to its home screen only over https",
     )
     serve.add_argument("--tls-key", type=Path, metavar="FILE", help="the private key of --tls-cert")
+
+
+def add_password_command(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    commands.add_parser(
+        "password",
+        help="set the password the web app asks for when the service listens beyond this "
+        f"computer. It asks for it twice and keeps only a slow hash of it, in {ENV_FILE}",
+    )
 
 
 def is_local(host: str) -> bool:
@@ -97,18 +125,32 @@ def allowed_hosts(host: str) -> list[str]:
     return list(LOCAL_HOSTS) if is_local(host) else ["*"]
 
 
+def network_login(args: argparse.Namespace, settings: Settings) -> Login | str:
+    """The login a service on a network asks for, or the error that keeps it from starting."""
+    if args.tls_cert is None:
+        return NEEDS_HTTPS.format(host=args.host)
+    if settings.password_hash is None:
+        return NO_LOGIN_SET.format(host=args.host)
+    try:
+        password = parse_hash(settings.password_hash)
+    except LoginError as error:
+        return f"error: {error}"
+    return Login(password, open_store(settings))
+
+
 def run_serve(args: argparse.Namespace, settings: Settings) -> int:
     """Run the service until it is stopped."""
     if (args.tls_cert is None) != (args.tls_key is None):
         print("error: --tls-cert and --tls-key go together. Pass both or neither.", file=sys.stderr)
         return 2
-    local = is_local(args.host)
-    if not local:
-        print(OPEN_WARNING.format(host=args.host, port=args.port))
-        if args.betting_on_network:
-            print(BETTING_ON_WARNING.format(port=args.port))
-        else:
-            print(BETTING_OFF_NOTE)
+    login = None
+    if not is_local(args.host):
+        found = network_login(args, settings)
+        if isinstance(found, str):
+            print(found, file=sys.stderr)
+            return 2
+        login = found
+        print(ON_NETWORK.format(days=SESSION_LENGTH.days))
     if not (args.web_dir / "index.html").is_file():
         print(
             f"The web app has not been built in {args.web_dir}, so only /api will answer. "
@@ -118,7 +160,7 @@ def run_serve(args: argparse.Namespace, settings: Settings) -> int:
         Engine(settings),
         web_dir=args.web_dir,
         allowed_hosts=allowed_hosts(args.host),
-        betting=local or args.betting_on_network,
+        login=login,
     )
     uvicorn.run(
         app,
@@ -127,4 +169,59 @@ def run_serve(args: argparse.Namespace, settings: Settings) -> int:
         ssl_certfile=args.tls_cert,
         ssl_keyfile=args.tls_key,
     )
+    return 0
+
+
+def with_setting(text: str, name: str, value: str) -> str:
+    """An env file's text with `name` set to `value`, every other line as it was.
+
+    The first line that sets it is replaced and any later one dropped. Without one, the
+    setting goes at the end.
+    """
+    lines = text.splitlines(keepends=True)
+    kept: list[str] = []
+    placed = False
+    for line in lines:
+        setting = line.strip().removeprefix("export ").partition("=")[0].strip()
+        if setting != name:
+            kept.append(line)
+        elif not placed:
+            ending = line[len(line.rstrip("\r\n")) :] or "\n"
+            kept.append(f"{name}={value}{ending}")
+            placed = True
+    if not placed:
+        if kept and not kept[-1].endswith("\n"):
+            kept[-1] += "\n"
+        kept.append(f"{name}={value}\n")
+    return "".join(kept)
+
+
+def write_env(path: Path, name: str, value: str) -> None:
+    """Set one setting in an env file, which only its owner may read when it is new."""
+    # As bytes, so the line endings stay as they are.
+    text = path.read_bytes().decode("utf-8") if path.exists() else ""
+    # Binary, so Windows writes the line endings as they are.
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0)
+    descriptor = os.open(path, flags, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8", newline="") as file:
+        file.write(with_setting(text, name, value))
+
+
+def run_password(_args: argparse.Namespace, _settings: Settings) -> int:
+    """Ask for a new password twice, and keep its hash in the env file."""
+    fewest, most = FEWEST_CHARACTERS, MOST_CHARACTERS
+    password = getpass.getpass(f"New password ({fewest} characters or more): ")
+    if not fewest <= len(password) <= most:
+        print(
+            f"error: a password takes {fewest} to {most} characters. Nothing was changed.",
+            file=sys.stderr,
+        )
+        return 2
+    if getpass.getpass("The same password again: ") != password:
+        print("error: the two passwords did not match. Nothing was changed.", file=sys.stderr)
+        return 2
+    write_env(ENV_FILE, PASSWORD_HASH, hash_password(password))
+    print(SAVED.format(file=ENV_FILE))
+    if PASSWORD_HASH in os.environ:
+        print(SHADOWED.format(name=PASSWORD_HASH, file=ENV_FILE), file=sys.stderr)
     return 0

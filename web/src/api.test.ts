@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { address, ApiError, get, paths, post } from "./api";
+import { address, ApiError, get, LOGGED_OUT, paths, post } from "./api";
 
 function answer(body: unknown, status = 200): Response {
   return new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
@@ -141,6 +141,59 @@ describe("post", () => {
     vi.spyOn(globalThis, "fetch").mockRejectedValue(new TypeError("Failed to fetch"));
 
     await expect(post(paths.smartBetPrices)).rejects.toMatchObject({ status: 0 });
+  });
+});
+
+describe("a request without a session", () => {
+  let listening = new AbortController();
+  afterEach(() => {
+    listening.abort();
+  });
+
+  /** The texts the app is told to show the login page with, from now to the test's end. */
+  function heard(): string[] {
+    const texts: string[] = [];
+    listening = new AbortController();
+    window.addEventListener(
+      LOGGED_OUT,
+      (event) => {
+        if (event instanceof CustomEvent && typeof event.detail === "string") texts.push(event.detail);
+      },
+      { signal: listening.signal },
+    );
+    return texts;
+  }
+
+  it("tells the app to show the login page, in the service's words", async () => {
+    const texts = heard();
+    vi.spyOn(globalThis, "fetch").mockImplementation(() =>
+      Promise.resolve(answer({ detail: "Log in made-up." }, 401)),
+    );
+
+    await expect(get(paths.overview)).rejects.toMatchObject({ status: 401 });
+    await expect(post(paths.promoPrices)).rejects.toMatchObject({ status: 401 });
+
+    expect(texts).toEqual(["Log in made-up.", "Log in made-up."]);
+  });
+
+  it("leaves a wrong password to the login page", async () => {
+    const texts = heard();
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(answer({ detail: "Not the password." }, 401));
+
+    await expect(post(paths.login, { password: "made-up" })).rejects.toMatchObject({
+      message: "Not the password.",
+    });
+
+    expect(texts).toEqual([]);
+  });
+
+  it("is not told for any other refusal", async () => {
+    const texts = heard();
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(answer({ detail: "Not from the app." }, 403));
+
+    await expect(post(paths.logout)).rejects.toMatchObject({ status: 403 });
+
+    expect(texts).toEqual([]);
   });
 });
 

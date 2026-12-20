@@ -3,20 +3,23 @@
 Nothing here is real league data, and nothing calls an outside service.
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+import httpx
 from fastapi.testclient import TestClient
 
 from sportstools.api.app import create_app
 from sportstools.api.engine import FIRST_SEASON, Engine
+from sportstools.api.login import LEAST_COST, Login, hash_password, parse_hash
 from sportstools.config import Settings
 from sportstools.projections.models import Dataset
 from sportstools.projections.sources import BASELINE
 from sportstools.sleeper import SleeperClient
+from sportstools.store import Store
 from tests.fakes import USER_ID, FakeSleeper, clock_at
 from tests.markets import write_markets
 from tests.waivers.builders import waiver_dataset
@@ -119,3 +122,28 @@ def make_client(engine: Engine, web_dir: Path | None = None, **options: Any) -> 
 
 # What the web app sends with every POST. A request without it is refused.
 FROM_APP = {"X-SportsTools": "1"}
+
+# A made-up password, and a hash of it made at the least cost read, so the tests run fast.
+PASSWORD = "made-up horse battery staple"  # noqa: S105 - made up for the tests
+PASSWORD_HASH = hash_password(PASSWORD, cost=LEAST_COST)
+
+# Where a phone on the owner's network reaches the service, over https.
+ON_NETWORK = "https://192.0.2.10:8443"
+
+
+def make_login(store: Store | None = None, clock: Callable[[], datetime] = lambda: NOW) -> Login:
+    """The login for the made-up password, at a time the test sets."""
+    return Login(parse_hash(PASSWORD_HASH), store, clock=clock, zone=UTC)
+
+
+def network_client(
+    engine: Engine, login: Login | None = None, web_dir: Path | None = None
+) -> TestClient:
+    """A device on the owner's network, which the service asks for the password."""
+    app = create_app(engine, web_dir=web_dir, allowed_hosts=["*"], login=login or make_login())
+    return TestClient(app, base_url=ON_NETWORK)
+
+
+def log_in(client: TestClient, password: str = PASSWORD) -> httpx.Response:
+    """Log in as the web app does."""
+    return client.post("/api/login", json={"password": password}, headers=FROM_APP)

@@ -214,6 +214,18 @@ def test_the_odds_api_key_is_read_and_kept_out_of_the_repr(tmp_path: Path) -> No
     assert "synthetic-key" not in repr(settings)
 
 
+def test_the_password_hash_is_read_and_kept_out_of_the_repr(tmp_path: Path) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text("SPORTSTOOLS_PASSWORD_HASH=scrypt:made-up\n", encoding="utf-8")
+
+    settings = load_settings({}, env_file)
+
+    assert settings.password_hash == "scrypt:made-up"  # noqa: S105 - made up for the test
+    assert "made-up" not in repr(settings)
+    assert load_settings({}, tmp_path / "absent.env").password_hash is None
+    assert load_settings({"SPORTSTOOLS_PASSWORD_HASH": ""}, env_file).password_hash is None
+
+
 def test_the_odds_api_key_is_optional(tmp_path: Path) -> None:
     assert load_settings({}, tmp_path / "absent.env").odds_api_key is None
     assert load_settings({"ODDS_API_KEY": ""}, tmp_path / "absent.env").odds_api_key is None
