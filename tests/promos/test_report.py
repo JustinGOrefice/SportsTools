@@ -17,6 +17,7 @@ from sportstools.promos.report import (
     american,
     describe,
     game,
+    kept_under,
     limits,
     money,
     pick,
@@ -702,6 +703,32 @@ def test_render_list_shows_the_file_as_it_was_read() -> None:
         "  Expired: it is left out of the recommendations.",
     ]
     assert render_list([], LOCAL_NOW) == "The promotions file has no promotions."
+
+
+def test_lines_typed_into_a_promotion_stay_beneath_its_first_line() -> None:
+    entry = promotion("bonus_bet", name="Sunday\\nbonus", amount=25, terms="One.\\n\\n Two.")
+
+    # A line at the margin would start another promotion, on the page as in the terminal.
+    assert render_list([entry], LOCAL_NOW).splitlines() == [
+        "Sunday",
+        "  bonus: FanDuel bonus bet of $25.00",
+        "  No expiry",
+        "  Terms: One.",
+        "    Two.",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("line", "kept"),
+    [
+        ("  Terms: One bet.", "  Terms: One bet."),
+        ("  Terms: One bet.\nNo cash out.\n\n", "  Terms: One bet.\n    No cash out."),
+        ("Name\n  more\n", "Name\n  more"),
+        ("", ""),
+    ],
+)
+def test_kept_under_indents_each_line_after_the_first_beneath_it(line: str, kept: str) -> None:
+    assert kept_under(line) == kept
 
 
 def test_promotions_taken_out_of_the_file_are_named() -> None:

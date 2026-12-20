@@ -101,7 +101,8 @@ def listed(
     """What `sportstools promos --list` prints for the file, at the engine's moment."""
     monkeypatch.setattr(cli, "current_time", lambda: THURSDAY)
     capsys.readouterr()
-    assert main(["promos", "--list"], settings=settings) == 0
+    status = main(["promos", "--list"], settings=settings)
+    assert status == 0
     return capsys.readouterr().out.splitlines()
 
 
@@ -130,7 +131,8 @@ def test_a_promotion_added_is_listed_as_the_command_line_lists_it(
 
 
 def test_the_page_lists_each_promotion_by_its_name_once_added(client: TestClient) -> None:
-    assert client.get(PROMOS).json()["entered"] == []
+    empty = client.get(PROMOS).json()
+    assert empty["entered"] == []
 
     add(client, BONUS)
     add(client, BOOST)
@@ -138,6 +140,28 @@ def test_the_page_lists_each_promotion_by_its_name_once_added(client: TestClient
 
     assert page["entered"] == ["Sunday bonus", "Chiefs boost"]
     assert [item["text"].split(":")[0] for item in page["promotions"]] == page["entered"]
+
+
+def test_lines_typed_into_a_promotion_stay_on_its_own_card(
+    client: TestClient, settings: Settings
+) -> None:
+    settings.promos_file.write_text(
+        '[[promotion]]\nname = "Sunday bonus"\nbook = "fanduel"\nkind = "bonus_bet"\n'
+        'amount = 25\nterms = """\nOne bet.\n\nNo cash out.\n"""\n',
+        encoding="utf-8",
+    )
+    add(client, BOOST | {"name": "Chiefs\nboost"})
+
+    page = client.get(PROMOS).json()
+
+    # One card a promotion, so the page's Remove under each card names its own promotion.
+    assert page["entered"] == ["Sunday bonus", "Chiefs\nboost"]
+    assert [item["text"] for item in page["promotions"]] == [
+        "Sunday bonus: FanDuel bonus bet of $25.00",
+        "Chiefs",
+    ]
+    assert flat(page["promotions"])[2:5] == ["  Terms: One bet.", "    No cash out.", "Chiefs"]
+    assert flat(page["promotions"])[5].startswith("  boost: DraftKings")
 
 
 def test_a_promotion_is_added_after_those_typed_in_the_file(
@@ -148,7 +172,9 @@ def test_a_promotion_is_added_after_those_typed_in_the_file(
     )
     settings.promos_file.write_text(typed + "\n", encoding="utf-8")
 
-    assert add(client, BONUS).status_code == 200
+    response = add(client, BONUS)
+
+    assert response.status_code == 200
 
     text = settings.promos_file.read_text(encoding="utf-8")
     assert text.startswith(typed + "\n\n[[promotion]]\n")
@@ -395,7 +421,8 @@ def test_a_promotion_taken_out_is_gone_from_the_file_and_the_page(
 
     assert response.status_code == 200
     assert flat(response.json()["lines"]) == ["Removed from the promotions file:", *bonus_lines]
-    assert client.get(PROMOS).json()["entered"] == ["Chiefs boost"]
+    page = client.get(PROMOS).json()
+    assert page["entered"] == ["Chiefs boost"]
 
 
 def test_a_name_no_promotion_has_takes_nothing_out(client: TestClient, settings: Settings) -> None:
@@ -412,7 +439,9 @@ def test_a_name_no_promotion_has_takes_nothing_out(client: TestClient, settings:
 
 
 def test_a_name_left_empty_is_refused(client: TestClient) -> None:
-    assert remove(client, "  ").status_code == 422
+    response = remove(client, "  ")
+
+    assert response.status_code == 422
 
 
 @pytest.mark.parametrize(("path", "body"), [(PROMOS, BONUS), (REMOVE, {"name": "Sunday bonus"})])
@@ -439,6 +468,8 @@ def test_changing_the_promotions_file_needs_a_login_on_a_network(
     assert refused.json() == {"detail": NOT_LOGGED_IN}
     assert not settings.promos_file.exists()
     log_in(device)
-    assert device.post(PROMOS, json=BONUS, headers=FROM_APP).status_code == 200
-    assert device.post(REMOVE, json={"name": "Sunday bonus"}, headers=FROM_APP).status_code == 200
+    added = device.post(PROMOS, json=BONUS, headers=FROM_APP)
+    removed = device.post(REMOVE, json={"name": "Sunday bonus"}, headers=FROM_APP)
+
+    assert (added.status_code, removed.status_code) == (200, 200)
     assert settings.promos_file.read_text(encoding="utf-8") == ""

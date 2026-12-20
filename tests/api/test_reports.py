@@ -8,6 +8,7 @@ from sportstools.api.reports import (
     NOTHING_TO_READ,
     REUSED,
     PriceState,
+    cards,
     outline,
     prices_out,
 )
@@ -24,6 +25,22 @@ def test_an_outline_keeps_the_lines_under_the_line_they_are_indented_beneath() -
             "items": [{"text": "under the first", "items": [{"text": "deeper", "items": []}]}],
         },
         {"text": "Second", "items": []},
+    ]
+
+
+def test_cards_make_each_section_one_item_whatever_starts_at_its_margin() -> None:
+    items = cards(["First\n  under the first\nAt the margin", "Second", ""])
+
+    assert [item.model_dump() for item in items] == [
+        {
+            "text": "First",
+            "items": [
+                {"text": "under the first", "items": []},
+                {"text": "At the margin", "items": []},
+            ],
+        },
+        {"text": "Second", "items": []},
+        {"text": "", "items": []},
     ]
 
 

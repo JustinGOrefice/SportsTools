@@ -106,6 +106,8 @@ class SameGameOut(Schema):
 
 class PromosPage(Schema):
     heading: str
+    # One card for each promotion, in the order of the report, so that `entered` and each
+    # same-game parlay's `section` name a card by its place.
     promotions: list[ItemOut]
     # The name of the promotion each of `promotions` is about, in the same order, by which
     # the page can take one out of the file.
@@ -342,6 +344,21 @@ def sections(texts: Iterable[str]) -> list[ItemOut]:
     return [item for text in texts for item in outline(text.splitlines())]
 
 
+def cards(texts: Iterable[str]) -> list[ItemOut]:
+    """Each section of a report as exactly one item, for a page that names an item by its
+    section's place, as the promotions page does to take a promotion out.
+
+    A section's lines are indented under its first, so this is `sections` as long as they
+    are. A line that is not is kept in its section's item, where `sections` would make it an
+    item of its own and put every item after it one place out.
+    """
+    found = []
+    for text in texts:
+        first, *more = outline(text.splitlines()) or [ItemOut(text="", items=[])]
+        found.append(ItemOut(text=first.text, items=[*first.items, *more]))
+    return found
+
+
 class TeamReviewOut(Schema):
     league: LeagueOut
     # Why there is nothing to review in this league. None when there is a review.
@@ -567,7 +584,7 @@ def promos_page(report: PromoReport, state: PriceState) -> PromosPage:
     """The promotions with the best use of each, from prices already read."""
     return PromosPage(
         heading=promos_report.title(report),
-        promotions=sections(promos_report.sections(report)),
+        promotions=cards(promos_report.sections(report)),
         entered=[recommendation.promotion.name for recommendation in report.recommendations],
         remarks=promos_report.remarks(report),
         notes=promos_report.footnotes(report),
@@ -629,7 +646,7 @@ def promos_unread(
     """The active promotions as they were entered, while there are no prices to rate them."""
     return PromosPage(
         heading=promos_report.title(PromoReport(now, [])),
-        promotions=sections(promos_report.listing(active, now)),
+        promotions=cards(promos_report.listing(active, now)),
         entered=[promotion.name for promotion in active],
         remarks=promos_report.expiry_remarks(removed, expired),
         notes=[],
