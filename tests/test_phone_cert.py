@@ -52,7 +52,13 @@ def permitted(authority: Path) -> list[str]:
     return [line.strip() for line in text.split("Permitted:")[1].splitlines() if line.strip()]
 
 
-def sign(folder: Path, name: str, alt_name: str, subject: str = "/CN=SportsTools") -> Path:
+def extension(certificate: Path, name: str) -> str:
+    """The value of one extension, as openssl prints it, without its heading."""
+    text = openssl("x509", "-in", str(certificate), "-noout", "-ext", name)
+    return " ".join(line.strip() for line in text.splitlines()[1:] if line.strip())
+
+
+def sign(folder: Path, name: str, alt_name: str, subject: str = "/O=SportsTools") -> Path:
     """A server certificate for `alt_name`, signed with the authority in `folder`."""
     request, extensions = folder / f"{name}.csr", folder / f"{name}.ext"
     curve = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes"]
@@ -66,7 +72,10 @@ def sign(folder: Path, name: str, alt_name: str, subject: str = "/CN=SportsTools
         "-subj",
         subject,
     )
-    extensions.write_text(f"subjectAltName={alt_name}\nextendedKeyUsage=serverAuth\n")
+    extensions.write_text(
+        f"subjectAltName={alt_name}\nextendedKeyUsage=serverAuth\n"
+        "subjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n"
+    )
     certificate = folder / f"{name}.pem"
     openssl(
         "x509",
@@ -94,8 +103,11 @@ def test_it_makes_an_authority_for_the_one_address_and_drops_its_key(tmp_path: P
     assert done.returncode == 0, done.stderr
     folder = tls(tmp_path)
     assert {path.name for path in folder.iterdir()} == FILES
-    assert folder.stat().st_mode & 0o777 == 0o700
-    assert (folder / "server-key.pem").stat().st_mode & 0o777 == 0o600
+    # Windows keeps no POSIX modes. There the folder is in the user's profile, which other
+    # users without administrator rights cannot open.
+    if os.name != "nt":
+        assert folder.stat().st_mode & 0o777 == 0o700
+        assert (folder / "server-key.pem").stat().st_mode & 0o777 == 0o600
     authority = str(folder / "sportstools-ca.crt")
     constraints = openssl("x509", "-in", authority, "-noout", "-ext", "nameConstraints")
     assert "critical" in constraints
@@ -107,7 +119,26 @@ def test_it_makes_an_authority_for_the_one_address_and_drops_its_key(tmp_path: P
     alt_names = openssl("x509", "-in", server, "-noout", "-ext", "subjectAltName")
     assert f"IP Address:{ADDRESS}" in alt_names
     openssl("verify", "-x509_strict", "-purpose", "sslserver", "-CAfile", authority, server)
-    assert f"--tls-cert {folder}/server.pem" in done.stdout
+    # Under Git Bash the script shows Windows' path, as C:/Users/..., which is as_posix().
+    assert f"--tls-cert {folder.as_posix()}/server.pem" in done.stdout
+
+
+def test_the_service_certificate_has_no_common_name_and_names_its_authority(
+    tmp_path: Path,
+) -> None:
+    # Windows checks a common name as a site name, which the authority does not permit.
+    run(tmp_path, ADDRESS)
+    folder = tls(tmp_path)
+    server = folder / "server.pem"
+
+    subject = openssl("x509", "-in", str(server), "-noout", "-subject", "-nameopt", "RFC2253")
+
+    assert subject.strip() == "subject=O=SportsTools"
+    # Strict checks want the authority's key identifier, which not every openssl adds.
+    named = extension(server, "authorityKeyIdentifier")
+    assert named
+    assert named == extension(folder / "sportstools-ca.crt", "subjectKeyIdentifier")
+    assert extension(server, "subjectKeyIdentifier")
 
 
 def test_its_name_constraints_refuse_any_other_address_or_name(tmp_path: Path) -> None:
