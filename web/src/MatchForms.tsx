@@ -6,10 +6,11 @@ import { Prose } from "./components";
 import { failure, Field, figure, words } from "./forms";
 import type { BetChanged, Match } from "./types";
 
-// The form under an open bet on the Bets page that matches it to its game, so it can get a
-// closing price: the bet itself, as `bets link` does for a bet logged in your own words, or a
-// parlay's next leg, as `bets leg` does. The game is looked up at the odds provider, which
-// costs no credits. The service says what the bet still needs, and these forms ask for no
+// The forms under an open bet on the Bets page that get it ready for a closing price. One
+// matches it to its game: the bet itself, as `bets link` does for a bet logged in your own
+// words, or a parlay's next leg, as `bets leg` does. The game is looked up at the odds
+// provider, which costs no credits. The other names the player of a prop matched to its game
+// without one, as `bets player` does. The service says what the bet still needs, and these forms ask for no
 // more: they only gather what was typed, and the service checks it and says, in the command
 // line's words, what was matched or why it was not. Where the command line would name one of
 // its options, a refusal names one of this form's boxes by its label, from LINK_FORM and
@@ -197,6 +198,65 @@ export function MatchBet({
         )}
         <button type="submit" disabled={busy} aria-busy={busy}>
           {busy ? "Matching…" : leg ? `Match leg ${String(match.leg ?? 1)}` : `Match bet ${String(betId)}`}
+        </button>
+        {sending.status === "error" && (
+          <p className="error" role="alert">
+            <Prose text={sending.message} />
+          </p>
+        )}
+      </form>
+    </details>
+  );
+}
+
+/**
+ * The form under a prop matched to its game without its player, which names the player, as
+ * `sportstools bets player` does. `onNamed` gets what the service said.
+ */
+export function NamePlayer({
+  betId,
+  onNamed,
+}: {
+  betId: number;
+  onNamed: (changed: BetChanged) => void;
+}) {
+  const [player, setPlayer] = useState("");
+  const [sending, setSending] = useState<Sending>({ status: "idle" });
+  const id = `player-${String(betId)}`;
+
+  function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSending({ status: "sending" });
+    post<BetChanged>(paths.player(betId), { player: words(player) }).then(
+      (changed) => {
+        setSending({ status: "idle" });
+        onNamed(changed);
+      },
+      (error: unknown) => {
+        setSending({ status: "error", message: failure(error) });
+      },
+    );
+  }
+
+  const busy = sending.status === "sending";
+  return (
+    <details className="bet-form match">
+      <summary>Name its player</summary>
+      <form onSubmit={submit}>
+        <Field id={id} label="Player" hint="The full name, such as Patrick Mahomes.">
+          <input
+            id={id}
+            type="text"
+            aria-describedby={`${id}-hint`}
+            autoComplete="off"
+            value={player}
+            onChange={(event) => {
+              setPlayer(event.target.value);
+            }}
+          />
+        </Field>
+        <button type="submit" disabled={busy} aria-busy={busy}>
+          {busy ? "Naming…" : `Name the player of bet ${String(betId)}`}
         </button>
         {sending.status === "error" && (
           <p className="error" role="alert">

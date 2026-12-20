@@ -28,10 +28,11 @@ from sportstools.bets.closing import (
     prop_reads,
     targets,
 )
-from sportstools.bets.commands import OpenOdds, failure, read_prices, what
+from sportstools.bets.commands import OpenOdds, failure, names, read_prices
 from sportstools.bets.log import read_log, write_log
 from sportstools.bets.models import Bet, BetsError
 from sportstools.bets.report import count, render_capture
+from sportstools.bets.steps import COMMANDS
 from sportstools.odds.consensus import CONSENSUS_BOOKS
 from sportstools.odds.models import Event, OddsError, OddsKeyError, OddsQuotaError
 from sportstools.odds.the_odds_api import credit_cost
@@ -160,7 +161,7 @@ class Watch:
             return RECHECK
         moment = min(self._read_at(target) for target in pending)
         first = [target for target in pending if self._read_at(target) == moment]
-        named = _names(first)
+        named = names(first)
         games = {target.pick.event for target in first}
         if len(games) == 1:
             named += f", {games.pop()}"
@@ -222,7 +223,7 @@ class Watch:
             )
             return
         self._done.update(key(target) for target in answered)
-        self._say(render_capture(result, now, usage, unread))
+        self._say(render_capture(result, now, usage, unread, steps=COMMANDS))
 
     def _keep(
         self,
@@ -277,13 +278,7 @@ def _later(again: Sequence[Target], given_up: Sequence[Target]) -> str:
     minutes = int(RETRY.total_seconds() // 60)
     return " ".join(
         [
-            *([f"Not tried again: {_names(given_up)}."] if given_up else []),
-            *([f"Tried again in {minutes} minute: {_names(again)}."] if again else []),
+            *([f"Not tried again: {names(given_up)}."] if given_up else []),
+            *([f"Tried again in {minutes} minute: {names(again)}."] if again else []),
         ]
     )
-
-
-def _names(chosen: Sequence[Target]) -> str:
-    """Bets and legs by their numbers, as in "bet #1, leg 2 of bet #3 and bet #4"."""
-    names = [what(target) for target in chosen]
-    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"

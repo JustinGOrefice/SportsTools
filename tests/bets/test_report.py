@@ -17,6 +17,7 @@ from sportstools.bets.report import (
     render_report,
     tally,
 )
+from sportstools.bets.steps import COMMANDS
 from sportstools.odds.models import Usage
 from tests.bets.builders import KICKOFF, NOW, PLACED, bet, settled
 
@@ -308,7 +309,9 @@ def test_a_capture_lists_what_it_read_and_what_it_could_not() -> None:
     missed = Missed(Target(bet(id=2, book="draftkings")), "the game has kicked off")
     usage = Usage(remaining=499, used=1, last_cost=1, as_of=NOW)
 
-    text = render_capture(Capture([captured], [Target(captured)], [missed]), NOW, usage)
+    text = render_capture(
+        Capture([captured], [Target(captured)], [missed]), NOW, usage, steps=COMMANDS
+    )
 
     assert text.splitlines() == [
         "Closing prices at Sun Dec 13, 12:30 PM EST",
@@ -323,11 +326,11 @@ def test_a_capture_lists_what_it_read_and_what_it_could_not() -> None:
             "Sun Dec 13, 12:30 PM EST."
         ),
     ]
-    assert render_capture(Capture([], [], [missed]), NOW, None).count("\n") == 2
+    alone = render_capture(Capture([], [], [missed]), NOW, None, steps=COMMANDS)
+    assert alone.count("\n") == 2
     unknown = Usage(remaining=None, used=None, last_cost=None, as_of=NOW)
-    assert "reported an unknown number of credits" in render_capture(
-        Capture([], [], []), NOW, unknown
-    )
+    unread = render_capture(Capture([], [], []), NOW, unknown, steps=COMMANDS)
+    assert "reported an unknown number of credits" in unread
 
 
 def test_the_bankroll_shows_the_rules_and_where_they_stand() -> None:

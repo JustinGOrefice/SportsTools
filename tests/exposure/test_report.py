@@ -2,6 +2,7 @@ from dataclasses import replace
 from datetime import timedelta
 
 from sportstools.bets.bankroll import HELPLINE
+from sportstools.bets.steps import COMMANDS
 from sportstools.exposure.report import (
     LEFT_OUT,
     NO_BETS,
@@ -161,7 +162,7 @@ def test_a_game_on_now_and_a_player_for_and_against_you() -> None:
     ]
     found = tally(report(*teams, now=now), SCHEDULE, None)
 
-    (games, players) = sections(found)
+    (games, players) = sections(found, steps=COMMANDS)
 
     assert games[1][:3] == [
         "DAL at KC, on now",
@@ -226,7 +227,7 @@ def test_with_nothing_to_come_and_no_bets_open_the_report_says_so() -> None:
     found = tally(report(skipped("Gamma League", NO_OPPONENT)), SCHEDULE, [])
 
     assert remarks(found) == [NO_GAMES, NO_BETS]
-    assert sections(found) == [
+    assert sections(found, steps=COMMANDS) == [
         (LEFT_OUT, ["Gamma League: Sleeper lists no opponent for this team this week."])
     ]
     # With no bet open, the helpline is left to the bet log's own reports.

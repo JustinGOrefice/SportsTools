@@ -33,6 +33,7 @@ from tests.api.builders import (
     make_engine,
     make_settings,
     network_client,
+    on_the_page,
 )
 from tests.odds.fakes import API_KEY, EVENT_ID, OTHER_EVENT_ID, FakeOddsApi, standard_odds_api
 
@@ -187,10 +188,10 @@ def test_a_bet_in_your_own_words_is_matched_as_the_command_line_matches_it(
     assert lines == [
         "Matched bet #1 to its game: Kansas City Chiefs -6.5 -110 at FanDuel, $10.00",
         "    Dallas Cowboys at Kansas City Chiefs, Sun Dec 13, 1:00 PM EST",
-        "Run `sportstools bets close` within an hour of kickoff to read its closing price.",
+        "Press Read closing prices within an hour of kickoff to read its closing price.",
     ]
     printed = command_line("link", "2", "--game", "chiefs", "--pick", "kansas")
-    assert printed == [line.replace("#1", "#2") for line in lines]
+    assert [on_the_page(line) for line in printed] == [line.replace("#1", "#2") for line in lines]
     first, _ = read_log(settings.bets_file)
     assert (first.event_id, first.selection) == (EVENT_ID, "Kansas City Chiefs")
     # Matched, the bets ask for nothing more.
@@ -209,7 +210,7 @@ def test_a_prop_is_matched_with_the_player_and_line_it_was_logged_without(
 
     assert response.status_code == 200
     assert flat(response.json()["lines"])[-1].startswith(
-        "Run `sportstools bets close --props` within an hour of kickoff"
+        "Press Read closing prices with props within an hour of kickoff"
     )
     (linked,) = read_log(settings.bets_file)
     assert (linked.event_id, linked.player, linked.point) == (EVENT_ID, "Quinn Backer", 250.5)
@@ -248,12 +249,13 @@ def test_a_parlay_s_legs_are_matched_one_at_a_time_as_on_the_command_line(
         "Matched leg 1 of 2 of bet #1: Kansas City Chiefs moneyline",
         "    Dallas Cowboys at Kansas City Chiefs, Sun Dec 13, 1:00 PM EST",
         (
-            "Run `sportstools bets close` within an hour of each leg's kickoff to read its "
+            "Press Read closing prices within an hour of each leg's kickoff to read its "
             "closing price. 1 more leg to match before the parlay can get one."
         ),
     ]
     options = ("--game", "chiefs", "--market", "h2h", "--pick", "chiefs", "--legs", "2")
-    assert command_line("leg", "2", *options) == [line.replace("#1", "#2") for line in lines]
+    printed = [on_the_page(line) for line in command_line("leg", "2", *options)]
+    assert printed == [line.replace("#1", "#2") for line in lines]
     assert matches(client) == {1: A_LEG | {"leg": 2, "legs": 2}, 2: A_LEG | {"leg": 2, "legs": 2}}
 
     second = leg(client, 1, **LIONS)

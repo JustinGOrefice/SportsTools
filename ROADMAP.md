@@ -706,6 +706,35 @@ leg` where the command line and the page share it, in the log's closing-line sum
 parlay's count of legs matched. The forms were drawn at a phone's width over a scratch log
 and have not yet been used against the owner's log.
 
+Reading closing prices and naming a prop's player from the Bets page followed on 2026-12-20
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), with the page's own words
+for each step it names:
+
+- **Closing prices**, above the bets, says which open bets and legs kick off in the next 60
+  minutes, or which is next. **Read closing prices** reads them, as `bets close` does, and
+  **Read closing prices with props** reads the player props as well, as `bets close
+  --props` does. Each button says what its read costs first, and prices under ten minutes
+  old are reused at no cost, as on the command line. `bets close` now runs one function,
+  which the service calls too, and the service holds the log while it reads.
+- Under a prop matched to its game without its player, **Name its player** names it, as
+  `bets player` does. The engine says which bets get the form (`bets/commands.py`,
+  `player_to_name`), and the service names no other, so a page loaded before a bet settled
+  or its player was named cannot change it. `bets player` can still rename one. It now
+  says, for an open bet, how it gets its closing price, as `bets add` and `bets link` do.
+- Lines that the command line and the page share name each step as the place they are
+  read in has it (`bets/steps.py`): the closing-line summary, a parlay's count of legs
+  matched, what a read of closing prices left unread, and what a bet added or matched
+  needs next. The page names its buttons and forms, the Exposure page the Bets page, and
+  the command line its commands, word for word as before. A test checks that each button
+  named is on the page.
+
+Left out: the year's record, which still names `bets settle` for a bet still open; the
+notice before a log exists, which names `bets add`, `bets import` and `--file`; and the
+Promotions page's line on a price not worth taking, which names `bets add`. The page reads
+closing prices only when a button is pressed: `bets close --watch` still reads them near
+each kickoff on the owner's computer. The page was drawn at a phone's width over a scratch
+log, and has not yet been used against the owner's log.
+
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, his bet log and his bankroll rules. Every path under `/api` answered, and each
 answer said what the command line had just printed: the lineup's changes with their

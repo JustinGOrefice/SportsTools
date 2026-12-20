@@ -227,10 +227,18 @@ def test_an_older_prop_is_given_its_player(
     capsys.readouterr()
 
     assert bets("player", "1", "Made-up Passer") == 0
-    assert capsys.readouterr().out.strip() == (
-        "Bet #1 is now on Made-up Passer: Made-up Passer Over 249.5 (player_pass_yds) -115 "
-        "at FanDuel, $5.00"
-    )
+    # Named, the open prop says how it gets its closing price, as one logged with it does.
+    assert capsys.readouterr().out.splitlines() == [
+        (
+            "Bet #1 is now on Made-up Passer: Made-up Passer Over 249.5 (player_pass_yds) "
+            "-115 at FanDuel, $5.00"
+        ),
+        (
+            "Run `sportstools bets close --props` within an hour of kickoff to read its "
+            "closing price. A prop is read one game at a time, at up to a credit for each "
+            "prop market on the game."
+        ),
+    ]
     (bet,) = read_log(settings.bets_file)
     assert (bet.player, bet.selection, bet.notes) == ("Made-up Passer", "Over", "Made-up Passer")
 
@@ -240,6 +248,18 @@ def test_an_older_prop_is_given_its_player(
     assert capsys.readouterr().out.startswith(
         "Bet #1 is now on Other Passer in place of Made-up Passer: Other Passer Over 249.5"
     )
+
+    settled = bets("settle", "1", "won")
+    capsys.readouterr()
+    renamed = bets("player", "1", "Made-up Passer")
+    # A settled bet gets no closing price, so the answer says only what changed.
+    assert (settled, renamed) == (0, 0)
+    assert capsys.readouterr().out.splitlines() == [
+        (
+            "Bet #1 is now on Made-up Passer in place of Other Passer: Made-up Passer Over "
+            "249.5 (player_pass_yds) -115 at FanDuel, $5.00"
+        )
+    ]
 
 
 def test_only_a_prop_in_the_log_is_given_a_player(

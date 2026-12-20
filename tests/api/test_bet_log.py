@@ -35,6 +35,7 @@ from tests.api.builders import (
     make_engine,
     make_settings,
     network_client,
+    on_the_page,
 )
 from tests.odds.fakes import (
     API_KEY,
@@ -157,7 +158,7 @@ def test_a_bet_on_a_game_is_logged_as_the_command_line_logs_it(
     assert lines == [
         "Logged bet #1: Dallas Cowboys moneyline +180 at FanDuel, $10.00",
         "    Dallas Cowboys at Kansas City Chiefs, Sun Dec 13, 1:00 PM EST",
-        "Run `sportstools bets close` within an hour of kickoff to read its closing price.",
+        "Press Read closing prices within an hour of kickoff to read its closing price.",
     ]
     # The list of games is free, and no prices were read.
     assert odds_api.used == 0
@@ -174,7 +175,10 @@ def test_a_bet_on_a_game_is_logged_as_the_command_line_logs_it(
         "add", *("--book", "fanduel", "--game", "chiefs", "--market", "h2h"),
         *("--pick", "cowboys", "--odds", "+180", "--stake", "10"),
     )  # fmt: skip
-    assert printed == lines
+    assert [on_the_page(line) for line in printed] == lines
+    assert printed[-1] == (
+        "Run `sportstools bets close` within an hour of kickoff to read its closing price."
+    )
     assert read_log(settings.bets_file) == [logged]
 
 
@@ -185,18 +189,25 @@ PROP_OPTIONS = (
 )  # fmt: skip
 
 
-def test_a_prop_logged_without_its_player_is_told_the_command_that_names_it(
+def test_a_prop_logged_without_its_player_is_told_where_to_name_it(
     client: TestClient, settings: Settings, command_line: Callable[..., list[str]]
 ) -> None:
     response = add(client, **PROP, point=250.5, odds=-115, stake=5)
 
     lines = flat(response.json()["lines"])
+    # The page names the player in the form under the bet, where the command line has a
+    # command for it.
     assert lines[-1] == (
+        "It will not get a closing price until its player is named. Name the player under "
+        "the bet, in the list below."
+    )
+    settings.bets_file.unlink()
+    printed = command_line(*PROP_OPTIONS)
+    assert printed[:-1] == lines[:-1]
+    assert printed[-1] == (
         "It will not get a closing price until its player is named: "
         "`sportstools bets player 1 NAME`, with the player's full name."
     )
-    settings.bets_file.unlink()
-    assert command_line(*PROP_OPTIONS) == lines
 
 
 def test_a_prop_whose_market_is_not_the_provider_s_key_is_told_so_by_the_form_s_box(
@@ -259,7 +270,7 @@ def test_a_game_in_another_sport_is_looked_up_in_that_sport_as_with_sport(
         "add", *("--book", "fanduel", "--sport", COLLEGE, "--game", "hawks"),
         *("--market", "h2h", "--pick", "hawks", "--odds", "-120", "--stake", "10"),
     )  # fmt: skip
-    assert printed == lines
+    assert [on_the_page(line) for line in printed] == lines
     assert read_log(settings.bets_file) == [logged]
 
 

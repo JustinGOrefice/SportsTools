@@ -1,4 +1,5 @@
-"""Which open bets are still to be matched to their games, and what matching each asks for.
+"""Which open bets are still to be matched to their games, and what matching each asks for,
+and which still need their player named.
 
 The web app puts a form under each such bet, and no other. All the bets are made up.
 """
@@ -9,7 +10,7 @@ from typing import Any
 import pytest
 
 from sportstools.bets.closing import legs_to_match
-from sportstools.bets.commands import ToMatch, to_match
+from sportstools.bets.commands import ToMatch, player_to_name, to_match
 from sportstools.bets.models import Bet
 from tests.bets.builders import GAME, KICKOFF, NOW, bet, settled
 from tests.odds.fakes import EVENT_ID, OTHER_EVENT_ID
@@ -109,3 +110,31 @@ def test_a_parlay_whose_close_can_no_longer_be_read_is_not_offered_a_leg() -> No
     assert legs_to_match(parlay(leg()), NOW)
     # A bet of its own has no legs.
     assert not legs_to_match(bet(**OWN_WORDS), NOW)
+
+
+# A prop on the made-up game's quarterback, matched to its game with its line.
+PROP: dict[str, Any] = {"market": "player_pass_yds", "selection": "Over", "point": 250.5}
+
+
+def test_a_prop_matched_without_its_player_is_asked_for_it() -> None:
+    assert player_to_name(bet(**PROP), NOW)
+    # A yes on a player has no line, and needs its player all the same.
+    assert player_to_name(bet(**(PROP | {"selection": "Yes", "point": None})), NOW)
+
+
+@pytest.mark.parametrize(
+    "named",
+    [
+        bet(**PROP, player="Quinn Backer"),
+        # Not matched yet: the player is named as it is matched.
+        bet(**PROP, **OWN_WORDS),
+        # A bet on a team, which has no player.
+        bet(),
+        # Its game has kicked off, so its closing price can no longer be read.
+        bet(**PROP, kickoff=NOW),
+        settled("won", **PROP),
+        parlay(leg()),
+    ],
+)
+def test_a_bet_whose_player_would_give_it_no_close_is_not_asked_for_one(named: Bet) -> None:
+    assert not player_to_name(named, NOW)

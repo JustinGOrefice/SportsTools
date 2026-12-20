@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from sportstools.bets.models import OVER_UNDER, Bet, Leg
+from sportstools.bets.steps import Steps
 from sportstools.odds.consensus import FairChance, Selection, fair_chances, selection
 from sportstools.odds.maths import american_from_decimal, decimal_from_american, edge
 from sportstools.odds.models import FEATURED_MARKETS, SPREADS, TOTALS, Event, Outcome
@@ -394,12 +395,13 @@ def parlay_close(bet: Bet) -> ParlayClose | None:
     return ParlayClose(price, fair if None not in fairs else None)
 
 
-def parlay_waiting(bet: Bet, now: datetime | None = None) -> str | None:
+def parlay_waiting(bet: Bet, now: datetime | None = None, *, steps: Steps) -> str | None:
     """Why a parlay has no closing price yet, in words. None when it has one, or for a bet
     that is not a parlay or a parlay logged without its legs.
 
     With `now`, a leg whose game started before its close was read is named: that close
-    can no longer be read, so the parlay will not get one.
+    can no longer be read, so the parlay will not get one. A step still to take is named
+    as `steps` names it: a command, or the web app's form.
     """
     if not bet.is_parlay or bet.leg_count is None or parlay_close(bet) is not None:
         return None
@@ -421,8 +423,8 @@ def parlay_waiting(bet: Bet, now: datetime | None = None) -> str | None:
         )
     if len(bet.legs) < bet.leg_count:
         return (
-            f"{len(bet.legs)} of its {bet.leg_count} legs are matched to a game. Add the "
-            "rest with `sportstools bets leg` so it can get a closing price."
+            f"{len(bet.legs)} of its {bet.leg_count} legs are matched to a game. "
+            f"{steps.match_rest} so it can get a closing price."
         )
     moved = [str(number) for number, leg in enumerate(bet.legs, 1) if _moved(leg)]
     if moved:

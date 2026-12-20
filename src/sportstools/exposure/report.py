@@ -11,6 +11,7 @@ from datetime import tzinfo
 
 from sportstools.bets.bankroll import HELPLINE
 from sportstools.bets.report import bet_lines, count, open_line, pick
+from sportstools.bets.steps import COMMANDS, Steps
 from sportstools.exposure.tally import (
     Exposure,
     GameStakes,
@@ -187,8 +188,12 @@ def unstarted_line(item: Unstarted) -> str:
     )
 
 
-def sections(exposure: Exposure) -> list[tuple[str, list[str]]]:
-    """Each section with something in it: its title, and its lines, indented as an outline."""
+def sections(exposure: Exposure, *, steps: Steps) -> list[tuple[str, list[str]]]:
+    """Each section with something in it: its title, and its lines, indented as an outline.
+
+    An open bet with a step still to take names it as `steps` does: a command, or the web
+    app's Bets page.
+    """
     now = exposure.generated
     zone = now.tzinfo
     found = []
@@ -203,7 +208,9 @@ def sections(exposure: Exposure) -> list[tuple[str, list[str]]]:
             )
         )
     if other := exposure.other_bets:
-        found.append((OTHER_BETS, [line for bet in other for line in bet_lines(bet, now)]))
+        found.append(
+            (OTHER_BETS, [line for bet in other for line in bet_lines(bet, now, steps=steps)])
+        )
     if exposure.left_out:
         found.append((LEFT_OUT, [f"{item.league}: {item.reason}" for item in exposure.left_out]))
     return found
@@ -234,6 +241,7 @@ def render_text(exposure: Exposure) -> str:
     if said := remarks(exposure):
         parts.append("\n".join(said))
     parts += [
-        "\n".join([title, *(f"  {line}" for line in lines)]) for title, lines in sections(exposure)
+        "\n".join([title, *(f"  {line}" for line in lines)])
+        for title, lines in sections(exposure, steps=COMMANDS)
     ]
     return "\n\n".join(parts) + "\n\n" + "\n".join(notes(exposure))

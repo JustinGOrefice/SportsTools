@@ -36,6 +36,7 @@ from tests.api.builders import (
     make_engine,
     make_settings,
     network_client,
+    on_the_page,
 )
 from tests.bets.builders import bet, settled
 from tests.markets import entry, write_markets
@@ -701,10 +702,17 @@ def test_the_log_page_says_what_the_command_line_says(
     page = client.get("/api/bets").json()
 
     report = [page["heading"], *flat(page["sections"]), page["open"], *page["notes"]]
-    assert report == command_line("bets", "report")
+    printed = command_line("bets", "report")
+    # The steps it names are the page's: its button reads the closing prices.
+    assert report == [on_the_page(line) for line in printed]
+    assert flat(page["sections"])[-1] == (
+        "No bet has a closing price yet. Press Read closing prices within an hour of kickoff "
+        "to read them."
+    )
     assert page["heading"] == "Bet log at Thu Dec 10, 4:00 PM EST: 3 bets, 2 settled and 1 open"
     assert page["notice"] is None
-    assert flat([entry["item"] for entry in page["bets"]]) == command_line("bets", "list")
+    listed = [on_the_page(line) for line in command_line("bets", "list")]
+    assert flat([entry["item"] for entry in page["bets"]]) == listed
     # Newest first, each with its number and whether it is still open.
     assert [(entry["id"], entry["open"]) for entry in page["bets"]] == [
         (3, True),

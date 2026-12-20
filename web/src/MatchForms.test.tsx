@@ -15,7 +15,8 @@ const PARLAY = "4. Chiefs and Lions (parlay) +264 at FanDuel";
 const LOOKED_UP = "3. Dallas Cowboys +3.5 -105 at DraftKings";
 
 function bet(id: number, title: string, match: Match | null): BetItem {
-  return { id, open: true, item: item(title, "Sunday's early game. Placed Sun Dec 13."), match };
+  const placed = item(title, "Sunday's early game. Placed Sun Dec 13.");
+  return { id, open: true, item: placed, match, name_player: false };
 }
 
 /** The log with three bets in your own words, each still to be matched, above the others. */
@@ -38,7 +39,7 @@ const matched: BetChanged = {
       "Matched bet #6 to its game: Kansas City Chiefs -6.5 -110 at FanDuel, $10.00",
       "Dallas Cowboys at Kansas City Chiefs, Sun Dec 13, 1:00 PM EST",
     ),
-    item("Run `sportstools bets close` within an hour of kickoff to read its closing price."),
+    item("Press Read closing prices within an hour of kickoff to read its closing price."),
   ],
 };
 
@@ -175,5 +176,68 @@ describe("matching a bet to its game", () => {
     expect(asked).toEqual(["/api/bets", "POST /api/bets/6/link"]);
     expect(card(SPREAD).getByLabelText("Team")).toHaveProperty("value", "chiefs");
     expect(card(SPREAD).getByRole("button", { name: "Match bet 6" })).toHaveProperty("disabled", false);
+  });
+});
+
+describe("naming a prop's player", () => {
+  const MATCHED_PROP = "7. over 250.5 (player_pass_yds) -115 at FanDuel";
+  const named: BetChanged = {
+    lines: [
+      item("Bet #7 is now on Quinn Backer: Quinn Backer over 250.5 (player_pass_yds) -115 at FanDuel, $5.00"),
+      item("Press Read closing prices with props within an hour of kickoff to read its closing price."),
+    ],
+  };
+
+  /** The log with a prop matched to its game without its player, above the others. */
+  function withProp(nameIt = true): BetsPage {
+    const prop = { ...bet(7, MATCHED_PROP, null), name_player: nameIt };
+    return { ...log(), heading: "Bet log: 7 bets", bets: [prop, ...log().bets] };
+  }
+
+  async function openProp(answers: Record<string, unknown> = {}) {
+    const table: Record<string, unknown> = { "/api/bets": withProp(), ...answers };
+    const asked = serve(table);
+    open(links.bets);
+    await screen.findByRole("heading", { name: "Bet log: 7 bets" });
+    return { asked, table };
+  }
+
+  it("is offered under each bet the service says needs it, and no other", async () => {
+    await openProp();
+
+    expect(card(MATCHED_PROP).getByText("Name its player", { selector: "summary" })).toBeTruthy();
+    expect(card(MATCHED_PROP).queryByText("Match to its game")).toBeNull();
+    expect(card(PROP).queryByText("Name its player")).toBeNull();
+    expect(card(LOOKED_UP).queryByText("Name its player")).toBeNull();
+  });
+
+  it("names the player, says what the service said and reloads the log", async () => {
+    const { asked, table } = await openProp({ "POST /api/bets/7/player": named });
+    fireEvent.click(card(MATCHED_PROP).getByText("Name its player"));
+    type(MATCHED_PROP, "Player", " Quinn Backer ");
+
+    table["/api/bets"] = withProp(false);
+    fireEvent.click(card(MATCHED_PROP).getByRole("button", { name: "Name the player of bet 7" }));
+
+    const said = await card(MATCHED_PROP).findByText(/^Bet #7 is now on Quinn Backer/);
+    expect(said.closest("[role=status]")?.textContent).toContain("Read closing prices with props");
+    expect(asked).toEqual(["/api/bets", "POST /api/bets/7/player", "/api/bets"]);
+    expect(sent(1)).toEqual({ player: "Quinn Backer" });
+    expect(card(MATCHED_PROP).queryByText("Name its player")).toBeNull();
+    expect(card(MATCHED_PROP).getByRole("button", { name: "Settle bet 7" })).toBeTruthy();
+  });
+
+  it("says why in the service's words when no player is named, and keeps the form", async () => {
+    const why = "The bet cannot be saved:\n  The bet needs its player's name.";
+    const { asked } = await openProp({ "POST /api/bets/7/player": new Refusal(422, why) });
+
+    fireEvent.click(card(MATCHED_PROP).getByRole("button", { name: "Name the player of bet 7" }));
+
+    expect((await card(MATCHED_PROP).findByRole("alert")).textContent).toContain(
+      "The bet needs its player's name.",
+    );
+    expect(asked).toEqual(["/api/bets", "POST /api/bets/7/player"]);
+    // Left empty, the name is left out, so the service says what is missing.
+    expect(sent(1)).toEqual({});
   });
 });
