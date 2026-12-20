@@ -215,6 +215,24 @@ def test_a_prop_is_matched_with_the_player_and_line_it_was_logged_without(
     assert (linked.event_id, linked.player, linked.point) == (EVENT_ID, "Quinn Backer", 250.5)
 
 
+def test_a_bet_logged_once_its_game_kicked_off_is_not_told_to_match_it(
+    client: TestClient, recorder: Recorder, command_line: Callable[..., list[str]]
+) -> None:
+    recorder.now = SUNDAY_EVENING
+
+    response = add(client, **SPREAD)
+
+    # No form would appear under it, and the command line's `bets link` would refuse it.
+    assert flat(response.json()["lines"])[-1] == (
+        "It will not get a closing price: the game has kicked off."
+    )
+    assert matches(client) == {1: None}
+    options = ("--book", "fanduel", "--event", "Sunday's early game", "--market", "spreads")
+    options += ("--kickoff", "2026-12-13T13:00", "--pick", "KC", "--point", "-6.5")
+    printed = command_line("add", *options, "--odds", "-110", "--stake", "10")
+    assert printed[-1] == "It will not get a closing price: the game has kicked off."
+
+
 def test_a_parlay_s_legs_are_matched_one_at_a_time_as_on_the_command_line(
     client: TestClient, settings: Settings, command_line: Callable[..., list[str]]
 ) -> None:
@@ -465,8 +483,10 @@ def test_what_has_nothing_left_to_match_says_why_and_changes_nothing(
     assert [answer.json()["detail"] for answer in answers] == [
         "Bet #1 is matched to its game already: Dallas Cowboys at Kansas City Chiefs",
         "Bet #3 has settled, so it needs no closing price",
-        "Bet #1 is not a parlay. A bet of its own is matched to its game with "
-        "`sportstools bets link 1`.",
+        (
+            "Bet #1 is not a parlay. A bet of its own is matched to its game with "
+            "`sportstools bets link 1`."
+        ),
         "The log has no bet 9",
     ]
     assert read_log(settings.bets_file) == logged

@@ -792,11 +792,15 @@ def _check_leg_market(market: str, player: str | None, fields: MatchFields) -> N
     raise BetLogError(fields.leg_market.format(market=market))
 
 
+# Of a bet whose game had kicked off when it was logged or matched.
+KICKED_OFF = "It will not get a closing price: the game has kicked off."
+
+
 def _closing_hint(bet: Bet, event: Event | None, now: datetime, fields: Fields) -> str:
     """Whether and how the bet can be given a closing price, for the owner to read. A field
     it names is named as `fields` does: the command line's options, or a form's boxes."""
-    if event is not None and event.started(now):
-        return "It will not get a closing price: the game has kicked off."
+    if _kicked_off(bet, event, now):
+        return KICKED_OFF
     if bet.is_parlay and same_game(bet):
         return f"It will not get a closing price. {parlay_waiting(bet)}"
     if bet.is_parlay:
@@ -812,6 +816,17 @@ def _closing_hint(bet: Bet, event: Event | None, now: datetime, fields: Fields) 
             "prop market on the game."
         )
     return _no_close_yet(bet, fields)
+
+
+def _kicked_off(bet: Bet, event: Event | None, now: datetime) -> bool:
+    """Whether a bet's game has kicked off, so no close is left to read for it: the game
+    looked up, or the one a bet in your own words gives. A bet in your own words whose game
+    has kicked off is not offered a match either (`to_match`). A parlay's own kickoff is
+    not its legs', which are matched one at a time.
+    """
+    if event is not None:
+        return event.started(now)
+    return not bet.is_parlay and bet.kickoff is not None and bet.kickoff <= now
 
 
 def _no_close_yet(bet: Bet, fields: Fields) -> str:
