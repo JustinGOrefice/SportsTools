@@ -446,6 +446,7 @@ export const promosUnread: PromosPage = {
       "Limits: odds of -200 or longer",
     ),
   ],
+  entered: ["Sunday boost"],
   remarks: [],
   notes: ["Each promotion's own terms apply, and the tool checks only the limits entered with it."],
   prices: {
@@ -493,6 +494,7 @@ export const promosRead: PromosPage = {
       ),
     ),
   ],
+  entered: ["Sunday boost", "Parlay cover", "Two-leg boost"],
   remarks: ["1 promotion has expired and is left out."],
   notes: [
     "Expected value is the average profit in dollars if the same bet were made many times.",

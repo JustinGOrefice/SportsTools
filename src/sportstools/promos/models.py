@@ -13,7 +13,7 @@ import tomllib
 from collections.abc import Iterable
 from datetime import date, datetime, time
 from pathlib import Path
-from typing import Annotated, ClassVar, Literal, Self
+from typing import Annotated, ClassVar, Literal, Self, get_args
 from zoneinfo import ZoneInfo
 
 from pydantic import (
@@ -21,10 +21,12 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    TypeAdapter,
     ValidationError,
     field_validator,
     model_validator,
 )
+from pydantic_core import PydanticCustomError
 
 from sportstools.odds.maths import decimal_from_american
 from sportstools.odds.models import DRAFTKINGS, FANDUEL, FEATURED_MARKETS, OUTRIGHTS, Event
@@ -59,6 +61,31 @@ AmericanOdds = Annotated[float, Field(allow_inf_nan=False)]
 
 class PromoFileError(Exception):
     """The promotions file is missing, or something in it cannot be used."""
+
+
+# The kinds of refusal of a promotion as a whole, whose words name the file's settings. The
+# file's own refusals say them as they are, and the web app's form says each in words that
+# name its boxes (`api/promo_form.py`).
+FUTURES_KIND = "futures_kind"
+FUTURES_KICKOFF = "futures_kickoff"
+ODDS_ORDER = "odds_order"
+KICKOFF_ORDER = "kickoff_order"
+PARLAY_TYPE_ALONE = "parlay_type_alone"
+FUTURES_PARLAY = "futures_parlay"
+WAGERING_OR_PLAYTHROUGH = "wagering_or_playthrough"
+REWARD_AND_BONUS = "reward_and_bonus"
+REWARD_VALUE_ALONE = "reward_value_alone"
+REWARD_WITHOUT_VALUE = "reward_without_value"
+REWARD_BONUS_VALUE = "reward_bonus_value"
+NO_REWARD = "no_reward"
+WIN_AND_SEVERAL = "win_and_several"
+NO_LEGS_BOOST = "no_legs_boost"
+BOOST_BY_LEGS_AND_BOOST = "boost_by_legs_and_boost"
+LEGS_AND_MIN_LEGS = "legs_and_min_legs"
+NO_BOOST = "no_boost"
+BOOSTED_NO_GAME = "boosted_no_game"
+BOOSTED_SPORTS = "boosted_sports"
+BOOSTED_NO_DAY = "boosted_no_day"
 
 
 # The markets a promotion can name: a game's featured markets, or a competition's futures.
@@ -150,13 +177,16 @@ class Promotion(BaseModel):
         if not self.futures:
             return self
         if not self.takes_futures:
-            raise ValueError(
-                "only a profit boost, a bonus bet or a no-sweat bet can be used on a futures market"
+            raise PydanticCustomError(
+                FUTURES_KIND,
+                "only a profit boost, a bonus bet or a no-sweat bet can be used on a futures "
+                "market",
             )
         if self.kickoff_from is not None or self.kickoff_to is not None:
-            raise ValueError(
+            raise PydanticCustomError(
+                FUTURES_KICKOFF,
                 "a futures bet has no game to kick off: name the competition as the sport "
-                "and leave out kickoff_from and kickoff_to"
+                "and leave out kickoff_from and kickoff_to",
             )
         return self
 
@@ -170,14 +200,14 @@ class Promotion(BaseModel):
     def _odds_in_order(self) -> Self:
         low, high = self.min_price, self.max_price
         if low is not None and high is not None and low > high:
-            raise ValueError("min_odds is longer than max_odds")
+            raise PydanticCustomError(ODDS_ORDER, "min_odds is longer than max_odds")
         return self
 
     @model_validator(mode="after")
     def _kickoffs_in_order(self) -> Self:
         first, last = self.kickoff_from, self.kickoff_to
         if first is not None and last is not None and first > last:
-            raise ValueError("kickoff_from is after kickoff_to")
+            raise PydanticCustomError(KICKOFF_ORDER, "kickoff_from is after kickoff_to")
         return self
 
     @property
@@ -309,9 +339,14 @@ class ProfitBoost(_TakesProps):
     @model_validator(mode="after")
     def _parlays_allowed(self) -> Self:
         if self.parlay_type != "any" and not self.parlays:
-            raise ValueError("parlay_type is for a boost that takes parlays: add parlays = true")
+            raise PydanticCustomError(
+                PARLAY_TYPE_ALONE,
+                "parlay_type is for a boost that takes parlays: add parlays = true",
+            )
         if self.parlays and self.futures:
-            raise ValueError("a futures bet is one outcome: leave out parlays")
+            raise PydanticCustomError(
+                FUTURES_PARLAY, "a futures bet is one outcome: leave out parlays"
+            )
         return self
 
     def as_parlay(self) -> ParlayBoost:
@@ -378,7 +413,9 @@ class DepositMatch(Promotion):
     @model_validator(mode="after")
     def _one_requirement(self) -> Self:
         if (self.wagering is None) == (self.playthrough is None):
-            raise ValueError("give either wagering or playthrough")
+            raise PydanticCustomError(
+                WAGERING_OR_PLAYTHROUGH, "give either wagering or playthrough"
+            )
         return self
 
     @property
@@ -425,34 +462,41 @@ class BetAndGet(_PaysInBonusBets):
     def _one_reward(self) -> Self:
         if self.reward is not None or self.reward_value is not None:
             if self.bonus is not None:
-                raise ValueError(
-                    "reward and reward_value take the place of bonus: give one or the other"
+                raise PydanticCustomError(
+                    REWARD_AND_BONUS,
+                    "reward and reward_value take the place of bonus: give one or the other",
                 )
             if self.reward is None:
-                raise ValueError('reward_value needs the reward it is for: reward = "..."')
+                raise PydanticCustomError(
+                    REWARD_VALUE_ALONE, 'reward_value needs the reward it is for: reward = "..."'
+                )
             if self.reward_value is None:
-                raise ValueError(
+                raise PydanticCustomError(
+                    REWARD_WITHOUT_VALUE,
                     "give reward_value: what the reward is worth to you in dollars, "
-                    "which can be less than its price"
+                    "which can be less than its price",
                 )
             if "bonus_bet_value" in self.model_fields_set:
-                raise ValueError(
+                raise PydanticCustomError(
+                    REWARD_BONUS_VALUE,
                     "bonus_bet_value is for bonus bets; a reward that is not one is counted "
-                    "at reward_value"
+                    "at reward_value",
                 )
         elif self.bonus is None:
-            raise ValueError(
+            raise PydanticCustomError(
+                NO_REWARD,
                 "give bonus, the bonus bets it earns, or reward and reward_value for a "
-                "reward that is not a bonus bet"
+                "reward that is not a bonus bet",
             )
         return self
 
     @model_validator(mode="after")
     def _one_bet_to_win(self) -> Self:
         if self.requires_win and self.over_several_bets:
-            raise ValueError(
+            raise PydanticCustomError(
+                WIN_AND_SEVERAL,
                 "requires_win is for one qualifying bet, and over_several_bets spreads the "
-                "stake over more than one: give one or the other"
+                "stake over more than one: give one or the other",
             )
         return self
 
@@ -516,25 +560,30 @@ class ParlayBoost(_Parlay, _TakesProps):
     @classmethod
     def _some_legs(cls, value: dict[int, float] | None) -> dict[int, float] | None:
         if value is not None and not value:
-            raise ValueError("give a boost for at least one number of legs, as in { 2 = 5 }")
+            raise PydanticCustomError(
+                NO_LEGS_BOOST, "give a boost for at least one number of legs, as in { 2 = 5 }"
+            )
         return value if value is None else dict(sorted(value.items()))
 
     @model_validator(mode="after")
     def _one_boost(self) -> Self:
         if self.boost_by_legs is not None:
             if (self.boost, self.legs, self.min_legs) != (None, None, None):
-                raise ValueError(
+                raise PydanticCustomError(
+                    BOOST_BY_LEGS_AND_BOOST,
                     "boost_by_legs takes the place of boost, legs and min_legs: give one or "
-                    "the other"
+                    "the other",
                 )
         elif self.legs is not None and self.min_legs is not None:
-            raise ValueError(
-                "legs is that many legs exactly and min_legs that many or more: give one"
+            raise PydanticCustomError(
+                LEGS_AND_MIN_LEGS,
+                "legs is that many legs exactly and min_legs that many or more: give one",
             )
         elif self.boost is None or (self.legs is None and self.min_legs is None):
-            raise ValueError(
+            raise PydanticCustomError(
+                NO_BOOST,
                 "give boost with legs or min_legs, or boost_by_legs for a boost that grows "
-                "with the legs"
+                "with the legs",
             )
         return self
 
@@ -629,15 +678,21 @@ class BoostedPrice(Promotion):
     def _names_its_game(self) -> Self:
         # Every game read costs a credit for each market, so the bet's game is asked for.
         if not self.games:
-            raise ValueError('a boosted price needs its game: games = ["part of a team\'s name"]')
+            raise PydanticCustomError(
+                BOOSTED_NO_GAME,
+                'a boosted price needs its game: games = ["part of a team\'s name"]',
+            )
         if len(self.sports) > 1:
-            raise ValueError("a boosted price is on one game, so it names one sport")
+            raise PydanticCustomError(
+                BOOSTED_SPORTS, "a boosted price is on one game, so it names one sport"
+            )
         # A team's name fits its next game as well as this one. Without a day, the bet
         # would pass to that game once this one is over and off the list.
         if self.kickoff_to is None and self.expires is None:
-            raise ValueError(
+            raise PydanticCustomError(
+                BOOSTED_NO_DAY,
                 "a boosted price needs the day of its game or its expiry: "
-                "kickoff_to = 2026-12-13, or expires"
+                "kickoff_to = 2026-12-13, or expires",
             )
         return self
 
@@ -676,10 +731,21 @@ type AnyPromotion = (
 )
 
 
+# Each kind of promotion by its `kind`, as the file names it.
+KINDS: dict[str, type[Promotion]] = {
+    get_args(model.model_fields["kind"].annotation)[0]: model
+    for model in get_args(AnyPromotion.__value__)
+}
+
+OnePromotion = Annotated[AnyPromotion, Field(discriminator="kind")]
+
+_ONE = TypeAdapter[AnyPromotion](OnePromotion)
+
+
 class _File(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    promotion: tuple[Annotated[AnyPromotion, Field(discriminator="kind")], ...] = ()
+    promotion: tuple[OnePromotion, ...] = ()
 
 
 def parse_promotions(text: str) -> list[AnyPromotion]:
@@ -692,6 +758,15 @@ def parse_promotions(text: str) -> list[AnyPromotion]:
         return list(_File.model_validate(data).promotion)
     except ValidationError as error:
         raise PromoFileError(_problems(data, error)) from None
+
+
+def validate_promotion(settings: object) -> AnyPromotion:
+    """One promotion from its settings, as a `[[promotion]]` table of the file holds them.
+
+    A promotion that cannot be used raises pydantic's `ValidationError`, whose problems
+    are placed under the kind it was checked as, or nowhere when the kind itself is wrong.
+    """
+    return _ONE.validate_python(settings)
 
 
 def load_promotions(path: Path) -> list[AnyPromotion]:
@@ -733,19 +808,6 @@ def _problems(data: object, error: ValidationError) -> str:
     return "the promotions file has problems:\n  " + "\n  ".join(lines)
 
 
-_KINDS = frozenset(
-    {
-        "bonus_bet",
-        "profit_boost",
-        "no_sweat",
-        "deposit_match",
-        "bet_and_get",
-        "parlay_boost",
-        "parlay_insurance",
-    }
-)
-
-
 def _is_kind_tag(part: object) -> bool:
     """Whether a part of an error's location is the kind pydantic matched, not a setting."""
-    return isinstance(part, str) and part in _KINDS
+    return isinstance(part, str) and part in KINDS

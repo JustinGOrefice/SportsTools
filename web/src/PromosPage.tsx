@@ -3,19 +3,31 @@ import type { SubmitEvent } from "react";
 
 import { get, paths, post } from "./api";
 import { Lines, Loaded, Notes, Outline, PricesBar, Prose } from "./components";
-import type { PromosPage as Promos, SameGameCheck, SameGameLogged, SameGamePair } from "./types";
+import { AddPromotion, RemovePromotion } from "./PromoForm";
+import type {
+  PromoChanged,
+  PromosPage as Promos,
+  SameGameCheck,
+  SameGameLogged,
+  SameGamePair,
+} from "./types";
 import { useReport } from "./useReport";
 
 /**
  * The best use of each promotion in the promotions file. Opening the page shows what the
  * prices last read allow. Prices are only read when the button is pressed.
  *
+ * A promotion can be added to the file with the form at the top, and one that has been used
+ * taken out of it with the button under it. Neither reads prices.
+ *
  * Under a parlay boost, each same-game parlay listed has a form to check the price the
  * book's app offers for it. A check reads no prices, so it costs nothing. A price worth
  * taking can be logged, once placed, with a press.
  */
 export function PromosPage() {
-  const { report, acting, actionError, act } = useReport<Promos>(paths.promos);
+  const { report, acting, actionError, act, again } = useReport<Promos>(paths.promos);
+  // What taking a promotion out said, shown once its card has gone.
+  const [removed, setRemoved] = useState<PromoChanged | null>(null);
   return (
     <main>
       <Loaded report={report} loading="Loading.">
@@ -30,17 +42,45 @@ export function PromosPage() {
                 act(paths.promoPrices);
               }}
             />
+            <AddPromotion
+              onAdded={() => {
+                setRemoved(null);
+                again();
+              }}
+            />
+            {removed !== null && (
+              <div role="status">
+                <Outline items={removed.lines} />
+              </div>
+            )}
             <Outline
               items={page.promotions}
-              after={(index) =>
-                page.same_game
-                  .filter((pair) => pair.section === index)
-                  .map((pair) => (
-                    // A new read can list other pairs under the same numbers, so a check
-                    // made against the last list is cleared with it.
-                    <PriceCheck key={`${page.heading} ${String(pair.number)} ${pair.pair}`} pair={pair} />
-                  ))
-              }
+              // Each card is keyed by its promotion, so a question asked under one stays with
+              // it when another is added or taken out.
+              keyOf={(index) => page.entered[index] ?? `at ${String(index)}`}
+              after={(index) => {
+                const name = page.entered[index];
+                return (
+                  <>
+                    {page.same_game
+                      .filter((pair) => pair.section === index)
+                      .map((pair) => (
+                        // A new read can list other pairs under the same numbers, so a check
+                        // made against the last list is cleared with it.
+                        <PriceCheck key={`${page.heading} ${String(pair.number)} ${pair.pair}`} pair={pair} />
+                      ))}
+                    {name !== undefined && (
+                      <RemovePromotion
+                        name={name}
+                        onRemoved={(said) => {
+                          setRemoved(said);
+                          again();
+                        }}
+                      />
+                    )}
+                  </>
+                );
+              }}
             />
             <Lines lines={page.remarks} />
             <Notes notes={page.notes} />

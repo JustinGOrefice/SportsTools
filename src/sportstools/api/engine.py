@@ -12,17 +12,18 @@ service calls them for a press of a button alone.
 
 Everything returned is real league or betting data. It is sent to the browser and stored
 nowhere. The engine keeps the result of a backtest it runs, which is made of public
-results and made-up leagues, and writes the bet log when a bet is added or settled from
-the app, as the command line would.
+results and made-up leagues. It writes the bet log when a bet is added or settled from
+the app, as the command line would, and the promotions file when a promotion is added or
+taken out there.
 """
 
 import threading
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 
-from sportstools.api import reports
+from sportstools.api import promo_form, reports
 from sportstools.api.reports import PriceState
 from sportstools.api.schemas import Weeks
 from sportstools.backtest.command import (
@@ -72,6 +73,7 @@ from sportstools.projections.models import Dataset
 from sportstools.projections.nflverse import DATASET_MAX_AGE, load_dataset
 from sportstools.projections.outlook import Projector
 from sportstools.projections.sources import build_source
+from sportstools.promos.entry import PromoEntryError, add_promotion, remove_promotion
 from sportstools.promos.models import (
     PENNSYLVANIA,
     AnyPromotion,
@@ -134,6 +136,11 @@ PRICES_NOT_KEPT = (
 PAIRS_CHANGED = (
     "The same-game parlays listed have changed since the page was loaded. Load the page "
     "again and check the price against the new list."
+)
+# What the Promotions page says while there is no promotions file: its form makes one.
+NO_PROMOS_FILE = (
+    "There is no promotions file at {path} yet. Add a promotion here, which makes it, or "
+    "copy promos.example.toml to promos.toml and enter your own."
 )
 NOT_WORTH_LOGGING = (
     "This price is not worth taking with the boost, so it is not logged. Check it again, "
@@ -349,6 +356,9 @@ class Engine:
         self._reading = threading.Lock()
         self._backtesting = threading.Lock()
         self._logging = threading.Lock()
+        # One change to the promotions file at a time, a read's pruning included, so two
+        # cannot each write the file over the other's change.
+        self._promo_file = threading.Lock()
         # The last backtest run here, when the store could not keep it.
         self._unsaved_run: BacktestRun | None = None
         self._limiter = RateLimiter(MAX_CALLS_PER_MINUTE, MINUTE)
@@ -657,12 +667,36 @@ class Engine:
         """
         path = self.settings.promos_file
         try:
-            return prune_promotions(path, self._now())
-        except PromoFileError as error:
+            with self._promo_file:
+                return prune_promotions(path, self._now())
+        except PromoFileError:
             if path.exists():
                 raise
             # No promotion has been entered, which is where everyone starts and not a failure.
-            return sentence(str(error))
+            return NO_PROMOS_FILE.format(path=path)
+
+    def add_promotion(self, settings: Mapping[str, object]) -> reports.PromoChangedOut:
+        """Add a promotion typed in on the page to the end of the promotions file, which is
+        made if there is none yet, and say what was added, as the page will list it.
+
+        `settings` are named as the file names them. A refusal of one names the Add a
+        promotion form's boxes where the file's checks name its settings.
+        """
+        now = self._now()
+        try:
+            with self._promo_file:
+                text = add_promotion(self.settings.promos_file, settings, now)
+        except PromoEntryError as error:
+            raise BadRequestError(sentence(promo_form.cannot_add(error.issues, settings))) from None
+        return reports.promo_changed(text)
+
+    def remove_promotion(self, name: str) -> reports.PromoChangedOut:
+        """Take the promotion with this name out of the promotions file, as when it has been
+        used, and say which it was. Every other line of the file stays as it was."""
+        now = self._now()
+        with self._promo_file:
+            text = remove_promotion(self.settings.promos_file, name, now)
+        return reports.promo_changed(text)
 
     def smart_bets(self) -> reports.SmartBetsPage:
         """The bets that beat the fair price, from the prices already kept. It reads none."""

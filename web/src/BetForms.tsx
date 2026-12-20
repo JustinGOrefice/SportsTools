@@ -1,8 +1,9 @@
 import { useState } from "react";
-import type { ReactNode, SubmitEvent } from "react";
+import type { SubmitEvent } from "react";
 
 import { paths, post } from "./api";
 import { Outline, Prose } from "./components";
+import { failure, Field, figure, moment, SPORTS, words } from "./forms";
 import type { BetChanged } from "./types";
 
 // The forms that add a bet to the log and settle one, as `bets add` and `bets settle` do.
@@ -17,47 +18,6 @@ type Sending =
   | { status: "sending" }
   | { status: "done"; changed: BetChanged }
   | { status: "error"; message: string };
-
-function failure(error: unknown): string {
-  return error instanceof Error ? error.message : "Something went wrong.";
-}
-
-/** A value typed, or undefined when the box was left empty, so the service's default holds. */
-function words(text: string): string | undefined {
-  const typed = text.trim();
-  return typed === "" ? undefined : typed;
-}
-
-/**
- * A figure typed, such as +180 or -6.5. One that is not a number goes as typed, so the
- * service says what is wrong with it.
- */
-function figure(text: string): number | string | undefined {
-  const typed = words(text);
-  if (typed === undefined) return undefined;
-  const value = Number(typed);
-  return Number.isFinite(value) ? value : typed;
-}
-
-/**
- * A day and a time of day joined as the service reads them, such as 2026-12-13T13:00. A day
- * alone is the start of it there. A time with no day goes as typed, so the service says what
- * is missing.
- */
-function moment(day: string, time: string): string | undefined {
-  const parts = [words(day), words(time)].filter((part) => part !== undefined);
-  return parts.length === 0 ? undefined : parts.join("T");
-}
-
-/** The sports a game can be looked up in, each by the odds provider's name for it. */
-const SPORTS: [string, string][] = [
-  ["americanfootball_nfl", "NFL"],
-  ["americanfootball_ncaaf", "College football"],
-  ["basketball_nba", "NBA"],
-  ["basketball_ncaab", "College basketball"],
-  ["icehockey_nhl", "NHL"],
-  ["baseball_mlb", "MLB"],
-];
 
 const MARKETS: [string, string][] = [
   ["h2h", "Moneyline"],
@@ -146,30 +106,6 @@ function betBody(draft: Draft): Record<string, unknown> {
     placed: moment(draft.placedDay, draft.placedTime),
     note: draft.note.trim(),
   };
-}
-
-function Field({
-  id,
-  label,
-  hint,
-  children,
-}: {
-  id: string;
-  label: string;
-  hint?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
-      {hint !== undefined && (
-        <span className="soft" id={`${id}-hint`}>
-          {hint}
-        </span>
-      )}
-      {children}
-    </div>
-  );
 }
 
 /**

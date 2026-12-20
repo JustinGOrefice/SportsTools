@@ -520,8 +520,8 @@ def test_without_a_promotions_file_the_page_says_how_to_make_one(
     client: TestClient, settings: Settings, odds_api: FakeOddsApi
 ) -> None:
     how = (
-        f"There is no promotions file at {settings.promos_file}. Copy promos.example.toml to "
-        "promos.toml and enter your own, or pass --file."
+        f"There is no promotions file at {settings.promos_file} yet. Add a promotion here, which "
+        "makes it, or copy promos.example.toml to promos.toml and enter your own."
     )
 
     for response in (

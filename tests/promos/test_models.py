@@ -3,10 +3,12 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
+from pydantic import ValidationError
 
 from sportstools.odds.models import Event
 from sportstools.odds.the_odds_api import NFL
 from sportstools.promos.models import (
+    KINDS,
     BetAndGet,
     BonusBet,
     BoostedPrice,
@@ -18,6 +20,7 @@ from sportstools.promos.models import (
     PromoFileError,
     load_promotions,
     parse_promotions,
+    validate_promotion,
 )
 from tests.promos.builders import promotion
 
@@ -649,6 +652,42 @@ def test_every_problem_is_listed() -> None:
         "the promotions file has problems:",
         "  promotion 2: name: Field required",
         "  promotion 2: amount: Input should be greater than 0",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("change", "problem"),
+    [
+        (('games = ["Home"]\n', ""), "  promotion 1 (A): a boosted price needs its game"),
+        (("odds = 130", 'odds = "high"'), "  promotion 1 (A): odds: Input should be"),
+    ],
+)
+def test_a_boosted_price_s_problem_names_the_setting_not_the_kind(
+    change: tuple[str, str], problem: str
+) -> None:
+    with pytest.raises(PromoFileError) as error:
+        parse_promotions(BOOSTED.replace(*change))
+
+    assert str(error.value).splitlines()[1].startswith(problem)
+
+
+def test_every_kind_is_known_by_its_name_in_the_file() -> None:
+    kinds = {type(entry).__name__: entry.kind for entry in load_promotions(EXAMPLE)}
+
+    assert {name: KINDS[kind].__name__ for name, kind in kinds.items()} == {
+        name: name for name in kinds
+    }
+    assert len(KINDS) == len(kinds)
+
+
+def test_one_promotion_is_checked_on_its_own() -> None:
+    settings = {"name": "Bonus", "book": "fanduel", "kind": "bonus_bet", "amount": 5}
+
+    assert validate_promotion(settings) == promotion("bonus_bet", name="Bonus", amount=5)
+    with pytest.raises(ValidationError) as refused:
+        validate_promotion(settings | {"min_odds": 300, "max_odds": -200})
+    assert [(issue["type"], issue["loc"]) for issue in refused.value.errors()] == [
+        ("odds_order", ("bonus_bet",))
     ]
 
 

@@ -1107,7 +1107,8 @@ output holds your real league data, so it should not be committed or posted anyw
 ## Promotions
 
 `sportstools promos` values each promotion you hold at FanDuel or DraftKings and picks the
-bet that makes the most of it. You enter your promotions in `promos.toml`:
+bet that makes the most of it. You enter your promotions in `promos.toml`, by hand or with
+the web app's **Add a promotion** form (see "Web app" below):
 
 ```bash
 cp promos.example.toml promos.toml    # then replace the examples with your own
@@ -1905,6 +1906,13 @@ code the command line runs, so the two cannot disagree:
   taking, **Log this bet** adds it to the bet log as that command would, at the stake the
   check gives, with its legs matched to the game. It checks the price again first, so a
   price not worth taking is not logged.
+  **Add a promotion** adds one to `promos.toml`, with a box for each setting its kind
+  takes, and makes the file when there is none yet. It goes at the end of the file as a
+  `[[promotion]]` table, as you would type it, and every line already there stays as it
+  was. A promotion that is over already, or whose name another one has, is not added, and
+  a value that cannot be used is named by its box, such as "Fill in Amount, in dollars."
+  Under each promotion, **Remove** takes it out of the file once you have used it, with
+  the comment lines just above it, after asking. Neither reads prices.
 - **Smart bets.** What `smart-bets` prints with its defaults, with the stakes held to your
   bankroll rules when your rules file exists.
 - **Bets.** What `bets report`, `bets list`, `bets bankroll` and `bets summary` print, on

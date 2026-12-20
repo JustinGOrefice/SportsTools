@@ -5,6 +5,9 @@ import { promosRead, promosUnread, sameGameLogged, sameGameShort, sameGameWorth 
 import { links } from "./router";
 import { bodiesSent, headersSent, open, Refusal, serve } from "./testing";
 
+/** The box for the price the app offers for the first same-game parlay listed. */
+const PRICE_BOX = "Price the app offers for 1. Kansas City Chiefs -6.5 + Under 47.5";
+
 describe("the promotions page", () => {
   it("opens without reading a price", async () => {
     const asked = serve({ "/api/promos": promosUnread, "POST /api/promos/prices": promosRead });
@@ -49,7 +52,7 @@ describe("the promotions page", () => {
     open(links.promos);
 
     await screen.findByRole("heading", { name: "Promotions" });
-    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Check price" })).toBeNull();
   });
 
   it("checks the price typed for a same-game parlay, reading no prices, and shows how to log it", async () => {
@@ -58,7 +61,7 @@ describe("the promotions page", () => {
     const asked = serve({ "/api/promos": promosRead, [check]: sameGameWorth });
     open(links.promos);
 
-    const box = await screen.findByLabelText("Price the app offers for 1. Kansas City Chiefs -6.5 + Under 47.5");
+    const box = await screen.findByLabelText(PRICE_BOX);
     const button = screen.getByRole("button", { name: "Check price" });
     // Nothing typed, nothing to check.
     expect(button).toHaveProperty("disabled", true);
@@ -82,10 +85,10 @@ describe("the promotions page", () => {
       "POST /api/promos/same-game/log": sameGameLogged,
     });
     open(links.promos);
-    fireEvent.change(await screen.findByRole("textbox"), { target: { value: " +300 " } });
+    fireEvent.change(await screen.findByLabelText(PRICE_BOX), { target: { value: " +300 " } });
     fireEvent.click(screen.getByRole("button", { name: "Check price" }));
     // The price is edited after the check: the bet is logged at the price checked.
-    fireEvent.change(await screen.findByRole("textbox"), { target: { value: "+400" } });
+    fireEvent.change(await screen.findByLabelText(PRICE_BOX), { target: { value: "+400" } });
 
     fireEvent.click(await screen.findByRole("button", { name: "Log this bet" }));
 
@@ -118,7 +121,7 @@ describe("the promotions page", () => {
       ),
     });
     open(links.promos);
-    fireEvent.change(await screen.findByRole("textbox"), { target: { value: "+300" } });
+    fireEvent.change(await screen.findByLabelText(PRICE_BOX), { target: { value: "+300" } });
     fireEvent.click(screen.getByRole("button", { name: "Check price" }));
 
     fireEvent.click(await screen.findByRole("button", { name: "Log this bet" }));
@@ -135,7 +138,7 @@ describe("the promotions page", () => {
     });
     open(links.promos);
 
-    fireEvent.change(await screen.findByRole("textbox"), { target: { value: "+150" } });
+    fireEvent.change(await screen.findByLabelText(PRICE_BOX), { target: { value: "+150" } });
     fireEvent.click(screen.getByRole("button", { name: "Check price" }));
 
     expect(await screen.findByText(/^Not worth taking/)).toBeTruthy();
@@ -151,8 +154,8 @@ describe("the promotions page", () => {
     });
     open(links.promos);
 
-    fireEvent.change(await screen.findByRole("textbox"), { target: { value: "+50" } });
-    fireEvent.submit(screen.getByRole("textbox"));
+    fireEvent.change(await screen.findByLabelText(PRICE_BOX), { target: { value: "+50" } });
+    fireEvent.submit(screen.getByLabelText(PRICE_BOX));
 
     expect((await screen.findByRole("alert")).textContent).toBe(
       "'+50' is not American odds, such as +250 or -120.",
