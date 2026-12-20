@@ -1,0 +1,134 @@
+import { fireEvent, screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+import { betsPage, item } from "./fixtures";
+import { links } from "./router";
+import { bodiesSent, open, Refusal, serve } from "./testing";
+import type { BetChanged, BetsPage, Closing } from "./types";
+
+const DUE: Closing = {
+  lines: [
+    "Kicking off in the next 60 minutes: bet #3.",
+    "Prices come from The Odds API, which reported 480 credits left this month at Sun Dec 20, 12:30 PM EST.",
+  ],
+  can_read: true,
+  main: true,
+  credits: 2,
+  props: false,
+  prop_credits: 0,
+};
+
+const read: BetChanged = {
+  lines: [
+    item("Closing prices at Sun Dec 20, 12:30 PM EST"),
+    item(
+      "#3 Dallas Cowboys +3.5 -105 at DraftKings, $10.00",
+      "Dallas Cowboys at Kansas City Chiefs",
+      "Closing line: +3.5 at -110, seen 30 min before kickoff. Your price pays 2.3% more.",
+    ),
+  ],
+};
+
+function log(closing: Closing | null): BetsPage {
+  return { ...betsPage, closing };
+}
+
+function prices() {
+  return within(screen.getByRole("region", { name: "Closing prices" }));
+}
+
+function sent(index: number): unknown {
+  return JSON.parse(bodiesSent()[index] as string);
+}
+
+async function openLog(closing: Closing | null, answers: Record<string, unknown> = {}) {
+  const table: Record<string, unknown> = { "/api/bets": log(closing), ...answers };
+  const asked = serve(table);
+  open(links.bets);
+  await screen.findByRole("heading", { name: "Bet log: 3 bets" });
+  return { asked, table };
+}
+
+describe("the closing prices on the Bets page", () => {
+  it("say what is due and what a read costs, and read nothing until the button is pressed", async () => {
+    const { asked } = await openLog(DUE);
+
+    expect(prices().getByText("Kicking off in the next 60 minutes: bet #3.")).toBeTruthy();
+    expect(prices().getByText(/^Prices come from The Odds API/)).toBeTruthy();
+    expect(prices().getByRole("button", { name: "Read closing prices (2 credits)" })).toBeTruthy();
+    // No prop is due, so there is no read of the props to offer.
+    expect(prices().queryByRole("button", { name: /with props/ })).toBeNull();
+    expect(asked).toEqual(["/api/bets"]);
+  });
+
+  it("are read with the button, which shows what the service said and reloads the log", async () => {
+    const { asked, table } = await openLog(DUE, { "POST /api/bets/close": read });
+    table["/api/bets"] = log({ ...DUE, credits: 0 });
+
+    fireEvent.click(prices().getByRole("button", { name: "Read closing prices (2 credits)" }));
+
+    const said = await prices().findByRole("status");
+    expect(said.textContent).toContain("Closing line: +3.5 at -110");
+    expect(asked).toEqual(["/api/bets", "POST /api/bets/close", "/api/bets"]);
+    expect(sent(1)).toEqual({ props: false });
+    // Read again within ten minutes, the same prices are reused for nothing.
+    expect(await prices().findByRole("button", { name: "Read closing prices" })).toBeTruthy();
+  });
+
+  it("offer the player props apart, counting the rest in what they could cost", async () => {
+    const both: Closing = { ...DUE, props: true, prop_credits: 3 };
+    const { asked } = await openLog(both, { "POST /api/bets/close": read });
+
+    fireEvent.click(prices().getByRole("button", { name: "Read closing prices with props (up to 5 credits)" }));
+
+    await prices().findByRole("status");
+    expect(asked).toEqual(["/api/bets", "POST /api/bets/close", "/api/bets"]);
+    expect(sent(1)).toEqual({ props: true });
+  });
+
+  it("offer only the props when only props are due", async () => {
+    await openLog({ ...DUE, main: false, credits: 0, props: true, prop_credits: 1 });
+
+    expect(prices().getAllByRole("button").map((button) => button.textContent)).toEqual([
+      "Read closing prices with props (up to 1 credit)",
+    ]);
+  });
+
+  it("cannot be read without a key, and say why in the service's words", async () => {
+    const why = "No API key for The Odds API is set, so prices cannot be read.";
+    await openLog({ ...DUE, lines: [DUE.lines[0] ?? "", why], can_read: false });
+
+    expect(prices().getByText(why)).toBeTruthy();
+    expect(prices().getByRole("button", { name: "Read closing prices (2 credits)" })).toHaveProperty(
+      "disabled",
+      true,
+    );
+  });
+
+  it("say when the next game kicks off, with no button, while none is due", async () => {
+    await openLog(betsPage.closing);
+
+    expect(prices().getByText(/^No open bet kicks off in the next 60 minutes\./)).toBeTruthy();
+    expect(prices().queryByRole("button")).toBeNull();
+  });
+
+  it("are left out when no open bet can be given one", async () => {
+    await openLog(null);
+
+    expect(screen.queryByRole("region", { name: "Closing prices" })).toBeNull();
+  });
+
+  it("say why in the service's words when a read fails, and keep the log as it was", async () => {
+    const why = "The Odds API quota for this month is used up";
+    const { asked } = await openLog(DUE, { "POST /api/bets/close": new Refusal(429, why) });
+
+    fireEvent.click(prices().getByRole("button", { name: "Read closing prices (2 credits)" }));
+
+    expect((await prices().findByRole("alert")).textContent).toBe(why);
+    expect(asked).toEqual(["/api/bets", "POST /api/bets/close"]);
+    expect(prices().getByRole("button", { name: "Read closing prices (2 credits)" })).toHaveProperty(
+      "disabled",
+      false,
+    );
+  });
+});

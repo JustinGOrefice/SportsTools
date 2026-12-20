@@ -1929,9 +1929,15 @@ code the command line runs, so the two cannot disagree:
   your own words, **Match to its game** looks its game up by a team's name, as `bets link`
   does, so it can get a closing price, and asks for its line or its player when the bet
   was logged without one. Under a parlay, **Match leg** matches its legs one at a time, as
-  `bets leg` does, and asks how many legs it has until that is known. Neither costs
-  credits, and either is offered only while the bet can still get a closing price, before
-  its game kicks off. Reading closing prices stays with `bets close`.
+  `bets leg` does, and asks how many legs it has until that is known. Under a prop matched
+  to its game without its player, **Name its player** names it, as `bets player` does. None
+  of them costs credits, and each is offered only while the bet can still get a closing
+  price, before its game kicks off. Above the bets, **Closing prices** says which open bets
+  kick off in the next 60 minutes, or which is next. **Read closing prices** reads them, as
+  `bets close` does, and **Read closing prices with props** reads the player props as
+  well, as `bets close --props` does. Each button says what its read costs before you
+  press it. What the page says about the log names these buttons and forms where the
+  command line names its commands.
 - **Review.** What `review` prints, on four tabs. Lineups has, for one league at a time,
   the lineups you set against the best there was each week and the tool's own, with the
   season in a few sentences, the table week by week and what each lineup would have
@@ -1970,15 +1976,16 @@ measures the spread of past projections.
 **Opening a page never spends credits of The Odds API.** The Promotions and Smart bets
 pages show the prices last read, by either the app or the command line, for up to 24
 hours, with when they were read and each price's own age. Only the "Read prices" button
-reads new ones. The button says what the read costs in credits before you press it, and
-prices under 10 minutes old are reused at no cost, as on the command line. Before any
-prices are read, the Promotions page lists your promotions as you entered them.
+reads new ones, and on the Bets page only the two buttons that read closing prices. Each
+button says what the read costs in credits before you press it, and prices under 10
+minutes old are reused at no cost, as on the command line. Before any prices are read,
+the Promotions page lists your promotions as you entered them.
 
 The service reads your leagues, your promotions, your bet log and your bankroll rules. It
 changes none of them but the bet log and the promotions file. It changes the bet log only
-when you add, match or settle a bet on the Bets page, or press **Log this bet** on the
-Promotions page, as the `bets` commands would, and the promotions file only when you add a
-promotion or remove one on the Promotions page.
+when you add, match, name the player of or settle a bet or read closing prices on the Bets
+page, or press **Log this bet** on the Promotions page, as the `bets` commands would, and
+the promotions file only when you add a promotion or remove one on the Promotions page.
 It cannot change a lineup, make a waiver claim or place a bet: those stay with Sleeper and
 you. The pages load nothing from outside the service: no fonts, scripts or logos. Besides
 the answers it caches in your user cache directory, as the command line does, the bet log
@@ -2211,15 +2218,17 @@ link to that week's review; the playoffs always look ahead from the week it is n
 reviews take `?season=2025` for another season, and the lineups' `?week=8` for one
 finished week alone. Each of them takes `?refresh=true` to skip the cache.
 
-Ten more paths do something, and answer only a `POST` from the app itself:
+Twelve more paths do something, and answer only a `POST` from the app itself:
 `/api/promos/prices` and `/api/smart-bets/prices` read prices, `/api/promos/same-game/log`
 logs a same-game parlay checked as worth taking, `/api/promos` adds a promotion, with its
 settings named as in `promos.toml`, `/api/promos/remove` takes one out by its name
 (`{"name": "Sunday bonus"}`), `/api/bets` logs a bet placed, with the fields of `bets add`
 as JSON, `/api/bets/{bet_id}/link` matches a bet to its game with those of `bets link`
 (`{"game": "chiefs"}`), `/api/bets/{bet_id}/leg` matches a parlay's next leg with those of
-`bets leg`, `/api/bets/{bet_id}/settle` settles an open bet (`{"result": "won"}`, with
-`payout` for a cash-out), and `/api/backtest/run` runs the backtest. Each needs the header `X-SportsTools: 1`, which another website cannot send
+`bets leg`, `/api/bets/{bet_id}/player` names a prop's player (`{"player": "First
+Last"}`), `/api/bets/{bet_id}/settle` settles an open bet (`{"result": "won"}`, with
+`payout` for a cash-out), `/api/bets/close` reads the closing prices due, as `bets close`
+does (`{"props": true}` reads the props too), and `/api/backtest/run` runs the backtest. Each needs the header `X-SportsTools: 1`, which another website cannot send
 through your browser. A value a path cannot use answers 422, saying which and why. On a
 network, two more do: `/api/login` takes the password as JSON (`{"password": "..."}`) and
 sets the session's cookie, and `/api/logout` ends the session.

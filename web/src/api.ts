@@ -102,8 +102,8 @@ export function get<T>(path: string, params: Params = {}): Promise<T> {
 
 /**
  * Ask the service to do something: log in or out, read prices, which spends credits of The
- * Odds API, run the backtest, log a bet, match one to its game or settle one, or add a
- * promotion or take one out. The details, such as the password or the bet, go as JSON in
+ * Odds API, run the backtest, log a bet, match one to its game, name a prop's player or
+ * settle one, read the closing prices due, or add a promotion or take one out. The details, such as the password or the bet, go as JSON in
  * `body`. The service refuses a POST without this header, and a page on another site cannot
  * send it, so no other website can set one off through this browser.
  */
@@ -143,6 +143,8 @@ export const paths = {
   bets: "/api/bets",
   link: (betId: number) => `/api/bets/${String(betId)}/link`,
   leg: (betId: number) => `/api/bets/${String(betId)}/leg`,
+  player: (betId: number) => `/api/bets/${String(betId)}/player`,
+  close: "/api/bets/close",
   settle: (betId: number) => `/api/bets/${String(betId)}/settle`,
   bankroll: "/api/bets/bankroll",
   summary: "/api/bets/summary",

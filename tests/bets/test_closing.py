@@ -25,6 +25,7 @@ from sportstools.bets.closing import (
     targets,
 )
 from sportstools.bets.models import Bet
+from sportstools.bets.steps import COMMANDS
 from sportstools.odds.models import BookOdds, Event, Market, Outcome
 from tests.bets.builders import KICKOFF, NOW, bet, settled
 from tests.odds.fakes import EVENT_ID
@@ -456,7 +457,7 @@ def test_a_same_game_parlay_gets_no_closing_price_from_its_legs() -> None:
 
     assert not capturable(same)
     assert targets(same) == []
-    assert parlay_waiting(same) == (
+    assert parlay_waiting(same, steps=COMMANDS) == (
         "Two of its legs are on one game. A book prices a same-game parlay as a whole, so "
         "the closes of its legs do not make its closing price."
     )
@@ -473,7 +474,7 @@ def test_a_capture_of_a_leg_keeps_its_close_on_the_leg() -> None:
     assert second.closing_odds is None
     assert target.bet.closing_odds is None
     assert parlay_close(target.bet) is None
-    assert parlay_waiting(target.bet) == (
+    assert parlay_waiting(target.bet, steps=COMMANDS) == (
         "Closing prices read for 1 of its 2 legs. Each is read within an hour of its own "
         "game's kickoff."
     )
@@ -524,35 +525,41 @@ def test_a_parlay_whose_leg_s_line_moved_has_no_closing_price() -> None:
 
     assert parlay_close(moved) is None
     assert closing_value(moved) is None
-    assert parlay_waiting(moved) == (
+    assert parlay_waiting(moved, steps=COMMANDS) == (
         "The line moved on leg 1, so the closes of its legs are prices for another parlay "
         "and give it no closing price."
     )
 
 
 def test_a_parlay_still_to_be_matched_says_how_many_legs_are_in() -> None:
-    assert parlay_waiting(parlay(leg(), count=3)) == (
+    assert parlay_waiting(parlay(leg(), count=3), steps=COMMANDS) == (
         "1 of its 3 legs are matched to a game. Add the rest with `sportstools bets leg` so "
         "it can get a closing price."
     )
-    assert parlay_waiting(parlay(leg_count=None)) is None
-    assert parlay_waiting(bet()) is None
+    # Where the legs are matched on a page, the line names the page's step instead.
+    on_a_page = replace(COMMANDS, match_rest="Match the rest under the bet")
+    assert parlay_waiting(parlay(leg(), count=3), steps=on_a_page) == (
+        "1 of its 3 legs are matched to a game. Match the rest under the bet so it can get a "
+        "closing price."
+    )
+    assert parlay_waiting(parlay(leg_count=None), steps=COMMANDS) is None
+    assert parlay_waiting(bet(), steps=COMMANDS) is None
 
 
 def test_a_parlay_whose_leg_kicked_off_unread_will_get_no_close() -> None:
     closed = {"closing_seen": SEEN, "closing_odds": -170}
     three = parlay(leg(**closed), lions(), leg(event_id="a" * 32, kickoff=LATER), count=3)
 
-    assert parlay_waiting(three, NOW) == (
+    assert parlay_waiting(three, NOW, steps=COMMANDS) == (
         "Closing prices read for 1 of its 3 legs. Each is read within an hour of its own "
         "game's kickoff."
     )
-    assert parlay_waiting(three, LATER) == (
+    assert parlay_waiting(three, LATER, steps=COMMANDS) == (
         "The games of legs 2, 3 started before its closing price was read, so the parlay "
         "gets no closing price."
     )
     two = parlay(leg(), lions(**closed), count=3)
-    assert parlay_waiting(two, KICKOFF) == (
+    assert parlay_waiting(two, KICKOFF, steps=COMMANDS) == (
         "The game of leg 1 started before its closing price was read, so the parlay gets "
         "no closing price."
     )

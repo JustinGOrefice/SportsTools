@@ -9,7 +9,8 @@ without one, since the login page is part of the app.
 Every GET only reads: nothing changes a league, a file or a setting, and none reads
 prices, which cost credits. The few POSTs do what a button in the web app asks for: log
 in or out, read prices, run the backtest, add a bet placed to the log, match one to its
-game or settle one, or add a promotion to the promotions file or take one out.
+game, name a prop's player or settle one, read the closing prices due, or add a
+promotion to the promotions file or take one out.
 They are refused unless they come from the web app itself, so no other website can set
 one off through the owner's browser.
 """
@@ -175,7 +176,13 @@ def _add_headers(app: FastAPI) -> None:
 # in the plain words the command line uses (`bets/checks.py`), which name none of the
 # page's boxes and none of the request's fields.
 BET_PATHS = frozenset(
-    {"/api/bets", "/api/bets/{bet_id}/link", "/api/bets/{bet_id}/leg", "/api/bets/{bet_id}/settle"}
+    {
+        "/api/bets",
+        "/api/bets/{bet_id}/link",
+        "/api/bets/{bet_id}/leg",
+        "/api/bets/{bet_id}/player",
+        "/api/bets/{bet_id}/settle",
+    }
 )
 
 # The path that takes a promotion typed in on the Promotions page.
@@ -240,6 +247,7 @@ def _add_error_handlers(app: FastAPI) -> None:
 def _add_betting_routes(app: FastAPI, engine: Engine) -> None:
     acted = [Depends(_from_app)]
     _add_promo_routes(app, engine, acted)
+    _add_bet_log_routes(app, engine, acted)
 
     @app.get("/api/smart-bets")
     def smart_bets() -> reports.SmartBetsPage:
@@ -251,9 +259,24 @@ def _add_betting_routes(app: FastAPI, engine: Engine) -> None:
         """Read the prices to look through, which can cost credits of The Odds API."""
         return engine.read_smart_bet_prices()
 
+    @app.get("/api/bets/bankroll")
+    def bankroll() -> reports.BankrollPage:
+        """The bankroll rules, and where the bankroll stands under them."""
+        return engine.bankroll()
+
+    @app.get("/api/bets/summary")
+    def summary(year: Year = None) -> reports.SummaryPage:
+        """A year's settled bets added up, for tax records."""
+        return engine.summary(year)
+
+
+def _add_bet_log_routes(app: FastAPI, engine: Engine, acted: Sequence[Any]) -> None:
+    """The bet log's page. `acted` guards what can spend credits or change the log."""
+
     @app.get("/api/bets")
     def bets() -> reports.BetsPage:
-        """The bet log: its return, its closing-line value and every bet."""
+        """The bet log: its return, its closing-line value, the closing prices due and
+        every bet. It reads no prices."""
         return engine.bets()
 
     @app.post("/api/bets", dependencies=acted)
@@ -280,22 +303,26 @@ def _add_betting_routes(app: FastAPI, engine: Engine) -> None:
         is looked up for no credits."""
         return engine.match_leg(bet_id, leg)
 
+    @app.post("/api/bets/{bet_id}/player", dependencies=acted)
+    def name_player(
+        bet_id: Annotated[int, PathParam(ge=1)], named: reports.PlayerIn
+    ) -> reports.BetChangedOut:
+        """Name the player a prop is on, as `sportstools bets player` does, for one matched
+        to its game without its player."""
+        return engine.name_player(bet_id, named)
+
+    @app.post("/api/bets/close", dependencies=acted)
+    def read_closes(read: reports.CloseIn) -> reports.BetChangedOut:
+        """Read the closing prices of the open bets about to kick off, as `sportstools bets
+        close` does, which costs credits of The Odds API."""
+        return engine.read_closes(read.props)
+
     @app.post("/api/bets/{bet_id}/settle", dependencies=acted)
     def settle_bet(
         bet_id: Annotated[int, PathParam(ge=1)], settled: reports.SettleIn
     ) -> reports.BetChangedOut:
         """Record how an open bet ended, as `sportstools bets settle` does."""
         return engine.settle_bet(bet_id, settled)
-
-    @app.get("/api/bets/bankroll")
-    def bankroll() -> reports.BankrollPage:
-        """The bankroll rules, and where the bankroll stands under them."""
-        return engine.bankroll()
-
-    @app.get("/api/bets/summary")
-    def summary(year: Year = None) -> reports.SummaryPage:
-        """A year's settled bets added up, for tax records."""
-        return engine.summary(year)
 
 
 def _add_promo_routes(app: FastAPI, engine: Engine, acted: Sequence[Any]) -> None:

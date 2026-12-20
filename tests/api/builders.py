@@ -15,6 +15,8 @@ from fastapi.testclient import TestClient
 from sportstools.api.app import create_app
 from sportstools.api.engine import FIRST_SEASON, Engine
 from sportstools.api.login import LEAST_COST, Login, hash_password, parse_hash
+from sportstools.api.reports import BETS_PAGE
+from sportstools.bets.steps import COMMANDS, Steps
 from sportstools.config import Settings
 from sportstools.projections.models import Dataset
 from sportstools.projections.sources import BASELINE
@@ -122,6 +124,20 @@ def make_client(engine: Engine, web_dir: Path | None = None, **options: Any) -> 
 
 # What the web app sends with every POST. A request without it is refused.
 FROM_APP = {"X-SportsTools": "1"}
+
+# The steps a line about the bet log can name, the longest first: a step that starts
+# another, as `bets close` starts `bets close --props`, is swapped after it.
+_STEPS = ("needs", "close_props", "close", "match_rest")
+
+
+def on_the_page(line: str, steps: Steps = BETS_PAGE) -> str:
+    """A line the command line prints about the bet log, as the web app says it: each step
+    named by the page's button or form, as `steps` names them, where the command line names
+    its command. The rest of the line is the command line's, word for word."""
+    for step in _STEPS:
+        line = line.replace(getattr(COMMANDS, step), getattr(steps, step))
+    return line
+
 
 # A made-up password, and a hash of it made at the least cost read, so the tests run fast.
 PASSWORD = "made-up horse battery staple"  # noqa: S105 - made up for the tests

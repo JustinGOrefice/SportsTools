@@ -389,7 +389,10 @@ export interface SmartBetsPage {
   prices: Prices;
 }
 
-/** A bet added or settled from the page, in the words `bets add` or `bets settle` prints. */
+/**
+ * A bet added, matched, given its player or settled from the page, or the closing prices read
+ * there, in the words the command line prints.
+ */
 export interface BetChanged {
   lines: Item[];
 }
@@ -416,6 +419,31 @@ export interface BetItem {
   item: Item;
   /** What matching it to its game asks for, or null when there is nothing to match. */
   match: Match | null;
+  /**
+   * Whether naming its player, as `bets player` does, is what it still needs before it can
+   * get a closing price: a prop matched to its game without one.
+   */
+  name_player: boolean;
+}
+
+/**
+ * Where the open bets' closing prices stand, and what reading them now would cost. The page
+ * reads them only when a button is pressed, since a read costs credits of The Odds API.
+ */
+export interface Closing {
+  /** What is due, and why a read cannot be made or what credits are left. */
+  lines: string[];
+  /** Whether a read can be made now: there is a key, and a bet or a leg is due. */
+  can_read: boolean;
+  /**
+   * Whether a moneyline, a spread or a total is due, and what reading them costs now, in
+   * credits. 0 when the prices kept from the last ten minutes are reused.
+   */
+  main: boolean;
+  credits: number;
+  /** Whether a player prop is due, and the most reading the props as well adds to `credits`. */
+  props: boolean;
+  prop_credits: number;
 }
 
 export interface BetsPage {
@@ -424,6 +452,8 @@ export interface BetsPage {
   notice: string | null;
   sections: Item[];
   open: string | null;
+  /** The closing prices, or null when no open bet can be given one, now or later. */
+  closing: Closing | null;
   bets: BetItem[];
   notes: string[];
 }

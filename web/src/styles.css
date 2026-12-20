@@ -355,6 +355,24 @@ footer {
   margin-top: 0;
 }
 
+/* The closing prices due on the Bets page, above the bets, with a button for each read. */
+.closing {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin: 0.75rem 0;
+  padding: 0.6rem 0.8rem;
+}
+
+.closing h2 {
+  margin-top: 0;
+}
+
+.closing .buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 /* The login page's password field. At 1rem, Safari on an iPhone does not zoom in to it. */
 .login input {
   font-size: 1rem;

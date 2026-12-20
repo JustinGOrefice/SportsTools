@@ -7,14 +7,15 @@ long as the nflverse data behind it is reused.
 
 The betting pages read the owner's own promotions file, bet log and bankroll rules, and
 the prices already kept from The Odds API. Opening a page never reads prices, because a
-read costs credits: only `read_promo_prices` and `read_smart_bet_prices` do, and the
-service calls them for a press of a button alone.
+read costs credits: only `read_promo_prices`, `read_smart_bet_prices` and `read_closes`
+do, and the service calls them for a press of a button alone.
 
 Everything returned is real league or betting data. It is sent to the browser and stored
 nowhere. The engine keeps the result of a backtest it runs, which is made of public
 results and made-up leagues. It writes the bet log when a bet is added, matched to its
-game or settled from the app, as the command line would, and the promotions file when a
-promotion is added or taken out there.
+game, given its player or settled from the app, or its closing prices are read there, as
+the command line would, and the promotions file when a promotion is added or taken out
+there.
 """
 
 import threading
@@ -36,8 +37,19 @@ from sportstools.backtest.command import (
 )
 from sportstools.backtest.page import FROM_APP, BacktestRun, latest_run, run_page, save_run
 from sportstools.bets.bankroll import BankrollError, load_rules, standing
-from sportstools.bets.commands import add_bet, link_bet, log_placed, match_leg, settle_bet
+from sportstools.bets.commands import (
+    add_bet,
+    closing_due,
+    featured_markets,
+    link_bet,
+    log_placed,
+    match_leg,
+    name_player,
+    read_closes,
+    settle_bet,
+)
 from sportstools.bets.log import BetLogError, read_log
+from sportstools.bets.models import Bet
 from sportstools.bets.summary import summarize, year_of
 from sportstools.betting import (
     SmartBetChoices,
@@ -735,16 +747,73 @@ class Engine:
         return load_pa_markets(self.settings.markets_file)
 
     def bets(self) -> reports.BetsPage:
-        """The bet log: its return, its closing-line value and every bet."""
+        """The bet log: its return, its closing-line value, where the closing prices due
+        stand and every bet. It reads no prices."""
         now = self._now()
         path = self.settings.bets_file
         try:
-            return reports.bets_page(read_log(path), now)
+            bets = read_log(path)
         except BetLogError as error:
             if path.exists():
                 raise
             # There is no log yet, which is where every log starts and not a failure.
             return reports.bets_page([], now, notice=sentence(str(error)))
+        return reports.bets_page(bets, now, self._closing(bets, now))
+
+    def _closing(self, bets: Sequence[Bet], now: datetime) -> reports.ClosingOut | None:
+        """What a read of the closing prices due would read now, and what it would cost,
+        from the prices kept: those from the last ten minutes are reused at no cost."""
+        found = closing_due(bets, now)
+        kept = KeptPrices(self._prices)
+        credits = sum(
+            credit_cost(markets, CONSENSUS_BOOKS)
+            for sport, markets in featured_markets(found.featured).items()
+            if not kept.holds(sport, markets, CONSENSUS_BOOKS, ODDS_MAX_AGE)
+        )
+        prop_credits = sum(
+            credit_cost(read.markets, CONSENSUS_BOOKS)
+            for read in found.reads
+            if not kept.holds_event(
+                read.sport, read.event_id, read.markets, CONSENSUS_BOOKS, ODDS_MAX_AGE
+            )
+        )
+        return reports.closing_out(
+            found,
+            now,
+            credits=credits,
+            prop_credits=prop_credits,
+            key_set=bool(self.settings.odds_api_key),
+            usage=kept.usage(),
+        )
+
+    def read_closes(self, props: bool) -> reports.BetChangedOut:
+        """Read the closing prices of the open bets about to kick off, and keep them in the
+        log, as `sportstools bets close` does, or `bets close --props` with `props`.
+
+        This is the one way the Bets page spends credits. Prices under ten minutes old are
+        reused at no cost, as on the command line. The log is held while the prices are
+        read, so a bet changed from the page meanwhile is not written over.
+        """
+        now = self._now()
+        with self._reading, self._logging:
+            text = read_closes(
+                self.settings.bets_file,
+                now,
+                lambda: self._odds(self._prices),
+                props=props,
+                steps=reports.BETS_PAGE,
+            )
+        return reports.bet_changed(text)
+
+    def name_player(self, bet_id: int, named: reports.PlayerIn) -> reports.BetChangedOut:
+        """Name the player of a prop in the log, as `sportstools bets player` does, and say
+        whether it can now get a closing price, in the words of the forms under the bet."""
+        now = self._now()
+        with self._logging:
+            text = name_player(
+                self.settings.bets_file, bet_id, named.player, now, fields=reports.PLAYER_FORM
+            )
+        return reports.bet_changed(text)
 
     def log_bet(self, placed: reports.BetIn) -> reports.BetChangedOut:
         """Add a bet the owner placed to the log, as `sportstools bets add` does.

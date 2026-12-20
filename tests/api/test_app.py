@@ -773,6 +773,38 @@ def test_exposure_lists_each_game_with_the_starters_and_bets_on_it(
     assert body["notes"][-1] == HELPLINE
 
 
+# A two-leg parlay on no game yet, since neither leg is matched to one.
+UNMATCHED_PARLAY = bet(
+    id=2,
+    event="Two-leg parlay",
+    event_id=None,
+    kickoff=None,
+    market="parlay",
+    selection="Chiefs and Lions",
+    point=None,
+    odds=264,
+    leg_count=2,
+)
+
+
+def test_exposure_sends_a_parlay_still_to_match_to_the_bets_page(
+    recorder: Recorder, client: TestClient, tmp_path: Path
+) -> None:
+    with_rival(recorder)
+    write_log(make_settings(tmp_path).bets_file, [ON_KC, UNMATCHED_PARLAY])
+
+    body = client.get(EXPOSURE).json()
+
+    (other,) = [part for part in body["sections"] if part["title"] == exposure_report.OTHER_BETS]
+    (parlay,) = other["items"]
+    assert parlay["text"] == "#2 open: Chiefs and Lions (parlay) +264 at FanDuel, $20.00"
+    # The legs are matched on the Bets page, which this page names in place of a command.
+    assert parlay["items"][-1]["text"] == (
+        "0 of its 2 legs are matched to a game. Match the rest on the Bets page so it can get "
+        "a closing price."
+    )
+
+
 def test_exposure_without_a_bet_log_says_no_bet_is_open(
     recorder: Recorder, client: TestClient
 ) -> None:
@@ -978,6 +1010,8 @@ def test_the_openapi_description_lists_the_reports(client: TestClient) -> None:
         "/api/bets",
         "/api/bets/{bet_id}/link",
         "/api/bets/{bet_id}/leg",
+        "/api/bets/{bet_id}/player",
+        "/api/bets/close",
         "/api/bets/{bet_id}/settle",
         "/api/bets/bankroll",
         "/api/bets/summary",

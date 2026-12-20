@@ -2,17 +2,18 @@ import { useState } from "react";
 
 import { paths } from "./api";
 import { AddBet, SettleBet } from "./BetForms";
+import { ClosingPrices } from "./ClosingPrices";
 import { Lines, Loaded, Notes, Outline, Prose } from "./components";
-import { MatchBet } from "./MatchForms";
+import { MatchBet, NamePlayer } from "./MatchForms";
 import { go, links } from "./router";
 import type { BetsTab } from "./router";
 import type { BankrollPage, BetChanged, BetItem, BetsPage as Bets, SummaryPage } from "./types";
 import { useReport } from "./useReport";
 
 // The bet log is read as the service finds it. A bet can be added to it, an open one
-// matched to its game and settled, as the `bets add`, `bets link`, `bets leg` and `bets
-// settle` commands do. Everything else about the log, such as a correction or reading a
-// closing price, stays with the command line.
+// matched to its game, given its player and settled, and the closing prices due read, as the
+// `bets add`, `bets link`, `bets leg`, `bets player`, `bets settle` and `bets close` commands
+// do. Everything else about the log, such as a correction, stays with the command line.
 
 /** What the service said a change to a bet did, in the bet's place. */
 function Said({ changed }: { changed: BetChanged }) {
@@ -28,8 +29,8 @@ function BetList({ bets, changed }: { bets: BetItem[]; changed: () => void }) {
   // What settling each bet here said, by its number. A bet settled here stays in view with
   // it, even among the open bets, until the page is left.
   const [settled, setSettled] = useState<Map<number, BetChanged>>(new Map());
-  // What matching each bet, or a parlay's latest leg, to its game said, by its number, kept
-  // in view above its forms until the page is left.
+  // What matching each bet, or a parlay's latest leg, to its game, or naming its player,
+  // said, by its number, kept in view above its forms until the page is left.
   const [matched, setMatched] = useState<Map<number, BetChanged>>(new Map());
   const shown = openOnly ? bets.filter((bet) => bet.open || settled.has(bet.id)) : bets;
 
@@ -39,20 +40,17 @@ function BetList({ bets, changed }: { bets: BetItem[]; changed: () => void }) {
     const said = settled.get(bet.id);
     if (said !== undefined) return <Said changed={said} />;
     if (!bet.open) return null;
-    const linked = matched.get(bet.id);
+    const { id } = bet;
+    const linked = matched.get(id);
+    const told = (answer: BetChanged) => {
+      setMatched((now) => new Map(now).set(id, answer));
+      changed();
+    };
     return (
       <>
         {linked !== undefined && <Said changed={linked} />}
-        {bet.match !== null && (
-          <MatchBet
-            betId={bet.id}
-            match={bet.match}
-            onMatched={(answer) => {
-              setMatched((now) => new Map(now).set(bet.id, answer));
-              changed();
-            }}
-          />
-        )}
+        {bet.match !== null && <MatchBet betId={bet.id} match={bet.match} onMatched={told} />}
+        {bet.name_player && <NamePlayer betId={bet.id} onNamed={told} />}
         <SettleBet
           betId={bet.id}
           onSettled={(answer) => {
@@ -123,6 +121,7 @@ function LogTab() {
               <Prose text={page.open} />
             </p>
           )}
+          {page.closing !== null && <ClosingPrices closing={page.closing} onRead={again} />}
           {page.bets.length > 0 && <BetList bets={page.bets} changed={again} />}
           <Notes notes={page.notes} />
         </>

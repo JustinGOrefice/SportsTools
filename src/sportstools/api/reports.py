@@ -22,6 +22,7 @@ from sportstools.bets import report as bets_report
 from sportstools.bets import summary as bets_summary
 from sportstools.bets.bankroll import Standing
 from sportstools.bets.commands import (
+    Due,
     Fields,
     Link,
     MatchFields,
@@ -29,9 +30,13 @@ from sportstools.bets.commands import (
     Placed,
     ToMatch,
     When,
+    names,
+    next_up,
+    player_to_name,
     to_match,
 )
 from sportstools.bets.models import Bet
+from sportstools.bets.steps import Steps
 from sportstools.bets.summary import YearSummary
 from sportstools.exposure import report as exposure_report
 from sportstools.exposure.tally import Exposure
@@ -225,6 +230,32 @@ class BetItemOut(Schema):
     # What matching it to its game asks for, or None when matching would give it no
     # closing price, or it has nothing left to match.
     match: MatchOut | None
+    # Whether naming its player, as `bets player` does, is what it still needs before it
+    # can get a closing price: a prop matched to its game without one.
+    name_player: bool
+
+
+class ClosingOut(Schema):
+    """Where the open bets' closing prices stand, and what reading them now would cost.
+
+    The page reads them only when one of its buttons is pressed, since a read costs
+    credits: Read closing prices reads the moneylines, spreads and totals due, as `bets
+    close` does, and Read closing prices with props the player props as well, as `bets
+    close --props` does.
+    """
+
+    # What is due, and why a read cannot be made or what credits are left, in sentences.
+    lines: list[str]
+    # Whether a read can be made now: there is a key, and a bet or a leg is due.
+    can_read: bool
+    # Whether a moneyline, a spread or a total is due, and what reading them costs now, in
+    # credits. 0 when the prices kept from the last ten minutes are reused.
+    main: bool
+    credits: int
+    # Whether a player prop is due, and the most reading the props as well adds to
+    # `credits`.
+    props: bool
+    prop_credits: int
 
 
 class BetsPage(Schema):
@@ -233,8 +264,37 @@ class BetsPage(Schema):
     notice: str | None
     sections: list[ItemOut]
     open: str | None
+    # The closing prices, or None when no open bet can be given one, now or later.
+    closing: ClosingOut | None
     bets: list[BetItemOut]
     notes: list[str]
+
+
+# The Bets page's buttons and forms, where the command line names its commands: Read
+# closing prices and Read closing prices with props (web/src/ClosingPrices.tsx), and the
+# forms under a bet (web/src/MatchForms.tsx).
+BETS_PAGE = Steps(
+    close="Press Read closing prices",
+    close_props="Press Read closing prices with props",
+    match_rest="Match the rest under the bet",
+    needs=(
+        "a moneyline, a spread, a total or a player prop matched to its game, looked up by "
+        "team as it is added or matched under the bet later, or a parlay whose legs are "
+        "matched under it"
+    ),
+)
+
+# Elsewhere in the web app, such as among the open bets on the Exposure page, each of
+# those steps is taken on the Bets page.
+OTHER_PAGES = Steps(
+    close=f"{BETS_PAGE.close} on the Bets page",
+    close_props=f"{BETS_PAGE.close_props} on the Bets page",
+    match_rest="Match the rest on the Bets page",
+    needs=(
+        "a moneyline, a spread, a total or a player prop matched to its game, or a parlay "
+        "whose legs are matched, on the Bets page"
+    ),
+)
 
 
 # What a refusal of a bet asks the owner to change, and the line on its closing price
@@ -263,6 +323,11 @@ BET_FORM = Fields(
         "It can get a closing price once each leg is matched to its game. Match them one at "
         "a time under the bet, in the list below."
     ),
+    name_player=(
+        "It will not get a closing price until its player is named. Name the player under "
+        "the bet, in the list below."
+    ),
+    steps=BETS_PAGE,
 )
 
 # What the form under a bet asks for when a refusal names a field: Match to its game, which
@@ -285,6 +350,9 @@ LINK_FORM = MatchFields(
     ),
     match_bet=BET_FORM.match_bet,
     match_legs=BET_FORM.match_legs,
+    # Said under the bet, where the form that names the player appears.
+    name_player="It will not get a closing price until its player is named. Name it below.",
+    steps=BETS_PAGE,
     side="Fill in Pick with one of the teams.",
     player="Fill in Player with the player's full name.",
     legs="fill in Legs with how many legs bet #{id} has, so it is known when all are in",
@@ -438,8 +506,32 @@ class LegIn(Schema):
         return NewLeg(**self.model_dump())
 
 
+# The form under a matched prop that names its player, as `bets player` does. What it says
+# next is said under the bet, as with Match to its game.
+PLAYER_FORM = LINK_FORM
+
+
+class PlayerIn(Schema):
+    """The player a prop in the log is on, to name as `sportstools bets player` would."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    player: Annotated[Words, Field(description="The player's full name.")]
+
+
+class CloseIn(Schema):
+    """A read of the closing prices due, as `sportstools bets close` would make it."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    props: Annotated[
+        bool, Field(description="Whether to read the player props too, a game at a time.")
+    ] = False
+
+
 class BetChangedOut(Schema):
-    """A bet added, matched or settled from the page, in the words the command line prints."""
+    """A bet added, matched, given its player or settled from the page, or the closing
+    prices read there, in the words the command line prints."""
 
     lines: list[ItemOut]
 
@@ -846,28 +938,82 @@ def smart_bets_unread(now: datetime, state: PriceState) -> SmartBetsPage:
     )
 
 
-def bets_page(bets: Sequence[Bet], now: datetime, notice: str | None = None) -> BetsPage:
-    """The bet log: how it has done, then every bet, newest first."""
+def closing_out(  # noqa: PLR0913 - each figure is the engine's, named
+    found: Due,
+    now: datetime,
+    *,
+    credits: int,
+    prop_credits: int,
+    key_set: bool,
+    usage: Usage | None,
+) -> ClosingOut | None:
+    """Where the open bets' closing prices stand: what is due now, as `bets close` would
+    read it, or which game kicks off next. None when no open bet can be given one.
+
+    `credits` is what reading the moneylines, spreads and totals due costs now, and
+    `prop_credits` the most reading the props as well adds, with the prices kept from the
+    last ten minutes reused.
+    """
+    due_now = [*found.featured, *found.props]
+    if due_now:
+        lines = [f"Kicking off in the next {found.minutes} minutes: {names(due_now)}."]
+        if found.props:
+            kind = "is a player prop" if len(found.props) == 1 else "are player props"
+            lines.append(
+                f"Of those, {names(found.props)} {kind}, read one game at a time at up to a "
+                "credit for each prop market on the game."
+            )
+    elif (upcoming := next_up(found, now)) is not None:
+        lines = [f"No open bet kicks off in the next {found.minutes} minutes. {upcoming}"]
+    else:
+        return None
+    if not key_set:
+        lines.append(NO_KEY)
+    elif found.featured and not credits:
+        lines.append(REUSED)
+    if usage is not None:
+        lines.append(usage_note(usage, now.tzinfo))
+    return ClosingOut(
+        lines=lines,
+        can_read=key_set and bool(due_now),
+        main=bool(found.featured),
+        credits=credits,
+        props=bool(found.props),
+        prop_credits=prop_credits,
+    )
+
+
+def bets_page(
+    bets: Sequence[Bet],
+    now: datetime,
+    closing: ClosingOut | None = None,
+    notice: str | None = None,
+) -> BetsPage:
+    """The bet log: how it has done, where its closing prices stand, then every bet, newest
+    first. Each step still to take is named by the page's own buttons and forms."""
     if notice is not None:
         return BetsPage(
             heading="Bet log",
             notice=notice,
             sections=[],
             open=None,
+            closing=None,
             bets=[],
             notes=list(bets_report.REPORT_NOTES),
         )
     return BetsPage(
         heading=bets_report.report_title(bets, now),
         notice=None,
-        sections=sections(bets_report.report_sections(bets, now)),
+        sections=sections(bets_report.report_sections(bets, now, steps=BETS_PAGE)),
         open=bets_report.open_line(bets),
+        closing=closing,
         bets=[
             BetItemOut(
                 id=bet.id,
                 open=bet.is_open,
-                item=outline(bets_report.bet_lines(bet, now))[0],
+                item=outline(bets_report.bet_lines(bet, now, steps=BETS_PAGE))[0],
                 match=match_out(to_match(bet, now)),
+                name_player=player_to_name(bet, now),
             )
             for bet in bets_report.newest_first(bets)
         ],
@@ -914,7 +1060,7 @@ def exposure_page(report: Exposure, weeks: Weeks) -> ExposurePage:
         remarks=exposure_report.remarks(report),
         sections=[
             SectionOut(title=title, items=outline(lines))
-            for title, lines in exposure_report.sections(report)
+            for title, lines in exposure_report.sections(report, steps=OTHER_PAGES)
         ],
         notes=exposure_report.notes(report),
     )

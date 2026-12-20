@@ -54,6 +54,7 @@ from sportstools.bets.report import (
     render_list,
     render_report,
 )
+from sportstools.bets.steps import COMMANDS, Steps
 from sportstools.bets.summary import render_summary, summarize
 from sportstools.betting import with_game
 from sportstools.config import Settings
@@ -311,7 +312,7 @@ def run(args: argparse.Namespace, settings: Settings, now: datetime, odds: OpenO
         "add": lambda: _add(args, path, settings, now, odds),
         "import": lambda: _import(args.csv, path),
         "settle": lambda: _settle(args, path, now),
-        "player": lambda: _name_player(args, path),
+        "player": lambda: name_player(path, args.id, args.name, now, fields=OPTIONS),
         "close": lambda: _close(args, path, now, odds),
         "link": lambda: _link(args, path, now, odds),
         "leg": lambda: _leg(args, path, now, odds),
@@ -380,6 +381,11 @@ class Fields:
     match_bet: str
     # Of a parlay logged without its legs: how to match them. `{id}` is its number.
     match_legs: str
+    # Of a prop matched to its game without its player: how to name the player, so it can
+    # get a closing price. `{id}` is its number.
+    name_player: str
+    # Where each next step for a bet is taken: a command, or a button or form on the page.
+    steps: Steps
 
 
 @dataclass(frozen=True)
@@ -420,6 +426,11 @@ OPTIONS = Fields(
         "It can get a closing price once each leg is matched to its game with "
         "`sportstools bets leg {id}`."
     ),
+    name_player=(
+        "It will not get a closing price until its player is named: "
+        "`sportstools bets player {id} NAME`, with the player's full name."
+    ),
+    steps=COMMANDS,
 )
 
 # The options `bets link` and `bets leg` both take.
@@ -451,6 +462,8 @@ LINK = MatchFields(
     ),
     match_bet=OPTIONS.match_bet,
     match_legs=OPTIONS.match_legs,
+    name_player=OPTIONS.name_player,
+    steps=COMMANDS,
     **_MATCHING,
 )
 
@@ -473,6 +486,8 @@ LEG = MatchFields(
     ),
     match_bet=OPTIONS.match_bet,
     match_legs=OPTIONS.match_legs,
+    name_player=OPTIONS.name_player,
+    steps=COMMANDS,
     **_MATCHING,
 )
 
@@ -802,18 +817,16 @@ def _closing_hint(bet: Bet, event: Event | None, now: datetime, fields: Fields) 
     if _kicked_off(bet, event, now):
         return KICKED_OFF
     if bet.is_parlay and same_game(bet):
-        return f"It will not get a closing price. {parlay_waiting(bet)}"
+        return f"It will not get a closing price. {parlay_waiting(bet, steps=fields.steps)}"
     if bet.is_parlay:
         return fields.match_legs.format(id=bet.id)
     if capturable(bet):
         if bet.market in FEATURED_MARKETS:
-            return (
-                "Run `sportstools bets close` within an hour of kickoff to read its closing price."
-            )
+            return f"{fields.steps.close} within an hour of kickoff to read its closing price."
         return (
-            "Run `sportstools bets close --props` within an hour of kickoff to read its "
-            "closing price. A prop is read one game at a time, at up to a credit for each "
-            "prop market on the game."
+            f"{fields.steps.close_props} within an hour of kickoff to read its closing price. "
+            "A prop is read one game at a time, at up to a credit for each prop market on the "
+            "game."
         )
     return _no_close_yet(bet, fields)
 
@@ -839,12 +852,8 @@ def _no_close_yet(bet: Bet, fields: Fields) -> str:
         return fields.match_bet.format(id=bet.id, player=player)
     if bet.event_id is not None and on_a_player and bet.player is None:
         # The bet is matched to its game, so `bets link` refuses it: `bets player` names
-        # the player, from the command line and the page alike.
-        return (
-            "It will not get a closing price until its player is named: "
-            f"`sportstools bets player {bet.id} NAME`, with the player's full name."
-            f"{_side_to_correct(bet)}"
-        )
+        # the player, or the form under the bet on the page.
+        return f"{fields.name_player.format(id=bet.id)}{_side_to_correct(bet)}"
     return (
         "It will not get a closing price: that needs a moneyline, a spread, a total or a "
         "player prop, on a game and with its line, or a parlay whose legs are matched."
@@ -914,52 +923,153 @@ def settle_bet(  # noqa: PLR0913 - each is one of `bets settle`'s options, by na
     return f"Settled bet #{changed.id} as {result}: {pick(changed)}\n    It {words}{amount}."
 
 
-def _name_player(args: argparse.Namespace, path: Path) -> str:
-    """Name the player of a prop in the log, such as one logged before the `player` column."""
+def name_player(path: Path, bet_id: int, name: str, now: datetime, *, fields: Fields) -> str:
+    """Name the player of a prop in the log, and say so, as `bets player` does: one logged
+    without its player, or before the `player` column.
+
+    An open bet is then told whether it can get a closing price, with each field and step
+    named as `fields` names them: the command line's, or the web app's.
+    """
     bets = read_log(path)
-    bet = find(bets, args.id)
-    changed = _new_bet(bet.model_dump() | {"player": args.name})
+    bet = find(bets, bet_id)
+    changed = _new_bet(bet.model_dump() | {"player": name})
     if changed.player == bet.player:
         return f"Bet #{bet.id} is already on {bet.player}: {pick(bet)}"
     write_log(path, replace(bets, changed))
     before = f" in place of {bet.player}" if bet.player else ""
-    return f"Bet #{changed.id} is now on {changed.player}{before}: {pick(changed)}"
+    text = f"Bet #{changed.id} is now on {changed.player}{before}: {pick(changed)}"
+    if changed.is_open:
+        text += f"\n{_closing_hint(changed, None, now, fields)}"
+    return text
+
+
+def player_to_name(bet: Bet, now: datetime) -> bool:
+    """Whether naming its player, as `bets player` does, is what an open bet still needs
+    before it can get a closing price: a prop matched to its game without its player,
+    whose game has not kicked off. A prop not yet matched names its player as it is matched.
+    """
+    return (
+        bet.is_open
+        and not bet.is_parlay
+        and bet.event_id is not None
+        and bet.player is None
+        and bet.market.startswith("player_")
+        and not _kicked_off(bet, None, now)
+    )
+
+
+@dataclass(frozen=True)
+class Due:
+    """What reading closing prices now would read, as `bets close` reads them."""
+
+    # How soon a game must kick off for its price to be read.
+    window: timedelta
+    # The bets and legs due on a moneyline, a spread or a total, each market read for
+    # every game of its sport at once.
+    featured: list[Target]
+    # Those on a player prop, read one game at a time, and only when asked for.
+    props: list[Target]
+    # With nothing due, the bet or leg whose game kicks off next, when one can get a
+    # closing price later.
+    upcoming: Target | None
+
+    @property
+    def reads(self) -> list[PropRead]:
+        """The one-game reads the props need."""
+        return prop_reads(self.props)
+
+    @property
+    def prop_credits(self) -> int:
+        """The most the props' reads could cost, in credits, before any is reused."""
+        return sum(credit_cost(read.markets, CONSENSUS_BOOKS) for read in self.reads)
+
+    @property
+    def minutes(self) -> int:
+        return int(self.window.total_seconds() // 60)
+
+
+def closing_due(bets: Sequence[Bet], now: datetime, window: timedelta = CLOSING_WINDOW) -> Due:
+    """The open bets and legs whose closing prices a read now would read, as `bets close`
+    reads them: those whose games kick off within `window`."""
+    wanted = due(bets, now, window)
+    upcoming = None if wanted else next_due(bets, now)
+    return Due(
+        window,
+        [target for target in wanted if not target.is_prop],
+        [target for target in wanted if target.is_prop],
+        upcoming,
+    )
+
+
+def featured_markets(featured: Sequence[Target]) -> dict[str, list[str]]:
+    """The markets a read of the featured bets and legs needs, by sport. Each is read for
+    every game of its sport at once, at a credit for each market."""
+    return {
+        sport: sorted({target.pick.market for target in featured if target.bet.sport == sport})
+        for sport in sorted({target.bet.sport for target in featured})
+    }
+
+
+def next_up(found: Due, now: datetime) -> str | None:
+    """The bet or leg whose game kicks off next, and when, for a moment with none due."""
+    upcoming = found.upcoming
+    if upcoming is None or upcoming.pick.kickoff is None:
+        return None
+    return (
+        f"The next is {what(upcoming)}, {upcoming.pick.event}, "
+        f"{when(upcoming.pick.kickoff, now.tzinfo)}."
+    )
 
 
 def _close(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) -> str:
     if args.within <= 0:
         raise BetLogError("--within is a number of minutes above zero")
-    bets = read_log(path)
     window = timedelta(minutes=args.within)
-    wanted = due(bets, now, window)
-    if not wanted:
-        text = f"No open bet kicks off in the next {args.within} minutes, so no price was read."
-        upcoming = next_due(bets, now)
-        if upcoming is not None and upcoming.pick.kickoff is not None:
-            text += (
-                f"\nThe next is {what(upcoming)}, {upcoming.pick.event}, "
-                f"{when(upcoming.pick.kickoff, now.tzinfo)}."
-            )
-        return text
-    featured = [target for target in wanted if not target.is_prop]
-    props = [target for target in wanted if target.is_prop]
-    reads = prop_reads(props)
-    most = sum(credit_cost(read.markets, CONSENSUS_BOOKS) for read in reads)
-    reading = featured + props if args.props else featured
-    unread = [] if args.props else _props_unread(props, len(reads), most)
+    return read_closes(
+        path, now, odds, window=window, props=args.props, refresh=args.refresh, steps=COMMANDS
+    )
+
+
+def read_closes(  # noqa: PLR0913 - each is one of `bets close`'s options, by name
+    path: Path,
+    now: datetime,
+    odds: OpenOdds,
+    *,
+    window: timedelta = CLOSING_WINDOW,
+    props: bool = False,
+    refresh: bool = False,
+    steps: Steps,
+) -> str:
+    """Read the closing prices of the open bets and legs whose games kick off within
+    `window`, keep them in the log, and say what was read, as `bets close` does.
+
+    The three main markets cost a credit each for every game of a sport. The player props
+    are read only with `props`, a game at a time. Prices read in the last ten minutes are
+    reused for no credits, unless `refresh` was asked for. A step still to take, such as
+    reading the props, is named as `steps` names it: a command, or the web app's button.
+    """
+    bets = read_log(path)
+    found = closing_due(bets, now, window)
+    if not found.featured and not found.props:
+        text = f"No open bet kicks off in the next {found.minutes} minutes, so no price was read."
+        upcoming = next_up(found, now)
+        return text if upcoming is None else f"{text}\n{upcoming}"
+    reads = found.reads if props else []
+    reading = [*found.featured, *found.props] if props else found.featured
+    unread = [] if props else _props_unread(found, steps)
     if not reading:
         return "\n".join(unread)
     with odds() as source:
-        events, failed = read_prices(source, featured, reads if args.props else [])
-        if args.props and reads:
+        events, failed = read_prices(source, found.featured, reads)
+        if reads:
             cache = (
                 "--refresh reads every game again."
-                if args.refresh
+                if refresh
                 else "A game read in the last ten minutes costs none."
             )
             unread = [
                 f"Reading the props on {count(len(reads), 'game')} could cost up to "
-                f"{count(most, 'credit')}. {cache}"
+                f"{count(found.prop_credits, 'credit')}. {cache}"
             ]
         usage = source.usage()
     # A game whose props could not be read leaves those props unread, and the rest stands.
@@ -974,7 +1084,7 @@ def _close(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) 
     result = Capture(result.bets, result.captured, [*result.missed, *unanswered])
     if result.captured:
         write_log(path, result.bets)
-    return render_capture(result, now, usage, unread)
+    return render_capture(result, now, usage, unread, steps=steps)
 
 
 @dataclass(frozen=True)
@@ -999,8 +1109,7 @@ def read_prices(
     """
     events: list[Event] = []
     failed: dict[str, PropFailure] = {}
-    for sport in sorted({target.bet.sport for target in featured}):
-        markets = sorted({target.pick.market for target in featured if target.bet.sport == sport})
+    for sport, markets in featured_markets(featured).items():
         events += source.odds(sport, markets, CONSENSUS_BOOKS)
     for read in reads:
         try:
@@ -1033,14 +1142,28 @@ def what(target: Target) -> str:
     return f"leg {target.leg + 1} of bet #{target.bet.id}"
 
 
-def _props_unread(props: list[Target], games: int, most: int) -> list[str]:
+def names(chosen: Sequence[Target]) -> str:
+    """Bets and legs by their numbers, as in "bet #1, leg 2 of bet #3 and bet #4"."""
+    named = [what(target) for target in chosen]
+    return named[0] if len(named) == 1 else f"{', '.join(named[:-1])} and {named[-1]}"
+
+
+def props_cost(found: Due) -> str:
+    """How the props due are read, and the most they could cost."""
+    return (
+        f"Props are read one game at a time, and these could cost up to "
+        f"{count(found.prop_credits, 'credit')}."
+    )
+
+
+def _props_unread(found: Due, steps: Steps) -> list[str]:
     """What `close` says about the props it did not read: how many, and what they cost."""
-    if not props:
+    if not found.props:
         return []
     return [
-        f"Not read: {count(len(props), 'player prop')} on {count(games, 'game')}. Props "
-        f"are read one game at a time, and these could cost up to {count(most, 'credit')}. "
-        "Run `sportstools bets close --props` to read them."
+        f"Not read: {count(len(found.props), 'player prop')} on "
+        f"{count(len(found.reads), 'game')}. {props_cost(found)} {steps.close_props} to read "
+        "them."
     ]
 
 
@@ -1266,15 +1389,14 @@ def match_leg(  # noqa: PLR0913 - `fields` names the caller's fields in a refusa
         f"    {added.event}, {when(added.kickoff, now.tzinfo)}",
     ]
     if same_game(changed):
-        lines.append(parlay_waiting(changed) or "")
+        lines.append(parlay_waiting(changed, steps=fields.steps) or "")
     elif event.started(now):
         lines.append(
             "This leg's game has kicked off, so neither it nor the parlay gets a closing price."
         )
     else:
         text = (
-            "Run `sportstools bets close` within an hour of each leg's kickoff to read its "
-            "closing price."
+            f"{fields.steps.close} within an hour of each leg's kickoff to read its closing price."
         )
         if not complete(changed):
             left = legs - number

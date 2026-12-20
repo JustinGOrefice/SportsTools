@@ -281,7 +281,7 @@ describe("settling a bet", () => {
       ...betsPage,
       heading: "Bet log: 4 bets",
       bets: [
-        { id: 4, open: true, item: item(fourth, "Placed Sat Dec 19. Stake $10.00. Open."), match: null },
+        { id: 4, open: true, item: item(fourth, "Placed Sat Dec 19. Stake $10.00. Open."), match: null, name_player: false },
         ...betsPage.bets,
       ],
     };

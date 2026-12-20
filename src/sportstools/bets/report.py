@@ -23,6 +23,7 @@ from sportstools.bets.closing import (
     targets,
 )
 from sportstools.bets.models import Bet, Leg
+from sportstools.bets.steps import COMMANDS, Steps
 from sportstools.odds.models import BOOK_NAMES, MONEYLINE, OWNER_BOOKS, SPREADS, TOTALS, Usage
 from sportstools.promos.report import age, money, when
 
@@ -296,10 +297,11 @@ def _boost_worth(value: ClosingValue) -> str:
     return text + "."
 
 
-def bet_lines(bet: Bet, now: datetime) -> list[str]:
+def bet_lines(bet: Bet, now: datetime, *, steps: Steps) -> list[str]:
     """A bet as the list shows it: how it stands, then its game, its close and its note.
 
-    A log runs over more than one year, so a time in another year than now's shows it.
+    A log runs over more than one year, so a time in another year than now's shows it. A
+    step still to take is named as `steps` names it: a command, or the web app's form.
     """
     zone = now.tzinfo
     game = bet.event if bet.kickoff is None else f"{bet.event}, {when(bet.kickoff, zone, now)}"
@@ -310,7 +312,7 @@ def bet_lines(bet: Bet, now: datetime) -> list[str]:
     lines += leg_lines(bet, now)
     if close := closing_line(bet):
         lines.append(f"    {close}")
-    elif bet.is_open and (waiting := parlay_waiting(bet, now)):
+    elif bet.is_open and (waiting := parlay_waiting(bet, now, steps=steps)):
         lines.append(f"    {waiting}")
     if bet.notes:
         lines.append(f"    Note: {bet.notes}")
@@ -325,7 +327,9 @@ def render_list(bets: Sequence[Bet], now: datetime) -> str:
     """Every bet given, newest first."""
     if not bets:
         return "No bets to show."
-    return "\n".join(text for bet in newest_first(bets) for text in bet_lines(bet, now))
+    return "\n".join(
+        text for bet in newest_first(bets) for text in bet_lines(bet, now, steps=COMMANDS)
+    )
 
 
 def _return(result: Tally) -> str:
@@ -365,24 +369,24 @@ def _results(bets: Sequence[Bet]) -> list[str]:
     return lines
 
 
-# What the report says when no bet has a closing price: how to read one, when an open
-# bet can be given one, and otherwise which bets can.
-NO_CLOSE_YET = (
-    "  No bet has a closing price yet. Run `sportstools bets close` within an hour of "
-    "kickoff to read them."
-)
-NO_CLOSE_TO_READ = (
-    "  No bet has a closing price, and no open bet can be given one: that takes a "
-    "moneyline, a spread, a total or a player prop matched to its game, with --game or "
-    "`sportstools bets link`, or a parlay whose legs are matched with `sportstools bets leg`."
-)
+def no_close(waiting: bool, steps: Steps) -> str:
+    """What the report says when no bet has a closing price: how to read one, when an open
+    bet can be given one, and otherwise what it takes."""
+    if waiting:
+        return (
+            f"  No bet has a closing price yet. {steps.close} within an hour of kickoff to "
+            "read them."
+        )
+    return (
+        f"  No bet has a closing price, and no open bet can be given one: that takes {steps.needs}."
+    )
 
 
-def _closing(bets: Sequence[Bet], now: datetime | None = None) -> list[str]:
+def _closing(bets: Sequence[Bet], now: datetime | None, steps: Steps) -> list[str]:
     total = closing_tally(bets)
     if not total.bets:
         waiting = any(targets(bet, now) for bet in bets)
-        return ["Closing-line value", NO_CLOSE_YET if waiting else NO_CLOSE_TO_READ]
+        return ["Closing-line value", no_close(waiting, steps)]
     seen = ""
     if total.timed:
         seen = f", seen {age(total.lead / total.timed)} before kickoff on average"
@@ -421,13 +425,13 @@ def report_title(bets: Sequence[Bet], now: datetime) -> str:
     )
 
 
-def report_sections(bets: Sequence[Bet], now: datetime | None = None) -> list[str]:
+def report_sections(bets: Sequence[Bet], now: datetime | None = None, *, steps: Steps) -> list[str]:
     """The results and the closing-line value, each as the lines the terminal shows.
 
     With `now`, a parlay that can no longer get a closing price is not counted as one
-    waiting for it.
+    waiting for it. A step still to take is named as `steps` names it.
     """
-    return ["\n".join(_results(bets)), "\n".join(_closing(bets, now))]
+    return ["\n".join(_results(bets)), "\n".join(_closing(bets, now, steps))]
 
 
 def open_line(bets: Sequence[Bet]) -> str | None:
@@ -445,7 +449,7 @@ REPORT_NOTES = (*NOTES, HELPLINE)
 
 def render_report(bets: Sequence[Bet], now: datetime) -> str:
     """How the logged bets have done: return on the money staked, and closing-line value."""
-    sections = [report_title(bets, now), *report_sections(bets, now)]
+    sections = [report_title(bets, now), *report_sections(bets, now, steps=COMMANDS)]
     if (waiting := open_line(bets)) is not None:
         sections.append(waiting)
     sections.append("\n".join(REPORT_NOTES))
@@ -472,11 +476,17 @@ def _heading(target: Target) -> str:
 
 
 def render_capture(
-    result: Capture, now: datetime, usage: Usage | None, unread: Sequence[str] = ()
+    result: Capture,
+    now: datetime,
+    usage: Usage | None,
+    unread: Sequence[str] = (),
+    *,
+    steps: Steps,
 ) -> str:
     """What a closing-price capture read, and what it could not.
 
-    `unread` is what the capture left for another run, such as props not asked for.
+    `unread` is what the capture left for another run, such as props not asked for. A step
+    still to take is named as `steps` names it: a command, or the web app's form.
     """
     lines = [f"Closing prices at {when(now, now.tzinfo)}"]
     for number, target in enumerate(result.captured):
@@ -492,7 +502,7 @@ def render_capture(
             # Once, under the last leg read for the parlay.
             if close := closing_line(bet):
                 lines.append(f"    The parlay: {close}")
-            elif waiting := parlay_waiting(bet, now):
+            elif waiting := parlay_waiting(bet, now, steps=steps):
                 lines.append(f"    The parlay: {waiting}")
     for miss in result.missed:
         lines += [_heading(miss.target), f"    No closing price: {miss.reason}."]

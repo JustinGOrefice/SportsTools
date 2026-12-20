@@ -610,24 +610,35 @@ export const betsPage: BetsPage = {
     item("Closing-line value", "1 of 2 beat the closing price"),
   ],
   open: "1 bet is open, with $10.00 at stake.",
+  closing: {
+    lines: ["No open bet kicks off in the next 60 minutes. The next is bet #3, Sun Dec 20, 1:00 PM EST."],
+    can_read: false,
+    main: false,
+    credits: 0,
+    props: false,
+    prop_credits: 0,
+  },
   bets: [
     {
       id: 3,
       open: true,
       item: item("3. Dallas Cowboys +3.5 -105 at DraftKings", "Placed Thu Dec 17. Stake $10.00. Open."),
       match: null,
+      name_player: false,
     },
     {
       id: 2,
       open: false,
       item: item("2. Over 44.5 -110 at FanDuel", "Placed Sun Dec 13. Stake $20.00. Lost."),
       match: null,
+      name_player: false,
     },
     {
       id: 1,
       open: false,
       item: item("1. Green Bay Packers moneyline +130 at FanDuel", "Placed Sun Dec 6. Stake $10.00. Won $13.00."),
       match: null,
+      name_player: false,
     },
   ],
   notes: ["Closing-line value compares the price you took with the last price before kickoff.", HELPLINE],
@@ -638,6 +649,7 @@ export const noBetsPage: BetsPage = {
   notice: "There is no bet log yet. Add your first bet with `sportstools bets add`.",
   sections: [],
   open: null,
+  closing: null,
   bets: [],
   notes: [HELPLINE],
 };
