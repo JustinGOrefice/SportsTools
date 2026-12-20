@@ -1527,6 +1527,14 @@ closing price is the product of its legs' closing prices at its book, and the sa
 fair chance, which assumes the legs are independent; a same-game parlay, whose legs are
 not, gets none, and nor does one where a leg's line moved.
 
+`bets link` and `bets leg` refused a game they could not match in `bets add`'s words, which
+told the owner to log the bet with `--event` or to give `--placed`, neither of which they
+take ([#156](https://github.com/JustinGOrefice/SportsTools/issues/156)). Since 2026-12-20
+they say what becomes of the bet: one in the owner's own words stays so, without a closing
+price, and a leg goes unmatched, which leaves its parlay without one. A bet placed earlier
+than the log says is corrected in the log's `placed` column, since neither command changes
+it.
+
 Closing prices are read near each kickoff without the owner since 2026-12-18
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6),
 [#78](https://github.com/JustinGOrefice/SportsTools/issues/78)). `bets close --watch`, in
