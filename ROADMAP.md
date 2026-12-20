@@ -1848,7 +1848,14 @@ steps were built that day; the last three are still open.
   doubtful 143 in 146 and questionable 382 in 1,553, about one in four. So a past week
   counts the players its report listed out or doubtful. Only 24 of 78,329 rows were
   changed after their team's kickoff, and those are dropped, so a week is read as it stood
-  before the game. Older rows have no time and are kept.
+  before the game. A row with no time is kept.
+- By 2026-12-19, nflverse's reports for the 2025 and 2026 seasons carried no time column
+  at all; 2016 to 2024 still do. Asking for the column stopped every league page and
+  weekly command with polars' own error, which the loader did not catch. Since then the
+  time is read only where nflverse publishes it, so those seasons' rows are all kept, and
+  a polars error in any of nflverse's downloads is caught like a failed download: the
+  optional data is left out with a warning, and missing results say why. A test downloads
+  the 2025 reports, beside the 2024 season it already read.
 - The model hands part of an absent player's expected chances (pass attempts, carries
   and targets) to the teammates left at his position, in proportion to the chances each
   already expects, or to the whole team when nobody at his position has any. The share

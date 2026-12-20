@@ -43,3 +43,12 @@ def test_nflverse_publishes_what_the_projections_read(tmp_path: Path) -> None:
     # nflverse calls the Rams LA, and Sleeper calls them LAR.
     assert dataset.schedule.game_for(SEASON, 1, "LAR") is not None
     assert dataset.schedule.game_for(SEASON, 1, "LA") is None
+
+
+def test_nflverse_injury_reports_in_their_newer_format_are_read(tmp_path: Path) -> None:
+    # nflverse's reports from 2025 on carry no date_modified column, which the 2024 season
+    # above still has. Reading them once stopped every weekly command and league page.
+    dataset = load_dataset([2025], tmp_path / "nflverse", MemoryCache())
+
+    assert len(dataset.absences) > 15
+    assert all(len(players) > 10 for players in dataset.absences.values())
