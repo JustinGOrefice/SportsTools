@@ -17,8 +17,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sportstools import cli
-from sportstools.api.app import BETTING_OFF, NOT_FROM_APP
+from sportstools.api.app import NOT_FROM_APP
 from sportstools.api.engine import Engine
+from sportstools.api.login import NOT_LOGGED_IN
 from sportstools.api.reports import NO_KEY, NOT_READ, NOTHING_TO_READ, REUSED
 from sportstools.bets.bankroll import HELPLINE as BANKROLL_HELPLINE
 from sportstools.bets.log import read_log, write_log
@@ -27,7 +28,15 @@ from sportstools.config import Settings
 from sportstools.sleeper.cache import MemoryCache
 from sportstools.smart_bets.pushes import PastGame, PushChances
 from sportstools.smart_bets.report import HELPLINE
-from tests.api.builders import FROM_APP, Recorder, make_client, make_engine, make_settings
+from tests.api.builders import (
+    FROM_APP,
+    Recorder,
+    log_in,
+    make_client,
+    make_engine,
+    make_settings,
+    network_client,
+)
 from tests.bets.builders import bet, settled
 from tests.markets import entry, write_markets
 from tests.odds.fakes import (
@@ -781,27 +790,28 @@ def test_a_year_without_a_log_is_empty_and_a_year_that_cannot_be_one_is_refused(
     assert client.get("/api/bets/summary", params={"year": 12}).status_code == 422
 
 
-# Switched off beyond this machine
+# On a network, behind the login
 
 
-def test_the_betting_pages_can_be_switched_off(
+def test_the_betting_pages_need_a_login_on_a_network(
     engine: Engine, settings: Settings, odds_api: FakeOddsApi
 ) -> None:
     write_promos(settings)
     made_up_log(settings)
-    client = make_client(engine, betting=False)
+    client = network_client(engine)
 
     for path in GETS:
         response = client.get(path)
-        assert (response.status_code, response.json()) == (403, {"detail": BETTING_OFF})
+        assert (response.status_code, response.json()) == (401, {"detail": NOT_LOGGED_IN})
     for path in POSTS:
         response = client.post(path, headers=FROM_APP)
-        assert (response.status_code, response.json()) == (403, {"detail": BETTING_OFF})
-
+        assert (response.status_code, response.json()) == (401, {"detail": NOT_LOGGED_IN})
+    # Nothing was read, so no credit was spent.
     assert odds_api.requests == []
-    # The league pages and the backtest hold no money records, so they still answer.
-    assert client.get("/api/overview").status_code == 200
-    assert client.get("/api/backtest").status_code == 200
+
+    assert log_in(client).is_success
+    for path in GETS:
+        assert client.get(path).is_success
 
 
 def test_the_betting_pages_are_never_kept_by_a_browser(client: TestClient) -> None:

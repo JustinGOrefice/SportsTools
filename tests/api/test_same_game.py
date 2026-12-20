@@ -12,14 +12,21 @@ import pytest
 from fastapi.testclient import TestClient
 
 from sportstools import cli
-from sportstools.api.app import BETTING_OFF
 from sportstools.api.engine import NOT_WORTH_LOGGING, PAIRS_CHANGED, PRICES_NOT_KEPT, Engine
+from sportstools.api.login import NOT_LOGGED_IN
 from sportstools.bets.closing import same_game
 from sportstools.bets.log import read_log
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.sleeper.cache import MemoryCache
-from tests.api.builders import FROM_APP, Recorder, make_client, make_engine, make_settings
+from tests.api.builders import (
+    FROM_APP,
+    Recorder,
+    make_client,
+    make_engine,
+    make_settings,
+    network_client,
+)
 from tests.odds.fakes import (
     API_KEY,
     EVENT_ODDS_PATH,
@@ -284,13 +291,13 @@ def test_without_a_promotions_file_there_is_nothing_to_check(
     assert "There is no promotions file" in response.json()["detail"]
 
 
-def test_the_check_is_off_with_the_betting_pages(engine: Engine) -> None:
-    response = make_client(engine, betting=False).get(
+def test_the_check_needs_a_login_on_a_network(engine: Engine) -> None:
+    response = network_client(engine).get(
         CHECK, params={"promotion": "Two-leg boost", "number": 1, "price": "+300"}
     )
 
-    assert response.status_code == 403
-    assert response.json() == {"detail": BETTING_OFF}
+    assert response.status_code == 401
+    assert response.json() == {"detail": NOT_LOGGED_IN}
 
 
 LOG = "/api/promos/same-game/log"
@@ -403,13 +410,14 @@ def test_only_the_web_app_can_log_a_bet(client: TestClient, settings: Settings) 
     assert not settings.bets_file.exists()
 
 
-def test_logging_is_off_with_the_betting_pages(engine: Engine) -> None:
+def test_logging_needs_a_login_on_a_network(engine: Engine, settings: Settings) -> None:
     body = {"promotion": "Two-leg boost", "number": 1, "price": "+300", "pair": PAIR}
 
-    response = make_client(engine, betting=False).post(LOG, json=body, headers=FROM_APP)
+    response = network_client(engine).post(LOG, json=body, headers=FROM_APP)
 
-    assert response.status_code == 403
-    assert response.json() == {"detail": BETTING_OFF}
+    assert response.status_code == 401
+    assert response.json() == {"detail": NOT_LOGGED_IN}
+    assert not settings.bets_file.exists()
 
 
 THREE_LEG_BOOST = """

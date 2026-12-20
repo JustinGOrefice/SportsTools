@@ -53,6 +53,7 @@ uv run sportstools futures         # the competitions with futures, and which bo
 uv run sportstools bets report   # the return and closing-line value of the bets you log
 uv run sportstools backtest      # how the projections and the confidence figures did on past weeks
 scripts/serve.sh                  # the web app at http://127.0.0.1:8000 (needs Node.js)
+uv run sportstools password       # set the password the web app asks for on your network
 ```
 
 `--league <id or part of the name>` shows one league, and `--username` overrides the
@@ -1884,16 +1885,34 @@ same-game parlay you have placed to the bet log, as `bets add` would. It cannot 
 lineup, make a waiver claim, settle a bet or place one: those stay with Sleeper, the `bets`
 commands and you. The pages load nothing from outside the service: no fonts, scripts or
 logos. Besides the answers it caches in your user cache directory, as the command line
-does, and the bets you log from the Promotions page, the only thing it writes is the
-backtest runs it keeps, in the SQLite file described under [Backtest](#backtest).
+does, and the bets you log from the Promotions page, the only things it writes are the
+backtest runs it keeps and, on a network, a hash of each login's token, in the SQLite file
+described under [Backtest](#backtest).
 
-**It has no login, so it listens on this computer only.** `--host 0.0.0.0` would let a
-phone on the same network open it, and would let everyone else on that network read your
-leagues too. The service prints a warning when asked to do that. On any address other
-machines can reach, the Promotions, Smart bets and Bets pages are switched off, because
-they hold your money records and can spend your credits; `--betting-on-network` switches
-them on, for a network where every device is yours. A login and a hosted copy are still to
-come.
+**It listens on this computer only, unless told otherwise, and there it asks for no
+password.** On any address other devices can reach, such as `--host 0.0.0.0` for a phone
+on your home network, it asks for one, and it will not start without both:
+
+- **https**, with `--tls-cert` and `--tls-key`, so the password never crosses the network
+  in the clear. [On a phone](#on-a-phone) says how to make the certificate.
+- **A password**, which `uv run sportstools password` sets. It asks for the password twice,
+  with nothing shown as you type, and takes 12 to 1,024 characters. Only a slow hash of it
+  (scrypt) goes in `.env`, as `SPORTSTOOLS_PASSWORD_HASH`, and the password itself is never
+  kept, logged or shown. Run it again to change the password, then start the service again.
+  Every device logged in with the old one then has to log in again.
+
+A device without a session then gets the login page and nothing else: every answer under
+`/api` needs a session, but for logging in and out and the notice under the page. The app's
+own files load without one, since they hold no data and the login page is part of them. A
+login lasts 30 days on the device, also when the service is started again, so the app
+installed on a phone stays logged in. The Settings page says until when, and has a Log out
+button. After five wrong passwords in a row, each one makes the next try wait twice as
+long, from a second up to a quarter of an hour.
+
+The session is a random token in a cookie that the page's scripts cannot read, sent only
+over https and only with the app's own requests. The service keeps only a hash of it, in
+the SQLite file described under [Backtest](#backtest), so logging out ends the session even
+for a copy of the cookie. A hosted copy is still to come.
 
 ### Installing it
 
@@ -1906,8 +1925,8 @@ already, and the page then says so.
   from the install icon in the address bar, or from the menu, under Cast, save, and share
   in Chrome and under Apps in Edge.
 - **On a phone** a browser installs an app only over https, with a certificate the phone
-  trusts, so it takes the steps under [On a phone](#on-a-phone). Over plain http a phone
-  only gets a shortcut that opens in the browser.
+  trusts, and the service asks for its password there, so it takes the steps under
+  [On a phone](#on-a-phone).
 
 The installed app still needs the service running on your computer to show anything new.
 It keeps its own pages, so it opens without the service, but it never keeps an answer.
@@ -1917,10 +1936,9 @@ It keeps its own pages, so it opens without the service, but it never keeps an a
 These steps were tried on 2026-12-11 with an Android phone in Chrome, and with the service
 under WSL on Windows. The iPhone steps have not been tried yet.
 
-The service has no login yet ([#68](https://github.com/JustinGOrefice/SportsTools/issues/68)),
-so while it listens on your network, every device there can read your leagues. Do this
-only on a home network where you trust every device, and stop the service when you are
-done.
+While the service listens on your network, every device there can reach it, and the
+password is all that keeps them out. Choose one you use nowhere else, and stop the service
+when you are done.
 
 1. **Find this computer's address on your home network.** On Windows, run `ipconfig` and
    take the IPv4 Address of the Wi-Fi or Ethernet adapter, such as `192.168.1.20`. Under
@@ -1943,7 +1961,14 @@ done.
    The certificates last a year. After that, or for a new address, delete the three files
    and run it again.
 
-3. **Start the service on the network.** Stop it with Ctrl+C when you are done.
+3. **Set the password the app will ask for**, from the top of the repository, where `.env`
+   is:
+
+   ```bash
+   uv run sportstools password
+   ```
+
+4. **Start the service on the network.** Stop it with Ctrl+C when you are done.
 
    ```bash
    scripts/serve.sh --host 0.0.0.0 --port 8443 \
@@ -1951,10 +1976,7 @@ done.
      --tls-key ~/.config/sportstools/tls/server-key.pem
    ```
 
-   Add `--betting-on-network` for the Promotions, Smart bets and Bets pages, only on a
-   network where every device is yours.
-
-4. **Under WSL, pass the port on from Windows.** WSL has an address of its own, which the
+5. **Under WSL, pass the port on from Windows.** WSL has an address of its own, which the
    phone cannot reach. In PowerShell, run as administrator:
 
    ```powershell
@@ -1969,16 +1991,17 @@ done.
    `set` in place of `add`. On a computer that runs the service without WSL, skip this
    step, though its firewall may still need port 8443 open.
 
-5. **Check it from the computer.** From WSL,
+6. **Check it from the computer.** From WSL,
 
    ```bash
-   curl --cacert ~/.config/sportstools/tls/sportstools-ca.crt https://192.168.1.20:8443/api/health
+   curl --cacert ~/.config/sportstools/tls/sportstools-ca.crt https://192.168.1.20:8443/api/notice
    ```
 
-   answers `{"status":"ok",...}`, and in PowerShell `Test-NetConnection 192.168.1.20 -Port 8443`
-   says `TcpTestSucceeded : True`.
+   answers `{"lines":[...]}`, and in PowerShell `Test-NetConnection 192.168.1.20 -Port 8443`
+   says `TcpTestSucceeded : True`. Every other path under `/api` answers 401 until you log
+   in.
 
-6. **Trust the authority on the phone.** Send `sportstools-ca.crt` to the phone, by
+7. **Trust the authority on the phone.** Send `sportstools-ca.crt` to the phone, by
    Google Drive or email. It holds no secret: without its key it cannot sign anything.
    - **Android:** search Settings for "CA certificate", tap Install a certificate, then
      CA certificate, then Install anyway, and pick the file. The menus differ a little
@@ -1987,7 +2010,8 @@ done.
      General, VPN & Device Management, then turn on full trust for it under Settings,
      General, About, Certificate Trust Settings.
 
-7. **Open it on the phone and install it.** Go to `https://192.168.1.20:8443`.
+8. **Open it on the phone, log in and install it.** Go to `https://192.168.1.20:8443` and
+   log in with the password from step 3.
    - **Android, in Chrome:** Chrome may ask for permission to find and connect to nearby
      devices, which newer versions of Android need before an app can reach another device
      on your network. Allow it. On the phone this was tried on, the page showed as not
@@ -2019,8 +2043,8 @@ under `/api`, described at `/api/openapi.json`:
 | Path | What it answers |
 |------|-----------------|
 | `/api/health` | That the service is up, and its version |
-| `/api/settings` | The settings page |
-| `/api/notice` | The notice under every page |
+| `/api/settings` | The settings page, with until when this device is logged in |
+| `/api/notice` | The notice under every page, which answers without a session |
 | `/api/overview` | The Leagues page |
 | `/api/alerts` | What needs fixing in each league's lineup |
 | `/api/leagues/{league_id}/lineup` | One league's recommended lineup |
@@ -2050,7 +2074,10 @@ Four more paths do something, and answer only a `POST` from the app itself:
 `/api/promos/prices` and `/api/smart-bets/prices` read prices, `/api/promos/same-game/log`
 logs a same-game parlay checked as worth taking, and `/api/backtest/run` runs the backtest.
 Each needs the header `X-SportsTools: 1`, which another website cannot send through your
-browser.
+browser. On a network, two more do: `/api/login` takes the password as JSON
+(`{"password": "..."}`) and sets the session's cookie, and `/api/logout` ends the session.
+There every other path answers 401 without a session, `/api/login` answers 401 for a wrong
+password and 429, with a `Retry-After` header, during the wait after too many.
 
 The front end is React and TypeScript in `web/`, built by Vite. To work on it, run the
 service and Vite's dev server side by side. The dev server reloads on each change and
@@ -2126,11 +2153,12 @@ src/sportstools/   the package
   bets/             the bet log, closing-line value, bankroll rules and the year-end summary
   backtest/         past weeks replayed to grade the projections, the confidence figures and one
                     projection source against another
-  api/              the FastAPI service behind the web app, and the `serve` command
+  api/              the FastAPI service behind the web app, its login, and the `serve` and
+                    `password` commands
   weekly.py         one week's lineup, waiver, value, alert, matchup, playoff and exposure work,
                     shared by the CLI and the service
   betting.py        the promotions and smart bets work, shared the same way
-  store.py          the SQLite file that keeps backtest runs for the web app
+  store.py          the SQLite file that keeps backtest runs and login sessions for the web app
   outline.py        a report's indented lines as an outline, for the web app and the HTML
                     pages
   cli.py            the command line

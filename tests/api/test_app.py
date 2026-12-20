@@ -9,7 +9,6 @@ from fastapi.testclient import TestClient
 from sportstools import __version__
 from sportstools.api.app import create_app
 from sportstools.api.engine import Engine
-from sportstools.api.reports import BETS_OFF
 from sportstools.bets.bankroll import HELPLINE
 from sportstools.bets.log import write_log
 from sportstools.config import Settings
@@ -72,6 +71,8 @@ def test_settings_say_whether_a_key_is_set_and_never_send_it(
                 "Player ids: DynastyProcess."
             ),
         ],
+        "login_required": False,
+        "login": "The service listens on this computer only, so it asks for no password.",
     }
     assert "made-up-key" not in response.text
 
@@ -772,21 +773,6 @@ def test_exposure_lists_each_game_with_the_starters_and_bets_on_it(
     assert body["notes"][-1] == HELPLINE
 
 
-def test_exposure_leaves_the_bets_out_when_the_betting_pages_are_off(
-    recorder: Recorder, tmp_path: Path
-) -> None:
-    with_rival(recorder)
-    settings = make_settings(tmp_path)
-    write_log(settings.bets_file, [ON_KC])
-    client = make_client(make_engine(recorder, settings), betting=False)
-
-    body = client.get(EXPOSURE).json()
-
-    assert body["remarks"] == [BETS_OFF]
-    assert "Open bets" not in str(body["sections"])
-    assert HELPLINE not in body["notes"]
-
-
 def test_exposure_without_a_bet_log_says_no_bet_is_open(
     recorder: Recorder, client: TestClient
 ) -> None:
@@ -962,14 +948,6 @@ def test_the_notice_is_the_one_at_the_top_of_the_readme(client: TestClient) -> N
 
     for line in client.get("/api/notice").json()["lines"]:
         assert line in readme
-
-
-def test_the_notice_is_served_when_the_betting_pages_are_off(
-    recorder: Recorder, tmp_path: Path
-) -> None:
-    client = make_client(make_engine(recorder, make_settings(tmp_path)), betting=False)
-
-    assert client.get("/api/notice").status_code == 200
 
 
 def test_the_openapi_description_lists_the_reports(client: TestClient) -> None:

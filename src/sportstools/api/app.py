@@ -1,14 +1,16 @@
 """The FastAPI application: the weekly reports as JSON under /api, and the web app's files.
 
-The service has no login. It is meant to run on the owner's own machine and listens on
-localhost unless told otherwise. Every GET only reads: nothing changes a league, a file or
-a setting, and none reads prices, which cost credits. The few POSTs do what a button in
-the web app asks for: read prices, run the backtest, or log a same-game parlay placed.
-They are refused unless they come from the web app itself, so no other website can set
-one off through the owner's browser.
+It is meant to run on the owner's own machine, and listens on localhost unless told
+otherwise. There it asks for no password. When it listens beyond this machine it asks for
+one (`api/login.py`): every answer under /api then needs a session, but for logging in and
+out and the notice under every page. The web app's own files hold no data and load
+without one, since the login page is part of the app.
 
-The betting pages show the owner's promotions, bets and bankroll. They can be switched
-off, which the serve command does when it listens beyond this machine.
+Every GET only reads: nothing changes a league, a file or a setting, and none reads
+prices, which cost credits. The few POSTs do what a button in the web app asks for: log
+in or out, read prices, run the backtest, or log a same-game parlay placed. They are
+refused unless they come from the web app itself, so no other website can set one off
+through the owner's browser.
 """
 
 from collections.abc import Awaitable, Callable, Sequence
@@ -18,9 +20,11 @@ from typing import Annotated, Any
 from fastapi import Depends, FastAPI, Header, Query, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from sportstools import __version__
+from sportstools.api import login as logins
 from sportstools.api import reports, schemas
 from sportstools.api.engine import (
     LAST_WEEK,
@@ -31,6 +35,7 @@ from sportstools.api.engine import (
     WeekOverError,
     sentence,
 )
+from sportstools.api.login import COOKIE, SESSION_LENGTH, Login, RefusedError
 from sportstools.bets.models import BetsError
 from sportstools.odds import OddsError, OddsKeyError, OddsQuotaError
 from sportstools.odds.pa_markets import MarketsListError
@@ -53,11 +58,9 @@ ACTION_VALUE = "1"
 
 NOT_FROM_APP = "This request did not come from the web app, so it was not carried out."
 
-BETTING_OFF = (
-    "The betting pages are switched off, because the service has no login and is "
-    "listening beyond this computer. Open them on the computer itself, or start the "
-    "service with --betting-on-network on a network you trust."
-)
+# What answers without a session when the service asks for a password: logging in and
+# out, and the notice the login page shows under it like every other page.
+OPEN_PATHS = frozenset({"/api/login", "/api/logout", "/api/notice"})
 
 # Sent with every answer. The web app loads only its own files, so nothing else is allowed.
 SECURITY_HEADERS = {
@@ -195,17 +198,11 @@ def _add_error_handlers(app: FastAPI) -> None:
         return _error(429 if isinstance(error, OddsQuotaError) else 502, sentence(str(error)))
 
 
-def _add_betting_routes(app: FastAPI, engine: Engine, betting: bool) -> None:
-    def allowed() -> None:
-        if not betting:
-            raise ForbiddenError(BETTING_OFF)
+def _add_betting_routes(app: FastAPI, engine: Engine) -> None:
+    acted = [Depends(_from_app)]
+    _add_promo_routes(app, engine, acted)
 
-    shown = [Depends(allowed)]
-    # Where the request came from is checked first, so one from elsewhere learns nothing.
-    acted = [Depends(_from_app), Depends(allowed)]
-    _add_promo_routes(app, engine, shown, acted)
-
-    @app.get("/api/smart-bets", dependencies=shown)
+    @app.get("/api/smart-bets")
     def smart_bets() -> reports.SmartBetsPage:
         """The prices that beat the fair price, from prices already read. It reads none."""
         return engine.smart_bets()
@@ -215,29 +212,26 @@ def _add_betting_routes(app: FastAPI, engine: Engine, betting: bool) -> None:
         """Read the prices to look through, which can cost credits of The Odds API."""
         return engine.read_smart_bet_prices()
 
-    @app.get("/api/bets", dependencies=shown)
+    @app.get("/api/bets")
     def bets() -> reports.BetsPage:
         """The bet log: its return, its closing-line value and every bet."""
         return engine.bets()
 
-    @app.get("/api/bets/bankroll", dependencies=shown)
+    @app.get("/api/bets/bankroll")
     def bankroll() -> reports.BankrollPage:
         """The bankroll rules, and where the bankroll stands under them."""
         return engine.bankroll()
 
-    @app.get("/api/bets/summary", dependencies=shown)
+    @app.get("/api/bets/summary")
     def summary(year: Year = None) -> reports.SummaryPage:
         """A year's settled bets added up, for tax records."""
         return engine.summary(year)
 
 
-def _add_promo_routes(
-    app: FastAPI, engine: Engine, shown: Sequence[Any], acted: Sequence[Any]
-) -> None:
-    """The promotions page: `shown` guards what only reads, `acted` what can spend credits
-    or change a file."""
+def _add_promo_routes(app: FastAPI, engine: Engine, acted: Sequence[Any]) -> None:
+    """The promotions page. `acted` guards what can spend credits or change a file."""
 
-    @app.get("/api/promos", dependencies=shown)
+    @app.get("/api/promos")
     def promos() -> reports.PromosPage:
         """The best use of each promotion, from prices already read. It reads none."""
         return engine.promos()
@@ -247,7 +241,7 @@ def _add_promo_routes(
         """Read the prices the promotions need, which can cost credits of The Odds API."""
         return engine.read_promo_prices()
 
-    @app.get("/api/promos/same-game", dependencies=shown)
+    @app.get("/api/promos/same-game")
     def check_same_game(
         promotion: Annotated[str, Query(min_length=1, description="The promotion's name.")],
         number: Annotated[
@@ -371,18 +365,26 @@ def _roster_page[R](
     )
 
 
-def _add_routes(app: FastAPI, engine: Engine, betting: bool) -> None:
+def _add_routes(app: FastAPI, engine: Engine, login: Login | None) -> None:
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok", "version": __version__}
 
     @app.get("/api/settings")
-    def settings() -> schemas.SettingsOut:
+    def settings(request: Request) -> schemas.SettingsOut:
+        if login is None:
+            said = logins.NO_LOGIN
+        else:
+            # The request got here, so its session is open.
+            expires = login.session(request.cookies.get(COOKIE))
+            said = logins.NOT_LOGGED_IN if expires is None else login.until(expires)
         return schemas.SettingsOut(
             version=__version__,
             sleeper_username=engine.settings.sleeper_username,
             odds_api_key_set=bool(engine.settings.odds_api_key),
             credits=list(CREDITS),
+            login_required=login is not None,
+            login=said,
         )
 
     @app.get("/api/notice")
@@ -407,12 +409,56 @@ def _add_routes(app: FastAPI, engine: Engine, betting: bool) -> None:
 
     @app.get("/api/exposure")
     def exposure(week: Week = None, refresh: Refresh = False) -> reports.ExposurePage:
-        """What rides on each game across every league, and on the open bets.
+        """What rides on each game across every league, and on the open bets."""
+        found = engine.exposure(week, refresh=refresh)
+        return reports.exposure_page(found.report, found.weeks)
 
-        The bets are left out while the betting pages are off.
-        """
-        found = engine.exposure(week, refresh=refresh, bets=betting)
-        return reports.exposure_page(found.report, found.weeks, bets_off=not betting)
+
+def _add_login(app: FastAPI, login: Login) -> None:
+    """Ask for the password: refuse every answer under /api without a session, but for
+    those in OPEN_PATHS, and add the routes that log in and out."""
+
+    @app.middleware("http")
+    async def require_login(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        # The path as the routes match it, so no spelling of one gets past this.
+        path: str = request.scope["path"]
+        if path.startswith("/api/") and path not in OPEN_PATHS:
+            token = request.cookies.get(COOKIE)
+            # The store may be read, so not on the loop that serves every request.
+            if await run_in_threadpool(login.session, token) is None:
+                return _error(401, logins.NOT_LOGGED_IN if token is None else logins.RUN_OUT)
+        return await call_next(request)
+
+    @app.exception_handler(RefusedError)
+    def refused(_: Request, error: RefusedError) -> JSONResponse:
+        response = _error(error.status, str(error))
+        if error.retry_after is not None:
+            response.headers["Retry-After"] = str(error.retry_after)
+        return response
+
+    @app.post("/api/login", dependencies=[Depends(_from_app)])
+    def log_in(attempt: schemas.LoginIn, response: Response) -> schemas.LoginOut:
+        """Check the password and, if it is right, give this device a session."""
+        token, expires = login.log_in(attempt.password)
+        response.set_cookie(
+            COOKIE,
+            token,
+            max_age=int(SESSION_LENGTH.total_seconds()),
+            path="/",
+            secure=True,
+            httponly=True,
+            samesite="strict",
+        )
+        return schemas.LoginOut(text=login.until(expires))
+
+    @app.post("/api/logout", dependencies=[Depends(_from_app)])
+    def log_out(request: Request, response: Response) -> schemas.LoginOut:
+        """End this device's session, so its cookie lets no one in again."""
+        login.log_out(request.cookies.get(COOKIE))
+        response.delete_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="strict")
+        return schemas.LoginOut(text=logins.LOGGED_OUT)
 
 
 def _add_unknown_route(app: FastAPI) -> None:
@@ -441,12 +487,12 @@ def create_app(
     *,
     web_dir: Path | None = None,
     allowed_hosts: Sequence[str] = LOCAL_HOSTS,
-    betting: bool = True,
+    login: Login | None = None,
 ) -> FastAPI:
     """Build the service around an engine. `web_dir` is the built web app, if there is one.
 
-    `betting` is whether the promotions, smart bets and bet log pages answer. They hold
-    the owner's money records, so a service that others can reach leaves them off.
+    `login` asks for the password, which a service that others can reach must do. Without
+    it every answer is open to whoever reaches the service.
     """
     # The interactive documentation page loads its script from a CDN, so it is left out.
     app = FastAPI(
@@ -456,12 +502,16 @@ def create_app(
         redoc_url=None,
         openapi_url="/api/openapi.json",
     )
+    # The last middleware added runs first: the headers go on every answer, the host is
+    # checked next, then the session.
+    if login is not None:
+        _add_login(app, login)
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(allowed_hosts))
     _add_headers(app)
     _add_error_handlers(app)
-    _add_routes(app, engine, betting)
+    _add_routes(app, engine, login)
     _add_league_routes(app, engine)
-    _add_betting_routes(app, engine, betting)
+    _add_betting_routes(app, engine)
     _add_backtest_routes(app, engine)
     _add_review_routes(app, engine)
     # Last, so that it only catches what none of the above is.

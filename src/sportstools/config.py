@@ -15,6 +15,10 @@ LEGACY_APP_DIR = "sports-tools"
 # How old the injury statuses may be before the start/sit calls show them as out of date.
 STATUS_MAX_AGE = timedelta(hours=24)
 
+# The setting that holds the hash of the web app's password, which `sportstools password`
+# writes to `.env`.
+PASSWORD_HASH = "SPORTSTOOLS_PASSWORD_HASH"  # noqa: S105 - the setting's name, not a value
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -39,6 +43,9 @@ class Settings:
     data_dir: Path | None = None
     # How old the injury statuses may be before the start/sit calls show them as out of date.
     status_max_age: timedelta = STATUS_MAX_AGE
+    # A slow hash of the password the web app asks for when the service listens beyond
+    # this computer, as `sportstools password` writes it. Never the password itself.
+    password_hash: str | None = field(default=None, repr=False)
 
 
 def read_env_file(path: Path) -> dict[str, str]:
@@ -132,4 +139,5 @@ def load_settings(
         status_max_age=hours(
             _setting(environ, file_values, "STATUS_MAX_AGE_HOURS"), STATUS_MAX_AGE
         ),
+        password_hash=values.get(PASSWORD_HASH) or None,
     )

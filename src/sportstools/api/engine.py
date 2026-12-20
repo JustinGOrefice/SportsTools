@@ -172,7 +172,7 @@ class WeekOverError(NotFoundError):
 
 
 class ForbiddenError(EngineError):
-    """A request the service does not take: from outside the web app, or switched off."""
+    """A request the service does not take, because it came from outside the web app."""
 
     status = 403
 
@@ -400,12 +400,10 @@ class Engine:
         with self._week(None, refresh, league_id) as (context, lineups, _weeks):
             return title_chances(context, lineups)
 
-    def exposure(
-        self, week: int | None = None, *, refresh: bool = False, bets: bool = True
-    ) -> ExposureWeek:
-        """What rides on each game across every league, and on the open bets when `bets`."""
+    def exposure(self, week: int | None = None, *, refresh: bool = False) -> ExposureWeek:
+        """What rides on each game across every league, and on the open bets."""
         with self._week(week, refresh) as (context, lineups, weeks):
-            log = read_log(self.settings.bets_file, missing_ok=True) if bets else None
+            log = read_log(self.settings.bets_file, missing_ok=True)
             return ExposureWeek(exposure(context, lineups, log), weeks)
 
     def review(

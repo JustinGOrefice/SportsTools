@@ -411,7 +411,20 @@ export const settings: Settings = {
   sleeper_username: "test_manager",
   odds_api_key_set: false,
   credits: ["Leagues, rosters and trending adds: Sleeper."],
+  login_required: false,
+  login: "The service listens on this computer only, so it asks for no password.",
 };
+
+/** The settings of a service on the owner's network, which asks for the password. */
+export const settingsOnNetwork: Settings = {
+  ...settings,
+  login_required: true,
+  login: "Logged in on this device until Sat Jan 16 2027, 12:00 PM UTC. A login lasts 30 days.",
+};
+
+/** What the service says when a device without a session asks for a page. */
+export const notLoggedIn =
+  "This service is on your network, so it asks for a password. Log in with the one set with `sportstools password` on the computer it runs on.";
 
 /** A line of a report with the lines under it, each of which may have lines of its own. */
 export function item(text: string, ...items: (string | Item)[]): Item {

@@ -595,7 +595,7 @@ describe("the settings page", () => {
     expect(screen.getByRole("heading", { name: "Install" })).toBeTruthy();
     expect(screen.getByText(/tap Share, then Add to Home Screen/)).toBeTruthy();
     expect(screen.getByText(/Install app or Add to Home screen/)).toBeTruthy();
-    expect(screen.getByText(/needs the service on https/)).toBeTruthy();
+    expect(screen.getByText(/reaches the service over https, with a password set/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Install on this device" })).toBeNull();
   });
 

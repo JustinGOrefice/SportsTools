@@ -18,6 +18,21 @@ export class ApiError extends Error {
 const UNREACHABLE =
   "The service cannot be reached. Start it with `uv run sportstools serve` and try again.";
 
+/** Where the app logs in. A wrong password there is the login page's to show. */
+const LOGIN = "/api/login";
+
+/**
+ * The event the app hears when the service asks for its password: a request found this
+ * device without a session, or the app has just logged out. Its detail is what the login
+ * page says, in the service's words.
+ */
+export const LOGGED_OUT = "sportstools:logged-out";
+
+/** Tell the app to show the login page, saying `text`. */
+export function loggedOut(text: string): void {
+  window.dispatchEvent(new CustomEvent<string>(LOGGED_OUT, { detail: text }));
+}
+
 /** What goes after the ? in an address. A value that is undefined is left out. */
 export type Params = Record<string, string | number | boolean | undefined>;
 
@@ -69,7 +84,11 @@ async function ask<T>(to: string, init: RequestInit): Promise<T> {
   } catch {
     throw new ApiError(0, UNREACHABLE);
   }
-  if (!response.ok) throw await refusal(response);
+  if (!response.ok) {
+    const error = await refusal(response);
+    if (response.status === 401 && to !== LOGIN) loggedOut(error.message);
+    throw error;
+  }
   return (await response.json()) as T;
 }
 
@@ -82,8 +101,9 @@ export function get<T>(path: string, params: Params = {}): Promise<T> {
 }
 
 /**
- * Ask the service to do something: read prices, which spends credits of The Odds API, run
- * the backtest, or log a bet, whose details go as JSON in `body`. The service refuses a
+ * Ask the service to do something: log in or out, read prices, which spends credits of The
+ * Odds API, run the backtest, or log a bet. The details, such as the password or the bet,
+ * go as JSON in `body`. The service refuses a
  * POST without this header, and a page on another site cannot send it, so no other
  * website can set one off through this browser.
  */
@@ -102,6 +122,8 @@ export const paths = {
   alerts: "/api/alerts",
   settings: "/api/settings",
   notice: "/api/notice",
+  login: LOGIN,
+  logout: "/api/logout",
   lineup: (leagueId: string) => `/api/leagues/${encodeURIComponent(leagueId)}/lineup`,
   waivers: (leagueId: string) => `/api/leagues/${encodeURIComponent(leagueId)}/waivers`,
   matchup: (leagueId: string) => `/api/leagues/${encodeURIComponent(leagueId)}/matchup`,

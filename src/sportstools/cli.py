@@ -12,7 +12,12 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from sportstools import __version__
-from sportstools.api.command import add_serve_command, run_serve
+from sportstools.api.command import (
+    add_password_command,
+    add_serve_command,
+    run_password,
+    run_serve,
+)
 from sportstools.backtest.command import add_backtest_command, run_backtest
 from sportstools.bets import commands as bets
 from sportstools.bets.log import read_log
@@ -311,6 +316,7 @@ def build_parser() -> argparse.ArgumentParser:
     bets.add_parser(commands)
     add_backtest_command(commands)
     add_serve_command(commands)
+    add_password_command(commands)
     return parser
 
 
@@ -1034,7 +1040,7 @@ def main(  # noqa: PLR0913 - every argument after `argv` is a stand-in for tests
         print(f"error: {error}", file=sys.stderr)
         return 2
     # The commands that need neither Sleeper nor the odds.
-    alone = {"serve": run_serve, "age-curves": run_age_curves}
+    alone = {"serve": run_serve, "password": run_password, "age-curves": run_age_curves}
     if args.command in alone:
         return alone[args.command](args, settings)
     betting: dict[str, Callable[[argparse.Namespace, Settings, OddsSource | None], int]] = {

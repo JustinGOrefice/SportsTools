@@ -24,9 +24,10 @@ phone, the app on an iPhone, and a closing price. Three of the extras are built:
 alerts, the chance to win a week's matchup, which since 2026-12-12 covers a playoff round
 of two weeks as a whole, and the exposure view, all three in the web app as well. The
 chances to make each league's playoffs and to win its title follow the second, on the
-command line and in the web app. Not built yet are a login for the web app
-([#68](https://github.com/JustinGOrefice/SportsTools/issues/68)), hosting, the scheduled
-jobs and notifications that wait for them, and the other extras. Closing prices are the
+command line and in the web app. The web app has a login since 2026-12-19
+([#68](https://github.com/JustinGOrefice/SportsTools/issues/68)), which it asks for
+whenever it listens beyond the owner's computer. Not built yet are hosting, the scheduled
+jobs and notifications that wait for it, and the other extras. Closing prices are the
 exception: since 2026-12-18 `bets close --watch` reads them near each kickoff on the
 owner's own computer.
 
@@ -439,8 +440,9 @@ A second part followed on 2026-12-11:
   `backtest` command keeps its runs there too.
 - The service has three requests that do something: two read prices and one runs the
   backtest. Each answers only a POST carrying a header that another website cannot send.
-- With no login, the betting pages are off whenever the service listens beyond the
-  owner's computer, unless `--betting-on-network` is passed.
+- With no login, the betting pages were off whenever the service listened beyond the
+  owner's computer, unless `--betting-on-network` was passed. The login of 2026-12-19,
+  below, replaced that switch.
 
 A notice followed on 2026-12-11, which
 [#11](https://github.com/JustinGOrefice/SportsTools/issues/11) asks for before this phase:
@@ -547,13 +549,39 @@ is a line of its page, and each table row a row. At a phone's width the draft's 
 the sentence in a table's last column wrapped a word to a line, so both were given a
 minimum width. No result of that run is recorded here.
 
-Left out so far: a login ([#68](https://github.com/JustinGOrefice/SportsTools/issues/68)),
-which the service needs whenever it listens beyond the owner's computer, as it does for the
-phone; hosting and a deployed copy, which wait for the owner's choice of host; settings
-that can be changed in the app, which would let a service with no login rewrite `.env`, so
-they wait for the login; adding, settling and closing bets in the app, and the promotions
-form of Phase 5, which are the app's first writes to the owner's money records and wait for
-the same; the bet log and the promotions in SQLite, which stay in their files while the
+A login followed on 2026-12-19
+([#68](https://github.com/JustinGOrefice/SportsTools/issues/68)). On the owner's
+computer the service still asks for no password. On any address other devices can reach,
+it asks for one:
+
+- `serve` will not start on such an address without https (`--tls-cert` and `--tls-key`)
+  or without a password, so the password never crosses the network in the clear.
+- `sportstools password` asks for the password twice and writes only a hash of it to
+  `.env`, as `SPORTSTOOLS_PASSWORD_HASH`. The hash is scrypt with N = 2^17, r = 8 and
+  p = 1, the least OWASP's password storage advice gives for scrypt, which takes about half
+  a second to check, from Python's standard library, so no package was added. The password
+  is never kept, logged or sent back, and takes 12 to 1,024 characters.
+- Every answer under `/api` then needs a session, but for logging in and out and the
+  notice. The web app's own files load without one: they hold no data, and the login page
+  is part of the app, which shows it when any request answers 401.
+- A session is a random token in a cookie that is `HttpOnly`, `Secure` and
+  `SameSite=Strict`, with the `__Host-` prefix, and it lasts 30 days. The SQLite file keeps
+  a hash of each token, so the installed app stays logged in when the service starts again,
+  and logging out ends the session even for a copy of the cookie. A new password ends every
+  session.
+- After five wrong passwords in a row, each one makes the next try wait twice as long, from
+  a second up to 15 minutes, and tries are checked one at a time, so a device on the
+  network can try about a hundred a day at most.
+- The betting pages follow the login, so `--betting-on-network` is gone: on the owner's
+  computer they answer as before, and on a network after the login.
+- The settings page says until when the device is logged in, and has a Log out button.
+- The POST header, the host check and the rule that the pages load nothing from outside
+  the service are kept.
+
+Left out so far: hosting and a deployed copy, which wait for the owner's choice of host;
+settings that can be changed in the app, and adding, settling and closing bets in the app
+and the promotions form of Phase 5, which the login was waiting on but which are not
+built; the bet log and the promotions in SQLite, which stay in their files while the
 command line writes them; and scheduled jobs that refresh players and projections, the
 weekly digest and the pre-kickoff alert
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). One job runs on its own
@@ -670,7 +698,8 @@ over at each line and no under.
 Built on 2026-12-10 in `src/sportstools/promos/`, with `sportstools promos` to show it:
 
 - Promotions are entered in `promos.toml`, which git ignores, in place of a form. The
-  form waits for the web app's login, as Phase 4 records. `promos.example.toml` shows
+  form waited for the web app's login, which Phase 4 records was built on 2026-12-19; the
+  form itself is not built yet. `promos.example.toml` shows
   every kind with made-up offers.
 - Each kind in the table above is valued, with parlay boosts and parlay insurance as two
   kinds. The fair chance of a bet is the consensus of up to ten books in one region,
@@ -2250,9 +2279,9 @@ is built:
   to read closing prices, which Phase 6 still lists, and to log enough bonus bets to
   replace the 70% assumption
   ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)).
-- **March to July 2027.** The offseason work. Hosting and a login for the web app
-  ([#68](https://github.com/JustinGOrefice/SportsTools/issues/68)), with the scheduled
-  jobs and notifications that wait for them. The player values of
+- **March to July 2027.** The offseason work. Hosting for the web app, which has had a login
+  since 2026-12-19 ([#68](https://github.com/JustinGOrefice/SportsTools/issues/68)), with
+  the scheduled jobs and notifications that wait for it. The player values of
   [#1](https://github.com/JustinGOrefice/SportsTools/issues/1), which the trade analyzer
   and "draft day against today" wait for. Week 1 of a season, which the baseline cannot
   project yet ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)).
