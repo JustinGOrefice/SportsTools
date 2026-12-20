@@ -225,16 +225,26 @@ class Bet(BaseModel):
             )
         if (self.closing_odds is None) != (self.closing_seen is None):
             raise ValueError("closing_odds and closing_seen go together")
-        if self.player is not None and self.market in FEATURED_MARKETS:
-            raise ValueError(
-                "a moneyline, a spread or a total is on a team: a player is for a prop"
-            )
         if (self.leg_count is not None or self.legs) and not self.is_parlay:
             raise ValueError(f"only a bet logged with the market {PARLAY} has legs")
         if self.legs and self.leg_count is None:
             raise ValueError("a parlay with legs needs leg_count, the number of its legs")
         if self.leg_count is not None and len(self.legs) > self.leg_count:
             raise ValueError(f"the parlay has {self.leg_count} legs, and more are logged")
+        return self
+
+    @model_validator(mode="after")
+    def _player_fits(self) -> Self:
+        """A player is for a prop. A bet on a team names none, and nor does a parlay: each
+        leg is matched with its own, so the parlay's would only read as if it were on him."""
+        if self.player is not None and self.market in FEATURED_MARKETS:
+            raise ValueError(
+                "a moneyline, a spread or a total is on a team: a player is for a prop"
+            )
+        if self.player is not None and self.is_parlay:
+            raise ValueError(
+                "a parlay has no player of its own: each leg names its player as it is matched"
+            )
         return self
 
     @property

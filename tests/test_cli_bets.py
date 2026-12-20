@@ -1169,6 +1169,26 @@ def test_the_day_a_refusal_gives_matches_a_bet_placed_a_while_ago(
     assert EVENT_ID in (bet.event_id, *(leg.event_id for leg in bet.legs))
 
 
+def test_a_parlay_is_given_no_player_of_its_own(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    refused = (
+        "error: the bet cannot be saved:\n"
+        "  A parlay has no player of its own: each leg names its player as it is matched."
+    )
+
+    with_player = bets("add", *TWO_LEGS, "--player", "Made-up Passer")
+    said_to_add = capsys.readouterr().err.strip()
+    without = bets("add", *TWO_LEGS)
+    capsys.readouterr()
+    named = bets("player", "1", "Made-up Passer")
+    said_to_name = capsys.readouterr().err.strip()
+
+    assert (with_player, without, named) == (1, 0, 1)
+    assert (said_to_add, said_to_name) == (refused, refused)
+    assert [bet.player for bet in read_log(settings.bets_file)] == [None]
+
+
 def test_a_parlay_s_legs_are_matched_one_at_a_time(
     bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
