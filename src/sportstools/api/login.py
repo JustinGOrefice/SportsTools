@@ -41,9 +41,10 @@ COOKIE = "__Host-sportstools-session"
 # How long a login lasts on a device.
 SESSION_LENGTH = timedelta(days=30)
 
-# The shortest and longest password `sportstools password` takes, in characters.
-SHORTEST_PASSWORD = 12
-LONGEST_PASSWORD = 1024
+# The fewest and the most characters a password may have. `sportstools password` takes
+# no other, and the login checks nothing longer.
+FEWEST_CHARACTERS = 12
+MOST_CHARACTERS = 1024
 
 # How the hash is made: scrypt with N = 2**17, r = 8 and p = 1, which OWASP's password
 # storage advice gives as the least for scrypt. A check takes about half a second and
@@ -233,10 +234,12 @@ class Sessions:
     cannot be used is a warning: the sessions then last until the service stops.
     """
 
-    def __init__(self, store: Store | None, password: PasswordHash) -> None:
+    def __init__(self, store: Store | None, stored: PasswordHash) -> None:
         self._store = store
-        # Stands for the password, so a session opened with another one is not found.
-        self._password = _digest(str(password))
+        # Stands for the password: every `sportstools password` makes a new salt, so a
+        # session opened with another password is not found. A salt is no secret: without
+        # the key, which stays in `.env`, it lets no one check a guess.
+        self._salt = _encode(stored.salt)
         self._known: dict[str, datetime] = {}
         self._lock = threading.Lock()
 
@@ -246,7 +249,7 @@ class Sessions:
         expires = now + SESSION_LENGTH
         with self._lock:
             self._known[_digest(token)] = expires
-        self._keep(lambda store: store.save_session(_digest(token), self._password, expires, now))
+        self._keep(lambda store: store.save_session(_digest(token), self._salt, expires, now))
         return token, expires
 
     def find(self, token: str, now: datetime) -> datetime | None:
@@ -256,7 +259,7 @@ class Sessions:
             expires = self._known.get(hashed)
         if expires is None and self._store is not None:
             try:
-                expires = self._store.find_session(hashed, self._password, now)
+                expires = self._store.find_session(hashed, self._salt, now)
             except StoreError as error:
                 logger.warning("The sessions could not be read: %s", error)
             if expires is not None:

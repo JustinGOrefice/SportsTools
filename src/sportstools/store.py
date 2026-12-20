@@ -42,12 +42,12 @@ _SCHEMA = (
         payload TEXT NOT NULL
     )
     """,
-    # `token` is a hash of the session's token, `password` stands for the password it was
-    # opened with, and `expires` is when it runs out, in seconds since 1970 (UTC).
+    # `token` is a hash of the session's token, `salt` is the salt of the password's hash it
+    # was opened with, and `expires` is when it runs out, in seconds since 1970 (UTC).
     """
     CREATE TABLE IF NOT EXISTS sessions (
         token TEXT PRIMARY KEY,
-        password TEXT NOT NULL,
+        salt TEXT NOT NULL,
         expires INTEGER NOT NULL
     )
     """,
@@ -87,27 +87,27 @@ class Store:
             ).fetchone()
         return None if row is None else str(row[0])
 
-    def save_session(self, token: str, password: str, expires: datetime, now: datetime) -> None:
+    def save_session(self, token: str, salt: str, expires: datetime, now: datetime) -> None:
         """Keep a session that runs out at `expires`, and drop those that ran out by `now`.
 
-        `token` is a hash of the session's token and `password` stands for the password
-        it was opened with, as `api/login.py` makes them.
+        `token` is a hash of the session's token and `salt` the salt of the password's hash
+        it was opened with, as `api/login.py` gives them.
         """
         with self._open() as connection:
             connection.execute("DELETE FROM sessions WHERE expires <= ?", (_seconds(now),))
             connection.execute(
-                "INSERT OR REPLACE INTO sessions (token, password, expires) VALUES (?, ?, ?)",
-                (token, password, _seconds(expires)),
+                "INSERT OR REPLACE INTO sessions (token, salt, expires) VALUES (?, ?, ?)",
+                (token, salt, _seconds(expires)),
             )
 
-    def find_session(self, token: str, password: str, now: datetime) -> datetime | None:
-        """When a session kept for this password runs out, or None if there is none by now."""
+    def find_session(self, token: str, salt: str, now: datetime) -> datetime | None:
+        """When a session opened with this salt runs out, or None if there is none by now."""
         if not self.path.exists():
             return None
         with self._open() as connection:
             row = connection.execute(
-                "SELECT expires FROM sessions WHERE token = ? AND password = ? AND expires > ?",
-                (token, password, _seconds(now)),
+                "SELECT expires FROM sessions WHERE token = ? AND salt = ? AND expires > ?",
+                (token, salt, _seconds(now)),
             ).fetchone()
         return None if row is None else datetime.fromtimestamp(int(row[0]), UTC)
 

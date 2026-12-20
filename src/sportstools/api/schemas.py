@@ -10,7 +10,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from sportstools.api.login import LONGEST_PASSWORD
+from sportstools.api.login import MOST_CHARACTERS
 from sportstools.lineup import alerts as lineup_alerts
 from sportstools.lineup import freshness, matchup_report, playoffs_report
 from sportstools.lineup import report as lineup_report
@@ -355,7 +355,7 @@ class NoticeOut(Schema):
 
 class LoginIn(Schema):
     # The password, sent once over https to be checked. It is never kept or logged.
-    password: str = Field(min_length=1, max_length=LONGEST_PASSWORD)
+    password: str = Field(min_length=1, max_length=MOST_CHARACTERS)
 
 
 class LoginOut(Schema):

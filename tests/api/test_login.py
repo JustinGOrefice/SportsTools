@@ -264,17 +264,20 @@ def test_a_session_outlasts_the_service_that_opened_it(clock: Clock, store: Stor
     assert login_at(clock, store).session(token) == expires
 
 
-def test_the_store_keeps_a_hash_of_the_token_and_never_the_token(
+def test_the_store_keeps_a_hash_of_the_token_and_only_the_salt_of_the_password(
     clock: Clock, store: Store
 ) -> None:
     token, _ = login_at(clock, store).log_in(PASSWORD)
 
     with closing(sqlite3.connect(store.path)) as connection:
-        rows = connection.execute("SELECT token, password FROM sessions").fetchall()
+        rows = connection.execute("SELECT token, salt FROM sessions").fetchall()
     assert len(rows) == 1
-    assert token not in rows[0][0]
-    assert PASSWORD not in rows[0][1]
-    assert PASSWORD_HASH not in rows[0][1]
+    kept_token, kept_salt = rows[0]
+    assert token not in kept_token
+    *_, salt, key = PASSWORD_HASH.split(":")
+    # The salt ties the session to this password. The key, which checks a guess, stays out.
+    assert kept_salt == salt
+    assert key not in kept_salt
 
 
 def test_a_new_password_ends_every_session(clock: Clock, store: Store) -> None:

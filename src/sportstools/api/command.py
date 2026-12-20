@@ -13,9 +13,9 @@ import uvicorn
 from sportstools.api.app import LOCAL_HOSTS, create_app
 from sportstools.api.engine import Engine
 from sportstools.api.login import (
-    LONGEST_PASSWORD,
+    FEWEST_CHARACTERS,
+    MOST_CHARACTERS,
     SESSION_LENGTH,
-    SHORTEST_PASSWORD,
     Login,
     LoginError,
     hash_password,
@@ -209,11 +209,11 @@ def write_env(path: Path, name: str, value: str) -> None:
 
 def run_password(_args: argparse.Namespace, _settings: Settings) -> int:
     """Ask for a new password twice, and keep its hash in the env file."""
-    shortest, longest = SHORTEST_PASSWORD, LONGEST_PASSWORD
-    password = getpass.getpass(f"New password ({shortest} characters or more): ")
-    if not shortest <= len(password) <= longest:
+    fewest, most = FEWEST_CHARACTERS, MOST_CHARACTERS
+    password = getpass.getpass(f"New password ({fewest} characters or more): ")
+    if not fewest <= len(password) <= most:
         print(
-            f"error: a password takes {shortest} to {longest} characters. Nothing was changed.",
+            f"error: a password takes {fewest} to {most} characters. Nothing was changed.",
             file=sys.stderr,
         )
         return 2
