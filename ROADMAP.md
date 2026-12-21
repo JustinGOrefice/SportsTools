@@ -797,15 +797,19 @@ league page:
   before but for one change: asked for more players than the league values, the title
   counts those listed rather than those asked for.
 - The tab lists 20 more at a time, up to every player with a value, and keeps how many in
-  the address, so a reload or a new week shows the same. In a dynasty league its tables
-  have three figures more and scroll sideways on a phone.
+  the address, so a reload or a new week shows the same. Narrower than 40rem, as on a
+  phone, each player is a block: the player on a line of his own, with his rank and who has
+  him in the ranked list, then his figures three to a line, each after its title, so that
+  even a dynasty league's seven figures show without scrolling sideways. The owner asked
+  for that on 2026-12-20, after the first version scrolled them.
 - Its notes name the Backtest page, as #170's do. Like the Trade tab, it counts every season
   a dynasty league's players are projected to play, since `--seasons` is a cap the owner
   sets on the command line and not needed for the full value. It reads nothing the
   league's other tabs would not, and costs no credits.
 
-The tab was drawn in Edge at a phone's width and at a laptop's, served over the made-up
-league as a dynasty league, and has not yet been used against the owner's leagues.
+The tab was drawn in Edge at 390, 640, 641 and 1024 pixels wide, served over the made-up
+league as a dynasty league and as a league of one season, with nothing to scroll sideways
+at any of them. It has not yet been used against the owner's leagues.
 
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, his bet log and his bankroll rules. Every path under `/api` answered, and each

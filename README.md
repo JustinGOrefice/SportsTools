@@ -1911,8 +1911,9 @@ code the command line runs, so the two cannot disagree:
   A trade that cannot be looked at, such as one naming a player who has since changed teams,
   says why under the form. Values has what `values` prints: your players' values, then the
   league's 20 most valuable players with who has each, and **Show 20 more** lists more of
-  them, as `#/leagues/8001/values?top=40`, until every player with a value is listed. In a
-  dynasty league their tables scroll sideways on a phone. Trade and Values count every
+  them, as `#/leagues/8001/values?top=40`, until every player with a value is listed. On a
+  phone each player is a block, with nothing to scroll sideways: the player, then his
+  figures three to a line, each after its title. Trade and Values count every
   season a dynasty league's players are projected to play: the pages have no `--seasons`.
   Where the command line's notes name
   `sportstools backtest`, `start-sit` or `waivers`, the notes on these tabs, the alerts and

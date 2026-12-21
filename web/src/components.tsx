@@ -341,7 +341,10 @@ export function DataTable({
           {table.rows.map((row, index) => (
             <tr key={index}>
               {row.map((cell, place) => (
-                <td key={place}>{cell}</td>
+                // The cell's column title, for a layout that shows it beside the cell.
+                <td key={place} data-label={table.header[place]}>
+                  {cell}
+                </td>
               ))}
             </tr>
           ))}
