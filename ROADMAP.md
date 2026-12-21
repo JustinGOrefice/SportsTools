@@ -1246,6 +1246,9 @@ the owner chose to keep a list. Built that day:
   and DraftKings online in the state since 2019. Neither book's own list of Pennsylvania
   wagers is public, so the owner confirms each market in the book's app. Player props and
   other sports wait until the owner has seen them offered there.
+- On 2026-12-21 the list gained college football's moneyline, spread and total at both
+  books and FanDuel's college football championship futures, which the owner saw in the
+  apps on 2026-12-17.
 
 The parlay boost that grows with each leg
 ([#98](https://github.com/JustinGOrefice/SportsTools/issues/98)) was built on 2026-12-17:

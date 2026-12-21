@@ -31,9 +31,9 @@
 # Amounts are dollars and percentages are percentages: boost = 30 is a 30% boost.
 #
 # Only the markets on your Pennsylvania markets list, pa-markets.toml, are used, at the
-# promotion's book and for its sport. The list starts with the NFL's moneyline, spread and
-# total, so the boosted price below, on an NBA player prop, is left out until you add that
-# market to the list.
+# promotion's book and for its sport. The list starts with the moneyline, spread and total
+# for the NFL and college football, so the boosted price below, on an NBA player prop, is
+# left out until you add that market to the list.
 
 # A bet whose stake is not returned: a win pays only the profit.
 [[promotion]]

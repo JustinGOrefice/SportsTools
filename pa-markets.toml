@@ -30,3 +30,15 @@ line or a total score. The Board's list of sports wagering certificate holders (
 DraftKings online through The Meadows since 2019-11-07. Neither book's Pennsylvania list
 of wagers is public, so the owner confirms these markets in each book's app.
 """
+
+[[market]]
+books = ["fanduel", "draftkings"]
+sport = "americanfootball_ncaaf"
+markets = ["h2h", "spreads", "totals"]
+note = "Seen in the apps by the owner, 2026-12-17."
+
+[[market]]
+books = ["fanduel"]
+sport = "americanfootball_ncaaf_championship_winner"
+markets = ["outrights"]
+note = "Seen in the FanDuel app by the owner, 2026-12-17."
