@@ -1886,7 +1886,9 @@ code the command line runs, so the two cannot disagree:
 - **Exposure.** What `exposure` prints: each game still to finish with your starters,
   your opponents' starters and your open bets on it, the players in more than one lineup
   or bet, and the bets on no one game. When the betting pages are off, the bets are left out and
-  the page says so.
+  the page says so. Its notes name a league's Lineup and Matchup tabs where the command line
+  names `start-sit` and `matchups`, and the Bets page's forms for naming a prop's player,
+  which are there until its game kicks off.
 - **League page.** Four tabs. Lineup has the recommended lineup with a confidence for
   each call and the reasons behind it, and the bench with the chance each player outscores
   a starter. Matchup has what `matchups` prints: the chance to win the week's matchup, or

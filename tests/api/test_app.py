@@ -821,7 +821,17 @@ def test_exposure_lists_each_game_with_the_starters_and_bets_on_it(
         "title": exposure_report.LEFT_OUT,
         "items": [item("Commissioner Only: You have no team in this league.")],
     }
-    assert body["notes"][: len(exposure_report.NOTES)] == list(exposure_report.NOTES)
+    # The page's notes name its tabs and the Bets page's forms where the command line's
+    # name commands, but for naming a prop's player after kickoff, which has no form.
+    *same, props = exposure_report.NOTES[3:]
+    assert body["notes"][3 : len(exposure_report.NOTES) - 1] == same
+    assert body["notes"][len(exposure_report.NOTES) - 1].startswith("A prop that names its player")
+    shown = " ".join(body["notes"])
+    assert props not in body["notes"]
+    assert "`sportstools bets player`" in shown
+    assert "`start-sit`" not in shown
+    assert "`matchups`" not in shown
+    assert "`--player`" not in shown
     assert body["notes"][-1] == HELPLINE
 
 

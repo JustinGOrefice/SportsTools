@@ -1075,5 +1075,5 @@ def exposure_page(report: Exposure, weeks: Weeks) -> ExposurePage:
             SectionOut(title=title, items=outline(lines))
             for title, lines in exposure_report.sections(report, steps=OTHER_PAGES)
         ],
-        notes=exposure_report.notes(report),
+        notes=exposure_report.notes(report, exposure_report.PAGE),
     )
