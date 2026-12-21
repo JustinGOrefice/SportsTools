@@ -11,6 +11,7 @@ totals, never a player or a game.
 
     uv run python scripts/prop_parlay_check.py
     uv run python scripts/prop_parlay_check.py --first 2006 --last 2025 --held-out 2018
+    uv run python scripts/prop_parlay_check.py --folds 5 --five-draws 40
 
 Each player-game gets the line a book would most likely set, as the other two scripts set
 it. Every link is fitted on the seasons before --held-out alone: each prop with the total
@@ -25,14 +26,21 @@ market went its way in the fitted seasons. For each size it prints how often the
 parlays won, against the chance the copula gives and the chances multiplied, with the
 error from resampling whole games, and the log loss of each. It then splits the parlays
 by how far the copula moved the chance from the chances multiplied, to show the move is
-the right size as well as the right way. A moneyline is left out: nflverse has no price
-for it to give each game its own chance.
+the right size as well as the right way, and last how much lower the copula's log loss is,
+with its error from resampling games. A moneyline is left out: nflverse has no price for
+it to give each game its own chance.
+
+With --folds the seasons are split into that many runs of seasons in a row, and each run
+is held out in turn, its links fitted on all the other seasons, so every game is held out
+once. Five legs take far longer to work out, so only --five-draws of them are drawn from
+each game; each run is worked out in a process of its own.
 """
 
 import argparse
 import math
 import random
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Container, Iterable, Mapping, Sequence
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from itertools import combinations
 
@@ -46,7 +54,7 @@ LAST = 2025
 HELD_OUT = 2018
 LEAST = 1000
 SIZES = (3, 4, 5)
-# Five legs take far longer to work out, so fewer are drawn.
+# Five legs take far longer to work out, so fewer are drawn unless --five-draws says.
 DRAWS = {3: 40, 4: 40, 5: 5}
 SEED = 126
 RESAMPLES = 200
@@ -72,15 +80,17 @@ class Leg:
 Fitted = tuple[dict[tuple[int, str], float], dict[tuple[int, int, int], float], dict[str, float]]
 
 
-def fit_links(props: Sequence[Prop], games: Mapping[str, Game], start: int, least: int) -> Fitted:
-    """The links fitted on the seasons before `start`, and each leg's chance there.
+def fit_links(
+    props: Sequence[Prop], games: Mapping[str, Game], held: Container[int], least: int
+) -> Fitted:
+    """The links fitted on the seasons not `held` out, and each leg's chance there.
 
     The first holds each prop market with "total" and with "side", its team covering; the
     second each pair of markets, the smaller number first, with 0 for the same player, 1
     teammates and 2 opponents; the third each market's chance of its over, by number, and
     of the home team covering and the over.
     """
-    fit = [prop for prop in props if prop.season < start]
+    fit = [prop for prop in props if prop.season not in held]
     by_game: dict[str, list[Prop]] = {}
     for prop in fit:
         by_game.setdefault(prop.game, []).append(prop)
@@ -179,9 +189,11 @@ def game_legs(props: Sequence[Prop], game: Game) -> list[tuple[int | str, str, s
     return found
 
 
-# For one size, one band and one game: parlays, wins, and the copula's and the multiplied
-# chances added up.
+# For one size, one band and one game: parlays, wins, the copula's and the multiplied
+# chances, and the copula's and the multiplied log loss, each added up.
 Sums = list[float]
+# Each size and band's sums, by game.
+Drawn = dict[tuple[int, int], dict[str, Sums]]
 
 
 def main() -> None:
@@ -190,23 +202,72 @@ def main() -> None:
     parser.add_argument("--last", type=int, default=LAST)
     parser.add_argument("--held-out", type=int, default=HELD_OUT)
     parser.add_argument("--least", type=int, default=LEAST)
+    parser.add_argument("--folds", type=int, default=0, help="hold out each of this many runs")
+    parser.add_argument("--five-draws", type=int, default=DRAWS[5])
     args = parser.parse_args()
     games = _games(args.first, args.last)
     props = load(args.first, args.last)
-    fitted = fit_links(props, games, args.held_out, args.least)
-    by_game: dict[str, list[Prop]] = {}
-    for prop in props:
-        if prop.season >= args.held_out:
-            by_game.setdefault(prop.game, []).append(prop)
+    draws = {**DRAWS, 5: args.five_draws}
     rng = random.Random(SEED)  # noqa: S311 - drawing parlays to check, not a secret
-    sums, losses = draw_all(by_game, games, fitted, rng)
-    print(f"Held out from {args.held_out}: {len(by_game):,} games, links fitted before it.")
+    if args.folds:
+        seasons = list(range(args.first, args.last + 1))
+        jobs = [
+            (props, games, run, args.least, draws, SEED + index)
+            for index, run in enumerate(_runs(seasons, args.folds))
+        ]
+        sums: Drawn = {}
+        with ProcessPoolExecutor(max_workers=len(jobs)) as pool:
+            for found in pool.map(_fold, jobs):
+                for key, drawn in found.items():
+                    sums.setdefault(key, {}).update(drawn)
+        held_games = len({game for drawn in sums.values() for game in drawn})
+        print(
+            f"Held out in {args.folds} runs of seasons, each fitted on the others: "
+            f"{held_games:,} games with a parlay drawn."
+        )
+    else:
+        held = range(args.held_out, args.last + 1)
+        fitted = fit_links(props, games, held, args.least)
+        by_game = _held_games(props, held)
+        sums = draw_all(by_game, games, fitted, rng, draws)
+        print(f"Held out from {args.held_out}: {len(by_game):,} games, links fitted before it.")
     print("Each size: parlays drawn, how often they won, what the copula and the chances")
     print("multiplied said, each one's miss with its error from resampling games, and log loss.")
     print("Then the same split by how far the copula moved the chance: how often they won and")
     print("what the copula said, each as a share of the chances multiplied.")
+    # The log loss's error is drawn apart, so the figures above it stay as first published.
+    gaps = random.Random(SEED + 1)  # noqa: S311 - resampling to check, not a secret
     for size in SIZES:
-        show(size, sums, losses[size], rng)
+        show(size, sums, rng, gaps)
+
+
+def _runs(seasons: Sequence[int], count: int) -> list[list[int]]:
+    """The seasons cut into `count` runs of seasons in a row, as even as they go."""
+    size, extra = divmod(len(seasons), count)
+    runs, at = [], 0
+    for index in range(count):
+        length = size + (index < extra)
+        runs.append(list(seasons[at : at + length]))
+        at += length
+    return runs
+
+
+def _held_games(props: Sequence[Prop], held: Container[int]) -> dict[str, list[Prop]]:
+    by_game: dict[str, list[Prop]] = {}
+    for prop in props:
+        if prop.season in held:
+            by_game.setdefault(prop.game, []).append(prop)
+    return by_game
+
+
+def _fold(
+    job: tuple[Sequence[Prop], Mapping[str, Game], list[int], int, Mapping[int, int], int],
+) -> Drawn:
+    """One run of seasons held out: its links fitted on the others, and its parlays drawn."""
+    props, games, held, least, draws, seed = job
+    fitted = fit_links(props, games, set(held), least)
+    rng = random.Random(seed)  # noqa: S311 - drawing parlays to check, not a secret
+    return draw_all(_held_games(props, set(held)), games, fitted, rng, draws)
 
 
 def draw_all(
@@ -214,15 +275,14 @@ def draw_all(
     games: Mapping[str, Game],
     fitted: Fitted,
     rng: random.Random,
-) -> tuple[dict[tuple[int, int], dict[str, Sums]], dict[int, list[float]]]:
-    """Every drawn parlay's result and chances, added up by size, band and game, and the
-    log loss of the copula and of the chances multiplied, by size."""
-    sums: dict[tuple[int, int], dict[str, Sums]] = {}
-    losses = {size: [0.0, 0.0] for size in SIZES}
+    draws: Mapping[int, int],
+) -> Drawn:
+    """Every drawn parlay's result, chances and log loss, added up by size, band and game."""
+    sums: Drawn = {}
     for game_id in sorted(by_game):
         markets = game_legs(by_game[game_id], games[game_id])
         for size in SIZES:
-            for _ in range(DRAWS[size] if len(markets) >= size else 0):
+            for _ in range(draws[size] if len(markets) >= size else 0):
                 drawn = _draw(markets, size, rng, fitted)
                 if drawn is None:
                     continue
@@ -231,28 +291,33 @@ def draw_all(
                 apart = math.prod(chance_list)
                 won = all(leg.won for leg in legs)
                 band = sum(linked / apart > edge for edge in BANDS)
-                held = sums.setdefault((size, band), {}).setdefault(game_id, [0.0] * 4)
-                for index, value in enumerate((1.0, won, linked, apart)):
+                held = sums.setdefault((size, band), {}).setdefault(game_id, [0.0] * 6)
+                losses = (
+                    -math.log(linked if won else 1.0 - linked),
+                    -math.log(apart if won else 1.0 - apart),
+                )
+                for index, value in enumerate((1.0, won, linked, apart, *losses)):
                     held[index] += value
-                losses[size][0] -= math.log(linked if won else 1.0 - linked)
-                losses[size][1] -= math.log(apart if won else 1.0 - apart)
-    return sums, losses
+    return sums
 
 
 def show(
     size: int,
     sums: Mapping[tuple[int, int], Mapping[str, Sums]],
-    losses: Sequence[float],
     rng: random.Random,
+    gaps: random.Random,
 ) -> None:
-    """One size's results, as a whole and by band."""
+    """One size's results, as a whole and by band, then how much lower the copula's log
+    loss is, with its error from `gaps`."""
     whole: dict[str, Sums] = {}
     for band in range(len(BANDS) + 1):
         for game_id, values in sums.get((size, band), {}).items():
-            held = whole.setdefault(game_id, [0.0] * 4)
+            held = whole.setdefault(game_id, [0.0] * 6)
             for index, value in enumerate(values):
                 held[index] += value
-    count, won, linked, apart = (sum(values[i] for values in whole.values()) for i in range(4))
+    count, won, linked, apart, copula_loss, apart_loss = (
+        sum(values[i] for values in whole.values()) for i in range(6)
+    )
     if not count:
         return
     print(
@@ -260,7 +325,7 @@ def show(
         f"{linked / count:.4f} (miss {(won - linked) / count:+.4f} ± "
         f"{_error(whole, 2, rng):.4f}), multiplied {apart / count:.4f} (miss "
         f"{(won - apart) / count:+.4f} ± {_error(whole, 3, rng):.4f}); log loss copula "
-        f"{losses[0] / count:.5f}, multiplied {losses[1] / count:.5f}"
+        f"{copula_loss / count:.5f}, multiplied {apart_loss / count:.5f}"
     )
     edges = ("0", *(f"{edge:g}" for edge in BANDS), "up")
     for band in range(len(BANDS) + 1):
@@ -272,6 +337,10 @@ def show(
                 f"parlays, won {wins / multiplied:.3f} ± {_share_error(found, rng):.3f}, "
                 f"copula {said / multiplied:.3f}"
             )
+    print(
+        f"  log loss lower with the copula by {(apart_loss - copula_loss) / count:.5f} ± "
+        f"{_gap_error(whole, gaps):.5f}"
+    )
 
 
 def _draw(
@@ -324,6 +393,18 @@ def _share_error(by_game: Mapping[str, Sums], rng: random.Random) -> float:
         found.append(
             sum(by_game[game][1] for game in drawn) / sum(by_game[game][3] for game in drawn)
         )
+    return _spread(found)
+
+
+def _gap_error(by_game: Mapping[str, Sums], rng: random.Random) -> float:
+    """The standard error of how much lower the copula's log loss is per parlay,
+    resampling whole games."""
+    games = list(by_game)
+    found = []
+    for _ in range(RESAMPLES):
+        drawn = rng.choices(games, k=len(games))
+        count = sum(by_game[game][0] for game in drawn)
+        found.append(sum(by_game[game][5] - by_game[game][4] for game in drawn) / count)
     return _spread(found)
 
 

@@ -11,7 +11,7 @@ Two legs are a game's side (its moneyline or its spread) with its total, or a te
 moneyline with a half-point spread. Three are its moneyline, a half-point spread and its
 total. Two legs may also be, for a parlay boost that names prop markets, a player prop
 with its game's total or a side, linked as `PROP_LINKS` measured, or two props of one
-game, linked as `PROP_PAIR_LINKS` measured. Three or four may be props with a side and a
+game, linked as `PROP_PAIR_LINKS` measured. Three to five may be props with a side and a
 total at most, every pair of them linked as measured and all of them at once as
 `copula.below_all` puts them together. Only the NFL is covered, where each was checked
 against what happened. ROADMAP.md, Phase 5, has the measurements.
@@ -289,11 +289,16 @@ Chosen = tuple[tuple[Leg, ...], float]
 # The most legs in a same-game parlay with props. Each leg past two leans on the pair
 # links holding together, which `scripts/prop_parlay_check.py` checked on held-out seasons,
 # and each takes longer to work out. ROADMAP.md, Phase 5, has the figures.
-MOST_LEGS = 4
+MOST_LEGS = 5
 # A parlay of three legs or more with props is grown from the `BEAM` best of one leg
 # fewer, with legs from the `POOL` of its game that return the most on average.
 POOL = 12
 BEAM = 10
+# From this many legs, each grown parlay's chance is first worked out roughly, and only
+# the `FINALISTS` of its game worth the most are worked out in full: one of five legs takes
+# about 40 ms in full.
+ROUGH_FROM = 5
+FINALISTS = 3
 
 
 @dataclass(frozen=True)
@@ -523,7 +528,7 @@ def candidates(
             boosts[count] = boost / 100.0
     games = _by_game(promotion, legs)
     with_props = {
-        event_id: _prop_parlays(pieces, boosts)
+        event_id: _prop_parlays(promotion, pieces, boosts)
         for event_id, pieces in _pieces(promotion, legs, games, players).items()
     }
     found: list[SameGameParlay] = []
@@ -616,12 +621,15 @@ def _placed(prop: Leg, players: Players) -> _Piece | None:
     return _Piece(prop, found.team, key)
 
 
-def _prop_parlays(pieces: Sequence[_Piece], boosts: Mapping[int, float]) -> dict[int, list[Chosen]]:
+def _prop_parlays(
+    promotion: ParlayBoost, pieces: Sequence[_Piece], boosts: Mapping[int, float]
+) -> dict[int, list[Chosen]]:
     """A game's parlays with a prop, with the fair chance of each, by number of legs.
 
     Every pair is tried. Longer parlays are grown from the best of the next size down,
     from the `POOL` legs that return the most on average, `BEAM` at a time, so past two
-    legs it is a search and not a proof.
+    legs it is a search and not a proof. From `ROUGH_FROM` legs only the `FINALISTS` worth
+    the most with the promotion's boost and limits are kept, their chances in full.
     """
     found: dict[int, list[Chosen]] = {}
     if 2 in boosts:  # noqa: PLR2004 - a pair is the shortest parlay
@@ -648,25 +656,64 @@ def _prop_parlays(pieces: Sequence[_Piece], boosts: Mapping[int, float]) -> dict
     }
     for size in range(3, most + 1):
         boost = boosts.get(size - 1, max(boosts.values()))
-
-        def worth(item: tuple[tuple[int, ...], float], boost: float = boost) -> float:
-            return -_boosted_return([pool[index].leg for index in item[0]], item[1], boost)
-
-        grown: dict[tuple[int, ...], float] = {}
-        for chosen, _ in sorted(level.items(), key=worth)[:BEAM]:
-            for extra in range(len(pool)):
-                together = tuple(sorted((*chosen, extra)))
-                if extra in chosen or together in grown or not _fits([pool[i] for i in together]):
-                    continue
-                probability = _together(together, links, pool)
-                if probability is not None:
-                    grown[together] = probability
-        level = grown
+        rough = size >= ROUGH_FROM
+        level = _grow(level, links, pool, boost, rough=rough)
+        if rough:
+            level = _finalists(promotion, level, links, pool, boosts.get(size, boost))
         if size in boosts:
             found[size] = [
                 (_ordered([pool[index] for index in chosen]), probability)
                 for chosen, probability in level.items()
             ]
+    return found
+
+
+def _grow(
+    level: Mapping[tuple[int, ...], float],
+    links: Mapping[tuple[int, int], float | None],
+    pool: Sequence[_Piece],
+    boost: float,
+    *,
+    rough: bool,
+) -> dict[tuple[int, ...], float]:
+    """Parlays a leg longer, grown from the `BEAM` of `level` that return the most with
+    `boost`, each with its fair chance, worked out roughly with `rough`."""
+
+    def worth(item: tuple[tuple[int, ...], float]) -> float:
+        return -_boosted_return([pool[index].leg for index in item[0]], item[1], boost)
+
+    grown: dict[tuple[int, ...], float] = {}
+    for chosen, _ in sorted(level.items(), key=worth)[:BEAM]:
+        for extra in range(len(pool)):
+            together = tuple(sorted((*chosen, extra)))
+            if extra in chosen or together in grown or not _fits([pool[i] for i in together]):
+                continue
+            probability = _together(together, links, pool, rough=rough)
+            if probability is not None:
+                grown[together] = probability
+    return grown
+
+
+def _finalists(
+    promotion: ParlayBoost,
+    grown: Mapping[tuple[int, ...], float],
+    links: Mapping[tuple[int, int], float | None],
+    pool: Sequence[_Piece],
+    boost: float,
+) -> dict[tuple[int, ...], float]:
+    """The `FINALISTS` of the grown parlays worth the most at their rough chances, as
+    `_parlay` values them, with their chances worked out in full."""
+    valued = []
+    for chosen, probability in grown.items():
+        parlay = _parlay(promotion, _ordered([pool[index] for index in chosen]), boost, probability)
+        if parlay is not None:
+            valued.append((parlay.expected_value, chosen))
+    valued.sort(key=lambda item: -item[0])
+    found: dict[tuple[int, ...], float] = {}
+    for _, chosen in valued[:FINALISTS]:
+        full = _together(chosen, links, pool)
+        if full is not None:
+            found[chosen] = full
     return found
 
 
@@ -682,9 +729,11 @@ def _together(
     chosen: Sequence[int],
     links: Mapping[tuple[int, int], float | None],
     pool: Sequence[_Piece],
+    *,
+    rough: bool = False,
 ) -> float | None:
     """The fair chance that the chosen legs all win, or None where a pair of them was not
-    measured or their links cannot all hold at once."""
+    measured or their links cannot all hold at once. `rough` is quicker, for ranking."""
     matrix = [[1.0] * len(chosen) for _ in chosen]
     for a, b in combinations(range(len(chosen)), 2):
         link = links[(chosen[a], chosen[b])]
@@ -693,7 +742,7 @@ def _together(
         matrix[a][b] = matrix[b][a] = link
     if not copula.positive_definite(matrix):
         return None
-    return copula.below_all([pool[index].leg.probability for index in chosen], matrix)
+    return copula.below_all([pool[index].leg.probability for index in chosen], matrix, rough=rough)
 
 
 def _boosted_return(legs: Sequence[Leg], probability: float, boost: float) -> float:

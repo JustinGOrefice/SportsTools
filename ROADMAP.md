@@ -1661,6 +1661,46 @@ A quarterback's rushing props, and props in parlays of three and four legs, were
   links were measured with each alone. A link that makes the legs less likely is still
   not counted on to lengthen a book's price.
 
+Five legs were added on 2026-12-21
+([#126](https://github.com/JustinGOrefice/SportsTools/issues/126)):
+
+- **A wider check.** `scripts/prop_parlay_check.py --folds 5 --five-draws 40` holds out
+  each run of four seasons in turn, with every link fitted on the other sixteen, so all
+  5,431 games of 2006 to 2025 are held out once, and draws 40 five-leg parlays from each
+  game where it drew 5. It also gives the log loss's gap an error, from resampling games.
+  The bar was set before it ran: a log loss lower than the chances multiplied by more
+  than two errors, every band within two errors of how often the parlays won, and no
+  band's error past 0.06. Five legs cleared it. Over 211,644 parlays the log loss was
+  0.13337 against 0.13540, lower by 0.00203 ± 0.00015, and by band:
+
+  | Copula against multiplied | Parlays | Won | Copula |
+  | --- | --- | --- | --- |
+  | Under 0.8 | 59,022 | 0.591 ± 0.020 | 0.586 |
+  | 0.8 to 0.95 | 36,929 | 0.877 ± 0.028 | 0.880 |
+  | 0.95 to 1.05 | 33,359 | 0.993 ± 0.030 | 0.998 |
+  | 1.05 to 1.25 | 38,517 | 1.167 ± 0.028 | 1.136 |
+  | Over 1.25 | 43,817 | 1.498 ± 0.034 | 1.549 |
+
+  As before, each figure is a share of the chances multiplied. Run without the new
+  options, the script gives the figures above for three and four legs again, unchanged.
+- **Three and four legs, checked the same way.** Four legs are within about one error in
+  every band, and the copula's log loss is lower for both sizes by more than fifteen
+  errors. Three legs miss by more in the two outer bands: where the copula cuts the
+  chance most, 0.684 ± 0.015 of the chances multiplied won against the copula's 0.643,
+  and where it raises it most, 1.504 ± 0.025 against 1.445. Both put the copula's chance
+  under what happened, so those parlays are, if anything, valued too low. Nothing was
+  changed for them.
+- **Working it out faster.** One five-leg chance takes about 40 ms in full.
+  `copula.below_all(..., rough=True)` integrates on 4 points for each number in place of
+  16: about forty times as fast, and on made-up five-leg cases with links up to 0.9 either
+  way, within 2% of the full answer wherever that is 1% or more. The search ranks its
+  five-leg parlays on the rough chance, as the promotion's boost and limits value them,
+  and works out the best three of each game in full, which are all it shows. On a made-up
+  slate of 16 games with three prop markets, a boost on five legs takes about 2.8
+  seconds, against 1.4 for four.
+- **Left out.** Six legs or more: each would take about sixteen times as long as five,
+  and was not checked. A moneyline with a spread beside a prop, as before.
+
 ### Phase 6: Smart bets and tracking
 
 - The fair price for a market is the consensus across books with the margin removed. FanDuel
