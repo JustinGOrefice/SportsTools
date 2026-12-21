@@ -1,0 +1,163 @@
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+
+from sportstools.backup.archive import archive_name
+from sportstools.backup.command import HOUR_ALONE, NO_FOLDER, back_up_command
+from sportstools.cli import build_parser, main
+from sportstools.config import Settings
+
+NOW = datetime(2026, 12, 21, 5, 0, tzinfo=UTC)
+
+
+@pytest.fixture
+def settings(tmp_path: Path) -> Settings:
+    bets = tmp_path / "bets.csv"
+    bets.write_text("a made-up bet log\n", encoding="utf-8")
+    return Settings(
+        sleeper_username=None,
+        cache_dir=tmp_path / "cache",
+        bets_file=bets,
+        promos_file=tmp_path / "promos.toml",
+        bankroll_file=tmp_path / "bankroll.toml",
+        data_dir=tmp_path / "data",
+    )
+
+
+def stop(_seconds: float) -> None:
+    raise KeyboardInterrupt
+
+
+def test_a_backup_goes_in_the_data_folder(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = main(["backup"], settings=settings)
+
+    assert code == 0
+
+    assert settings.data_dir is not None
+    made = list((settings.data_dir / "backups").iterdir())
+    assert len(made) == 1
+    assert capsys.readouterr().out == f"Backed up bets.csv to {made[0]}.\n"
+
+
+def test_a_backup_goes_where_it_is_told(
+    settings: Settings, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = build_parser().parse_args(["backup", "--to", str(tmp_path / "elsewhere")])
+
+    code = back_up_command(args, settings, clock=lambda: NOW, sleep=stop)
+
+    assert code == 0
+
+    archive = tmp_path / "elsewhere" / archive_name(NOW)
+    assert archive.is_file()
+    assert capsys.readouterr().out == f"Backed up bets.csv to {archive}.\n"
+
+
+def test_with_no_data_folder_it_asks_where(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings = Settings(
+        sleeper_username=None, cache_dir=settings.cache_dir, bets_file=settings.bets_file
+    )
+
+    code = main(["backup"], settings=settings)
+
+    assert code == 2
+
+    assert capsys.readouterr().err == f"{NO_FOLDER}\n"
+
+
+def test_an_hour_goes_with_nightly(settings: Settings, capsys: pytest.CaptureFixture[str]) -> None:
+    code = main(["backup", "--hour", "4"], settings=settings)
+
+    assert code == 2
+
+    assert capsys.readouterr().err == f"{HOUR_ALONE}\n"
+    assert settings.data_dir is not None
+    assert not (settings.data_dir / "backups").exists()
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected"),
+    [
+        (["backup", "--keep", "0"], "expected a whole number of days, 1 or more: '0'"),
+        (["backup", "--keep", "a week"], "expected a whole number of days, 1 or more: 'a week'"),
+        (["backup", "--nightly", "--hour", "24"], "expected an hour from 0 to 23: '24'"),
+        (["backup", "--nightly", "--hour", "noon"], "expected an hour from 0 to 23: 'noon'"),
+    ],
+)
+def test_days_and_hours_are_checked(
+    argv: list[str], expected: str, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        main(argv, settings=settings)
+
+    assert stopped.value.code == 2
+    assert expected in capsys.readouterr().err
+
+
+def test_a_backup_that_fails_says_why(
+    settings: Settings, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = tmp_path / "backups"
+    folder.mkdir()
+    (folder / archive_name(NOW)).write_bytes(b"made a moment ago")
+    args = build_parser().parse_args(["backup", "--to", str(folder)])
+
+    code = back_up_command(args, settings, clock=lambda: NOW, sleep=stop)
+
+    assert code == 1
+
+    assert capsys.readouterr().err == (
+        f"error: {folder / archive_name(NOW)} is already there. Try again in a minute.\n"
+    )
+
+
+def test_nightly_backs_up_until_it_is_stopped(
+    settings: Settings, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = tmp_path / "backups"
+    args = build_parser().parse_args(
+        ["backup", "--nightly", "--hour", "5", "--keep", "3", "--to", str(folder)]
+    )
+
+    code = back_up_command(args, settings, clock=lambda: NOW, sleep=stop)
+
+    assert code == 0
+
+    archive = folder / archive_name(NOW)
+    assert archive.is_file()
+    assert capsys.readouterr().out.splitlines() == [
+        f"Backing up bets.csv, promos.toml and bankroll.toml to {folder} each day after "
+        "05:00 UTC, and keeping 3 days of backups. Stop with Ctrl+C.",
+        f"Backed up bets.csv to {archive}.",
+        "Stopped backing up.",
+    ]
+
+
+def test_nightly_starts_at_three_unless_told(
+    settings: Settings, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = build_parser().parse_args(["backup", "--nightly", "--to", str(tmp_path / "b")])
+
+    code = back_up_command(args, settings, clock=lambda: NOW, sleep=stop)
+
+    assert code == 0
+
+    assert "each day after 03:00 UTC, and keeping 7 days" in capsys.readouterr().out
+
+
+def test_nightly_without_its_folder_stops(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    under_a_file = settings.bets_file / "backups"
+    args = build_parser().parse_args(["backup", "--nightly", "--to", str(under_a_file)])
+
+    code = back_up_command(args, settings, clock=lambda: NOW, sleep=stop)
+
+    assert code == 1
+
+    assert capsys.readouterr().err.startswith(f"error: could not make {under_a_file}: ")

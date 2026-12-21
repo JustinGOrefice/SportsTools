@@ -27,9 +27,11 @@ chances to make each league's playoffs and to win its title follow the second, o
 command line and in the web app. The web app has a login since 2026-12-19
 ([#68](https://github.com/JustinGOrefice/SportsTools/issues/68)), which it asks for
 whenever it listens beyond the owner's computer. Hosting on NoNews's server, where only the
-owner's devices can reach it, is ready to deploy since 2026-12-20
-([#172](https://github.com/JustinGOrefice/SportsTools/issues/172)). Not built yet are the
-scheduled jobs and notifications that wait for it, and the other extras. Closing prices are the
+owner's devices can reach it, is deployed since 2026-12-20
+([#172](https://github.com/JustinGOrefice/SportsTools/issues/172)), with nightly backups
+copied off the server ([#182](https://github.com/JustinGOrefice/SportsTools/issues/182)).
+Not built yet are the scheduled jobs and notifications that wait for it, and the other
+extras. Closing prices are the
 exception: since 2026-12-18 `bets close --watch` reads them near each kickoff on the
 owner's own computer.
 
@@ -580,15 +582,14 @@ it asks for one:
 - The POST header, the host check and the rule that the pages load nothing from outside
   the service are kept.
 
-Left out so far: a deployed copy, which the files for hosting it of 2026-12-20 wait on
-(below); settings that can be changed in the app, and adding, settling and closing bets in the app
-and the promotions form of Phase 5, which the login was waiting on but which are not
-built; the bet log and the promotions in SQLite, which stay in their files while the
+Left out so far: settings that can be changed in the app, and adding, settling and closing
+bets in the app and the promotions form of Phase 5, which the login was waiting on but which
+are not built; the bet log and the promotions in SQLite, which stay in their files while the
 command line writes them; and scheduled jobs that refresh players and projections, the
 weekly digest and the pre-kickoff alert
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). One job runs on its own
-since 2026-12-18: `bets close --watch` reads closing prices near each kickoff on the
-owner's computer, as Phase 6 records.
+since 2026-12-18: `bets close --watch` reads closing prices near each kickoff on the owner's
+computer, as Phase 6 records.
 
 Adding and settling bets followed on 2026-12-19
 ([#149](https://github.com/JustinGOrefice/SportsTools/issues/149)), the first of the
@@ -845,9 +846,31 @@ rather than with Tailscale:
 Tried on the owner's computer before CI: Caddy 2.11.9 with the site in front of the
 service, where no certificate and another CA's were refused in the handshake and the
 owner's reached the app and its login; and the script with OpenSSL 4.1 (Git Bash) and 3.0
-(Ubuntu). Not yet tried: a phone with its certificate installed, the iPhone's home-screen
-app above all, and the server itself. Left out: the data volume in NoNews's nightly and
-off-server backups, and `bets close --watch` on the server.
+(Ubuntu).
+
+Deployed the same day. The owner added the subdomain's DNS record, and the site was turned
+on in NoNews's Caddy, which restarted alone, with NoNews's sites answering afterwards. On
+the live site no certificate and another CA's were refused in the handshake, a request
+naming NoNews's API on the same connection got a 421, and the owner's certificate reached
+the app, where the bets waited for the password. The owner then logged in, and installed
+certificates on an Android phone and two computers. No iPhone was set up, so its
+home-screen app is still untried. Left out: `bets close --watch` on the server
+([#183](https://github.com/JustinGOrefice/SportsTools/issues/183)).
+
+Backups followed on 2026-12-21
+([#182](https://github.com/JustinGOrefice/SportsTools/issues/182)), as NoNews's are:
+
+- `sportstools backup` puts the bet log, the promotions and the bankroll rules in one
+  archive named for the time in UTC, written beside that name and renamed so that it is
+  never seen half written, and deletes those older than 7 days, except the newest. The
+  store and the cache are left out, as both can be made again.
+- On the server a `backup` service runs it with `--nightly`: once a day after 03:00 UTC,
+  and at once for a day it missed while it was down.
+- `backup-offsite` copies each new archive every hour to NoNews's bucket, under
+  `sportstools/`, never over one already there, and the bucket's 30-day lifecycle rule
+  deletes it. Only the copier gets the bucket's keys, from `deploy/offsite.env`.
+- CI runs both services from the compose file, with rclone's own S3 server in place of the
+  bucket: a made-up bet log's archive reaches it, and holds the log.
 
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, his bet log and his bankroll rules. Every path under `/api` answered, and each
@@ -2577,12 +2600,12 @@ is built:
   to read closing prices, which Phase 6 still lists, and to log enough bonus bets to
   replace the 70% assumption
   ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)).
-- **March to July 2027.** The offseason work. Hosting for the web app, which has had a login
-  since 2026-12-19 ([#68](https://github.com/JustinGOrefice/SportsTools/issues/68)), with
-  the scheduled jobs and notifications that wait for it. What is left of the player values
-  of [#1](https://github.com/JustinGOrefice/SportsTools/issues/1): a value for a draft
-  pick, which the trade analyzer leaves out, and "draft day against today". Week 1 of a
-  season, which the baseline cannot project yet
+- **March to July 2027.** The offseason work. The scheduled jobs and notifications that
+  waited for hosting, which came early, on 2026-12-20
+  ([#172](https://github.com/JustinGOrefice/SportsTools/issues/172)). What is left of the
+  player values of [#1](https://github.com/JustinGOrefice/SportsTools/issues/1): a value for
+  a draft pick, which the trade analyzer leaves out, and "draft day against today". Week 1
+  of a season, which the baseline cannot project yet
   ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)), and which the trade
   analyzer needs in the offseason.
 - **August 2027.** Draft tools from the extras list.
@@ -3145,7 +3168,7 @@ Still open:
 | Decision | Recommendation |
 |----------|----------------|
 | Web app or native apps | PWA first; wrap it for the stores later if needed |
-| Hosting | Chosen on 2026-12-20: NoNews's server, behind client certificates ([#172](https://github.com/JustinGOrefice/SportsTools/issues/172)) |
+| Hosting | Deployed on 2026-12-20: NoNews's server, behind client certificates ([#172](https://github.com/JustinGOrefice/SportsTools/issues/172)) |
 
 When to move a service off its free tier:
 
