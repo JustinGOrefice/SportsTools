@@ -504,8 +504,10 @@ def test_five_legs_are_ranked_roughly_and_shown_in_full(monkeypatch: pytest.Monk
 
     monkeypatch.setattr(same_game.copula, "below_all", watched)
 
-    (parlay,) = candidates(boost(legs=5), five_legs(), PLAYERS)
+    found = candidates(boost(legs=5), five_legs(), PLAYERS)
 
+    assert len(found) == 1
+    parlay = found[0]
     assert len(parlay.legs) == 5
     assert (5, True) in {(size, rough) for size, rough, _ in calls}
     assert not any(rough for size, rough, _ in calls if size < 5)
@@ -525,14 +527,15 @@ def test_five_legs_are_chosen_within_the_promotions_limits(
         prop("player_reception_yds", "Cal Catcher", "Under", 0.6),
     ]
     monkeypatch.setattr(same_game, "FINALISTS", 1)
-    (best,) = candidates(boost(legs=5), legs, PLAYERS)
+    unlimited = candidates(boost(legs=5), legs, PLAYERS)
 
     # The best would be priced under +1950, so the one the search keeps is the best that
     # is not, and not none at all.
-    (kept,) = candidates(boost(legs=5, min_odds=1950), legs, PLAYERS)
+    limited = candidates(boost(legs=5, min_odds=1950), legs, PLAYERS)
 
-    assert best.likely_price < 20.5 <= kept.likely_price
-    assert len(kept.legs) == 5
+    assert (len(unlimited), len(limited)) == (1, 1)
+    assert unlimited[0].likely_price < 20.5 <= limited[0].likely_price
+    assert len(limited[0].legs) == 5
 
 
 def test_no_more_than_five_legs_are_put_together() -> None:
