@@ -35,6 +35,7 @@ from tests.promos.builders import (
     UPDATED,
     book,
     event,
+    moneyline,
     points,
     promotion,
     spread,
@@ -544,17 +545,126 @@ def test_no_more_than_five_legs_are_put_together() -> None:
     assert candidates(boost(legs=6), legs, PLAYERS) == ()
 
 
-def test_a_prop_parlay_takes_one_side_at_most() -> None:
+def home_moneyline(chance: float = 0.6) -> Leg:
+    return leg("h2h", Outcome("Home Team", 1.5), chance)
+
+
+def test_one_teams_moneyline_and_spread_beside_a_prop_count_as_the_less_likely_leg() -> None:
     legs = [
-        leg("h2h", Outcome("Home Team", 1.5), 0.6),
-        team_spread("Home Team"),
+        home_moneyline(0.6),
+        team_spread("Home Team", 0.5),
         prop("player_rush_yds", "Rex Runner"),
     ]
 
     found = candidates(three_legs(), legs, PLAYERS)
 
-    # The moneyline with the spread is linked by the margin, not by a measured link.
-    assert found == ()
+    assert len(found) == 1
+    assert [leg.market for leg in found[0].legs] == ["h2h", "spreads", "player_rush_yds"]
+    # Covering the points means winning, so the parlay wins as the spread with the prop does.
+    covering = PROP_LINKS["player_rush_yds"]["spreads"]
+    assert found[0].probability == pytest.approx(latent_joint(0.5, 0.5, covering))
+
+
+def test_an_underdogs_moneyline_and_spread_beside_a_prop_count_as_its_moneyline() -> None:
+    legs = [
+        leg("h2h", Outcome("Away Team", 2.6), 0.4),
+        leg("spreads", Outcome("Away Team", 1.91, 3.5), 0.5),
+        prop("player_reception_yds", "Cal Catcher"),
+    ]
+
+    found = candidates(three_legs(), legs, PLAYERS)
+
+    assert len(found) == 1
+    winning = PROP_LINKS["player_reception_yds"]["h2h"]
+    assert found[0].probability == pytest.approx(latent_joint(0.4, 0.5, winning))
+
+
+def test_a_narrow_win_beside_props_is_unlinked_from_them() -> None:
+    narrow = [home_moneyline(0.6), leg("spreads", Outcome("Away Team", 1.91, 3.5), 0.55)]
+    rushing = prop("player_rush_yds", "Rex Runner", chance=0.4)
+
+    found = candidates(three_legs(), [*narrow, rushing], PLAYERS)
+    longer = candidates(boost(legs=4), [*narrow, rushing, game_total("Over", 0.5)], PLAYERS)
+
+    # The favourite wins by less than the points at the two chances added less 1.
+    assert len(found) == 1
+    assert found[0].probability == pytest.approx(0.15 * 0.4)
+    assert found[0].linked
+    assert len(longer) == 1
+    with_total = latent_joint(0.5, 0.4, PROP_LINKS["player_rush_yds"]["totals"])
+    assert longer[0].probability == pytest.approx(0.15 * with_total)
+
+
+def test_an_underdogs_moneyline_with_the_favourites_spread_is_never_listed() -> None:
+    legs = [
+        leg("h2h", Outcome("Away Team", 2.6), 0.4),
+        team_spread("Home Team", 0.5),
+        prop("player_rush_yds", "Rex Runner"),
+    ]
+
+    assert candidates(three_legs(), legs, PLAYERS) == ()
+
+
+def test_a_moneyline_with_a_whole_number_spread_is_not_put_beside_a_prop() -> None:
+    legs = [
+        home_moneyline(0.6),
+        leg("spreads", Outcome("Home Team", 1.91, -3.0), 0.5),
+        prop("player_rush_yds", "Rex Runner"),
+    ]
+
+    assert candidates(three_legs(), legs, PLAYERS) == ()
+
+
+def test_a_whole_number_spread_does_not_take_the_searchs_place(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    legs = [
+        leg("h2h", Outcome("Away Team", 3.2), 0.3),
+        # Priced far past its chance, so with the moneyline it would rank first, and push.
+        leg("spreads", Outcome("Away Team", 2.4, 3.0), 0.55),
+        game_total(),
+        prop("player_reception_yds", "Cal Catcher"),
+        prop("player_rush_yds", "Rex Runner"),
+        prop("player_reception_yds", "Hal Hands"),
+    ]
+    monkeypatch.setattr(same_game, "BEAM", 1)
+
+    found = candidates(boost(legs=4), legs, PLAYERS)
+
+    assert len(found) == 1
+    assert len(found[0].legs) == 4
+
+
+def test_two_spreads_are_not_put_beside_a_prop() -> None:
+    legs = [
+        team_spread("Home Team", 0.5),
+        leg("spreads", Outcome("Away Team", 1.91, 3.5), 0.5),
+        prop("player_rush_yds", "Rex Runner"),
+    ]
+
+    assert candidates(three_legs(), legs, PLAYERS) == ()
+
+
+def test_the_report_says_how_a_moneyline_and_a_spread_go_beside_a_prop() -> None:
+    rushing = "player_rush_yds"
+    game = event(
+        *(
+            book(
+                key,
+                moneyline(-200, 170),
+                spread(-110, -110),
+                points("Rex Runner", 60.5, -110, -110, rushing),
+            )
+            for key in ("fanduel", "draftkings")
+        )
+    )
+    entry = three_legs(markets=["h2h", "spreads", rushing])
+    report = PromoReport(NOW, recommend([entry], {NFL: [game]}, NOW, players=PLAYERS))
+
+    text = render_text(report)
+
+    assert " + Rex Runner rushing yards: " in text
+    assert "Beside a player prop, one team's moneyline and spread count as" in text
 
 
 def test_links_that_cannot_hold_together_are_not_put_in_one_parlay(

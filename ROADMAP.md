@@ -1711,7 +1711,40 @@ Five legs were added on 2026-12-21
   slate of 16 games with three prop markets, a boost on five legs takes about 2.8
   seconds, against 1.4 for four.
 - **Left out.** Six legs or more: each would take about sixteen times as long as five,
-  and was not checked. A moneyline with a spread beside a prop, as before.
+  and was not checked. A moneyline with a spread beside a prop was added next.
+
+A moneyline with a spread beside props was added the same day
+([#126](https://github.com/JustinGOrefice/SportsTools/issues/126)):
+
+- **One team's moneyline and spread.** The final margin settles both, so the less likely
+  of the two wins only when the other does: a favourite that covers has won, and an
+  underdog that wins has covered. Beside props, the parlay's chance is that leg's with the
+  rest, linked as measured, which assumes nothing new.
+- **The favourite's moneyline with the underdog's spread** wins when the favourite wins by
+  less than the points. Beside a prop its chance can be counted as the favourite winning
+  with the prop less the favourite covering with it, each a pair the tool prices with its
+  measured link. `scripts/narrow_win_prop.py` checks that on nflverse's player stats and
+  schedules: every game of 2006 to 2025 with a half-point spread, prices for both
+  moneylines and both sides of the spread and no tie, the margin removed by the power
+  method, links fitted before 2018 and checked on 2018 to 2025 (1,171 games). The bar,
+  set before it ran: each side of the props, pooled over the markets, within two errors
+  of what happened; no market and side past three errors, and at most 3 of the 24 past
+  two; and the difference closer than no link in most of them. It cleared the first two,
+  the overs 1.7 errors off and the unders 0.4, with 2 cells past two errors and none past
+  three, but not the third: it was closer in 12 of 24. A prop goes with its team winning
+  about as much as with it covering, so the two links nearly cancel, and the difference
+  and no link are within 0.0013 of each other in every cell. Passing yards' over, for one:
+  9.74% ± 0.81% of player-games had both, the difference says 8.71% and no link 8.74%.
+- **What is used.** The owner chose to count the narrow win as unlinked from the props,
+  as the tool counts any link that does no better than none on held-out seasons: its
+  chance, the two legs' chances added less 1, times the rest's. The margin and the total
+  are unlinked already (`SIDE_TOTAL_LINK`). The underdog's moneyline with the favourite's
+  spread never wins and is not listed, and a moneyline with a spread on a whole number is
+  still left out.
+- **What else it shows.** Narrow wins happened a little more often than the prices said:
+  19.1% of these player-games against 18.0%, as `scripts/same_game_sides.py` found for the
+  pair alone (19.0% ± 0.8 against 18.6%).
+- **Left out.** Six legs or more, and sports other than the NFL.
 
 ### Phase 6: Smart bets and tracking
 
