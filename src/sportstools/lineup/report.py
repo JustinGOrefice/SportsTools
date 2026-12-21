@@ -116,13 +116,20 @@ class Described(Protocol):
     """What names a player in a report: a player with a projection, or one on a roster."""
 
     @property
-    def name(self) -> str: ...
+    def name(self) -> str:
+        """His full name."""
+
     @property
-    def position(self) -> str | None: ...
+    def position(self) -> str | None:
+        """His position, such as QB. None when Sleeper lists none."""
+
     @property
-    def team(self) -> str | None: ...
+    def team(self) -> str | None:
+        """His NFL team. None for a free agent of the NFL."""
+
     @property
-    def injury_status(self) -> str | None: ...
+    def injury_status(self) -> str | None:
+        """His injury status as Sleeper lists it, such as Questionable. None when healthy."""
 
 
 def describe(player: Described) -> str:
