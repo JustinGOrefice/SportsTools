@@ -1464,11 +1464,18 @@ note = "Where and when you checked."  # optional
 `markets` takes The Odds API's market keys, so a player prop such as `player_points`
 goes on the list the same way. A competition's futures go on it with the competition's
 key as the sport and `outrights` as the market, as in
-`sport = "americanfootball_nfl_super_bowl_winner"`. It starts with the NFL's moneyline, spread and total at
-both books. Pennsylvania's rules let the Gaming Control Board approve those wagers on
-professional games (58 Pa. Code § 1401a.6), but neither book publishes its list of
-Pennsylvania wagers, so check each market in the book's app before you rely on it, and
-add others as you see them. A market that is not on the list is never read, which also
+`sport = "americanfootball_nfl_super_bowl_winner"`. It comes with these markets, at both
+books: the game lines of the NFL, college football, the NBA, college basketball, the NHL,
+the Premier League and La Liga, and the winner of a boxing or MMA fight; alternate spreads
+and totals and the title futures of the four football and basketball competitions; the
+NFL props the same-game parlays use, the NBA's points, rebounds, assists, threes and
+points-rebounds-assists, and the NHL's anytime goalscorer. Each entry's note says which of
+them have been confirmed in the book's app and which are listed ahead of that, to cover
+everything the books offer there. Pennsylvania's rules let the Gaming Control Board
+approve the NFL's moneyline, spread and total as wagers on professional games (58 Pa.
+Code § 1401a.6), but neither book publishes its list of Pennsylvania wagers, so check a
+market in the book's app before you rely on it, take out any it does not offer, and add
+others as you see them. A market that is not on the list is never read, which also
 saves credits. A list that is missing or cannot be read stops `promos` and `smart-bets`,
 and `SPORTSTOOLS_MARKETS_FILE` points to another file.
 

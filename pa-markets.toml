@@ -6,9 +6,10 @@
 #
 # No odds provider says which state a price is offered in, and each book's list of the
 # events and wagers it takes in Pennsylvania is approved by the Gaming Control Board
-# without being published. So add a market here only once you have seen it offered in
-# the book's app while in Pennsylvania, and take one out if it goes. See "Pennsylvania
-# markets list" in README.md.
+# without being published. So the owner confirms each market in the book's app while in
+# Pennsylvania. A market may be listed before that, on the owner's instruction, and its
+# note then says it is not yet confirmed. Take a market out once the app shows it is not
+# offered, or if it goes. See "Pennsylvania markets list" in README.md.
 #
 # Each [[market]] entry has:
 #   books    "fanduel", "draftkings" or both
@@ -16,7 +17,8 @@
 #            or for a competition's futures: "americanfootball_nfl_super_bowl_winner"
 #   markets  The Odds API's names for the markets: "h2h" (moneyline), "spreads",
 #            "totals", a player prop such as "player_pass_tds", or "outrights" for futures
-#   note     how and when the entry was confirmed. The tool does not read it
+#   note     whether the entry has been confirmed in the app, and when. The tool does not
+#            read it
 
 [[market]]
 books = ["fanduel", "draftkings"]
@@ -30,3 +32,134 @@ line or a total score. The Board's list of sports wagering certificate holders (
 DraftKings online through The Meadows since 2019-11-07. Neither book's Pennsylvania list
 of wagers is public, so the owner confirms these markets in each book's app.
 """
+
+[[market]]
+books = ["fanduel", "draftkings"]
+sport = "americanfootball_ncaaf"
+markets = ["h2h", "spreads", "totals"]
+note = "Seen in the apps by the owner, 2026-12-17."
+
+[[market]]
+books = ["fanduel"]
+sport = "americanfootball_ncaaf_championship_winner"
+markets = ["outrights"]
+note = "Seen in the FanDuel app by the owner, 2026-12-17."
+
+# Added on 2026-12-21, when the owner asked for every market the books offer in Pennsylvania
+# to be covered. Some were already confirmed in the apps; the rest are listed ahead of that,
+# as each note says. Take out any market the app turns out not to offer.
+
+[[market]]
+books = ["fanduel", "draftkings"]
+sport = "americanfootball_nfl"
+markets = [
+  "alternate_spreads", "alternate_totals",
+  "player_pass_yds", "player_pass_yds_alternate", "player_pass_tds", "player_pass_tds_alternate",
+  "player_pass_attempts", "player_pass_completions",
+  "player_rush_yds", "player_rush_yds_alternate", "player_rush_attempts",
+  "player_receptions", "player_receptions_alternate",
+  "player_reception_yds", "player_reception_yds_alternate",
+  "player_anytime_td",
+]
+note = """
+Confirmed in the apps by 2026-12-21: alternate spreads, and alternate passing and rushing
+yards. The rest are listed on the owner's instruction, not yet confirmed.
+"""
+
+[[market]]
+books = ["fanduel", "draftkings"]
+sport = "americanfootball_nfl_super_bowl_winner"
+markets = ["outrights"]
+note = "Listed on the owner's instruction, 2026-12-21. Not yet confirmed."
+
+[[market]]
+books = ["fanduel", "draftkings"]
+sport = "americanfootball_ncaaf"
+markets = ["alternate_spreads", "alternate_totals"]
+note = """
+Alternate totals confirmed at both books by 2026-12-21. Alternate spreads listed on the
+owner's instruction, not yet confirmed.
+"""
+
+[[market]]
+books = ["draftkings"]
+sport = "americanfootball_ncaaf_championship_winner"
+markets = ["outrights"]
+note = "Seen in the DraftKings app, 2026-12-12."
+
+[[market]]
+books = ["fanduel", "draftkings"]
+sport = "basketball_nba"
+markets = [
+  "h2h", "spreads", "totals", "alternate_spreads", "alternate_totals",
+  "player_points", "player_points_alternate",
+  "player_points_rebounds_assists", "player_points_rebounds_assists_alternate",
+  "player_rebounds", "player_rebounds_alternate",
+  "player_assists", "player_assists_alternate",
+  "player_threes", "player_threes_alternate",
+]
+note = """
+Confirmed in the apps by 2026-12-21: moneylines, spreads, and points and
+points-rebounds-assists with their alternates. The rest are listed on the owner's
+instruction, not yet confirmed.
+"""
+
+[[market]]
+books = ["fanduel", "draftkings"]
+sport = "basketball_nba_championship_winner"
+markets = ["outrights"]
+note = "Listed on the owner's instruction, 2026-12-21. Not yet confirmed."
+
+[[market]]
+books = ["fanduel", "draftkings"]
+sport = "basketball_ncaab"
+markets = ["h2h", "spreads", "totals", "alternate_spreads", "alternate_totals"]
+note = """
+Confirmed in the apps by 2026-12-21: moneylines, totals and alternate totals. Spreads and
+alternate spreads listed on the owner's instruction, not yet confirmed.
+"""
+
+[[market]]
+books = ["fanduel", "draftkings"]
+sport = "basketball_ncaab_championship_winner"
+markets = ["outrights"]
+note = "Listed on the owner's instruction, 2026-12-21. Not yet confirmed."
+
+[[market]]
+books = ["fanduel", "draftkings"]
+sport = "icehockey_nhl"
+markets = ["h2h", "spreads", "totals", "player_goal_scorer_anytime"]
+note = """
+Anytime goalscorer seen in the FanDuel app, 2026-12-21. The rest, and DraftKings, listed
+on the owner's instruction, not yet confirmed.
+"""
+
+[[market]]
+books = ["fanduel", "draftkings"]
+sport = "soccer_epl"
+markets = ["h2h", "spreads", "totals"]
+note = """
+Moneyline confirmed at FanDuel by 2026-12-21. The rest, and DraftKings, listed on the
+owner's instruction, not yet confirmed.
+"""
+
+[[market]]
+books = ["fanduel", "draftkings"]
+sport = "soccer_spain_la_liga"
+markets = ["h2h", "spreads", "totals"]
+note = """
+Moneyline confirmed at both books by 2026-12-21. Spreads and totals listed on the owner's
+instruction, not yet confirmed.
+"""
+
+[[market]]
+books = ["fanduel", "draftkings"]
+sport = "boxing_boxing"
+markets = ["h2h"]
+note = "Confirmed at FanDuel by 2026-12-21. DraftKings listed on the owner's instruction, not yet confirmed."
+
+[[market]]
+books = ["fanduel", "draftkings"]
+sport = "mma_mixed_martial_arts"
+markets = ["h2h"]
+note = "Listed on the owner's instruction, 2026-12-21. Not yet confirmed."
