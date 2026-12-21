@@ -105,3 +105,79 @@ jobs:
         with:
           fail-on-severity: moderate
           comment-summary-in-pr: never
+
+  # The image, the compose file and the Caddy site that README.md, Hosting, deploys to the
+  # server, run the way the server runs them: behind Caddy, which lets in only a device with
+  # one of the owner's client certificates.
+  deploy:
+    name: Deploy (image, compose file, Caddy with client certificates)
+    runs-on: ubuntu-latest
+    env:
+      # Made up for this check alone.
+      SPORTSTOOLS_CA_PASSPHRASE: made-up-ca-passphrase
+      SPORTSTOOLS_P12_PASSWORD: made-up-p12-password
+      PASSWORD: made-up password for the check
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the image
+        run: docker build -t sportstools .
+      - name: The compose file is valid
+        working-directory: deploy
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+      - name: Client certificates, the owner's and a stranger's
+        run: |
+          for who in owner stranger; do
+            sh deploy/client-certs.sh ca "$RUNNER_TEMP/$who"
+            sh deploy/client-certs.sh device "$RUNNER_TEMP/$who" phone
+            openssl pkcs12 -in "$RUNNER_TEMP/$who/phone.p12" \
+              -passin env:SPORTSTOOLS_P12_PASSWORD -noenc -out "$RUNNER_TEMP/$who/identity.pem"
+          done
+          cp "$RUNNER_TEMP/owner/client-ca.pem" deploy/caddy/
+      # NoNews's Caddyfile imports the site the same way, from the same folder.
+      - name: The site is valid, and harmless until its hostname is set
+        run: |
+          printf 'import /etc/caddy/sportstools/*.caddy\n' > "$RUNNER_TEMP/Caddyfile"
+          docker run --rm -v "$RUNNER_TEMP/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            -v "$PWD/deploy/caddy:/etc/caddy/sportstools:ro" caddy:2 \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      - name: Behind Caddy, only a device with the owner's certificate gets in
+        run: |
+          docker network create sportstools-proxy
+          # The least cost the hash allows, so that the check is quick.
+          hash=$(docker run --rm -e PASSWORD sportstools python -c \
+            "import os; from sportstools.api.login import LEAST_COST, hash_password as h; print(h(os.environ['PASSWORD'], cost=LEAST_COST))")
+          docker run -d --name sportstools --network sportstools-proxy \
+            -e SLEEPER_USERNAME=made_up_manager -e SPORTSTOOLS_PASSWORD_HASH="$hash" sportstools
+          docker run -d --name caddy --network sportstools-proxy -p 8443:443 \
+            -e SPORTSTOOLS_HOSTNAME=localhost \
+            -v "$RUNNER_TEMP/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            -v "$PWD/deploy/caddy:/etc/caddy/sportstools:ro" caddy:2
+          site=https://localhost:8443
+          owner=(--cert "$RUNNER_TEMP/owner/identity.pem")
+          # Caddy's own certificate for localhost is not what is checked here, hence -k.
+          curl -fsSk --retry 30 --retry-delay 1 --retry-all-errors "${owner[@]}" "$site/api/notice" \
+            > /dev/null || { docker logs caddy; docker logs sportstools; exit 1; }
+          echo "Without a certificate, or with a stranger's, the handshake is refused"
+          # An `if`, not `!`: the shell's -e does not stop at a `!` command that succeeds.
+          if curl -sk -o /dev/null "$site/api/notice"; then exit 1; fi
+          stranger=(--cert "$RUNNER_TEMP/stranger/identity.pem")
+          if curl -sk -o /dev/null "${stranger[@]}" "$site/api/notice"; then exit 1; fi
+          echo "With the owner's, the web app answers, and the bets wait for the password"
+          curl -fsSk "${owner[@]}" -o "$RUNNER_TEMP/index.html" "$site/"
+          grep -q '<div id="root">' "$RUNNER_TEMP/index.html"
+          test "$(curl -sk -o /dev/null -w '%{http_code}' "${owner[@]}" "$site/api/bets")" = 401
+          curl -fsSk "${owner[@]}" -c "$RUNNER_TEMP/jar" -H 'X-SportsTools: 1' \
+            -H 'Content-Type: application/json' -d "{\"password\": \"$PASSWORD\"}" \
+            "$site/api/login" > /dev/null
+          curl -fsSk "${owner[@]}" -b "$RUNNER_TEMP/jar" "$site/api/bets" > /dev/null
+          echo "The service runs as its own user, and its health check passes"
+          test "$(docker exec sportstools id -u)" = 10001
+          for i in $(seq 1 60); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' sportstools)
+            [ "$status" = healthy ] && exit 0
+            sleep 2
+          done
+          echo "health: $status"
+          exit 1

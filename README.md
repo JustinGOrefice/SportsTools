@@ -2037,7 +2037,8 @@ long, from a second up to a quarter of an hour.
 The session is a random token in a cookie that the page's scripts cannot read, sent only
 over https and only with the app's own requests. The service keeps only a hash of it, in
 the SQLite file described under [Backtest](#backtest), so logging out ends the session even
-for a copy of the cookie. A hosted copy is still to come.
+for a copy of the cookie. [Hosting](#hosting) runs it on a server, where only your own
+devices can reach it.
 
 ### Installing it
 
@@ -2203,6 +2204,119 @@ Remove-NetFirewallRule -DisplayName "Sports Tools 8443" -ErrorAction SilentlyCon
 Remove-NetFirewallHyperVRule -Name "SportsTools8443"
 ```
 
+### Hosting
+
+The service can run on a server, so the app works away from home. It shares the server
+NoNews runs on ([#172](https://github.com/JustinGOrefice/SportsTools/issues/172)): a Docker
+container behind NoNews's Caddy, at a subdomain of nonews.dev.
+
+**Only your own devices can reach it.** Caddy asks each device for a client certificate
+signed by a certificate authority (CA) of your own, and refuses a device without one in the
+TLS handshake, before any request reaches the service. The service's password stays as a
+second lock behind it. Nobody else gets as far as the login page.
+
+| File | What it is |
+|------|------------|
+| `Dockerfile` | The service with the built web app, run as `sportstools serve --host 0.0.0.0 --behind-proxy` by a user of its own |
+| `deploy/compose.yaml` | The `sportstools` service and its `data` volume, on the `sportstools-proxy` network that NoNews's compose file makes, with no port published |
+| `deploy/caddy/sportstools.caddy` | The site, which NoNews's Caddy imports from that folder |
+| `deploy/client-certs.sh` | Makes the CA, and a certificate for each device |
+
+`--behind-proxy` is for a service that only a proxy serving https can reach. The service
+listens without https of its own, takes the device's address and scheme from what the
+proxy forwards, and asks for the password on any `--host`, `127.0.0.1` included. The data
+volume holds the bet log, the promotions, the bankroll rules, the store of logins and
+backtest runs, and the download cache. The image sets their paths, and the server's
+`deploy/.env` holds only your Sleeper username, your Odds API key and the password's hash.
+
+The image, the compose file and the site are checked in CI: the image runs behind Caddy,
+and a request without a certificate, or with one from another CA, is refused.
+
+#### First setup
+
+1. **Make the certificates on your computer, never on the server.** In Git Bash:
+
+   ```bash
+   sh deploy/client-certs.sh ca ~/sportstools-ca               # once: asks for a passphrase
+   sh deploy/client-certs.sh device ~/sportstools-ca phone     # one for each device
+   sh deploy/client-certs.sh device ~/sportstools-ca laptop
+   ```
+
+   Keep `~/sportstools-ca` outside the repository and in your own backups. Its `ca.key`
+   signs the certificates, so whoever has it and its passphrase can let a device in. Each
+   device's `.p12` has a password of its own, which the device asks for as it installs it.
+2. **Point the subdomain at the server**, with an `A` record (and `AAAA` for IPv6), "DNS
+   only" at Cloudflare as NoNews's are. The name appears in the public certificate logs once
+   Caddy gets its certificate, so anyone can see it exists, but not reach it.
+3. **Get the code and settings on the server**, beside NoNews:
+
+   ```bash
+   git clone https://github.com/JustinGOrefice/SportsTools.git && cd SportsTools/deploy
+   cp .env.example .env && chmod 600 .env
+   nano .env   # SLEEPER_USERNAME, ODDS_API_KEY, SPORTSTOOLS_PASSWORD_HASH
+   ```
+
+   For the hash, run `uv run sportstools password` on your computer and copy the
+   `SPORTSTOOLS_PASSWORD_HASH=` line it writes to `.env` there. Then copy the CA's
+   certificate, and only that, from your computer:
+   `scp ~/sportstools-ca/client-ca.pem <server>:SportsTools/deploy/caddy/`.
+4. **Turn the site on in NoNews's `deploy/.env`**, as NoNews's wiki (Hosting) says:
+
+   ```bash
+   SPORTSTOOLS_HOSTNAME=<the subdomain>
+   SPORTSTOOLS_CADDY_DIR=/home/<you>/SportsTools/deploy/caddy
+   ```
+
+   Then, in NoNews's `deploy/`, check Caddy's configuration before Caddy restarts with it,
+   so a mistake cannot take NoNews's sites down, and start it:
+
+   ```bash
+   docker compose run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+   docker compose up -d
+   ```
+5. **Start SportsTools**, in `SportsTools/deploy`: `docker compose up -d --build`. After a
+   minute `docker compose ps` shows it healthy.
+6. **Move your files onto the server**, from your computer, so that there is one bet log:
+
+   ```bash
+   for file in bets.csv promos.toml bankroll.toml; do
+     ssh <server> "cd SportsTools/deploy && docker compose exec -T sportstools sh -c 'cat > /data/$file'" < "$file"
+   done
+   ```
+
+   Then rename the copies on your computer, such as to `bets.csv.moved`, so that no
+   command there writes to them by mistake.
+7. **Install each device's certificate**, then delete the `.p12` wherever you sent it:
+   - **iPhone:** AirDrop or email the `.p12` to it and open it, then under Settings,
+     Profile Downloaded, Install. Safari uses it, and so should the app added to the home
+     screen, though that has not been tried yet.
+   - **Android:** under Settings, search for "certificate" and choose Install a
+     certificate, then VPN and app user certificate, and pick the `.p12`.
+   - **Windows:** open the `.p12`, choose Current User, and let Windows place it.
+
+   The browser asks which certificate to use the first time. Then open the subdomain, log
+   in, and install the app as under [Installing it](#installing-it).
+
+#### Day to day
+
+- **The bet log is on the server now**, so the `bets` commands run there:
+  `docker compose exec sportstools sportstools bets list`. The web app's Bets page does
+  most of what they do.
+- **Updates:** `git pull && docker compose up -d --build` in `SportsTools/deploy`. A change
+  to `deploy/caddy/` also needs `docker compose restart caddy` in NoNews's `deploy/`.
+- **A new device:** `client-certs.sh device ~/sportstools-ca <name>`, then install it.
+- **A lost device:** make a new CA in a new folder, copy its `client-ca.pem` over the old
+  one on the server, run `docker compose restart caddy` in NoNews's `deploy/`, and give each
+  device you keep a new certificate. Change the password too.
+- **Certificates run out:** a device's after 825 days and the CA's after ten years. Make
+  new ones before then; `openssl x509 -enddate -noout -in ~/sportstools-ca/phone.pem` says
+  when.
+- **Backups:** the data volume is not yet in NoNews's nightly backups. Until it is, copy
+  the bet log off now and then:
+  `ssh <server> "cd SportsTools/deploy && docker compose exec -T sportstools cat /data/bets.csv" > bets-backup.csv`.
+- **Memory:** the container is held to 768 MB, twice the most it was measured to use, so
+  it cannot take what NoNews needs.
+
 ### The service
 
 The service is a [FastAPI](https://fastapi.tiangolo.com/) app in `src/sportstools/api/`,
@@ -2220,6 +2334,8 @@ under `/api`, described at `/api/openapi.json`:
 | `/api/leagues/{league_id}/matchup` | The chance to win one league's matchup |
 | `/api/leagues/{league_id}/waivers` | One league's waiver targets |
 | `/api/leagues/{league_id}/playoffs` | The chance to make one league's playoffs and to win its title |
+| `/api/leagues/{league_id}/trade` | One league's other teams with their players, and what a trade (`?give=` and `?get=`, by Sleeper id, once for each player) does for both teams |
+| `/api/leagues/{league_id}/values` | Each player's value in one league (`?top=` for how many of the most valuable, 20 if left out) |
 | `/api/exposure` | What rides on each game, across leagues and open bets |
 | `/api/review` | The lineups you set in one league of a season (`?league=`, the first if left out), against the best and the tool's own |
 | `/api/review/draft` | The picks your teams made in a season's drafts |
