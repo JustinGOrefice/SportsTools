@@ -49,6 +49,29 @@ describe("parse", () => {
     });
   });
 
+  it("reads a league's values, with how many of its most valuable players to list", () => {
+    expect(parse("#/leagues/8001/values")).toEqual({
+      page: "league",
+      leagueId: "8001",
+      tab: "values",
+    });
+    expect(parse("#/leagues/8001/values?week=16&top=40")).toEqual({
+      page: "league",
+      leagueId: "8001",
+      tab: "values",
+      week: 16,
+      top: 40,
+    });
+  });
+
+  it.each(["0", "1001", "12345", "4.5", "-3", "many", ""])("ignores a top of %j", (top) => {
+    expect(parse(`#/leagues/8001/values?top=${top}`)).toEqual({
+      page: "league",
+      leagueId: "8001",
+      tab: "values",
+    });
+  });
+
   it("reads the alerts page, with the week it asks for", () => {
     expect(parse("#/alerts")).toEqual({ page: "alerts" });
     expect(parse("#/alerts?week=16")).toEqual({ page: "alerts", week: 16 });
@@ -166,6 +189,7 @@ describe("parse", () => {
     "#/leagues/8001/trades",
     "#/leagues/8001/matchup/more",
     "#/leagues/8001/playoffs/2026",
+    "#/leagues/8001/values/40",
     "#/exposure/more",
     "#/alerts/more",
     "#/settings/more",
@@ -226,6 +250,18 @@ describe("parse", () => {
       tab: "trade",
       week: 16,
       picks: { give: ["101", "102"], get: ["201"] },
+    });
+    expect(parse(links.values("a/b c"))).toEqual({
+      page: "league",
+      leagueId: "a/b c",
+      tab: "values",
+    });
+    expect(parse(links.values("a/b c", 16, 40))).toEqual({
+      page: "league",
+      leagueId: "a/b c",
+      tab: "values",
+      week: 16,
+      top: 40,
     });
     expect(parse(links.dashboard())).toEqual({ page: "dashboard" });
     expect(parse(links.dashboard(14))).toEqual({ page: "dashboard", week: 14 });

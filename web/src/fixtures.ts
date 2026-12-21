@@ -23,6 +23,8 @@ import type {
   SmartBetsPage,
   SummaryPage,
   TradePage,
+  Values,
+  ValuesPage,
   WaiversPage,
 } from "./types";
 
@@ -263,6 +265,80 @@ export const tradePage: TradePage = {
   notes: [
     "These figures are estimates. The Backtest page checks the projections behind them " +
       "against past seasons, but not the trade percentages.",
+    "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
+  ],
+};
+
+/** The made-up league's values as a dynasty league, its 3 most valuable players listed. */
+export const dynastyValues: Values = {
+  lead: [
+    "Values for weeks 15 to 17 and the seasons after this one, with 2 teams.",
+    "Replacement level: QB 0.0 (the 3rd best); RB 0.0 (the 3rd best); TE 0.0 (the 3rd " +
+      "best); WR 10.3 (the 5th best).",
+  ],
+  yours_title: "Your players",
+  yours: {
+    header: ["Player", "Points", "Value", "Plays", "Seasons", "Later", "Total"],
+    rows: [
+      ["Quinn Backer (QB, KC)", "54.5", "+54.5", "3 wk", "8.9", "+1124.3", "+1178.8"],
+      ["Rush Carrier (RB, DAL)", "14.9", "+14.9", "3 wk", "5.5", "+181.0", "+195.9"],
+      ["Last Man (WR, DAL)", "10.3", "+0.0", "3 wk", "-", "-", "+0.0"],
+    ],
+  },
+  unvalued: "Not valued: 2 with no projection or no slot to start in.",
+  best_title: "The 3 most valuable in the league",
+  best: {
+    header: ["", "Player", "Points", "Value", "Plays", "Seasons", "Later", "Total", "Roster"],
+    rows: [
+      [
+        "1",
+        "Quinn Backer (QB, KC)",
+        "54.5",
+        "+54.5",
+        "3 wk",
+        "8.9",
+        "+1124.3",
+        "+1178.8",
+        "yours",
+      ],
+      [
+        "2",
+        "Wire Wonder (WR, DET)",
+        "37.0",
+        "+26.7",
+        "2 wk",
+        "10.2",
+        "+978.3",
+        "+1005.0",
+        "free agent",
+      ],
+      [
+        "3",
+        "Spare Back (RB, GB)",
+        "30.1",
+        "+30.1",
+        "3 wk",
+        "6.1",
+        "+402.5",
+        "+432.6",
+        "on another team",
+      ],
+    ],
+  },
+  valued: 12,
+};
+
+/** The made-up league's Values tab, with those values. */
+export const valuesPage: ValuesPage = {
+  league,
+  season: 2026,
+  week: 15,
+  ...weeks,
+  top: 3,
+  values: dynastyValues,
+  notes: [
+    "These figures are estimates from the projections, which the Backtest page checks against " +
+      "past seasons.",
     "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
   ],
 };

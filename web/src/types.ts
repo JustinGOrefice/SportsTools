@@ -187,6 +187,36 @@ export interface TradePage {
   notes: string[];
 }
 
+/** A league's player values, as `sportstools values` lists them. */
+export interface Values {
+  /** Which weeks and seasons they cover and how many teams the league has, then the
+   * replacement player at each position. */
+  lead: string[];
+  yours_title: string;
+  /** Your players that have a value. */
+  yours: Table;
+  /** How many of your players have none. Null when all have one. */
+  unvalued: string | null;
+  best_title: string;
+  /** The league's most valuable players, with who has each. */
+  best: Table;
+  /** How many players in the league have a value, of whom `best` lists the first. */
+  valued: number;
+}
+
+export interface ValuesPage {
+  league: League;
+  season: number;
+  week: number;
+  weeks: number[];
+  current_week: number;
+  /** How many of the league's most valuable players the address asks for. */
+  top: number;
+  /** Null when you have no team in the league. */
+  values: Values | null;
+  notes: string[];
+}
+
 /** One starting slot in a matchup, and the points it counts for. */
 export interface Starter {
   slot: string;

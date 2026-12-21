@@ -49,6 +49,7 @@ from sportstools.promos.models import PromoFileError
 from sportstools.review import draft_report, layout, trade_report, waiver_report
 from sportstools.review import report as review_report
 from sportstools.sleeper import SleeperError
+from sportstools.values.report import DEFAULT_TOP
 
 # The names a browser on this machine reaches the service by. A request for any other
 # host is refused, so a web page elsewhere cannot point a name of its own at the service
@@ -116,6 +117,17 @@ Players = Annotated[
             "A player in a trade, by Sleeper id. Give it once for each player: those to give "
             "are yours, and those to get are on one other team."
         ),
+    ),
+]
+# More players than a league values, so a larger number is not one the app asks for.
+MOST_LISTED = 1000
+Top = Annotated[
+    int,
+    Query(
+        ge=1,
+        le=MOST_LISTED,
+        description=f"How many of the league's most valuable players to list. {DEFAULT_TOP} if "
+        "left out.",
     ),
 ]
 Year = Annotated[
@@ -411,7 +423,7 @@ def _add_backtest_routes(app: FastAPI, engine: Engine) -> None:
 
 
 def _add_league_routes(app: FastAPI, engine: Engine) -> None:
-    """The pages of one league: its lineup, matchup, waivers and playoffs."""
+    """The pages of one league: its lineup, matchup, waivers, playoffs, trade and values."""
 
     @app.get("/api/leagues/{league_id}/lineup")
     def lineup(league_id: str, week: Week = None, refresh: Refresh = False) -> schemas.LineupPage:
@@ -443,6 +455,15 @@ def _add_league_routes(app: FastAPI, engine: Engine) -> None:
         teams in it, once players are named on each side, as `sportstools trade` says."""
         found = engine.trade(league_id, week, give or (), get or (), refresh=refresh)
         return schemas.trade_page(found)
+
+    @app.get("/api/leagues/{league_id}/values")
+    def values(
+        league_id: str, week: Week = None, top: Top = DEFAULT_TOP, refresh: Refresh = False
+    ) -> schemas.ValuesPage:
+        """Each player's value in one league for the rest of the season, and in a dynasty
+        league the seasons after it, as `sportstools values` lists them."""
+        found = engine.values(league_id, week, top, refresh=refresh)
+        return schemas.values_page(found.report, found.weeks)
 
     @app.get("/api/leagues/{league_id}/playoffs")
     def playoffs(league_id: str, refresh: Refresh = False) -> schemas.PlayoffsPage:

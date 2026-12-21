@@ -37,6 +37,8 @@ import type {
   TradePage,
   TradePlayer,
   TradeSide,
+  Values,
+  ValuesPage,
   Waivers,
   WaiversPage,
 } from "./types";
@@ -672,17 +674,92 @@ function TradeTab({ leagueId, week, picks }: TabProps & { picks: Picks }) {
   );
 }
 
+// How many more of the league's most valuable players the link under them lists.
+const MORE = 20;
+
+/** A league's player values, in the engine's words and figures, as `sportstools values` lists them. */
+function ValuesSection({ values, more }: { values: Values; more: (top: number) => string }) {
+  const shown = values.best.rows.length;
+  const left = Math.min(MORE, values.valued - shown);
+  return (
+    <section aria-label="Player values">
+      <Lines lines={values.lead} />
+      <h2>{values.yours_title}</h2>
+      <DataTable table={values.yours} label={values.yours_title} className="values" />
+      {values.unvalued !== null && <p className="soft">{values.unvalued}</p>}
+      <h2>{values.best_title}</h2>
+      <DataTable table={values.best} label={values.best_title} className="values ranked" />
+      {left > 0 && (
+        <p>
+          <a href={more(shown + left)}>Show {left} more</a>
+        </p>
+      )}
+    </section>
+  );
+}
+
+/**
+ * Each player's value in the league, as `sportstools values` lists them. How many of the
+ * league's most valuable players are listed stays in the address.
+ */
+function ValuesTab({ leagueId, week, top }: TabProps & { top: number | undefined }) {
+  const { report, reloading, reload } = useReport<ValuesPage>(paths.values(leagueId), {
+    week,
+    top,
+  });
+  return (
+    <Loaded
+      report={report}
+      back={
+        week === undefined
+          ? undefined
+          : { href: links.values(leagueId, undefined, top), text: "Show this week" }
+      }
+    >
+      {(page) => (
+        <>
+          <div className="heading">
+            <h1>{page.league.name}</h1>
+            <ReloadButton reloading={reloading} reload={reload} />
+          </div>
+          <Team league={page.league} week={page.week} />
+          <WeekPicker
+            weeks={page.weeks}
+            current={page.current_week}
+            week={page.week}
+            to={(chosen) => links.values(leagueId, chosen, top)}
+          />
+          {page.values !== null && (
+            <ValuesSection
+              values={page.values}
+              more={(more) => links.values(leagueId, week, more)}
+            />
+          )}
+          <Notes notes={page.notes} />
+        </>
+      )}
+    </Loaded>
+  );
+}
+
 const TABS: [LeagueTab, string][] = [
   ["lineup", "Lineup"],
   ["matchup", "Matchup"],
   ["waivers", "Waivers"],
   ["playoffs", "Playoffs"],
   ["trade", "Trade"],
+  ["values", "Values"],
 ];
 
 const NO_PICKS: Picks = { give: [], get: [] };
 
-function Tab({ tab, leagueId, week, picks }: TabProps & { tab: LeagueTab; picks: Picks }) {
+function Tab({
+  tab,
+  leagueId,
+  week,
+  picks,
+  top,
+}: TabProps & { tab: LeagueTab; picks: Picks; top: number | undefined }) {
   switch (tab) {
     case "lineup":
       return <LineupTab leagueId={leagueId} week={week} />;
@@ -694,6 +771,8 @@ function Tab({ tab, leagueId, week, picks }: TabProps & { tab: LeagueTab; picks:
       return <PlayoffsTab leagueId={leagueId} />;
     case "trade":
       return <TradeTab leagueId={leagueId} week={week} picks={picks} />;
+    case "values":
+      return <ValuesTab leagueId={leagueId} week={week} top={top} />;
   }
 }
 
@@ -702,7 +781,8 @@ export function LeaguePage({
   tab,
   week,
   picks = NO_PICKS,
-}: TabProps & { tab: LeagueTab; picks?: Picks }) {
+  top,
+}: TabProps & { tab: LeagueTab; picks?: Picks; top?: number }) {
   return (
     <main>
       <nav className="tabs" aria-label="League">
@@ -716,7 +796,7 @@ export function LeaguePage({
           </a>
         ))}
       </nav>
-      <Tab tab={tab} leagueId={leagueId} week={week} picks={picks} />
+      <Tab tab={tab} leagueId={leagueId} week={week} picks={picks} top={top} />
     </main>
   );
 }

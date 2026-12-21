@@ -27,6 +27,8 @@ from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
 from sportstools.trades import report as trade_report
 from sportstools.trades.analysis import members
 from sportstools.trades.report import TradeReport
+from sportstools.values import report as values_report
+from sportstools.values.report import TeamValues, ValuesReport
 from sportstools.waivers import report as waiver_report
 from sportstools.waivers.report import TeamWaivers
 from sportstools.waivers.targets import Target, WaiverAdvice, Watched
@@ -368,6 +370,37 @@ class TradePage(Schema):
     notes: list[str]
 
 
+class ValuesOut(Schema):
+    """A league's player values, as `sportstools values` lists them."""
+
+    # Which weeks and seasons the values cover and how many teams the league has, then the
+    # replacement player at each position.
+    lead: list[str]
+    # Your players that have a value, and how many have none: None when all have one.
+    yours_title: str
+    yours: TableOut
+    unvalued: str | None
+    # The league's most valuable players, with who has each.
+    best_title: str
+    best: TableOut
+    # How many players in the league have a value, of whom `best` lists the first.
+    valued: int
+
+
+class ValuesPage(Schema):
+    league: LeagueOut
+    season: int
+    week: int
+    weeks: list[int]
+    current_week: int
+    # How many of the league's most valuable players the address asks for.
+    top: int
+    # None when you have no team in the league.
+    values: ValuesOut | None
+    # The command line's notes for the values, or none when no values are shown.
+    notes: list[str]
+
+
 class AlertOut(Schema):
     slot: str
     # Whether the slot will score nothing as it stands, rather than only perhaps, as with a
@@ -607,6 +640,41 @@ def team_alerts_out(team: TeamAlerts) -> TeamAlertsOut:
         league=league_out(team.entry),
         alerts=[alert_out(alert) for alert in team.alerts],
         remark=lineup_alerts.remark(team),
+    )
+
+
+def values_out(team: TeamValues, top: int) -> ValuesOut | None:
+    """A league's values, the `top` most valuable of its players listed. None when the
+    owner has no team in it."""
+    values = team.values
+    if values is None:
+        return None
+    yours_header, yours_rows = values_report.yours_table(team, values)
+    best_header, best_rows = values_report.best_table(team, values, top)
+    return ValuesOut(
+        lead=[values_report.covers_line(values), values_report.replacement_line(values)],
+        yours_title=values_report.YOURS_TITLE,
+        yours=TableOut(header=yours_header, rows=yours_rows),
+        unvalued=values_report.unvalued_line(team, values),
+        best_title=values_report.best_title(values, top),
+        best=TableOut(header=best_header, rows=best_rows),
+        valued=len(values.values),
+    )
+
+
+def values_page(report: ValuesReport, weeks: Weeks) -> ValuesPage:
+    """The page for the one league in the report."""
+    team = report.teams[0]
+    values = values_out(team, report.top)
+    return ValuesPage(
+        league=league_out(team.entry),
+        season=report.season,
+        week=report.week,
+        weeks=list(weeks.choices),
+        current_week=weeks.current,
+        top=report.top,
+        values=values,
+        notes=[*values_report.notes_for(report, WEB_APP), ATTRIBUTION] if values else [],
     )
 
 

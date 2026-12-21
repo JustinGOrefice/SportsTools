@@ -111,6 +111,7 @@ from sportstools.sleeper.models import League, User
 from sportstools.sleeper.ratelimit import RateLimiter
 from sportstools.smart_bets.pushes import LazyPushes, PushChances, load_push_chances
 from sportstools.trades.analysis import TradeError
+from sportstools.values.report import DEFAULT_TOP, ValuesReport
 from sportstools.waivers.report import WaiverReport
 from sportstools.weekly import (
     TradeOffer,
@@ -118,6 +119,7 @@ from sportstools.weekly import (
     exposure,
     lineup_alerts,
     matchup_chances,
+    player_values,
     start_sit,
     team_trade,
     title_chances,
@@ -287,6 +289,15 @@ class MatchupWeek:
     """The chance to win a week's matchup."""
 
     report: MatchupReport
+    weeks: Weeks
+
+
+@dataclass(frozen=True)
+class ValuesWeek:
+    """The player values from a week to the end of the season, and in a dynasty league
+    after it."""
+
+    report: ValuesReport
     weeks: Weeks
 
 
@@ -463,6 +474,20 @@ class Engine:
                 return replace(offer, report=team_trade(context, entry, give, get))
             except TradeError as error:
                 return replace(offer, refused=str(error))
+
+    def values(
+        self,
+        league_id: str,
+        week: int | None = None,
+        top: int = DEFAULT_TOP,
+        *,
+        refresh: bool = False,
+    ) -> ValuesWeek:
+        """The player values of one league, with its `top` most valuable players, as
+        `sportstools values` lists them. They count every season each player is projected
+        to play, as the command does without `--seasons`."""
+        with self._week(week, refresh, league_id) as (context, lineups, weeks):
+            return ValuesWeek(player_values(context, lineups, top), weeks)
 
     def exposure(self, week: int | None = None, *, refresh: bool = False) -> ExposureWeek:
         """What rides on each game across every league, and on the open bets."""
