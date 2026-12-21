@@ -611,6 +611,13 @@ def _same_game(recommendation: Recommendation, now: datetime) -> list[str]:
             ),
             "    If the app will not combine a moneyline with a spread, try the next one.",
         ]
+    if any(parlay.linked and parlay.has_prop for parlay in recommendation.same_game):
+        lines.append(
+            "    Beside a player prop, one team's moneyline and spread count as the less likely "
+            "of the two, linked as measured. The favourite winning by less than the points "
+            "was found no more linked with the props than not at all, so its chance and "
+            "theirs multiply."
+        )
     if props:
         lines.append(
             "    A player prop was measured as linked with its game's total, its sides and the "

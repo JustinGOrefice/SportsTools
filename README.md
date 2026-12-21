@@ -1237,9 +1237,13 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   receiving yards, or two opponents'. Two lines of one player's market, and a pair with
   too few games to measure, are not paired. For a boost on three to five legs, or on a
   number of legs or more, it also lists parlays of three to five legs from one game with
-  a prop among them: one side and one total at most, beside props, every pair of them
-  measured. The fair chance counts every pair's link at once, and
+  a prop among them: one side, or a moneyline with a spread, and one total at most, beside
+  props, every pair of them measured. The fair chance counts every pair's link at once, and
   `scripts/prop_parlay_check.py` checked that on seasons the links were not fitted on.
+  One team's moneyline and spread count as the less likely of the two, which wins only
+  when the other does. The favourite's moneyline with the underdog's spread, a win by less
+  than the points, is counted as unlinked from the props: `scripts/narrow_win_prop.py`
+  found its links with them no better than none.
   The tool grows them from the best parlays of a leg fewer, so a longer one is the best it
   found, not every one there is. Five legs take longer to work out, so they are ranked on
   a rougher chance first and the best three of each game are worked out in full. Six legs

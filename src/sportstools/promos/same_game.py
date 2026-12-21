@@ -11,10 +11,10 @@ Two legs are a game's side (its moneyline or its spread) with its total, or a te
 moneyline with a half-point spread. Three are its moneyline, a half-point spread and its
 total. Two legs may also be, for a parlay boost that names prop markets, a player prop
 with its game's total or a side, linked as `PROP_LINKS` measured, or two props of one
-game, linked as `PROP_PAIR_LINKS` measured. Three to five may be props with a side and a
-total at most, every pair of them linked as measured and all of them at once as
-`copula.below_all` puts them together. Only the NFL is covered, where each was checked
-against what happened. ROADMAP.md, Phase 5, has the measurements.
+game, linked as `PROP_PAIR_LINKS` measured. Three to five may be props with a side, or a
+moneyline and a spread, and a total at most, every pair of them linked as measured and all
+of them at once as `copula.below_all` puts them together. Only the NFL is covered, where
+each was checked against what happened. ROADMAP.md, Phase 5, has the measurements.
 
 Every leg is won on one of two numbers from the game: the margin between the teams, for
 a moneyline or a spread, or the points scored, for a total. Legs on the margin are
@@ -718,11 +718,11 @@ def _finalists(
 
 
 def _fits(pieces: Sequence[_Piece]) -> bool:
-    """Whether a game's legs can go in one parlay with a prop: one side and one total at
-    most, since two sides are linked by the margin and not by a measured link."""
-    sides = sum(piece.leg.market in SIDES for piece in pieces)
+    """Whether a game's legs can go in one parlay with a prop: one total at most, and one
+    side, or a moneyline with a spread, which the margin settles together (`_margin`)."""
+    sides = sorted(piece.leg.market for piece in pieces if piece.leg.market in SIDES)
     totals = sum(piece.leg.market == TOTALS for piece in pieces)
-    return sides <= 1 and totals <= 1
+    return (len(sides) <= 1 or sides == [MONEYLINE, SPREADS]) and totals <= 1
 
 
 def _together(
@@ -734,6 +734,9 @@ def _together(
 ) -> float | None:
     """The fair chance that the chosen legs all win, or None where a pair of them was not
     measured or their links cannot all hold at once. `rough` is quicker, for ranking."""
+    sides = [index for index in chosen if pool[index].leg.market in SIDES]
+    if len(sides) > 1:
+        return _margin(chosen, sides, links, pool, rough=rough)
     matrix = [[1.0] * len(chosen) for _ in chosen]
     for a, b in combinations(range(len(chosen)), 2):
         link = links[(chosen[a], chosen[b])]
@@ -743,6 +746,35 @@ def _together(
     if not copula.positive_definite(matrix):
         return None
     return copula.below_all([pool[index].leg.probability for index in chosen], matrix, rough=rough)
+
+
+def _margin(
+    chosen: Sequence[int],
+    sides: Sequence[int],
+    links: Mapping[tuple[int, int], float | None],
+    pool: Sequence[_Piece],
+    *,
+    rough: bool,
+) -> float | None:
+    """The fair chance that a moneyline and a spread win with the other chosen legs.
+
+    The final margin settles both. For one team, the less likely of the two wins only
+    when the other does, so the parlay's chance is that leg's with the rest, linked as
+    measured. The favourite's moneyline with the underdog's spread wins when the favourite
+    wins by less than the points. The props' links with that narrow win were measured as
+    no better than none (`scripts/narrow_win_prop.py`), and the margin with the total as
+    `SIDE_TOTAL_LINK`, 0, so its chance and the rest's multiply. The underdog's moneyline
+    with the favourite's spread never wins: None.
+    """
+    moneyline, spread = sorted(sides, key=lambda index: pool[index].leg.market != MONEYLINE)
+    if pool[moneyline].leg.outcome.name == pool[spread].leg.outcome.name:
+        likelier = max(sides, key=lambda index: pool[index].leg.probability)
+        return _together([index for index in chosen if index != likelier], links, pool, rough=rough)
+    narrow = sides_chance(pool[moneyline].leg, pool[spread].leg)
+    if narrow is None:
+        return None
+    rest = _together([index for index in chosen if index not in sides], links, pool, rough=rough)
+    return None if rest is None else narrow * rest
 
 
 def _boosted_return(legs: Sequence[Leg], probability: float, boost: float) -> float:
