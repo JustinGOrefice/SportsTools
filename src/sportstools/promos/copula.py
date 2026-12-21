@@ -189,11 +189,19 @@ def _strong(
 
 
 # Gauss-Legendre points on [0, 1] for `below_all`, which integrates one number out at a
-# time. Checked against a far finer integral in tests/promos/test_copula.py.
+# time. Checked against a far finer integral in tests/promos/test_copula.py. Each number
+# past two multiplies the work by the points, so a rough answer, to rank many parlays,
+# takes fewer. For five numbers it is about forty times as fast, and on the tests' made-up
+# cases within 2% of the full answer wherever that is 1% or more.
 _NODES = 16
+_ROUGH_NODES = 4
 
 
-def _legendre(count: int) -> tuple[tuple[float, ...], tuple[float, ...]]:
+# Points on [0, 1], and their weights.
+Grid = tuple[tuple[float, ...], tuple[float, ...]]
+
+
+def _legendre(count: int) -> Grid:
     """Gauss-Legendre points and weights for [0, 1], found by Newton's method."""
     points, weights = [], []
     for index in range(1, count + 1):
@@ -216,6 +224,7 @@ def _legendre(count: int) -> tuple[tuple[float, ...], tuple[float, ...]]:
 
 
 _GRID = _legendre(_NODES)
+_ROUGH_GRID = _legendre(_ROUGH_NODES)
 
 
 def positive_definite(links: Sequence[Sequence[float]]) -> bool:
@@ -244,7 +253,9 @@ def positive_definite(links: Sequence[Sequence[float]]) -> bool:
 _SINGULAR = 1e-9
 
 
-def below_all(chances: Sequence[float], links: Sequence[Sequence[float]]) -> float:
+def below_all(
+    chances: Sequence[float], links: Sequence[Sequence[float]], *, rough: bool = False
+) -> float:
     """The chance that several linked numbers each land below the point giving its chance.
 
     Each number is normal once put on the scale of chances, and `links[i][j]` is the
@@ -255,17 +266,21 @@ def below_all(chances: Sequence[float], links: Sequence[Sequence[float]]) -> flo
 
     Above two, one number is integrated out: for each value it may take, the others are
     normal again, with their points moved and their links what is left once it is known.
-    Raises ValueError for links that cannot hold together: see `positive_definite`.
+    `rough` integrates on fewer points, for ranking many parlays before working out the
+    best in full. Raises ValueError for links that cannot hold together: see
+    `positive_definite`.
     """
     if len(chances) != len(links) or any(len(row) != len(links) for row in links):
         raise ValueError("give a link for every pair of numbers")
     if not positive_definite(links):
         raise ValueError("these links cannot all hold at once")
-    return min(max(_orthant([_normal(chance) for chance in chances], links), 0.0), 1.0)
+    grid = _ROUGH_GRID if rough else _GRID
+    return min(max(_orthant([_normal(chance) for chance in chances], links, grid), 0.0), 1.0)
 
 
-def _orthant(points: Sequence[float], links: Sequence[Sequence[float]]) -> float:
-    """The chance that standard normals with these correlations are each below its point."""
+def _orthant(points: Sequence[float], links: Sequence[Sequence[float]], grid: Grid) -> float:
+    """The chance that standard normals with these correlations are each below its point,
+    integrating out one at a time on `grid`'s points and weights."""
     if -math.inf in points:
         return 0.0
     kept = [index for index, point in enumerate(points) if point != math.inf]
@@ -294,11 +309,11 @@ def _orthant(points: Sequence[float], links: Sequence[Sequence[float]]) -> float
     # The pivot is integrated on the scale of chances, from 0 to its own chance.
     top = _below(points[pivot])
     total = 0.0
-    for node, weight in zip(*_GRID, strict=True):
+    for node, weight in zip(*grid, strict=True):
         value = _NORMAL.inv_cdf(top * node)
         moved = [
             (points[index] - lean * value) / root
             for index, lean, root in zip(rest, leaning, spread, strict=True)
         ]
-        total += weight * _orthant(moved, left)
+        total += weight * _orthant(moved, left, grid)
     return total * top

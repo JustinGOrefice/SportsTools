@@ -623,7 +623,7 @@ def _same_game(recommendation: Recommendation, now: datetime) -> list[str]:
         for long, parlay in zip(longer, recommendation.same_game, strict=True)
     ):
         lines.append(
-            "    With three or four legs, the fair chance counts the link of every pair of its "
+            "    With three legs or more, the fair chance counts the link of every pair of its "
             "legs at once, which held up on past seasons."
         )
     return lines

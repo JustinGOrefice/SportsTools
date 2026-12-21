@@ -2,6 +2,7 @@
 here is made up."""
 
 import math
+from collections.abc import Sequence
 from datetime import timedelta
 
 import pytest
@@ -39,6 +40,8 @@ from tests.promos.builders import (
     spread,
     total,
 )
+
+Matrix = Sequence[Sequence[float]]
 
 PLAYERS = Players(
     [
@@ -468,8 +471,8 @@ def test_three_props_take_every_pairs_link_at_once() -> None:
     assert parlay.probability == pytest.approx(below_all([0.5, 0.4, 0.6], links))
 
 
-def test_a_boost_for_four_legs_or_more_gets_four_legs_with_props() -> None:
-    legs = [
+def five_legs() -> list[Leg]:
+    return [
         game_total(),
         team_spread("Home Team"),
         prop("player_pass_yds", "Pat Passer"),
@@ -477,11 +480,12 @@ def test_a_boost_for_four_legs_or_more_gets_four_legs_with_props() -> None:
         prop("player_rush_yds", "Rex Runner"),
     ]
 
-    found = candidates(boost(legs=None, min_legs=4), legs, PLAYERS)
 
-    assert [len(parlay.legs) for parlay in found] == [4]
-    assert found[0].has_prop
-    assert found[0].probability > 0.0
+def test_a_boost_for_four_legs_or_more_gets_four_and_five_legs_with_props() -> None:
+    found = candidates(boost(legs=None, min_legs=4), five_legs(), PLAYERS)
+
+    assert [len(parlay.legs) for parlay in found] == [4, 5]
+    assert all(parlay.has_prop and parlay.probability > 0.0 for parlay in found)
 
 
 def test_a_boost_for_four_legs_gets_none_from_sides_and_totals_alone() -> None:
@@ -490,16 +494,54 @@ def test_a_boost_for_four_legs_gets_none_from_sides_and_totals_alone() -> None:
     assert candidates(boost(legs=None, min_legs=4), legs, PLAYERS) == ()
 
 
-def test_no_more_than_four_legs_are_put_together() -> None:
+def test_five_legs_are_ranked_roughly_and_shown_in_full(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[int, bool, float]] = []
+
+    def watched(chances: Sequence[float], links: Matrix, *, rough: bool = False) -> float:
+        found = below_all(chances, links, rough=rough)
+        calls.append((len(chances), rough, found))
+        return found
+
+    monkeypatch.setattr(same_game.copula, "below_all", watched)
+
+    found = candidates(boost(legs=5), five_legs(), PLAYERS)
+
+    assert len(found) == 1
+    parlay = found[0]
+    assert len(parlay.legs) == 5
+    assert (5, True) in {(size, rough) for size, rough, _ in calls}
+    assert not any(rough for size, rough, _ in calls if size < 5)
+    full = [found for size, rough, found in calls if size == 5 and not rough]
+    assert parlay.probability in full
+
+
+def test_five_legs_are_chosen_within_the_promotions_limits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     legs = [
         game_total(),
         team_spread("Home Team"),
         prop("player_pass_yds", "Pat Passer"),
-        prop("player_reception_yds", "Hal Hands"),
-        prop("player_rush_yds", "Rex Runner"),
+        prop("player_reception_yds", "Hal Hands", chance=0.45),
+        prop("player_rush_yds", "Rex Runner", chance=0.55),
+        prop("player_reception_yds", "Cal Catcher", "Under", 0.6),
     ]
+    monkeypatch.setattr(same_game, "FINALISTS", 1)
+    unlimited = candidates(boost(legs=5), legs, PLAYERS)
 
-    assert candidates(boost(legs=5), legs, PLAYERS) == ()
+    # The best would be priced under +1950, so the one the search keeps is the best that
+    # is not, and not none at all.
+    limited = candidates(boost(legs=5, min_odds=1950), legs, PLAYERS)
+
+    assert (len(unlimited), len(limited)) == (1, 1)
+    assert unlimited[0].likely_price < 20.5 <= limited[0].likely_price
+    assert len(limited[0].legs) == 5
+
+
+def test_no_more_than_five_legs_are_put_together() -> None:
+    legs = [*five_legs(), prop("player_reception_yds", "Cal Catcher")]
+
+    assert candidates(boost(legs=6), legs, PLAYERS) == ()
 
 
 def test_a_prop_parlay_takes_one_side_at_most() -> None:

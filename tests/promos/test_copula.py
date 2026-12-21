@@ -148,6 +148,42 @@ def test_several_numbers_match_a_far_finer_integral(monkeypatch: pytest.MonkeyPa
         assert value == pytest.approx(below_all(chances, links), rel=3e-3)
 
 
+def five_numbers(count: int) -> list[tuple[list[float], list[list[float]]]]:
+    """Made-up chances and links for five numbers, links up to 0.9 either way."""
+    rng = random.Random(5)  # noqa: S311 - made-up cases to check, not a secret
+    cases = []
+    while len(cases) < count:
+        links = evenly(5, 0.0)
+        for row in range(5):
+            for column in range(row):
+                links[row][column] = links[column][row] = rng.uniform(-0.9, 0.9)
+        if positive_definite(links):
+            cases.append(([rng.uniform(0.2, 0.8) for _ in range(5)], links))
+    return cases
+
+
+def test_five_numbers_match_a_finer_integral(monkeypatch: pytest.MonkeyPatch) -> None:
+    cases = five_numbers(6)
+    found = [below_all(chances, links) for chances, links in cases]
+    monkeypatch.setattr(copula, "_GRID", copula._legendre(24))
+
+    for value, (chances, links) in zip(found, cases, strict=True):
+        assert value == pytest.approx(below_all(chances, links), rel=3e-3)
+
+
+def test_a_rough_answer_is_near_the_full_one_where_it_matters() -> None:
+    near = 0
+    for chances, links in five_numbers(60):
+        full = below_all(chances, links)
+        rough = below_all(chances, links, rough=True)
+        if full >= 0.01:
+            near += 1
+            assert rough == pytest.approx(full, rel=0.02)
+        assert rough == pytest.approx(full, abs=2e-3)
+
+    assert near > 30
+
+
 def test_links_that_cannot_hold_together_are_refused() -> None:
     links = [[1.0, 0.9, -0.9], [0.9, 1.0, 0.9], [-0.9, 0.9, 1.0]]
 

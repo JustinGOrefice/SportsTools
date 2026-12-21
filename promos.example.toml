@@ -138,8 +138,9 @@ over_several_bets = true
 # the shortest odds a leg may have. min_odds and max_odds are the whole parlay's price.
 # Only parlays across different games are priced.
 # markets may name player props too, as in markets = ["totals", "player_pass_yds"]: each
-# game's props cost a credit a market. For a boost on two legs, a prop is also listed with
-# its game's total or side as a same-game parlay to look up in the app.
+# game's props cost a credit a market. For a boost on two to five legs, props are also
+# listed in same-game parlays, with each other or their game's total or side, to look up
+# in the app.
 [[promotion]]
 name = "Example parlay boost"
 book = "draftkings"
