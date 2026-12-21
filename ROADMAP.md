@@ -1248,7 +1248,14 @@ the owner chose to keep a list. Built that day:
   other sports wait until the owner has seen them offered there.
 - On 2026-12-21 the list gained college football's moneyline, spread and total at both
   books and FanDuel's college football championship futures, which the owner saw in the
-  apps on 2026-12-17.
+  apps on 2026-12-17. The owner then asked for every market the books offer to be
+  covered, so the list also gained, at both books, the game lines of the NBA, college
+  basketball, the NHL, the Premier League and La Liga, and the winner of a boxing or MMA
+  fight; alternate spreads and totals and the title futures of the NFL, college football,
+  the NBA and college basketball; the NFL props the same-game parlays use, the NBA's
+  points, rebounds, assists, threes and points-rebounds-assists props, and the NHL's
+  anytime goalscorer. Each entry's note says which of them the owner's own Pennsylvania
+  bets or the books' promotions showed, and which were added on that instruction alone.
 
 The parlay boost that grows with each leg
 ([#98](https://github.com/JustinGOrefice/SportsTools/issues/98)) was built on 2026-12-17:

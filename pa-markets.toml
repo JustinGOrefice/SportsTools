@@ -42,3 +42,124 @@ books = ["fanduel"]
 sport = "americanfootball_ncaaf_championship_winner"
 markets = ["outrights"]
 note = "Seen in the FanDuel app by the owner, 2026-12-17."
+
+# Added on 2026-12-21, when the owner asked for every market the books offer in Pennsylvania
+# to be covered. Each note says which markets the owner's own Pennsylvania bets or the
+# books' promotions showed, and which were added on that instruction alone, to be confirmed
+# in the app.
+
+[[market]]
+books = ["fanduel", "draftkings"]
+sport = "americanfootball_nfl"
+markets = [
+  "alternate_spreads", "alternate_totals",
+  "player_pass_yds", "player_pass_yds_alternate", "player_pass_tds", "player_pass_tds_alternate",
+  "player_pass_attempts", "player_pass_completions",
+  "player_rush_yds", "player_rush_yds_alternate", "player_rush_attempts",
+  "player_receptions", "player_receptions_alternate",
+  "player_reception_yds", "player_reception_yds_alternate",
+  "player_anytime_td",
+]
+note = """
+Seen in the owner's Pennsylvania bets: an alternate spread at DraftKings (2026-12-06), and a
+FanDuel same-game parlay with alternate passing and rushing yards (2026-12-02). The other
+player props, which the same-game parlays are built from, added on the owner's instruction.
+"""
+
+[[market]]
+books = ["fanduel", "draftkings"]
+sport = "americanfootball_nfl_super_bowl_winner"
+markets = ["outrights"]
+note = "Added on the owner's instruction, 2026-12-21."
+
+[[market]]
+books = ["fanduel", "draftkings"]
+sport = "americanfootball_ncaaf"
+markets = ["alternate_spreads", "alternate_totals"]
+note = """
+Alternate totals seen in the owner's Pennsylvania bets at both books (FanDuel 2026-11-27 to
+2026-12-17, DraftKings 2026-11-07). Alternate spreads added on the owner's instruction.
+"""
+
+[[market]]
+books = ["draftkings"]
+sport = "americanfootball_ncaaf_championship_winner"
+markets = ["outrights"]
+note = "A DraftKings college football futures boost was in the owner's promotions on 2026-12-12."
+
+[[market]]
+books = ["fanduel", "draftkings"]
+sport = "basketball_nba"
+markets = [
+  "h2h", "spreads", "totals", "alternate_spreads", "alternate_totals",
+  "player_points", "player_points_alternate",
+  "player_points_rebounds_assists", "player_points_rebounds_assists_alternate",
+  "player_rebounds", "player_rebounds_alternate",
+  "player_assists", "player_assists_alternate",
+  "player_threes", "player_threes_alternate",
+]
+note = """
+Seen in the owner's Pennsylvania bets: moneylines at both books, a spread at FanDuel
+(2026-11-27), and points and points-rebounds-assists lines and milestones at both books
+(2026-11-10 to 2026-12-21). The rest added on the owner's instruction.
+"""
+
+[[market]]
+books = ["fanduel", "draftkings"]
+sport = "basketball_nba_championship_winner"
+markets = ["outrights"]
+note = "Added on the owner's instruction, 2026-12-21."
+
+[[market]]
+books = ["fanduel", "draftkings"]
+sport = "basketball_ncaab"
+markets = ["h2h", "spreads", "totals", "alternate_spreads", "alternate_totals"]
+note = """
+Seen in the owner's Pennsylvania bets: moneylines and alternate totals at both books, and a
+total at FanDuel (2026-11-10 to 2026-12-19). Spreads added on the owner's instruction.
+"""
+
+[[market]]
+books = ["fanduel", "draftkings"]
+sport = "basketball_ncaab_championship_winner"
+markets = ["outrights"]
+note = "Added on the owner's instruction, 2026-12-21."
+
+[[market]]
+books = ["fanduel", "draftkings"]
+sport = "icehockey_nhl"
+markets = ["h2h", "spreads", "totals", "player_goal_scorer_anytime"]
+note = """
+FanDuel's promotions on 2026-12-21 had an anytime goalscorer boost and a token for any NHL
+wager. The rest, and DraftKings, added on the owner's instruction.
+"""
+
+[[market]]
+books = ["fanduel", "draftkings"]
+sport = "soccer_epl"
+markets = ["h2h", "spreads", "totals"]
+note = """
+A FanDuel parlay with an English Premier League 3-way moneyline (2026-12-12). The rest
+added on the owner's instruction.
+"""
+
+[[market]]
+books = ["fanduel", "draftkings"]
+sport = "soccer_spain_la_liga"
+markets = ["h2h", "spreads", "totals"]
+note = """
+3-way moneylines in the owner's Pennsylvania bets at FanDuel (2026-12-12) and DraftKings
+(2026-11-30). The rest added on the owner's instruction.
+"""
+
+[[market]]
+books = ["fanduel", "draftkings"]
+sport = "boxing_boxing"
+markets = ["h2h"]
+note = "A FanDuel boxing parlay (2026-12-12). DraftKings added on the owner's instruction."
+
+[[market]]
+books = ["fanduel", "draftkings"]
+sport = "mma_mixed_martial_arts"
+markets = ["h2h"]
+note = "A combat sports boost was in the owner's promotions on 2026-12-12. Added on the owner's instruction."
