@@ -1235,6 +1235,15 @@ credits, past the 20 allowed by default. Built that day:
   with the push left out, so its expected value is a little high, and a hedged bet that
   pushes returns both stakes and locks in nothing. The promotions do not yet count the
   push's chance, as the smart bets do with `smart_bets/pushes.py`.
+- **Checked on real prices** the same evening, on one NFL game's alternate spreads and
+  totals, for 2 credits. Five books answered. FanDuel shows its furthest lines with the
+  near-certain side at 1.0, no real price: 8 of its 100 alternate spreads and 7 of its 108
+  alternate totals. The client left out any market with one such price whole, so none of
+  FanDuel's alternate lines could be used and the boost found nothing. Now only a line with
+  a side at no real price is left out, both of its sides, and the rest of the market is
+  kept. A market that is one line, such as a moneyline or a futures field, still goes
+  whole, since a line is never priced from part of it. On the same answer the boost then
+  found a play at FanDuel, valued across four books and hedged at DraftKings.
 
 When the owner updated `promos.toml` on 2026-12-12, the boosted price from the day before
 was still in it: its game had been played, but it had no `expires`, only the day of its

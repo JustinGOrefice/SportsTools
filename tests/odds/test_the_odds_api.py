@@ -546,6 +546,65 @@ def test_a_market_with_a_price_that_cannot_be_used_is_skipped(
     assert "Skipped 2 markets" in caplog.text
 
 
+def test_a_line_with_a_side_at_no_real_price_is_left_out_and_the_rest_of_its_market_kept(
+    api: FakeOddsApi, caplog: pytest.LogCaptureFixture
+) -> None:
+    # FanDuel shows its furthest alternate lines with the near-certain side at 1.0.
+    totals = market_json(
+        "alternate_totals",
+        [
+            {"name": "Over", "price": 1.0, "point": 13.5},
+            {"name": "Under", "price": 31.0, "point": 13.5},
+            {"name": "Over", "price": 1.91, "point": 44.5},
+            {"name": "Under", "price": 1.91, "point": 44.5},
+        ],
+    )
+    spreads = market_json(
+        "alternate_spreads",
+        [
+            {"name": "Kansas City Chiefs", "price": 1.0, "point": 14.5},
+            {"name": "Dallas Cowboys", "price": 26.0, "point": -14.5},
+            # The other line at the same number is priced on both sides, so it stays.
+            {"name": "Kansas City Chiefs", "price": 9.0, "point": -14.5},
+            {"name": "Dallas Cowboys", "price": 1.05, "point": 14.5},
+        ],
+    )
+    touchdowns = market_json(
+        "player_anytime_td",
+        [
+            {"name": "Yes", "price": 1.0, "description": "Rusher"},
+            {"name": "No", "price": 1.2, "description": "Rusher"},
+            {"name": "Yes", "price": 2.5, "description": "Catcher"},
+            {"name": "No", "price": 1.5, "description": "Catcher"},
+        ],
+    )
+    api.routes[EVENT_ODDS_PATH]["bookmakers"][0]["markets"] += [totals, spreads, touchdowns]
+
+    with caplog.at_level(logging.WARNING):
+        event = api.client().event_odds(
+            SPORT,
+            EVENT_ID,
+            ["player_pass_yds", "alternate_totals", "alternate_spreads", "player_anytime_td"],
+            [FANDUEL],
+        )
+
+    kept = {market.key: market.outcomes for market in event.books[0].markets}
+    assert [(side.name, side.point) for side in kept["alternate_totals"]] == [
+        ("Over", 44.5),
+        ("Under", 44.5),
+    ]
+    assert [(side.name, side.point) for side in kept["alternate_spreads"]] == [
+        ("Kansas City Chiefs", -14.5),
+        ("Dallas Cowboys", 14.5),
+    ]
+    assert [(side.name, side.description) for side in kept["player_anytime_td"]] == [
+        ("Yes", "Catcher"),
+        ("No", "Catcher"),
+    ]
+    # No market was left out whole, so nothing is said.
+    assert "Skipped" not in caplog.text
+
+
 def test_a_book_without_a_title_goes_by_its_key(api: FakeOddsApi) -> None:
     api.routes[EVENT_ODDS_PATH]["bookmakers"][0].pop("title")
 

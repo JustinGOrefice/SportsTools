@@ -522,19 +522,29 @@ def _to_event(raw: _Event, fetched_at: datetime) -> Event:
     books = []
     skipped = 0
     for bookmaker in raw.bookmakers:
-        markets = [
-            Market(
-                key=market.key,
-                updated=(market.last_update or fetched_at).astimezone(UTC),
-                outcomes=tuple(
-                    Outcome(outcome.name, outcome.price, outcome.point, outcome.description)
-                    for outcome in market.outcomes
-                ),
+        markets = []
+        for market in bookmaker.markets:
+            outcomes = _priced_lines(market.outcomes)
+            if not outcomes:
+                skipped += 1
+                continue
+            if len(outcomes) < len(market.outcomes):
+                logger.debug(
+                    "Left out %d outcomes of %s at %s: lines with a side that has no real price",
+                    len(market.outcomes) - len(outcomes),
+                    market.key,
+                    bookmaker.key,
+                )
+            markets.append(
+                Market(
+                    key=market.key,
+                    updated=(market.last_update or fetched_at).astimezone(UTC),
+                    outcomes=tuple(
+                        Outcome(outcome.name, outcome.price, outcome.point, outcome.description)
+                        for outcome in outcomes
+                    ),
+                )
             )
-            for market in bookmaker.markets
-            if _usable(market)
-        ]
-        skipped += len(bookmaker.markets) - len(markets)
         books.append(BookOdds(bookmaker.key, bookmaker.title or bookmaker.key, tuple(markets)))
     if skipped:
         logger.warning("Skipped %d markets with prices that cannot be used", skipped)
@@ -550,9 +560,42 @@ def _to_event(raw: _Event, fetched_at: datetime) -> Event:
     )
 
 
-def _usable(market: _Market) -> bool:
-    """Whether every outcome has a real decimal price. One bad price spoils the market,
-    because a fair price is worked out from all of its outcomes together."""
-    return bool(market.outcomes) and all(
-        math.isfinite(outcome.price) and outcome.price > 1.0 for outcome in market.outcomes
+# The two sides of a total or of a player's over and under, which share one number. Every
+# other side with a number, such as a spread's, pairs with the other side at the opposite one.
+_SAME_NUMBER = frozenset({"Over", "Under"})
+
+
+def _priced_lines(outcomes: Sequence[_Outcome]) -> tuple[_Outcome, ...]:
+    """A market's outcomes, less every line with a side that has no real decimal price.
+
+    A fair price is worked out from all of a line's sides together, so one bad price spoils
+    its line, which is left out whole and never priced from part of it. Most markets are
+    one line, such as a moneyline or a futures field, and are then left out whole. A market
+    of alternate lines holds many, and a book can show its furthest ones with a side at no
+    real price, as FanDuel shows a near-certain side at 1.0: only those lines go.
+    """
+    bad = [outcome for outcome in outcomes if not _priced(outcome)]
+    return tuple(
+        outcome for outcome in outcomes if not any(_same_line(outcome, each) for each in bad)
     )
+
+
+def _priced(outcome: _Outcome) -> bool:
+    return math.isfinite(outcome.price) and outcome.price > 1.0
+
+
+def _same_line(outcome: _Outcome, bad: _Outcome) -> bool:
+    """Whether an outcome is a side of the line `bad` is on, `bad` itself included.
+
+    Sides without a number, such as a moneyline's, are one line, for each player in a prop.
+    A side with a number is on a line with its own number, and with the other sides at the
+    same number for an over and under, or at the opposite number for a spread.
+    """
+    if outcome.description != bad.description:
+        return False
+    if bad.point is None or outcome.point is None:
+        return bad.point is None and outcome.point is None
+    if outcome.name == bad.name:
+        return outcome.point == bad.point
+    partner = bad.point if bad.name in _SAME_NUMBER else -bad.point
+    return outcome.point == partner
