@@ -878,7 +878,9 @@ owner chose. The web service and the watch then change the log from two processe
 change holds a lock on `bets.csv.lock` beside the log from its read to its write
 (`bets/lock.py`): `fcntl.flock` on the server, `msvcrt.locking` on Windows. A change that
 waits ten seconds for another says the log is busy and changes nothing, and the watch tries
-such a write again a minute later.
+such a write again a minute later. No change holds the lock while it asks The Odds API, as
+props are read a game at a time: prices are mapped onto the log as it is once read, and a
+link or a leg is refused if its bet changed while its game was looked up.
 
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, his bet log and his bankroll rules. Every path under `/api` answered, and each

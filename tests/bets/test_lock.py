@@ -105,6 +105,62 @@ def test_threads_take_turns(log: Path) -> None:
     assert order == ["first", "second"]
 
 
+def test_a_thread_waiting_its_turn_says_the_log_is_busy_too(
+    log: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(lock, "LOCK_WAIT", 0.3)
+    holding = threading.Event()
+    done = threading.Event()
+
+    def other() -> None:
+        with log_lock(log):
+            holding.set()
+            done.wait(10)
+
+    thread = threading.Thread(target=other)
+    thread.start()
+    holding.wait(10)
+    try:
+        with pytest.raises(BetLogError, match=BUSY), log_lock(log):
+            pass
+    finally:
+        done.set()
+        thread.join()
+
+
+def test_one_wait_covers_the_turn_in_this_process_and_the_file(
+    log: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(lock, "LOCK_WAIT", 0.6)
+    waiting = threading.Event()
+    refused: list[str] = []
+
+    def other() -> None:
+        # Takes its turn here at once, then waits for the file another process holds.
+        waiting.set()
+        try:
+            with log_lock(log):
+                pass
+        except BetLogError as error:
+            refused.append(str(error))
+
+    with held_elsewhere(log):
+        thread = threading.Thread(target=other)
+        thread.start()
+        waiting.wait(10)
+        time.sleep(0.1)
+        started = time.monotonic()
+        with pytest.raises(BetLogError, match=r"still busy after 0\.6 seconds"), log_lock(log):
+            pass
+        waited = time.monotonic() - started
+        thread.join()
+
+    assert len(refused) == 1
+    # About 0.5 seconds for the thread's turn, then what is left of 0.6 for the file: not
+    # 0.6 more.
+    assert 0.55 <= waited < 0.9
+
+
 def test_a_change_gets_what_it_was_given_and_gives_back_its_answer(log: Path) -> None:
     @changes_log
     def change(path: Path, first: int, *, second: str) -> tuple[Path, int, str]:

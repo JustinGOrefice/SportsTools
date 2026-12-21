@@ -19,7 +19,7 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from functools import wraps
 from pathlib import Path
-from typing import IO, Concatenate
+from typing import IO, Concatenate, ParamSpec, TypeVar
 
 from sportstools.bets.log import BetLogError
 
@@ -29,9 +29,14 @@ else:
     import fcntl
 
 # How long a change waits for another to finish before saying the log is busy, and how often
-# it looks in the meantime. Reading closing prices holds the log while it asks for them.
+# it looks in the meantime. No change holds the log while it asks the odds provider anything,
+# so a wait is for a read and a write of the file.
 LOCK_WAIT = 10.0
 LOCK_POLL = 0.05
+
+# Not `def changes_log[**P, R]`: CodeQL reads those type parameters as unset local names.
+P = ParamSpec("P")
+R = TypeVar("R")
 
 _registry = threading.Lock()
 _turns: dict[Path, threading.RLock] = {}
@@ -45,11 +50,17 @@ def lock_path(log: Path) -> Path:
 
 @contextmanager
 def log_lock(log: Path) -> Iterator[None]:
-    """Hold the log for one change: no other process or thread changes it meanwhile."""
+    """Hold the log for one change: no other process or thread changes it meanwhile.
+
+    A change waits up to LOCK_WAIT in all, for a thread here and a process elsewhere.
+    """
+    deadline = time.monotonic() + LOCK_WAIT
     key = log.absolute()
     with _registry:
         turn = _turns.setdefault(key, threading.RLock())
-    with turn:
+    if not turn.acquire(timeout=LOCK_WAIT):
+        raise BetLogError(_busy())
+    try:
         if key in _holds:
             _holds[key] += 1
             try:
@@ -57,15 +68,17 @@ def log_lock(log: Path) -> Iterator[None]:
             finally:
                 _holds[key] -= 1
             return
-        with _held(lock_path(log)):
+        with _held(lock_path(log), deadline):
             _holds[key] = 1
             try:
                 yield
             finally:
                 del _holds[key]
+    finally:
+        turn.release()
 
 
-def changes_log[**P, R](
+def changes_log(  # noqa: UP047 - CodeQL misreads PEP 695 type parameters
     change: Callable[Concatenate[Path, P], R],
 ) -> Callable[Concatenate[Path, P], R]:
     """Hold the log for the whole of `change`, whose first argument is the log's path."""
@@ -78,9 +91,16 @@ def changes_log[**P, R](
     return held
 
 
+def _busy() -> str:
+    return (
+        f"the bet log is being changed elsewhere, and was still busy after {LOCK_WAIT:g} "
+        "seconds. Nothing was changed: try again."
+    )
+
+
 @contextmanager
-def _held(path: Path) -> Iterator[None]:
-    """Lock `path`, made if it isn't there, waiting up to LOCK_WAIT for another holder."""
+def _held(path: Path, deadline: float) -> Iterator[None]:
+    """Lock `path`, made if it isn't there, waiting until `deadline` for another holder."""
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         file = path.open("a+b")
@@ -88,13 +108,9 @@ def _held(path: Path) -> Iterator[None]:
         message = f"could not open {path} to change the bet log: {error.strerror}"
         raise BetLogError(message) from None
     with file:
-        deadline = time.monotonic() + LOCK_WAIT
         while not _try_lock(file):
             if time.monotonic() >= deadline:
-                raise BetLogError(
-                    f"the bet log is being changed elsewhere, and was still busy after "
-                    f"{LOCK_WAIT:g} seconds. Nothing was changed: try again."
-                )
+                raise BetLogError(_busy())
             time.sleep(LOCK_POLL)
         try:
             yield

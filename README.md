@@ -1564,7 +1564,9 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   The watch, the web app and the commands can all change the log at once. Each change
   holds it, through a `bets.csv.lock` file beside it, from reading the log to writing it
   back, so none writes over another's change. One that waits more than 10 seconds for
-  another says the log is busy and changes nothing.
+  another says the log is busy and changes nothing. Nothing holds the log while it asks
+  The Odds API: prices are kept in the log as it is once they are read, and `bets link` or
+  `bets leg` refuses, to try again, if the bet changed while its game was looked up.
 - **Props.** A player prop on a looked-up game, with its player in `--player` and its line,
   gets a closing price too, but only with `bets close --props`. Props are read one game at
   a time, at up to a credit for each prop market on the game, so `bets close` alone lists
