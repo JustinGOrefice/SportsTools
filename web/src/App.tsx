@@ -31,6 +31,7 @@ function Page({ route }: { route: Route }) {
           leagueId={route.leagueId}
           tab={route.tab}
           week={route.week}
+          picks={route.picks}
         />
       );
     case "exposure":

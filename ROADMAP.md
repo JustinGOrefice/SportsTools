@@ -763,6 +763,27 @@ game or Name its player gives it one until its game kicks off, and names
 `sportstools bets player` only for after kickoff, which the page has no form for. The
 command line's notes are as before.
 
+The trade analyzer came to the web app the same day
+([#148](https://github.com/JustinGOrefice/SportsTools/issues/148)), as a Trade tab on the
+league page:
+
+- `GET /api/leagues/{id}/trade` answers with your players and each other team's that has
+  any, named as the reports name them. Once the address names players on both sides, by
+  Sleeper id with `give` and `get`, it adds what `sportstools trade` says of the trade: who
+  it is with and over which weeks, the verdict, each team's figures week by week with its
+  drops and pickups, and the players' values as a table. The terminal and the page take
+  each line from the same functions in `trades/report.py`, and the terminal prints as before.
+- A trade that cannot be looked at, such as one naming a player who has since changed
+  teams, answers with the engine's reason and the rosters, so the page keeps its form. An
+  address with players on one side only is told to pick both.
+- The tab picks the team, then the players on each side, and puts them in the address. It
+  reads nothing it would not read to show the league's other tabs, and costs no credits.
+  Its notes name the Backtest page, as #170's do.
+
+Left out: `--seasons`, so a dynasty league counts every season the players are projected
+to play; and a page for the player values. The tab was drawn in Edge at a phone's width,
+served over the made-up league, and has not yet been used against the owner's leagues.
+
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, his bet log and his bankroll rules. Every path under `/api` answered, and each
 answer said what the command line had just printed: the lineup's changes with their
@@ -2841,9 +2862,11 @@ rough order of value for the effort:
      given and dropped. A trade that does not clearly add points this season is worth making
      when it adds at least 17 points this season and after it together, the stash margin.
 
-   Left out so far: draft picks and waiver budget, which have no value yet; a route in the
-   service and a page in the web app, which the player values do not have either; and the
-   offseason, when the command stops with an error as `values` does, because the schedule
+   The web app's Trade tab followed on 2026-12-20
+   ([#148](https://github.com/JustinGOrefice/SportsTools/issues/148)), as Phase 4 records.
+
+   Left out so far: draft picks and waiver budget, which have no value yet; a page for the
+   player values; and the offseason, when the command stops with an error as `values` does, because the schedule
    has no week left to count from, so a dynasty trade then cannot be judged on its later
    values alone ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)). It has
    not yet been run against the owner's leagues.

@@ -22,6 +22,7 @@ import type {
   Settings,
   SmartBetsPage,
   SummaryPage,
+  TradePage,
   WaiversPage,
 } from "./types";
 
@@ -189,6 +190,81 @@ export const lineupPage: LineupPage = {
   stale: false,
   statuses_as_of: "2026-12-17T10:00:00Z",
   projections_as_of: "2026-12-17T11:30:00Z",
+};
+
+/** The made-up league's Trade tab before a trade is picked: your players and the rival's. */
+export const tradeTeams: TradePage = {
+  league,
+  season: 2026,
+  week: 15,
+  ...weeks,
+  yours: [
+    { player_id: "101", text: "Quinn Backer (QB, KC)" },
+    { player_id: "102", text: "Rush Carrier (RB, DAL)" },
+    { player_id: "108", text: "Flex Option (WR, GB) [Questionable]" },
+    { player_id: "107", text: "Hurt Runner (RB, SEA) [IR]" },
+  ],
+  teams: [
+    {
+      roster_id: 2,
+      name: "Rival Manager",
+      players: [
+        { player_id: "202", text: "Spare Back (RB, GB)" },
+        { player_id: "201", text: "Wire Wonder (WR, DET)" },
+      ],
+    },
+    {
+      roster_id: 3,
+      name: "Third Team",
+      players: [{ player_id: "301", text: "Far Away (WR, BUF)" }],
+    },
+  ],
+  give: [],
+  get: [],
+  trade: null,
+  refused: null,
+  notes: [],
+};
+
+/** The tab once Rush Carrier is picked to give and Wire Wonder to get, in the service's words. */
+export const tradePage: TradePage = {
+  ...tradeTeams,
+  give: ["102"],
+  get: ["201"],
+  trade: {
+    lead: [
+      "A trade with Rival Manager, counted over weeks 15 to 17.",
+      "You give Rush Carrier (RB, DAL).",
+      "You get Wire Wonder (WR, DET).",
+    ],
+    verdict: "Worth making: it clearly adds points to your lineups.",
+    yours: {
+      heading: "For you: +1.4 points, 67% to add points.",
+      lines: [
+        "Week 15: +3.8. In: Wire Wonder (WR, DET). Out: Rush Carrier (RB, DAL).",
+        "Week 16: -5.0. Out: Rush Carrier (RB, DAL).",
+      ],
+    },
+    theirs: {
+      heading:
+        "For Rival Manager: -22.1 points, <1% to add points. By these projections it costs them.",
+      lines: [],
+    },
+    values_title: "Value above a replacement player",
+    values: {
+      header: ["", "Player", "Value"],
+      rows: [
+        ["Give", "Rush Carrier (RB, DAL)", "+14.9"],
+        ["Get", "Wire Wonder (WR, DET)", "+26.7"],
+      ],
+    },
+    values_lines: ["In all you give +14.9 and get +26.7, a difference of +11.8."],
+  },
+  notes: [
+    "These figures are estimates. The Backtest page checks the projections behind them " +
+      "against past seasons, but not the trade percentages.",
+    "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
+  ],
 };
 
 export const waiversPage: WaiversPage = {

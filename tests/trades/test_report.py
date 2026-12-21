@@ -5,6 +5,7 @@ from typing import Any
 
 import pytest
 
+from sportstools.places import COMMANDS, WEB_APP
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LeagueLineup
@@ -307,12 +308,26 @@ def test_the_other_team_s_open_spots_are_theirs() -> None:
 
 
 def test_the_notes_say_how_the_league_counts_later_seasons() -> None:
-    assert notes_for(report(analysis())) == list(NOTES)
-    keeper = notes_for(report(analysis(), league(type=1)))
+    plain = notes_for(report(analysis()), COMMANDS)
+    keeper = notes_for(report(analysis(), league(type=1)), COMMANDS)
+    dynasty = notes_for(report(analysis(counts_later=True, later_cap=2), league(type=2)), COMMANDS)
+
+    assert plain == list(NOTES)
     assert keeper[3] == KEEPER_NOTE
-    dynasty = notes_for(report(analysis(counts_later=True, later_cap=2), league(type=2)))
     assert dynasty[3] == dynasty_note(2)
     assert KEEPER_NOTE not in dynasty
+
+
+def test_the_page_names_the_backtest_page_where_the_command_line_names_the_command() -> None:
+    shown = notes_for(report(analysis()), WEB_APP)
+
+    assert shown == [
+        *NOTES[:-1],
+        (
+            "These figures are estimates. The Backtest page checks the projections behind them "
+            "against past seasons, but not the trade percentages."
+        ),
+    ]
 
 
 def test_the_dynasty_note_gives_the_cap_on_the_seasons_counted() -> None:

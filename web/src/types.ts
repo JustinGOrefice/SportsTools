@@ -136,6 +136,57 @@ export interface WaiversPage {
   notes: string[];
 }
 
+/** A player a trade can give or get, named as the reports name him. */
+export interface TradePlayer {
+  player_id: string;
+  text: string;
+}
+
+/** Another team in the league, with the players a trade can get from it. */
+export interface TradeTeam {
+  roster_id: number;
+  name: string;
+  players: TradePlayer[];
+}
+
+/** What a trade does for one team: in figures, then week by week, with drops and pickups. */
+export interface TradeSide {
+  heading: string;
+  lines: string[];
+}
+
+/** A trade's worth to both teams in it, as `sportstools trade` prints it. */
+export interface Trade {
+  /** Who the trade is with and over which weeks, and who changes hands. */
+  lead: string[];
+  /** Whether it is worth making for you, and why. */
+  verdict: string;
+  yours: TradeSide;
+  theirs: TradeSide;
+  values_title: string;
+  values: Table;
+  values_lines: string[];
+}
+
+export interface TradePage {
+  league: League;
+  season: number;
+  week: number;
+  weeks: number[];
+  current_week: number;
+  /** Your players, any of whom a trade can give. Null when you have no team in the league. */
+  yours: TradePlayer[] | null;
+  /** Every other team in the league that has a player. */
+  teams: TradeTeam[];
+  /** The players the address asks about, by Sleeper id. */
+  give: string[];
+  get: string[];
+  /** Null when no trade is asked about, or when it cannot be looked at and `refused` says why. */
+  trade: Trade | null;
+  refused: string | null;
+  notes: string[];
+}
+
 /** One starting slot in a matchup, and the points it counts for. */
 export interface Starter {
   slot: string;

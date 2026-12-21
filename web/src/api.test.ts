@@ -198,6 +198,14 @@ describe("a request without a session", () => {
 });
 
 describe("address", () => {
+  it("sends a list once for each item, in place of any already there", () => {
+    expect(address("/api/trade", { give: ["101", "102"], get: ["201"] })).toBe(
+      "/api/trade?give=101&give=102&get=201",
+    );
+    expect(address("/api/trade?give=9", { give: ["101"] })).toBe("/api/trade?give=101");
+    expect(address("/api/trade", { give: [] })).toBe("/api/trade");
+  });
+
   it("leaves a path alone when there is nothing to ask", () => {
     expect(address("/api/bets")).toBe("/api/bets");
     expect(address("/api/bets/summary", { year: undefined })).toBe("/api/bets/summary");

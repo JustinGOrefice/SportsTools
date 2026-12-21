@@ -8,6 +8,8 @@ import {
   notice,
   overview,
   playoffsPage,
+  tradePage,
+  tradeTeams,
   racePage,
   settings,
   waiversPage,
@@ -570,6 +572,124 @@ describe("a league's playoffs", () => {
     expect(screen.getByRole("link", { name: "Matchup" }).getAttribute("href")).toBe(
       links.matchup(LEAGUE, 14),
     );
+  });
+});
+
+describe("a league's trade", () => {
+  const TRADE = `/api/leagues/${LEAGUE}/trade`;
+  const RUSH_FOR_WIRE = `${TRADE}?give=102&get=201`;
+  // Rush Carrier, yours, for Wire Wonder, the rival's.
+  const picks = { give: ["102"], get: ["201"] };
+
+  /** The box for a player of one side of the trade. */
+  function box(side: string, player: string): HTMLInputElement {
+    const group = screen.getByRole("group", { name: side });
+    return within(group).getByRole<HTMLInputElement>("checkbox", { name: player });
+  }
+
+  it("picks the players from both rosters and puts them in the address", async () => {
+    const asked = serve({ [TRADE]: tradeTeams });
+    open(links.trade(LEAGUE));
+
+    const team = await screen.findByRole<HTMLSelectElement>("combobox", { name: "Trade with" });
+    const look = screen.getByRole<HTMLButtonElement>("button", { name: "Look at this trade" });
+    expect(screen.getByRole("link", { name: "Trade" }).getAttribute("aria-current")).toBe("page");
+    // With more than one team to trade with, one is picked first.
+    expect(team.value).toBe("");
+    expect(screen.queryByRole("group", { name: /^You get/ })).toBeNull();
+    expect(look.disabled).toBe(true);
+
+    fireEvent.click(box("You give", "Rush Carrier (RB, DAL)"));
+    fireEvent.change(team, { target: { value: "2" } });
+    expect(look.disabled).toBe(true);
+    fireEvent.click(box("You get from Rival Manager", "Wire Wonder (WR, DET)"));
+    expect(look.disabled).toBe(false);
+    fireEvent.click(look);
+
+    expect(window.location.hash).toBe(links.trade(LEAGUE, undefined, picks));
+    await waitFor(() => {
+      expect(asked).toEqual([TRADE, RUSH_FOR_WIRE]);
+    });
+  });
+
+  it("shows what the trade does for both teams, in the service's words", async () => {
+    serve({ [RUSH_FOR_WIRE]: tradePage });
+
+    open(links.trade(LEAGUE, undefined, picks));
+
+    const verdict = await screen.findByText(
+      "Worth making: it clearly adds points to your lineups.",
+    );
+    expect(verdict.closest("strong")).toBeTruthy();
+    expect(screen.getByText(/^A trade with Rival Manager, counted over weeks 15/)).toBeTruthy();
+    const yours = screen.getByRole("heading", { name: "For you: +1.4 points, 67% to add points." });
+    const card = yours.closest("section") as HTMLElement;
+    expect(within(card).getAllByRole("listitem")).toHaveLength(2);
+    // A side with nothing under it is a line of its own.
+    expect(screen.getByText(/^For Rival Manager: -22.1 points/).tagName).not.toBe("H3");
+    const table = screen.getByRole("table", { name: "Value above a replacement player" });
+    expect(within(table).getAllByRole("row").map((row) => row.textContent)).toEqual([
+      "PlayerValue",
+      "GiveRush Carrier (RB, DAL)+14.9",
+      "GetWire Wonder (WR, DET)+26.7",
+    ]);
+    expect(screen.getByText(/^In all you give \+14.9/)).toBeTruthy();
+    expect(screen.getByText(/^These figures are estimates. The Backtest page/)).toBeTruthy();
+    // The form keeps the trade picked, with the team its players are got from.
+    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Trade with" }).value).toBe("2");
+    expect(box("You give", "Rush Carrier (RB, DAL)").checked).toBe(true);
+    expect(box("You get from Rival Manager", "Wire Wonder (WR, DET)").checked).toBe(true);
+  });
+
+  it("says why a trade cannot be looked at, under the form to pick another", async () => {
+    const refused = "No player on your team matches '201'.";
+    const page = { ...tradeTeams, give: ["201"], get: ["202"], refused };
+    serve({ [`${TRADE}?give=201&get=202`]: page });
+
+    open(links.trade(LEAGUE, undefined, { give: ["201"], get: ["202"] }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(refused);
+    expect(screen.getByRole("button", { name: "Look at this trade" })).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+
+  it("starts a new team with none of its players picked", async () => {
+    serve({ [RUSH_FOR_WIRE]: tradePage });
+    open(links.trade(LEAGUE, undefined, picks));
+    const team = await screen.findByRole<HTMLSelectElement>("combobox", { name: "Trade with" });
+
+    fireEvent.change(team, { target: { value: "3" } });
+
+    expect(box("You get from Third Team", "Far Away (WR, BUF)").checked).toBe(false);
+    const look = screen.getByRole<HTMLButtonElement>("button", { name: "Look at this trade" });
+    expect(look.disabled).toBe(true);
+    // What you give stays picked.
+    expect(box("You give", "Rush Carrier (RB, DAL)").checked).toBe(true);
+  });
+
+  it("offers no form in a league you have no team in", async () => {
+    const league = { ...tradeTeams.league, team_name: null, record: null };
+    serve({ [TRADE]: { ...tradeTeams, league, yours: null, teams: [] } });
+
+    open(links.trade(LEAGUE));
+
+    expect(await screen.findByText("You have no team in this league.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Look at this trade" })).toBeNull();
+  });
+
+  it("keeps the trade picked when another week is picked", async () => {
+    const asked = serve({
+      [RUSH_FOR_WIRE]: tradePage,
+      [`${TRADE}?week=16&give=102&get=201`]: { ...tradePage, week: 16 },
+    });
+    open(links.trade(LEAGUE, undefined, picks));
+    const week = await screen.findByRole("combobox", { name: /Week/ });
+
+    fireEvent.change(week, { target: { value: "16" } });
+
+    await waitFor(() => {
+      expect(asked).toEqual([RUSH_FOR_WIRE, `${TRADE}?week=16&give=102&get=201`]);
+    });
   });
 });
 

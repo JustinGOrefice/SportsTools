@@ -851,6 +851,9 @@ Synthetic League (2026), week 15: Synthetic Squad
   trades, so the trade is the one you name. Team defences and individual defenders have no
   projections, so they count in no lineup here.
 
+The [web app](#web-app)'s league page has a Trade tab that looks at a trade the same way,
+with the players picked from both rosters.
+
 The output holds your real league data, so it should not be committed or posted anywhere.
 
 ## Review
@@ -1889,7 +1892,7 @@ code the command line runs, so the two cannot disagree:
   the page says so. Its notes name a league's Lineup and Matchup tabs where the command line
   names `start-sit` and `matchups`, and the Bets page's forms for naming a prop's player,
   which are there until its game kicks off.
-- **League page.** Four tabs. Lineup has the recommended lineup with a confidence for
+- **League page.** Five tabs. Lineup has the recommended lineup with a confidence for
   each call and the reasons behind it, and the bench with the chance each player outscores
   a starter. Matchup has what `matchups` prints: the chance to win the week's matchup, or
   in a playoff round over two weeks the round, as set and with the changes, the riskier or
@@ -1899,7 +1902,14 @@ code the command line runs, so the two cannot disagree:
   season has games left, with each team's record, points and chances, then the chance to
   win the title and the next match on the way, and each team that can still win it with
   its chance to reach the final and to win it. It has no week picker, because it always
-  looks ahead from the week it is now. Where the command line's notes name
+  looks ahead from the week it is now. Trade has what `trade` prints: pick the team to
+  trade with, tick your players to give and theirs to get, and **Look at this trade** shows
+  what it does for both teams, week by week, with the drops and pickups it makes and the
+  players' values. The players picked stay in the address, as
+  `#/leagues/8001/trade?give=101&get=201`, so a reload or a shared link shows the same trade.
+  A trade that cannot be looked at, such as one naming a player who has since changed teams,
+  says why under the form. A dynasty league counts every season the players are projected
+  to play: the page has no `--seasons`. Where the command line's notes name
   `sportstools backtest`, `start-sit` or `waivers`, the notes on these tabs, the alerts and
   the review name the Backtest page and the league's Lineup and Waivers tabs.
 - **Promotions.** What `promos` prints: each active promotion in `promos.toml` with its

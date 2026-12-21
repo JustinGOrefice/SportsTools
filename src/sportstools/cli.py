@@ -44,7 +44,7 @@ from sportstools.lineup import alerts
 from sportstools.lineup.alerts import GameWeek
 from sportstools.lineup.matchup_report import render_text as render_matchups
 from sportstools.lineup.playoffs_report import render_text as render_playoffs
-from sportstools.lineup.report import Report, render_html, render_text
+from sportstools.lineup.report import Report, describe, render_html, render_text
 from sportstools.odds import OddsError, OddsSource, TheOddsApiClient, estimate_check, futures_check
 from sportstools.odds.maths import decimal_from_american
 from sportstools.odds.metered import MeteredSource
@@ -408,11 +408,7 @@ def format_league(league: League) -> str:
 
 
 def format_player(player: LineupPlayer | None) -> str:
-    if player is None:
-        return "(empty)"
-    details = ", ".join(part for part in (player.position, player.team) if part)
-    text = f"{player.name} ({details})" if details else player.name
-    return f"{text} [{player.injury_status}]" if player.injury_status else text
+    return "(empty)" if player is None else describe(player)
 
 
 def format_lineup(entry: LeagueLineup) -> str:

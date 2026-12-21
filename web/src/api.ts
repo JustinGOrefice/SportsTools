@@ -33,15 +33,23 @@ export function loggedOut(text: string): void {
   window.dispatchEvent(new CustomEvent<string>(LOGGED_OUT, { detail: text }));
 }
 
-/** What goes after the ? in an address. A value that is undefined is left out. */
-export type Params = Record<string, string | number | boolean | undefined>;
+/**
+ * What goes after the ? in an address. A value that is undefined is left out, and a list
+ * goes once for each item in it, as "give=101&give=102".
+ */
+export type Params = Record<string, string | number | boolean | string[] | undefined>;
 
 /** An address with its query. The path may carry a query already, which is kept. */
 export function address(path: string, params: Params = {}): string {
   const [base = "", existing = ""] = path.split("?", 2);
   const query = new URLSearchParams(existing);
   for (const [name, value] of Object.entries(params)) {
-    if (value !== undefined) query.set(name, String(value));
+    if (Array.isArray(value)) {
+      query.delete(name);
+      for (const item of value) query.append(name, item);
+    } else if (value !== undefined) {
+      query.set(name, String(value));
+    }
   }
   const text = query.toString();
   return text === "" ? base : `${base}?${text}`;
@@ -128,6 +136,7 @@ export const paths = {
   waivers: (leagueId: string) => `/api/leagues/${encodeURIComponent(leagueId)}/waivers`,
   matchup: (leagueId: string) => `/api/leagues/${encodeURIComponent(leagueId)}/matchup`,
   playoffs: (leagueId: string) => `/api/leagues/${encodeURIComponent(leagueId)}/playoffs`,
+  trade: (leagueId: string) => `/api/leagues/${encodeURIComponent(leagueId)}/trade`,
   exposure: "/api/exposure",
   review: "/api/review",
   reviewDraft: "/api/review/draft",

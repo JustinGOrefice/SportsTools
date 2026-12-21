@@ -109,6 +109,15 @@ Refresh = Annotated[
     bool,
     Query(description="Read the leagues from Sleeper again, not the answers kept from before."),
 ]
+Players = Annotated[
+    list[str] | None,
+    Query(
+        description=(
+            "A player in a trade, by Sleeper id. Give it once for each player: those to give "
+            "are yours, and those to get are on one other team."
+        ),
+    ),
+]
 Year = Annotated[
     int | None,
     Query(ge=1900, le=2200, description="The year to add up. This year if left out."),
@@ -421,6 +430,19 @@ def _add_league_routes(app: FastAPI, engine: Engine) -> None:
         """The chance to win one league's matchup, as set and with the start/sit changes."""
         found = engine.matchup(league_id, week, refresh=refresh)
         return schemas.matchup_page(found.report, found.weeks)
+
+    @app.get("/api/leagues/{league_id}/trade")
+    def trade(
+        league_id: str,
+        week: Week = None,
+        give: Players = None,
+        get: Players = None,
+        refresh: Refresh = False,
+    ) -> schemas.TradePage:
+        """The other teams of one league with their players, and what a trade does for both
+        teams in it, once players are named on each side, as `sportstools trade` says."""
+        found = engine.trade(league_id, week, give or (), get or (), refresh=refresh)
+        return schemas.trade_page(found)
 
     @app.get("/api/leagues/{league_id}/playoffs")
     def playoffs(league_id: str, refresh: Refresh = False) -> schemas.PlayoffsPage:

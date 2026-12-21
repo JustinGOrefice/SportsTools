@@ -1,6 +1,7 @@
 """A trade's worth to both teams in it, as text for the terminal.
 
-Everything shown comes from the owner's leagues, so the output is real league data and
+The web service takes its words from here too, so the trade page says what the terminal
+says. Everything shown comes from the owner's leagues, so the output is real league data and
 belongs outside the repository.
 """
 
@@ -9,6 +10,7 @@ from dataclasses import dataclass
 
 from sportstools.lineup.confidence import COIN_FLIP_MARGIN
 from sportstools.lineup.report import describe, percent, team_title
+from sportstools.places import COMMANDS, Places, capital
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LeagueLineup
@@ -29,7 +31,7 @@ NAME_WIDTH = 40
 # The coin-flip range around 50%, in percentage points, as the notes give it.
 _MARGIN_POINTS = f"{COIN_FLIP_MARGIN * 100:.0f} percentage points"
 
-NOTES = (
+_HOW = (
     "A trade's points are the expected points it adds to a team's best lineup over the weeks "
     "shown, each week's lineup set as the start/sit engine would set it, against the team as "
     "it is now. A team left with more players than its roster holds drops the one whose loss "
@@ -44,9 +46,23 @@ NOTES = (
     "same list at his new team if it has room there, and on its bench if not.",
     "Only players can be named. Draft picks have no value here yet, and waiver budget that "
     "changes hands is not counted.",
-    "These figures are estimates. `sportstools backtest` checks the projections behind them "
-    "against past seasons, but not the trade percentages.",
 )
+
+
+def _notes(places: Places) -> tuple[str, ...]:
+    """The notes, with the backtest named as `places` names it: a command, or a page."""
+    return (
+        *_HOW,
+        f"These figures are estimates. {capital(places.backtest)} checks the projections "
+        "behind them against past seasons, but not the trade percentages.",
+    )
+
+
+# The notes as the command line prints them.
+NOTES = _notes(COMMANDS)
+
+# The title of the table of the players' values.
+VALUE_TITLE = "Value above a replacement player"
 
 KEEPER_NOTE = (
     "This is a keeper league. The values only cover this season, so a player a team can keep "
@@ -186,7 +202,28 @@ def _drop_line(drop: Drop, *, yours: bool, counts_later: bool) -> str:
     )
 
 
-def _side_lines(side: Side, *, yours: bool, counts_later: bool) -> list[str]:
+def lead_lines(report: TradeReport) -> list[str]:
+    """Who the trade is with and over which weeks, and who changes hands. Whether it is
+    worth making comes after, in `verdict_line`."""
+    analysis = report.analysis
+    return [
+        f"A trade with {analysis.theirs.team_name}, {_counted(analysis)}.",
+        f"You give {_names(analysis.yours.gives)}.",
+        f"You get {_names(analysis.yours.gets)}.",
+    ]
+
+
+def side_heading(side: Side, *, yours: bool, counts_later: bool) -> str:
+    """What the trade does for one team, in figures, and for the other team whether it
+    helps them."""
+    figures = _figures(side, counts_later=counts_later)
+    if yours:
+        return f"For you: {figures}."
+    return f"For {side.team_name}: {figures}. {_theirs(side)}"
+
+
+def side_lines(side: Side, *, yours: bool, counts_later: bool) -> list[str]:
+    """Each week's change to a team's lineup, and the drops and pickups the trade makes."""
     lines = [_week_line(week, "your" if yours else "their") for week in side.weeks]
     lines += [_drop_line(drop, yours=yours, counts_later=counts_later) for drop in side.drops]
     if side.undropped:
@@ -221,38 +258,50 @@ def _freed_lines(side: Side, *, yours: bool) -> list[str]:
     ]
 
 
-def _value_row(label: str, player: Traded, *, counts_later: bool) -> str:
+def _value_cells(label: str, player: Traded, *, counts_later: bool) -> list[str]:
     value = player.value
-    row = f"    {label:<7}{describe(player.outlook):<{NAME_WIDTH}}"
-    row += f"{value.value:>+8.1f}" if value is not None else f"{'-':>8}"
+    cells = [label, describe(player.outlook), "-" if value is None else f"{value.value:+.1f}"]
     if counts_later:
         later = "-" if value is None or value.later is None else f"{value.later:+.1f}"
-        total = "-" if value is None else f"{value.total:+.1f}"
-        # Wide enough for a later value of a thousand points or more.
-        row += f"{later:>9}{total:>9}"
-    return row
+        cells += [later, "-" if value is None else f"{value.total:+.1f}"]
+    return cells
+
+
+def value_table(side: Side, *, counts_later: bool) -> tuple[list[str], list[list[str]]]:
+    """The players' values as a table: its header, and a row for each player given and got,
+    with "-" for a value there is none of."""
+    header = ["", "Player", "Value", *(("Later", "Total") if counts_later else ())]
+    rows = [_value_cells("Give", player, counts_later=counts_later) for player in side.gives]
+    rows += [_value_cells("Get", player, counts_later=counts_later) for player in side.gets]
+    return header, rows
 
 
 def _worth(players: Sequence[Traded]) -> float:
     return sum(player.value.total for player in players if player.value is not None)
 
 
+def value_summary(side: Side) -> list[str]:
+    """What the players given and got are worth in all, and which have no value."""
+    given, got = _worth(side.gives), _worth(side.gets)
+    difference = got - given
+    lines = [f"In all you give {given:+.1f} and get {got:+.1f}, a difference of {difference:+.1f}."]
+    unvalued = [player for player in (*side.gives, *side.gets) if player.value is None]
+    if unvalued:
+        lines.append(f"Not valued: {_names(unvalued)}, with no projection or no slot to start in.")
+    return lines
+
+
 def _value_lines(side: Side, *, counts_later: bool) -> list[str]:
-    title = f"  {'Value above a replacement player':<{NAME_WIDTH + 9}}{'Value':>8}"
+    title = f"  {VALUE_TITLE:<{NAME_WIDTH + 9}}{'Value':>8}"
     if counts_later:
         title += f"{'Later':>9}{'Total':>9}"
     lines = [title]
-    lines += [_value_row("Give", player, counts_later=counts_later) for player in side.gives]
-    lines += [_value_row("Get", player, counts_later=counts_later) for player in side.gets]
-    given, got = _worth(side.gives), _worth(side.gets)
-    lines.append(
-        f"    In all you give {given:+.1f} and get {got:+.1f}, a difference of {got - given:+.1f}."
-    )
-    unvalued = [player for player in (*side.gives, *side.gets) if player.value is None]
-    if unvalued:
-        lines.append(
-            f"    Not valued: {_names(unvalued)}, with no projection or no slot to start in."
-        )
+    _, rows = value_table(side, counts_later=counts_later)
+    for label, name, value, *later in rows:
+        # Wide enough for a later value of a thousand points or more.
+        after = "".join(f"{cell:>9}" for cell in later)
+        lines.append(f"    {label:<7}{name:<{NAME_WIDTH}}{value:>8}{after}")
+    lines += [f"    {line}" for line in value_summary(side)]
     return lines
 
 
@@ -262,25 +311,22 @@ def render_team(report: TradeReport) -> str:
     yours, theirs, later = analysis.yours, analysis.theirs, analysis.counts_later
     lines = [
         team_title(report.entry, report.week),
-        f"  A trade with {theirs.team_name}, {_counted(analysis)}.",
-        f"  You give {_names(yours.gives)}.",
-        f"  You get {_names(yours.gets)}.",
+        *(f"  {line}" for line in lead_lines(report)),
         f"  {verdict_line(yours, counts_later=later)}",
         "",
-        f"  For you: {_figures(yours, counts_later=later)}.",
+        f"  {side_heading(yours, yours=True, counts_later=later)}",
     ]
-    lines += [f"    - {line}" for line in _side_lines(yours, yours=True, counts_later=later)]
-    lines.append(
-        f"  For {theirs.team_name}: {_figures(theirs, counts_later=later)}. {_theirs(theirs)}"
-    )
-    lines += [f"    - {line}" for line in _side_lines(theirs, yours=False, counts_later=later)]
+    lines += [f"    - {line}" for line in side_lines(yours, yours=True, counts_later=later)]
+    lines.append(f"  {side_heading(theirs, yours=False, counts_later=later)}")
+    lines += [f"    - {line}" for line in side_lines(theirs, yours=False, counts_later=later)]
     lines += ["", *_value_lines(yours, counts_later=later)]
     return "\n".join(lines)
 
 
-def notes_for(report: TradeReport) -> list[str]:
-    """The notes, with how the league counts the seasons after this one."""
-    notes = list(NOTES)
+def notes_for(report: TradeReport, places: Places) -> list[str]:
+    """The notes, with how the league counts the seasons after this one, and the backtest
+    named as `places` names it."""
+    notes = list(_notes(places))
     if report.analysis.counts_later:
         notes.insert(3, dynasty_note(report.analysis.later_cap))
     elif report.entry.league.settings.type in KEEPER_TYPES:
@@ -289,5 +335,5 @@ def notes_for(report: TradeReport) -> list[str]:
 
 
 def render_text(report: TradeReport) -> str:
-    notes = "\n".join((*notes_for(report), ATTRIBUTION))
+    notes = "\n".join((*notes_for(report, COMMANDS), ATTRIBUTION))
     return f"{render_team(report)}\n\n{notes}"
