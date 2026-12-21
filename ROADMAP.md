@@ -26,8 +26,10 @@ of two weeks as a whole, and the exposure view, all three in the web app as well
 chances to make each league's playoffs and to win its title follow the second, on the
 command line and in the web app. The web app has a login since 2026-12-19
 ([#68](https://github.com/JustinGOrefice/SportsTools/issues/68)), which it asks for
-whenever it listens beyond the owner's computer. Not built yet are hosting, the scheduled
-jobs and notifications that wait for it, and the other extras. Closing prices are the
+whenever it listens beyond the owner's computer. Hosting on NoNews's server, where only the
+owner's devices can reach it, is ready to deploy since 2026-12-20
+([#172](https://github.com/JustinGOrefice/SportsTools/issues/172)). Not built yet are the
+scheduled jobs and notifications that wait for it, and the other extras. Closing prices are the
 exception: since 2026-12-18 `bets close --watch` reads them near each kickoff on the
 owner's own computer.
 
@@ -578,8 +580,8 @@ it asks for one:
 - The POST header, the host check and the rule that the pages load nothing from outside
   the service are kept.
 
-Left out so far: hosting and a deployed copy, which wait for the owner's choice of host;
-settings that can be changed in the app, and adding, settling and closing bets in the app
+Left out so far: a deployed copy, which the files for hosting it of 2026-12-20 wait on
+(below); settings that can be changed in the app, and adding, settling and closing bets in the app
 and the promotions form of Phase 5, which the login was waiting on but which are not
 built; the bet log and the promotions in SQLite, which stay in their files while the
 command line writes them; and scheduled jobs that refresh players and projections, the
@@ -810,6 +812,42 @@ league page:
 The tab was drawn in Edge at 390, 640, 641 and 1024 pixels wide, served over the made-up
 league as a dynasty league and as a league of one season, with nothing to scroll sideways
 at any of them. It has not yet been used against the owner's leagues.
+
+Hosting followed the same day
+([#172](https://github.com/JustinGOrefice/SportsTools/issues/172)). The owner chose to share
+NoNews's server, at a subdomain of nonews.dev that only the owner can reach, and to keep
+everyone else out with client certificates at NoNews's Caddy, which the server already runs,
+rather than with Tailscale:
+
+- `sportstools serve --behind-proxy` serves a proxy that serves https: no certificate of its
+  own, the device's address and scheme from the proxy's headers, and the password asked for
+  on any address, since the proxy may be on the same machine.
+- `Dockerfile` builds the web app and the service into one image, run by a user of its own,
+  with the bet log, promotions, bankroll rules, store and cache in a `/data` volume.
+  `deploy/compose.yaml` runs it on a network shared with Caddy alone, with no port
+  published, and a project name of its own, since NoNews's is also in a folder named
+  `deploy`. Its memory is held to 768 MB, twice the measured peak.
+- `deploy/caddy/sportstools.caddy` is the site. Caddy asks each device for a certificate
+  signed by the owner's CA and refuses one without in the TLS handshake; with client
+  authentication on, Caddy also refuses a request whose Host differs from the name it
+  connected to, so NoNews's names are no way around it. NoNews's Caddyfile imports the site
+  from this folder ([NoNews#360](https://github.com/JustinGOrefice/NoNews/pull/360)), and
+  until its hostname is set the site has a name nothing can reach, since a client
+  certificate cannot go on the plain-http stand-in NoNews uses for a site that is off.
+- `deploy/client-certs.sh` makes the CA, with its key under a passphrase, and each device's
+  certificate as a `.p12` that phones read (SHA-1 and triple DES, as some refuse the newer
+  defaults), on the owner's computer only.
+- A `deploy` job in CI builds the image, checks the compose file, and runs the image behind
+  `caddy:2` with the real site: no certificate and a stranger's are refused, the owner's
+  gets the app, the bets wait for the password, and the health check passes. It is not a
+  required check, which is the owner's to change.
+
+Tried on the owner's computer before CI: Caddy 2.11.9 with the site in front of the
+service, where no certificate and another CA's were refused in the handshake and the
+owner's reached the app and its login; and the script with OpenSSL 4.1 (Git Bash) and 3.0
+(Ubuntu). Not yet tried: a phone with its certificate installed, the iPhone's home-screen
+app above all, and the server itself. Left out: the data volume in NoNews's nightly and
+off-server backups, and `bets close --watch` on the server.
 
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, his bet log and his bankroll rules. Every path under `/api` answered, and each
@@ -3107,7 +3145,7 @@ Still open:
 | Decision | Recommendation |
 |----------|----------------|
 | Web app or native apps | PWA first; wrap it for the stores later if needed |
-| Hosting | Choose in Phase 4 |
+| Hosting | Chosen on 2026-12-20: NoNews's server, behind client certificates ([#172](https://github.com/JustinGOrefice/SportsTools/issues/172)) |
 
 When to move a service off its free tier:
 

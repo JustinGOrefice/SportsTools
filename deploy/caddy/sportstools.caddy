@@ -1,0 +1,25 @@
+# SportsTools's site. NoNews's Caddy imports it from this folder, which NoNews's
+# deploy/compose.yaml mounts once SPORTSTOOLS_CADDY_DIR is set (README.md, Hosting).
+#
+# Only the owner may reach it. Caddy asks each device for a client certificate signed by the
+# owner's CA (client-ca.pem in this folder, from deploy/client-certs.sh) and refuses a
+# device without one in the TLS handshake, before any request reaches the service. The
+# service's own password is a second lock behind it.
+#
+# Until SPORTSTOOLS_HOSTNAME is set in NoNews's deploy/.env, the site has a name that nothing
+# can reach and that needs no public certificate, so a missing setting leaves NoNews's sites
+# as they are.
+{$SPORTSTOOLS_HOSTNAME:sportstools.localhost} {
+	tls {
+		client_auth {
+			mode require_and_verify
+			trust_pool file /etc/caddy/sportstools/client-ca.pem
+		}
+	}
+	encode zstd gzip
+	reverse_proxy sportstools:8000
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+}

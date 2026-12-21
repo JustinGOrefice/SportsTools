@@ -49,3 +49,9 @@ promos.toml
 bets.csv
 bets.csv.*
 bankroll.toml
+
+# Client certificates (deploy/client-certs.sh): the CA's key, a device's .p12, and the
+# server's copy of the CA's certificate. The script's folder belongs outside the repository.
+*.p12
+ca.key
+deploy/caddy/client-ca.pem

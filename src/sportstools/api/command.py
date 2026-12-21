@@ -7,6 +7,7 @@ import ipaddress
 import os
 import sys
 from pathlib import Path
+from typing import Any
 
 import uvicorn
 
@@ -48,6 +49,17 @@ NO_LOGIN_SET = (
 ON_NETWORK = (
     "The service is on your network. Every page asks for the password set with "
     "`sportstools password`, and a login lasts {days} days on each device."
+)
+
+BEHIND_PROXY = (
+    "The service answers the proxy in front of it, which serves https. Every page asks for "
+    "the password set with `sportstools password`, and a login lasts {days} days on each "
+    "device."
+)
+
+PROXY_SERVES_HTTPS = (
+    "error: with --behind-proxy the proxy serves https, so the service takes no certificate "
+    "of its own. Pass --behind-proxy or --tls-cert and --tls-key, not both."
 )
 
 SAVED = (
@@ -96,6 +108,14 @@ def add_serve_command(commands: argparse._SubParsersAction[argparse.ArgumentPars
         "phone installs the app to its home screen only over https",
     )
     serve.add_argument("--tls-key", type=Path, metavar="FILE", help="the private key of --tls-cert")
+    serve.add_argument(
+        "--behind-proxy",
+        action="store_true",
+        help="the service is reached only through a reverse proxy that serves https, such as "
+        "Caddy on a server: it listens without https of its own, takes the address and scheme "
+        "the proxy forwards, and asks for a password (`sportstools password`) on any --host. "
+        "Only the proxy may be able to reach its port",
+    )
 
 
 def add_password_command(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
@@ -127,7 +147,7 @@ def allowed_hosts(host: str) -> list[str]:
 
 def network_login(args: argparse.Namespace, settings: Settings) -> Login | str:
     """The login a service on a network asks for, or the error that keeps it from starting."""
-    if args.tls_cert is None:
+    if args.tls_cert is None and not args.behind_proxy:
         return NEEDS_HTTPS.format(host=args.host)
     if settings.password_hash is None:
         return NO_LOGIN_SET.format(host=args.host)
@@ -143,14 +163,20 @@ def run_serve(args: argparse.Namespace, settings: Settings) -> int:
     if (args.tls_cert is None) != (args.tls_key is None):
         print("error: --tls-cert and --tls-key go together. Pass both or neither.", file=sys.stderr)
         return 2
+    if args.behind_proxy and args.tls_cert is not None:
+        print(PROXY_SERVES_HTTPS, file=sys.stderr)
+        return 2
     login = None
-    if not is_local(args.host):
+    # Behind a proxy every request comes from the proxy, which may be on this machine, so
+    # the password is asked for on any address.
+    if args.behind_proxy or not is_local(args.host):
         found = network_login(args, settings)
         if isinstance(found, str):
             print(found, file=sys.stderr)
             return 2
         login = found
-        print(ON_NETWORK.format(days=SESSION_LENGTH.days))
+        said = BEHIND_PROXY if args.behind_proxy else ON_NETWORK
+        print(said.format(days=SESSION_LENGTH.days))
     if not (args.web_dir / "index.html").is_file():
         print(
             f"The web app has not been built in {args.web_dir}, so only /api will answer. "
@@ -159,15 +185,21 @@ def run_serve(args: argparse.Namespace, settings: Settings) -> int:
     app = create_app(
         Engine(settings),
         web_dir=args.web_dir,
-        allowed_hosts=allowed_hosts(args.host),
+        allowed_hosts=["*"] if args.behind_proxy else allowed_hosts(args.host),
         login=login,
     )
+    options: dict[str, Any] = {}
+    if args.behind_proxy:
+        # Every request comes from the proxy, the one thing that can reach the port, so the
+        # address and scheme it forwards are the device's own.
+        options = {"proxy_headers": True, "forwarded_allow_ips": "*"}
     uvicorn.run(
         app,
         host=args.host,
         port=args.port,
         ssl_certfile=args.tls_cert,
         ssl_keyfile=args.tls_key,
+        **options,
     )
     return 0
 

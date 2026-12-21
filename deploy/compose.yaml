@@ -1,0 +1,43 @@
+# SportsTools on the NoNews server, behind NoNews's Caddy, which serves https and lets in only
+# a device with one of the owner's client certificates (caddy/sportstools.caddy). Setup and
+# updates are in README.md, Hosting. Run from this folder:
+#   docker compose up -d --build
+# Settings and secrets go in deploy/.env (start from .env.example; git ignores .env).
+
+# A name of its own: NoNews's project, also in a folder named deploy, would otherwise share
+# the name "deploy", and each would take the other's containers for its own.
+name: sportstools
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  # The service and the web app. Its port isn't published: only Caddy reaches it, over the
+  # network below, which is what makes trusting the proxy's forwarded address
+  # (--behind-proxy, the image's command) safe.
+  sportstools:
+    build: ..
+    image: sportstools
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - data:/data
+    networks:
+      - proxy
+    # Twice the most it was measured to use (345 MB, running a backtest), so that it can
+    # never take the memory NoNews runs on.
+    mem_limit: 768m
+    logging: *logging
+
+volumes:
+  # The bet log, promotions, bankroll rules, the store of backtest runs and the download cache.
+  data:
+
+networks:
+  # Made by NoNews's deploy/compose.yaml, where Caddy joins it too. Nothing else is on it.
+  proxy:
+    name: sportstools-proxy
+    external: true

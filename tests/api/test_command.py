@@ -10,7 +10,14 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from sportstools.api import command
-from sportstools.api.command import ON_NETWORK, allowed_hosts, is_local, with_setting
+from sportstools.api.command import (
+    BEHIND_PROXY,
+    ON_NETWORK,
+    PROXY_SERVES_HTTPS,
+    allowed_hosts,
+    is_local,
+    with_setting,
+)
 from sportstools.api.login import LEAST_COST, NOT_LOGGED_IN, hash_password, parse_hash
 from sportstools.cli import main
 from sportstools.config import PASSWORD_HASH, Settings
@@ -168,6 +175,78 @@ def test_serve_over_https_takes_a_certificate_and_its_key(
 
     options = served[0][1]
     assert (options["ssl_certfile"], options["ssl_keyfile"]) == (cert, key)
+
+
+def test_serve_behind_a_proxy_takes_what_it_forwards_and_asks_for_the_password(
+    settings: Settings,
+    served: list[tuple[FastAPI, dict[str, Any]]],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    settings = replace(settings, password_hash=MADE_UP_HASH)
+
+    code = main(["serve", "--host", "0.0.0.0", "--behind-proxy"], settings=settings)  # noqa: S104 - the case under test
+
+    assert code == 0
+    app, options = served[0]
+    # No https of its own: the proxy serves it, and forwards the device's address and scheme.
+    assert options == {
+        "host": "0.0.0.0",  # noqa: S104 - the case under test
+        "port": 8000,
+        "ssl_certfile": None,
+        "ssl_keyfile": None,
+        "proxy_headers": True,
+        "forwarded_allow_ips": "*",
+    }
+    assert capsys.readouterr().out.startswith(BEHIND_PROXY.format(days=30) + "\n")
+    # Reached by the name the proxy is reached by.
+    client = TestClient(app, base_url="https://leagues.example")
+    assert client.get("/api/bets").status_code == 401
+    assert log_in(client).is_success
+    assert client.get("/api/bets").is_success
+
+
+def test_serve_behind_a_proxy_on_this_machine_still_asks_for_the_password(
+    settings: Settings,
+    served: list[tuple[FastAPI, dict[str, Any]]],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # A proxy on this machine reaches 127.0.0.1 for every device that reaches the proxy.
+    monkeypatch.chdir(tmp_path)
+    settings = replace(settings, password_hash=MADE_UP_HASH)
+
+    assert main(["serve", "--behind-proxy"], settings=settings) == 0
+
+    client = TestClient(served[0][0], base_url="https://leagues.example")
+    assert client.get("/api/bets").status_code == 401
+    assert log_in(client).is_success
+
+
+def test_serve_behind_a_proxy_needs_a_password(
+    settings: Settings,
+    served: list[tuple[FastAPI, dict[str, Any]]],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["serve", "--behind-proxy"], settings=settings) == 2
+
+    assert served == []
+    assert "Set one with `uv run sportstools password`" in capsys.readouterr().err
+
+
+def test_serve_behind_a_proxy_takes_no_certificate_of_its_own(
+    settings: Settings,
+    served: list[tuple[FastAPI, dict[str, Any]]],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    settings = replace(settings, password_hash=MADE_UP_HASH)
+
+    assert main(["serve", "--behind-proxy", *OVER_HTTPS], settings=settings) == 2
+
+    assert served == []
+    assert capsys.readouterr().err == PROXY_SERVES_HTTPS + "\n"
 
 
 @pytest.mark.parametrize("flag", ["--tls-cert", "--tls-key"])

@@ -1,0 +1,13 @@
+# Only what the image needs. Above all, nothing of the owner's: no settings, bet log,
+# promotions, bankroll rules, caches or certificates.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!pa-markets.toml
+!src/
+!web/
+web/node_modules/
+web/dist/
+**/__pycache__/
