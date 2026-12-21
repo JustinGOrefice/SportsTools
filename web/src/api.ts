@@ -137,6 +137,7 @@ export const paths = {
   matchup: (leagueId: string) => `/api/leagues/${encodeURIComponent(leagueId)}/matchup`,
   playoffs: (leagueId: string) => `/api/leagues/${encodeURIComponent(leagueId)}/playoffs`,
   trade: (leagueId: string) => `/api/leagues/${encodeURIComponent(leagueId)}/trade`,
+  values: (leagueId: string) => `/api/leagues/${encodeURIComponent(leagueId)}/values`,
   exposure: "/api/exposure",
   review: "/api/review",
   reviewDraft: "/api/review/draft",

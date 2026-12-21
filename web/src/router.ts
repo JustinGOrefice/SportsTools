@@ -3,11 +3,12 @@ import { useSyncExternalStore } from "react";
 // The app's pages live after the # in the address, so the service only ever serves one
 // file and a reload or a home-screen launch lands on the same page. A week other than
 // this one rides along as "?week=14", after the page: "#/leagues/8001/waivers?week=14".
-// A trade's players ride along by Sleeper id: "#/leagues/8001/trade?give=101&get=201".
+// A trade's players ride along by Sleeper id: "#/leagues/8001/trade?give=101&get=201", and
+// how many of a league's most valuable players to list as a number: "?top=40".
 
 export type BetsTab = "log" | "bankroll" | "year";
 
-export type LeagueTab = "lineup" | "matchup" | "waivers" | "playoffs" | "trade";
+export type LeagueTab = "lineup" | "matchup" | "waivers" | "playoffs" | "trade" | "values";
 
 /** The players a trade names, by Sleeper id: yours to give, and another team's to get. */
 export interface Picks {
@@ -23,7 +24,14 @@ export type ReviewTab = "lineups" | RosterTab;
 export type Route =
   | { page: "dashboard"; week?: number }
   | { page: "alerts"; week?: number }
-  | { page: "league"; leagueId: string; tab: LeagueTab; week?: number; picks?: Picks }
+  | {
+      page: "league";
+      leagueId: string;
+      tab: LeagueTab;
+      week?: number;
+      picks?: Picks;
+      top?: number;
+    }
   | { page: "exposure"; week?: number }
   | { page: "review"; tab: ReviewTab; season?: number; week?: number; league?: string }
   | { page: "promos" }
@@ -65,6 +73,17 @@ const MOST_PICKS = 60;
 function playersIn(query: string, side: keyof Picks): string[] {
   const found = new URLSearchParams(query).getAll(side).filter((id) => /^[\w-]{1,64}$/.test(id));
   return found.slice(0, MOST_PICKS);
+}
+
+// As many of a league's most valuable players as the service lists.
+const MOST_LISTED = 1000;
+
+/** How many of a league's most valuable players an address asks for: a whole number. */
+function topIn(query: string): number | undefined {
+  const text = new URLSearchParams(query).get("top");
+  if (text === null || !/^\d{1,4}$/.test(text)) return undefined;
+  const top = Number(text);
+  return top >= 1 && top <= MOST_LISTED ? top : undefined;
 }
 
 /** The season an address asks for: four digits, or nothing. */
@@ -134,6 +153,9 @@ export function parse(hash: string): Route {
       const picks = { give: playersIn(query, "give"), get: playersIn(query, "get") };
       return { page: "league", leagueId: second, tab: "trade", week, picks };
     }
+    if (parts.length === 3 && third === "values") {
+      return { page: "league", leagueId: second, tab: "values", week, top: topIn(query) };
+    }
     return { page: "unknown" };
   }
   if (first === "alerts" || first === "exposure") {
@@ -173,6 +195,16 @@ export const links = {
     for (const id of picks.get) query.append("get", id);
     const text = query.toString();
     const base = `#/leagues/${encodeURIComponent(leagueId)}/trade`;
+    return text === "" ? base : `${base}?${text}`;
+  },
+  // How many of the league's most valuable players to list rides along, so a reload keeps
+  // the ones shown.
+  values: (leagueId: string, week?: number, top?: number) => {
+    const query = new URLSearchParams();
+    if (week !== undefined) query.set("week", String(week));
+    if (top !== undefined) query.set("top", String(top));
+    const text = query.toString();
+    const base = `#/leagues/${encodeURIComponent(leagueId)}/values`;
     return text === "" ? base : `${base}?${text}`;
   },
   exposure: (week?: number) => `#/exposure${withWeek(week)}`,

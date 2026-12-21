@@ -698,9 +698,10 @@ Synthetic League (2026): Synthetic Squad
 - Outside a dynasty league the values cover this season only, so in a keeper league a
   player can be worth more than he shows.
 
-`--top N` lists that many of each league's most valuable players (20 by default). The
-[trade analyzer](#trade-analyzer) shows the same values beside what a trade does to each
-team's lineups.
+`--top N` lists that many of each league's most valuable players (20 by default), or every
+player with a value when the league has fewer. The [trade analyzer](#trade-analyzer) shows
+the same values beside what a trade does to each team's lineups, and the
+[web app](#web-app)'s league page has a Values tab with what this command prints.
 
 ### Later seasons, in a dynasty league
 
@@ -731,7 +732,7 @@ is sorted by `Total`:
   neither, or with an age under 18 that can only be wrong, has no later value, shown as
   `-`.
 - `--seasons N` counts at most N seasons after this one, for `values`, `waivers` and
-  `trade`.
+  `trade`. The web app has no such cap: it counts every season.
   `Seasons` still shows the whole projection.
 
 ```bash
@@ -1892,7 +1893,7 @@ code the command line runs, so the two cannot disagree:
   the page says so. Its notes name a league's Lineup and Matchup tabs where the command line
   names `start-sit` and `matchups`, and the Bets page's forms for naming a prop's player,
   which are there until its game kicks off.
-- **League page.** Five tabs. Lineup has the recommended lineup with a confidence for
+- **League page.** Six tabs. Lineup has the recommended lineup with a confidence for
   each call and the reasons behind it, and the bench with the chance each player outscores
   a starter. Matchup has what `matchups` prints: the chance to win the week's matchup, or
   in a playoff round over two weeks the round, as set and with the changes, the riskier or
@@ -1908,8 +1909,12 @@ code the command line runs, so the two cannot disagree:
   players' values. The players picked stay in the address, as
   `#/leagues/8001/trade?give=101&get=201`, so a reload or a shared link shows the same trade.
   A trade that cannot be looked at, such as one naming a player who has since changed teams,
-  says why under the form. A dynasty league counts every season the players are projected
-  to play: the page has no `--seasons`. Where the command line's notes name
+  says why under the form. Values has what `values` prints: your players' values, then the
+  league's 20 most valuable players with who has each, and **Show 20 more** lists more of
+  them, as `#/leagues/8001/values?top=40`, until every player with a value is listed. In a
+  dynasty league their tables scroll sideways on a phone. Trade and Values count every
+  season a dynasty league's players are projected to play: the pages have no `--seasons`.
+  Where the command line's notes name
   `sportstools backtest`, `start-sit` or `waivers`, the notes on these tabs, the alerts and
   the review name the Backtest page and the league's Lineup and Waivers tabs.
 - **Promotions.** What `promos` prints: each active promotion in `promos.toml` with its

@@ -85,6 +85,18 @@ def test_a_player_on_another_team_is_marked_as_taken(
     assert "Commissioner Only" not in out
 
 
+def test_more_than_the_league_values_lists_them_all_and_says_how_many(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert run(waiver_sleeper(), settings, "--league", "Synthetic", "--top", "500") == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    ranked = [line for line in lines if line[:5].strip().removesuffix(".").isdigit()]
+    title = f"      The {len(ranked)} most valuable in the league "
+    assert any(line.startswith(title) for line in lines)
+    assert len(ranked) < 500
+
+
 @pytest.mark.parametrize("top", ["0", "-2", "many"])
 def test_top_must_be_a_whole_number_of_one_or_more(
     settings: Settings, capsys: pytest.CaptureFixture[str], top: str

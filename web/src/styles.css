@@ -623,6 +623,55 @@ th {
   text-align: right;
 }
 
+/* A league's player values: the player, then figures only, with who has him last in the
+   ranked list. Narrow gaps and a name that wraps; a dynasty league's three figures more
+   scroll sideways on a phone. */
+.values {
+  font-size: 0.9rem;
+}
+
+.values th,
+.values td {
+  padding-left: 0.25rem;
+  padding-right: 0.25rem;
+}
+
+.values th {
+  vertical-align: bottom;
+}
+
+.values th:first-child,
+.values td:first-child {
+  padding-left: 0;
+}
+
+.values td:first-child {
+  min-width: 8rem;
+  white-space: normal;
+}
+
+.values th:last-child,
+.values td:last-child {
+  text-align: right;
+}
+
+/* The ranked list has the rank first, the player second and who has him last. */
+.values.ranked td:first-child {
+  min-width: 0;
+}
+
+.values.ranked th:nth-child(2),
+.values.ranked td:nth-child(2) {
+  min-width: 8rem;
+  text-align: left;
+  white-space: normal;
+}
+
+.values.ranked th:last-child,
+.values.ranked td:last-child {
+  text-align: left;
+}
+
 /* The best player still there is a sentence: wide enough to take two or three lines, with
    the table scrolling sideways to it, rather than a word to a line. */
 .picks td:last-child,

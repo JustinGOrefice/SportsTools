@@ -32,6 +32,7 @@ function Page({ route }: { route: Route }) {
           tab={route.tab}
           week={route.week}
           picks={route.picks}
+          top={route.top}
         />
       );
     case "exposure":

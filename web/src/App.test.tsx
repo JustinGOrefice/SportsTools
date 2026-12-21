@@ -12,6 +12,8 @@ import {
   tradeTeams,
   racePage,
   settings,
+  dynastyValues,
+  valuesPage,
   waiversPage,
 } from "./fixtures";
 import { links } from "./router";
@@ -690,6 +692,87 @@ describe("a league's trade", () => {
     await waitFor(() => {
       expect(asked).toEqual([RUSH_FOR_WIRE, `${TRADE}?week=16&give=102&get=201`]);
     });
+  });
+});
+
+describe("a league's values", () => {
+  const VALUES = `/api/leagues/${LEAGUE}/values`;
+
+  /** The text of each row of a table, its header first. */
+  function rows(name: string): (string | null)[] {
+    const table = screen.getByRole("table", { name });
+    return within(table)
+      .getAllByRole("row")
+      .map((row) => row.textContent);
+  }
+
+  it("lists your players and the league's most valuable, in the service's words", async () => {
+    serve({ [VALUES]: valuesPage });
+
+    open(links.values(LEAGUE));
+
+    expect(await screen.findByText(/^Values for weeks 15 to 17 and the seasons/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Values" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByText(/^Replacement level: QB 0.0/)).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Your players" })).toBeTruthy();
+    expect(rows("Your players")).toEqual([
+      "PlayerPointsValuePlaysSeasonsLaterTotal",
+      "Quinn Backer (QB, KC)54.5+54.53 wk8.9+1124.3+1178.8",
+      "Rush Carrier (RB, DAL)14.9+14.93 wk5.5+181.0+195.9",
+      "Last Man (WR, DAL)10.3+0.03 wk--+0.0",
+    ]);
+    expect(screen.getByText("Not valued: 2 with no projection or no slot to start in.")).toBeTruthy();
+    expect(rows("The 3 most valuable in the league")).toEqual([
+      "PlayerPointsValuePlaysSeasonsLaterTotalRoster",
+      "1Quinn Backer (QB, KC)54.5+54.53 wk8.9+1124.3+1178.8yours",
+      "2Wire Wonder (WR, DET)37.0+26.72 wk10.2+978.3+1005.0free agent",
+      "3Spare Back (RB, GB)30.1+30.13 wk6.1+402.5+432.6on another team",
+    ]);
+    expect(screen.getByText(/^These figures are estimates .* the Backtest page/)).toBeTruthy();
+  });
+
+  it("lists more of the league's most valuable when asked, up to every one it values", async () => {
+    serve({ [VALUES]: valuesPage });
+
+    open(links.values(LEAGUE));
+
+    // Twelve players have a value and three are listed, so nine are left.
+    const more = await screen.findByRole("link", { name: "Show 9 more" });
+    expect(more.getAttribute("href")).toBe(links.values(LEAGUE, undefined, 12));
+  });
+
+  it("offers no more once every player with a value is listed", async () => {
+    serve({ [VALUES]: { ...valuesPage, values: { ...dynastyValues, valued: 3 } } });
+
+    open(links.values(LEAGUE));
+
+    await screen.findByRole("heading", { name: "Your players" });
+    expect(screen.queryByRole("link", { name: /^Show \d+ more$/ })).toBeNull();
+  });
+
+  it("keeps how many are listed when another week is picked", async () => {
+    const asked = serve({
+      [`${VALUES}?top=12`]: { ...valuesPage, top: 12 },
+      [`${VALUES}?week=16&top=12`]: { ...valuesPage, top: 12, week: 16 },
+    });
+    open(links.values(LEAGUE, undefined, 12));
+    const week = await screen.findByRole("combobox", { name: /Week/ });
+
+    fireEvent.change(week, { target: { value: "16" } });
+
+    await waitFor(() => {
+      expect(asked).toEqual([`${VALUES}?top=12`, `${VALUES}?week=16&top=12`]);
+    });
+  });
+
+  it("shows no values in a league you have no team in", async () => {
+    const league = { ...valuesPage.league, team_name: null, record: null };
+    serve({ [VALUES]: { ...valuesPage, league, values: null, notes: [] } });
+
+    open(links.values(LEAGUE));
+
+    expect(await screen.findByText("You have no team in this league.")).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
   });
 });
 

@@ -781,8 +781,31 @@ league page:
   Its notes name the Backtest page, as #170's do.
 
 Left out: `--seasons`, so a dynasty league counts every season the players are projected
-to play; and a page for the player values. The tab was drawn in Edge at a phone's width,
-served over the made-up league, and has not yet been used against the owner's leagues.
+to play. The tab was drawn in Edge at a phone's width, served over the made-up league, and
+has not yet been used against the owner's leagues.
+
+The player values followed the same day
+([#178](https://github.com/JustinGOrefice/SportsTools/issues/178)), as a Values tab on the
+league page:
+
+- `GET /api/leagues/{id}/values` answers with what `sportstools values` prints for the
+  league: what the values cover, the replacement levels, your players' values, how many of
+  your players have none, and the league's most valuable players with who has each, as
+  tables. `top` says how many of them to list, 20 unless the address asks for more, and the
+  answer says how many players have a value. The terminal and the page take each line, row
+  and title from the same functions in `values/report.py`, and the terminal prints as
+  before but for one change: asked for more players than the league values, the title
+  counts those listed rather than those asked for.
+- The tab lists 20 more at a time, up to every player with a value, and keeps how many in
+  the address, so a reload or a new week shows the same. In a dynasty league its tables
+  have three figures more and scroll sideways on a phone.
+- Its notes name the Backtest page, as #170's do. Like the Trade tab, it counts every season
+  a dynasty league's players are projected to play, since `--seasons` is a cap the owner
+  sets on the command line and not needed for the full value. It reads nothing the
+  league's other tabs would not, and costs no credits.
+
+The tab was drawn in Edge at a phone's width and at a laptop's, served over the made-up
+league as a dynasty league, and has not yet been used against the owner's leagues.
 
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, his bet log and his bankroll rules. Every path under `/api` answered, and each
@@ -2464,6 +2487,9 @@ Then, also on 2026-12-17, worth in later seasons for the dynasty league:
   27 on the recent seasons fall off faster for running backs and receivers (an RB at 29:
   0.61 then 0.46; a WR at 30: 0.74 then 0.56).
 
+The web app's Values tab followed on 2026-12-20
+([#178](https://github.com/JustinGOrefice/SportsTools/issues/178)), as Phase 4 records.
+
 Still to do:
 
 - Later values lean low, most for players near the replacement level, because a season
@@ -2863,10 +2889,12 @@ rough order of value for the effort:
      when it adds at least 17 points this season and after it together, the stash margin.
 
    The web app's Trade tab followed on 2026-12-20
-   ([#148](https://github.com/JustinGOrefice/SportsTools/issues/148)), as Phase 4 records.
+   ([#148](https://github.com/JustinGOrefice/SportsTools/issues/148)), as Phase 4 records,
+   and its Values tab the same day
+   ([#178](https://github.com/JustinGOrefice/SportsTools/issues/178)).
 
-   Left out so far: draft picks and waiver budget, which have no value yet; a page for the
-   player values; and the offseason, when the command stops with an error as `values` does, because the schedule
+   Left out so far: draft picks and waiver budget, which have no value yet; and the
+   offseason, when the command stops with an error as `values` does, because the schedule
    has no week left to count from, so a dynasty trade then cannot be judged on its later
    values alone ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)). It has
    not yet been run against the owner's leagues.

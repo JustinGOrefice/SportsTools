@@ -1,4 +1,5 @@
-"""Player values for the rest of the season, and after it, as text for the terminal.
+"""Player values for the rest of the season, and after it, as text for the terminal, and
+in the pieces the web app's Values tab shows them in.
 
 Everything shown comes from the owner's leagues, so the output is real league data and
 belongs outside the repository.
@@ -8,6 +9,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from sportstools.lineup.report import describe
+from sportstools.places import COMMANDS, Places
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.sleeper.lineup import LeagueLineup
 from sportstools.values.curves import FITTED_SEASONS
@@ -19,21 +21,38 @@ DEFAULT_TOP = 20
 
 NAME_WIDTH = 40
 
+# The width of each figure after the player, in the terminal: points, value and the weeks he
+# plays, then in a dynasty league his seasons, his later value and his total.
+FIGURE_WIDTHS = (7, 8, 7, 8, 9, 9)
+
 # Who has a player, as the list of the league's most valuable players says it.
 YOURS = "yours"
 FREE_AGENT = "free agent"
 TAKEN = "on another team"
 
-NOTES = (
-    "A player's value is the expected points he scores over the weeks shown, minus what the "
-    "replacement player at his position is expected to score. The replacement player is the "
-    "best one the league leaves out of its lineups when every team fills every starting slot.",
-    "Each league's own scoring, starting slots and number of teams go in. A week on a bye, "
-    "or ruled out this week as out or doubtful, counts nothing; injured reserve counts "
-    "nothing in any week. Team defences and individual defenders are not valued.",
-    "These figures are estimates from the projections, which `sportstools backtest` checks "
-    "against past seasons.",
-)
+# The title of the owner's players, and of the column that says who has each of the
+# league's most valuable players, which the terminal leaves without one.
+YOURS_TITLE = "Your players"
+HOLDER_TITLE = "Roster"
+
+
+def _notes(places: Places) -> tuple[str, ...]:
+    """The notes, with the backtest named as `places` names it: a command, or a page."""
+    return (
+        "A player's value is the expected points he scores over the weeks shown, minus what "
+        "the replacement player at his position is expected to score. The replacement player "
+        "is the best one the league leaves out of its lineups when every team fills every "
+        "starting slot.",
+        "Each league's own scoring, starting slots and number of teams go in. A week on a bye, "
+        "or ruled out this week as out or doubtful, counts nothing; injured reserve counts "
+        "nothing in any week. Team defences and individual defenders are not valued.",
+        f"These figures are estimates from the projections, which {places.backtest} checks "
+        "against past seasons.",
+    )
+
+
+# As the command line reads them.
+NOTES = _notes(COMMANDS)
 
 
 # Shown when a league's values only cover this season.
@@ -88,46 +107,98 @@ def _ordinal(number: int) -> str:
     return f"{number}{suffix}"
 
 
-def _holder(team: TeamValues, player_id: str) -> str:
+def holder(team: TeamValues, player_id: str) -> str:
+    """Who has a player: the owner, another team, or nobody."""
     if player_id in team.mine:
         return YOURS
     return TAKEN if player_id in team.taken else FREE_AGENT
 
 
-def _row(value: PlayerValue, later: bool) -> str:
-    weeks = f"{value.weeks} wk"
-    row = (
-        f"{describe(value.outlook):<{NAME_WIDTH}}{value.points:>7.1f}{value.value:>+8.1f}{weeks:>7}"
-    )
+def header(first: str, later: bool) -> list[str]:
+    """The titles of a player's value and figures, after `first`, the player's own."""
+    return [first, "Points", "Value", "Plays", *(("Seasons", "Later", "Total") if later else ())]
+
+
+def cells(value: PlayerValue, later: bool) -> list[str]:
+    """A player and his figures, as text: in a dynasty league with his seasons, his later
+    value and his total, and "-" for a later value he has none of."""
+    found = [describe(value.outlook), f"{value.points:.1f}", f"{value.value:+.1f}"]
+    found.append(f"{value.weeks} wk")
     if later:
-        seasons = "-" if value.seasons is None else f"{value.seasons:.1f}"
-        after = "-" if value.later is None else f"{value.later:+.1f}"
-        # Wide enough for a later value of a thousand points or more.
-        row += f"{seasons:>8}{after:>9}{value.total:>+9.1f}"
-    return row
+        found.append("-" if value.seasons is None else f"{value.seasons:.1f}")
+        found.append("-" if value.later is None else f"{value.later:+.1f}")
+        found.append(f"{value.total:+.1f}")
+    return found
 
 
-def _header(first: str, later: bool) -> str:
-    header = f"{first:<{NAME_WIDTH}}{'Points':>7}{'Value':>8}{'Plays':>7}"
-    return header + (f"{'Seasons':>8}{'Later':>9}{'Total':>9}" if later else "")
+def _line(row: Sequence[str]) -> str:
+    """A row of the terminal's table: the name, then the figures lined up right, wide enough
+    for a later value of a thousand points or more."""
+    name, *figures = row
+    aligned = "".join(
+        f"{figure:>{width}}" for figure, width in zip(figures, FIGURE_WIDTHS, strict=False)
+    )
+    return f"{name:<{NAME_WIDTH}}{aligned}"
 
 
-def _covers(values: LeagueValues) -> str:
+def covers_line(values: LeagueValues) -> str:
+    """Which weeks and seasons the values cover, and how many teams the league has."""
     covers = f"Values for {weeks_label(values.weeks)}"
-    if not values.counts_later:
-        return covers
-    if values.later_cap is None:
-        return f"{covers} and the seasons after this one"
-    cap = values.later_cap
-    return f"{covers} and up to {cap} season{'' if cap == 1 else 's'} after this one"
+    if values.counts_later and values.later_cap is None:
+        covers += " and the seasons after this one"
+    elif values.counts_later and values.later_cap is not None:
+        cap = values.later_cap
+        covers += f" and up to {cap} season{'' if cap == 1 else 's'} after this one"
+    return f"{covers}, with {values.teams} teams."
 
 
-def _replacement_line(values: LeagueValues) -> str:
+def replacement_line(values: LeagueValues) -> str:
+    """The replacement player's points at each position, and where he ranks at it."""
     levels = [
         f"{position} {found.points:.1f} (the {_ordinal(found.rank)} best)"
         for position, found in sorted(values.replacements.items())
     ]
-    return f"  Replacement level: {'; '.join(levels)}."
+    return f"Replacement level: {'; '.join(levels)}."
+
+
+def yours(team: TeamValues, values: LeagueValues) -> list[PlayerValue]:
+    """The owner's players that have a value, the most valuable first."""
+    valued = {value.player_id: value for value in values.values}
+    found = [valued[player_id] for player_id in team.mine if player_id in valued]
+    return sorted(found, key=lambda value: (-value.total, value.outlook.name))
+
+
+def unvalued_line(team: TeamValues, values: LeagueValues) -> str | None:
+    """How many of the owner's players have no value, or None when all have one."""
+    valued = {value.player_id for value in values.values}
+    unvalued = len(team.mine - valued)
+    if not unvalued:
+        return None
+    return f"Not valued: {unvalued} with no projection or no slot to start in."
+
+
+def yours_table(team: TeamValues, values: LeagueValues) -> tuple[list[str], list[list[str]]]:
+    """The owner's players that have a value as a table: its header, and a row for each."""
+    later = values.counts_later
+    return header("Player", later), [cells(value, later) for value in yours(team, values)]
+
+
+def best_title(values: LeagueValues, top: int) -> str:
+    """The title of the league's most valuable players: as many as are listed."""
+    return f"The {min(top, len(values.values))} most valuable in the league"
+
+
+def best_table(
+    team: TeamValues, values: LeagueValues, top: int
+) -> tuple[list[str], list[list[str]]]:
+    """The league's most valuable players as a table: its header, and a row for each with
+    his rank, his figures and who has him."""
+    later = values.counts_later
+    rows = [
+        [str(rank), *cells(value, later), holder(team, value.player_id)]
+        for rank, value in enumerate(values.values[:top], start=1)
+    ]
+    return ["", *header("Player", later), HOLDER_TITLE], rows
 
 
 def _text_team(team: TeamValues, report: ValuesReport) -> str:
@@ -140,32 +211,28 @@ def _text_team(team: TeamValues, report: ValuesReport) -> str:
     later = values.counts_later
     lines = [
         title,
-        f"  {_covers(values)}, with {values.teams} teams.",
-        _replacement_line(values),
+        f"  {covers_line(values)}",
+        f"  {replacement_line(values)}",
         "",
-        f"{'':6}{_header('Your players', later)}",
+        f"{'':6}{_line(header(YOURS_TITLE, later))}",
     ]
-    valued = {value.player_id: value for value in values.values}
-    yours = [valued[player_id] for player_id in team.mine if player_id in valued]
-    yours.sort(key=lambda value: (-value.total, value.outlook.name))
-    lines += [f"{'':6}{_row(value, later)}" for value in yours]
-    unvalued = sorted(player_id for player_id in team.mine if player_id not in valued)
-    if unvalued:
-        lines.append(
-            f"{'':6}Not valued: {len(unvalued)} with no projection or no slot to start in."
-        )
-    best = f"The {report.top} most valuable in the league"
-    lines += ["", f"{'':6}{_header(best, later)}"]
+    lines += [f"{'':6}{_line(cells(value, later))}" for value in yours(team, values)]
+    unvalued = unvalued_line(team, values)
+    if unvalued is not None:
+        lines.append(f"{'':6}{unvalued}")
+    lines += ["", f"{'':6}{_line(header(best_title(values, report.top), later))}"]
     for rank, value in enumerate(values.values[: report.top], start=1):
-        lines.append(f"  {rank:>2}. {_row(value, later)}  {_holder(team, value.player_id)}")
+        row = _line(cells(value, later))
+        lines.append(f"  {rank:>2}. {row}  {holder(team, value.player_id)}")
     return "\n".join(lines)
 
 
-def notes_for(report: ValuesReport) -> list[str]:
-    """The notes, with how each kind of league among them counts the seasons ahead."""
+def notes_for(report: ValuesReport, places: Places) -> list[str]:
+    """The notes, with how each kind of league among them counts the seasons ahead, and the
+    backtest named as `places` names it."""
     found = [team.values for team in report.teams if team.values is not None]
     caps = {values.later_cap for values in found if values.counts_later}
-    notes = list(NOTES)
+    notes = list(_notes(places))
     if any(not values.counts_later for values in found):
         notes.insert(2, THIS_SEASON_NOTE)
     notes[2:2] = [later_note(cap) for cap in sorted(caps, key=lambda cap: (cap is not None, cap))]
@@ -174,5 +241,5 @@ def notes_for(report: ValuesReport) -> list[str]:
 
 def render_text(report: ValuesReport) -> str:
     sections = [_text_team(team, report) for team in report.teams]
-    notes = "\n".join(notes_for(report))
+    notes = "\n".join(notes_for(report, COMMANDS))
     return "\n\n".join([*sections, f"{notes}\n{ATTRIBUTION}"])
