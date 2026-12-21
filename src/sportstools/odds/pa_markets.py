@@ -1,11 +1,13 @@
-"""The markets the owner has confirmed are offered in Pennsylvania, at each of their books.
+"""The markets offered in Pennsylvania at each of the owner's books, as the owner lists them.
 
 The owner bets in Pennsylvania, so only promotions and markets offered there are to be
 considered. No odds provider says which state a price is offered in, and each book's list
 of events and wagers is approved by the Pennsylvania Gaming Control Board without being
 published. So the list is kept by hand, in `pa-markets.toml` at the top of the repository,
 and the betting tools check every recommendation against it: a bet in a market that is
-not on it, at that book and for that sport, is left out and named.
+not on it, at that book and for that sport, is left out and named. The owner confirms each
+market in the book's app. One may be listed before that, and its note then says it is not
+yet confirmed; the tool reads no note, so it treats both alike.
 
 The list describes what Pennsylvania offers, not the owner's accounts, so it is committed.
 """

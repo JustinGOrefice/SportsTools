@@ -1254,8 +1254,10 @@ the owner chose to keep a list. Built that day:
   fight; alternate spreads and totals and the title futures of the NFL, college football,
   the NBA and college basketball; the NFL props the same-game parlays use, the NBA's
   points, rebounds, assists, threes and points-rebounds-assists props, and the NHL's
-  anytime goalscorer. Each entry's note says which of them the owner's own Pennsylvania
-  bets or the books' promotions showed, and which were added on that instruction alone.
+  anytime goalscorer. Each entry's note says which of them were already confirmed in the
+  apps and which are listed on that instruction alone, not yet confirmed. The file's
+  header and `odds/pa_markets.py` say the same: a market may be listed before it is
+  confirmed, and comes out if the app does not offer it.
 
 The parlay boost that grows with each leg
 ([#98](https://github.com/JustinGOrefice/SportsTools/issues/98)) was built on 2026-12-17:

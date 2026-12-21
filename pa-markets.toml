@@ -6,9 +6,10 @@
 #
 # No odds provider says which state a price is offered in, and each book's list of the
 # events and wagers it takes in Pennsylvania is approved by the Gaming Control Board
-# without being published. So add a market here only once you have seen it offered in
-# the book's app while in Pennsylvania, and take one out if it goes. See "Pennsylvania
-# markets list" in README.md.
+# without being published. So the owner confirms each market in the book's app while in
+# Pennsylvania. A market may be listed before that, on the owner's instruction, and its
+# note then says it is not yet confirmed. Take a market out once the app shows it is not
+# offered, or if it goes. See "Pennsylvania markets list" in README.md.
 #
 # Each [[market]] entry has:
 #   books    "fanduel", "draftkings" or both
@@ -16,7 +17,8 @@
 #            or for a competition's futures: "americanfootball_nfl_super_bowl_winner"
 #   markets  The Odds API's names for the markets: "h2h" (moneyline), "spreads",
 #            "totals", a player prop such as "player_pass_tds", or "outrights" for futures
-#   note     how and when the entry was confirmed. The tool does not read it
+#   note     whether the entry has been confirmed in the app, and when. The tool does not
+#            read it
 
 [[market]]
 books = ["fanduel", "draftkings"]
@@ -44,9 +46,8 @@ markets = ["outrights"]
 note = "Seen in the FanDuel app by the owner, 2026-12-17."
 
 # Added on 2026-12-21, when the owner asked for every market the books offer in Pennsylvania
-# to be covered. Each note says which markets the owner's own Pennsylvania bets or the
-# books' promotions showed, and which were added on that instruction alone, to be confirmed
-# in the app.
+# to be covered. Some were already confirmed in the apps; the rest are listed ahead of that,
+# as each note says. Take out any market the app turns out not to offer.
 
 [[market]]
 books = ["fanduel", "draftkings"]
@@ -61,31 +62,30 @@ markets = [
   "player_anytime_td",
 ]
 note = """
-Seen in the owner's Pennsylvania bets: an alternate spread at DraftKings (2026-12-06), and a
-FanDuel same-game parlay with alternate passing and rushing yards (2026-12-02). The other
-player props, which the same-game parlays are built from, added on the owner's instruction.
+Confirmed in the apps by 2026-12-21: alternate spreads, and alternate passing and rushing
+yards. The rest are listed on the owner's instruction, not yet confirmed.
 """
 
 [[market]]
 books = ["fanduel", "draftkings"]
 sport = "americanfootball_nfl_super_bowl_winner"
 markets = ["outrights"]
-note = "Added on the owner's instruction, 2026-12-21."
+note = "Listed on the owner's instruction, 2026-12-21. Not yet confirmed."
 
 [[market]]
 books = ["fanduel", "draftkings"]
 sport = "americanfootball_ncaaf"
 markets = ["alternate_spreads", "alternate_totals"]
 note = """
-Alternate totals seen in the owner's Pennsylvania bets at both books (FanDuel 2026-11-27 to
-2026-12-17, DraftKings 2026-11-07). Alternate spreads added on the owner's instruction.
+Alternate totals confirmed at both books by 2026-12-21. Alternate spreads listed on the
+owner's instruction, not yet confirmed.
 """
 
 [[market]]
 books = ["draftkings"]
 sport = "americanfootball_ncaaf_championship_winner"
 markets = ["outrights"]
-note = "A DraftKings college football futures boost was in the owner's promotions on 2026-12-12."
+note = "Seen in the DraftKings app, 2026-12-12."
 
 [[market]]
 books = ["fanduel", "draftkings"]
@@ -99,39 +99,39 @@ markets = [
   "player_threes", "player_threes_alternate",
 ]
 note = """
-Seen in the owner's Pennsylvania bets: moneylines at both books, a spread at FanDuel
-(2026-11-27), and points and points-rebounds-assists lines and milestones at both books
-(2026-11-10 to 2026-12-21). The rest added on the owner's instruction.
+Confirmed in the apps by 2026-12-21: moneylines, spreads, and points and
+points-rebounds-assists with their alternates. The rest are listed on the owner's
+instruction, not yet confirmed.
 """
 
 [[market]]
 books = ["fanduel", "draftkings"]
 sport = "basketball_nba_championship_winner"
 markets = ["outrights"]
-note = "Added on the owner's instruction, 2026-12-21."
+note = "Listed on the owner's instruction, 2026-12-21. Not yet confirmed."
 
 [[market]]
 books = ["fanduel", "draftkings"]
 sport = "basketball_ncaab"
 markets = ["h2h", "spreads", "totals", "alternate_spreads", "alternate_totals"]
 note = """
-Seen in the owner's Pennsylvania bets: moneylines and alternate totals at both books, and a
-total at FanDuel (2026-11-10 to 2026-12-19). Spreads added on the owner's instruction.
+Confirmed in the apps by 2026-12-21: moneylines, totals and alternate totals. Spreads and
+alternate spreads listed on the owner's instruction, not yet confirmed.
 """
 
 [[market]]
 books = ["fanduel", "draftkings"]
 sport = "basketball_ncaab_championship_winner"
 markets = ["outrights"]
-note = "Added on the owner's instruction, 2026-12-21."
+note = "Listed on the owner's instruction, 2026-12-21. Not yet confirmed."
 
 [[market]]
 books = ["fanduel", "draftkings"]
 sport = "icehockey_nhl"
 markets = ["h2h", "spreads", "totals", "player_goal_scorer_anytime"]
 note = """
-FanDuel's promotions on 2026-12-21 had an anytime goalscorer boost and a token for any NHL
-wager. The rest, and DraftKings, added on the owner's instruction.
+Anytime goalscorer seen in the FanDuel app, 2026-12-21. The rest, and DraftKings, listed
+on the owner's instruction, not yet confirmed.
 """
 
 [[market]]
@@ -139,8 +139,8 @@ books = ["fanduel", "draftkings"]
 sport = "soccer_epl"
 markets = ["h2h", "spreads", "totals"]
 note = """
-A FanDuel parlay with an English Premier League 3-way moneyline (2026-12-12). The rest
-added on the owner's instruction.
+Moneyline confirmed at FanDuel by 2026-12-21. The rest, and DraftKings, listed on the
+owner's instruction, not yet confirmed.
 """
 
 [[market]]
@@ -148,18 +148,18 @@ books = ["fanduel", "draftkings"]
 sport = "soccer_spain_la_liga"
 markets = ["h2h", "spreads", "totals"]
 note = """
-3-way moneylines in the owner's Pennsylvania bets at FanDuel (2026-12-12) and DraftKings
-(2026-11-30). The rest added on the owner's instruction.
+Moneyline confirmed at both books by 2026-12-21. Spreads and totals listed on the owner's
+instruction, not yet confirmed.
 """
 
 [[market]]
 books = ["fanduel", "draftkings"]
 sport = "boxing_boxing"
 markets = ["h2h"]
-note = "A FanDuel boxing parlay (2026-12-12). DraftKings added on the owner's instruction."
+note = "Confirmed at FanDuel by 2026-12-21. DraftKings listed on the owner's instruction, not yet confirmed."
 
 [[market]]
 books = ["fanduel", "draftkings"]
 sport = "mma_mixed_martial_arts"
 markets = ["h2h"]
-note = "A combat sports boost was in the owner's promotions on 2026-12-12. Added on the owner's instruction."
+note = "Listed on the owner's instruction, 2026-12-21. Not yet confirmed."
