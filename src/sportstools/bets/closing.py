@@ -6,23 +6,34 @@ anything. The Odds API sells past prices on paid plans only, so the closing pric
 shortly before kickoff and kept in the log.
 
 A moneyline, a spread or a total is read for every game of a sport in one call, which
-costs one credit for each of those markets that an open bet is on. A player prop is read
-one game at a time, at up to a credit for each prop market on that game, so its read is
-asked for apart. A parlay's closing price is worked out from the closes of its legs, each
-read before its own game kicks off, once every leg is matched to a game.
+costs one credit for each of those markets that an open bet is on. A player prop and an
+alternate spread or total are read one game at a time, at up to a credit for each of
+their markets on that game, so their read is asked for apart. An alternate line's close
+is the book's price at the bet's own number, whether the book shows that number among its
+alternate lines or as its main line by then. A parlay's closing price is worked out from
+the closes of its legs, each read before its own game kicks off, once every leg is
+matched to a game.
 """
 
 import math
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from sportstools.bets.models import OVER_UNDER, Bet, Leg
+from sportstools.bets.models import OVER_UNDER, TEAM_MARKETS, Bet, Leg
 from sportstools.bets.steps import Steps
-from sportstools.odds.consensus import FairChance, Selection, fair_chances, selection
+from sportstools.odds.consensus import (
+    FairChance,
+    Selection,
+    alternate_line,
+    fair_chances,
+    family,
+    family_chances,
+    selection,
+)
 from sportstools.odds.maths import american_from_decimal, decimal_from_american, edge
-from sportstools.odds.models import FEATURED_MARKETS, SPREADS, TOTALS, Event, Outcome
+from sportstools.odds.models import SPREADS, TOTALS, BookOdds, Event, Outcome
 
 # How long before kickoff a price is still read as the closing price.
 CLOSING_WINDOW = timedelta(minutes=60)
@@ -55,8 +66,10 @@ class Target:
         return self.bet if self.leg is None else self.bet.legs[self.leg]
 
     @property
-    def is_prop(self) -> bool:
-        return is_prop(self.pick)
+    def by_game(self) -> bool:
+        """Whether its price is read one game at a time: a player prop, or an alternate
+        spread or total. The rest are read for every game of a sport at once."""
+        return by_game(self.pick)
 
 
 @dataclass(frozen=True)
@@ -135,18 +148,29 @@ MARKET_KEY = re.compile(r"[a-z0-9_]+")
 
 def is_prop(pick: Pick) -> bool:
     """Whether the pick is a player prop the provider can be asked for: on a player, in a
-    market other than the three, named by the provider's key."""
+    market not on a team, named by the provider's key."""
     return (
         pick.player is not None
-        and pick.market not in FEATURED_MARKETS
+        and pick.market not in TEAM_MARKETS
         and MARKET_KEY.fullmatch(pick.market) is not None
     )
 
 
+def by_game(pick: Pick) -> bool:
+    """Whether the pick's price is read one game at a time: a player prop, or an alternate
+    spread or total."""
+    return is_prop(pick) or alternate_line(pick.market)
+
+
+def on_a_line(market: str) -> bool:
+    """Whether a market on a team has a line: a spread or a total, main or alternate."""
+    return market in (SPREADS, TOTALS) or alternate_line(market)
+
+
 def _line_missing(pick: Pick) -> bool:
     """A spread, a total or an over or under on a player needs its line: the close is
-    compared with it."""
-    needs_line = pick.market in (SPREADS, TOTALS) or (
+    compared with it, or for an alternate line read at it."""
+    needs_line = on_a_line(pick.market) or (
         is_prop(pick) and pick.selection.casefold() in OVER_UNDER
     )
     return needs_line and pick.point is None
@@ -155,13 +179,13 @@ def _line_missing(pick: Pick) -> bool:
 def matched(pick: Pick) -> bool:
     """Whether a closing price can be read for a bet or a leg on its own.
 
-    It needs the odds provider's game, a moneyline, a spread, a total or a player prop,
-    and the line where the market has one.
+    It needs the odds provider's game, a moneyline, a spread or a total, main or
+    alternate, or a player prop, and the line where the market has one.
     """
     return (
         pick.event_id is not None
         and pick.kickoff is not None
-        and (pick.market in FEATURED_MARKETS or is_prop(pick))
+        and (pick.market in TEAM_MARKETS or is_prop(pick))
         and not _line_missing(pick)
     )
 
@@ -253,24 +277,63 @@ def next_due(bets: Iterable[Bet], now: datetime) -> Target | None:
 
 @dataclass(frozen=True)
 class PropRead:
-    """One game whose player props are to be read, and the markets to read on it."""
+    """One game whose player props or alternate lines are to be read, and the markets to
+    read on it."""
 
     sport: str
     event_id: str
     markets: tuple[str, ...]
 
 
-def prop_reads(wanted: Iterable[Target]) -> list[PropRead]:
-    """The one-game reads the wanted props need, each game once with all its markets."""
+def prop_reads(
+    wanted: Iterable[Target], sport_wide: Mapping[str, Collection[str]] | None = None
+) -> list[PropRead]:
+    """The one-game reads the wanted props and alternate lines need, each game once with
+    all its markets.
+
+    An alternate spread or total is read with its game's main one, since the book's main
+    line may be at the bet's number by kickoff, unless the read of every game of the
+    sport has that market already: `sport_wide` holds its markets, by sport.
+    """
+    read_already = sport_wide or {}
     games: dict[tuple[str, str], set[str]] = {}
     for target in wanted:
         pick = target.pick
-        if target.is_prop and pick.event_id is not None:
-            games.setdefault((target.bet.sport, pick.event_id), set()).add(pick.market)
+        if not target.by_game or pick.event_id is None:
+            continue
+        markets = games.setdefault((target.bet.sport, pick.event_id), set())
+        markets.add(pick.market)
+        main = family(pick.market)
+        if alternate_line(pick.market) and main not in read_already.get(target.bet.sport, ()):
+            markets.add(main)
     return [
         PropRead(sport, event_id, tuple(sorted(markets)))
         for (sport, event_id), markets in sorted(games.items())
     ]
+
+
+def by_game_kind(markets: Iterable[str]) -> str:
+    """What a read of one game at a time is for, by the markets read: "props", "alternate
+    lines", or "props and alternate lines"."""
+    keys = set(markets)
+    alternates = any(alternate_line(market) for market in keys)
+    props = any(market not in TEAM_MARKETS for market in keys)
+    if alternates and props:
+        return "props and alternate lines"
+    return "alternate lines" if alternates else "props"
+
+
+@dataclass(frozen=True)
+class _Consensus:
+    """The fair chances a capture reads its closes against."""
+
+    # Each line in its own market, as `fair_chances` keys it.
+    main: Mapping[Selection, FairChance]
+    # A game's spreads and totals by market family, its main and alternate lines as one,
+    # as `family_chances` keys them: an alternate line's close is the book's price at its
+    # number in either market. It is the consensus the promotions value an alternate line
+    # with, and counts a book that shows the line with one side by an estimate.
+    lines: Mapping[Selection, FairChance]
 
 
 def capture(
@@ -282,13 +345,17 @@ def capture(
     for. A later capture replaces an earlier one, so the last one before kickoff stands.
     """
     games = {event.event_id: event for event in events}
-    chances = fair_chances(games.values())
+    alternates = {target.pick.market for target in wanted if alternate_line(target.pick.market)}
+    consensus = _Consensus(
+        fair_chances(games.values()),
+        family_chances(games.values(), alternates) if alternates else {},
+    )
     changed: dict[int, Bet] = {}
     done: list[tuple[int, int | None]] = []
     missed: list[Missed] = []
     for target in wanted:
         pick = target.pick
-        result = _closing(target.bet.book, pick, games.get(pick.event_id or ""), chances, now)
+        result = _closing(target.bet.book, pick, games.get(pick.event_id or ""), consensus, now)
         if isinstance(result, str):
             missed.append(Missed(target, result))
             continue
@@ -305,11 +372,15 @@ def capture(
     return Capture([changed.get(bet.id, bet) for bet in bets], captured, missed)
 
 
+# Why a bet or a leg has no close, when its book shows nothing in its market.
+_NO_MARKET = "your book shows no price for this market now"
+
+
 def _closing(
     book_key: str,
     pick: Pick,
     event: Event | None,
-    chances: Mapping[Selection, FairChance],
+    consensus: _Consensus,
     now: datetime,
 ) -> dict[str, object] | str:
     """The closing fields for the bet or leg, or the reason there are none."""
@@ -318,15 +389,54 @@ def _closing(
     if event.started(now) or event.started(event.fetched_at):
         return "the game has kicked off"
     book = event.book(book_key)
+    if book is not None and alternate_line(pick.market):
+        return _alternate_closing(book, pick, event, consensus.lines)
     market = book.market(pick.market) if book else None
     if market is None:
-        return "your book shows no price for this market now"
+        return _NO_MARKET
     outcome = _outcome(pick, market.outcomes)
     if outcome is None:
-        if pick.player is not None:
-            return f"your book's market has no {pick.selection} for {pick.player}"
-        return f"your book's market has no side called {pick.selection}"
-    fair = chances.get(selection(event, market, outcome))
+        return _no_side(pick)
+    fair = consensus.main.get(selection(event, market, outcome))
+    return _fields(outcome, fair, event)
+
+
+def _no_side(pick: Pick) -> str:
+    """Why a bet or a leg has no close when its book's market has no side like it."""
+    if pick.player is not None:
+        return f"your book's market has no {pick.selection} for {pick.player}"
+    return f"your book's market has no side called {pick.selection}"
+
+
+def _alternate_closing(
+    book: BookOdds, pick: Pick, event: Event, chances: Mapping[Selection, FairChance]
+) -> dict[str, object] | str:
+    """An alternate spread's or total's closing fields: its side at its own number, among
+    the book's alternate lines or as its main line, at the longer price if both show it.
+
+    No other number stands in for it, as a moved line would: an alternate line's prices
+    step from one number to the next, so the close is at the bet's number or not at all.
+    """
+    main = family(pick.market)
+    markets = [market for market in book.markets if family(market.key) == main]
+    if not markets:
+        return _NO_MARKET
+    same = [
+        outcome
+        for market in markets
+        for outcome in market.outcomes
+        if outcome.name.casefold() == pick.selection.casefold() and outcome.point == pick.point
+    ]
+    if not same:
+        number = f"{pick.point:+g}" if main == SPREADS else f"{pick.point:g}"
+        return f"your book shows no {pick.selection} {number} now"
+    outcome = max(same, key=lambda outcome: outcome.price)
+    key = Selection(event.event_id, main, outcome.name, outcome.point, outcome.description)
+    return _fields(outcome, chances.get(key), event)
+
+
+def _fields(outcome: Outcome, fair: FairChance | None, event: Event) -> dict[str, object]:
+    """The closing fields of a pick whose close is `outcome`, as `event` was read."""
     return {
         "closing_odds": float(american_from_decimal(outcome.price)),
         "closing_point": outcome.point,
@@ -358,13 +468,15 @@ def line_gain(pick: Pick) -> float:
     """How many points better than the closing line the bet's or leg's line is.
 
     A spread is better with a larger handicap: +7.5 beats +6.5, and -6.5 beats -7.5. An
-    over is better with a lower total or player line, and an under with a higher one.
+    over is better with a lower total or player line, and an under with a higher one. An
+    alternate line's close is read at its own number, so its line does not move.
     """
     if pick.point is None or pick.closing_point is None:
         return 0.0
-    if pick.market == SPREADS:
+    team_line = on_a_line(pick.market)
+    if team_line and family(pick.market) == SPREADS:
         return pick.point - pick.closing_point
-    if pick.market == TOTALS or (is_prop(pick) and pick.selection.casefold() in OVER_UNDER):
+    if team_line or (is_prop(pick) and pick.selection.casefold() in OVER_UNDER):
         moved = pick.point - pick.closing_point
         return -moved if pick.selection.casefold() == "over" else moved
     return 0.0

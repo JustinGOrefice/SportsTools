@@ -24,12 +24,14 @@ from sportstools.bets.closing import (
     Missed,
     PropRead,
     Target,
+    by_game_kind,
     capturable,
     capture,
     complete,
     due,
     legs_to_match,
     next_due,
+    on_a_line,
     parlay_waiting,
     prop_reads,
     same_game,
@@ -46,8 +48,16 @@ from sportstools.bets.log import (
     replace,
     write_log,
 )
-from sportstools.bets.models import OVER_UNDER, RESULTS, Bet, BetsError, parse_moment
+from sportstools.bets.models import (
+    OVER_UNDER,
+    RESULTS,
+    TEAM_MARKETS,
+    Bet,
+    BetsError,
+    parse_moment,
+)
 from sportstools.bets.report import (
+    by_game_count,
     count,
     leg_side,
     pick,
@@ -60,7 +70,7 @@ from sportstools.bets.steps import COMMANDS, Steps
 from sportstools.bets.summary import render_summary, summarize
 from sportstools.betting import with_game
 from sportstools.config import Settings
-from sportstools.odds.consensus import CONSENSUS_BOOKS
+from sportstools.odds.consensus import CONSENSUS_BOOKS, alternate_line, family
 from sportstools.odds.models import (
     FEATURED_MARKETS,
     MONEYLINE,
@@ -124,7 +134,9 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     add.add_argument(
         "--market",
         required=True,
-        help="h2h (moneyline), spreads, totals, or any other name, such as parlay",
+        help="h2h (moneyline), spreads, totals, alternate_spreads or alternate_totals for a "
+        "spread or a total at another number than the main line, or any other name, such as "
+        "parlay",
     )
     add.add_argument("--pick", required=True, help="the side: a team, over or under")
     add.add_argument(
@@ -226,8 +238,9 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     close.add_argument(
         "--props",
         action="store_true",
-        help="read the player props too. They are read one game at a time, at up to a "
-        "credit for each prop market on the game: run without it first to see the cost",
+        help="read the player props and alternate lines too. They are read one game at a "
+        "time, at up to a credit for each of their markets on the game: run without it "
+        "first to see the cost",
     )
 
     actions.add_parser(
@@ -281,7 +294,11 @@ def _add_matching(
     )
     leg.add_argument("id", type=int, help="the parlay's number, from `bets list`")
     _game_options(leg, "the leg")
-    leg.add_argument("--market", required=True, help="h2h (moneyline), spreads, totals or a prop")
+    leg.add_argument(
+        "--market",
+        required=True,
+        help="h2h (moneyline), spreads, totals, alternate_spreads, alternate_totals or a prop",
+    )
     leg.add_argument("--pick", required=True, help="the side: a team, over or under")
     leg.add_argument("--player", metavar="NAME", help="for a player prop: the player's full name")
     leg.add_argument("--point", type=float, help="the line: -6.5 for a spread, 44.5 for a total")
@@ -441,8 +458,9 @@ _MATCHING = {
     "player": "Add --player with the player's full name.",
     "legs": "say how many legs bet #{id} has with --legs, so it is known when all are in",
     "leg_market": (
-        "--market for a leg is h2h, spreads, totals or a player prop with --player, so the "
-        "parlay can get a closing price, and {market} is none of them"
+        "--market for a leg is h2h, spreads, totals, alternate_spreads, alternate_totals or a "
+        "player prop with --player, so the parlay can get a closing price, and {market} is "
+        "none of them"
     ),
 }
 
@@ -572,12 +590,14 @@ def _game_text(event: Event) -> str:
 def _side(market: str, typed: str, event: Event | None) -> str:
     """The side as the odds provider names it, so a closing price can be matched to it.
 
-    Only a moneyline and a spread have a team as the side. A prop, a parlay or any other
-    market keeps the owner's own words, with a game looked up or without.
+    Only a moneyline and a spread, main or alternate, have a team as the side. A prop, a
+    parlay or any other market keeps the owner's own words, with a game looked up or
+    without.
     """
-    if market == TOTALS and typed.casefold() in _TOTAL_SIDES:
+    on_a_team = market in TEAM_MARKETS
+    if on_a_team and family(market) == TOTALS and typed.casefold() in _TOTAL_SIDES:
         return _TOTAL_SIDES[typed.casefold()]
-    if event is None or market not in (MONEYLINE, SPREADS):
+    if event is None or not on_a_team or family(market) not in (MONEYLINE, SPREADS):
         return typed
     teams = [name for name in (event.home_team, event.away_team) if name]
     matches = [name for name in teams if typed.casefold() in name.casefold()]
@@ -769,7 +789,8 @@ def add_bet(  # noqa: PLR0913 - `fields` names the caller's fields in the closin
 def _check_line(
     market: str, side: str, player: str | None, point: float | None, fields: Fields
 ) -> None:
-    """A spread, a total or a player's over or under on a game needs its line.
+    """A spread, a total, main or alternate, or a player's over or under on a game needs
+    its line.
 
     Without it, the closing price could be for another line altogether. A prop is on a
     player once it names one, or by its market's name, such as player_pass_yds, before
@@ -784,7 +805,7 @@ def _check_line(
 def _needs_line(market: str, side: str, player: str | None) -> bool:
     """Whether a pick has a line: a spread, a total, or a player's over or under."""
     on_a_player = player is not None or market.startswith("player_")
-    return market in (SPREADS, TOTALS) or (on_a_player and side.casefold() in OVER_UNDER)
+    return on_a_line(market) or (on_a_player and side.casefold() in OVER_UNDER)
 
 
 def _prop_key(fields: Fields) -> str:
@@ -799,7 +820,7 @@ def _prop_key(fields: Fields) -> str:
 def _check_leg_market(market: str, player: str | None, fields: MatchFields) -> None:
     """A leg is kept only if its close can be read: a parlay with a leg that never gets one
     would wait for it for good, and a leg cannot be taken out again."""
-    if market in FEATURED_MARKETS:
+    if market in TEAM_MARKETS:
         return
     if player is not None:
         if not MARKET_KEY.fullmatch(market):
@@ -824,14 +845,27 @@ def _closing_hint(bet: Bet, event: Event | None, now: datetime, fields: Fields) 
     if bet.is_parlay:
         return fields.match_legs.format(id=bet.id)
     if capturable(bet):
-        if bet.market in FEATURED_MARKETS:
-            return f"{fields.steps.close} within an hour of kickoff to read its closing price."
-        return (
-            f"{fields.steps.close_props} within an hour of kickoff to read its closing price. "
-            "A prop is read one game at a time, at up to a credit for each prop market on the "
-            "game."
-        )
+        return _close_step(bet, fields.steps)
     return _no_close_yet(bet, fields)
+
+
+def _close_step(bet: Bet, steps: Steps) -> str:
+    """How a bet that can get a closing price gets it: with the read of every game of its
+    sport, or with the props and alternate lines, read one game at a time."""
+    if bet.market in FEATURED_MARKETS:
+        return f"{steps.close} within an hour of kickoff to read its closing price."
+    if alternate_line(bet.market):
+        most = sum(credit_cost(read.markets, CONSENSUS_BOOKS) for read in prop_reads([Target(bet)]))
+        return (
+            f"{steps.close_props} within an hour of kickoff to read its closing price. An "
+            "alternate line is read one game at a time, with the game's main line, at up to "
+            f"{count(most, 'credit')} for the game."
+        )
+    return (
+        f"{steps.close_props} within an hour of kickoff to read its closing price. "
+        "A prop is read one game at a time, at up to a credit for each prop market on the "
+        "game."
+    )
 
 
 def _kicked_off(bet: Bet, event: Event | None, now: datetime) -> bool:
@@ -850,7 +884,7 @@ def _no_close_yet(bet: Bet, fields: Fields) -> str:
     if bet.player is not None and not MARKET_KEY.fullmatch(bet.market):
         return f"It will not get a closing price: {_prop_key(fields)}."
     on_a_player = bet.player is not None or bet.market.startswith("player_")
-    if bet.event_id is None and (bet.market in FEATURED_MARKETS or on_a_player):
+    if bet.event_id is None and (bet.market in TEAM_MARKETS or on_a_player):
         player = " --player NAME" if bet.player is None and on_a_player else ""
         return fields.match_bet.format(id=bet.id, player=player)
     if bet.event_id is not None and on_a_player and bet.player is None:
@@ -858,8 +892,9 @@ def _no_close_yet(bet: Bet, fields: Fields) -> str:
         # the player, or the form under the bet on the page.
         return f"{fields.name_player.format(id=bet.id)}{_side_to_correct(bet)}"
     return (
-        "It will not get a closing price: that needs a moneyline, a spread, a total or a "
-        "player prop, on a game and with its line, or a parlay whose legs are matched."
+        "It will not get a closing price: that needs a moneyline, a spread, a total, an "
+        "alternate line or a player prop, on a game and with its line, or a parlay whose legs "
+        "are matched."
     )
 
 
@@ -1004,7 +1039,8 @@ class Due:
     # The bets and legs due on a moneyline, a spread or a total, each market read for
     # every game of its sport at once.
     featured: list[Target]
-    # Those on a player prop, read one game at a time, and only when asked for.
+    # Those on a player prop or an alternate line, read one game at a time, and only when
+    # asked for.
     props: list[Target]
     # With nothing due, the bet or leg whose game kicks off next, when one can get a
     # closing price later.
@@ -1012,12 +1048,14 @@ class Due:
 
     @property
     def reads(self) -> list[PropRead]:
-        """The one-game reads the props need."""
-        return prop_reads(self.props)
+        """The one-game reads the props and alternate lines need, beside the read of every
+        game of a sport the rest need."""
+        return prop_reads(self.props, featured_markets(self.featured))
 
     @property
     def prop_credits(self) -> int:
-        """The most the props' reads could cost, in credits, before any is reused."""
+        """The most the reads of one game at a time could cost, in credits, before any is
+        reused."""
         return sum(credit_cost(read.markets, CONSENSUS_BOOKS) for read in self.reads)
 
     @property
@@ -1032,8 +1070,8 @@ def closing_due(bets: Sequence[Bet], now: datetime, window: timedelta = CLOSING_
     upcoming = None if wanted else next_due(bets, now)
     return Due(
         window,
-        [target for target in wanted if not target.is_prop],
-        [target for target in wanted if target.is_prop],
+        [target for target in wanted if not target.by_game],
+        [target for target in wanted if target.by_game],
         upcoming,
     )
 
@@ -1081,9 +1119,10 @@ def read_closes(  # noqa: PLR0913 - each is one of `bets close`'s options, by na
     `window`, keep them in the log, and say what was read, as `bets close` does.
 
     The three main markets cost a credit each for every game of a sport. The player props
-    are read only with `props`, a game at a time. Prices read in the last ten minutes are
-    reused for no credits, unless `refresh` was asked for. A step still to take, such as
-    reading the props, is named as `steps` names it: a command, or the web app's button.
+    and alternate lines are read only with `props`, a game at a time. Prices read in the
+    last ten minutes are reused for no credits, unless `refresh` was asked for. A step still
+    to take, such as reading the props, is named as `steps` names it: a command, or the web
+    app's button.
 
     The prices are read with the log let go, and kept in it as `keep_closes` does.
     """
@@ -1106,8 +1145,9 @@ def read_closes(  # noqa: PLR0913 - each is one of `bets close`'s options, by na
                 if refresh
                 else "A game read in the last ten minutes costs none."
             )
+            kind = by_game_kind(target.pick.market for target in found.props)
             unread = [
-                f"Reading the props on {count(len(reads), 'game')} could cost up to "
+                f"Reading the {kind} on {count(len(reads), 'game')} could cost up to "
                 f"{count(found.prop_credits, 'credit')}. {cache}"
             ]
         usage = source.usage()
@@ -1158,14 +1198,14 @@ class PropFailure:
 def read_prices(
     source: OddsSource, featured: Sequence[Target], reads: Sequence[PropRead]
 ) -> tuple[list[Event], dict[str, PropFailure]]:
-    """Every game with the markets the wanted bets and legs are on, and why the props of
-    any game could not be read, by the game's id.
+    """Every game with the markets the wanted bets and legs are on, and why the props or
+    alternate lines of any game could not be read, by the game's id.
 
     The three main markets are read for every game of a sport at once, and each market
-    costs a credit, so only the ones an open bet is on are read. Props are read one game
-    at a time, and added to that game's event so it is one event. A game the provider
-    will not answer for, such as for a misspelled market, is left out, so the prices
-    already paid for are still kept.
+    costs a credit, so only the ones an open bet is on are read. Props and alternate lines
+    are read one game at a time, and added to that game's event so it is one event. A game
+    the provider will not answer for, such as for a misspelled market, is left out, so the
+    prices already paid for are still kept.
     """
     events: list[Event] = []
     failed: dict[str, PropFailure] = {}
@@ -1180,7 +1220,8 @@ def read_prices(
         except OddsError as error:
             asked = ", ".join(read.markets)
             failed[read.event_id] = PropFailure(
-                f"the props on this game ({asked}) could not be read: {str(error).rstrip('.')}",
+                f"the {by_game_kind(read.markets)} on this game ({asked}) could not be read: "
+                f"{str(error).rstrip('.')}",
                 error,
             )
             continue
@@ -1189,8 +1230,9 @@ def read_prices(
 
 
 def failure(target: Target, failed: Mapping[str, PropFailure]) -> PropFailure | None:
-    """Why a prop's game could not be read, or None when it was or the target is no prop."""
-    if not target.is_prop or target.pick.event_id is None:
+    """Why the game of a prop or an alternate line could not be read, or None when it was
+    or the target is read with every game of its sport."""
+    if not target.by_game or target.pick.event_id is None:
         return None
     return failed.get(target.pick.event_id)
 
@@ -1209,21 +1251,22 @@ def names(chosen: Sequence[Target]) -> str:
 
 
 def props_cost(found: Due) -> str:
-    """How the props due are read, and the most they could cost."""
+    """How the props and alternate lines due are read, and the most they could cost."""
+    kind = by_game_kind(target.pick.market for target in found.props)
     return (
-        f"Props are read one game at a time, and these could cost up to "
+        f"{kind.capitalize()} are read one game at a time, and these could cost up to "
         f"{count(found.prop_credits, 'credit')}."
     )
 
 
 def _props_unread(found: Due, steps: Steps) -> list[str]:
-    """What `close` says about the props it did not read: how many, and what they cost."""
+    """What `close` says about the props and alternate lines it did not read: how many, and
+    what they cost."""
     if not found.props:
         return []
     return [
-        f"Not read: {count(len(found.props), 'player prop')} on "
-        f"{count(len(found.reads), 'game')}. {props_cost(found)} {steps.close_props} to read "
-        "them."
+        f"Not read: {by_game_count(found.props)} on {count(len(found.reads), 'game')}. "
+        f"{props_cost(found)} {steps.close_props} to read them."
     ]
 
 
@@ -1272,7 +1315,7 @@ def to_match(bet: Bet, now: datetime) -> ToMatch | None:
         return None
     on_a_player = bet.player is not None or bet.market.startswith("player_")
     prop = on_a_player and MARKET_KEY.fullmatch(bet.market) is not None
-    if bet.market not in FEATURED_MARKETS and not prop:
+    if bet.market not in TEAM_MARKETS and not prop:
         return None
     return ToMatch(
         line=bet.point is None and _needs_line(bet.market, bet.selection, bet.player),

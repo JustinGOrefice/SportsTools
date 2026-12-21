@@ -25,7 +25,7 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from sportstools.odds.maths import decimal_from_american
-from sportstools.odds.models import FEATURED_MARKETS
+from sportstools.odds.models import ALTERNATE_SPREADS, ALTERNATE_TOTALS, FEATURED_MARKETS
 from sportstools.odds.the_odds_api import NFL
 from sportstools.promos.models import PENNSYLVANIA
 
@@ -33,6 +33,9 @@ from sportstools.promos.models import PENNSYLVANIA
 PARLAY = "parlay"
 # The two sides of a total, and of a player prop with a line.
 OVER_UNDER = frozenset({"over", "under"})
+# The markets of a bet on a team, which names no player: a moneyline, and a spread or a
+# total, at the game's main line or at another number, in the provider's alternate lines.
+TEAM_MARKETS = FEATURED_MARKETS | {ALTERNATE_SPREADS, ALTERNATE_TOTALS}
 
 # How a bet ended. A push and a void both return the stake. A cash-out pays whatever the
 # book offered, so it needs the amount.
@@ -126,7 +129,7 @@ class Leg(BaseModel):
     def _consistent(self) -> Self:
         if (self.closing_odds is None) != (self.closing_seen is None):
             raise ValueError("closing_odds and closing_seen go together")
-        if self.player is not None and self.market in FEATURED_MARKETS:
+        if self.player is not None and self.market in TEAM_MARKETS:
             raise ValueError(
                 "a moneyline, a spread or a total is on a team: a player is for a prop"
             )
@@ -147,10 +150,11 @@ class Bet(BaseModel):
     # The game in words, such as "Dallas Cowboys at Kansas City Chiefs".
     event: Text
     kickoff: Moment | None = None
-    # The kind of wager: "h2h" for a moneyline, "spreads", "totals", or any other name,
-    # such as "parlay". A moneyline, a spread, a total and a player prop on a game looked
-    # up at the odds provider can be given a closing price, and so can a parlay whose
-    # every leg is.
+    # The kind of wager: "h2h" for a moneyline, "spreads", "totals", "alternate_spreads"
+    # and "alternate_totals" for a spread or a total at another number than the main line,
+    # or any other name, such as "parlay". A moneyline, a spread, a total, an alternate
+    # line and a player prop on a game looked up at the odds provider can be given a
+    # closing price, and so can a parlay whose every leg is.
     market: Text
     # The side taken: a team, "Over" or "Under", or whatever describes another kind of bet.
     selection: Text
@@ -237,7 +241,7 @@ class Bet(BaseModel):
     def _player_fits(self) -> Self:
         """A player is for a prop. A bet on a team names none, and nor does a parlay: each
         leg is matched with its own, so the parlay's would only read as if it were on him."""
-        if self.player is not None and self.market in FEATURED_MARKETS:
+        if self.player is not None and self.market in TEAM_MARKETS:
             raise ValueError(
                 "a moneyline, a spread or a total is on a team: a player is for a prop"
             )

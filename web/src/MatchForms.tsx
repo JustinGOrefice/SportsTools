@@ -23,11 +23,13 @@ const LEG_MARKETS: [string, string][] = [
   ["h2h", "Moneyline"],
   ["spreads", "Spread"],
   ["totals", "Total"],
+  ["alternate_spreads", "Alternate spread"],
+  ["alternate_totals", "Alternate total"],
   ["prop", "Player prop"],
 ];
 
 /** The leg markets with a line: a player's over or under has one too. */
-const WITH_A_LINE = new Set(["spreads", "totals", "prop"]);
+const WITH_A_LINE = new Set(["spreads", "totals", "alternate_spreads", "alternate_totals", "prop"]);
 
 interface Draft {
   game: string;

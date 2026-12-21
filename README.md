@@ -1508,7 +1508,7 @@ uv run sportstools bets add --book fanduel --game chiefs --market spreads \
 uv run sportstools bets import ~/Documents/my-bets.csv   # or add a whole file of them
 uv run sportstools bets list                             # every bet, newest first
 uv run sportstools bets close                            # read closing prices before kickoff
-uv run sportstools bets close --props                    # props too, a game at a time
+uv run sportstools bets close --props                    # props and alternate lines too
 uv run sportstools bets close --watch                    # keep running, read each near kickoff
 uv run sportstools bets link 2 --game chiefs             # match a bet logged with --event
 uv run sportstools bets leg 3 --game lions --market h2h --pick lions   # a parlay's leg
@@ -1532,19 +1532,21 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   day of the game, as in `--kickoff 2026-12-13`: a game that has ended is no longer
   listed, so the tool will not guess. A bet placed in play, or on a game that has ended,
   is logged with `--event`. `--event "Cowboys at Chiefs"` logs the game in your own words
-  without a lookup or a key, and takes the game's start in `--kickoff`. `--market` is `h2h`
-  for a moneyline, `spreads`, `totals`, or any other name, such as `parlay`. A spread or
-  a total on a looked-up game needs its line in `--point`. Odds are American, and
-  `--bonus-bet` marks a stake that was a bonus bet. The lookup is for the NFL unless
-  `--sport` names another sport by its key at The Odds API, as in `--sport basketball_nba`.
-  For a player prop, give the player's full name in `--player` and the side in `--pick`,
-  as in `--market player_pass_yds --player "First Last" --pick over --point 249.5`. The
-  log keeps your own words for any market but a moneyline, a spread or a total, which are
-  on a team and take no player. Nor does a parlay: each leg names its own player as it is
-  matched with `bets leg --player`. A file to import can carry a `player` column too, and a
-  log from before that column reads as it did. `bets player 2 "First Last"` names the
-  player of a prop already in the log, such as one logged before that column or without
-  `--player`, as the line `bets add` prints for it says.
+  without a lookup or a key, and takes the game's start in `--kickoff`. `--market` is
+  `h2h` for a moneyline, `spreads`, `totals`, `alternate_spreads` or `alternate_totals`
+  for a spread or a total you took at another number than the book's main line, or any
+  other name, such as `parlay`. A spread or a total on a looked-up game needs its line in
+  `--point`. Odds are American, and `--bonus-bet` marks a stake that was a bonus bet. The
+  lookup is for the NFL unless `--sport` names another sport by its key at The Odds API,
+  as in `--sport basketball_nba`. For a player prop, give the player's full name in
+  `--player` and the side in `--pick`, as in `--market player_pass_yds --player "First
+  Last" --pick over --point 249.5`. The log keeps your own words for any market but a
+  moneyline, a spread or a total, main or alternate, which are on a team and take no
+  player. Nor does a parlay: each leg names its own player as it is matched with `bets leg
+  --player`. A file to import can carry a `player` column too, and a log from before that
+  column reads as it did. `bets player 2 "First Last"` names the player of a prop already
+  in the log, such as one logged before that column or without `--player`, as the line
+  `bets add` prints for it says.
 - **Profit boosts.** Give `--odds` as the book listed them, before the boost, and the boost
   in `--boost`: `--boost 50` for a 50% boost on the profit. When the book caps the extra
   winnings, `--boost-cap 25` gives the most it adds, in dollars. The log keeps both beside
@@ -1565,19 +1567,19 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   boosted price beats the close by the boost alone, and what the boost added is shown
   beside it. A spread or total with no line gets no closing price.
 - **Closing prices without running anything.** `bets close --watch` keeps running and
-  reads each open bet's closing price 10 minutes before its game kicks off, or the
-  minutes `--lead` gives, once a game. It reads the log again every 5 minutes, so a bet
-  you add while it runs is picked up, and every game kicking off at the same time is read
-  in one call. So it costs one credit for each kind of market your open bets are on, for
-  each kickoff time with an open bet: a week with moneylines and spreads in three NFL
-  kickoff windows costs 6 credits, and a bet in every window on all three markets about
-  20, against the free plan's 500 a month. Each read is a fresh one, not one kept from
-  the last ten minutes. Player props are left out unless you add `--props`, which reads
-  them one game at a time at up to a credit for each prop market. A read that fails, or
-  whose prices can't be written because the log is open elsewhere, is tried once more a
-  minute later. A game that has started is not read, so a computer that
-  was asleep at the time misses it. When the month's credits are used up, The Odds API
-  refuses the read at no cost, and the watch says so. Stop it with Ctrl+C.
+  reads each open bet's closing price 10 minutes before its game kicks off, or the minutes
+  `--lead` gives, once a game. It reads the log again every 5 minutes, so a bet you add
+  while it runs is picked up, and every game kicking off at the same time is read in one
+  call. So it costs one credit for each kind of market your open bets are on, for each
+  kickoff time with an open bet: a week with moneylines and spreads in three NFL kickoff
+  windows costs 6 credits, and a bet in every window on all three markets about 20,
+  against the free plan's 500 a month. Each read is a fresh one, not one kept from the
+  last ten minutes. Player props and alternate lines are left out unless you add
+  `--props`, which reads them one game at a time at up to a credit for each of their
+  markets. A read that fails, or whose prices can't be written because the log is open
+  elsewhere, is tried once more a minute later. A game that has started is not read, so a
+  computer that was asleep at the time misses it. When the month's credits are used up,
+  The Odds API refuses the read at no cost, and the watch says so. Stop it with Ctrl+C.
 
   The watch runs where the log is. For the hosted copy that is the server, where it runs
   on its own with `--props` (Hosting). On a computer, leave it running in a
@@ -1603,6 +1605,19 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   Its `--market` must be The Odds API's key, such as `player_pass_yds`. A game whose props
   the provider will not read, such as for a misspelled key, is reported with the reason,
   and every other closing price is still saved.
+- **Alternate lines.** A spread or a total taken at another number than the book's main
+  line, such as over 52.5 when the main total is 44.5, is logged with `--market
+  alternate_spreads` or `--market alternate_totals` and its number in `--point`. Log it
+  that way, not as `spreads` or `totals`: a main line is compared with the book's main
+  line at the close, however far that has moved, which for an alternate line would be a
+  comparison with another bet altogether. An alternate line's closing price is the
+  book's price at your own number, among its alternate lines or as its main line if that
+  has moved there by kickoff, and its fair chance is the consensus of both, as the
+  promotions value it. It is read with the props, one game at a time with `bets close
+  --props` or `--watch --props`, together with the game's main spread or total, at up to 2
+  credits for the game, or 1 when the main market is read with every game anyway. When
+  the book no longer shows your number, the bet gets no closing price rather than one at
+  another number.
 - **Bets in your own words.** A bet logged with `--event` gets a closing price once it is
   matched to its game: `bets link 2 --game chiefs` looks the game up, which is free, and
   replaces your words with the game's. `--pick` gives the side as the book names it when
@@ -1611,12 +1626,13 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   under each such bet.
 - **Parlays.** Log a parlay with `--market parlay` and how many legs it has in `--legs`,
   then match each leg to its game with `bets leg`, giving its `--game`, `--market`,
-  `--pick` and, where it needs them, `--player` and `--point`. The legs are kept in the
-  log's `legs` column, and `bets close` reads each leg's close within the hour before its
-  own game, as `--watch` does near each leg's kickoff. Once every leg has a close, the
-  parlay's closing price is the closes of its legs multiplied together. A same-game
-  parlay gets none, since a book prices it as a whole, and nor does a parlay where a leg's
-  line moved, since the closes are then prices for another bet.
+  `--pick` and, where it needs them, `--player` and `--point`. A leg can be an alternate
+  line, by its own market as above. The legs are kept in the log's `legs` column, and
+  `bets close` reads each leg's close within the hour before its own game, as `--watch`
+  does near each leg's kickoff. Once every leg has a close, the parlay's closing price is
+  the closes of its legs multiplied together. A same-game parlay gets none, since a book
+  prices it as a whole, and nor does a parlay where a leg's line moved, since the closes
+  are then prices for another bet.
 - **Return.** Profit as a share of your own money staked on settled bets, overall and at
   each book. A bonus bet's stake is not your money, so it is not counted as staked.
 - **Year-end summary.** The winnings, losses and net of the bets that settled in a year,
@@ -2005,9 +2021,9 @@ code the command line runs, so the two cannot disagree:
   of them costs credits, and each is offered only while the bet can still get a closing
   price, before its game kicks off. Above the bets, **Closing prices** says which open bets
   kick off in the next 60 minutes, or which is next. **Read closing prices** reads them, as
-  `bets close` does, and **Read closing prices with props** reads the player props as
-  well, as `bets close --props` does. Each button says what its read costs before you
-  press it. What the page says about the log names these buttons and forms where the
+  `bets close` does, and **Read all closing prices** reads the player props and alternate
+  lines as well, as `bets close --props` does. Each button says what its read costs before
+  you press it. What the page says about the log names these buttons and forms where the
   command line names its commands.
 - **Review.** What `review` prints, on four tabs. Lineups has, for one league at a time,
   the lineups you set against the best there was each week and the tool's own, with the
@@ -2376,10 +2392,10 @@ reaches a stand-in for the bucket.
 - **Certificates run out:** a device's after 825 days and the CA's after ten years. Make
   new ones before then; `openssl x509 -enddate -noout -in ~/sportstools-ca/phone.pem` says
   when.
-- **Closing prices:** `close-watch` runs `bets close --watch --props` on the server, so each
-  open bet's closing price is read near its kickoff, player props included, at the credits
-  that Bet log describes. `docker compose logs close-watch` shows each read. It names your
-  bets, and only root on the server can read it.
+- **Closing prices:** `close-watch` runs `bets close --watch --props` on the server, so
+  each open bet's closing price is read near its kickoff, player props and alternate lines
+  included, at the credits that Bet log describes. `docker compose logs close-watch` shows
+  each read. It names your bets, and only root on the server can read it.
 - **Backups**, as NoNews's are: each night after 03:00 UTC, `backup` puts the bet log, the
   promotions and the bankroll rules in one archive in the volume's `backups/`, and keeps 7
   days of them. Every hour `backup-offsite` copies each new one to the bucket under
@@ -2449,7 +2465,7 @@ as JSON, `/api/bets/{bet_id}/link` matches a bet to its game with those of `bets
 `bets leg`, `/api/bets/{bet_id}/player` names a prop's player (`{"player": "First
 Last"}`), `/api/bets/{bet_id}/settle` settles an open bet (`{"result": "won"}`, with
 `payout` for a cash-out), `/api/bets/close` reads the closing prices due, as `bets close`
-does (`{"props": true}` reads the props too), and `/api/backtest/run` runs the backtest. Each needs the header `X-SportsTools: 1`, which another website cannot send
+does (`{"props": true}` reads the props and alternate lines too), and `/api/backtest/run` runs the backtest. Each needs the header `X-SportsTools: 1`, which another website cannot send
 through your browser. A value a path cannot use answers 422, saying which and why. On a
 network, two more do: `/api/login` takes the password as JSON (`{"password": "..."}`) and
 sets the session's cookie, and `/api/logout` ends the session.

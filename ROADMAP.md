@@ -1245,6 +1245,27 @@ credits, past the 20 allowed by default. Built that day:
   whole, since a line is never priced from part of it. On the same answer the boost then
   found a play at FanDuel, valued across four books and hedged at DraftKings.
 
+The bet log caught up the same day. A bet the promotions recommend on an alternate line
+had no way to get a closing price: `bets close` read only the three main markets and the
+player props, and a bet logged as a main total at an alternate number, over 52.5 when the
+main total was 44.5, was compared with the main total and reported an 8-point move. Built
+that day:
+
+- **Logged by its own market.** `bets add`, `bets leg` and the web app's forms take
+  `alternate_spreads` and `alternate_totals` as markets, on a team with a line, like a
+  main spread or total. A main line keeps its own market: only the market tells the tool,
+  before kickoff, that a bet needs its game read on its own, so the cost of a read is known
+  before it is made, and a main line keeps its cheaper read with every game.
+- **Read as a prop is.** An alternate line is read with the props, one game at a time,
+  with `bets close --props`, `--watch --props` (the server's `close-watch` already passes
+  it) and the Bets page's second button, now **Read all closing prices**. The game's main
+  spread or total is read beside it, unless the read of every game has it already.
+- **At its own number.** Its close is the book's price at the bet's number, among the
+  alternate lines or as the main line if that has moved there, at the longer price if both
+  show it, and its fair chance is the family consensus the promotions use. No other number
+  stands in, as it does for a main line or a prop whose line moved: alternate lines step
+  from one number to the next, so a nearby one is another bet.
+
 When the owner updated `promos.toml` on 2026-12-12, the boosted price from the day before
 was still in it: its game had been played, but it had no `expires`, only the day of its
 game, so it still counted as active and a read would have spent credits on a game that was

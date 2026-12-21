@@ -7,6 +7,7 @@ from sportstools.bets.closing import Capture, Missed, Target
 from sportstools.bets.report import (
     ClosingTally,
     Tally,
+    by_game_count,
     closing_line,
     closing_tally,
     line,
@@ -81,12 +82,54 @@ def test_bets_with_a_closing_price_are_compared_with_it() -> None:
         ("totals", "Over", 44.5, -108, "Over 44.5 -108"),
         ("parlay", "Three legs", None, 595, "Three legs (parlay) +595"),
         ("player_pass_yds", "Over", 250.5, -115, "Over 250.5 (player_pass_yds) -115"),
+        ("alternate_totals", "Over", 52.5, 250, "Over 52.5 (alternate total) +250"),
+        (
+            "alternate_spreads",
+            "Kansas City Chiefs",
+            -10.5,
+            200,
+            "Kansas City Chiefs -10.5 (alternate spread) +200",
+        ),
+        (
+            "alternate_spreads",
+            "Dallas Cowboys",
+            10.5,
+            -250,
+            "Dallas Cowboys +10.5 (alternate spread) -250",
+        ),
+        ("alternate_totals", "Over", None, 250, "Over (alternate_totals) +250"),
     ],
 )
 def test_a_side_reads_as_the_books_show_it(
     market: str, selection: str, point: float | None, odds: float, text: str
 ) -> None:
     assert line(market, selection, point, odds) == text
+
+
+def test_props_and_alternate_lines_are_counted_apart() -> None:
+    prop = bet(market="player_pass_yds", selection="Over", point=250.5, player="Quinn Backer")
+    alternate = bet(id=2, market="alternate_totals", selection="Over", point=52.5)
+
+    assert by_game_count([Target(prop)]) == "1 player prop"
+    assert by_game_count([Target(alternate), Target(alternate)]) == "2 alternate lines"
+    assert by_game_count([Target(prop), Target(alternate)]) == (
+        "1 player prop and 1 alternate line"
+    )
+
+
+def test_an_alternate_spread_s_closing_line_is_signed() -> None:
+    closed = bet(
+        market="alternate_spreads",
+        point=-10.5,
+        odds=220,
+        closing_odds=200,
+        closing_point=-10.5,
+        closing_seen=KICKOFF - timedelta(minutes=10),
+    )
+
+    assert closing_line(closed) == (
+        "Closing line: -10.5 at +200, seen 10 min before kickoff. Your price pays 6.7% more."
+    )
 
 
 def test_a_pick_names_the_book_and_the_stake() -> None:
@@ -276,9 +319,9 @@ def test_the_report_does_not_send_you_to_read_a_closing_price_no_open_bet_can_ha
         text = render_report(unreadable, NOW)
         assert (
             "  No bet has a closing price, and no open bet can be given one: that takes a "
-            "moneyline, a spread, a total or a player prop matched to its game, with --game or "
-            "`sportstools bets link`, or a parlay whose legs are matched with "
-            "`sportstools bets leg`."
+            "moneyline, a spread, a total, an alternate line or a player prop matched to its "
+            "game, with --game or `sportstools bets link`, or a parlay whose legs are matched "
+            "with `sportstools bets leg`."
         ) in text
         assert "Run `sportstools bets close`" not in text
     assert "  No bet has a closing price yet. Run `sportstools bets close`" in render_report(

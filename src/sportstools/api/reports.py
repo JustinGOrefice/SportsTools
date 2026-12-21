@@ -21,6 +21,7 @@ from sportstools.backtest.page import BacktestRun
 from sportstools.bets import report as bets_report
 from sportstools.bets import summary as bets_summary
 from sportstools.bets.bankroll import Standing
+from sportstools.bets.closing import Target
 from sportstools.bets.commands import (
     Due,
     Fields,
@@ -40,6 +41,7 @@ from sportstools.bets.steps import Steps
 from sportstools.bets.summary import YearSummary
 from sportstools.exposure import report as exposure_report
 from sportstools.exposure.tally import Exposure
+from sportstools.odds.consensus import alternate_line
 from sportstools.odds.models import Usage
 from sportstools.odds.the_odds_api import API_KEY_SETTING, NFL, ODDS_MAX_AGE
 from sportstools.outline import Item, nest
@@ -248,8 +250,8 @@ class ClosingOut(Schema):
 
     The page reads them only when one of its buttons is pressed, since a read costs
     credits: Read closing prices reads the moneylines, spreads and totals due, as `bets
-    close` does, and Read closing prices with props the player props as well, as `bets
-    close --props` does.
+    close` does, and Read all closing prices the player props and alternate lines as well,
+    as `bets close --props` does.
     """
 
     # What is due, and why a read cannot be made or what credits are left, in sentences.
@@ -260,8 +262,8 @@ class ClosingOut(Schema):
     # credits. 0 when the prices kept from the last ten minutes are reused.
     main: bool
     credits: int
-    # Whether a player prop is due, and the most reading the props as well adds to
-    # `credits`.
+    # Whether a player prop or an alternate line is due, and the most reading them as well
+    # adds to `credits`.
     props: bool
     prop_credits: int
 
@@ -279,16 +281,16 @@ class BetsPage(Schema):
 
 
 # The Bets page's buttons and forms, where the command line names its commands: Read
-# closing prices and Read closing prices with props (web/src/ClosingPrices.tsx), and the
-# forms under a bet (web/src/MatchForms.tsx).
+# closing prices and Read all closing prices (web/src/ClosingPrices.tsx), and the forms
+# under a bet (web/src/MatchForms.tsx).
 BETS_PAGE = Steps(
     close="Press Read closing prices",
-    close_props="Press Read closing prices with props",
+    close_props="Press Read all closing prices",
     match_rest="Match the rest under the bet",
     needs=(
-        "a moneyline, a spread, a total or a player prop matched to its game, looked up by "
-        "team as it is added or matched under the bet later, or a parlay whose legs are "
-        "matched under it"
+        "a moneyline, a spread, a total, an alternate line or a player prop matched to its "
+        "game, looked up by team as it is added or matched under the bet later, or a parlay "
+        "whose legs are matched under it"
     ),
     settle="Settle each one under it on the Log tab to record how it ended.",
 )
@@ -300,8 +302,8 @@ OTHER_PAGES = Steps(
     close_props=f"{BETS_PAGE.close_props} on the Bets page",
     match_rest="Match the rest on the Bets page",
     needs=(
-        "a moneyline, a spread, a total or a player prop matched to its game, or a parlay "
-        "whose legs are matched, on the Bets page"
+        "a moneyline, a spread, a total, an alternate line or a player prop matched to its "
+        "game, or a parlay whose legs are matched, on the Bets page"
     ),
     settle="Settle each one on the Bets page to record how it ended.",
 )
@@ -367,8 +369,9 @@ LINK_FORM = MatchFields(
     player="Fill in Player with the player's full name.",
     legs="fill in Legs with how many legs bet #{id} has, so it is known when all are in",
     leg_market=(
-        "a leg is a moneyline, a spread, a total or a player prop with its Player, so the "
-        "parlay can get a closing price, and {market} with no Player is none of them"
+        "a leg is a moneyline, a spread, a total, an alternate spread or total or a player "
+        "prop with its Player, so the parlay can get a closing price, and {market} with no "
+        "Player is none of them"
     ),
 )
 
@@ -416,7 +419,15 @@ class BetIn(Schema):
         Words | None,
         Field(description="With event, when the game starts; with game, the day of the game."),
     ] = None
-    market: Annotated[Words, Field(description="h2h, spreads, totals, parlay, or another name.")]
+    market: Annotated[
+        Words,
+        Field(
+            description=(
+                "h2h, spreads, totals, alternate_spreads, alternate_totals, parlay, or "
+                "another name."
+            )
+        ),
+    ]
     pick: Annotated[Words, Field(description="The side: a team, over or under.")]
     player: Annotated[Words | None, Field(description="For a player prop, the player.")] = None
     point: Annotated[Figure | None, Field(description="The line, such as -6.5 or 44.5.")] = None
@@ -502,7 +513,14 @@ class LegIn(Schema):
     kickoff: Annotated[
         Words | None, Field(description="The day of the game, for a parlay placed a while ago.")
     ] = None
-    market: Annotated[Words, Field(description="h2h, spreads, totals, or a player prop's key.")]
+    market: Annotated[
+        Words,
+        Field(
+            description=(
+                "h2h, spreads, totals, alternate_spreads, alternate_totals, or a player prop's key."
+            )
+        ),
+    ]
     pick: Annotated[Words, Field(description="The side: a team, over or under.")]
     player: Annotated[Words | None, Field(description="For a player prop, the player.")] = None
     point: Annotated[Figure | None, Field(description="The line, such as -6.5 or 44.5.")] = None
@@ -535,7 +553,12 @@ class CloseIn(Schema):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     props: Annotated[
-        bool, Field(description="Whether to read the player props too, a game at a time.")
+        bool,
+        Field(
+            description=(
+                "Whether to read the player props and alternate lines too, a game at a time."
+            )
+        ),
     ] = False
 
 
@@ -971,10 +994,9 @@ def closing_out(  # noqa: PLR0913 - each figure is the engine's, named
     if due_now:
         lines = [f"Kicking off in the next {found.minutes} minutes: {names(due_now)}."]
         if found.props:
-            kind = "is a player prop" if len(found.props) == 1 else "are player props"
             lines.append(
-                f"Of those, {names(found.props)} {kind}, read one game at a time at up to a "
-                "credit for each prop market on the game."
+                f"Of those, {_by_game_kinds(found.props)}, read one game at a time at up to a "
+                "credit for each of their markets on the game."
             )
     elif (upcoming := next_up(found, now)) is not None:
         lines = [f"No open bet kicks off in the next {found.minutes} minutes. {upcoming}"]
@@ -996,6 +1018,21 @@ def closing_out(  # noqa: PLR0913 - each figure is the engine's, named
         props=bool(found.props),
         prop_credits=prop_credits,
     )
+
+
+def _by_game_kinds(props: Sequence[Target]) -> str:
+    """Which of the bets and legs read one game at a time are player props and which are
+    alternate lines, as in "bet #3 is a player prop and bet #4 is an alternate line"."""
+    alternates = [target for target in props if alternate_line(target.pick.market)]
+    players = [target for target in props if not alternate_line(target.pick.market)]
+    said = []
+    if players:
+        kind = "is a player prop" if len(players) == 1 else "are player props"
+        said.append(f"{names(players)} {kind}")
+    if alternates:
+        kind = "is an alternate line" if len(alternates) == 1 else "are alternate lines"
+        said.append(f"{names(alternates)} {kind}")
+    return " and ".join(said)
 
 
 def bets_page(

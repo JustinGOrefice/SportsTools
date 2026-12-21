@@ -20,7 +20,8 @@ class Steps:
     # Reads the closing prices of the open bets about to kick off. It starts a sentence
     # such as "… within an hour of kickoff to read its closing price."
     close: str
-    # The same with the player props, which are read one game at a time and cost more.
+    # The same with the player props and alternate lines, which are read one game at a
+    # time and cost more.
     close_props: str
     # Matches a parlay's legs still unmatched. It starts "… so it can get a closing price."
     match_rest: str
@@ -38,8 +39,9 @@ COMMANDS = Steps(
     close_props="Run `sportstools bets close --props`",
     match_rest="Add the rest with `sportstools bets leg`",
     needs=(
-        "a moneyline, a spread, a total or a player prop matched to its game, with --game or "
-        "`sportstools bets link`, or a parlay whose legs are matched with `sportstools bets leg`"
+        "a moneyline, a spread, a total, an alternate line or a player prop matched to its "
+        "game, with --game or `sportstools bets link`, or a parlay whose legs are matched with "
+        "`sportstools bets leg`"
     ),
     settle="`sportstools bets settle` records how each one ended.",
 )

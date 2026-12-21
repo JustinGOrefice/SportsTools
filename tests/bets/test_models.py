@@ -114,6 +114,8 @@ def test_a_payout_overrides_what_the_odds_would_pay() -> None:
         ({"unknown": 1}, "Extra inputs"),
         ({"player": "Quinn Backer"}, "a moneyline, a spread or a total is on a team"),
         ({"market": "h2h", "point": None, "player": "Quinn Backer"}, "is on a team"),
+        ({"market": "alternate_totals", "player": "Quinn Backer"}, "is on a team"),
+        ({"market": "alternate_spreads", "player": "Quinn Backer"}, "is on a team"),
         ({"market": "player_pass_yds", "player": ""}, "at least 1 character"),
         ({"boost_cap": 25}, "boost_cap caps a boost: give the boost too"),
         ({"boost": 0}, "greater than 0"),
@@ -238,6 +240,14 @@ def test_a_parlay_keeps_its_legs_and_how_many_it_has() -> None:
         (PARLAY | {"leg_count": 2, "legs": [LEG | {"odds": 5}]}, "extra"),
         (PARLAY | {"leg_count": 2, "legs": [LEG | {"closing_odds": -110}]}, "closing_seen"),
         (PARLAY | {"leg_count": 2, "legs": [LEG | {"player": "Quinn Backer"}]}, "is on a team"),
+        (
+            PARLAY
+            | {
+                "leg_count": 2,
+                "legs": [LEG | {"market": "alternate_totals", "player": "Quinn Backer"}],
+            },
+            "is on a team",
+        ),
         (PARLAY | {"leg_count": 2, "legs": "not json"}, "legs is a JSON list"),
     ],
 )

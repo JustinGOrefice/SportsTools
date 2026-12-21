@@ -24,7 +24,16 @@ from sportstools.bets.closing import (
 )
 from sportstools.bets.models import Bet, Leg
 from sportstools.bets.steps import COMMANDS, Steps
-from sportstools.odds.models import BOOK_NAMES, MONEYLINE, OWNER_BOOKS, SPREADS, TOTALS, Usage
+from sportstools.odds.consensus import alternate_line
+from sportstools.odds.models import (
+    ALTERNATE_SPREADS,
+    BOOK_NAMES,
+    MONEYLINE,
+    OWNER_BOOKS,
+    SPREADS,
+    TOTALS,
+    Usage,
+)
 from sportstools.promos.report import age, money, when
 
 RESULT_NAMES = {
@@ -174,21 +183,42 @@ def count(number: int, noun: str) -> str:
     return f"{number} {noun}" if number == 1 else f"{number} {noun}s"
 
 
+def by_game_count(wanted: Sequence[Target]) -> str:
+    """How many player props and alternate lines are among the wanted bets and legs, read
+    one game at a time, in words, as in "1 player prop and 2 alternate lines"."""
+    alternates = sum(alternate_line(target.pick.market) for target in wanted)
+    props = len(wanted) - alternates
+    counted = [
+        *([count(props, "player prop")] if props else []),
+        *([count(alternates, "alternate line")] if alternates else []),
+    ]
+    return " and ".join(counted)
+
+
 def points(number: float) -> str:
     return f"{abs(number):g} point" + ("" if abs(number) == 1 else "s")
 
 
+# A spread's line is signed, main or alternate: Chiefs +6.5.
+_SPREAD_MARKETS = (SPREADS, ALTERNATE_SPREADS)
+
+
 def side(market: str, selection: str, point: float | None, player: str | None = None) -> str:
-    """A side and its line, as they would be read out, after a prop's player."""
+    """A side and its line, as they would be read out, after a prop's player. An alternate
+    line says so, as in "Over 52.5 (alternate total)"."""
     if player is not None:
         selection = f"{player} {selection}"
     if market == MONEYLINE:
         return f"{selection} moneyline"
     if point is None:
         return f"{selection} ({market})"
-    number = f"{point:+g}" if market == SPREADS else f"{point:g}"
-    known = market in (SPREADS, TOTALS)
-    return f"{selection} {number}" if known else f"{selection} {number} ({market})"
+    spread = market in _SPREAD_MARKETS
+    number = f"{point:+g}" if spread else f"{point:g}"
+    if market in (SPREADS, TOTALS):
+        return f"{selection} {number}"
+    if alternate_line(market):
+        return f"{selection} {number} (alternate {'spread' if spread else 'total'})"
+    return f"{selection} {number} ({market})"
 
 
 def line(
@@ -235,7 +265,8 @@ def _close_seen(pick: Pick) -> str:
     """A bet's or a leg's closing line or price, and how long before kickoff it was seen."""
     text = f"Closing price: {pick.closing_odds:+g}"
     if pick.closing_point is not None:
-        number = f"{pick.closing_point:+g}" if pick.market == SPREADS else f"{pick.closing_point:g}"
+        spread = pick.market in _SPREAD_MARKETS
+        number = f"{pick.closing_point:+g}" if spread else f"{pick.closing_point:g}"
         text = f"Closing line: {number} at {pick.closing_odds:+g}"
     before = lead_time(pick)
     if before is not None:

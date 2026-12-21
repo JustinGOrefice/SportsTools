@@ -23,12 +23,14 @@ const MARKETS: [string, string][] = [
   ["h2h", "Moneyline"],
   ["spreads", "Spread"],
   ["totals", "Total"],
+  ["alternate_spreads", "Alternate spread"],
+  ["alternate_totals", "Alternate total"],
   ["parlay", "Parlay"],
   ["other", "Player prop or other"],
 ];
 
 /** The markets a bet has a line in. */
-const WITH_A_LINE = new Set(["spreads", "totals", "other"]);
+const WITH_A_LINE = new Set(["spreads", "totals", "alternate_spreads", "alternate_totals", "other"]);
 
 interface Draft {
   book: "fanduel" | "draftkings";
