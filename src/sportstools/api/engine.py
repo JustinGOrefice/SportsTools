@@ -110,14 +110,18 @@ from sportstools.sleeper.lineup import LeagueLineup, fetch_leagues, fetch_lineup
 from sportstools.sleeper.models import League, User
 from sportstools.sleeper.ratelimit import RateLimiter
 from sportstools.smart_bets.pushes import LazyPushes, PushChances, load_push_chances
+from sportstools.trades.analysis import TradeError
 from sportstools.waivers.report import WaiverReport
 from sportstools.weekly import (
+    TradeOffer,
     Week,
     exposure,
     lineup_alerts,
     matchup_chances,
     start_sit,
+    team_trade,
     title_chances,
+    trade_teams,
     waiver_targets,
     week_over,
 )
@@ -165,6 +169,10 @@ NO_BET_LOG = (
     "There is no bet log at {path} yet. Add a bet here, which makes it, or import a file of "
     "bets with `sportstools bets import`."
 )
+
+# What the Trade tab says to an address that names players on one side of a trade only.
+# Its form asks for both before it looks.
+ONE_SIDED = "A trade needs a player on each side. Pick at least one to give and one to get."
 
 # The first season the review offers: Sleeper's fantasy football began in 2017.
 FIRST_SEASON = 2017
@@ -429,6 +437,32 @@ class Engine:
         """
         with self._week(None, refresh, league_id) as (context, lineups, _weeks):
             return title_chances(context, lineups)
+
+    def trade(
+        self,
+        league_id: str,
+        week: int | None = None,
+        give: Sequence[str] = (),
+        get: Sequence[str] = (),
+        *,
+        refresh: bool = False,
+    ) -> TradeOffer:
+        """The teams of one league to trade with, and what the trade asked about does for
+        both teams in it, as `sportstools trade` says. `give` and `get` name the players by
+        Sleeper id. A trade that cannot be looked at is not an error: the page keeps its
+        rosters to pick from, and says why."""
+        with self._week(week, refresh, league_id) as (context, lineups, weeks):
+            entry = lineups[0]
+            teams = trade_teams(context, entry)
+            offer = TradeOffer(teams, context.week, weeks.choices, weeks.current, give, get)
+            if not give and not get:
+                return offer
+            if not give or not get:
+                return replace(offer, refused=ONE_SIDED)
+            try:
+                return replace(offer, report=team_trade(context, entry, give, get))
+            except TradeError as error:
+                return replace(offer, refused=str(error))
 
     def exposure(self, week: int | None = None, *, refresh: bool = False) -> ExposureWeek:
         """What rides on each game across every league, and on the open bets."""

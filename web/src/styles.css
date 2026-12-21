@@ -611,6 +611,18 @@ th {
   white-space: normal;
 }
 
+/* A trade's values: whether the player is given or got, the player, then figures only. */
+.trade-values th:nth-child(2),
+.trade-values td:nth-child(2) {
+  text-align: left;
+  white-space: normal;
+}
+
+.trade-values th:nth-child(n + 3),
+.trade-values td:nth-child(n + 3) {
+  text-align: right;
+}
+
 /* The best player still there is a sentence: wide enough to take two or three lines, with
    the table scrolling sideways to it, rather than a word to a line. */
 .picks td:last-child,

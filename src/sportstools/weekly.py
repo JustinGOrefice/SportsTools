@@ -50,6 +50,7 @@ from sportstools.sleeper import SleeperClient
 from sportstools.sleeper.lineup import (
     UNKNOWN_SLOT,
     LeagueLineup,
+    TeamLineup,
     build_lineup,
     find_opponent,
     find_roster,
@@ -337,6 +338,50 @@ def _named_once(player_ids: Sequence[str], players: Mapping[str, Player]) -> Non
         seen.add(player_id)
 
 
+@dataclass(frozen=True)
+class TradeTeams:
+    """The teams of a league the owner can trade with, for him to pick the players from."""
+
+    entry: LeagueLineup
+    # Every other team in the league that has a player, by its roster's number. None of
+    # them when the owner has no team in the league.
+    others: Sequence[tuple[int, TeamLineup]]
+
+
+@dataclass(frozen=True)
+class TradeOffer:
+    """The teams of a league to trade with, and the trade asked about, if one was."""
+
+    teams: TradeTeams
+    week: int
+    # The weeks the page can pick from, and the week it is now.
+    weeks: Sequence[int]
+    current_week: int
+    # The players asked about, by Sleeper id: the owner's to give and another team's to get.
+    give: Sequence[str] = ()
+    get: Sequence[str] = ()
+    # What the trade does for both teams. None when no trade was asked about, or when it
+    # cannot be looked at, which `refused` says why.
+    report: TradeReport | None = None
+    refused: str | None = None
+
+
+def trade_teams(context: Week, entry: LeagueLineup) -> TradeTeams:
+    """Each other team in the owner's league, with its players, as a trade reads them."""
+    league = entry.league
+    if entry.lineup is None:
+        return TradeTeams(entry, ())
+    rosters = context.client.rosters(league.league_id)
+    mine = find_roster(rosters, context.user.user_id)
+    names = team_names(context.client, league, rosters)
+    others = tuple(
+        (roster.roster_id, build_lineup(league, roster, context.players, names[roster.roster_id]))
+        for roster in rosters
+        if (mine is None or roster.roster_id != mine.roster_id) and _held_by(roster)
+    )
+    return TradeTeams(entry, others)
+
+
 def team_trade(
     context: Week, entry: LeagueLineup, give: Sequence[str], get: Sequence[str]
 ) -> TradeReport:
@@ -491,6 +536,18 @@ def team_name(
             if member.user_id == owner:
                 return member.team_name or member.display_name or f"Team {roster_id}"
     return f"Team {roster_id}"
+
+
+def team_names(client: SleeperClient, league: League, rosters: Sequence[Roster]) -> dict[int, str]:
+    """Each roster's team name, as `team_name` gives it, from one read of the members."""
+    named = {
+        member.user_id: member.team_name or member.display_name
+        for member in client.league_users(league.league_id)
+    }
+    return {
+        roster.roster_id: named.get(roster.owner_id or "") or f"Team {roster.roster_id}"
+        for roster in rosters
+    }
 
 
 def _opponent_starters(league: League, theirs: Matchup) -> list[tuple[str, str | None]]:

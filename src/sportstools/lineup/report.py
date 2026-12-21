@@ -10,6 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from html import escape
+from typing import Protocol
 
 from sportstools.lineup import freshness
 from sportstools.lineup.advice import Advice, BenchCall, Call, Change, Move, Status
@@ -111,7 +112,28 @@ def percent(chance: float) -> str:
     return f"{chance:.0%}"
 
 
-def describe(player: PlayerOutlook) -> str:
+class Described(Protocol):
+    """What names a player in a report: a player with a projection, or one on a roster."""
+
+    @property
+    def name(self) -> str:
+        """His full name."""
+
+    @property
+    def position(self) -> str | None:
+        """His position, such as QB. None when Sleeper lists none."""
+
+    @property
+    def team(self) -> str | None:
+        """His NFL team. None for a free agent of the NFL."""
+
+    @property
+    def injury_status(self) -> str | None:
+        """His injury status as Sleeper lists it, such as Questionable. None when healthy."""
+
+
+def describe(player: Described) -> str:
+    """A player as the reports name him: "Name (QB, KC)", with his injury status after."""
     details = ", ".join(part for part in (player.position, player.team) if part)
     text = f"{player.name} ({details})" if details else player.name
     return f"{text} [{player.injury_status}]" if player.injury_status else text

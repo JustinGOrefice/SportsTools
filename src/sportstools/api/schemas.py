@@ -23,10 +23,14 @@ from sportstools.lineup.report import Report, TeamAdvice
 from sportstools.places import WEB_APP
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.projections.outlook import PlayerOutlook
-from sportstools.sleeper.lineup import LeagueLineup
+from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
+from sportstools.trades import report as trade_report
+from sportstools.trades.analysis import members
+from sportstools.trades.report import TradeReport
 from sportstools.waivers import report as waiver_report
 from sportstools.waivers.report import TeamWaivers
 from sportstools.waivers.targets import Target, WaiverAdvice, Watched
+from sportstools.weekly import TradeOffer
 
 
 class Schema(BaseModel):
@@ -307,6 +311,63 @@ class PlayoffsPage(Schema):
     notes: list[str]
 
 
+class TradePlayerOut(Schema):
+    player_id: str
+    # The player as the reports name him, such as "Quinn Backer (QB, KC) [Questionable]".
+    text: str
+
+
+class TradeTeamOut(Schema):
+    """Another team in the league, with the players a trade can get from it."""
+
+    roster_id: int
+    name: str
+    players: list[TradePlayerOut]
+
+
+class TradeSideOut(Schema):
+    # What the trade does for the team, in figures, and for the other team whether it helps.
+    heading: str
+    # Each week's change to the team's lineup, and the drops and pickups the trade makes.
+    lines: list[str]
+
+
+class TradeOut(Schema):
+    """A trade's worth to both teams in it, as `sportstools trade` prints it."""
+
+    # Who the trade is with and over which weeks, and who changes hands.
+    lead: list[str]
+    # Whether the trade is worth making for you, and why.
+    verdict: str
+    yours: TradeSideOut
+    theirs: TradeSideOut
+    # The players' values above a replacement player, and what they come to in all.
+    values_title: str
+    values: TableOut
+    values_lines: list[str]
+
+
+class TradePage(Schema):
+    league: LeagueOut
+    season: int
+    week: int
+    weeks: list[int]
+    current_week: int
+    # Your players, any of whom a trade can give. None when you have no team in the league.
+    yours: list[TradePlayerOut] | None
+    # Every other team in the league that has a player.
+    teams: list[TradeTeamOut]
+    # The players the address asks about, by Sleeper id.
+    give: list[str]
+    get: list[str]
+    # What the trade asked about does for both teams. None when none is asked about, or
+    # when it cannot be looked at, and `refused` says why.
+    trade: TradeOut | None
+    refused: str | None
+    # The command line's notes for the trade, or none when no trade is shown.
+    notes: list[str]
+
+
 class AlertOut(Schema):
     slot: str
     # Whether the slot will score nothing as it stands, rather than only perhaps, as with a
@@ -478,6 +539,57 @@ def overview_out(
         teams=[
             team_summary(team, counts.get(team.entry.league.league_id, 0)) for team in report.teams
         ],
+    )
+
+
+def _trade_players(lineup: TeamLineup) -> list[TradePlayerOut]:
+    """A team's players as a trade lists them: its starters, bench, reserve and taxi."""
+    return [
+        TradePlayerOut(player_id=player.player_id, text=lineup_report.describe(player))
+        for player in members(lineup)
+    ]
+
+
+def trade_out(report: TradeReport) -> TradeOut:
+    analysis = report.analysis
+    later = analysis.counts_later
+    header, rows = trade_report.value_table(analysis.yours, counts_later=later)
+    return TradeOut(
+        lead=trade_report.lead_lines(report),
+        verdict=trade_report.verdict_line(analysis.yours, counts_later=later),
+        yours=TradeSideOut(
+            heading=trade_report.side_heading(analysis.yours, yours=True, counts_later=later),
+            lines=trade_report.side_lines(analysis.yours, yours=True, counts_later=later),
+        ),
+        theirs=TradeSideOut(
+            heading=trade_report.side_heading(analysis.theirs, yours=False, counts_later=later),
+            lines=trade_report.side_lines(analysis.theirs, yours=False, counts_later=later),
+        ),
+        values_title=trade_report.VALUE_TITLE,
+        values=TableOut(header=header, rows=rows),
+        values_lines=trade_report.value_summary(analysis.yours),
+    )
+
+
+def trade_page(offer: TradeOffer) -> TradePage:
+    """The teams to trade with in one league, and the trade asked about, if one was."""
+    entry, report = offer.teams.entry, offer.report
+    return TradePage(
+        league=league_out(entry),
+        season=int(entry.league.season),
+        week=offer.week,
+        weeks=list(offer.weeks),
+        current_week=offer.current_week,
+        yours=_trade_players(entry.lineup) if entry.lineup is not None else None,
+        teams=[
+            TradeTeamOut(roster_id=roster_id, name=team.team_name, players=_trade_players(team))
+            for roster_id, team in offer.teams.others
+        ],
+        give=list(offer.give),
+        get=list(offer.get),
+        trade=trade_out(report) if report is not None else None,
+        refused=offer.refused,
+        notes=[*trade_report.notes_for(report, WEB_APP), ATTRIBUTION] if report else [],
     )
 
 

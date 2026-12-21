@@ -26,6 +26,29 @@ describe("parse", () => {
     });
   });
 
+  it("reads a league's trade, with the players it names on each side", () => {
+    expect(parse("#/leagues/8001/trade")).toEqual({
+      page: "league",
+      leagueId: "8001",
+      tab: "trade",
+      picks: { give: [], get: [] },
+    });
+    expect(parse("#/leagues/8001/trade?week=16&give=101&give=KC&get=201")).toEqual({
+      page: "league",
+      leagueId: "8001",
+      tab: "trade",
+      week: 16,
+      picks: { give: ["101", "KC"], get: ["201"] },
+    });
+    // Anything that cannot be a Sleeper id is not a player.
+    expect(parse("#/leagues/8001/trade?give=a%20b&give=101&get=")).toEqual({
+      page: "league",
+      leagueId: "8001",
+      tab: "trade",
+      picks: { give: ["101"], get: [] },
+    });
+  });
+
   it("reads the alerts page, with the week it asks for", () => {
     expect(parse("#/alerts")).toEqual({ page: "alerts" });
     expect(parse("#/alerts?week=16")).toEqual({ page: "alerts", week: 16 });
@@ -197,6 +220,13 @@ describe("parse", () => {
       tab: "waivers",
       week: 14,
     });
+    expect(parse(links.trade("a/b c", 16, { give: ["101", "102"], get: ["201"] }))).toEqual({
+      page: "league",
+      leagueId: "a/b c",
+      tab: "trade",
+      week: 16,
+      picks: { give: ["101", "102"], get: ["201"] },
+    });
     expect(parse(links.dashboard())).toEqual({ page: "dashboard" });
     expect(parse(links.dashboard(14))).toEqual({ page: "dashboard", week: 14 });
     expect(parse(links.exposure())).toEqual({ page: "exposure" });
@@ -241,6 +271,10 @@ describe("links", () => {
     expect(links.matchup("123", 14)).toBe("#/leagues/123/matchup?week=14");
     expect(links.playoffs("123")).toBe("#/leagues/123/playoffs");
     expect(links.playoffs("123", 14)).toBe("#/leagues/123/playoffs?week=14");
+    expect(links.trade("123")).toBe("#/leagues/123/trade");
+    expect(links.trade("123", 14, { give: ["101"], get: ["201", "202"] })).toBe(
+      "#/leagues/123/trade?week=14&give=101&get=201&get=202",
+    );
     expect(links.exposure()).toBe("#/exposure");
     expect(links.exposure(14)).toBe("#/exposure?week=14");
     expect(links.alerts()).toBe("#/alerts");

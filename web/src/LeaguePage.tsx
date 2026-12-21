@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import { paths } from "./api";
 import {
   Card,
@@ -6,15 +8,17 @@ import {
   Lines,
   Loaded,
   Notes,
+  Outline,
   PlayerName,
   Prose,
   ReloadButton,
   Tag,
   WeekPicker,
 } from "./components";
+import { Field } from "./forms";
 import { describe, points } from "./format";
-import { links } from "./router";
-import type { LeagueTab } from "./router";
+import { go, links } from "./router";
+import type { LeagueTab, Picks } from "./router";
 import type {
   BenchCall,
   Call,
@@ -29,6 +33,10 @@ import type {
   Race,
   Side,
   Starter,
+  Trade,
+  TradePage,
+  TradePlayer,
+  TradeSide,
   Waivers,
   WaiversPage,
 } from "./types";
@@ -476,14 +484,205 @@ function PlayoffsTab({ leagueId }: { leagueId: string }) {
   );
 }
 
+/** The ids of the players picked, in the order their team lists them. */
+function picked(players: TradePlayer[], chosen: Set<string>): string[] {
+  return players.filter((player) => chosen.has(player.player_id)).map((player) => player.player_id);
+}
+
+/** A box for each player of one side of a trade, ticked when he is in it. */
+function PlayerChecks({
+  legend,
+  players,
+  chosen,
+  set,
+}: {
+  legend: string;
+  players: TradePlayer[];
+  chosen: Set<string>;
+  set: (chosen: Set<string>) => void;
+}) {
+  return (
+    <fieldset className="trade-side">
+      <legend>{legend}</legend>
+      {players.map((player) => (
+        <label key={player.player_id} className="check">
+          <input
+            type="checkbox"
+            checked={chosen.has(player.player_id)}
+            onChange={(event) => {
+              const next = new Set(chosen);
+              if (event.target.checked) next.add(player.player_id);
+              else next.delete(player.player_id);
+              set(next);
+            }}
+          />{" "}
+          {player.text}
+        </label>
+      ))}
+    </fieldset>
+  );
+}
+
+/**
+ * Picks a trade: the team to trade with, the players of yours to give and the players of
+ * theirs to get. Looking at it puts the players in the address, which asks the service for
+ * the trade, so a reload or a shared link shows the same one.
+ */
+function TradeForm({
+  page,
+  yours,
+  leagueId,
+  week,
+}: {
+  page: TradePage;
+  yours: TradePlayer[];
+  leagueId: string;
+  week: number | undefined;
+}) {
+  // The team the address's players are got from, or the only other team there is.
+  const asked = page.teams.find((team) =>
+    team.players.some((player) => page.get.includes(player.player_id)),
+  );
+  const only = page.teams.length === 1 ? page.teams[0] : undefined;
+  const [teamId, setTeamId] = useState<number | null>((asked ?? only)?.roster_id ?? null);
+  const [give, setGive] = useState(() => new Set(page.give));
+  const [get, setGet] = useState(() => new Set(page.get));
+  const team = page.teams.find((found) => found.roster_id === teamId);
+  const picks: Picks = { give: picked(yours, give), get: team ? picked(team.players, get) : [] };
+  return (
+    <form
+      className="bet-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        go(links.trade(leagueId, week, picks));
+      }}
+    >
+      <Field id="trade-team" label="Trade with">
+        <select
+          id="trade-team"
+          value={teamId ?? ""}
+          onChange={(event) => {
+            setTeamId(Number(event.target.value));
+            // The players to get are on the team picked, so a new team starts with none.
+            setGet(new Set());
+          }}
+        >
+          {teamId === null && (
+            <option value="" disabled>
+              Pick a team
+            </option>
+          )}
+          {page.teams.map((other) => (
+            <option key={other.roster_id} value={other.roster_id}>
+              {other.name}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <PlayerChecks legend="You give" players={yours} chosen={give} set={setGive} />
+      {team && (
+        <PlayerChecks
+          legend={`You get from ${team.name}`}
+          players={team.players}
+          chosen={get}
+          set={setGet}
+        />
+      )}
+      <button type="submit" disabled={picks.give.length === 0 || picks.get.length === 0}>
+        Look at this trade
+      </button>
+    </form>
+  );
+}
+
+/** What a trade does for one team, as a card with its weeks, drops and pickups under it. */
+function sideItem(side: TradeSide) {
+  return { text: side.heading, items: side.lines.map((line) => ({ text: line, items: [] })) };
+}
+
+/** A trade's worth to both teams in it, in the engine's words, as `sportstools trade` prints it. */
+function TradeSection({ trade }: { trade: Trade }) {
+  return (
+    <section aria-label="The trade">
+      <div className="card">
+        <Lines lines={trade.lead} />
+        <p>
+          <strong>
+            <Prose text={trade.verdict} />
+          </strong>
+        </p>
+      </div>
+      <Outline items={[sideItem(trade.yours), sideItem(trade.theirs)]} />
+      <h2>{trade.values_title}</h2>
+      <DataTable table={trade.values} label={trade.values_title} className="trade-values" />
+      <Lines lines={trade.values_lines} soft />
+    </section>
+  );
+}
+
+/**
+ * Looks at a trade, as `sportstools trade` does: pick the players, then the service says
+ * what the trade does for both teams. The players picked stay in the address.
+ */
+function TradeTab({ leagueId, week, picks }: TabProps & { picks: Picks }) {
+  const { report, reloading, reload } = useReport<TradePage>(paths.trade(leagueId), {
+    week,
+    give: picks.give,
+    get: picks.get,
+  });
+  return (
+    <Loaded
+      report={report}
+      back={
+        week === undefined ? undefined : { href: links.trade(leagueId), text: "Show this week" }
+      }
+    >
+      {(page) => (
+        <>
+          <div className="heading">
+            <h1>{page.league.name}</h1>
+            <ReloadButton reloading={reloading} reload={reload} />
+          </div>
+          <Team league={page.league} week={page.week} />
+          <WeekPicker
+            weeks={page.weeks}
+            current={page.current_week}
+            week={page.week}
+            to={(chosen) => links.trade(leagueId, chosen, picks)}
+          />
+          {page.yours !== null && page.teams.length > 0 && (
+            <TradeForm
+              key={`${page.give.join(",")}/${page.get.join(",")}`}
+              page={page}
+              yours={page.yours}
+              leagueId={leagueId}
+              week={week}
+            />
+          )}
+          {page.refused !== null && (
+            <p className="error" role="alert">
+              <Prose text={page.refused} />
+            </p>
+          )}
+          {page.trade !== null && <TradeSection trade={page.trade} />}
+          <Notes notes={page.notes} />
+        </>
+      )}
+    </Loaded>
+  );
+}
+
 const TABS: [LeagueTab, string][] = [
   ["lineup", "Lineup"],
   ["matchup", "Matchup"],
   ["waivers", "Waivers"],
   ["playoffs", "Playoffs"],
+  ["trade", "Trade"],
 ];
 
-function Tab({ tab, leagueId, week }: TabProps & { tab: LeagueTab }) {
+const NO_PICKS: Picks = { give: [], get: [] };
+
+function Tab({ tab, leagueId, week, picks }: TabProps & { tab: LeagueTab; picks: Picks }) {
   switch (tab) {
     case "lineup":
       return <LineupTab leagueId={leagueId} week={week} />;
@@ -493,10 +692,17 @@ function Tab({ tab, leagueId, week }: TabProps & { tab: LeagueTab }) {
       return <WaiversTab leagueId={leagueId} week={week} />;
     case "playoffs":
       return <PlayoffsTab leagueId={leagueId} />;
+    case "trade":
+      return <TradeTab leagueId={leagueId} week={week} picks={picks} />;
   }
 }
 
-export function LeaguePage({ leagueId, tab, week }: TabProps & { tab: LeagueTab }) {
+export function LeaguePage({
+  leagueId,
+  tab,
+  week,
+  picks = NO_PICKS,
+}: TabProps & { tab: LeagueTab; picks?: Picks }) {
   return (
     <main>
       <nav className="tabs" aria-label="League">
@@ -510,7 +716,7 @@ export function LeaguePage({ leagueId, tab, week }: TabProps & { tab: LeagueTab 
           </a>
         ))}
       </nav>
-      <Tab tab={tab} leagueId={leagueId} week={week} />
+      <Tab tab={tab} leagueId={leagueId} week={week} picks={picks} />
     </main>
   );
 }
