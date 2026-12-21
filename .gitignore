@@ -55,3 +55,5 @@ bankroll.toml
 *.p12
 ca.key
 deploy/caddy/client-ca.pem
+# The off-server bucket's keys (deploy/offsite.env.example).
+deploy/offsite.env

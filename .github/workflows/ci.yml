@@ -181,3 +181,46 @@ jobs:
           done
           echo "health: $status"
           exit 1
+      # rclone's own S3 server stands in for the bucket, so the copier runs as on the server.
+      - name: Backups are made each night and copied off the server
+        working-directory: deploy
+        run: |
+          printf '%s\n' OFFSITE_BUCKET=made-up-bucket OFFSITE_PROVIDER=Rclone \
+            OFFSITE_ENDPOINT=http://bucket:8080 OFFSITE_ACCESS_KEY_ID=made-up-key \
+            OFFSITE_SECRET_ACCESS_KEY=made-up-secret > offsite.env
+          docker compose up --no-start backup backup-offsite
+          docker run -d --name bucket --network sportstools_default --entrypoint sh \
+            rclone/rclone:1 -c 'mkdir -p /srv/made-up-bucket &&
+              exec rclone serve s3 --addr :8080 --auth-key made-up-key,made-up-secret /srv'
+          echo "A backup of a made-up bet log, made before the nightly loop starts"
+          printf 'a made-up bet log\n' | docker compose run --rm -T backup \
+            sh -c 'cat > /data/bets.csv && sportstools backup --to /data/backups' \
+            > "$RUNNER_TEMP/backup.txt"
+          cat "$RUNNER_TEMP/backup.txt"
+          grep -q '^Backed up bets.csv to /data/backups/sportstools-' "$RUNNER_TEMP/backup.txt"
+          docker compose up -d backup backup-offsite
+          echo "The copier sends it to the bucket, under sportstools/"
+          for i in $(seq 1 30); do
+            docker exec bucket ls /srv/made-up-bucket/sportstools > "$RUNNER_TEMP/copied.txt" \
+              2> /dev/null && [ -s "$RUNNER_TEMP/copied.txt" ] && break
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/copied.txt"
+          grep -qx 'sportstools-[0-9]\{8\}-[0-9]\{4\}\.tar\.gz' "$RUNNER_TEMP/copied.txt" \
+            || { docker compose logs backup-offsite; exit 1; }
+          docker exec bucket tar -xzOf \
+            "/srv/made-up-bucket/sportstools/$(cat "$RUNNER_TEMP/copied.txt")" bets.csv \
+            > "$RUNNER_TEMP/restored.txt"
+          grep -qx 'a made-up bet log' "$RUNNER_TEMP/restored.txt"
+          echo "The nightly loop runs, without the web service's health check"
+          for i in $(seq 1 15); do
+            docker compose logs backup > "$RUNNER_TEMP/nightly.txt"
+            grep -q 'each day after 03:00 UTC, and keeping 7 days' "$RUNNER_TEMP/nightly.txt" && break
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/nightly.txt"
+          grep -q 'each day after 03:00 UTC, and keeping 7 days' "$RUNNER_TEMP/nightly.txt"
+          test "$(docker inspect --format '{{.State.Status}}' sportstools-backup-1)" = running
+          test "$(docker inspect --format \
+            '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' \
+            sportstools-backup-1)" = none

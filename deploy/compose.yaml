@@ -2,7 +2,8 @@
 # a device with one of the owner's client certificates (caddy/sportstools.caddy). Setup and
 # updates are in README.md, Hosting. Run from this folder:
 #   docker compose up -d --build
-# Settings and secrets go in deploy/.env (start from .env.example; git ignores .env).
+# Settings and secrets go in deploy/.env (start from .env.example; git ignores .env), and
+# the off-server bucket's in deploy/offsite.env (start from offsite.env.example).
 
 # A name of its own: NoNews's project, also in a folder named deploy, would otherwise share
 # the name "deploy", and each would take the other's containers for its own.
@@ -32,8 +33,64 @@ services:
     mem_limit: 768m
     logging: *logging
 
+  # Each night after 03:00 UTC, the bet log, the promotions and the bankroll rules in one
+  # archive in /data/backups, kept 7 days, as NoNews's backups are (README.md, Hosting).
+  backup:
+    image: sportstools
+    # The image built for the service above, never one of that name from a registry.
+    pull_policy: never
+    restart: unless-stopped
+    command: ["sportstools", "backup", "--nightly", "--to", "/data/backups"]
+    volumes:
+      - data:/data
+    network_mode: none
+    # The image's check asks the web service, which runs in the container above.
+    healthcheck:
+      disable: true
+    # Twice what the command was measured to use (71 MB).
+    mem_limit: 160m
+    logging: *logging
+
+  # Every hour, copies each new archive to the bucket NoNews's backups go to, under
+  # sportstools/, once deploy/offsite.env names it. Only this container gets those keys, and
+  # it reads the backups without being able to change them. A copy never overwrites one
+  # already there, and the bucket's lifecycle rule deletes it after 30 days.
+  backup-offsite:
+    image: rclone/rclone:1
+    restart: unless-stopped
+    env_file:
+      - path: offsite.env
+        required: false
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        if [ -z "$$OFFSITE_BUCKET" ]; then
+          echo "offsite.env sets no OFFSITE_BUCKET: backups stay on this server only."
+          exec sleep infinity
+        fi
+        export RCLONE_CONFIG_OFFSITE_TYPE=s3
+        export RCLONE_CONFIG_OFFSITE_PROVIDER="$${OFFSITE_PROVIDER:-Other}"
+        export RCLONE_CONFIG_OFFSITE_ENDPOINT="$${OFFSITE_ENDPOINT:-}"
+        export RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID="$$OFFSITE_ACCESS_KEY_ID"
+        export RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY="$$OFFSITE_SECRET_ACCESS_KEY"
+        export RCLONE_CONFIG_OFFSITE_NO_CHECK_BUCKET=true
+        # The backup service makes the folder as it starts.
+        until [ -d /data/backups ]; do sleep 10; done
+        while true; do
+          rclone copy /data/backups "offsite:$$OFFSITE_BUCKET/sportstools" \
+            --include "sportstools-*.tar.gz" --immutable \
+            || echo "off-server backup copy failed; trying again in an hour"
+          sleep 3600
+        done
+    volumes:
+      - data:/data:ro
+    # rclone copying a few small files uses well under this.
+    mem_limit: 128m
+    logging: *logging
+
 volumes:
-  # The bet log, promotions, bankroll rules, the store of backtest runs and the download cache.
+  # The bet log, promotions, bankroll rules, their backups, the store of backtest runs and
+  # the download cache.
   data:
 
 networks:

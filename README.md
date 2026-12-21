@@ -52,6 +52,7 @@ uv run sportstools smart-bets    # the prices at your books that beat the fair p
 uv run sportstools check-estimate  # measure the estimate for a line with one side (spends credits)
 uv run sportstools futures         # the competitions with futures, and which books price one
 uv run sportstools bets report   # the return and closing-line value of the bets you log
+uv run sportstools backup        # the bet log, promotions and bankroll rules in one dated archive
 uv run sportstools backtest      # how the projections and the confidence figures did on past weeks
 scripts/serve.sh                  # the web app at http://127.0.0.1:8000 (needs Node.js)
 uv run sportstools password       # set the password the web app asks for on your network
@@ -1619,6 +1620,20 @@ them, because a promotion's terms and a hedge's sums do, and it marks a stake or
 that is over them. If gambling is a problem for you or someone you know, call
 1-800-GAMBLER (1-800-426-2537).
 
+### Backups
+
+`sportstools backup` puts the bet log, the promotions and the bankroll rules in one archive,
+`sportstools-YYYYMMDD-HHMM.tar.gz`, named for the time in UTC it was made, and deletes the
+archives older than 7 days (`--keep DAYS`), except the newest. A file you haven't made yet
+is left out. The archives go in `backups` in the data folder, or where `--to DIR` says, and
+on Linux and macOS only you can read them. `--nightly` keeps running and backs up once a day
+after 03:00 UTC (`--hour`), which is how the hosted copy backs up (Hosting). To restore one,
+unpack the file you want over the current one, after setting that aside:
+
+```bash
+tar -xzf sportstools-20261221-0330.tar.gz bets.csv
+```
+
 ## Backtest
 
 `sportstools backtest` replays past weeks to check the projections and the confidence
@@ -2218,19 +2233,22 @@ second lock behind it. Nobody else gets as far as the login page.
 | File | What it is |
 |------|------------|
 | `Dockerfile` | The service with the built web app, run as `sportstools serve --host 0.0.0.0 --behind-proxy` by a user of its own |
-| `deploy/compose.yaml` | The `sportstools` service and its `data` volume, on the `sportstools-proxy` network that NoNews's compose file makes, with no port published |
+| `deploy/compose.yaml` | The `sportstools` service and its `data` volume, on the `sportstools-proxy` network that NoNews's compose file makes, with no port published; and `backup` and `backup-offsite`, which back the files up each night and copy the backups off the server |
+| `deploy/offsite.env.example` | The off-server bucket's settings, which only `backup-offsite` reads |
 | `deploy/caddy/sportstools.caddy` | The site, which NoNews's Caddy imports from that folder |
 | `deploy/client-certs.sh` | Makes the CA, and a certificate for each device |
 
 `--behind-proxy` is for a service that only a proxy serving https can reach. The service
 listens without https of its own, takes the device's address and scheme from what the
 proxy forwards, and asks for the password on any `--host`, `127.0.0.1` included. The data
-volume holds the bet log, the promotions, the bankroll rules, the store of logins and
-backtest runs, and the download cache. The image sets their paths, and the server's
-`deploy/.env` holds only your Sleeper username, your Odds API key and the password's hash.
+volume holds the bet log, the promotions, the bankroll rules, their backups, the store of
+logins and backtest runs, and the download cache. The image sets their paths, and the
+server's `deploy/.env` holds only your Sleeper username, your Odds API key and the
+password's hash, and `deploy/offsite.env` only the bucket's settings.
 
 The image, the compose file and the site are checked in CI: the image runs behind Caddy,
-and a request without a certificate, or with one from another CA, is refused.
+a request without a certificate, or with one from another CA, is refused, and a backup
+reaches a stand-in for the bucket.
 
 #### First setup
 
@@ -2260,6 +2278,17 @@ and a request without a certificate, or with one from another CA, is refused.
    `SPORTSTOOLS_PASSWORD_HASH=` line it writes to `.env` there. Then copy the CA's
    certificate, and only that, from your computer:
    `scp ~/sportstools-ca/client-ca.pem <server>:SportsTools/deploy/caddy/`.
+
+   Backups go to the bucket NoNews's own go to, under `sportstools/`, so the copier takes
+   NoNews's settings for it, which only it reads:
+
+   ```bash
+   (umask 077; grep '^OFFSITE_' ~/NoNews/deploy/.env > offsite.env)
+   ```
+
+   NoNews's lifecycle rule deletes the copies there after 30 days if it covers the whole
+   bucket. If it covers only NoNews's folder, add one for `sportstools/` in the provider's
+   console.
 4. **Turn the site on in NoNews's `deploy/.env`**, as NoNews's wiki (Hosting) says:
 
    ```bash
@@ -2275,7 +2304,8 @@ and a request without a certificate, or with one from another CA, is refused.
    docker compose up -d
    ```
 5. **Start SportsTools**, in `SportsTools/deploy`: `docker compose up -d --build`. After a
-   minute `docker compose ps` shows it healthy.
+   minute `docker compose ps` shows the service healthy, and `backup` and `backup-offsite`
+   running.
 6. **Move your files onto the server**, from your computer, so that there is one bet log:
 
    ```bash
@@ -2311,9 +2341,24 @@ and a request without a certificate, or with one from another CA, is refused.
 - **Certificates run out:** a device's after 825 days and the CA's after ten years. Make
   new ones before then; `openssl x509 -enddate -noout -in ~/sportstools-ca/phone.pem` says
   when.
-- **Backups:** the data volume is not yet in NoNews's nightly backups. Until it is, copy
-  the bet log off now and then:
-  `ssh <server> "cd SportsTools/deploy && docker compose exec -T sportstools cat /data/bets.csv" > bets-backup.csv`.
+- **Backups**, as NoNews's are: each night after 03:00 UTC, `backup` puts the bet log, the
+  promotions and the bankroll rules in one archive in the volume's `backups/`, and keeps 7
+  days of them. Every hour `backup-offsite` copies each new one to the bucket under
+  `sportstools/`, where it is never written over and the lifecycle rule deletes it after 30
+  days. `docker compose logs backup backup-offsite` shows each. To make one now:
+  `docker compose exec backup sportstools backup --to /data/backups`.
+- **Restoring a backup:** list them, set the current file aside, and unpack the one you
+  want over it. Leave out `bets.csv` to restore all three files:
+
+  ```bash
+  docker compose exec backup ls /data/backups
+  docker compose exec backup cp /data/bets.csv /data/bets.csv.before-restore
+  docker compose exec backup tar -xzf /data/backups/sportstools-YYYYMMDD-HHMM.tar.gz -C /data bets.csv
+  ```
+
+  For a copy from the bucket, download it in the provider's console, send it in, and unpack
+  it the same way from `/tmp/restore.tar.gz`:
+  `ssh <server> "cd SportsTools/deploy && docker compose exec -T backup sh -c 'cat > /tmp/restore.tar.gz'" < sportstools-YYYYMMDD-HHMM.tar.gz`.
 - **Memory:** the container is held to 768 MB, twice the most it was measured to use, so
   it cannot take what NoNews needs.
 
@@ -2450,6 +2495,8 @@ src/sportstools/   the package
                     projection source against another
   api/              the FastAPI service behind the web app, its login, and the `serve` and
                     `password` commands
+  backup/           the `backup` command: dated archives of the bet log, the promotions
+                    and the bankroll rules, and the nightly loop
   weekly.py         one week's lineup, waiver, value, trade, alert, matchup, playoff and
                     exposure work, shared by the CLI and the service
   betting.py        the promotions and smart bets work, shared the same way
@@ -2459,6 +2506,8 @@ src/sportstools/   the package
   cli.py            the command line
   config.py         the settings, read from the environment and `.env`
 web/                the web app: React and TypeScript, built by Vite
+deploy/             the hosted copy's compose file, its Caddy site and the client
+                    certificate script (Hosting); `Dockerfile` builds its image
 tests/              pytest tests
 scripts/            `serve.sh`, which builds and runs the web app, `phone-cert.sh`, which
                     makes the certificate a phone needs to install it, and
