@@ -9,9 +9,10 @@ service.
 
 Each game is read once, at the lead before its kickoff, and every game kicking off then
 is read in the same call, so a week costs a credit or so for each kickoff time with an
-open bet on it. A price read with `bets close` an hour out is read again nearer kickoff,
-and the later one stands. When the month's credits are used up, The Odds API refuses the
-read at no cost, and the watch says so and does not try that game again.
+open bet on it. Player props and alternate lines are read one game at a time, and only
+when the watch is told to. A price read with `bets close` an hour out is read again nearer
+kickoff, and the later one stands. When the month's credits are used up, The Odds API
+refuses the read at no cost, and the watch says so and does not try that game again.
 """
 
 from collections.abc import Callable, Iterable, Sequence
@@ -27,10 +28,17 @@ from sportstools.bets.closing import (
     prop_reads,
     targets,
 )
-from sportstools.bets.commands import OpenOdds, failure, keep_closes, names, read_prices
+from sportstools.bets.commands import (
+    OpenOdds,
+    failure,
+    featured_markets,
+    keep_closes,
+    names,
+    read_prices,
+)
 from sportstools.bets.log import read_log
 from sportstools.bets.models import Bet, BetsError
-from sportstools.bets.report import count, render_capture
+from sportstools.bets.report import by_game_count, count, render_capture
 from sportstools.bets.steps import COMMANDS
 from sportstools.odds.consensus import CONSENSUS_BOOKS
 from sportstools.odds.models import Event, OddsError, OddsKeyError, OddsQuotaError
@@ -116,9 +124,10 @@ class Watch:
         """Watch until stopped, which Ctrl+C does."""
         minutes = int(self._lead.total_seconds() // 60)
         props = (
-            "Player props are read too, at up to a credit for each prop market on a game."
+            "Player props and alternate lines are read too, one game at a time, at up to a "
+            "credit for each of their markets on a game."
             if self._props
-            else "Player props are left out: --props reads them too."
+            else "Player props and alternate lines are left out: --props reads them too."
         )
         self._say(
             f"Watching {self._path}. Each open bet's closing price is read {minutes} minutes "
@@ -174,14 +183,15 @@ class Watch:
             self._announced = line
 
     def _read(self, due: Sequence[Target], now: datetime) -> None:
-        featured = [target for target in due if not target.is_prop]
-        props = [target for target in due if target.is_prop]
-        reads = prop_reads(props) if self._props else []
+        featured = [target for target in due if not target.by_game]
+        props = [target for target in due if target.by_game]
+        games = prop_reads(props, featured_markets(featured))
+        reads = games if self._props else []
         unread: list[str] = []
         if props and not self._props:
-            most = sum(credit_cost(read.markets, CONSENSUS_BOOKS) for read in prop_reads(props))
+            most = sum(credit_cost(read.markets, CONSENSUS_BOOKS) for read in games)
             unread.append(
-                f"Not read: {count(len(props), 'player prop')}, which could cost up to "
+                f"Not read: {by_game_count(props)}, which could cost up to "
                 f"{count(most, 'credit')}. Watch with --props to read them."
             )
             self._done.update(key(target) for target in props)
@@ -201,7 +211,8 @@ class Watch:
                 f"({str(error).rstrip('.')}). {_later(again, given_up)}"
             )
             return
-        # A game whose props the provider would not answer gets its own second try.
+        # A game whose props or alternate lines the provider would not answer gets its own
+        # second try.
         answered = [target for target in reading if failure(target, failed) is None]
         missed: list[Missed] = []
         for target in reading:

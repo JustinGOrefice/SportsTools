@@ -11,6 +11,7 @@ from sportstools.bets.closing import (
     ClosingValue,
     PropRead,
     Target,
+    by_game_kind,
     capturable,
     capture,
     closing_value,
@@ -26,10 +27,20 @@ from sportstools.bets.closing import (
 )
 from sportstools.bets.models import Bet
 from sportstools.bets.steps import COMMANDS
+from sportstools.odds.maths import fair_probabilities
 from sportstools.odds.models import BookOdds, Event, Market, Outcome
 from tests.bets.builders import KICKOFF, NOW, bet, settled
 from tests.odds.fakes import EVENT_ID
-from tests.promos.builders import book, event, moneyline, price, spread, total
+from tests.promos.builders import (
+    alternate_spreads,
+    alternate_totals,
+    book,
+    event,
+    moneyline,
+    price,
+    spread,
+    total,
+)
 
 SEEN = NOW - timedelta(minutes=2)
 
@@ -591,3 +602,184 @@ def test_no_leg_is_read_for_a_parlay_whose_started_leg_closed_on_a_moved_line() 
     # A line that did not move is no reason to stop.
     level = parlay(leg(market="spreads", point=-6.5, **(moved | {"closing_point": -6.5})), lions())
     assert due([level], LATER - timedelta(minutes=30)) == [Target(level, 1)]
+
+
+# Alternate spreads and totals: a game's lines at other numbers than the main one. The
+# lines and prices are made up.
+
+
+def alternate(**overrides: Any) -> Bet:
+    """An open bet on an alternate total, well over the game's main one."""
+    values: dict[str, Any] = {
+        "market": "alternate_totals",
+        "selection": "Over",
+        "point": 52.5,
+        "odds": 250,
+    }
+    return bet(**(values | overrides))
+
+
+def chiefs_by(point: float, chiefs_price: float, cowboys_price: float) -> Market:
+    """The fake game's alternate spreads at one line: the Chiefs' handicap and prices."""
+    return chiefs(alternate_spreads((point, chiefs_price, cowboys_price)))
+
+
+def test_an_alternate_line_on_a_looked_up_game_can_be_captured_and_needs_its_line() -> None:
+    assert capturable(alternate())
+    assert capturable(alternate(market="alternate_spreads", selection="Kansas City Chiefs"))
+    assert not capturable(alternate(point=None))
+    assert not is_prop(alternate())
+    assert Target(alternate()).by_game
+    assert Target(prop()).by_game
+    assert not Target(bet()).by_game
+
+
+def test_an_alternate_total_closes_at_its_own_number_against_the_family_consensus() -> None:
+    events = [
+        game(
+            book("fanduel", total(-110, -110, 44.5), alternate_totals((52.5, 230, -300))),
+            # DraftKings' main total is at the bet's number, and counts in the consensus.
+            book("draftkings", total(-110, -110, 52.5)),
+        )
+    ]
+
+    (target,) = capture([alternate()], [Target(alternate())], events, NOW).captured
+    closed = target.bet
+
+    assert (closed.closing_odds, closed.closing_point, closed.closing_seen) == (230, 52.5, SEEN)
+    fanduel = fair_probabilities([price(230), price(-300)], "power")[0]
+    assert closed.closing_fair == pytest.approx((fanduel + 0.5) / 2)
+    assert line_gain(closed) == 0.0
+    value = closing_value(closed)
+    assert value is not None
+    assert value.price_gain == pytest.approx(price(250) / price(230) - 1)
+    assert value.verdict == AHEAD
+
+
+def test_an_alternate_line_the_book_moved_its_main_line_to_closes_there() -> None:
+    events = [game(book("fanduel", total(-105, -115, 52.5), alternate_totals((51.5, -120, 100))))]
+
+    (target,) = capture([alternate()], [Target(alternate())], events, NOW).captured
+
+    assert (target.bet.closing_odds, target.bet.closing_point) == (-105, 52.5)
+
+
+def test_an_alternate_line_shown_in_both_markets_takes_the_longer_price() -> None:
+    events = [game(book("fanduel", total(-110, -110, 52.5), alternate_totals((52.5, 100, -120))))]
+
+    (target,) = capture([alternate()], [Target(alternate())], events, NOW).captured
+
+    assert target.bet.closing_odds == 100
+
+
+def test_an_alternate_line_closes_at_no_other_number() -> None:
+    spread = alternate(market="alternate_spreads", selection="Kansas City Chiefs", point=-10.5)
+    log = [alternate(), spread, alternate(id=3, book="draftkings")]
+    events = [
+        game(
+            book(
+                "fanduel",
+                alternate_totals((51.5, 210, -270), (53.5, 250, -330)),
+                chiefs_by(-9.5, 180, -220),
+            )
+        )
+    ]
+
+    result = capture(log, wanted(log), events, NOW)
+
+    assert result.captured == []
+    assert [miss.reason for miss in result.missed] == [
+        "your book shows no Over 52.5 now",
+        "your book shows no Kansas City Chiefs -10.5 now",
+        "your book shows no price for this market now",
+    ]
+
+
+def test_an_alternate_spread_closes_for_its_team_at_its_handicap() -> None:
+    spread = alternate(market="alternate_spreads", selection="Kansas City Chiefs", point=-10.5)
+    events = [game(book("fanduel", chiefs_by(-10.5, 200, -250), chiefs(spread_line(-6.5))))]
+
+    (target,) = capture([spread], [Target(spread)], events, NOW).captured
+
+    assert (target.bet.closing_odds, target.bet.closing_point) == (200, -10.5)
+    assert target.bet.closing_fair is not None
+
+
+def spread_line(point: float) -> Market:
+    """The fake game's main spread, at level prices."""
+    return spread(-110, -110, point)
+
+
+def test_a_main_total_still_closes_at_the_book_s_main_line_when_alternates_are_read() -> None:
+    main = bet(market="totals", selection="Over", point=44.5)
+    events = [game(book("fanduel", total(-110, -110, 45.5), alternate_totals((44.5, -130, 110))))]
+
+    (target,) = capture([main], [Target(main)], events, NOW).captured
+
+    assert (target.bet.closing_odds, target.bet.closing_point) == (-110, 45.5)
+    assert line_gain(target.bet) == 1.0
+
+
+def test_an_alternate_spread_s_line_gain_is_a_spread_s() -> None:
+    edited = alternate(
+        market="alternate_spreads",
+        selection="Kansas City Chiefs",
+        point=-10.5,
+        closing_odds=-110,
+        closing_point=-9.5,
+        closing_seen=SEEN,
+    )
+
+    assert line_gain(edited) == -1.0
+
+
+def test_an_alternate_line_is_read_with_its_game_s_main_line_unless_that_is_read_already() -> None:
+    wanted = [
+        Target(alternate()),
+        Target(alternate(id=2, market="alternate_spreads", selection="Kansas City Chiefs")),
+        Target(prop(id=3)),
+        Target(alternate(id=4, event_id=OTHER_GAME)),
+    ]
+
+    assert prop_reads(wanted) == [
+        PropRead(
+            "americanfootball_nfl",
+            EVENT_ID,
+            ("alternate_spreads", "alternate_totals", "player_pass_yds", "spreads", "totals"),
+        ),
+        PropRead("americanfootball_nfl", OTHER_GAME, ("alternate_totals", "totals")),
+    ]
+    assert prop_reads(wanted[3:], {"americanfootball_nfl": ["h2h", "totals"]}) == [
+        PropRead("americanfootball_nfl", OTHER_GAME, ("alternate_totals",))
+    ]
+
+
+@pytest.mark.parametrize(
+    ("markets", "kind"),
+    [
+        (["player_pass_yds"], "props"),
+        (["alternate_totals", "totals"], "alternate lines"),
+        (["alternate_spreads", "player_pass_yds", "spreads"], "props and alternate lines"),
+    ],
+)
+def test_a_read_of_one_game_is_named_for_what_it_reads(markets: list[str], kind: str) -> None:
+    assert by_game_kind(markets) == kind
+
+
+def test_a_parlay_leg_on_an_alternate_line_gets_its_close_at_its_number() -> None:
+    two = parlay(
+        leg(market="alternate_spreads", point=-10.5),
+        lions(market="alternate_totals", selection="Over", point=52.5),
+    )
+    assert capturable(two)
+    events = [game(book("fanduel", chiefs_by(-10.5, 200, -250)))]
+
+    (target,) = capture([two], [Target(two, 0)], events, NOW).captured
+
+    closed = target.bet.legs[0]
+    assert (closed.closing_odds, closed.closing_point) == (200, -10.5)
+    # Its line cannot have moved, so the parlay waits only for its other leg.
+    assert parlay_waiting(target.bet, NOW, steps=COMMANDS) == (
+        "Closing prices read for 1 of its 2 legs. Each is read within an hour of its own "
+        "game's kickoff."
+    )

@@ -164,6 +164,28 @@ describe("matching a bet to its game", () => {
     expect(sent(1)).toEqual({ game: "chiefs", market: "h2h", pick: "chiefs", legs: 2 });
   });
 
+  it("sends an alternate spread leg with its line, by its own market", async () => {
+    await openLog({ "POST /api/bets/4/leg": legMatched });
+
+    fireEvent.change(card(PARLAY).getByLabelText("Market"), { target: { value: "alternate_spreads" } });
+    expect(card(PARLAY).queryByLabelText("Market name")).toBeNull();
+    expect(card(PARLAY).queryByLabelText("Player")).toBeNull();
+    type(PARLAY, "Team", "chiefs");
+    type(PARLAY, "Pick", "chiefs");
+    type(PARLAY, "Line", "-10.5");
+    type(PARLAY, "Legs", "2");
+    fireEvent.click(card(PARLAY).getByRole("button", { name: "Match leg 1" }));
+
+    await screen.findByText(/^Matched leg 1 of 2/);
+    expect(sent(1)).toEqual({
+      game: "chiefs",
+      market: "alternate_spreads",
+      pick: "chiefs",
+      point: -10.5,
+      legs: 2,
+    });
+  });
+
   it("says why in the service's words when a bet cannot be matched, and keeps what was typed", async () => {
     const why =
       "KC does not pick one side of Dallas Cowboys at Kansas City Chiefs. Fill in Pick with one of the teams.";
@@ -184,7 +206,7 @@ describe("naming a prop's player", () => {
   const named: BetChanged = {
     lines: [
       item("Bet #7 is now on Quinn Backer: Quinn Backer over 250.5 (player_pass_yds) -115 at FanDuel, $5.00"),
-      item("Press Read closing prices with props within an hour of kickoff to read its closing price."),
+      item("Press Read all closing prices within an hour of kickoff to read its closing price."),
     ],
   };
 
@@ -220,7 +242,7 @@ describe("naming a prop's player", () => {
     fireEvent.click(card(MATCHED_PROP).getByRole("button", { name: "Name the player of bet 7" }));
 
     const said = await card(MATCHED_PROP).findByText(/^Bet #7 is now on Quinn Backer/);
-    expect(said.closest("[role=status]")?.textContent).toContain("Read closing prices with props");
+    expect(said.closest("[role=status]")?.textContent).toContain("Read all closing prices");
     expect(asked).toEqual(["/api/bets", "POST /api/bets/7/player", "/api/bets"]);
     expect(sent(1)).toEqual({ player: "Quinn Backer" });
     expect(card(MATCHED_PROP).queryByText("Name its player")).toBeNull();

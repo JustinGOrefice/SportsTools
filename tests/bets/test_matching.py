@@ -51,6 +51,8 @@ def parlay(*legs: dict[str, Any], count: int | None = 3, **overrides: Any) -> Be
     [
         ({}, ToMatch()),
         ({"point": None}, ToMatch(line=True)),
+        ({"market": "alternate_spreads"}, ToMatch()),
+        ({"market": "alternate_totals", "selection": "over", "point": None}, ToMatch(line=True)),
         ({"market": "h2h", "selection": "Chiefs", "point": None}, ToMatch()),
         (
             {"market": "player_pass_yds", "selection": "over", "point": None},

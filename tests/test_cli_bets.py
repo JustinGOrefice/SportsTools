@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import httpx
 import pytest
@@ -29,8 +30,10 @@ from tests.odds.fakes import (
     ODDS_PATH,
     OTHER_EVENT_ID,
     FakeOddsApi,
+    book_json,
     error_json,
     event_json,
+    market_json,
     standard_odds_api,
 )
 
@@ -293,6 +296,8 @@ def test_a_bet_on_a_team_names_no_player(
     [
         ("spreads", "chiefs"),
         ("totals", "over"),
+        ("alternate_spreads", "chiefs"),
+        ("alternate_totals", "over"),
         # A prop's over, before its player is named.
         ("player_pass_yds", "over"),
     ],
@@ -1372,8 +1377,9 @@ def test_a_same_game_parlay_or_a_leg_already_kicked_off_is_told_it_gets_no_close
         ),
         (
             ("--market", "moneyline", "--pick", "chiefs"),
-            "--market for a leg is h2h, spreads, totals or a player prop with --player, so "
-            "the parlay can get a closing price, and moneyline is none of them",
+            "--market for a leg is h2h, spreads, totals, alternate_spreads, alternate_totals "
+            "or a player prop with --player, so the parlay can get a closing price, and "
+            "moneyline is none of them",
         ),
     ],
 )
@@ -1534,8 +1540,8 @@ def test_the_watch_reads_each_game_once_shortly_before_kickoff(
     assert capsys.readouterr().out.splitlines() == [
         (
             f"Watching {settings.bets_file}. Each open bet's closing price is read 10 minutes "
-            "before its game kicks off, once a game. Player props are left out: --props reads "
-            "them too. Stop with Ctrl+C."
+            "before its game kicks off, once a game. Player props and alternate lines are left "
+            "out: --props reads them too. Stop with Ctrl+C."
         ),
         (
             "Next read at Sun Dec 13, 12:50 PM EST, for bet #1 and bet #2, Dallas Cowboys at "
@@ -1636,7 +1642,8 @@ def test_a_prop_is_read_only_when_the_watch_is_told_to(
 
     lines = capsys.readouterr().out.splitlines()
     assert (
-        "Player props are read too, at up to a credit for each prop market on a game." in (lines[0])
+        "Player props and alternate lines are read too, one game at a time, at up to a credit "
+        "for each of their markets on a game." in lines[0]
     )
     assert lines[3:6] == [
         "#1 Quinn Backer over 250.5 (player_pass_yds) -115 at FanDuel, $5.00",
@@ -2046,3 +2053,203 @@ def test_two_legs_matched_at_once_are_both_kept_or_one_is_refused(
         "Detroit Lions",
         "Kansas City Chiefs",
     ]
+
+
+# Alternate spreads and totals: a game's lines at other numbers than the main one, read one
+# game at a time with the props. The lines and prices are made up.
+
+ALTERNATE = (
+    *("--book", "fanduel", "--game", "chiefs", "--market", "alternate_totals", "--pick", "over"),
+    *("--point", "52.5", "--odds", "+250", "--stake", "5"),
+)
+
+
+def total_json(key: str, *lines: tuple[float, float, float]) -> dict[str, Any]:
+    """A totals market at each line: its number, then the over's and the under's price."""
+    outcomes = []
+    for point, over, under in lines:
+        outcomes += [
+            {"name": "Over", "price": over, "point": point},
+            {"name": "Under", "price": under, "point": point},
+        ]
+    return market_json(key, outcomes)
+
+
+def alternate_totals_json(*lines: tuple[float, float, float]) -> dict[str, Any]:
+    """The first fake game's alternate totals at FanDuel, as a read of one game answers."""
+    markets = [total_json("alternate_totals", *lines), total_json("totals", (44.5, 1.91, 1.91))]
+    return event_json(bookmakers=[{"key": "fanduel", "title": "FanDuel", "markets": markets}])
+
+
+def test_an_alternate_line_is_logged_by_its_market_and_read_with_the_props(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    added = bets("add", *ALTERNATE)
+
+    assert added == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == "Logged bet #1: Over 52.5 (alternate total) +250 at FanDuel, $5.00"
+    assert out[-1] == (
+        "Run `sportstools bets close --props` within an hour of kickoff to read its closing "
+        "price. An alternate line is read one game at a time, with the game's main line, at up "
+        "to 2 credits for the game."
+    )
+    bets.at(SUNDAY)
+    bets.odds_api.routes[EVENT_ODDS_PATH] = alternate_totals_json(
+        (51.5, 2.9, 1.4), (52.5, 3.3, 1.33)
+    )
+
+    plain = bets("close")
+
+    assert plain == 0
+    assert capsys.readouterr().out.strip() == (
+        "Not read: 1 alternate line on 1 game. Alternate lines are read one game at a time, "
+        "and these could cost up to 2 credits. Run `sportstools bets close --props` to read "
+        "them."
+    )
+    assert bets.odds_api.used == 0
+
+    read = bets("close", "--props")
+
+    assert read == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[1:4] == [
+        "#1 Over 52.5 (alternate total) +250 at FanDuel, $5.00",
+        "    Dallas Cowboys at Kansas City Chiefs",
+        (
+            "    Closing line: 52.5 at +230, seen 30 min before kickoff. Your price pays 6.1% "
+            "more, an edge of -5.8% at the closing fair chance."
+        ),
+    ]
+    assert out[5] == (
+        "Reading the alternate lines on 1 game could cost up to 2 credits. A game read in the "
+        "last ten minutes costs none."
+    )
+    # One read of the game, for its alternate totals and its main total.
+    assert bets.odds_api.requests[-1].startswith(
+        f"{EVENT_ODDS_PATH}?markets=alternate_totals%2Ctotals&"
+    )
+    assert bets.odds_api.used == 2
+    (closed,) = read_log(settings.bets_file)
+    assert (closed.closing_odds, closed.closing_point) == (230, 52.5)
+
+
+def test_an_alternate_line_closes_at_a_main_line_read_with_every_game(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    main_total = (
+        *("--book", "draftkings", "--game", "chiefs", "--market", "totals", "--pick", "over"),
+        *("--point", "44.5", "--odds", "-110", "--stake", "10"),
+    )
+    first = bets("add", *main_total)
+    second = bets("add", *ALTERNATE)
+    capsys.readouterr()
+    # By kickoff FanDuel's main total has moved to the alternate's number, and its
+    # alternate lines no longer show it.
+    bets.odds_api.routes[ODDS_PATH] = [
+        event_json(
+            bookmakers=[
+                book_json("draftkings", "DraftKings", [total_json("totals", (45.5, 1.91, 1.91))]),
+                book_json("fanduel", "FanDuel", [total_json("totals", (52.5, 1.95, 1.87))]),
+            ]
+        )
+    ]
+    bets.odds_api.routes[EVENT_ODDS_PATH] = alternate_totals_json(
+        (51.5, 1.8, 2.0), (53.5, 2.1, 1.72)
+    )
+    bets.at(SUNDAY)
+
+    read = bets("close", "--props")
+
+    assert (first, second, read) == (0, 0, 0)
+    # The main total is read with every game, so the game's own read leaves it out.
+    assert [request.split("&")[0] for request in bets.odds_api.requests[-2:]] == [
+        f"{ODDS_PATH}?markets=totals",
+        f"{EVENT_ODDS_PATH}?markets=alternate_totals",
+    ]
+    assert bets.odds_api.used == 2
+    main, alternate = read_log(settings.bets_file)
+    assert (main.closing_odds, main.closing_point) == (-110, 45.5)
+    assert (alternate.closing_odds, alternate.closing_point) == (-105, 52.5)
+    assert "Closing line: 52.5 at -105" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("market", "pick", "side"),
+    [
+        ("alternate_spreads", "chiefs", "Kansas City Chiefs"),
+        ("alternate_totals", "under", "Under"),
+    ],
+)
+def test_an_alternate_line_takes_the_side_as_the_book_names_it(
+    bets: Bets, settings: Settings, market: str, pick: str, side: str
+) -> None:
+    code = bets(
+        "add",
+        *("--book", "fanduel", "--game", "chiefs", "--market", market, "--pick", pick),
+        *("--point", "-10.5", "--odds", "+200", "--stake", "5"),
+    )
+
+    assert code == 0
+    (logged,) = read_log(settings.bets_file)
+    assert (logged.market, logged.selection, logged.point) == (market, side, -10.5)
+
+
+def test_a_parlay_leg_on_an_alternate_line_is_matched_by_its_market(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    added = bets("add", *PARLAY, "--legs", "2")
+    alternate_spread = ("--market", "alternate_spreads", "--pick", "chiefs", "--point", "-10.5")
+    capsys.readouterr()
+
+    matched = bets("leg", "1", "--game", "chiefs", *alternate_spread)
+
+    assert (added, matched) == (0, 0)
+    assert capsys.readouterr().out.splitlines()[0] == (
+        "Matched leg 1 of 2 of bet #1: Kansas City Chiefs -10.5 (alternate spread)"
+    )
+    (parlay,) = read_log(settings.bets_file)
+    first = parlay.legs[0]
+    assert (first.market, first.selection, first.point) == (
+        "alternate_spreads",
+        "Kansas City Chiefs",
+        -10.5,
+    )
+
+
+def test_the_watch_reads_an_alternate_line_only_with_the_props(
+    bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    added = bets("add", *ALTERNATE)
+    capsys.readouterr()
+    bets.odds_api.routes[EVENT_ODDS_PATH] = alternate_totals_json((52.5, 3.3, 1.33))
+
+    watch_closes(bets, monkeypatch, AFTER_KICKOFF)
+
+    assert added == 0
+    assert capsys.readouterr().out.splitlines()[2:5] == [
+        "Closing prices at Sun Dec 13, 12:50 PM EST",
+        "",
+        (
+            "Not read: 1 alternate line, which could cost up to 2 credits. Watch with --props "
+            "to read them."
+        ),
+    ]
+    assert bets.odds_api.used == 0
+
+    bets.at(SUNDAY)
+    watch_closes(bets, monkeypatch, AFTER_KICKOFF, "--props")
+
+    assert capsys.readouterr().out.splitlines()[3:6] == [
+        "#1 Over 52.5 (alternate total) +250 at FanDuel, $5.00",
+        "    Dallas Cowboys at Kansas City Chiefs",
+        (
+            "    Closing line: 52.5 at +230, seen 10 min before kickoff. Your price pays 6.1% "
+            "more, an edge of -5.8% at the closing fair chance."
+        ),
+    ]
+    assert bets.odds_api.used == 2
+    assert read_log(settings.bets_file)[0].closing_odds == 230

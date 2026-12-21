@@ -210,7 +210,7 @@ def test_a_prop_is_matched_with_the_player_and_line_it_was_logged_without(
 
     assert response.status_code == 200
     assert flat(response.json()["lines"])[-1].startswith(
-        "Press Read closing prices with props within an hour of kickoff"
+        "Press Read all closing prices within an hour of kickoff"
     )
     (linked,) = read_log(settings.bets_file)
     assert (linked.event_id, linked.player, linked.point) == (EVENT_ID, "Quinn Backer", 250.5)
@@ -400,11 +400,12 @@ LEGS = PARLAY | BEFORE | {"legs": 2}
                 "leg",
                 {"game": "chiefs", "market": "anytime_td", "pick": "yes"},
                 ("--game", "chiefs", "--market", "anytime_td", "--pick", "yes"),
-                "A leg is a moneyline, a spread, a total or a player prop with its Player, so "
-                "the parlay can get a closing price, and anytime_td with no Player is none of "
-                "them",
-                "--market for a leg is h2h, spreads, totals or a player prop with --player, so "
-                "the parlay can get a closing price, and anytime_td is none of them",
+                "A leg is a moneyline, a spread, a total, an alternate spread or total or a "
+                "player prop with its Player, so the parlay can get a closing price, and "
+                "anytime_td with no Player is none of them",
+                "--market for a leg is h2h, spreads, totals, alternate_spreads, "
+                "alternate_totals or a player prop with --player, so the parlay can get a "
+                "closing price, and anytime_td is none of them",
             ),
             id="a leg in a market with no close",
         ),

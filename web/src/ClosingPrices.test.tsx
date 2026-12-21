@@ -56,8 +56,8 @@ describe("the closing prices on the Bets page", () => {
     expect(prices().getByText("Kicking off in the next 60 minutes: bet #3.")).toBeTruthy();
     expect(prices().getByText(/^Prices come from The Odds API/)).toBeTruthy();
     expect(prices().getByRole("button", { name: "Read closing prices (2 credits)" })).toBeTruthy();
-    // No prop is due, so there is no read of the props to offer.
-    expect(prices().queryByRole("button", { name: /with props/ })).toBeNull();
+    // No prop or alternate line is due, so there is no read of them to offer.
+    expect(prices().queryByRole("button", { name: /Read all closing prices/ })).toBeNull();
     expect(asked).toEqual(["/api/bets"]);
   });
 
@@ -79,7 +79,7 @@ describe("the closing prices on the Bets page", () => {
     const both: Closing = { ...DUE, props: true, prop_credits: 3 };
     const { asked } = await openLog(both, { "POST /api/bets/close": read });
 
-    fireEvent.click(prices().getByRole("button", { name: "Read closing prices with props (up to 5 credits)" }));
+    fireEvent.click(prices().getByRole("button", { name: "Read all closing prices (up to 5 credits)" }));
 
     await prices().findByRole("status");
     expect(asked).toEqual(["/api/bets", "POST /api/bets/close", "/api/bets"]);
@@ -90,7 +90,7 @@ describe("the closing prices on the Bets page", () => {
     await openLog({ ...DUE, main: false, credits: 0, props: true, prop_credits: 1 });
 
     expect(prices().getAllByRole("button").map((button) => button.textContent)).toEqual([
-      "Read closing prices with props (up to 1 credit)",
+      "Read all closing prices (up to 1 credit)",
     ]);
   });
 

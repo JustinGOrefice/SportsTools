@@ -522,7 +522,10 @@ export interface Closing {
    */
   main: boolean;
   credits: number;
-  /** Whether a player prop is due, and the most reading the props as well adds to `credits`. */
+  /**
+   * Whether a player prop or an alternate line is due, and the most reading them as well adds
+   * to `credits`.
+   */
   props: boolean;
   prop_credits: number;
 }

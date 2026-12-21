@@ -193,6 +193,34 @@ describe("adding a bet", () => {
     });
   });
 
+  it("logs an alternate total by its own market, with its line and no player", async () => {
+    await openLog({ "POST /api/bets": logged });
+
+    type("Team", "chiefs");
+    fireEvent.change(screen.getByLabelText("Market"), { target: { value: "alternate_totals" } });
+    expect(screen.queryByLabelText("Market name")).toBeNull();
+    expect(screen.queryByLabelText("Player")).toBeNull();
+    type("Pick", "over");
+    type("Line", "52.5");
+    type("Odds", "+250");
+    type("Stake", "5");
+    fireEvent.click(screen.getByRole("button", { name: "Log this bet" }));
+
+    await screen.findByRole("status");
+    expect(sent(1)).toEqual({
+      book: "fanduel",
+      sport: "americanfootball_nfl",
+      game: "chiefs",
+      market: "alternate_totals",
+      pick: "over",
+      point: 52.5,
+      odds: 250,
+      stake: 5,
+      bonus_bet: false,
+      note: "",
+    });
+  });
+
   it("sends a figure that is not a number as typed, and shows why the service refused it", async () => {
     const asked = await openLog({
       "POST /api/bets": new Refusal(

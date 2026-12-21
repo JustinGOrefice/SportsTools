@@ -8,14 +8,15 @@ import type { BetChanged, Closing } from "./types";
 
 // The closing prices of the open bets about to kick off, on the Bets page. They are read only
 // when a button here is pressed, since a read costs credits of The Odds API: Read closing
-// prices reads the moneylines, spreads and totals due, as `bets close` does, and Read closing
-// prices with props reads the player props as well, as `bets close --props` does. The service
-// says what is due, what each read costs and what a read found. Its lines name these buttons
-// by their labels, from BETS_PAGE in src/sportstools/api/reports.py: a button renamed here is
-// renamed there too, and tests/api/test_bet_closing.py fails until it is.
+// prices reads the moneylines, spreads and totals due, as `bets close` does, and Read all
+// closing prices reads the player props and alternate lines as well, one game at a time, as
+// `bets close --props` does. The service says what is due, what each read costs and what a
+// read found. Its lines name these buttons by their labels, from BETS_PAGE in
+// src/sportstools/api/reports.py: a button renamed here is renamed there too, and
+// tests/api/test_bet_closing.py fails until it is.
 
 const READ = "Read closing prices";
-const READ_PROPS = "Read closing prices with props";
+const READ_PROPS = "Read all closing prices";
 
 type Reading =
   | { status: "idle" }
@@ -52,7 +53,7 @@ export function ClosingPrices({ closing, onRead }: { closing: Closing; onRead: (
   const busy = reading.status === "reading";
   const withProps = reading.status === "reading" && reading.props;
   const disabled = busy || !closing.can_read;
-  // The props are read as well as the rest, so their button counts both.
+  // The props and alternate lines are read as well as the rest, so their button counts both.
   const propCost = cost(closing.credits + closing.prop_credits, closing.prop_credits > 0);
   return (
     <section className="closing" aria-labelledby="closing-prices">

@@ -37,7 +37,16 @@ from tests.api.builders import (
     on_the_page,
 )
 from tests.bets.builders import bet, settled
-from tests.odds.fakes import API_KEY, EVENT_ODDS_PATH, ODDS_PATH, FakeOddsApi, standard_odds_api
+from tests.odds.fakes import (
+    API_KEY,
+    EVENT_ODDS_PATH,
+    ODDS_PATH,
+    FakeOddsApi,
+    event_json,
+    market_json,
+    passing_yards_json,
+    standard_odds_api,
+)
 
 # The Thursday before the fake games, and half an hour before they kick off on Sunday at
 # 1:00 PM Eastern.
@@ -239,7 +248,7 @@ def test_a_prop_s_closing_price_is_read_only_with_the_props(
         "Kicking off in the next 60 minutes: bet #1.",
         (
             "Of those, bet #1 is a player prop, read one game at a time at up to a credit for "
-            "each prop market on the game."
+            "each of their markets on the game."
         ),
     ]
     assert (due["main"], due["credits"], due["props"], due["prop_credits"]) == (False, 0, True, 1)
@@ -247,7 +256,7 @@ def test_a_prop_s_closing_price_is_read_only_with_the_props(
     assert lines == [
         (
             "Not read: 1 player prop on 1 game. Props are read one game at a time, and these "
-            "could cost up to 1 credit. Press Read closing prices with props to read them."
+            "could cost up to 1 credit. Press Read all closing prices to read them."
         )
     ]
     printed = command_line("close")
@@ -265,6 +274,107 @@ def test_a_prop_s_closing_price_is_read_only_with_the_props(
     assert odds_api.used == 1
     (prop,) = read_log(settings.bets_file)
     assert (prop.closing_odds, prop.closing_point) == (-115, 251.5)
+
+
+# An alternate total on the fake game, well over its main total.
+ALTERNATE = {"book": "fanduel", "game": "chiefs", "market": "alternate_totals", "pick": "over"}
+
+
+def alternate_answer() -> dict[str, Any]:
+    """The fake game's alternate totals, main total and passing yards at FanDuel, as a read
+    of one game answers. The lines and prices are made up."""
+    alternates = [
+        {"name": "Over", "price": 3.3, "point": 52.5},
+        {"name": "Under", "price": 1.33, "point": 52.5},
+    ]
+    main = [
+        {"name": "Over", "price": 1.91, "point": 44.5},
+        {"name": "Under", "price": 1.91, "point": 44.5},
+    ]
+    markets = [
+        market_json("alternate_totals", alternates),
+        market_json("totals", main),
+        passing_yards_json(),
+    ]
+    return event_json(bookmakers=[{"key": "fanduel", "title": "FanDuel", "markets": markets}])
+
+
+def test_an_alternate_line_is_read_with_the_props_and_its_cost_counts_its_main_line(
+    client: TestClient,
+    settings: Settings,
+    odds_api: FakeOddsApi,
+    command_line: Callable[..., list[str]],
+    at: Callable[[datetime], None],
+) -> None:
+    logged = client.post(
+        BETS, json={**ALTERNATE, "point": 52.5, "odds": 250, "stake": 5}, headers=FROM_APP
+    )
+    odds_api.routes[EVENT_ODDS_PATH] = alternate_answer()
+    at(SUNDAY)
+
+    due = closing(client)
+    without = read(client)
+    with_props = read(client, props=True)
+
+    assert logged.status_code == 200
+    assert flat(logged.json()["lines"])[-1] == (
+        "Press Read all closing prices within an hour of kickoff to read its closing price. An "
+        "alternate line is read one game at a time, with the game's main line, at up to 2 "
+        "credits for the game."
+    )
+    assert due["lines"][:2] == [
+        "Kicking off in the next 60 minutes: bet #1.",
+        (
+            "Of those, bet #1 is an alternate line, read one game at a time at up to a credit "
+            "for each of their markets on the game."
+        ),
+    ]
+    assert (due["main"], due["credits"], due["props"], due["prop_credits"]) == (False, 0, True, 2)
+    lines = flat(without.json()["lines"])
+    assert lines == [
+        (
+            "Not read: 1 alternate line on 1 game. Alternate lines are read one game at a time, "
+            "and these could cost up to 2 credits. Press Read all closing prices to read them."
+        )
+    ]
+    printed = command_line("close")
+    assert printed == lines
+    assert with_props.status_code == 200
+    assert flat(with_props.json()["lines"])[1:3] == [
+        "#1 Over 52.5 (alternate total) +250 at FanDuel, $5.00",
+        "    Dallas Cowboys at Kansas City Chiefs",
+    ]
+    assert odds_api.requests[-1].startswith(f"{EVENT_ODDS_PATH}?markets=alternate_totals%2Ctotals&")
+    assert odds_api.used == 2
+    (closed,) = read_log(settings.bets_file)
+    assert (closed.closing_odds, closed.closing_point) == (230, 52.5)
+
+
+def test_a_prop_and_an_alternate_line_on_one_game_are_named_apart_and_read_together(
+    client: TestClient, odds_api: FakeOddsApi, at: Callable[[datetime], None]
+) -> None:
+    add(client, **PROP, player=PASSER, point=250.5, odds=-115, stake=5)
+    add(client, **ALTERNATE, point=52.5, odds=250, stake=5)
+    odds_api.routes[EVENT_ODDS_PATH] = alternate_answer()
+    at(SUNDAY)
+
+    due = closing(client)
+    with_props = read(client, props=True)
+
+    assert due["lines"][1] == (
+        "Of those, bet #1 is a player prop and bet #2 is an alternate line, read one game at a "
+        "time at up to a credit for each of their markets on the game."
+    )
+    assert due["prop_credits"] == 3
+    assert with_props.status_code == 200
+    assert flat(with_props.json()["lines"])[-2] == (
+        "Reading the props and alternate lines on 1 game could cost up to 3 credits. A game "
+        "read in the last ten minutes costs none."
+    )
+    assert odds_api.requests[-1].startswith(
+        f"{EVENT_ODDS_PATH}?markets=alternate_totals%2Cplayer_pass_yds%2Ctotals&"
+    )
+    assert odds_api.used == 3
 
 
 def test_with_only_the_moneylines_kept_the_page_says_the_props_still_cost(
@@ -367,7 +477,7 @@ def test_a_prop_matched_without_its_player_is_given_one_as_bets_player_gives_it(
             "FanDuel, $5.00"
         ),
         (
-            "Press Read closing prices with props within an hour of kickoff to read its closing "
+            "Press Read all closing prices within an hour of kickoff to read its closing "
             "price. A prop is read one game at a time, at up to a credit for each prop market "
             "on the game."
         ),
@@ -452,8 +562,15 @@ MATCHED_PROP = {"market": "player_pass_yds", "selection": "Over", "point": 250.5
             ),
         ),
         (
-            bet(market="alternate_spreads", selection="Kansas City Chiefs", point=-7.5),
+            bet(market="team_totals", selection="Kansas City Chiefs over", point=27.5),
             "Bet #1 is not a player prop, so it has no player to name",
+        ),
+        (
+            bet(market="alternate_spreads", selection="Kansas City Chiefs", point=-7.5),
+            (
+                "The bet cannot be saved:\n  A moneyline, a spread or a total is on a team: a "
+                "player is for a prop."
+            ),
         ),
         (
             bet(**MATCHED_PROP, event_id=None),
@@ -468,7 +585,7 @@ MATCHED_PROP = {"market": "player_pass_yds", "selection": "Over", "point": 250.5
             "Bet #1 will not get a closing price: its game has kicked off",
         ),
     ],
-    ids=["settled", "named", "parlay", "not a prop", "not matched", "kicked off"],
+    ids=["settled", "named", "parlay", "not a prop", "on a team", "not matched", "kicked off"],
 )
 def test_a_bet_the_page_offers_no_form_for_keeps_its_player(
     client: TestClient, settings: Settings, logged: Bet, detail: str
