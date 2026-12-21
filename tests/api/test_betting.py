@@ -471,8 +471,8 @@ def test_a_boost_on_player_props_says_what_each_game_adds_until_the_games_are_li
     assert unread["prices"]["lines"] == [
         NOT_READ,
         "A new read costs up to 1 credit of The Odds API for each game whose player props "
-        "are read. The games are counted once their list is read, which is free and comes "
-        "with the first read.",
+        "or alternate lines are read. The games are counted once their list is read, which "
+        "is free and comes with the first read.",
     ]
 
     page = client.post("/api/promos/prices", headers=FROM_APP).json()

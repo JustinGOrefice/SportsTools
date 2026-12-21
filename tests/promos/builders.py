@@ -89,6 +89,32 @@ def points(
     return Market(key, UPDATED, tuple(sides))
 
 
+# One line of a game's alternate spreads or totals: its number, then the two sides' prices
+# in American odds. A second price of None leaves the line with one side.
+AlternateLine = tuple[float, float, float | None]
+
+
+def alternate_totals(*lines: AlternateLine) -> Market:
+    """A game's alternate totals: for each line, its number and its over and under."""
+    sides = []
+    for point, over, under in lines:
+        sides.append(Outcome("Over", price(over), point))
+        if under is not None:
+            sides.append(Outcome("Under", price(under), point))
+    return Market("alternate_totals", UPDATED, tuple(sides))
+
+
+def alternate_spreads(*lines: AlternateLine) -> Market:
+    """A game's alternate spreads: for each line, the home team's handicap, its price, and
+    the away team's price at the opposite handicap."""
+    sides = []
+    for point, home, away in lines:
+        sides.append(Outcome("Home Team", price(home), point))
+        if away is not None:
+            sides.append(Outcome("Away Team", price(away), -point))
+    return Market("alternate_spreads", UPDATED, tuple(sides))
+
+
 SUPER_BOWL = "americanfootball_nfl_super_bowl_winner"
 # When the made-up competition's deciding game is played, which is what The Odds API gives
 # as a futures event's start.

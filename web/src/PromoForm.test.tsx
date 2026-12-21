@@ -187,6 +187,32 @@ describe("adding a promotion", () => {
     expect(sent(1)).toMatchObject({ sport: ["mma_mixed_martial_arts", "boxing_boxing"] });
   });
 
+  it("sends the alternate spreads and totals ticked for a kind that takes them", async () => {
+    await openPage({ "POST /api/promos": added });
+    pick("Kind", "parlay_boost");
+    // A bonus bet cannot be used on them, so they are offered only once the kind can.
+    expect(screen.getByLabelText("Alternate total")).toBeTruthy();
+    type("Name", "Alternate boost");
+    type("Boost, in percent", "25");
+    type("Stake up to, in dollars", "10");
+    type("Legs", "2");
+    fireEvent.click(screen.getByLabelText("Alternate spread"));
+    fireEvent.click(screen.getByLabelText("Alternate total"));
+    add();
+    await screen.findByText("Added to the promotions file:");
+
+    expect(sent(1)).toMatchObject({
+      markets: ["h2h", "spreads", "totals", "alternate_spreads", "alternate_totals"],
+    });
+  });
+
+  it("offers no alternate lines to a kind that cannot be used on them", async () => {
+    await openPage();
+
+    expect(screen.getByLabelText("Total")).toBeTruthy();
+    expect(screen.queryByLabelText("Alternate total")).toBeNull();
+  });
+
   it("sends a market ticked off, and none at all, for the service to check", async () => {
     await openPage({ "POST /api/promos": added });
     type("Name", "No markets");

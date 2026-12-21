@@ -314,12 +314,12 @@ def _game_cost(
 ) -> tuple[int, int]:
     """What the one-game reads would cost now, in credits, and what each further game costs.
 
-    A boosted price's game and each game a profit boost reads player props in are read
-    apart, at a credit for each market, unless prices for them are kept from the last ten
-    minutes. The games are found in the list of their sport's games, which is free to
-    read but is not read here: a page reads nothing unasked. Until that list is kept, a
-    boosted price is counted as its one game, and the games a profit boost covers cannot
-    be counted, so the second figure is what each of them adds: the most, where two
+    A boosted price's game and each game a profit boost reads player props or alternate
+    lines in are read apart, at a credit for each market, unless prices for them are kept
+    from the last ten minutes. The games are found in the list of their sport's games,
+    which is free to read but is not read here: a page reads nothing unasked. Until that
+    list is kept, a boosted price is counted as its one game, and the games a profit boost
+    covers cannot be counted, so the second figure is what each of them adds: the most, where two
     sports differ.
     """
     try:

@@ -11,7 +11,18 @@ from collections.abc import Collection, Iterable
 from dataclasses import dataclass
 
 from sportstools.odds.maths import MIN_OUTCOMES, MarginMethod, fair_probabilities
-from sportstools.odds.models import OUTRIGHTS, OWNER_BOOKS, BookOdds, Event, Market, Outcome
+from sportstools.odds.models import (
+    ALTERNATE_SPREADS,
+    ALTERNATE_TOTALS,
+    OUTRIGHTS,
+    OWNER_BOOKS,
+    SPREADS,
+    TOTALS,
+    BookOdds,
+    Event,
+    Market,
+    Outcome,
+)
 
 # A fair chance from fewer books than this is thin: a consensus of the owner's own books
 # and one or two others says little about the market. The smart bets leave such a line
@@ -71,6 +82,9 @@ class BookChance:
 # A book's alternate lines are in a market of their own, named after the market they are
 # alternatives to: "player_points_alternate" beside "player_points".
 ALTERNATE = "_alternate"
+
+# A game's own alternate lines are named the other way round, with the word in front.
+_MAIN_ALTERNATES = {ALTERNATE_SPREADS: SPREADS, ALTERNATE_TOTALS: TOTALS}
 
 # How far an estimate for a line with one side was from the answer, in percentage points,
 # on average. Measured on 2026-12-11 with `one_sided_chance` on one game's player points:
@@ -134,8 +148,14 @@ def opposite(market: Market, outcome: Outcome) -> Outcome | None:
 
 
 def family(market_key: str) -> str:
-    """The market an alternate market's lines are alternatives to, or the market itself."""
-    return market_key.removesuffix(ALTERNATE)
+    """The market an alternate market's lines are alternatives to, or the market itself:
+    "player_points" for "player_points_alternate", and "totals" for "alternate_totals"."""
+    return _MAIN_ALTERNATES.get(market_key) or market_key.removesuffix(ALTERNATE)
+
+
+def alternate_line(market_key: str) -> bool:
+    """Whether a market is a game's alternate spreads or totals, and not a player's."""
+    return market_key in _MAIN_ALTERNATES
 
 
 @dataclass(frozen=True)
@@ -199,7 +219,7 @@ def one_sided_estimate(
     Books show a player's main line with an over and an under, and his other lines, such
     as "25 points or more", with the over alone. A margin cannot be taken out of one
     price. It can be taken out of the same side of the nearest line the book does show in
-    full, for the same player, in the same market or its alternate. The same share of
+    full, for the same player or team, in any market of the family. The same share of
     the margin is then taken out of this price: with the power method the same exponent,
     and otherwise the same proportion.
 
@@ -319,24 +339,31 @@ def family_chances(
     method: MarginMethod = "power",
     max_gap: float | None = MAX_ESTIMATE_GAP,
 ) -> dict[Selection, FairChance]:
-    """The consensus fair chance of every outcome in `markets`, across a market and its
-    alternate.
+    """The consensus fair chance of every outcome in the families of `markets`: each market
+    named, the market its lines are alternatives to and that market's alternates.
 
-    It is the fair chance a player prop is searched with. Books show a player's main line
-    in full and the rest of his lines, in the alternate market, with one side. So a line
-    is keyed by the market family, as in `player_points`, and each book counts once: by
-    the line in full where it shows one in either market, or else by an estimate taken
-    from the nearest line it prices in full, as `book_chance` does. A book with neither
-    is left out. `FairChance.estimated` counts the books that were estimates.
+    It is the fair chance a player prop or an alternate line is searched with. Books show
+    a player's main line in full and the rest of his lines, in the alternate market, with
+    one side. A game's alternate spreads and totals are mostly shown in full, but one book's
+    main line can be another's alternate. So a line is keyed by the market family, as in
+    `player_points` or `totals`, and each book counts once: by the line in full where it
+    shows one in any market of the family, or else by an estimate taken from the nearest
+    line it prices in full, as `book_chance` does. A book with neither is left out.
+    `FairChance.estimated` counts the books that were estimates.
+
+    Every market of a family counts, named or not, so a line keyed `totals` here is the
+    main total's consensus as well as the alternates', and can stand in for
+    `fair_chances`'s.
     """
+    families = {family(market) for market in markets}
     found: dict[Selection, dict[str, BookChance]] = {}
     for event in events:
         for book in event.books:
             full: dict[str, dict[tuple[str, str | None], list[_FullLine]]] = {}
             for market in book.markets:
-                if market.key not in markets:
-                    continue
                 key_family = family(market.key)
+                if key_family not in families:
+                    continue
                 for outcome in market.outcomes:
                     chance = _book_chance(book, market, outcome, method, max_gap, full)
                     if chance is None:

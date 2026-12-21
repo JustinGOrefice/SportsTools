@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -152,6 +153,15 @@ def test_pick_shows_a_line() -> None:
     assert pick(total_bet) == "Over 44.5 -110 at FanDuel"
     assert pick(prop) == "Quinn Backer: Over 251.5 -115 at betmgm"
     assert pick(yes) == "Yes +150 at FanDuel"
+    # An alternate spread is signed as the main one is, and an alternate total is not.
+    getting = replace(
+        spread_bet, market="alternate_spreads", outcome=Outcome("Away Team", 1.5, 7.5)
+    )
+    giving = replace(getting, outcome=Outcome("Home Team", 2.6, -7.5))
+    over = replace(total_bet, market="alternate_totals", outcome=Outcome("Over", 3.0, 52.5))
+    assert pick(getting) == "Away Team +7.5 -200 at FanDuel"
+    assert pick(giving) == "Home Team -7.5 +160 at FanDuel"
+    assert pick(over) == "Over 52.5 +200 at FanDuel"
 
 
 def test_game_names_the_teams_and_the_kickoff() -> None:

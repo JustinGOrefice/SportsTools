@@ -10,6 +10,7 @@ from sportstools.odds.consensus import (
     FairChance,
     OneSidedEstimate,
     Selection,
+    alternate_line,
     book_chance,
     fair_chances,
     family,
@@ -182,6 +183,77 @@ def test_an_alternate_market_belongs_to_the_market_it_is_named_after() -> None:
     assert family("player_points_alternate") == "player_points"
     assert family("player_points") == "player_points"
     assert family("h2h") == "h2h"
+    # A game's own alternate lines are named with the word in front.
+    assert family("alternate_spreads") == "spreads"
+    assert family("alternate_totals") == "totals"
+    assert family("alternate_team_totals") == "alternate_team_totals"
+
+
+def test_only_a_game_s_alternate_spreads_and_totals_are_its_alternate_lines() -> None:
+    assert alternate_line("alternate_spreads")
+    assert alternate_line("alternate_totals")
+    assert not alternate_line("totals")
+    assert not alternate_line("player_points_alternate")
+
+
+def total_line(key: str, point: float, over_price: float, under_price: float | None) -> Market:
+    sides = [Outcome("Over", over_price, point)]
+    if under_price is not None:
+        sides.append(Outcome("Under", under_price, point))
+    return market(key, *sides)
+
+
+def test_an_alternate_total_is_one_line_with_the_main_total_at_the_same_number() -> None:
+    # FanDuel's main total is 44.5 and DraftKings's is 47.5, which FanDuel has among its
+    # alternates. Pinnacle shows 47.5 in both of its markets, at the same prices.
+    fanduel = BookOdds(
+        "fanduel",
+        "FanDuel",
+        (
+            total_line("totals", 44.5, 1.91, 1.91),
+            total_line("alternate_totals", 47.5, 2.3, 1.6),
+        ),
+    )
+    draftkings = BookOdds("draftkings", "DraftKings", (total_line("totals", 47.5, 2.2, 1.68),))
+    pinnacle = BookOdds(
+        "pinnacle",
+        "Pinnacle",
+        (total_line("totals", 47.5, 2.25, 1.7), total_line("alternate_totals", 47.5, 2.25, 1.7)),
+    )
+
+    # Naming the alternate market alone is enough: the main one is in its family.
+    chances = family_chances([event(fanduel, draftkings, pinnacle)], ["alternate_totals"])
+
+    over_47 = Selection("game-1", "totals", "Over", 47.5)
+    each = [
+        fair_probabilities(prices, "power")[0] for prices in ([2.3, 1.6], [2.2, 1.68], [2.25, 1.7])
+    ]
+    # Every book counts once, whichever of its markets shows the line.
+    assert chances[over_47] == FairChance(pytest.approx(sum(each) / 3), 3, 0)
+    main = Selection("game-1", "totals", "Over", 44.5)
+    assert chances[main] == FairChance(fair_probabilities([1.91, 1.91], "power")[0], 1, 0)
+    assert all(key.market == "totals" for key in chances)
+
+
+def test_an_alternate_spread_pairs_each_team_with_the_other_at_the_opposite_number() -> None:
+    home = Outcome("Home Team", 2.5, -7.5)
+    away = Outcome("Away Team", 1.55, 7.5)
+    lone = Outcome("Home Team", 4.0, -13.5)
+    alternates = market("alternate_spreads", Outcome("Away Team", 1.25, 3.5), home, away, lone)
+    main = market("spreads", Outcome("Home Team", 1.91, -3.5), Outcome("Away Team", 1.91, 3.5))
+    book = BookOdds("fanduel", "FanDuel", (main, alternates))
+
+    assert line(alternates, home) == (home, away)
+    assert opposite(alternates, away) == home
+    # The away team at +3.5 has no home team at -3.5 in this market, so no line in full.
+    assert line(alternates, alternates.outcomes[0]) is None
+    # A team's line with one side takes the margin of the same team's nearest full line.
+    estimate = one_sided_estimate(book, alternates, lone)
+    assert estimate is not None
+    assert estimate.gap == pytest.approx((1 / 2.5 - 1 / 4.0) * 100)
+    assert family_chances([event(book)], ["alternate_spreads"])[
+        Selection("game-1", "spreads", "Home Team", -13.5)
+    ] == FairChance(pytest.approx(estimate.probability), 1, 1)
 
 
 def test_a_line_with_one_side_takes_the_margin_of_the_book_s_nearest_full_line() -> None:

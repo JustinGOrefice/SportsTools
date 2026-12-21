@@ -12,7 +12,7 @@ from datetime import datetime
 from sportstools.bets.bankroll import Standing, find_rules, standing
 from sportstools.bets.log import read_log
 from sportstools.config import Settings
-from sportstools.odds.consensus import CONSENSUS_BOOKS
+from sportstools.odds.consensus import CONSENSUS_BOOKS, alternate_line
 from sportstools.odds.models import FEATURED_MARKETS, OWNER_BOOKS, Event, OddsSource
 from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.the_odds_api import NFL, ODDS_MAX_AGE, KeptPrices, credit_cost
@@ -57,8 +57,9 @@ def promo_markets(active: Sequence[AnyPromotion], offered: PaMarkets) -> dict[st
 
     Each market costs a credit, so only the ones a promotion can use are asked for: a
     market the Pennsylvania markets list does not have at the promotion's book, for that
-    sport, is not. A boosted price is left out, and so are the player props of a profit
-    boost or a parlay boost: they are read one game at a time, by `game_reads`.
+    sport, is not. A boosted price is left out, and so are the player props and alternate
+    lines of a profit boost or a parlay boost: they are read one game at a time, by
+    `game_reads`.
     """
     searching = [promotion for promotion in active if not isinstance(promotion, BoostedPrice)]
     wanted: dict[str, set[str]] = {}
@@ -88,8 +89,8 @@ def main_markets(promotion: AnyPromotion) -> tuple[str, ...]:
 
 
 def prop_markets(promotion: AnyPromotion, sport: str, offered: PaMarkets) -> tuple[str, ...]:
-    """The player prop markets a profit boost or a parlay boost reads in each of its games
-    of `sport`.
+    """The markets a profit boost or a parlay boost reads in each of its games of `sport`:
+    its player props and alternate lines.
 
     Only the ones the Pennsylvania markets list has at the promotion's book for the sport.
     Every other kind reads none.
@@ -103,9 +104,11 @@ def prop_markets(promotion: AnyPromotion, sport: str, offered: PaMarkets) -> tup
 
 def pairs_props(active: Sequence[AnyPromotion], offered: PaMarkets) -> bool:
     """Whether a parlay boost among the active promotions reads player props, which its
-    same-game parlays pair with their games once each player's team is known."""
+    same-game parlays pair with their games once each player's team is known. A game's
+    alternate lines are read one game at a time too, but have no player."""
     return any(
-        takes_parlays(promotion) and prop_markets(promotion, sport, offered)
+        takes_parlays(promotion)
+        and any(not alternate_line(market) for market in prop_markets(promotion, sport, offered))
         for promotion in active
         for sport in promotion.sports
     )
@@ -150,9 +153,9 @@ def game_reads(
 
     Two kinds read games one at a time. A boosted price names its game, which is found in
     the list of the sport's games: the first of the named team's games, unless it has
-    kicked off, and no other. A profit boost or a parlay boost on player props reads each
-    game of its sport that it covers and that has not kicked off, for each prop market it
-    names.
+    kicked off, and no other. A profit boost or a parlay boost on player props or alternate
+    lines reads each game of its sport that it covers and that has not kicked off, for each
+    of those markets it names: all of them, or those of the teams its `games` names.
     Listing the games is free. Each game read costs a credit for each market.
 
     A game two promotions need is read once, for the markets of both. A market the

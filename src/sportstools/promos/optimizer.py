@@ -26,6 +26,7 @@ from sportstools.odds.consensus import (
     BookChance,
     FairChance,
     Selection,
+    alternate_line,
     book_chance,
     fair_chances,
     family,
@@ -50,7 +51,7 @@ from sportstools.promos.models import (
     ProfitBoost,
 )
 from sportstools.promos.players import Players
-from sportstools.promos.same_game import PROP_LINKS, SameGameParlay, candidates
+from sportstools.promos.same_game import PROP_LINKS, SameGameParlay, candidates, lists_same_game
 from sportstools.promos.valuation import Position
 
 # What a boosted price is told when none of the sport's games is its own.
@@ -82,6 +83,21 @@ TOO_FAR = (
 
 # What a promotion is told when nothing fits its limits.
 NO_FIT = "No current market fits this promotion's limits."
+
+# What a play on a whole number is told: a single, a parlay with such a leg, and a bet
+# with a hedge. See `_with_pushes`.
+PUSH = (
+    "Its line is a whole number, so it can push, which returns the stake. The expected value "
+    "leaves that out."
+)
+PARLAY_PUSH = (
+    "A leg on a whole number can push, which takes it out of the parlay and shortens its "
+    "price. The expected value leaves that out."
+)
+HEDGE_PUSH = (
+    "The hedged bet's line is a whole number: if it pushes, the hedge pushes too, both stakes "
+    "come back and the amount it locks in is not won."
+)
 
 # What a parlay boost for same-game parlays alone is told, with some to look up or none.
 SAME_GAME_ONLY = (
@@ -186,7 +202,9 @@ def recommend(  # noqa: PLR0913 - the list and the player teams are optional, by
             if not event.started(now) and promotion.names(event)
         ]
         if isinstance(promotion, BoostedPrice):
-            recommendations.append(_boosted_game(promotion, events, now, method, offered))
+            recommendations.append(
+                _with_pushes(_boosted_game(promotion, events, now, method, offered))
+            )
             continue
         left_out = (
             offered.unlisted(promotion.book, promotion.sports, promotion.markets) if offered else []
@@ -216,8 +234,32 @@ def recommend(  # noqa: PLR0913 - the list and the player teams are optional, by
             # A promotion with no play says why in place of the usual line, so it is kept.
             said = found.remarks or (() if found.unhedged else (NO_FIT,))
             found = replace(found, remarks=(*said, _partly_listed(promotion, left_out)))
-        recommendations.append(found)
+        recommendations.append(_with_pushes(found))
     return recommendations
+
+
+def _with_pushes(found: Recommendation) -> Recommendation:
+    """The recommendation, with a word on each play whose line the result can land on.
+
+    A spread or a total on a whole number pushes when the result lands on it, and the
+    stake comes back. The fair chances are a book's two sides with the push left out, so
+    the expected value is a little high, and a hedge's amount is not won on a push.
+    Alternate lines are where whole numbers are most often offered.
+    """
+    said = []
+    option = found.unhedged
+    if option is not None and any(_whole(leg) for leg in option.legs):
+        said.append(PARLAY_PUSH if len(option.legs) > 1 else PUSH)
+    hedged = found.hedged
+    if hedged is not None and hedged.hedge is not None and any(_whole(leg) for leg in hedged.legs):
+        said.append(HEDGE_PUSH)
+    return replace(found, remarks=(*found.remarks, *said)) if said else found
+
+
+def _whole(leg: Leg) -> bool:
+    """Whether a leg's line is a whole number, which the result can land on."""
+    point = leg.outcome.point
+    return point is not None and point.is_integer()
 
 
 def _single_recommendation(  # noqa: PLR0913 - what a single bet's search needs
@@ -289,7 +331,8 @@ def position(
 
 
 def _props_read(games: Sequence[Event], props: Collection[str]) -> str:
-    """How many games the promotion's player props were found in, and which markets.
+    """How many games the markets the promotion reads one game at a time were found in, and
+    which markets: its player props, its alternate lines or both.
 
     Only a market the Pennsylvania markets list has at its book is read, but a remark
     elsewhere names the ones it left out, so all are counted here.
@@ -300,13 +343,24 @@ def _props_read(games: Sequence[Event], props: Collection[str]) -> str:
         if any(market.key in props for book in event.books for market in book.markets)
     )
     markets = ", ".join(props)
+    kind = _one_game_kind(props)
     if not priced:
-        return f"No book read prices its player props ({markets}) in the games it covers."
+        return f"No book read prices its {kind} ({markets}) in the games it covers."
     covered = len(games)
     return (
-        f"Its player props ({markets}) were priced in {priced} of {covered} "
+        f"Its {kind} ({markets}) were priced in {priced} of {covered} "
         f"game{'' if covered == 1 else 's'} it covers."
     )
+
+
+def _one_game_kind(props: Collection[str]) -> str:
+    """What the markets read one game at a time are, in the report's words."""
+    alternates = sum(alternate_line(market) for market in props)
+    if not alternates:
+        return "player props"
+    if alternates == len(props):
+        return "alternate lines"
+    return "player props and alternate lines"
 
 
 def _props_said(
@@ -321,11 +375,21 @@ def _props_said(
     if not props or len(props_left_out) >= len(promotion.sports) * len(props):
         return []
     said = [_props_read(games, props)]
-    parlays = isinstance(promotion, ParlayBoost) or (
-        isinstance(promotion, ProfitBoost) and promotion.parlays
-    )
-    if parlays and (unpaired := _unpaired(props, players)):
+    if isinstance(promotion, ParlayBoost):
+        parlay = promotion
+    elif isinstance(promotion, ProfitBoost) and promotion.parlays:
+        parlay = promotion.as_parlay()
+    else:
+        return said
+    player_props = [market for market in props if not alternate_line(market)]
+    if player_props and (unpaired := _unpaired(player_props, players)):
         said.append(unpaired)
+    alternates = [market for market in props if alternate_line(market)]
+    if alternates and parlay.parlay_type != "across_games" and lists_same_game(parlay):
+        said.append(
+            "Its alternate lines are left out of same-game parlays, which are built from each "
+            f"game's moneyline, main spread and main total: {', '.join(alternates)}."
+        )
     return said
 
 
@@ -706,34 +770,60 @@ def _boosted_hedge(
 
 
 def _hedge_leg(promotion: AnyPromotion, leg: Leg, offered: PaMarkets | None = None) -> Leg | None:
-    """The opposite side of `leg` at the owner's other book, if it offers the same line."""
+    """The opposite side of `leg` at the owner's other book, if it offers the same line.
+
+    The other side is looked for in every market of the leg's family there, so a bet on
+    an alternate total can be hedged on the other book's main total, and the other way
+    round. Where it is in more than one, the longest price is taken.
+    """
     event = leg.event
-    if offered is not None and not offered.offers(promotion.other_book, event.sport, leg.market):
-        return None
-    own_market = _market(event, promotion.book, leg.market)
-    other_market = _market(event, promotion.other_book, leg.market)
-    if own_market is None or other_market is None:
-        return None
-    wanted = opposite(own_market, leg.outcome)
+    wanted = _opposite_in(event, promotion.book, leg) or _opposite_in(
+        event, promotion.other_book, leg
+    )
     if wanted is None:
         return None
-    for outcome in other_market.outcomes:
-        if (outcome.name, outcome.point, outcome.description) == (
-            wanted.name,
-            wanted.point,
-            wanted.description,
+    found: tuple[Market, Outcome] | None = None
+    for market in _family_markets(event, promotion.other_book, leg.market):
+        if offered is not None and not offered.offers(
+            promotion.other_book, event.sport, market.key
         ):
-            # The two sides cover every result, so the hedge wins when the bet loses.
-            chance = FairChance(1.0 - leg.probability, leg.chance.books, leg.chance.estimated)
-            return Leg(
-                event, promotion.other_book, leg.market, outcome, other_market.updated, chance
-            )
+            continue
+        for outcome in market.outcomes:
+            if _same_bet(outcome, wanted) and (found is None or outcome.price > found[1].price):
+                found = (market, outcome)
+    if found is None:
+        return None
+    market, outcome = found
+    # The two sides cover every result, so the hedge wins when the bet loses.
+    chance = FairChance(1.0 - leg.probability, leg.chance.books, leg.chance.estimated)
+    return Leg(event, promotion.other_book, market.key, outcome, market.updated, chance)
+
+
+def _family_markets(event: Event, book_key: str, market_key: str) -> list[Market]:
+    """A book's markets in the same family as `market_key`: the market and its alternates."""
+    book = event.book(book_key)
+    wanted = family(market_key)
+    return [market for market in (book.markets if book else ()) if family(market.key) == wanted]
+
+
+def _opposite_in(event: Event, book_key: str, leg: Leg) -> Outcome | None:
+    """The other side of the leg's line, from a market of its family where a book shows
+    the line in full. Which side is opposite is the book's own say: the other team at the
+    other sign for a spread, the other of over and under at the same number for a total."""
+    for market in _family_markets(event, book_key, leg.market):
+        for outcome in market.outcomes:
+            if _same_bet(outcome, leg.outcome) and (other := opposite(market, outcome)):
+                return other
     return None
 
 
-def _market(event: Event, book_key: str, market_key: str) -> Market | None:
-    book = event.book(book_key)
-    return book.market(market_key) if book else None
+def _same_bet(outcome: Outcome, other: Outcome) -> bool:
+    """Whether two outcomes are the same bet: the same side, line and player."""
+    return (outcome.name, outcome.point, outcome.description) == (
+        other.name,
+        other.point,
+        other.description,
+    )
 
 
 def _parlay_recommendation(

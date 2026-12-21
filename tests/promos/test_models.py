@@ -36,6 +36,7 @@ def test_the_example_file_shows_every_kind() -> None:
         ProfitBoost,
         ProfitBoost,
         ProfitBoost,
+        ProfitBoost,
         NoSweat,
         DepositMatch,
         BetAndGet,
@@ -304,6 +305,22 @@ def test_a_profit_boost_can_name_player_prop_markets() -> None:
     )
     assert isinstance(futures, ProfitBoost)
     assert (futures.prop_markets, futures.main_markets) == ((), ("outrights",))
+
+
+def test_a_profit_boost_reads_a_game_s_alternate_lines_one_game_at_a_time() -> None:
+    entry = promotion(
+        "profit_boost",
+        boost=30,
+        max_stake=25,
+        markets=["totals", "alternate_totals", "spreads", "alternate_spreads"],
+    )
+
+    assert isinstance(entry, ProfitBoost)
+    assert entry.prop_markets == ("alternate_spreads", "alternate_totals")
+    assert entry.main_markets == ("spreads", "totals")
+    # Every other kind is held to the main markets, as before.
+    with pytest.raises(PromoFileError, match="only these markets are priced so far"):
+        promotion("no_sweat", max_stake=25, markets=["alternate_totals"])
 
 
 def test_a_no_sweat_refund_in_bonus_bets_is_discounted() -> None:

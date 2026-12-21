@@ -22,6 +22,10 @@ MONEYLINE = "h2h"
 SPREADS = "spreads"
 TOTALS = "totals"
 FEATURED_MARKETS = frozenset({MONEYLINE, SPREADS, TOTALS})
+# A game's spread and total at other numbers than the main line, such as a team -10.5 or
+# over 52.5. The Odds API reads them one game at a time, as it reads a player prop.
+ALTERNATE_SPREADS = "alternate_spreads"
+ALTERNATE_TOTALS = "alternate_totals"
 # A futures market: who wins a competition, such as a league's title or a tournament,
 # bet on before it is played. The Odds API lists each competition as a sport of its own,
 # such as "americanfootball_nfl_super_bowl_winner", with one event and this one market.

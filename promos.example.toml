@@ -58,6 +58,22 @@ max_extra = 100
 min_odds = -200
 expires = 2030-01-06T19:00:00
 
+# A boost that takes any spread or total, alternate lines included, such as a team -10.5 or
+# over 52.5: name "alternate_spreads" and "alternate_totals" beside the main markets. Each
+# line is valued with the main spread or total at the same number, at every book that shows
+# it in either. Like a player prop, each is read one game at a time, at a credit a market
+# for each game: games names the games to read, and without it every game still to kick
+# off is read, as long as the reads cost no more than promos --max-credits allows.
+[[promotion]]
+name = "Example boost on any line"
+book = "fanduel"
+kind = "profit_boost"
+boost = 25
+max_stake = 25
+markets = ["spreads", "totals", "alternate_spreads", "alternate_totals"]
+games = ["Chiefs"]
+expires = 2030-01-06T19:00:00
+
 # A profit boost for "a single, parlay or same-game parlay". parlays = true lets it go on a
 # parlay of two legs or more as well as a single, and the tool weighs the best of each.
 # min_odds and max_odds are then the whole bet's price, a parlay's included. parlay_type

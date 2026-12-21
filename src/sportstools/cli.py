@@ -343,8 +343,9 @@ def build_parser() -> argparse.ArgumentParser:
         type=whole_number_or_zero,
         default=DEFAULT_MAX_GAME_CREDITS,
         metavar="N",
-        help="the most the games read one at a time, for player props and boosted prices, "
-        f"may cost. Past it nothing is read (default: {DEFAULT_MAX_GAME_CREDITS})",
+        help="the most the games read one at a time, for player props, alternate lines and "
+        "boosted prices, may cost. A promotion's games setting names the games to read; "
+        f"without it every game is. Past it nothing is read (default: {DEFAULT_MAX_GAME_CREDITS})",
     )
     add_review_command(commands, [shared, one_league])
     add_smart_bets_command(commands)

@@ -21,6 +21,7 @@ from tests.markets import EVERYTHING
 from tests.promos.builders import (
     KICKOFF,
     NOW,
+    alternate_spreads,
     book,
     event,
     moneyline,
@@ -431,6 +432,20 @@ def test_a_push_on_a_whole_number_line_takes_its_share_from_the_edge() -> None:
     assert found.kelly == without.kelly
     p, loss, profit = found.win_chance, found.lose_chance, found.leg.price - 1.0
     assert found.kelly == pytest.approx((profit * p - loss) / (profit * (p + loss)))
+
+
+def test_an_alternate_line_s_push_is_asked_about_as_its_main_market_s() -> None:
+    # Four books show the spread of 3 as their main line, and FanDuel among its alternates.
+    others = [book(key, spread(-110, -110, point=-3.0)) for key in OTHER_BOOKS]
+    fanduel = book("fanduel", alternate_spreads((-3.0, 115, -135)))
+    pushes = Pushes(0.1)
+
+    (found,) = find_bets([event(*others, fanduel)], NOW, props=["alternate_spreads"], pushes=pushes)
+
+    assert (found.leg.market, found.leg.outcome.point) == ("alternate_spreads", -3.0)
+    assert found.leg.chance.books == 5
+    assert pushes.asked == [(NFL, "spreads", -3.0)]
+    assert found.push == PushChance(0.1, 450, 0.0, 2015, 2026)
 
 
 def test_a_push_is_counted_before_the_smallest_edge_is_applied() -> None:
