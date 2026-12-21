@@ -10,6 +10,7 @@ import httpx
 import pytest
 
 from sportstools import cli
+from sportstools.bets import lock
 from sportstools.bets.bankroll import HELPLINE
 from sportstools.bets.log import read_log
 from sportstools.bets.watch import Watch
@@ -18,6 +19,7 @@ from sportstools.config import Settings
 from sportstools.odds.consensus import CONSENSUS_BOOKS
 from sportstools.odds.models import Event, OddsSource, Usage
 from sportstools.promos.models import PENNSYLVANIA
+from tests.bets.holder import held_elsewhere
 from tests.odds.fakes import (
     API_KEY,
     EVENT_ID,
@@ -1917,3 +1919,22 @@ def test_a_used_up_quota_on_a_game_s_props_is_not_tried_again(
     ) in out
     assert out.count("could not be read") == 1
     assert read_log(settings.bets_file)[0].closing_odds is None
+
+
+def test_a_watch_keeps_nothing_while_the_log_is_changed_elsewhere(
+    bets: Bets, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    code = bets("add", *MONEYLINE, "--odds", "+180", "--stake", "10")
+    assert code == 0
+    bets.at(SUNDAY.replace(minute=50))
+    said: list[str] = []
+    watcher = a_watch(bets, settings, bets.odds_api.client(), said)
+    monkeypatch.setattr(lock, "LOCK_WAIT", 0.3)
+
+    with held_elsewhere(settings.bets_file):
+        watcher.step()
+
+    assert "read, but not kept, because the bet log cannot be read or written now. " in said[0]
+    assert "the bet log is being changed elsewhere, and was still busy after 0.3" in said[0]
+    (moneyline,) = read_log(settings.bets_file)
+    assert moneyline.closing_odds is None

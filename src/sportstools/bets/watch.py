@@ -29,6 +29,7 @@ from sportstools.bets.closing import (
     targets,
 )
 from sportstools.bets.commands import OpenOdds, failure, names, read_prices
+from sportstools.bets.lock import log_lock
 from sportstools.bets.log import read_log, write_log
 from sportstools.bets.models import Bet, BetsError
 from sportstools.bets.report import count, render_capture
@@ -235,18 +236,22 @@ class Watch:
         """Keep the prices read in the log as it is now.
 
         The log is read again first, so a bet added or settled during the read is kept as
-        the owner left it. A bet settled meanwhile gets no closing price.
+        the owner left it. A bet settled meanwhile gets no closing price. The log is held
+        from that read to the write, so nothing else changes it in between.
         """
-        bets = read_log(self._path, missing_ok=True)
-        current = {(target.bet.id, target.leg): target for bet in bets for target in targets(bet)}
-        fresh = [
-            current[(target.bet.id, target.leg)]
-            for target in answered
-            if (target.bet.id, target.leg) in current
-        ]
-        result = capture(bets, fresh, events, now)
-        if result.captured:
-            write_log(self._path, result.bets)
+        with log_lock(self._path):
+            bets = read_log(self._path, missing_ok=True)
+            current = {
+                (target.bet.id, target.leg): target for bet in bets for target in targets(bet)
+            }
+            fresh = [
+                current[(target.bet.id, target.leg)]
+                for target in answered
+                if (target.bet.id, target.leg) in current
+            ]
+            result = capture(bets, fresh, events, now)
+            if result.captured:
+                write_log(self._path, result.bets)
         return Capture(result.bets, result.captured, [*result.missed, *missed])
 
     def _retry(

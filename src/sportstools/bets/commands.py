@@ -34,6 +34,7 @@ from sportstools.bets.closing import (
     prop_reads,
     same_game,
 )
+from sportstools.bets.lock import changes_log, log_lock
 from sportstools.bets.log import (
     BetLogError,
     find,
@@ -739,6 +740,7 @@ def log_placed(  # noqa: PLR0913 - `fields` names the caller's fields in a refus
     )
 
 
+@changes_log
 def add_bet(  # noqa: PLR0913 - `fields` names the caller's fields in the closing line
     path: Path,
     values: Mapping[str, object],
@@ -876,9 +878,10 @@ def _side_to_correct(bet: Bet) -> str:
 
 
 def _import(source: Path, path: Path) -> str:
-    result = merge(read_log(path, missing_ok=True), read_import(source))
-    if result.added:
-        write_log(path, result.bets)
+    with log_lock(path):
+        result = merge(read_log(path, missing_ok=True), read_import(source))
+        if result.added:
+            write_log(path, result.bets)
     text = f"Added {count(len(result.added), 'bet')} from {source} to {path}."
     if result.duplicates:
         text += f" Left out {count(result.duplicates, 'bet')} already in the log."
@@ -889,6 +892,7 @@ def _settle(args: argparse.Namespace, path: Path, now: datetime) -> str:
     return settle_bet(path, args.id, args.result, now, payout=args.payout, on=args.on)
 
 
+@changes_log
 def settle_bet(  # noqa: PLR0913 - each is one of `bets settle`'s options, by name
     path: Path,
     bet_id: int,
@@ -923,6 +927,7 @@ def settle_bet(  # noqa: PLR0913 - each is one of `bets settle`'s options, by na
     return f"Settled bet #{changed.id} as {result}: {pick(changed)}\n    It {words}{amount}."
 
 
+@changes_log
 def name_player(  # noqa: PLR0913 - `fields` names the caller's steps in its answer
     path: Path,
     bet_id: int,
@@ -1061,6 +1066,7 @@ def _close(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) 
     )
 
 
+@changes_log
 def read_closes(  # noqa: PLR0913 - each is one of `bets close`'s options, by name
     path: Path,
     now: datetime,
@@ -1274,6 +1280,7 @@ def _link(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) -
     return link_bet(path, args.id, link, now, odds, fields=LINK)
 
 
+@changes_log
 def link_bet(  # noqa: PLR0913 - `fields` names the caller's fields in a refusal
     path: Path,
     bet_id: int,
@@ -1364,6 +1371,7 @@ def _leg(args: argparse.Namespace, path: Path, now: datetime, odds: OpenOdds) ->
     return match_leg(path, args.id, leg, now, odds, fields=LEG)
 
 
+@changes_log
 def match_leg(  # noqa: PLR0913 - `fields` names the caller's fields in a refusal
     path: Path,
     bet_id: int,
