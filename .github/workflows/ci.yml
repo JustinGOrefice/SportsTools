@@ -224,7 +224,7 @@ jobs:
           test "$(docker inspect --format \
             '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' \
             sportstools-backup-1)" = none
-      - name: The closing-price watch runs beside the service, player props included
+      - name: The closing-price watch runs beside the service, props and alternate lines included
         working-directory: deploy
         run: |
           docker compose up -d close-watch
@@ -234,7 +234,8 @@ jobs:
             sleep 2
           done
           cat "$RUNNER_TEMP/watch.txt"
-          grep -q 'Watching /data/bets.csv\. .*Player props are read too' "$RUNNER_TEMP/watch.txt"
+          grep -q 'Watching /data/bets.csv\. .*Player props and alternate lines are read too' \
+            "$RUNNER_TEMP/watch.txt"
           test "$(docker inspect --format '{{.State.Status}}' sportstools-close-watch-1)" = running
           test "$(docker inspect --format \
             '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' \
