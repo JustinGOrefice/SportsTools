@@ -243,7 +243,9 @@ def find_bets(  # noqa: PLR0913 - every argument after `now` is a keyword with a
         # A push only lowers an edge, so a line already below the floor needs no chance.
         if bet.edge >= min_edge and pushes is not None and bet.can_push:
             outcome = best.outcome
-            bet = replace(bet, push=pushes.chance(best.event.sport, best.market, outcome.point))
+            # A line in the alternate market lands as the main market's does.
+            market = family(best.market)
+            bet = replace(bet, push=pushes.chance(best.event.sport, market, outcome.point))
         if bet.edge >= min_edge:
             bets.append(bet)
     return sorted(bets, key=_order)

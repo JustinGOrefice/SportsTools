@@ -521,6 +521,16 @@ def test_a_read_over_the_cap_says_how_to_allow_it() -> None:
         ("spreads", Outcome("Away Team", price(+115), 0.0), "The game can end in a tie"),
         ("totals", Outcome("Over", price(+115), 44.0), "The two teams can score exactly 44 points"),
         (
+            "alternate_spreads",
+            Outcome("Home Team", price(+115), -7.0),
+            "The Home Team can win by exactly 7",
+        ),
+        (
+            "alternate_totals",
+            Outcome("Under", price(+115), 51.0),
+            "The two teams can score exactly 51 points",
+        ),
+        (
             "player_pass_yds",
             Outcome("Over", price(+115), 250.0, "Quinn Backer"),
             "The result can land on exactly 250",

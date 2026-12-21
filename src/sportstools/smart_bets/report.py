@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from sportstools.odds.consensus import TYPICAL_ESTIMATE_MISS, FairChance
+from sportstools.odds.consensus import TYPICAL_ESTIMATE_MISS, FairChance, family
 from sportstools.odds.metered import Spent
 from sportstools.odds.models import BOOK_NAMES, SPORT_WIDE_MARKETS, SPREADS, TOTALS, Usage
 from sportstools.odds.pa_markets import LIST_NAME
@@ -314,7 +314,7 @@ def _push(bet: SmartBet) -> str:
         )
     return (
         f"{landing}, which is a push: the stake comes back. "
-        f"{_landed(found, bet.leg.market)} So it wins {bet.win_chance:.1%} of the time and "
+        f"{_landed(found, family(bet.leg.market))} So it wins {bet.win_chance:.1%} of the time and "
         f"loses {bet.lose_chance:.1%}, and the edge counts only the games that are not a push."
     )
 
@@ -323,9 +323,10 @@ def _landing(bet: SmartBet) -> str:
     """How the game can end on the bet's line, in words."""
     outcome = bet.leg.outcome
     point = outcome.point or 0.0
-    if bet.leg.market == TOTALS:
+    market = family(bet.leg.market)
+    if market == TOTALS:
         return f"The two teams can score exactly {point:g} points"
-    if bet.leg.market != SPREADS:
+    if market != SPREADS:
         return f"The result can land on exactly {point:g}"
     if point == 0:
         return "The game can end in a tie"

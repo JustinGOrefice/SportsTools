@@ -59,8 +59,8 @@ def test_prices_not_read_yet_say_what_each_game_of_player_props_adds() -> None:
     assert (prices.credits, prices.per_game) == (3, 2)
     assert prices.lines[-1] == (
         "A new read costs 3 credits of The Odds API, and up to 2 credits more for each game "
-        "whose player props are read. The games are counted once their list is read, which "
-        "is free and comes with the first read."
+        "whose player props or alternate lines are read. The games are counted once their "
+        "list is read, which is free and comes with the first read."
     )
 
 

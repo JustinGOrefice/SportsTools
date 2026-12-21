@@ -152,6 +152,37 @@ def test_a_boost_on_props_reads_only_the_games_it_names() -> None:
     assert read_cost([boost], SCHEDULE, NOW, EVERYTHING).sport_wide == 0
 
 
+ALTERNATES = ("alternate_spreads", "alternate_totals")
+
+
+def test_a_boost_on_alternate_lines_reads_every_game_it_covers_unless_it_names_them() -> None:
+    every = prop_boost(markets=["spreads", "totals", *ALTERNATES])
+    named = prop_boost(markets=["spreads", "totals", *ALTERNATES], games=["Other Away"])
+
+    # The main lines are read for every game at once, and the alternates a game at a time:
+    # in every game still to kick off, or in the games a promotion names.
+    assert game_reads([every], SCHEDULE, NOW, EVERYTHING) == [
+        GameRead(NFL, "game-1", ALTERNATES),
+        GameRead(NFL, "game-2", ALTERNATES),
+    ]
+    assert game_reads([named], SCHEDULE, NOW, EVERYTHING) == [GameRead(NFL, "game-2", ALTERNATES)]
+    assert read_cost([every], SCHEDULE, NOW, EVERYTHING).one_game == 2 * credit_cost(
+        ALTERNATES, CONSENSUS_BOOKS
+    )
+    assert read_cost([named], SCHEDULE, NOW, EVERYTHING).one_game == credit_cost(
+        ALTERNATES, CONSENSUS_BOOKS
+    )
+    # A parlay boost on alternate lines has no player to place, so Sleeper is not asked.
+    parlay = promotion(
+        "parlay_boost", boost=50, legs=2, max_stake=25, markets=["totals", *ALTERNATES]
+    )
+    assert not pairs_props([parlay], EVERYTHING)
+    with_props = promotion(
+        "parlay_boost", boost=50, legs=2, max_stake=25, markets=[*ALTERNATES, *PROPS]
+    )
+    assert pairs_props([with_props], EVERYTHING)
+
+
 def test_a_prop_market_off_the_pennsylvania_list_is_not_read() -> None:
     boost = prop_boost(markets=["player_receptions", "player_pass_yds"])
 

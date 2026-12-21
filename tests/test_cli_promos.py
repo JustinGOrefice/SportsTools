@@ -788,7 +788,10 @@ def test_promos_cost_says_what_a_read_would_cost_and_reads_no_prices(
     assert capsys.readouterr().out.splitlines() == [
         "Reading the prices these promotions need costs at most 5 credits of The Odds API:",
         "  3 credits for the main markets of every game at once",
-        "  2 credits for 2 games read one at a time, for player props or a boosted price",
+        (
+            "  2 credits for 2 games read one at a time, for player props, alternate lines "
+            "or a boosted price"
+        ),
         (
             "Prices read in the last ten minutes are reused at no cost and are not counted "
             "here, unless --refresh is given."

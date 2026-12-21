@@ -501,6 +501,12 @@ def break_even(probability: float, boost: float) -> float:
     return 1.0 + (1.0 / probability - 1.0) / (1.0 + boost)
 
 
+def lists_same_game(promotion: ParlayBoost) -> bool:
+    """Whether the promotion covers a sport its same-game parlays can be listed in: one
+    where the links between their legs were measured."""
+    return bool(MEASURED_SPORTS & set(promotion.sports))
+
+
 def candidates(
     promotion: ParlayBoost, legs: Sequence[Leg], players: Players | None = None
 ) -> tuple[SameGameParlay, ...]:
@@ -519,7 +525,7 @@ def candidates(
     game's two teams at a position its links were measured for. Past three legs, every
     parlay has one: a game's sides and total give three legs at most.
     """
-    if not MEASURED_SPORTS & set(promotion.sports):
+    if not lists_same_game(promotion):
         return ()
     boosts: dict[int, float] = {}
     for count in range(2, MOST_LEGS + 1):

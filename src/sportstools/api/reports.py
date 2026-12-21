@@ -109,8 +109,8 @@ class PricesOut(Schema):
     can_read: bool
     # What a read costs, in credits of The Odds API. 0 when recent prices are reused.
     credits: int
-    # What each game whose player props are read adds to `credits`, when the games cannot
-    # be counted before the read. 0 when `credits` is the whole cost.
+    # What each game whose player props or alternate lines are read adds to `credits`,
+    # when the games cannot be counted before the read. 0 when `credits` is the whole cost.
     per_game: int = 0
 
 
@@ -786,8 +786,9 @@ class PriceState:
     usage: Usage | None = None
     # False when there is nothing to read prices for.
     needed: bool = True
-    # What each game a profit boost reads player props in adds to `cost`, when the list of
-    # games is not kept and they cannot be counted. 0 when `cost` is the whole of it.
+    # What each game a profit boost reads player props or alternate lines in adds to
+    # `cost`, when the list of games is not kept and they cannot be counted. 0 when `cost`
+    # is the whole of it.
     per_game: int = 0
 
 
@@ -814,8 +815,9 @@ def prices_out(state: PriceState, now: datetime) -> PricesOut:
             else f"{each} of The Odds API"
         )
         lines.append(
-            f"A new read costs {cost} for each game whose player props are read. The games "
-            "are counted once their list is read, which is free and comes with the first read."
+            f"A new read costs {cost} for each game whose player props or alternate lines are "
+            "read. The games are counted once their list is read, which is free and comes with "
+            "the first read."
         )
     elif state.cost:
         lines.append(f"A new read costs {credits(state.cost)} of The Odds API.")

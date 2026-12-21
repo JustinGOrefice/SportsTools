@@ -45,10 +45,12 @@ NOTES = (
 )
 
 # The most the games read one at a time may cost in one run of `promos`, in credits.
-# Player props are read a game at a time, at a credit for each market, so a profit boost on
-# a full NFL slate's props costs about 16 credits for each market it names, of the 500 the
-# free plan gives a month. Past this nothing is read, and the command says what the read
-# would cost. It is a judgment, set to let one market through on a full slate.
+# Player props and alternate lines are read a game at a time, at a credit for each market,
+# so a profit boost on a full NFL slate's props costs about 16 credits for each market it
+# names, of the 500 the free plan gives a month. Past this nothing is read, and the command
+# says what the read would cost. It is a judgment, set to let one market through on a full
+# slate. A boost on alternate spreads and totals both, on every game of a full slate, is
+# past it: name its games, or allow more with --max-credits.
 DEFAULT_MAX_GAME_CREDITS = 20
 
 HOUR = 60
@@ -130,7 +132,9 @@ def pick(leg: Leg) -> str:
     elif leg.market == OUTRIGHTS:
         side += " to win"
     elif outcome.point is not None:
-        side += f" {outcome.point:+g}" if leg.market == SPREADS else f" {outcome.point:g}"
+        # An alternate spread is signed as the main one is: Chiefs +6.5.
+        spread = family(leg.market) == SPREADS
+        side += f" {outcome.point:+g}" if spread else f" {outcome.point:g}"
     return f"{side} {american(leg.price)} at {BOOK_NAMES.get(leg.book, leg.book)}"
 
 
@@ -846,8 +850,8 @@ def render_cost(sport_wide: int, games: int, one_game: int) -> str:
     lines.append(f"  {_credits(sport_wide)} for the main markets of every game at once")
     count = "1 game" if games == 1 else f"{games} games"
     lines.append(
-        f"  {_credits(one_game)} for {count} read one at a time, for player props or a "
-        "boosted price"
+        f"  {_credits(one_game)} for {count} read one at a time, for player props, alternate "
+        "lines or a boosted price"
     )
     lines.append(
         "Prices read in the last ten minutes are reused at no cost and are not counted here, "

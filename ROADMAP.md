@@ -1205,6 +1205,37 @@ read, and the exact cost once the list of games is kept. Only markets the Pennsy
 markets list has at the promotion's book are read, and it has no player props yet: the
 owner adds each one once it is seen offered.
 
+On 2026-12-21 a profit boost or a parlay boost could take a game's alternate spreads and
+totals ([#187](https://github.com/JustinGOrefice/SportsTools/issues/187)), among the owner's
+most frequent boosted bets at both books. `alternate_spreads` and `alternate_totals` go in
+`markets`, or are ticked on the web app's Promotions form, and are read as a player prop
+is: one game at a time, at a credit a market a game. The owner chose how far a read goes:
+`games` names the games where the promotion says, and otherwise every game still to kick
+off is read, as long as the reads cost no more than `--max-credits`, which stops the read
+and says what it would cost. Two alternate markets on a full NFL slate are about 32
+credits, past the 20 allowed by default. Built that day:
+
+- **One line across both markets.** An alternate line's family is the main market's, so
+  the over at 47.5 in one book's alternates and in another book's main total are one line,
+  and each book counts once, by its full line in either market, or else by the estimate
+  from #50. The fair chance of a main line takes in the alternates of the books whose main
+  line is elsewhere.
+- **The hedge** is looked for among the other book's main and alternate lines, at the
+  longest price, so a bet on one book's alternate total can be hedged on the other's main
+  total. Where the bet's own book shows the line with one side, the other side is the one
+  the other book pairs with it.
+- **The report** signs an alternate spread as it signs the main one, and says "alternate
+  lines" where the markets read one game at a time are not player props. Sleeper's player
+  list is not read for a parlay boost whose only such markets are alternate lines.
+- **Parlays.** A parlay across games can take an alternate line as a leg. Same-game
+  parlays stay on each game's moneyline, main spread and main total, as they were
+  measured, and the report says so where same-game parlays are listed.
+- **Pushes.** Alternate lines are where whole numbers are most often offered. A play on a
+  whole number, main or alternate, now says it can push: its fair chance is the two sides'
+  with the push left out, so its expected value is a little high, and a hedged bet that
+  pushes returns both stakes and locks in nothing. The promotions do not yet count the
+  push's chance, as the smart bets do with `smart_bets/pushes.py`.
+
 When the owner updated `promos.toml` on 2026-12-12, the boosted price from the day before
 was still in it: its game had been played, but it had no `expires`, only the day of its
 game, so it still counted as active and a read would have spent credits on a game that was

@@ -280,12 +280,16 @@ class BonusBet(Promotion):
 
 
 class _TakesProps(Promotion):
-    """A kind that can name player prop markets as well as a game's main markets.
+    """A kind that can name player prop markets and a game's alternate lines as well as
+    its main markets.
 
     Props are named by The Odds API's keys, such as `player_pass_yds` and its alternate
-    lines, `player_pass_yds_alternate`. The main markets are read for every game at once.
-    A prop market is read one game at a time, at a credit for each market in each game the
-    promotion covers, so `games` and the kickoff window keep the cost down.
+    lines, `player_pass_yds_alternate`. A game's own alternate lines are
+    `alternate_spreads` and `alternate_totals`, valued with its main spread and total.
+    The main markets are read for every game at once. The others are read one game at a
+    time, at a credit for each market in each game the promotion covers, so `games` and
+    the kickoff window keep the cost down. Without them every game still to kick off is
+    read, up to the command's `--max-credits`.
     """
 
     @field_validator("markets")
@@ -304,7 +308,8 @@ class _TakesProps(Promotion):
 
     @property
     def prop_markets(self) -> tuple[str, ...]:
-        """The markets it names that are read one game at a time: its player props."""
+        """The markets it names that are read one game at a time: its player props and
+        alternate lines."""
         return tuple(market for market in self.markets if market not in PROMO_MARKETS)
 
     @property
@@ -317,7 +322,8 @@ class ProfitBoost(_TakesProps):
     """A boost to the winnings of one bet.
 
     Besides the moneyline, the spread and the total, a profit boost can name player prop
-    markets, for a boost on any player prop: see `_TakesProps`.
+    markets, for a boost on any player prop, and `alternate_spreads` and
+    `alternate_totals`, for a boost that takes any line: see `_TakesProps`.
 
     Some boosts are for "a single, parlay or same-game parlay". `parlays = true` says so,
     and the best parlay is then weighed against the best single: see `as_parlay`. Its

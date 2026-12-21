@@ -1349,10 +1349,24 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   Pennsylvania markets list has it at the promotion's book, so add it there first (see
   [Odds](#odds)). A parlay boost's `markets` can name player props the same way, read
   the same way; each prop is then a leg the parlay can use.
+- **A profit boost on alternate lines.** Most boosts take any spread or total, alternate
+  lines included. Name `alternate_spreads` and `alternate_totals` in `markets`, beside the
+  main markets, or tick them on the web app's Promotions form. They are read like a player
+  prop: one game at a time, at a credit a market a game, in the games `games` names, or
+  else in every game still to kick off, up to `--max-credits`. Each line is valued with the
+  main spread or total at the same number, at every book that shows it in either, each book
+  once, so one book's main line counts for another book's alternate. A hedge is looked for
+  at the other book among its main and alternate lines, at the longest price. A parlay
+  boost's parlays across games can take an alternate line as a leg; its same-game parlays
+  stay on each game's moneyline, main spread and main total. On a whole number, a line can
+  push, which the report says beside the play: the expected value leaves the push out, and
+  a hedged bet that pushes returns both stakes.
 - **What a read costs.** `promos --cost` says what reading the prices would cost and stops:
   it lists the games, which is free, and reads no prices. `promos` reads no game one at a
-  time when those reads, for player props and boosted prices, could cost more than
-  `--max-credits` (20 by default); it says what they would cost instead. Prices read in the
+  time when those reads, for player props, alternate lines and boosted prices, could cost
+  more than `--max-credits` (20 by default); it says what they would cost instead. Two
+  alternate markets on every game of a full NFL slate are past that: name the games, or
+  raise the cap. Prices read in the
   last ten minutes are reused at no cost, so neither counts them, unless `--refresh` is
   given. Both `promos` and
   the web app's Promotions page say what credits a read used. The page reads nothing until
