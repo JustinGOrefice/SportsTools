@@ -33,7 +33,9 @@ from sportstools.bets.closing import (
     parlay_waiting,
     prop_reads,
     same_game,
+    targets,
 )
+from sportstools.bets.lock import changes_log, log_lock
 from sportstools.bets.log import (
     BetLogError,
     find,
@@ -739,6 +741,7 @@ def log_placed(  # noqa: PLR0913 - `fields` names the caller's fields in a refus
     )
 
 
+@changes_log
 def add_bet(  # noqa: PLR0913 - `fields` names the caller's fields in the closing line
     path: Path,
     values: Mapping[str, object],
@@ -876,9 +879,10 @@ def _side_to_correct(bet: Bet) -> str:
 
 
 def _import(source: Path, path: Path) -> str:
-    result = merge(read_log(path, missing_ok=True), read_import(source))
-    if result.added:
-        write_log(path, result.bets)
+    with log_lock(path):
+        result = merge(read_log(path, missing_ok=True), read_import(source))
+        if result.added:
+            write_log(path, result.bets)
     text = f"Added {count(len(result.added), 'bet')} from {source} to {path}."
     if result.duplicates:
         text += f" Left out {count(result.duplicates, 'bet')} already in the log."
@@ -889,6 +893,7 @@ def _settle(args: argparse.Namespace, path: Path, now: datetime) -> str:
     return settle_bet(path, args.id, args.result, now, payout=args.payout, on=args.on)
 
 
+@changes_log
 def settle_bet(  # noqa: PLR0913 - each is one of `bets settle`'s options, by name
     path: Path,
     bet_id: int,
@@ -923,6 +928,7 @@ def settle_bet(  # noqa: PLR0913 - each is one of `bets settle`'s options, by na
     return f"Settled bet #{changed.id} as {result}: {pick(changed)}\n    It {words}{amount}."
 
 
+@changes_log
 def name_player(  # noqa: PLR0913 - `fields` names the caller's steps in its answer
     path: Path,
     bet_id: int,
@@ -1078,6 +1084,8 @@ def read_closes(  # noqa: PLR0913 - each is one of `bets close`'s options, by na
     are read only with `props`, a game at a time. Prices read in the last ten minutes are
     reused for no credits, unless `refresh` was asked for. A step still to take, such as
     reading the props, is named as `steps` names it: a command, or the web app's button.
+
+    The prices are read with the log let go, and kept in it as `keep_closes` does.
     """
     bets = read_log(path)
     found = closing_due(bets, now, window)
@@ -1104,18 +1112,39 @@ def read_closes(  # noqa: PLR0913 - each is one of `bets close`'s options, by na
             ]
         usage = source.usage()
     # A game whose props could not be read leaves those props unread, and the rest stands.
-    result = capture(
-        bets, [target for target in reading if not failure(target, failed)], events, now
-    )
+    answered = [target for target in reading if not failure(target, failed)]
+    result = keep_closes(path, answered, events, now)
     unanswered = [
         Missed(target, reason.message)
         for target in reading
         if (reason := failure(target, failed)) is not None
     ]
     result = Capture(result.bets, result.captured, [*result.missed, *unanswered])
-    if result.captured:
-        write_log(path, result.bets)
     return render_capture(result, now, usage, unread, steps=steps)
+
+
+def keep_closes(
+    path: Path, answered: Sequence[Target], events: Sequence[Event], now: datetime
+) -> Capture:
+    """Keep the closing prices read for `answered` in the log as it is now.
+
+    Prices are read with the log let go, since props are read a game at a time and the
+    reads can take a while. So the log is read again here, and held from that read to the
+    write: a bet added or settled during the read is kept as the owner left it, and a bet
+    settled meanwhile gets no closing price.
+    """
+    with log_lock(path):
+        bets = read_log(path, missing_ok=True)
+        current = {(target.bet.id, target.leg): target for bet in bets for target in targets(bet)}
+        fresh = [
+            current[(target.bet.id, target.leg)]
+            for target in answered
+            if (target.bet.id, target.leg) in current
+        ]
+        result = capture(bets, fresh, events, now)
+        if result.captured:
+            write_log(path, result.bets)
+    return result
 
 
 @dataclass(frozen=True)
@@ -1287,8 +1316,9 @@ def link_bet(  # noqa: PLR0913 - `fields` names the caller's fields in a refusal
     does, so it can get a closing price.
 
     The game is looked up at the odds provider, which reads the list of games and is free.
-    A refusal names the fields it asks for as `fields` does: the command line's options,
-    or a form's boxes.
+    The log is let go during the look-up, and refuses the change if the bet changed in it
+    meanwhile. A refusal names the fields it asks for as `fields` does: the command line's
+    options, or a form's boxes.
     """
     bets = read_log(path)
     bet = _open_bet(bets, bet_id)
@@ -1327,10 +1357,23 @@ def link_bet(  # noqa: PLR0913 - `fields` names the caller's fields in a refusal
             "point": point,
         }
     )
-    write_log(path, replace(bets, changed))
+    _keep_change(path, bet, changed)
     game = f"{changed.event}, {when(event.kickoff, now.tzinfo)}"
     closing = _closing_hint(changed, event, now, fields)
     return f"Matched bet #{changed.id} to its game: {pick(changed)}\n    {game}\n{closing}"
+
+
+def _keep_change(path: Path, read: Bet, changed: Bet) -> None:
+    """Write `changed` over the bet in the log, read again and held to the write, if the
+    log still holds the bet as `read`: its game was looked up with the log let go."""
+    with log_lock(path):
+        bets = read_log(path)
+        if find(bets, read.id) != read:
+            raise BetLogError(
+                f"bet #{read.id} changed in the log while its game was looked up. Nothing "
+                "was changed: try again."
+            )
+        write_log(path, replace(bets, changed))
 
 
 @dataclass(frozen=True)
@@ -1377,8 +1420,9 @@ def match_leg(  # noqa: PLR0913 - `fields` names the caller's fields in a refusa
     does. The parlay can get a closing price once every leg is matched.
 
     The game is looked up at the odds provider, which reads the list of games and is free.
-    A refusal names the fields it asks for as `fields` does: the command line's options,
-    or a form's boxes.
+    The log is let go during the look-up, and refuses the change if the bet changed in it
+    meanwhile. A refusal names the fields it asks for as `fields` does: the command line's
+    options, or a form's boxes.
     """
     bets = read_log(path)
     bet = _open_bet(bets, bet_id)
@@ -1412,7 +1456,7 @@ def match_leg(  # noqa: PLR0913 - `fields` names the caller's fields in a refusa
     }
     held = [each.model_dump(exclude_none=True) for each in bet.legs]
     changed = _new_bet(bet.model_dump() | {"leg_count": legs, "legs": [*held, leg]})
-    write_log(path, replace(bets, changed))
+    _keep_change(path, bet, changed)
     number = len(changed.legs)
     added = changed.legs[-1]
     lines = [

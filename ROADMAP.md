@@ -32,8 +32,8 @@ owner's devices can reach it, is deployed since 2026-12-20
 copied off the server ([#182](https://github.com/JustinGOrefice/SportsTools/issues/182)).
 Not built yet are the scheduled jobs and notifications that wait for it, and the other
 extras. Closing prices are the
-exception: since 2026-12-18 `bets close --watch` reads them near each kickoff on the
-owner's own computer.
+exception: since 2026-12-18 `bets close --watch` reads them near each kickoff, on the
+server since 2026-12-21 ([#183](https://github.com/JustinGOrefice/SportsTools/issues/183)).
 
 On 2026-12-10 the template was initialized as `sportstools`, and the facts the first draft
 could not check were read from the providers' own pages. The owner chose the projection
@@ -588,8 +588,8 @@ are not built; the bet log and the promotions in SQLite, which stay in their fil
 command line writes them; and scheduled jobs that refresh players and projections, the
 weekly digest and the pre-kickoff alert
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). One job runs on its own
-since 2026-12-18: `bets close --watch` reads closing prices near each kickoff on the owner's
-computer, as Phase 6 records.
+since 2026-12-18: `bets close --watch` reads closing prices near each kickoff, on the server
+since 2026-12-21, as Phase 6 records.
 
 Adding and settling bets followed on 2026-12-19
 ([#149](https://github.com/JustinGOrefice/SportsTools/issues/149)), the first of the
@@ -735,7 +735,7 @@ Left out: the year's record, which still names `bets settle` for a bet still ope
 notice before a log exists, which names `bets add`, `bets import` and `--file`; and the
 Promotions page's line on a price not worth taking, which names `bets add`. The page reads
 closing prices only when a button is pressed: `bets close --watch` still reads them near
-each kickoff on the owner's computer. The page was drawn at a phone's width over a scratch
+each kickoff, on the server since 2026-12-21. The page was drawn at a phone's width over a scratch
 log, and has not yet been used against the owner's log.
 
 The three messages left out followed on 2026-12-20
@@ -854,8 +854,7 @@ the live site no certificate and another CA's were refused in the handshake, a r
 naming NoNews's API on the same connection got a 421, and the owner's certificate reached
 the app, where the bets waited for the password. The owner then logged in, and installed
 certificates on an Android phone and two computers. No iPhone was set up, so its
-home-screen app is still untried. Left out: `bets close --watch` on the server
-([#183](https://github.com/JustinGOrefice/SportsTools/issues/183)).
+home-screen app is still untried.
 
 Backups followed on 2026-12-21
 ([#182](https://github.com/JustinGOrefice/SportsTools/issues/182)), as NoNews's are:
@@ -871,6 +870,17 @@ Backups followed on 2026-12-21
   deletes it. Only the copier gets the bucket's keys, from `deploy/offsite.env`.
 - CI runs both services from the compose file, with rclone's own S3 server in place of the
   bucket: a made-up bet log's archive reaches it, and holds the log.
+
+The closing-price watch followed the same day
+([#183](https://github.com/JustinGOrefice/SportsTools/issues/183)). A `close-watch` service
+runs `bets close --watch --props` from the same image and volume, with player props, as the
+owner chose. The web service and the watch then change the log from two processes, so each
+change holds a lock on `bets.csv.lock` beside the log from its read to its write
+(`bets/lock.py`): `fcntl.flock` on the server, `msvcrt.locking` on Windows. A change that
+waits ten seconds for another says the log is busy and changes nothing, and the watch tries
+such a write again a minute later. No change holds the lock while it asks The Odds API, as
+props are read a game at a time: prices are mapped onto the log as it is once read, and a
+link or a leg is refused if its bet changed while its game was looked up.
 
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, his bet log and his bankroll rules. Every path under `/api` answered, and each
@@ -1796,9 +1806,11 @@ cleared, as with any other row the checks refuse.
 Closing prices are read near each kickoff without the owner since 2026-12-18
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6),
 [#78](https://github.com/JustinGOrefice/SportsTools/issues/78)). `bets close --watch`, in
-`bets/watch.py`, keeps running on the owner's computer, where the log is: a hosted job
-could not read a log that git ignores, and a public repository's scheduled runs would show
-what they printed. It reads the log every five minutes, sleeps until ten minutes before the
+`bets/watch.py`, keeps running where the log is: on the owner's computer at first, and on
+the server since 2026-12-21
+([#183](https://github.com/JustinGOrefice/SportsTools/issues/183)). A job in GitHub
+Actions could not read a log that git ignores, and a public repository's scheduled runs would
+show what they printed. It reads the log every five minutes, sleeps until ten minutes before the
 next game an open bet or leg is on, reads every game kicking off then in one call and keeps
 the prices in the log as it stands after the read, so a bet added meanwhile is kept. Each
 game is read once, and a price already read within those ten minutes is not read again. A

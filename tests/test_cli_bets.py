@@ -1,5 +1,6 @@
 """The bets commands, run against a stand-in for The Odds API with made-up games and bets."""
 
+import threading
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -10,6 +11,7 @@ import httpx
 import pytest
 
 from sportstools import cli
+from sportstools.bets import lock
 from sportstools.bets.bankroll import HELPLINE
 from sportstools.bets.log import read_log
 from sportstools.bets.watch import Watch
@@ -18,6 +20,7 @@ from sportstools.config import Settings
 from sportstools.odds.consensus import CONSENSUS_BOOKS
 from sportstools.odds.models import Event, OddsSource, Usage
 from sportstools.promos.models import PENNSYLVANIA
+from tests.bets.holder import held_elsewhere
 from tests.odds.fakes import (
     API_KEY,
     EVENT_ID,
@@ -1917,3 +1920,129 @@ def test_a_used_up_quota_on_a_game_s_props_is_not_tried_again(
     ) in out
     assert out.count("could not be read") == 1
     assert read_log(settings.bets_file)[0].closing_odds is None
+
+
+def test_a_watch_keeps_nothing_while_the_log_is_changed_elsewhere(
+    bets: Bets, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    code = bets("add", *MONEYLINE, "--odds", "+180", "--stake", "10")
+    assert code == 0
+    bets.at(SUNDAY.replace(minute=50))
+    said: list[str] = []
+    watcher = a_watch(bets, settings, bets.odds_api.client(), said)
+    monkeypatch.setattr(lock, "LOCK_WAIT", 0.3)
+
+    with held_elsewhere(settings.bets_file):
+        watcher.step()
+
+    assert "read, but not kept, because the bet log cannot be read or written now. " in said[0]
+    assert "the bet log is being changed elsewhere, and was still busy after 0.3" in said[0]
+    (moneyline,) = read_log(settings.bets_file)
+    assert moneyline.closing_odds is None
+
+
+class Meanwhile(OddsSource):
+    """Passes calls on, and the first time it is asked anything runs a command of the
+    owner's in another thread, waiting for it: as a change in the web app might come
+    while the command line asks the provider."""
+
+    def __init__(self, source: OddsSource, runner: Bets, *command: str) -> None:
+        self.source = source
+        self.runner = runner
+        self.command = command
+        self.started = False
+        self.codes: list[int] = []
+
+    def _meanwhile(self) -> None:
+        if not self.started:
+            self.started = True
+            thread = threading.Thread(target=lambda: self.codes.append(self.runner(*self.command)))
+            thread.start()
+            thread.join()
+
+    def events(self, sport: str) -> list[Event]:
+        self._meanwhile()
+        return self.source.events(sport)
+
+    def odds(self, sport: str, markets: Sequence[str], books: Sequence[str]) -> list[Event]:
+        self._meanwhile()
+        return self.source.odds(sport, markets, books)
+
+    def event_odds(
+        self, sport: str, event_id: str, markets: Sequence[str], books: Sequence[str]
+    ) -> Event:
+        self._meanwhile()
+        return self.source.event_odds(sport, event_id, markets, books)
+
+    def usage(self) -> Usage | None:
+        return self.source.usage()
+
+
+CHANGED = (
+    "error: bet #1 changed in the log while its game was looked up. Nothing was changed: try again."
+)
+
+
+def test_close_reads_prices_with_the_log_let_go_and_keeps_a_bet_logged_meanwhile(
+    bets: Bets, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert bets("add", *MONEYLINE, "--odds", "+180", "--stake", "10") == 0
+    bets.at(SUNDAY.replace(minute=50))
+    monkeypatch.setattr(lock, "LOCK_WAIT", 0.3)
+    spread = ("add", *SPREAD, "--point", "-6.5", "--odds", "-105", "--stake", "20")
+    source = Meanwhile(bets.odds_api.client(), bets, *spread)
+
+    code = main(["bets", "close"], settings=settings, odds=source)
+
+    # The bet was logged while the price was read, not held up until it was read.
+    assert (code, source.codes) == (0, [0])
+    moneyline, logged = read_log(settings.bets_file)
+    assert moneyline.closing_odds == 180
+    assert (logged.id, logged.closing_odds) == (2, None)
+
+
+def test_a_link_is_refused_if_the_bet_changed_while_its_game_was_looked_up(
+    bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert bets("add", *OWN_WORDS, "--market", "spreads", "--pick", "KC", "--point", "-6.5") == 0
+    monkeypatch.setattr(lock, "LOCK_WAIT", 0.3)
+    source = Meanwhile(bets.odds_api.client(), bets, "settle", "1", "won")
+    capsys.readouterr()
+
+    link = ["bets", "link", "1", "--game", "chiefs", "--pick", "kansas"]
+    code = main(link, settings=settings, odds=source)
+
+    assert (code, source.codes) == (1, [0])
+    assert capsys.readouterr().err.strip() == CHANGED
+    (settled,) = read_log(settings.bets_file)
+    assert (settled.result, settled.event_id) == ("won", None)
+
+
+def test_two_legs_matched_at_once_are_both_kept_or_one_is_refused(
+    bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    chiefs = ("--game", "chiefs", "--market", "h2h", "--pick", "chiefs", "--legs", "2")
+    lions = ("--game", "lions", "--market", "h2h", "--pick", "lions", "--legs", "2")
+    assert bets("add", *PARLAY) == 0
+    monkeypatch.setattr(lock, "LOCK_WAIT", 0.3)
+    source = Meanwhile(bets.odds_api.client(), bets, "leg", "1", *lions)
+    capsys.readouterr()
+
+    code = main(["bets", "leg", "1", *chiefs], settings=settings, odds=source)
+
+    # The leg matched meanwhile is kept, and this one is refused rather than written over it.
+    assert (code, source.codes) == (1, [0])
+    assert capsys.readouterr().err.strip() == CHANGED
+    (parlay,) = read_log(settings.bets_file)
+    assert [leg.selection for leg in parlay.legs] == ["Detroit Lions"]
+    assert bets("leg", "1", *chiefs) == 0
+    assert [leg.selection for leg in read_log(settings.bets_file)[0].legs] == [
+        "Detroit Lions",
+        "Kansas City Chiefs",
+    ]

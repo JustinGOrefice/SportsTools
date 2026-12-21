@@ -88,6 +88,26 @@ services:
     mem_limit: 128m
     logging: *logging
 
+  # Reads each open bet's closing price near its kickoff, player props included, and keeps it
+  # in the bet log, as `bets close --watch --props` does on a computer (README.md, Bet log).
+  # It spends The Odds API's credits. What it prints names the bets: `docker compose logs
+  # close-watch`, which only root on the server can read.
+  close-watch:
+    image: sportstools
+    # The image built for the service above, never one of that name from a registry.
+    pull_policy: never
+    restart: unless-stopped
+    command: ["sportstools", "bets", "close", "--watch", "--props"]
+    env_file: .env
+    volumes:
+      - data:/data
+    # The image's check asks the web service, which runs in its own container.
+    healthcheck:
+      disable: true
+    # Over three times what it uses while it waits (71 MB), for the answers it reads.
+    mem_limit: 256m
+    logging: *logging
+
 volumes:
   # The bet log, promotions, bankroll rules, their backups, the store of backtest runs and
   # the download cache.

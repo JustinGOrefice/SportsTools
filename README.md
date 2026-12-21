@@ -1552,13 +1552,21 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   was asleep at the time misses it. When the month's credits are used up, The Odds API
   refuses the read at no cost, and the watch says so. Stop it with Ctrl+C.
 
-  The log stays on your computer, so the watch runs there too. Leave it running in a
+  The watch runs where the log is. For the hosted copy that is the server, where it runs
+  on its own with `--props` (Hosting). On a computer, leave it running in a
   terminal, or start it when you log in: on Linux with a `systemd --user` service or a
   `@reboot` line in `crontab -e`, and on Windows with WSL from Task Scheduler, with a task
   that runs at log on and starts `wsl.exe -- bash -lc "cd ~/SportsTools && uv run
   sportstools bets close --watch"` with your own folder in place of `~/SportsTools`. What
   it prints names your bets, so if you send it to a file, keep the file outside the
   repository or give it a `.log` name, which git ignores.
+
+  The watch, the web app and the commands can all change the log at once. Each change
+  holds it, through a `bets.csv.lock` file beside it, from reading the log to writing it
+  back, so none writes over another's change. One that waits more than 10 seconds for
+  another says the log is busy and changes nothing. Nothing holds the log while it asks
+  The Odds API: prices are kept in the log as it is once they are read, and `bets link` or
+  `bets leg` refuses, to try again, if the bet changed while its game was looked up.
 - **Props.** A player prop on a looked-up game, with its player in `--player` and its line,
   gets a closing price too, but only with `bets close --props`. Props are read one game at
   a time, at up to a credit for each prop market on the game, so `bets close` alone lists
@@ -2233,7 +2241,7 @@ second lock behind it. Nobody else gets as far as the login page.
 | File | What it is |
 |------|------------|
 | `Dockerfile` | The service with the built web app, run as `sportstools serve --host 0.0.0.0 --behind-proxy` by a user of its own |
-| `deploy/compose.yaml` | The `sportstools` service and its `data` volume, on the `sportstools-proxy` network that NoNews's compose file makes, with no port published; and `backup` and `backup-offsite`, which back the files up each night and copy the backups off the server |
+| `deploy/compose.yaml` | The `sportstools` service and its `data` volume, on the `sportstools-proxy` network that NoNews's compose file makes, with no port published; and `backup` and `backup-offsite`, which back the files up each night and copy the backups off the server; and `close-watch`, which reads closing prices near each kickoff |
 | `deploy/offsite.env.example` | The off-server bucket's settings, which only `backup-offsite` reads |
 | `deploy/caddy/sportstools.caddy` | The site, which NoNews's Caddy imports from that folder |
 | `deploy/client-certs.sh` | Makes the CA, and a certificate for each device |
@@ -2304,8 +2312,8 @@ reaches a stand-in for the bucket.
    docker compose up -d
    ```
 5. **Start SportsTools**, in `SportsTools/deploy`: `docker compose up -d --build`. After a
-   minute `docker compose ps` shows the service healthy, and `backup` and `backup-offsite`
-   running.
+   minute `docker compose ps` shows the service healthy, and `backup`, `backup-offsite` and
+   `close-watch` running.
 6. **Move your files onto the server**, from your computer, so that there is one bet log:
 
    ```bash
@@ -2341,6 +2349,10 @@ reaches a stand-in for the bucket.
 - **Certificates run out:** a device's after 825 days and the CA's after ten years. Make
   new ones before then; `openssl x509 -enddate -noout -in ~/sportstools-ca/phone.pem` says
   when.
+- **Closing prices:** `close-watch` runs `bets close --watch --props` on the server, so each
+  open bet's closing price is read near its kickoff, player props included, at the credits
+  that Bet log describes. `docker compose logs close-watch` shows each read. It names your
+  bets, and only root on the server can read it.
 - **Backups**, as NoNews's are: each night after 03:00 UTC, `backup` puts the bet log, the
   promotions and the bankroll rules in one archive in the volume's `backups/`, and keeps 7
   days of them. Every hour `backup-offsite` copies each new one to the bucket under
