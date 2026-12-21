@@ -764,8 +764,12 @@ def _margin(
     wins by less than the points. The props' links with that narrow win were measured as
     no better than none (`scripts/narrow_win_prop.py`), and the margin with the total as
     `SIDE_TOTAL_LINK`, 0, so its chance and the rest's multiply. The underdog's moneyline
-    with the favourite's spread never wins: None.
+    with the favourite's spread never wins: None. So does a spread on a whole number, where
+    a push changes what the parlay pays: it would be left out of the list in the end, and
+    left in, it can take the search's place from parlays that could be listed.
     """
+    if _pushes([pool[index].leg for index in sides]):
+        return None
     moneyline, spread = sorted(sides, key=lambda index: pool[index].leg.market != MONEYLINE)
     if pool[moneyline].leg.outcome.name == pool[spread].leg.outcome.name:
         likelier = max(sides, key=lambda index: pool[index].leg.probability)

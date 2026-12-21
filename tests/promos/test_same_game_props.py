@@ -615,6 +615,26 @@ def test_a_moneyline_with_a_whole_number_spread_is_not_put_beside_a_prop() -> No
     assert candidates(three_legs(), legs, PLAYERS) == ()
 
 
+def test_a_whole_number_spread_does_not_take_the_searchs_place(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    legs = [
+        leg("h2h", Outcome("Away Team", 3.2), 0.3),
+        # Priced far past its chance, so with the moneyline it would rank first, and push.
+        leg("spreads", Outcome("Away Team", 2.4, 3.0), 0.55),
+        game_total(),
+        prop("player_reception_yds", "Cal Catcher"),
+        prop("player_rush_yds", "Rex Runner"),
+        prop("player_reception_yds", "Hal Hands"),
+    ]
+    monkeypatch.setattr(same_game, "BEAM", 1)
+
+    found = candidates(boost(legs=4), legs, PLAYERS)
+
+    assert len(found) == 1
+    assert len(found[0].legs) == 4
+
+
 def test_two_spreads_are_not_put_beside_a_prop() -> None:
     legs = [
         team_spread("Home Team", 0.5),
