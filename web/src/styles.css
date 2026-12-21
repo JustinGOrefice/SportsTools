@@ -624,8 +624,8 @@ th {
 }
 
 /* A league's player values: the player, then figures only, with who has him last in the
-   ranked list. Narrow gaps and a name that wraps; a dynasty league's three figures more
-   scroll sideways on a phone. */
+   ranked list. Narrow gaps and a name that wraps; on a phone, each player becomes a block,
+   below. */
 .values {
   font-size: 0.9rem;
 }
@@ -670,6 +670,96 @@ th {
 .values.ranked th:last-child,
 .values.ranked td:last-child {
   text-align: left;
+}
+
+/* On a phone the figures do not fit beside the player, a dynasty league's least of all, so
+   each player becomes a block with nothing to scroll sideways: the player on a line of his
+   own, with his rank before him and who has him after him in the ranked list, then his
+   figures three to a line, each after its title. */
+@media (max-width: 40rem) {
+  .values,
+  .values tbody {
+    display: block;
+  }
+
+  /* The titles move beside the figures. The header row stays for a screen reader. */
+  .values thead {
+    clip-path: inset(50%);
+    height: 1px;
+    overflow: hidden;
+    position: absolute;
+    white-space: nowrap;
+    width: 1px;
+  }
+
+  .values tr {
+    border-bottom: 1px solid var(--line);
+    display: flex;
+    flex-wrap: wrap;
+    padding: 0.35rem 0;
+  }
+
+  /* Ends the player's line, so that his figures start on the next. */
+  .values tr::after {
+    content: "";
+    flex-basis: 100%;
+    order: 2;
+  }
+
+  .values td {
+    border-bottom: none;
+    box-sizing: border-box;
+    display: flex;
+    flex: 0 0 33.333%;
+    gap: 0.3rem;
+    justify-content: space-between;
+    order: 3;
+    padding: 0.1rem 0.75rem 0.1rem 0;
+  }
+
+  .values td::before {
+    color: var(--soft);
+    content: attr(data-label);
+  }
+
+  /* The player, his rank and who has him, without their titles. */
+  .values td:first-child,
+  .values.ranked td:nth-child(2),
+  .values.ranked td:last-child {
+    display: block;
+    min-width: 0;
+    order: 0;
+    padding-right: 0;
+    text-align: left;
+  }
+
+  .values td:first-child::before,
+  .values.ranked td:nth-child(2)::before,
+  .values.ranked td:last-child::before {
+    content: none;
+  }
+
+  .values td:first-child,
+  .values.ranked td:nth-child(2) {
+    flex: 1 1 100%;
+    font-weight: 600;
+  }
+
+  .values.ranked td:first-child {
+    flex: 0 0 auto;
+    padding-right: 0.5rem;
+  }
+
+  .values.ranked td:nth-child(2) {
+    flex-basis: 0;
+  }
+
+  .values.ranked td:last-child {
+    color: var(--soft);
+    flex: 0 0 auto;
+    order: 1;
+    padding-left: 0.5rem;
+  }
 }
 
 /* The best player still there is a sentence: wide enough to take two or three lines, with

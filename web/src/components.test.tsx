@@ -245,6 +245,13 @@ describe("DataTable", () => {
       "All calls",
       "4,321",
     ]);
+    // Each cell carries its column's title, for a layout that shows it beside the cell.
+    expect(within(table).getAllByRole("cell").map((cell) => cell.dataset.label)).toEqual([
+      "Stated",
+      "Calls",
+      "Stated",
+      "Calls",
+    ]);
     expect(table.parentElement?.className).toBe("scroll");
   });
 });
