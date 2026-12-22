@@ -130,9 +130,33 @@ services:
     mem_limit: 384m
     logging: *logging
 
+  # Sends each league's week in one digest to each device that turned notifications on in the
+  # web app, once a week, 3 hours before the week's first kickoff, as `digest --watch` does on
+  # a computer (README.md, Weekly digest). The store in the volume keeps which weeks' digests
+  # were sent, so a restart or a deploy never sends one twice. It needs SPORTSTOOLS_PUSH_KEY
+  # in .env, and without it only prints. What it prints names your leagues: `docker compose
+  # logs digest-watch`, which only root on the server can read.
+  digest-watch:
+    image: sportstools
+    # The image built for the service above, never one of that name from a registry.
+    pull_policy: never
+    restart: unless-stopped
+    command: ["sportstools", "digest", "--watch"]
+    env_file: .env
+    volumes:
+      - data:/data
+    # The image's check asks the web service, which runs in its own container.
+    healthcheck:
+      disable: true
+    # Twice the most it was measured to use, rounded up as for the service: 337 MB, building
+    # the projections from nflverse's data when the cached copy is out of date (200 MB from
+    # the copy).
+    mem_limit: 768m
+    logging: *logging
+
 volumes:
   # The bet log, promotions, bankroll rules, their backups, the store of backtest runs,
-  # logins and devices with notifications on, and the download cache.
+  # logins, devices with notifications on and digests sent, and the download cache.
   data:
 
 networks:

@@ -38,6 +38,7 @@ uv run sportstools start-sit     # who to start in each league, and what to chan
 uv run sportstools alerts        # starters on a bye, hurt or missing in the lineups you have set
 uv run sportstools matchups      # the chance to win this week's matchup in each league
 uv run sportstools playoffs      # the chance to make each league's playoffs and to win its title
+uv run sportstools digest        # each league's week in a line: changes, chances and alerts
 uv run sportstools exposure      # what rides on each game: your starters, your opponents' and your bets
 uv run sportstools waivers       # the free agents worth picking up, and who to drop
 uv run sportstools values        # each player's worth above a replacement player, by league
@@ -62,8 +63,8 @@ uv run sportstools password       # set the password the web app asks for on you
 setting. `--week 15` on `projections`, `start-sit`, `waivers`, `values`, `trade`, `alerts`,
 `matchups` and `exposure` looks at a later week, and on `review` at that week alone. Those eight
 read each lineup as it is set now, so they refuse a week that is over, and an earlier season, and
-point to `review`, which grades the lineups you set then. `playoffs` refuses an earlier
-season the same way. `--season 2025` looks at another season with `leagues`, `lineup` and
+point to `review`, which grades the lineups you set then. `playoffs` and `digest` look from
+the week it is now, and refuse an earlier season the same way. `--season 2025` looks at another season with `leagues`, `lineup` and
 `review`. `uv run sportstools --help` lists everything.
 
 ## Sleeper
@@ -359,6 +360,62 @@ Each notification goes through the push service of the device's browser, such as
 for Chrome or Apple's for Safari, which delivers it. It is encrypted for that device
 alone (RFC 8291), so the push service cannot read the league names and players in it. The
 service sends to no other address: a subscription to any other host is refused.
+
+## Weekly digest
+
+`sportstools digest` puts each league's week in one line: how many changes `start-sit`
+recommends and the points they gain, the chance to win the matchup with the lineup as set
+and with those changes, as `matchups` gives it, the chance to win the title, as `playoffs`
+gives it, and how many lineup alerts the lineup has. The words are those commands' own. With
+made-up players:
+
+```
+Week 15: 1 change to make, 1 lineup alert
+Synthetic League: 1 change to make (+9.9 points). Chance to win: 7% with your lineup as set, >99% with the start/sit changes. Chance to win the title: 7%. You are in the final. 1 lineup alert.
+```
+
+- A league without a team of yours is left out, and so is a chance a command leaves out,
+  such as for a team with no game this week. Those commands say why.
+- It looks from the week it is now, as `playoffs` does, so it takes no `--week`. `--league`
+  and `--source` work as on the other commands.
+- `--send` also sends it, once, to each device with notifications turned on. A tap opens
+  the Leagues page.
+
+### On your phone, before each week's first game
+
+`sportstools digest --watch` keeps running and sends the digest once a week, 3 hours before
+the week's first kickoff, whichever day that is: a Thursday night, or Christmas Day. So every
+call of the week can still be acted on. `--lead 120` sends it 120 minutes before instead.
+With made-up players:
+
+```
+Watching for the weekly digest. Each week's is sent 3 hours before its first kickoff to each device with notifications turned on. Stop with Ctrl+C.
+Next digest at Sun Dec 20, 10:00 AM EST, before the week's first kickoff at Sun Dec 20, 1:00 PM EST.
+The week 15 digest at Sun Dec 20, 10:00 AM EST, before the first kickoff at Sun Dec 20, 1:00 PM EST:
+Week 15: 1 change to make, 1 lineup alert
+Synthetic League: 1 change to make (+9.9 points). Chance to win: 7% with your lineup as set, >99% with the start/sit changes. Chance to win the title: 7%. You are in the final. 1 lineup alert.
+Sent to 1 device.
+The week 15 digest was sent at Sun Dec 20, 10:00 AM EST. The week is read again every 30 minutes.
+```
+
+- **The digest rests on the news as it stands when it is sent:** the projections, and the
+  injury statuses in Sleeper's player list, which is fetched at most once a day. News that
+  comes later, such as a starter ruled out on the Saturday, reaches your phone through the
+  lineup alerts before each round of kickoffs, from `alerts --watch`. Run both.
+- It follows the week Sleeper says it is and nflverse's schedule, as `alerts --watch` does,
+  and reads the leagues from Sleeper afresh when it builds the digest.
+- The SQLite store in the data directory keeps which weeks' digests reached a device, so a
+  watch started again, as a deploy does, never sends one twice. A digest sent with
+  `digest --send` is not kept, so the watch still sends its own.
+- When Sleeper or nflverse cannot be read, or no device could be sent to, it tries again 5
+  minutes later, three times at most, all before the first kickoff. A watch started after a
+  week's first kickoff leaves that week's digest out.
+- A phone that is off when it is sent gets it when it is back on, until the week's last
+  kickoff. It goes at normal urgency, so a phone saving its battery may show it a little
+  later.
+- It sends to the devices the lineup alerts go to, with the same key: turn them on as
+  [Lineup alerts](#on-your-phone-before-each-round-of-kickoffs) says. Without a key it only
+  prints what it would send.
 
 ## Matchups
 
@@ -2111,8 +2168,8 @@ code the command line runs, so the two cannot disagree:
 - **Settings.** Which Sleeper username the service reads, whether an Odds API key is set
   (never the key itself), the version, the sources of its data and how to install the app.
   Its settings are read-only: they still live in `.env`. Under Notifications, a device
-  turns the lineup alerts on or off for itself and sends itself a test, as
-  [Lineup alerts](#on-your-phone-before-each-round-of-kickoffs) describes.
+  turns the lineup alerts and the weekly digest on or off for itself and sends itself a
+  test, as [Lineup alerts](#on-your-phone-before-each-round-of-kickoffs) describes.
 
 Under every page is the notice at the top of this README: a personal project, affiliated
 with nobody, not betting advice, for people aged 21 and over, with the 1-800-GAMBLER
@@ -2353,7 +2410,7 @@ second lock behind it. Nobody else gets as far as the login page.
 | File | What it is |
 |------|------------|
 | `Dockerfile` | The service with the built web app, run as `sportstools serve --host 0.0.0.0 --behind-proxy` by a user of its own |
-| `deploy/compose.yaml` | The `sportstools` service and its `data` volume, on the `sportstools-proxy` network that NoNews's compose file makes, with no port published; and `backup` and `backup-offsite`, which back the files up each night and copy the backups off the server; `close-watch`, which reads closing prices near each kickoff; and `alerts-watch`, which sends the lineup alerts before each round of kickoffs |
+| `deploy/compose.yaml` | The `sportstools` service and its `data` volume, on the `sportstools-proxy` network that NoNews's compose file makes, with no port published; and `backup` and `backup-offsite`, which back the files up each night and copy the backups off the server; `close-watch`, which reads closing prices near each kickoff; `alerts-watch`, which sends the lineup alerts before each round of kickoffs; and `digest-watch`, which sends the weekly digest before each week's first game |
 | `deploy/offsite.env.example` | The off-server bucket's settings, which only `backup-offsite` reads |
 | `deploy/caddy/sportstools.caddy` | The site, which NoNews's Caddy imports from that folder |
 | `deploy/client-certs.sh` | Makes the CA, and a certificate for each device |
@@ -2362,7 +2419,8 @@ second lock behind it. Nobody else gets as far as the login page.
 listens without https of its own, takes the device's address and scheme from what the
 proxy forwards, and asks for the password on any `--host`, `127.0.0.1` included. The data
 volume holds the bet log, the promotions, the bankroll rules, their backups, the store of
-logins, backtest runs and devices with notifications on, and the download cache. The
+logins, backtest runs, devices with notifications on and digests sent, and the download
+cache. The
 image sets their paths, and the server's `deploy/.env` holds only your Sleeper username,
 your Odds API key, the password's hash and the key for notifications with its contact
 address, and `deploy/offsite.env` only the bucket's settings.
@@ -2429,7 +2487,7 @@ reaches a stand-in for the bucket.
    ```
 5. **Start SportsTools**, in `SportsTools/deploy`: `docker compose up -d --build`. After a
    minute `docker compose ps` shows the service healthy, and `backup`, `backup-offsite`,
-   `close-watch` and `alerts-watch` running.
+   `close-watch`, `alerts-watch` and `digest-watch` running.
 6. **Move your files onto the server**, from your computer, so that there is one bet log:
 
    ```bash
@@ -2453,8 +2511,8 @@ reaches a stand-in for the bucket.
    `.p12` installed. The choice is remembered, so after a wrong one, or none, the site
    answers `ERR_BAD_SSL_CLIENT_AUTH_CERT` without asking again until the browser is closed
    for good (on Android, Force stop under its app info). Then open the subdomain, log
-   in, and install the app as under [Installing it](#installing-it). Turn the lineup
-   alerts on under Settings, from the installed app on an iPhone.
+   in, and install the app as under [Installing it](#installing-it). Turn the notifications
+   on under Settings, from the installed app on an iPhone.
 
 #### Day to day
 
@@ -2479,6 +2537,12 @@ reaches a stand-in for the bucket.
   shows each check. It names your leagues and players, and only root on the server can
   read it. On a server set up before it came, add the key and the contact to
   `deploy/.env` as step 3 says, then update.
+- **Weekly digest:** `digest-watch` runs `digest --watch` on the server and sends each
+  week's digest 3 hours before its first kickoff, with the key and to the devices the lineup
+  alerts use. `docker compose logs digest-watch` shows each. It names your leagues, and only
+  root on the server can read it. The store in the volume keeps which weeks' digests were
+  sent, so an update, which starts it again, never sends one twice. It is held to 768 MB,
+  twice the most it was measured to use, as it builds the projections.
 - **Backups**, as NoNews's are: each night after 03:00 UTC, `backup` puts the bet log, the
   promotions and the bankroll rules in one archive in the volume's `backups/`, and keeps 7
   days of them. Every hour `backup-offsite` copies each new one to the bucket under
@@ -2549,8 +2613,8 @@ as JSON, `/api/bets/{bet_id}/link` matches a bet to its game with those of `bets
 Last"}`), `/api/bets/{bet_id}/settle` settles an open bet (`{"result": "won"}`, with
 `payout` for a cash-out), `/api/bets/close` reads the closing prices due, as `bets close`
 does (`{"props": true}` reads the props and alternate lines too), `/api/backtest/run` runs
-the backtest, `/api/push/devices` keeps a device's subscription so the lineup alerts go to
-it (`{"endpoint": "...", "keys": {"p256dh": "...", "auth": "..."}}`, as the browser gives
+the backtest, `/api/push/devices` keeps a device's subscription so the lineup alerts and the
+weekly digest go to it (`{"endpoint": "...", "keys": {"p256dh": "...", "auth": "..."}}`, as the browser gives
 it), `/api/push/devices/remove` stops sending to one (`{"endpoint": "..."}`) and
 `/api/push/test` sends it a test. Each needs the header `X-SportsTools: 1`, which another website cannot send
 through your browser. A value a path cannot use answers 422, saying which and why. On a
@@ -2640,12 +2704,14 @@ src/sportstools/   the package
   backup/           the `backup` command: dated archives of the bet log, the promotions
                     and the bankroll rules, and the nightly loop
   push/             web push (its encryption and signing), the lineup alerts sent before
-                    each round of kickoffs, and the `alerts --watch` and `push-key` commands
+                    each round of kickoffs, the weekly digest sent before each week's first
+                    game, and the `alerts --watch`, `digest` and `push-key` commands
   weekly.py         one week's lineup, waiver, value, trade, alert, matchup, playoff and
                     exposure work, shared by the CLI and the service
   betting.py        the promotions and smart bets work, shared the same way
-  store.py          the SQLite file that keeps backtest runs, login sessions and the devices
-                    with notifications on, for the web app
+  store.py          the SQLite file that keeps backtest runs, login sessions, the devices
+                    with notifications on and the digests sent, for the web app and the
+                    watches
   outline.py        a report's indented lines as an outline, for the web app and the HTML
                     pages
   cli.py            the command line

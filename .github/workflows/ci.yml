@@ -261,3 +261,21 @@ jobs:
           test "$(docker inspect --format \
             '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' \
             sportstools-alerts-watch-1)" = none
+      - name: The weekly digest's watch runs beside the service, with the same key
+        working-directory: deploy
+        run: |
+          docker compose up -d digest-watch
+          for i in $(seq 1 15); do
+            docker compose logs digest-watch > "$RUNNER_TEMP/digest.txt"
+            grep -q 'Watching for the weekly digest\.' "$RUNNER_TEMP/digest.txt" && break
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/digest.txt"
+          grep -q 'Watching for the weekly digest\. .*3 hours before its first kickoff' \
+            "$RUNNER_TEMP/digest.txt"
+          # The key was read, so the digest is sent and not only printed.
+          if grep -q 'No key for notifications is set' "$RUNNER_TEMP/digest.txt"; then exit 1; fi
+          test "$(docker inspect --format '{{.State.Status}}' sportstools-digest-watch-1)" = running
+          test "$(docker inspect --format \
+            '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' \
+            sportstools-digest-watch-1)" = none
