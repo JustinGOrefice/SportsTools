@@ -3107,7 +3107,8 @@ scripts/            `serve.sh`, which builds and runs the web app, `phone-cert.s
                     which applies the repository's settings and rulesets, and the Python
                     scripts that measured the figures README and ROADMAP cite
                     (`backtest_stash.py`, `same_game_*.py`, `prop_*.py`,
-                    `narrow_win_prop.py`, `early_win.py`, `check_reseeding.py`)
+                    `narrow_win_prop.py`, `early_win.py`, `college_same_game.py`,
+                    `check_reseeding.py`)
 .github/            CI workflows, Dependabot, issue and PR templates, rulesets
 ```
 

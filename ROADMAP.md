@@ -2488,8 +2488,8 @@ chose for them under "Phase 0 findings":
   so a promotion that names fewer markets than another is checked on the parlays the page
   lists. It was tested on made-up games and prices only.
 - **Left out.** Player props in college games: how a prop goes with its game was measured
-  only for the NFL, and Pennsylvania may not allow college player props at all ("Phase 0
-  findings"). The NBA, which waits for closing lines. Same-game parlays across several
+  only for the NFL, and Pennsylvania's licensed books may not offer college player props
+  at all ("Pennsylvania and college player props"). The NBA, which waits for closing lines. Same-game parlays across several
   games (SGP+ and SGPx), which stay open in #188.
 - **Decided by the owner.** The checks left at 0 three links the data lean away from:
   college football's for 14 to 21 points, +0.166 on every season and +0.16 to +0.30 on
