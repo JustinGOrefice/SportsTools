@@ -873,10 +873,11 @@ def test_the_report_says_what_the_bonus_bets_returned_and_were_worth_at_the_clos
 
     assert (looked_up, own_words, closed, won, lost, reported) == (0, 0, 0, 0, 0, 0)
     sections = report.split("\n\n")
-    # The cash edge at the close misstates a bonus bet, so it is left out.
+    # The cash edge at the close misstates a bonus bet, so it is left out, and with no cash
+    # bet at the closing fair chance there is no edge to give.
     assert sections[2].splitlines()[-1] == (
-        "  Left out of the edge: 1 bonus bet with a closing fair chance, since a bonus bet's "
-        "stake is not your money."
+        "  No average edge at the closing fair chance: every bet with one is a bonus bet "
+        "(1 bet), and a bonus bet's stake is not your money."
     )
     assert sections[3].splitlines() == [
         "Bonus bets",
@@ -885,7 +886,7 @@ def test_the_report_says_what_the_bonus_bets_returned_and_were_worth_at_the_clos
         # +180 at FanDuel had an edge of -3.8% at the close, a fair chance of 34%: a $10
         # bonus bet was worth 34% of the $18 a win pays.
         "  Worth at the closing fair chance: 62% of face value (1 bet).",
-        "  No worth at the close for 1 bet: 1 not matched to a game.",
+        "  No worth at the close for 1 bet: 1 logged without what a closing price takes.",
         (
             "  A bonus bet is valued at the close from its closing price, which takes a "
             "moneyline, a spread, a total, an alternate line or a player prop matched to its "

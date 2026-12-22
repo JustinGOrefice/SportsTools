@@ -766,7 +766,7 @@ def test_the_log_page_says_what_the_bonus_bets_returned_as_the_command_line_does
     assert [item["text"] for item in found[0]["items"]] == [
         "1 bonus bet, $10.00 face value: 1 won, 0 lost.",
         "Returned: $15.00 in cash, 150% ± 144% of face value (1 bet).",
-        "No worth at the close for 1 bet: 1 not matched to a game.",
+        "No worth at the close for 1 bet: 1 logged without what a closing price takes.",
         # Named by the page's own forms, where the command line names its commands.
         f"A bonus bet is valued at the close from its closing price, which takes "
         f"{BETS_PAGE.needs}.",

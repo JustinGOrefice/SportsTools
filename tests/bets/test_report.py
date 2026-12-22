@@ -370,6 +370,38 @@ def test_the_edge_at_the_close_leaves_bonus_bets_out() -> None:
     assert "Left out of the edge" not in render_report(bets[:1], EVENING)
 
 
+def test_with_only_bonus_bets_at_the_closing_fair_chance_there_is_no_edge_to_give() -> None:
+    # An open bonus bet whose close was read before kickoff.
+    text = render_report([bet(bonus_bet=True, **closed(odds=150, closing_fair=0.4))], NOW)
+
+    assert (
+        "  No average edge at the closing fair chance: every bet with one is a bonus bet "
+        "(1 bet), and a bonus bet's stake is not your money.\n"
+    ) in text
+    assert "Left out of the edge" not in text
+    # Bonus bets has nothing to show until one ends, and the note says so.
+    assert "\nBonus bets\n" not in text
+    assert "Bonus bets values them once they are won, lost or cashed out." in text
+
+
+def test_a_bonus_bet_on_its_game_logged_without_what_a_close_takes_says_what_it_takes() -> None:
+    first_half = settled(
+        "lost", bonus_bet=True, market="h2h_h1", selection="Dallas Cowboys", point=None
+    )
+
+    section = render_report([first_half], EVENING).split("\n\n")[3].splitlines()
+
+    assert section[3:5] == [
+        "  No worth at the close for 1 bet: 1 logged without what a closing price takes.",
+        (
+            "  A bonus bet is valued at the close from its closing price, which takes a "
+            "moneyline, a spread, a total, an alternate line or a player prop matched to its "
+            "game, with --game or `sportstools bets link`, or a parlay whose legs are matched "
+            "with `sportstools bets leg`."
+        ),
+    ]
+
+
 def test_the_report_says_what_the_bonus_bets_returned_and_were_worth_at_the_close() -> None:
     cowboys = {"market": "h2h", "selection": "Dallas Cowboys", "point": None}
     bets = [
@@ -408,7 +440,10 @@ def test_the_report_says_what_the_bonus_bets_returned_and_were_worth_at_the_clos
         "  Returned: $112.00 in cash, 160% ± 122% of face value (4 bets).",
         # $20 for the +400 at 20% and $7.50 for the +300 at 25%, on $35.
         "  Worth at the closing fair chance: 79% ± 4% of face value (2 bets).",
-        "  No worth at the close for 2 bets: 1 not matched to a game, 1 whose line moved.",
+        (
+            "  No worth at the close for 2 bets: 1 logged without what a closing price takes, "
+            "1 whose line moved."
+        ),
         (
             "  A bonus bet is valued at the close from its closing price, which takes a "
             "moneyline, a spread, a total, an alternate line or a player prop matched to its "

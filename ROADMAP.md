@@ -2194,16 +2194,20 @@ promotions ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)):
   implies. A bonus bet at +400 returns nothing or four times its face, so that figure
   takes hundreds of bets. The worth at the close takes its margin from how the bets'
   worths spread, and settles in a few dozen.
-- It counts the ones with no worth at the close and says why: not matched to a game, no
-  closing price, the line moved, or no fair chance read. A bonus bet logged in the owner's
-  own words gets no close, so the section says what a closing price takes.
+- It counts the ones with no worth at the close and says why: logged without what a
+  closing price takes, no closing price, the line moved, or no fair chance read. A bonus
+  bet logged in the owner's own words gets no close, and nor does one on its game in a
+  market that has none, such as a first-half line, or without its line, so the section
+  says what a closing price takes. A parlay whose leg's line moved is counted as moved,
+  as its bet's line says.
 
 The owner decided that the section changes nothing yet: the promotions keep the 70% until
 enough bonus bets are in. He also decided to leave bonus bets out of the closing-line
 value's average edge at the closing fair chance. That edge is the expected profit on a
 stake of the owner's own money, and a bonus bet's win pays without its stake, so it
 misstates one. Its price is still compared with the close like any other bet's, and the
-closing-line value says how many bonus bets the edge leaves out.
+closing-line value says how many bonus bets the edge leaves out, or that there is no edge
+to give when only bonus bets have a closing fair chance.
 
 The owner logged a first real bet on 2026-12-11 and set his bankroll rules the same day.
 The bet was a player prop in a sport other than the NFL, found with the free game lookup

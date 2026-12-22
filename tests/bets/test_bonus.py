@@ -132,6 +132,45 @@ def test_each_bonus_bet_without_a_worth_at_the_close_is_counted_by_why() -> None
     assert total.at_close is None
 
 
+def test_a_bonus_bet_on_its_game_can_still_be_logged_without_what_a_close_takes() -> None:
+    bets = [
+        # A first-half moneyline gets no closing price.
+        bonus("lost", id=1, market="h2h_h1", selection="Dallas Cowboys", point=None),
+        # Nor does a player's over before the player is named, or a spread without its line.
+        bonus("lost", id=2, market="player_pass_yds", selection="Over", point=249.5),
+        bonus("lost", id=3, point=None),
+    ]
+
+    total = bonus_tally(bets)
+
+    # Not one waiting for a close that was never read: none could have been.
+    assert (total.unmatched, total.no_close) == (3, 0)
+
+
+def test_a_parlay_whose_leg_moved_is_counted_as_moved() -> None:
+    moved = parlay(
+        leg("a" * 32, "Kansas City Chiefs"),
+        leg("b" * 32, "Detroit Lions", market="spreads", point=-3.5, closing_point=-4.5),
+        id=1,
+    )
+    # Two legs on one game give it no closing price, whatever their lines did.
+    same_game = parlay(
+        leg("a" * 32, "Kansas City Chiefs"),
+        leg("a" * 32, "Over", market="totals", point=44.5, closing_point=45.5),
+        id=2,
+    )
+    # Every leg matched, with one's close never read.
+    unread = parlay(
+        leg("a" * 32, "Kansas City Chiefs"),
+        leg("b" * 32, "Detroit Lions", closing_odds=None, closing_fair=None, closing_seen=None),
+        id=3,
+    )
+
+    total = bonus_tally([moved, same_game, unread])
+
+    assert (total.unmatched, total.no_close, total.line_moved) == (0, 2, 1)
+
+
 def test_until_a_bonus_bet_ends_there_is_nothing_to_measure() -> None:
     assert bonus_tally([]) == BonusTally()
     assert bonus_tally([bonus("push"), bet(bonus_bet=True)]) == BonusTally(returned_stake=1)

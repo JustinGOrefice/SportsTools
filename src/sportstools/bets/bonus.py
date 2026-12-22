@@ -17,7 +17,14 @@ from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from sportstools.bets.closing import ClosingValue, closing_value, complete
+from sportstools.bets.closing import (
+    ClosingValue,
+    closing_value,
+    complete,
+    legs_moved,
+    matched,
+    same_game,
+)
 from sportstools.bets.models import Bet
 from sportstools.odds.maths import expected_value, implied_probability
 
@@ -32,9 +39,12 @@ MARGIN_ERRORS = 1.96
 MIN_SPREAD = 2
 
 # Why an ended bonus bet has no worth at the close.
-UNMATCHED = "unmatched"  # not matched to a game, or a parlay's legs not all matched
-NO_CLOSE = "no_close"  # matched, but no closing price was read for it
-LINE_MOVED = "line_moved"  # its close is for another line
+# Logged without what a closing price takes: its game, a market that gets one and its line,
+# or for a parlay, every leg so.
+UNMATCHED = "unmatched"
+# It could get a closing price, but none was read for it, or it is a same-game parlay.
+NO_CLOSE = "no_close"
+LINE_MOVED = "line_moved"  # its close, or a parlay leg's, is for another line
 NO_FAIR = "no_fair"  # a closing price, but no fair chance read with it
 
 
@@ -68,8 +78,8 @@ class BonusTally:
     # What those with a fair chance at the close were worth at it, in cash. None when
     # none has one.
     at_close: Share | None = None
-    # The ones with no worth at the close, by why: not matched to a game, no closing price
-    # read, the line moved, or no fair chance read with the close.
+    # The ones with no worth at the close, by why: logged without what a closing price
+    # takes, no closing price read, the line moved, or no fair chance read with the close.
     unmatched: int = 0
     no_close: int = 0
     line_moved: int = 0
@@ -91,11 +101,20 @@ def worth(bet: Bet, chance: float) -> float:
 
 
 def _no_worth(bet: Bet, value: ClosingValue | None) -> str:
-    """Why a bonus bet has no worth at the close."""
-    if value is None:
-        matched = complete(bet) if bet.is_parlay else bet.event_id is not None
-        return NO_CLOSE if matched else UNMATCHED
-    return LINE_MOVED if value.price_gain is None else NO_FAIR
+    """Why a bonus bet has no worth at the close.
+
+    A bet on its game is logged without what a closing price takes, as one with no game
+    is, when its market gets no close or its line is missing. A parlay whose leg's line
+    moved has no closing price at all, and is counted as moved, unless two legs are on one
+    game, which gives it none whatever the lines did.
+    """
+    if value is not None:
+        return LINE_MOVED if value.price_gain is None else NO_FAIR
+    if not bet.is_parlay:
+        return NO_CLOSE if matched(bet) else UNMATCHED
+    if not complete(bet):
+        return UNMATCHED
+    return LINE_MOVED if legs_moved(bet) and not same_game(bet) else NO_CLOSE
 
 
 def _returned(ended: Sequence[tuple[Bet, ClosingValue | None]]) -> Share:

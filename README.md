@@ -1830,12 +1830,14 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   two standard errors. What they returned swings a long way, since one at +400 returns
   nothing or four times its face, so it takes hundreds of bets to settle; the worth at the
   close settles in a few dozen. The report counts the ones with no worth at the close and
-  says why: not matched to a game, no closing price, the line moved, or no fair chance
-  read. Log a bonus bet on its game, with `--game`, so it can get a closing price. The
-  promotions still count a bonus bet at 70% of face value, and the report does not change
-  that. In the closing-line value, a bonus bet's price is compared with the close like any
-  other, but it is left out of the average edge, which is worked out for a stake of your
-  own money and misstates a bet whose win pays without its stake.
+  says why: logged without what a closing price takes, no closing price, the line moved
+  (on any leg, for a parlay), or no fair chance read. Log a bonus bet on its game, with
+  `--game`, in a market that gets a closing price, so it can get one. The promotions still
+  count a bonus bet at 70% of face value, and the report does not change that. In the
+  closing-line value, a bonus bet's price is compared with the close like any other, but
+  it is left out of the average edge, which is worked out for a stake of your own money and
+  misstates a bet whose win pays without its stake. When every bet with a closing fair
+  chance is a bonus bet, the report says there is no edge to give.
 - **Year-end summary.** The winnings, losses and net of the bets that settled in a year,
   overall and at each book, to keep with your tax records. It reports totals from the log
   and does not calculate tax. It is only as complete as the log, so check it against each

@@ -57,7 +57,8 @@ NOTES = (
     "book before kickoff. A bet whose line moved is counted by the line alone. A boosted "
     "bet is compared at the price before its boost, and the boost is shown apart. The "
     "average edge is on a stake of your own money, so it leaves bonus bets out: a bonus "
-    "bet's win pays without its stake, and Bonus bets values them.",
+    "bet's win pays without its stake, and Bonus bets values them once they are won, lost "
+    "or cashed out.",
     "The fair chance at the close is the average across the books read, with each book's "
     "margin removed. It is an estimate.",
     "A bonus bet's worth at the close is what a win pays times the fair chance at the "
@@ -452,10 +453,15 @@ def _closing(bets: Sequence[Bet], now: datetime | None, steps: Steps) -> list[st
             f"  At the closing fair chance, those bets had an average edge of "
             f"{total.fair_edge / total.with_fair:+.1%} ({count(total.with_fair, 'bet')})."
         )
-    if total.bonus_left_out:
+    if total.bonus_left_out and total.with_fair:
         lines.append(
             f"  Left out of the edge: {count(total.bonus_left_out, 'bonus bet')} with a "
             "closing fair chance, since a bonus bet's stake is not your money."
+        )
+    elif total.bonus_left_out:
+        lines.append(
+            "  No average edge at the closing fair chance: every bet with one is a bonus bet "
+            f"({count(total.bonus_left_out, 'bet')}), and a bonus bet's stake is not your money."
         )
     if total.line_moved:
         lines.append(f"  The line itself moved on {count(total.line_moved, 'bet')}.")
@@ -477,7 +483,7 @@ def _share(figure: Share) -> str:
 def _without_close(total: BonusTally) -> str:
     """The bonus bets with no worth at the close, by why, in words."""
     reasons = [
-        (total.unmatched, "not matched to a game"),
+        (total.unmatched, "logged without what a closing price takes"),
         (total.no_close, "with no closing price"),
         (total.line_moved, "whose line moved"),
         (total.no_fair, "with no fair chance read"),
