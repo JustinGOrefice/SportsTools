@@ -1012,6 +1012,7 @@ def test_a_removed_bet_s_number_says_when_and_why_it_was_removed(
     codes = [
         two_bets("remove", "1", "--reason", "logged by mistake"),
         two_bets("settle", "1", "won"),
+        two_bets("settle", "1", "won", "--reason", "picked the wrong result"),
         two_bets("player", "1", "Made-up Player"),
         two_bets("link", "1", "--game", "chiefs"),
     ]
@@ -1020,8 +1021,8 @@ def test_a_removed_bet_s_number_says_when_and_why_it_was_removed(
         'error: bet #1 was removed from the log on Thu Dec 10, 4:00 PM EST: "logged twice". '
         f"Its whole row is kept in {history}."
     )
-    assert (removed, codes) == (0, [1, 1, 1, 1])
-    assert capsys.readouterr().err.splitlines() == [said] * 4
+    assert (removed, codes) == (0, [1] * 5)
+    assert capsys.readouterr().err.splitlines() == [said] * 5
     assert history.read_bytes() == kept
     assert [bet.id for bet in read_log(settings.bets_file)] == [2]
 

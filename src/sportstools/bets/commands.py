@@ -1043,6 +1043,12 @@ def settle_bet(  # noqa: PLR0913 - each is one of `bets settle`'s options, by na
         return f"Bet #{bet.id} has settled as {bet.result} already: {pick(bet)}"
     if not why:
         raise BetLogError(_no_reason(bet, why))
+    if not _writable(why):
+        raise BetLogError(
+            f"the reason bet #{bet.id}'s result is changed has a character that cannot be "
+            "written to the log's history, so its result was left as it was. Type the reason "
+            "again."
+        )
     with kept(path, resettlement(bet, why, now)):
         write_log(path, replace(bets, changed))
     instead = "" if changed.result == bet.result else f", in place of {bet.result}"

@@ -472,6 +472,29 @@ describe("settling a bet", () => {
     expect(bet.queryByRole("button", { name: "Settle bet 3" })).toBeNull();
     expect(bet.getByRole("button", { name: "Change result of bet 3" })).toBeTruthy();
   });
+
+  it("says so above the list when the bet was removed elsewhere before it was settled", async () => {
+    const elsewhere =
+      'Bet #3 was removed from the log on Sun Dec 13, 4:20 PM EST: "from the command line". ' +
+      "Its whole row is kept in bets.history.csv.";
+    const answers: Record<string, unknown> = {
+      "/api/bets": betsPage,
+      "POST /api/bets/3/settle": new Refusal(409, elsewhere),
+    };
+    const asked = await openLog(answers);
+    answers["/api/bets"] = {
+      ...betsPage,
+      heading: "Bet log: 2 bets",
+      bets: betsPage.bets.filter((bet) => bet.id !== 3),
+    };
+
+    fireEvent.click(screen.getByRole("button", { name: "Settle bet 3" }));
+
+    expect(await screen.findByRole("heading", { name: "Bet log: 2 bets" })).toBeTruthy();
+    expect(asked).toEqual(["/api/bets", "POST /api/bets/3/settle", "/api/bets"]);
+    expect(screen.queryByRole("heading", { name: COWBOYS })).toBeNull();
+    expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([elsewhere]);
+  });
 });
 
 describe("changing a settled bet's result", () => {
@@ -636,5 +659,51 @@ describe("changing a settled bet's result", () => {
     expect(card(OVER).queryByRole("button", { name: "Change result of bet 2" })).toBeNull();
     expect(card(OVER).queryByLabelText("Result")).toBeNull();
     expect(card(PACKERS).getByRole("button", { name: "Change result of bet 1" })).toBeTruthy();
+  });
+
+  it("offers it again once the page is read again, when nothing was changed", async () => {
+    const already = "Bet #2 has settled as lost already: Over 44.5 -110 at FanDuel, $20.00";
+    const answers: Record<string, unknown> = {
+      "/api/bets": betsPage,
+      "POST /api/bets/2/settle": { lines: [item(already)] },
+    };
+    const asked = await openLog(answers);
+
+    fireEvent.click(card(OVER).getByRole("button", { name: "Change result of bet 2" }));
+    fireEvent.click(card(OVER).getByRole("button", { name: "Change it" }));
+
+    expect(await card(OVER).findByText(already)).toBeTruthy();
+    expect(sent(1)).toEqual({ version: "2b9e7d10a4c3f856", result: "lost", reason: "" });
+    // The log read again shows bet 2 as it was, with the same version, since nothing changed.
+    await waitFor(() => {
+      expect(asked).toEqual(["/api/bets", "POST /api/bets/2/settle", "/api/bets"]);
+    });
+    fireEvent.click(await card(OVER).findByRole("button", { name: "Change result of bet 2" }));
+    expect(card(OVER).getByLabelText("Result")).toHaveProperty("value", "lost");
+  });
+
+  it("says so above the list when the bet was removed elsewhere before its result was changed", async () => {
+    const elsewhere =
+      'Bet #2 was removed from the log on Sun Dec 13, 4:20 PM EST: "from the command line". ' +
+      "Its whole row is kept in bets.history.csv.";
+    const answers: Record<string, unknown> = {
+      "/api/bets": betsPage,
+      "POST /api/bets/2/settle": new Refusal(409, elsewhere),
+    };
+    await openLog(answers);
+    answers["/api/bets"] = {
+      ...betsPage,
+      heading: "Bet log: 2 bets",
+      bets: betsPage.bets.filter((bet) => bet.id !== 2),
+    };
+
+    fireEvent.click(card(OVER).getByRole("button", { name: "Change result of bet 2" }));
+    fireEvent.change(card(OVER).getByLabelText("Result"), { target: { value: "won" } });
+    fireEvent.change(card(OVER).getByLabelText("Reason"), { target: { value: "picked the wrong result" } });
+    fireEvent.click(card(OVER).getByRole("button", { name: "Change it" }));
+
+    expect(await screen.findByRole("heading", { name: "Bet log: 2 bets" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: OVER })).toBeNull();
+    expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([elsewhere]);
   });
 });

@@ -225,6 +225,32 @@ def test_a_result_is_not_changed_without_a_reason(
     assert not history_path(settings.bets_file).exists()
 
 
+def test_a_reason_that_cannot_be_written_is_refused_and_changes_nothing(
+    client: TestClient, settings: Settings, at: Callable[[datetime], None]
+) -> None:
+    at(SUNDAY_EVENING)
+    settle(client, 1, result="lost")
+    log = settings.bets_file.read_bytes()
+    # Half of a pair of characters, which only a request made by hand can send.
+    body = f'{{"version": "{shown(client)[1]}", "result": "won", "reason": "oops \\ud800"}}'
+
+    response = client.post(
+        f"{BETS}/1/settle",
+        content=body,
+        headers=FROM_APP | {"Content-Type": "application/json"},
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "detail": (
+            "The reason bet #1's result is changed has a character that cannot be written to "
+            "the log's history, so its result was left as it was. Type the reason again."
+        )
+    }
+    assert settings.bets_file.read_bytes() == log
+    assert not history_path(settings.bets_file).exists()
+
+
 def test_an_open_bet_is_settled_without_a_reason(
     client: TestClient, settings: Settings, at: Callable[[datetime], None]
 ) -> None:

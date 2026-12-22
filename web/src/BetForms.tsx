@@ -345,6 +345,13 @@ const RESULTS: [string, string][] = [
 
 /** Where the form under a bet stands. A refusal stays in view until it is sent again. */
 type Settling = { status: "idle" } | { status: "sending" } | { status: "error"; message: string };
+
+/** A bet as the page showed it: its version, and how it ended, or null while it is open. */
+interface Shown {
+  version: string;
+  settled: Settled | null;
+}
+
 /**
  * The form under a bet that records how it ended, as `sportstools bets settle` does. Under an
  * open bet it settles it. Under a settled bet, Change result opens it to change the result,
@@ -375,13 +382,15 @@ export function SettleBet({
   const [reason, setReason] = useState("");
   // Whether the form that changes a settled bet's result is open.
   const [changing, setChanging] = useState(false);
-  // The version of the bet a result was recorded for here. Nothing more is offered under the
-  // bet until the page shows it as it is now, even when reading the log again fails.
-  const [doneFor, setDoneFor] = useState<string | null>(null);
+  // The bet as the page showed it when a result was recorded for it here. Nothing more is
+  // offered under the bet until the page has read it again, even when reading the log again
+  // fails. A read gives a settled bet's `settled` afresh, so a bet settled again just as it
+  // was, whose version stays the same, is offered again once the page has read it.
+  const [doneFor, setDoneFor] = useState<Shown | null>(null);
   const [sending, setSending] = useState<Settling>({ status: "idle" });
   const id = `settle-${String(betId)}`;
 
-  if (doneFor === version) return null;
+  if (doneFor !== null && doneFor.version === version && doneFor.settled === settled) return null;
 
   /**
    * What the book paid back, as sent: a cash-out's, from its box. A settled bet left with the
@@ -399,7 +408,7 @@ export function SettleBet({
     const body = { version, result, payout: paid(), reason: settled === null ? undefined : reason };
     post<BetChanged>(paths.settle(betId), body).then(
       (changed) => {
-        setDoneFor(version);
+        setDoneFor({ version, settled });
         setChanging(false);
         setSending({ status: "idle" });
         onSettled(changed);
