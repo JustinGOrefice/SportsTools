@@ -589,7 +589,8 @@ command line writes them; and scheduled jobs that refresh players and projection
 weekly digest and the pre-kickoff alert
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). One job runs on its own
 since 2026-12-18: `bets close --watch` reads closing prices near each kickoff, on the server
-since 2026-12-21, as Phase 6 records.
+since 2026-12-21, as Phase 6 records. The pre-kickoff alert followed on 2026-12-21, as the
+end of this phase records.
 
 Adding and settling bets followed on 2026-12-19
 ([#149](https://github.com/JustinGOrefice/SportsTools/issues/149)), the first of the
@@ -933,6 +934,38 @@ nothing, because its key was shredded, and the next certificate, due by December
 comes from the script.
 
 Still to do: a league's own page on a phone, and an iPhone.
+
+The pre-kickoff alert followed on 2026-12-21
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), sent to the owner's phone
+by web push, now that the server runs all the time:
+
+- `sportstools alerts --watch` follows the week Sleeper says it is and nflverse's schedule.
+  The kickoffs are grouped in rounds: a game that kicks off within the lead of a round's
+  first joins it. 60 minutes before each round (`--lead` changes it), the lineups are read
+  afresh and checked as `alerts` checks them. It sends the alerts on starters in that
+  round, and every other alert not sent yet that week, so a Sunday-night starter flagged
+  on Thursday is named then, and again before his game if he still is. A tap opens the
+  Alerts page. A check that cannot read Sleeper or nflverse, or reach any device, is tried
+  again 5 minutes later, three times at most and never after its kickoff.
+- Web push is built in `push/webpush.py` from RFC 8291's encryption and RFC 8292's VAPID
+  signature, with the `cryptography` package, which was added. pywebpush was not, because
+  it brings nineteen packages, aiohttp and requests among them. The encryption matches
+  RFC 8291's own example byte for byte. Notifications go only to the push services of
+  Chrome, Firefox, Safari and Edge, over https, so a subscription cannot point the server
+  at an address of someone's choosing.
+- `sportstools push-key` makes the key, which `.env` keeps as `SPORTSTOOLS_PUSH_KEY`. It
+  will not replace one without `--replace`, since every device would then have to turn
+  notifications on again.
+- The Settings page turns them on and off on each device and sends a test, through three
+  POSTs under the login. The devices are kept in the SQLite store, whose schema moved to
+  version 3, and a device whose push service says it is gone is dropped.
+- On the server, `alerts-watch` runs it from the same image and volume, held to 384 MB,
+  over twice the most a check of the owner's leagues was measured to use (138 MB).
+
+Left out so far: the weekly digest, and scheduled jobs that refresh players and
+projections. The injury statuses stay as fresh as Sleeper's daily player list
+([#79](https://github.com/JustinGOrefice/SportsTools/issues/79)). It was tested with made-up
+leagues and a stand-in push service, and has not yet sent to a real phone.
 
 ### Phase 5: Odds and promotion maximizer
 
@@ -2791,8 +2824,8 @@ rough order of value for the effort:
      fetched at most once a day. The client now says when it fetched the list, and the
      report shows it.
 
-   Left out so far: a notification sent to a phone and a run on a timer, which wait for the
-   scheduled jobs of Phase 4
+   A notification sent to a phone before each round of kickoffs, from `alerts --watch`,
+   followed on 2026-12-21, as Phase 4 records
    ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). An injury report
    fresher than Sleeper's daily list was looked for on 2026-12-18
    ([#79](https://github.com/JustinGOrefice/SportsTools/issues/79)): no free documented

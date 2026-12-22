@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-import { loggedOut, paths, post } from "./api";
+import { ApiError, loggedOut, paths, post } from "./api";
 import { Loaded, Prose } from "./components";
 import { useInstall } from "./install";
-import type { LoginResult, Settings } from "./types";
+import { type PushState, pushState, sendTest, type TurnedOn, turnOff, turnOn } from "./push";
+import type { LoginResult, Notifications, Settings } from "./types";
 import { useReport } from "./useReport";
 
 type Leaving = { status: "idle" } | { status: "leaving" } | { status: "error"; message: string };
@@ -42,6 +43,133 @@ function LogOut() {
   );
 }
 
+// What the browser says of this device. What is sent, and to how many devices, is the
+// service's to say.
+export const UNSUPPORTED =
+  "This browser cannot get notifications from the app. On an iPhone or iPad, add the app to the home screen and open it from there first.";
+export const BLOCKED =
+  "Notifications are blocked for the app in this browser. Allow them in the browser's settings for this site, then reload the page.";
+export const NOT_ALLOWED = "The browser was not allowed to show notifications, so they are still off.";
+export const ON = "Notifications are on for this device.";
+
+type Doing = "on" | "off" | "test";
+
+/** Turning the notifications on and off on this device, and a test. */
+function NotificationsSection({ start }: { start: Notifications }) {
+  const [notifications, setNotifications] = useState(start);
+  const { key } = notifications;
+  // Null until the browser has said where this device stands.
+  const [state, setState] = useState<PushState | null>(null);
+  const [doing, setDoing] = useState<Doing | null>(null);
+  const [said, setSaid] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (key === null) return;
+    let live = true;
+    pushState(key).then(
+      (found) => {
+        if (live) setState(found);
+      },
+      () => {
+        if (live) setState("off");
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [key]);
+
+  function act(what: Doing, run: () => Promise<TurnedOn>) {
+    setDoing(what);
+    setSaid(null);
+    setError(null);
+    run().then(
+      ({ state: next, changed }) => {
+        setState(next);
+        if (changed === null) {
+          if (next === "off") setSaid(NOT_ALLOWED);
+        } else {
+          setSaid(changed.text);
+          setNotifications(changed.notifications);
+        }
+        setDoing(null);
+      },
+      (failed: unknown) => {
+        setError(failed instanceof Error ? failed.message : "Something went wrong.");
+        // The service does not have this device, so it can be turned on again.
+        if (what === "test" && failed instanceof ApiError && failed.status === 409) {
+          setState("off");
+        }
+        setDoing(null);
+      },
+    );
+  }
+
+  const busy = doing !== null;
+  return (
+    <section className="notifications">
+      <h2>Notifications</h2>
+      <p>
+        <Prose text={notifications.text} />
+      </p>
+      {key !== null && state === "unsupported" && <p>{UNSUPPORTED}</p>}
+      {key !== null && state === "blocked" && <p>{BLOCKED}</p>}
+      {key !== null && state === "off" && (
+        <div className="buttons">
+          <button
+            type="button"
+            onClick={() => {
+              act("on", () => turnOn(key));
+            }}
+            disabled={busy}
+            aria-busy={doing === "on"}
+          >
+            {doing === "on" ? "Turning on…" : "Turn on notifications on this device"}
+          </button>
+        </div>
+      )}
+      {key !== null && state === "on" && (
+        <>
+          {said === null && error === null && <p>{ON}</p>}
+          <div className="buttons">
+            <button
+              type="button"
+              onClick={() => {
+                act("test", async () => ({ state: "on", changed: await sendTest() }));
+              }}
+              disabled={busy}
+              aria-busy={doing === "test"}
+            >
+              {doing === "test" ? "Sending…" : "Send a test"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                act("off", async () => ({ state: "off", changed: await turnOff() }));
+              }}
+              disabled={busy}
+              aria-busy={doing === "off"}
+            >
+              {doing === "off" ? "Turning off…" : "Turn off"}
+            </button>
+          </div>
+        </>
+      )}
+      {said !== null && (
+        <p role="status">
+          <Prose text={said} />
+        </p>
+      )}
+      {error !== null && (
+        <p className="error" role="alert">
+          <Prose text={error} />
+        </p>
+      )}
+    </section>
+  );
+}
+
 function Details({ settings }: { settings: Settings }) {
   return (
     <>
@@ -62,6 +190,7 @@ function Details({ settings }: { settings: Settings }) {
         <Prose text={settings.login} />
       </p>
       {settings.login_required && <LogOut />}
+      <NotificationsSection start={settings.notifications} />
       <h2>Data</h2>
       {settings.credits.map((credit) => (
         <p key={credit} className="soft">

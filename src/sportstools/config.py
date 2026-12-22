@@ -46,6 +46,12 @@ class Settings:
     # A slow hash of the password the web app asks for when the service listens beyond
     # this computer, as `sportstools password` writes it. Never the password itself.
     password_hash: str | None = field(default=None, repr=False)
+    # The key the notifications to the owner's devices are signed with, as `sportstools
+    # push-key` writes it. It is a secret, so it is left out of the settings' repr.
+    push_key: str | None = field(default=None, repr=False)
+    # A mailto: or https: address the push services may write to about the notifications.
+    # Apple's asks for one.
+    push_contact: str | None = None
 
 
 def read_env_file(path: Path) -> dict[str, str]:
@@ -140,4 +146,6 @@ def load_settings(
             _setting(environ, file_values, "STATUS_MAX_AGE_HOURS"), STATUS_MAX_AGE
         ),
         password_hash=values.get(PASSWORD_HASH) or None,
+        push_key=_setting(environ, file_values, "PUSH_KEY") or None,
+        push_contact=(_setting(environ, file_values, "PUSH_CONTACT") or "").strip() or None,
     )

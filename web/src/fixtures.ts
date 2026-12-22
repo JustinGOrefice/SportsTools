@@ -565,6 +565,24 @@ export const settings: Settings = {
   credits: ["Leagues, rosters and trending adds: Sleeper."],
   login_required: false,
   login: "The service listens on this computer only, so it asks for no password.",
+  notifications: {
+    key: null,
+    text: "This service has no key to sign notifications with, so they cannot be turned on. `sportstools push-key` makes one, as README.md's Lineup alerts says.",
+    devices: 0,
+  },
+};
+
+/** The public half of a made-up key for notifications: 65 bytes, as P-256's are. */
+export const pushKey = `B${"A".repeat(86)}`;
+
+/** The settings of a service with a key for notifications, which no device has turned on. */
+export const settingsWithPush: Settings = {
+  ...settings,
+  notifications: {
+    key: pushKey,
+    text: "While `sportstools alerts --watch` runs, as the alerts-watch service does on the server, the lineup alerts are sent before each round of kickoffs to each device that turns notifications on here. No device has them on yet.",
+    devices: 0,
+  },
 };
 
 /** The settings of a service on the owner's network, which asks for the password. */

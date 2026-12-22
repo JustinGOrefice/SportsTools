@@ -9,8 +9,9 @@ without one, since the login page is part of the app.
 Every GET only reads: nothing changes a league, a file or a setting, and none reads
 prices, which cost credits. The few POSTs do what a button in the web app asks for: log
 in or out, read prices, run the backtest, add a bet placed to the log, match one to its
-game, name a prop's player or settle one, read the closing prices due, or add a
-promotion to the promotions file or take one out.
+game, name a prop's player or settle one, read the closing prices due, add a
+promotion to the promotions file or take one out, or turn this device's notifications on
+or off or send it a test.
 They are refused unless they come from the web app itself, so no other website can set
 one off through the owner's browser.
 """
@@ -40,12 +41,14 @@ from sportstools.api.engine import (
     sentence,
 )
 from sportstools.api.login import COOKIE, SESSION_LENGTH, Login, RefusedError
+from sportstools.api.notifications import Devices
 from sportstools.bets.checks import cannot_save
 from sportstools.bets.models import BetsError
 from sportstools.odds import OddsError, OddsKeyError, OddsQuotaError
 from sportstools.odds.pa_markets import MarketsListError
 from sportstools.projections.nflverse import ATTRIBUTION, NflverseError
 from sportstools.promos.models import PromoFileError
+from sportstools.push.webpush import PushError
 from sportstools.review import draft_report, layout, trade_report, waiver_report
 from sportstools.review import report as review_report
 from sportstools.sleeper import SleeperError
@@ -528,7 +531,33 @@ def _roster_page[R](
     )
 
 
-def _add_routes(app: FastAPI, engine: Engine, login: Login | None) -> None:
+def _add_push_routes(app: FastAPI, devices: Devices) -> None:
+    """Turning this device's notifications on and off, and a test. Each answers with what
+    the page says, and the notifications as they now stand."""
+    acted = [Depends(_from_app)]
+
+    @app.exception_handler(PushError)
+    def push_error(_: Request, error: PushError) -> JSONResponse:
+        # A subscription the service will not send to, in words the page shows.
+        return _error(422, str(error))
+
+    @app.post("/api/push/devices", dependencies=acted)
+    def turn_on(device: schemas.DeviceIn) -> schemas.NotificationsChangedOut:
+        """Keep this device, as its browser subscribed, so the lineup alerts go to it."""
+        return devices.add(device)
+
+    @app.post("/api/push/devices/remove", dependencies=acted)
+    def turn_off(device: schemas.EndpointIn) -> schemas.NotificationsChangedOut:
+        """Stop sending to this device."""
+        return devices.remove(device.endpoint)
+
+    @app.post("/api/push/test", dependencies=acted)
+    def send_test(device: schemas.EndpointIn) -> schemas.NotificationsChangedOut:
+        """Send this device a test notification, through its browser's push service."""
+        return devices.test(device.endpoint)
+
+
+def _add_routes(app: FastAPI, engine: Engine, login: Login | None, devices: Devices) -> None:
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok", "version": __version__}
@@ -548,6 +577,7 @@ def _add_routes(app: FastAPI, engine: Engine, login: Login | None) -> None:
             credits=list(CREDITS),
             login_required=login is not None,
             login=said,
+            notifications=devices.notifications(),
         )
 
     @app.get("/api/notice")
@@ -651,12 +681,15 @@ def create_app(
     web_dir: Path | None = None,
     allowed_hosts: Sequence[str] = LOCAL_HOSTS,
     login: Login | None = None,
+    devices: Devices | None = None,
 ) -> FastAPI:
     """Build the service around an engine. `web_dir` is the built web app, if there is one.
 
     `login` asks for the password, which a service that others can reach must do. Without
-    it every answer is open to whoever reaches the service.
+    it every answer is open to whoever reaches the service. `devices` are those with
+    notifications on, as the engine's settings name them unless a test passes its own.
     """
+    devices = devices or Devices(engine.settings)
     # The interactive documentation page loads its script from a CDN, so it is left out.
     app = FastAPI(
         title="SportsTools",
@@ -673,7 +706,8 @@ def create_app(
     _add_headers(app)
     _add_refusal_handler(app)
     _add_error_handlers(app)
-    _add_routes(app, engine, login)
+    _add_routes(app, engine, login, devices)
+    _add_push_routes(app, devices)
     _add_league_routes(app, engine)
     _add_betting_routes(app, engine)
     _add_backtest_routes(app, engine)

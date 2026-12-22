@@ -431,6 +431,17 @@ class AlertsPage(Schema):
     notes: list[str]
 
 
+class NotificationsOut(Schema):
+    """Whether a device can turn the notifications on, and what the page says about them."""
+
+    # The public half of the service's key, which a browser subscribes with. None when the
+    # service has no key to sign notifications with, so none can be turned on.
+    key: str | None
+    # What is sent and when, and how many devices have them on, or why none can.
+    text: str
+    devices: int
+
+
 class SettingsOut(Schema):
     version: str
     sleeper_username: str | None
@@ -442,6 +453,38 @@ class SettingsOut(Schema):
     # What the page says about it: until when this device is logged in, or why no password
     # is asked for.
     login: str
+    notifications: NotificationsOut
+
+
+# The longest a push service's address or a key is taken to be. Each is far shorter.
+MOST_ENDPOINT = 2048
+MOST_KEY = 256
+
+
+class DeviceKeysIn(Schema):
+    # The device's public key, and the secret it shares with the service, in base64url.
+    p256dh: str = Field(min_length=1, max_length=MOST_KEY)
+    auth: str = Field(min_length=1, max_length=MOST_KEY)
+
+
+class DeviceIn(Schema):
+    """A device's subscription, as the browser gives it."""
+
+    endpoint: str = Field(min_length=1, max_length=MOST_ENDPOINT)
+    keys: DeviceKeysIn
+
+
+class EndpointIn(Schema):
+    """A device, by the address its notifications go to."""
+
+    endpoint: str = Field(min_length=1, max_length=MOST_ENDPOINT)
+
+
+class NotificationsChangedOut(Schema):
+    """What the service did for a device, and the notifications as they now stand."""
+
+    text: str
+    notifications: NotificationsOut
 
 
 class NoticeOut(Schema):

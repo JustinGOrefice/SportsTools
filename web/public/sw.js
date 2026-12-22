@@ -1,6 +1,7 @@
 // The service worker. It keeps the app's own files so the app opens when the service
 // cannot be reached, and it never keeps an answer from /api: those are real league data,
-// and a stale lineup call is worse than none.
+// and a stale lineup call is worse than none. It also shows the notifications the service
+// sends, such as the lineup alerts.
 
 // The number goes up when a kept file changes, here the manifest, so that a browser
 // holding the last copy fetches the new one.
@@ -63,4 +64,51 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
   event.respondWith(request.mode === "navigate" ? page(request) : asset(request));
+});
+
+// A notification from the alerts watch, or the settings page's test (src/sportstools/push).
+// Its JSON has a title, a body, the page a tap opens and a tag: a newer notification with
+// the same tag takes the place of the one before, and still alerts.
+function message(data) {
+  try {
+    const read = data ? data.json() : null;
+    return typeof read === "object" && read !== null ? read : {};
+  } catch {
+    return {};
+  }
+}
+
+self.addEventListener("push", (event) => {
+  const sent = message(event.data);
+  const text = (value) => (typeof value === "string" ? value : "");
+  const options = {
+    body: text(sent.body),
+    icon: "/icon-192.png",
+    data: { url: text(sent.url) || "/" },
+  };
+  if (text(sent.tag)) Object.assign(options, { tag: sent.tag, renotify: true });
+  event.waitUntil(self.registration.showNotification(text(sent.title) || "SportsTools", options));
+});
+
+// A tap opens the page the notification names, in the app's window when one is open. Only
+// a page of the app's own is opened.
+async function show(url) {
+  const [open] = await self.clients.matchAll({ type: "window" });
+  if (open !== undefined) {
+    try {
+      const focused = await open.focus();
+      return await focused.navigate(url);
+    } catch {
+      // A browser that cannot move the window to the page opens a new one instead.
+    }
+  }
+  return self.clients.openWindow(url);
+}
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const asked = event.notification.data?.url;
+  const url = new URL(typeof asked === "string" ? asked : "/", self.location.origin);
+  const to = url.origin === self.location.origin ? url.href : new URL("/", self.location.origin).href;
+  event.waitUntil(show(to));
 });

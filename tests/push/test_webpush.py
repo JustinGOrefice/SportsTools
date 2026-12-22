@@ -1,0 +1,318 @@
+"""Web push's encryption and signature, checked against RFC 8291's example and by verifying
+the signature with the key's public half."""
+
+import json
+from datetime import timedelta
+
+import httpx
+import pytest
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric.utils import encode_dss_signature
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+
+from sportstools.push.webpush import (
+    MOST_OCTETS,
+    Delivery,
+    Outcome,
+    PushError,
+    PushKey,
+    Subscription,
+    decode,
+    encode,
+    encrypt,
+    send,
+    subscription,
+)
+
+# RFC 8291, section 5 and appendix A: the keys, salt and secret of its example.
+RFC_MESSAGE = b"When I grow up, I want to be a watermelon"
+RFC_SECRET = "BTBZMqHH6r4Tts7J_aSIgg"  # noqa: S105  # gitleaks:allow - RFC 8291 publishes it
+RFC_RECEIVER_PRIVATE = "q1dXpw3UpT5VOmu_cf_v6ih07Aems3njxI-JWgLcM94"
+RFC_RECEIVER = (
+    "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"
+)
+RFC_SENDER_PRIVATE = "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw"
+RFC_SENDER = (
+    "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8"
+)
+RFC_SALT = "DGv6ra1nlYgDCS1FRnbzlw"
+RFC_BODY = (
+    "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27ml"
+    "mlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPT"
+    "pK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN"
+)
+
+ENDPOINT = "https://fcm.googleapis.com/fcm/send/made-up-device"
+NOW = 1_797_000_000.0
+
+
+def private(text: str) -> ec.EllipticCurvePrivateKey:
+    return ec.derive_private_key(int.from_bytes(decode(text), "big"), ec.SECP256R1())
+
+
+def derive(material: bytes, salt: bytes, info: bytes, length: int) -> bytes:
+    return HKDF(hashes.SHA256(), length, salt=salt, info=info).derive(material)
+
+
+def decrypt(body: bytes) -> bytes:
+    """What the device of RFC 8291's example reads from a body sent to it, as its browser
+    would, with its own private key."""
+    salt, size, length = body[:16], int.from_bytes(body[16:20], "big"), body[20]
+    sender = body[21 : 21 + length]
+    assert (size, length) == (4096, 65)
+    sender_key = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), sender)
+    shared = private(RFC_RECEIVER_PRIVATE).exchange(ec.ECDH(), sender_key)
+    info = b"WebPush: info\x00" + decode(RFC_RECEIVER) + sender
+    keying = derive(shared, decode(RFC_SECRET), info, 32)
+    key = derive(keying, salt, b"Content-Encoding: aes128gcm\x00", 16)
+    nonce = derive(keying, salt, b"Content-Encoding: nonce\x00", 12)
+    plain = AESGCM(key).decrypt(nonce, body[21 + length :], None)
+    assert plain.endswith(b"\x02")
+    return plain[:-1]
+
+
+def test_a_message_is_encrypted_as_rfc_8291s_example() -> None:
+    body = encrypt(
+        RFC_MESSAGE,
+        decode(RFC_RECEIVER),
+        decode(RFC_SECRET),
+        sender=private(RFC_SENDER_PRIVATE),
+        salt=decode(RFC_SALT),
+    )
+
+    assert encode(body) == RFC_BODY
+    assert decrypt(body) == RFC_MESSAGE
+
+
+def test_each_message_gets_a_key_and_salt_of_its_own() -> None:
+    first = encrypt(RFC_MESSAGE, decode(RFC_RECEIVER), decode(RFC_SECRET))
+    second = encrypt(RFC_MESSAGE, decode(RFC_RECEIVER), decode(RFC_SECRET))
+
+    assert first[:16] != second[:16]
+    assert first[21:86] != second[21:86]
+    # The salt, the record size and the sender's key, then the message, the delimiter and
+    # the tag.
+    assert len(first) == 86 + len(RFC_MESSAGE) + 1 + 16
+
+
+def test_a_message_too_long_for_one_record_is_refused() -> None:
+    receiver, secret = decode(RFC_RECEIVER), decode(RFC_SECRET)
+
+    assert len(encrypt(b"x" * MOST_OCTETS, receiver, secret)) == 4096
+    with pytest.raises(PushError, match="at most 3993 octets"):
+        encrypt(b"x" * (MOST_OCTETS + 1), receiver, secret)
+
+
+@pytest.mark.parametrize("text", ["", "AA", "AAA", "AAAA", "AAAA=="])
+def test_base64url_is_read_with_or_without_padding(text: str) -> None:
+    assert encode(decode(text)) == text.rstrip("=")
+
+
+@pytest.mark.parametrize("text", ["A", "AA+A", "AA/A", "AA A", "AAAAA"])
+def test_anything_else_is_not_base64url(text: str) -> None:
+    with pytest.raises(PushError):
+        decode(text)
+
+
+def test_a_key_is_kept_as_its_private_value_and_read_back() -> None:
+    key = PushKey.generate()
+
+    again = PushKey.from_setting(f" {key.setting()}\n")
+
+    assert again.public == key.public
+    assert len(decode(key.setting())) == 32
+    point = decode(key.public)
+    assert len(point) == 65
+    assert point[0] == 4
+
+
+def test_the_rfc_senders_key_has_the_rfcs_public_half() -> None:
+    assert PushKey.from_setting(RFC_SENDER_PRIVATE).public == RFC_SENDER
+
+
+@pytest.mark.parametrize("setting", ["", "not a key", encode(b"short"), encode(bytes(32))])
+def test_a_setting_that_is_not_a_key_is_refused_in_words(setting: str) -> None:
+    with pytest.raises(PushError, match=r"SPORTSTOOLS_PUSH_KEY is not a key that"):
+        PushKey.from_setting(setting)
+
+
+def token_parts(header: str) -> tuple[dict[str, str], dict[str, object], str, str]:
+    """The token's header and claims, the part that is signed, and the key it names."""
+    assert header.startswith("vapid t=")
+    token, _, key = header.removeprefix("vapid t=").partition(", k=")
+    head, claims, _signature = token.split(".")
+    return json.loads(decode(head)), json.loads(decode(claims)), f"{head}.{claims}", key
+
+
+def test_the_authorization_is_a_token_signed_for_the_push_services_origin() -> None:
+    key = PushKey.from_setting(RFC_SENDER_PRIVATE)
+    header = key.authorization(ENDPOINT, "mailto:owner@example.com", NOW)
+
+    head, claims, signed, named = token_parts(header)
+
+    assert head == {"typ": "JWT", "alg": "ES256"}
+    assert claims == {
+        "aud": "https://fcm.googleapis.com",
+        "exp": int(NOW) + 12 * 60 * 60,
+        "sub": "mailto:owner@example.com",
+    }
+    assert named == RFC_SENDER
+    raw = decode(header.partition(", k=")[0].rsplit(".", 1)[1])
+    assert len(raw) == 64
+    signature = encode_dss_signature(
+        int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:], "big")
+    )
+    public = private(RFC_SENDER_PRIVATE).public_key()
+    public.verify(signature, signed.encode("ascii"), ec.ECDSA(hashes.SHA256()))
+    with pytest.raises(InvalidSignature):
+        public.verify(signature, b"another message", ec.ECDSA(hashes.SHA256()))
+
+
+def test_a_token_without_a_contact_has_no_subject() -> None:
+    header = PushKey.generate().authorization(
+        "https://updates.push.services.mozilla.com/wpush/v2/made-up", None, NOW
+    )
+
+    _, claims, _, _ = token_parts(header)
+
+    assert claims == {
+        "aud": "https://updates.push.services.mozilla.com",
+        "exp": int(NOW) + 43_200,
+    }
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        ENDPOINT,
+        "https://updates.push.services.mozilla.com/wpush/v2/made-up",
+        "https://web.push.apple.com/made-up",
+        "https://wns2-by3p.notify.windows.com/w/?token=made-up",
+        "https://FCM.googleapis.com:443/fcm/send/made-up",
+    ],
+)
+def test_a_subscription_at_a_browsers_push_service_is_taken(endpoint: str) -> None:
+    found = subscription(endpoint, RFC_RECEIVER, RFC_SECRET)
+
+    assert found == Subscription(endpoint, RFC_RECEIVER, RFC_SECRET)
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "http://fcm.googleapis.com/fcm/send/made-up",
+        "https://fcm.googleapis.com.example.com/made-up",
+        "https://notfcm.googleapis.com.evil/made-up",
+        "https://example.com/fcm.googleapis.com",
+        "https://fcm.googleapis.com:8443/made-up",
+        "https://user@fcm.googleapis.com/made-up",
+        "https://127.0.0.1/made-up",
+        "https://fcm.googleapis.com:not-a-port/made-up",
+        "not an address",
+    ],
+)
+def test_a_subscription_anywhere_else_is_refused(endpoint: str) -> None:
+    with pytest.raises(PushError, match="not one the app sends to"):
+        subscription(endpoint, RFC_RECEIVER, RFC_SECRET)
+
+
+@pytest.mark.parametrize(
+    ("key", "secret"),
+    [
+        ("not base64url!", RFC_SECRET),
+        (encode(b"\x04" + bytes(64)), RFC_SECRET),
+        (RFC_RECEIVER[:-4], RFC_SECRET),
+        (RFC_RECEIVER, encode(bytes(15))),
+        (RFC_RECEIVER, "!"),
+    ],
+)
+def test_a_subscription_with_keys_that_cannot_be_used_is_refused(key: str, secret: str) -> None:
+    with pytest.raises(PushError, match="keys this browser gave"):
+        subscription(ENDPOINT, key, secret)
+
+
+class PushService:
+    """Stands in for a push service: answers with `status` and keeps each request."""
+
+    def __init__(self, status: int = 201, failure: Exception | None = None) -> None:
+        self.status = status
+        self.failure = failure
+        self.requests: list[httpx.Request] = []
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        if self.failure is not None:
+            raise self.failure
+        return httpx.Response(self.status)
+
+    def client(self) -> httpx.Client:
+        return httpx.Client(transport=httpx.MockTransport(self.handler))
+
+
+DEVICE = Subscription(ENDPOINT, RFC_RECEIVER, RFC_SECRET)
+
+
+def deliver(service: PushService, key: PushKey | None = None) -> Delivery:
+    with service.client() as http:
+        return send(
+            http,
+            DEVICE,
+            b'{"title": "made up"}',
+            key or PushKey.generate(),
+            contact=None,
+            ttl=timedelta(minutes=30),
+            urgency="high",
+            now=NOW,
+        )
+
+
+def test_a_notification_goes_to_the_device_encrypted_and_signed() -> None:
+    service = PushService(201)
+    key = PushKey.generate()
+
+    assert deliver(service, key) == Delivery(Outcome.SENT)
+
+    (request,) = service.requests
+    assert str(request.url) == ENDPOINT
+    assert request.method == "POST"
+    assert request.headers["Content-Encoding"] == "aes128gcm"
+    assert request.headers["TTL"] == "1800"
+    assert request.headers["Urgency"] == "high"
+    assert request.headers["Authorization"].endswith(f", k={key.public}")
+    # The device's own key reads what the push service cannot.
+    assert b"made up" not in request.content
+    assert decrypt(request.content) == b'{"title": "made up"}'
+
+
+@pytest.mark.parametrize("status", [404, 410])
+def test_a_subscription_that_has_ended_is_gone(status: int) -> None:
+    assert deliver(PushService(status)) == Delivery(Outcome.GONE)
+
+
+@pytest.mark.parametrize(
+    ("status", "reason"),
+    [
+        (500, "its push service answered HTTP 500"),
+        (
+            403,
+            "its push service answered HTTP 403, which refused the service's key: if the key "
+            "was replaced, turn notifications off and on again on that device",
+        ),
+        (413, "its push service answered HTTP 413, which found the notification too long"),
+        (429, "its push service answered HTTP 429, which is taking no more notifications for now"),
+        (301, "its push service answered HTTP 301"),
+    ],
+)
+def test_a_refusal_says_why(status: int, reason: str) -> None:
+    assert deliver(PushService(status)) == Delivery(Outcome.FAILED, reason)
+
+
+def test_a_push_service_that_cannot_be_reached_says_so() -> None:
+    service = PushService(failure=httpx.ConnectError("made up"))
+
+    assert deliver(service) == Delivery(
+        Outcome.FAILED, "its push service could not be reached (ConnectError)"
+    )

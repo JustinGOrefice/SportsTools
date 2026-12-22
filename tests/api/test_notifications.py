@@ -1,0 +1,301 @@
+"""The web app's notifications: turning them on and off on a device, and a test, against a
+stand-in push service. The devices are made up."""
+
+import json
+from datetime import UTC, datetime
+from pathlib import Path
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from sportstools.api.notifications import Devices
+from sportstools.config import Settings
+from sportstools.push.webpush import PushKey, Subscription
+from sportstools.store import FILE_NAME, Store
+from tests.api.builders import (
+    FROM_APP,
+    Recorder,
+    log_in,
+    make_client,
+    make_engine,
+    make_settings,
+    network_client,
+)
+from tests.push.test_webpush import RFC_RECEIVER, RFC_SECRET, decrypt
+
+ENDPOINT = "https://fcm.googleapis.com/fcm/send/made-up-phone"
+DEVICE = {"endpoint": ENDPOINT, "keys": {"p256dh": RFC_RECEIVER, "auth": RFC_SECRET}}
+SENT_BY_THE_WATCH = (
+    "While `sportstools alerts --watch` runs, as the alerts-watch service does on the server, "
+    "the lineup alerts are sent before each round of kickoffs to each device that turns "
+    "notifications on here."
+)
+
+
+class PushService:
+    """Stands in for the push service: answers `status` and keeps each request."""
+
+    def __init__(self) -> None:
+        self.status = 201
+        self.requests: list[httpx.Request] = []
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        return httpx.Response(self.status)
+
+    def client(self) -> httpx.Client:
+        return httpx.Client(transport=httpx.MockTransport(self.handler))
+
+
+KEY = PushKey.generate()
+NOW = datetime(2026, 12, 20, tzinfo=UTC)
+
+
+@pytest.fixture
+def settings(tmp_path: Path) -> Settings:
+    return make_settings(tmp_path, data_dir=tmp_path / "data", push_key=KEY.setting())
+
+
+@pytest.fixture
+def push_service() -> PushService:
+    return PushService()
+
+
+@pytest.fixture
+def client(recorder: Recorder, settings: Settings, push_service: PushService) -> TestClient:
+    devices = Devices(settings, http=push_service.client)
+    return make_client(make_engine(recorder, settings), devices=devices)
+
+
+def store(settings: Settings) -> Store:
+    assert settings.data_dir is not None
+    return Store(settings.data_dir / FILE_NAME)
+
+
+def test_the_settings_give_the_key_a_browser_subscribes_with(client: TestClient) -> None:
+    notifications = client.get("/api/settings").json()["notifications"]
+
+    assert notifications == {
+        "key": KEY.public,
+        "text": f"{SENT_BY_THE_WATCH} No device has them on yet.",
+        "devices": 0,
+    }
+    assert KEY.setting() not in client.get("/api/settings").text
+
+
+def test_a_device_turns_notifications_on_and_off(client: TestClient, settings: Settings) -> None:
+    turned_on = client.post("/api/push/devices", json=DEVICE, headers=FROM_APP)
+
+    assert turned_on.status_code == 200
+    assert turned_on.json() == {
+        "text": "Notifications are on for this device. Send a test to see one.",
+        "notifications": {
+            "key": KEY.public,
+            "text": f"{SENT_BY_THE_WATCH} 1 device has them on.",
+            "devices": 1,
+        },
+    }
+    assert store(settings).devices() == [Subscription(ENDPOINT, RFC_RECEIVER, RFC_SECRET)]
+    second = DEVICE | {"endpoint": "https://web.push.apple.com/made-up-iphone"}
+    assert (
+        client.post("/api/push/devices", json=second, headers=FROM_APP)
+        .json()["notifications"]["text"]
+        .endswith(" 2 devices have them on.")
+    )
+
+    turned_off = client.post(
+        "/api/push/devices/remove", json={"endpoint": ENDPOINT}, headers=FROM_APP
+    )
+
+    assert turned_off.json()["text"] == "Notifications are off for this device."
+    assert turned_off.json()["notifications"]["devices"] == 1
+    assert [device.endpoint for device in store(settings).devices()] == [second["endpoint"]]
+    # A device that was not on is off already.
+    again = client.post("/api/push/devices/remove", json={"endpoint": ENDPOINT}, headers=FROM_APP)
+    assert again.status_code == 200
+
+
+def test_a_test_goes_to_this_device_alone(
+    client: TestClient, settings: Settings, push_service: PushService
+) -> None:
+    client.post("/api/push/devices", json=DEVICE, headers=FROM_APP)
+    other = Subscription("https://web.push.apple.com/made-up-iphone", RFC_RECEIVER, RFC_SECRET)
+    store(settings).save_device(other, NOW)
+
+    answer = client.post("/api/push/test", json={"endpoint": ENDPOINT}, headers=FROM_APP)
+
+    assert answer.json()["text"] == "Sent to 1 device."
+    (request,) = push_service.requests
+    assert str(request.url) == ENDPOINT
+    assert request.headers["Urgency"] == "normal"
+    assert request.headers["TTL"] == "3600"
+    assert json.loads(decrypt(request.content)) == {
+        "title": "SportsTools",
+        "body": (
+            "Notifications work on this device. The lineup alerts come like this, before each "
+            "round of kickoffs."
+        ),
+        "url": "/#/settings",
+        "tag": "test",
+    }
+
+
+def test_a_test_that_fails_says_why_and_one_gone_is_taken_out(
+    client: TestClient, settings: Settings, push_service: PushService
+) -> None:
+    client.post("/api/push/devices", json=DEVICE, headers=FROM_APP)
+    push_service.status = 500
+    failed = client.post("/api/push/test", json={"endpoint": ENDPOINT}, headers=FROM_APP)
+    assert failed.json()["text"] == "Not sent: its push service answered HTTP 500."
+
+    push_service.status = 410
+    gone = client.post("/api/push/test", json={"endpoint": ENDPOINT}, headers=FROM_APP)
+
+    assert gone.json() == {
+        "text": (
+            "Not sent to any device. 1 device had turned notifications off, so it is no "
+            "longer sent to."
+        ),
+        "notifications": {
+            "key": KEY.public,
+            "text": f"{SENT_BY_THE_WATCH} No device has them on yet.",
+            "devices": 0,
+        },
+    }
+    assert store(settings).devices() == []
+
+
+def test_a_test_needs_notifications_turned_on(
+    client: TestClient, push_service: PushService
+) -> None:
+    answer = client.post("/api/push/test", json={"endpoint": ENDPOINT}, headers=FROM_APP)
+
+    assert answer.status_code == 409
+    assert answer.json() == {
+        "detail": "This device does not have notifications turned on here. Turn them on first."
+    }
+    assert push_service.requests == []
+
+
+@pytest.mark.parametrize(
+    ("device", "detail"),
+    [
+        (
+            DEVICE | {"endpoint": "https://127.0.0.1:8000/api/bets"},
+            "This browser's push service is not one the app sends to: those of Chrome, "
+            "Firefox, Safari and Edge.",
+        ),
+        (
+            DEVICE | {"keys": {"p256dh": "made-up", "auth": RFC_SECRET}},
+            "The keys this browser gave for its notifications cannot be used.",
+        ),
+    ],
+)
+def test_a_subscription_the_service_will_not_send_to_is_refused(
+    client: TestClient, settings: Settings, device: dict[str, object], detail: str
+) -> None:
+    answer = client.post("/api/push/devices", json=device, headers=FROM_APP)
+
+    assert answer.status_code == 422
+    assert answer.json() == {"detail": detail}
+    assert store(settings).devices() == []
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/api/push/devices", DEVICE),
+        ("/api/push/devices/remove", {"endpoint": ENDPOINT}),
+        ("/api/push/test", {"endpoint": ENDPOINT}),
+    ],
+)
+def test_each_change_must_come_from_the_web_app(
+    client: TestClient, settings: Settings, path: str, body: dict[str, object]
+) -> None:
+    answer = client.post(path, json=body)
+
+    assert answer.status_code == 403
+    assert store(settings).devices() == []
+
+
+def test_without_a_key_no_device_can_turn_them_on(recorder: Recorder, tmp_path: Path) -> None:
+    settings = make_settings(tmp_path, data_dir=tmp_path / "data")
+    client = make_client(make_engine(recorder, settings))
+    no_key = (
+        "This service has no key to sign notifications with, so they cannot be turned on. "
+        "`sportstools push-key` makes one, as README.md's Lineup alerts says."
+    )
+
+    assert client.get("/api/settings").json()["notifications"] == {
+        "key": None,
+        "text": no_key,
+        "devices": 0,
+    }
+    answer = client.post("/api/push/devices", json=DEVICE, headers=FROM_APP)
+    assert (answer.status_code, answer.json()) == (409, {"detail": no_key})
+    assert client.post("/api/push/test", json={"endpoint": ENDPOINT}, headers=FROM_APP).json() == {
+        "detail": no_key
+    }
+
+
+@pytest.mark.parametrize(
+    ("overrides", "text"),
+    [
+        (
+            {"push_key": "not a key"},
+            "SPORTSTOOLS_PUSH_KEY is not a key that `sportstools push-key` makes. Make a new "
+            "one with it.",
+        ),
+        (
+            {"push_key": KEY.setting(), "data_dir": None},
+            "No data directory is set, so no device can be kept to send notifications to.",
+        ),
+    ],
+)
+def test_a_key_or_store_that_cannot_be_used_says_why(
+    recorder: Recorder, tmp_path: Path, overrides: dict[str, object], text: str
+) -> None:
+    settings = make_settings(tmp_path, **({"data_dir": tmp_path / "data"} | overrides))
+    client = make_client(make_engine(recorder, settings))
+
+    assert client.get("/api/settings").json()["notifications"] == {
+        "key": None,
+        "text": text,
+        "devices": 0,
+    }
+    off = client.post("/api/push/devices/remove", json={"endpoint": ENDPOINT}, headers=FROM_APP)
+    assert off.status_code == 200
+
+
+def test_a_store_that_cannot_be_used_is_a_503(client: TestClient, settings: Settings) -> None:
+    # A folder where the store's file should be, so SQLite cannot open it.
+    store(settings).path.mkdir(parents=True)
+
+    for path, body in (
+        ("/api/push/devices", DEVICE),
+        ("/api/push/devices/remove", {"endpoint": ENDPOINT}),
+        ("/api/push/test", {"endpoint": ENDPOINT}),
+    ):
+        answer = client.post(path, json=body, headers=FROM_APP)
+        assert answer.status_code == 503, path
+        assert "cannot be" in answer.json()["detail"]
+    # The settings page still loads, and says so.
+    notifications = client.get("/api/settings").json()["notifications"]
+    assert notifications["key"] == KEY.public
+    assert notifications["text"].startswith(f"{SENT_BY_THE_WATCH} The devices cannot be read now (")
+
+
+def test_on_a_network_the_routes_need_the_login(
+    recorder: Recorder, settings: Settings, push_service: PushService
+) -> None:
+    devices = Devices(settings, http=push_service.client)
+    client = network_client(make_engine(recorder, settings))
+
+    refused = client.post("/api/push/devices", json=DEVICE, headers=FROM_APP)
+
+    assert refused.status_code == 401
+    assert store(settings).devices() == []
+    log_in(client)
+    assert client.post("/api/push/devices", json=DEVICE, headers=FROM_APP).status_code == 200
+    assert devices.notifications().devices == 1

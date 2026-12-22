@@ -1,0 +1,170 @@
+"""Sending a notification to every device in the store, through a stand-in push service."""
+
+import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import httpx
+import pytest
+
+from sportstools.push.notify import NO_DEVICES, NO_STORE, Notification, Notifier, Sent
+from sportstools.push.webpush import MOST_OCTETS, PushError, PushKey, Subscription
+from sportstools.store import FILE_NAME, Store
+from tests.push.test_webpush import RFC_RECEIVER, RFC_SECRET, decrypt
+
+NOW = datetime(2026, 12, 20, 16, 0, tzinfo=UTC)
+
+# Made-up devices, with RFC 8291's example keys, so a test can read what each was sent.
+PHONE = Subscription("https://fcm.googleapis.com/fcm/send/made-up-phone", RFC_RECEIVER, RFC_SECRET)
+LAPTOP = Subscription(
+    "https://wns2-by3p.notify.windows.com/w/?token=made-up", RFC_RECEIVER, RFC_SECRET
+)
+
+NOTE = Notification("2 lineup alerts", "First line\nSecond line", "/#/alerts", "lineup")
+
+
+class PushServices:
+    """Stands in for every push service: answers each address with its status, 201 unless
+    told otherwise, and keeps each request."""
+
+    def __init__(self, **statuses: int) -> None:
+        self.statuses = {PHONE.endpoint: statuses.get("phone", 201)} | {
+            LAPTOP.endpoint: statuses.get("laptop", 201)
+        }
+        self.requests: list[httpx.Request] = []
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        return httpx.Response(self.statuses[str(request.url)])
+
+    def client(self) -> httpx.Client:
+        return httpx.Client(transport=httpx.MockTransport(self.handler))
+
+
+@pytest.fixture
+def store(tmp_path: Path) -> Store:
+    return Store(tmp_path / FILE_NAME)
+
+
+def notifier(store: Store | None, services: PushServices) -> Notifier:
+    return Notifier(
+        PushKey.generate(),
+        "mailto:owner@example.com",
+        store,
+        http=services.client,
+        clock=NOW.timestamp,
+    )
+
+
+def test_a_notification_goes_to_every_device_in_the_store(store: Store) -> None:
+    store.save_device(PHONE, NOW)
+    store.save_device(LAPTOP, NOW + timedelta(minutes=1))
+    services = PushServices()
+
+    sent = notifier(store, services).send(NOTE, timedelta(minutes=45))
+
+    assert sent == Sent("Sent to 2 devices.")
+    assert [str(request.url) for request in services.requests] == [
+        PHONE.endpoint,
+        LAPTOP.endpoint,
+    ]
+    first = services.requests[0]
+    assert first.headers["TTL"] == "2700"
+    assert first.headers["Urgency"] == "high"
+    assert json.loads(decrypt(first.content)) == {
+        "title": "2 lineup alerts",
+        "body": "First line\nSecond line",
+        "url": "/#/alerts",
+        "tag": "lineup",
+    }
+
+
+def test_a_notification_can_go_to_one_device_alone(store: Store) -> None:
+    store.save_device(PHONE, NOW)
+    store.save_device(LAPTOP, NOW)
+    services = PushServices()
+
+    sent = notifier(store, services).send(NOTE, timedelta(hours=1), to=[LAPTOP], urgency="normal")
+
+    assert sent == Sent("Sent to 1 device.")
+    (request,) = services.requests
+    assert str(request.url) == LAPTOP.endpoint
+    assert request.headers["Urgency"] == "normal"
+
+
+def test_a_device_that_turned_notifications_off_is_taken_out(store: Store) -> None:
+    store.save_device(PHONE, NOW)
+    store.save_device(LAPTOP, NOW)
+
+    sent = notifier(store, PushServices(phone=410)).send(NOTE, timedelta(hours=1))
+
+    assert sent == Sent(
+        "Sent to 1 device. 1 device had turned notifications off, so it is no longer sent to."
+    )
+    assert store.devices() == [LAPTOP]
+
+
+def test_with_every_device_gone_nothing_was_sent(store: Store) -> None:
+    store.save_device(PHONE, NOW)
+    store.save_device(LAPTOP, NOW)
+
+    sent = notifier(store, PushServices(phone=404, laptop=410)).send(NOTE, timedelta(hours=1))
+
+    assert sent == Sent(
+        "Not sent to any device. 2 devices had turned notifications off, so they are no "
+        "longer sent to."
+    )
+    assert store.devices() == []
+
+
+def test_a_device_that_could_not_be_reached_is_named_and_kept(store: Store) -> None:
+    store.save_device(PHONE, NOW)
+    store.save_device(LAPTOP, NOW)
+
+    sent = notifier(store, PushServices(laptop=500)).send(NOTE, timedelta(hours=1))
+
+    assert sent == Sent(
+        "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 500."
+    )
+    assert store.devices() == [PHONE, LAPTOP]
+
+
+def test_when_no_device_got_it_a_later_try_may_do_better(store: Store) -> None:
+    store.save_device(PHONE, NOW)
+
+    sent = notifier(store, PushServices(phone=503)).send(NOTE, timedelta(hours=1))
+
+    assert sent == Sent("Not sent: its push service answered HTTP 503.", again=True)
+
+
+def test_without_devices_or_a_store_nothing_is_sent(store: Store) -> None:
+    services = PushServices()
+
+    assert notifier(store, services).send(NOTE, timedelta(hours=1)) == Sent(NO_DEVICES)
+    assert notifier(None, services).send(NOTE, timedelta(hours=1)) == Sent(NO_STORE)
+    assert notifier(None, services).devices() == []
+    assert services.requests == []
+
+
+def test_a_body_too_long_for_one_message_keeps_the_lines_that_fit() -> None:
+    lines = [f"League {number}, FLEX: Somebody is listed Out. {'x' * 80}" for number in range(60)]
+    note = Notification("60 lineup alerts", "\n".join(lines), "/#/alerts", "lineup")
+
+    payload = note.payload()
+
+    assert len(payload) <= MOST_OCTETS
+    body = json.loads(payload)["body"].split("\n")
+    kept = len(body) - 1
+    assert body[:kept] == lines[:kept]
+    assert body[-1] == f"And {60 - kept} more in the app."
+    # One more line would not have fitted.
+    longer = "\n".join([*lines[: kept + 1], f"And {60 - kept - 1} more in the app."])
+    assert len(json.dumps({**json.loads(payload), "body": longer}).encode()) > MOST_OCTETS
+
+
+def test_a_short_body_is_sent_whole_and_a_title_too_long_is_refused() -> None:
+    assert json.loads(NOTE.payload())["body"] == NOTE.body
+    one_long_line = Notification("Title", "x" * 5000, "/", "tag")
+    assert json.loads(one_long_line.payload())["body"] == ""
+    with pytest.raises(PushError, match="title is too long"):
+        Notification("x" * 5000, "", "/", "tag").payload()

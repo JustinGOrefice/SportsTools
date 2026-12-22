@@ -367,7 +367,9 @@ footer {
   margin-top: 0;
 }
 
-.closing .buttons {
+/* A row of buttons: the closing prices' reads, and the settings page's notifications. */
+.closing .buttons,
+.notifications .buttons {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;

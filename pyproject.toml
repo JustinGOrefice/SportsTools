@@ -8,6 +8,7 @@ license-files = ["LICENSE"]
 authors = [{ name = "Justin Orefice", email = "39930031+JustinGOrefice@users.noreply.github.com" }]
 requires-python = ">=3.15"
 dependencies = [
+    "cryptography>=51.0.1",
     "fastapi>=0.167.0",
     "httpx>=0.29.0",
     "nflreadpy>=0.1.5",
@@ -90,6 +91,7 @@ max-complexity = 10
 "src/sportstools/api/command.py" = ["T201"]       # a command of the CLI, which prints
 "src/sportstools/review/command.py" = ["T201"]    # a command of the CLI, which prints
 "src/sportstools/backup/command.py" = ["T201"]    # a command of the CLI, which prints
+"src/sportstools/push/command.py" = ["T201"]      # a command of the CLI, which prints
 
 [tool.mypy]
 python_version = "3.15"

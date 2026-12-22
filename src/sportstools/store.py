@@ -1,11 +1,13 @@
 """What the tool keeps between runs, in one SQLite file in the user's data directory.
 
 So far that is the results of the backtests that were run, so the web app can show the
-latest without running one, and the web app's login sessions. The backtests are totals
-built from nflverse's public results. A run with `--league` names that league in its
-scoring line, which is why the file lives outside the repository, like the cache, and is
-never committed. A session is kept as a hash of its token, which cannot be turned back
-into the token, so the file never holds what would let someone in.
+latest without running one, the web app's login sessions, and the devices that turned its
+notifications on. The backtests are totals built from nflverse's public results. A run
+with `--league` names that league in its scoring line, which is why the file lives outside
+the repository, like the cache, and is never committed. A session is kept as a hash of its
+token, which cannot be turned back into the token, so the file never holds what would let
+someone in. A device's subscription is no use without the service's key, which is kept in
+`.env` and not here.
 
 The store is optional. A file that cannot be opened or written is a warning and not a
 failure, so a broken store never fails a command.
@@ -19,14 +21,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from sportstools.config import Settings
+from sportstools.push.webpush import Subscription
 
 logger = logging.getLogger(__name__)
 
 FILE_NAME = "sportstools.sqlite3"
 
 # The layout of the file. A file with a later one was written by a newer version of the
-# tool, and is left alone. Version 2 added the sessions.
-SCHEMA_VERSION = 2
+# tool, and is left alone. Version 2 added the sessions, and 3 the devices.
+SCHEMA_VERSION = 3
 
 # How many backtest runs are kept. Older ones are dropped as new ones are saved.
 KEPT_RUNS = 20
@@ -49,6 +52,17 @@ _SCHEMA = (
         token TEXT PRIMARY KEY,
         salt TEXT NOT NULL,
         expires INTEGER NOT NULL
+    )
+    """,
+    # A device that turned notifications on: where its browser's push service takes them,
+    # and the keys they are encrypted to, in base64url. `added` is when, in seconds since
+    # 1970 (UTC).
+    """
+    CREATE TABLE IF NOT EXISTS push_devices (
+        endpoint TEXT PRIMARY KEY,
+        p256dh TEXT NOT NULL,
+        auth TEXT NOT NULL,
+        added INTEGER NOT NULL
     )
     """,
 )
@@ -117,6 +131,34 @@ class Store:
             return
         with self._open() as connection:
             connection.execute("DELETE FROM sessions WHERE token = ?", (token,))
+
+    def save_device(self, device: Subscription, now: datetime) -> None:
+        """Keep a device that turned notifications on. One that turns them on again with
+        new keys keeps the new ones."""
+        with self._open() as connection:
+            connection.execute(
+                "INSERT OR REPLACE INTO push_devices (endpoint, p256dh, auth, added) "
+                "VALUES (?, ?, ?, ?)",
+                (device.endpoint, device.p256dh, device.auth, _seconds(now)),
+            )
+
+    def devices(self) -> list[Subscription]:
+        """Every device that has notifications turned on, the first to turn them on first."""
+        if not self.path.exists():
+            return []
+        with self._open() as connection:
+            rows = connection.execute(
+                "SELECT endpoint, p256dh, auth FROM push_devices ORDER BY added, endpoint"
+            ).fetchall()
+        return [Subscription(str(endpoint), str(key), str(auth)) for endpoint, key, auth in rows]
+
+    def remove_device(self, endpoint: str) -> bool:
+        """Stop sending to a device. Whether it was there to remove."""
+        if not self.path.exists():
+            return False
+        with self._open() as connection:
+            cursor = connection.execute("DELETE FROM push_devices WHERE endpoint = ?", (endpoint,))
+        return cursor.rowcount > 0
 
     @contextmanager
     def _open(self) -> Iterator[sqlite3.Connection]:

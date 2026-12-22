@@ -111,8 +111,9 @@ export function get<T>(path: string, params: Params = {}): Promise<T> {
 /**
  * Ask the service to do something: log in or out, read prices, which spends credits of The
  * Odds API, run the backtest, log a bet, match one to its game, name a prop's player or
- * settle one, read the closing prices due, or add a promotion or take one out. The details, such as the password or the bet, go as JSON in
- * `body`. The service refuses a POST without this header, and a page on another site cannot
+ * settle one, read the closing prices due, add a promotion or take one out, or turn this
+ * device's notifications on or off or test them. The details, such as the password or the
+ * bet, go as JSON in `body`. The service refuses a POST without this header, and a page on another site cannot
  * send it, so no other website can set one off through this browser.
  */
 export function post<T>(path: string, body?: unknown): Promise<T> {
@@ -132,6 +133,9 @@ export const paths = {
   notice: "/api/notice",
   login: LOGIN,
   logout: "/api/logout",
+  pushDevices: "/api/push/devices",
+  pushRemove: "/api/push/devices/remove",
+  pushTest: "/api/push/test",
   lineup: (leagueId: string) => `/api/leagues/${encodeURIComponent(leagueId)}/lineup`,
   waivers: (leagueId: string) => `/api/leagues/${encodeURIComponent(leagueId)}/waivers`,
   matchup: (leagueId: string) => `/api/leagues/${encodeURIComponent(leagueId)}/matchup`,
