@@ -1249,6 +1249,10 @@ command line:
   says to add `--yes`. The log is not held while the question waits, since the web service
   and the watches change it too, so a bet that changed meanwhile is refused as the page's
   is.
+- The same day the owner decided that Ctrl+D at the question exits without changing
+  anything. At a terminal it means no, as Ctrl+C and `n` do. Typed through `exec -T`, or
+  `ssh` without `-t`, it cannot be told from no input at all, so there, and with no input,
+  the command removes nothing, says to add `--yes` and exits 0 rather than with an error.
 - The bet's whole row moves to the log's history, `bets.history.csv` beside `bets.csv`,
   with when it was removed and the reason. So the log and its history together keep every
   bet in full, as the legal rule above now says. Each row of the history is one change, a

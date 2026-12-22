@@ -101,8 +101,8 @@ from sportstools.promos.report import money, when
 # Opens the odds provider. It is called only by the commands that read from it.
 OpenOdds = Callable[[], AbstractContextManager[OddsSource]]
 
-# Asks the question shown and gives the answer typed, or None when there is no input to read
-# an answer from, such as one at its end.
+# Asks the question shown and gives the answer typed, or None when no answer can be read,
+# such as at the end of an input that is not a terminal.
 Ask = Callable[[str], str | None]
 
 # The time now, read when a command starts and again when a question is answered.
@@ -1199,10 +1199,11 @@ def name_player(  # noqa: PLR0913 - `fields` names the caller's steps in its ans
 def _remove(args: argparse.Namespace, path: Path, clock: Clock, ask: Ask) -> str:
     """`bets remove`: show the bet and ask before removing it, unless `--yes` says not to.
 
-    Only yes removes it. With no input to read an answer from, such as with `< /dev/null` or
-    `ssh -n`, the removal is refused, saying how to make it without asking. A blank reason, a
-    number the log does not hold and a history that cannot be read are each refused before
-    the question, rather than once it is answered.
+    Only yes removes it. Any other answer means no, as Ctrl+C and Ctrl+D at a terminal do.
+    With no answer to read, such as with `< /dev/null` or `ssh -n`, nothing is removed either,
+    and the answer says how to remove it without the question. Neither is an error. A blank
+    reason, a number the log does not hold and a history that cannot be read are each refused
+    before the question, rather than once it is answered.
 
     The log is not held while the question waits for an answer, since the web service and
     the watches change it too. So the bet is removed only if it is still as it was shown, and
@@ -1221,9 +1222,9 @@ def _remove(args: argparse.Namespace, path: Path, clock: Clock, ask: Ask) -> str
     ]
     answer = ask("\n".join(question))
     if answer is None:
-        raise BetLogError(
-            f"no answer could be read, so bet #{bet.id} was not removed. Add --yes to remove "
-            "it without the question."
+        return (
+            f"Nothing was removed: no answer was read, so bet #{bet.id} is still in the log. "
+            "Add --yes to remove it without the question."
         )
     if answer.strip().lower() not in {"y", "yes"}:
         return f"Nothing was removed: bet #{bet.id} is still in the log."

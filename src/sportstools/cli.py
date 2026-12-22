@@ -1099,14 +1099,18 @@ def pennsylvania_now() -> datetime:
 
 
 def answer(question: str) -> str | None:
-    """What is typed in answer to the question, or None when there is no input to read it
-    from: one at its end, as with `< /dev/null` or `ssh -n`, or one closed or opened only for
-    writing, as with `<&-` or under nohup. `docker compose exec -T` passes on what is typed.
-    Ctrl+C answers nothing, so it means no.
+    """What is typed in answer to the question, or None when no answer can be read.
+    `docker compose exec -T` and `ssh` pass on what is typed.
+
+    Ctrl+C answers nothing, so it means no. So does the input's end at a terminal, Ctrl+D or,
+    on Windows, Ctrl+Z then Enter. Elsewhere its end cannot be told from no input at all:
+    Ctrl+D typed through `exec -T`, or `ssh` without `-t`, arrives just as `< /dev/null` or
+    `ssh -n` gives it. So it gives None there, as an input closed or opened only for writing
+    does, such as with `<&-` or under nohup.
 
     The question's line is ended before anything else is printed, a refusal on stderr
     included. At a terminal, the Enter typed ends it. An answer read from a pipe or a file
-    shows nowhere, so it is ended here.
+    shows nowhere, and Ctrl+C and Ctrl+D end no line, so it is ended here.
     """
     if sys.stdin is None:  # Python has no input when the command starts with it closed
         return None
@@ -1115,12 +1119,25 @@ def answer(question: str) -> str | None:
     except KeyboardInterrupt:
         print(flush=True)
         return ""
-    except EOFError, OSError:
+    except EOFError:
+        print(flush=True)
+        return "" if at_terminal() else None
+    except OSError:
         print(flush=True)
         return None
-    if not sys.stdin.isatty():
+    if not at_terminal():
         print(flush=True)
     return typed
+
+
+def at_terminal() -> bool:
+    """Whether the input is a terminal. One that cannot say, such as one closed since the
+    command started, is not. Windows says its null device is one, so there `< NUL` means no
+    as Ctrl+D does, without the line on `--yes`: it still removes nothing."""
+    try:
+        return sys.stdin is not None and sys.stdin.isatty()
+    except OSError, ValueError:
+        return False
 
 
 def watch_closes(args: argparse.Namespace, settings: Settings, odds: OddsSource | None) -> int:
