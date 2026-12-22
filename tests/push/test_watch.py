@@ -837,6 +837,24 @@ def test_a_check_with_nothing_to_send_keeps_what_could_not_be_kept(tmp_path: Pat
     ]
 
 
+def test_a_check_that_sent_nothing_says_what_cannot_be_kept_is_earlier_checks(
+    tmp_path: Path,
+) -> None:
+    harness = Harness(THURSDAY - LEAD, SUNDAY)
+    harness.store = FlakyStore(tmp_path / FILE_NAME, writes=99)
+    harness.lineups = [("Main League", team_lineup([("RB", None)]))]
+
+    lines = harness.run()
+
+    # Sunday's check sends nothing, so what it cannot keep is Thursday's.
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert checked[-1] == (
+        "Checked at Sun Dec 20, 12:00 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+        "nothing to send. What earlier checks sent cannot be kept (the store at /data could "
+        "not be used (OperationalError)), so the watch started again may send it again."
+    )
+
+
 def test_a_store_that_cannot_be_read_is_read_again_shortly(tmp_path: Path) -> None:
     harness = Harness(THURSDAY - LEAD - timedelta(minutes=3), THURSDAY)
     harness.store = FlakyStore(tmp_path / FILE_NAME, reads=1)

@@ -294,9 +294,11 @@ class AlertWatch:
             try:
                 self._store.save_sent(tag, sent)
             except StoreError as error:
+                # With nothing of this check's reached, what is held is all an earlier's.
+                what = "What was sent" if reached else "What earlier checks sent"
                 return (
-                    f"What was sent cannot be kept ({why(error)}), so the watch started again "
-                    "may send it again."
+                    f"{what} cannot be kept ({why(error)}), so the watch started again may "
+                    "send it again."
                 )
             self._unkept.pop(0)
         return ""
