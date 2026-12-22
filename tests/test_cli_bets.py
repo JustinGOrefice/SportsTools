@@ -1231,37 +1231,53 @@ def test_no_answer_is_read_from_the_null_device_or_a_closed_input(
     assert not settings.bets_file.with_name("bets.history.csv").exists()
 
 
-# What is typed at a real terminal, and the bets left in the log: y, Ctrl+D, then Enter;
-# Ctrl+D alone; n then Enter; y then Enter; yes then Enter.
+# What is typed at a real terminal, the bets left in the log, and whether the command ends
+# the question's line itself, as it does when no Enter typed has: y then Ctrl+D; y, Ctrl+D,
+# then Enter; Ctrl+D alone; n then Enter; y then Enter; yes then Enter.
 AT_A_TERMINAL = [
-    (b"y\x04\n", [1, 2]),
-    (b"\x04", [1, 2]),
-    (b"n\n", [1, 2]),
-    (b"y\n", [1]),
-    (b"yes\n", [1]),
+    (b"y\x04", [1, 2], True),
+    (b"y\x04\n", [1, 2], True),
+    (b"\x04", [1, 2], True),
+    (b"n\n", [1, 2], False),
+    (b"y\n", [1], False),
+    (b"yes\n", [1], False),
 ]
 
+# How long a read may wait for an Enter that is not typed before one is: should the command
+# wait on after Ctrl+D, the test then fails rather than hangs.
+ENTER_LATER = 5.0
 
-@pytest.mark.parametrize(("typed", "left"), AT_A_TERMINAL)
+
+@pytest.mark.parametrize("typed", AT_A_TERMINAL)
 def test_only_y_or_yes_then_enter_removes_at_a_real_terminal(
     two_bets: Bets,
     settings: Settings,
     monkeypatch: pytest.MonkeyPatch,
-    typed: bytes,
-    left: list[int],
+    capsys: pytest.CaptureFixture[str],
+    typed: tuple[bytes, list[int], bool],
 ) -> None:
     """A pseudo-terminal, as `docker compose exec` and `ssh -t` give. Ctrl+D after y passes
-    y on with no line end, and that is no, though an Enter follows. Windows has none."""
+    y on with no line end, and that is no at once, though an Enter follows. The terminal
+    shows what is typed, its Enter included, so the command ends the question's line only
+    when no Enter has. Windows has none."""
+    (keys, left, line_ended) = typed
     pty = pytest.importorskip("pty")
     (keyboard, terminal) = pty.openpty()
-    os.write(keyboard, typed)
-    with os.fdopen(terminal, encoding="utf-8") as stdin:
-        monkeypatch.setattr(sys, "stdin", stdin)
-        code = two_bets("remove", "2", "--reason", "logged twice")
-    os.close(keyboard)
+    os.write(keyboard, keys)
+    enter = threading.Timer(ENTER_LATER, os.write, (keyboard, b"\n"))
+    enter.start()
+    try:
+        with os.fdopen(terminal, encoding="utf-8") as stdin:
+            monkeypatch.setattr(sys, "stdin", stdin)
+            code = two_bets("remove", "2", "--reason", "logged twice")
+    finally:
+        enter.cancel()
+        enter.join()
+        os.close(keyboard)
 
+    after = capsys.readouterr().out.partition('Remove bet #2, because "logged twice"? [y/N] ')[2]
     kept = [bet.id for bet in read_log(settings.bets_file)]
-    assert (code, kept) == (0, left)
+    assert (code, kept, after.startswith("\n")) == (0, left, line_ended)
 
 
 def test_an_input_that_cannot_say_whether_it_is_a_terminal_is_not_one(
