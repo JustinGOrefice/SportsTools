@@ -1,5 +1,7 @@
 """The bets commands, run against a stand-in for The Odds API with made-up games and bets."""
 
+import io
+import sys
 import threading
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
@@ -98,12 +100,20 @@ def two_bets(bets: Bets, capsys: pytest.CaptureFixture[str]) -> Bets:
     return bets
 
 
+class Terminal(io.StringIO):
+    """An input typed at a terminal, which shows each answer and its Enter as it is typed."""
+
+    def isatty(self) -> bool:
+        return True
+
+
 def answering(
     monkeypatch: pytest.MonkeyPatch, *answers: str | type[BaseException] | Callable[[], str]
 ) -> list[str]:
-    """Answer each question a command asks with the next of `answers`, and keep the
-    questions. An exception is raised in place of an answer, as Ctrl+C or a closed input
-    does, and a function is called for its answer. A question with no answer left fails."""
+    """Answer each question a command asks with the next of `answers`, as typed at a
+    terminal, and keep the questions. An exception is raised in place of an answer, as
+    Ctrl+C or a closed input does, and a function is called for its answer. A question with
+    no answer left fails."""
     questions: list[str] = []
     left = list(answers)
 
@@ -116,6 +126,7 @@ def answering(
             raise answer
         return answer()
 
+    monkeypatch.setattr(sys, "stdin", Terminal())
     monkeypatch.setattr("builtins.input", ask)
     return questions
 
@@ -1072,14 +1083,25 @@ def test_a_removal_keeps_when_the_answer_came_not_when_the_question_was_asked(
     )
 
 
+# Inputs with no answer to read: one at its end, as `< /dev/null` or `ssh -n` gives; one that
+# cannot be read, as under nohup, which opens it only for writing; and one closed before the
+# command starts, as `<&-` leaves it, when Python has none.
+NO_INPUT = [EOFError, OSError, None]
+
+
+@pytest.mark.parametrize("ended", NO_INPUT)
 def test_a_removal_with_no_answer_to_read_says_how_to_make_it_without_the_question(
     two_bets: Bets,
     settings: Settings,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    ended: type[BaseException] | None,
 ) -> None:
     log = settings.bets_file.read_bytes()
-    answering(monkeypatch, EOFError)
+    if ended is None:
+        monkeypatch.setattr(sys, "stdin", None)
+    else:
+        answering(monkeypatch, ended)
 
     code = two_bets("remove", "2", "--reason", "logged twice")
 
@@ -1089,6 +1111,34 @@ def test_a_removal_with_no_answer_to_read_says_how_to_make_it_without_the_questi
         "without the question."
     )
     assert settings.bets_file.read_bytes() == log
+
+
+# What is read in answer, the code the command ends with, and the line printed after the
+# question, if any.
+READ_ANSWERS = [
+    ("y", 0, ["Removed bet #2 from the log:"]),
+    ("n\n", 0, ["Nothing was removed: bet #2 is still in the log."]),
+    ("", 1, []),
+]
+
+
+@pytest.mark.parametrize("read", READ_ANSWERS)
+def test_the_question_s_line_is_ended_when_its_answer_is_not_typed_at_a_terminal(
+    two_bets: Bets,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    read: tuple[str, int, list[str]],
+) -> None:
+    """An answer read from a pipe or a file, as with `echo y |`, shows nowhere, so what is
+    printed next starts a line of its own rather than running on from the question."""
+    (typed, code, then) = read
+    monkeypatch.setattr(sys, "stdin", io.StringIO(typed))
+
+    assert two_bets("remove", "2", "--reason", "logged twice") == code
+
+    out = capsys.readouterr().out.splitlines()
+    asked = out.index('Remove bet #2, because "logged twice"? [y/N] ')
+    assert out[asked + 1 : asked + 2] == then
 
 
 def test_yes_removes_without_showing_the_bet_or_asking(

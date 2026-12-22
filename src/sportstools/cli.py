@@ -1086,16 +1086,28 @@ def pennsylvania_now() -> datetime:
 
 
 def answer(question: str) -> str | None:
-    """What is typed in answer to the question, or None when nothing can be read from, such
-    as under `docker compose exec -T`. Ctrl+C answers nothing, so it means no."""
-    try:
-        return input(question)
-    except KeyboardInterrupt:
-        print()
-        return ""
-    except EOFError:
-        print()
+    """What is typed in answer to the question, or None when there is no input to read it
+    from: one at its end, as with `< /dev/null` or `ssh -n`, or one closed or opened only for
+    writing, as with `<&-` or under nohup. `docker compose exec -T` passes on what is typed.
+    Ctrl+C answers nothing, so it means no.
+
+    The question's line is ended before anything else is printed, a refusal on stderr
+    included. At a terminal, the Enter typed ends it. An answer read from a pipe or a file
+    shows nowhere, so it is ended here.
+    """
+    if sys.stdin is None:  # Python has no input when the command starts with it closed
         return None
+    try:
+        typed = input(question)
+    except KeyboardInterrupt:
+        print(flush=True)
+        return ""
+    except EOFError, OSError:
+        print(flush=True)
+        return None
+    if not sys.stdin.isatty():
+        print(flush=True)
+    return typed
 
 
 def watch_closes(args: argparse.Namespace, settings: Settings, odds: OddsSource | None) -> int:
