@@ -5,7 +5,7 @@ import os
 import sys
 import threading
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import AbstractContextManager, contextmanager
+from contextlib import AbstractContextManager, contextmanager, redirect_stderr, redirect_stdout
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -1211,6 +1211,48 @@ def test_the_input_s_end_with_no_answer_off_a_terminal_warns_and_removes_nothing
     left = on_disk(settings)
     assert (code, asked, printed.err, after) == (0, [""], ENDED, [NOT_REMOVED])
     assert left == kept
+
+
+class Held(io.StringIO):
+    """stdout sent to a pipe or a file, where Python holds what is printed until it is
+    flushed. Then it reaches `pipe`, which stderr reaches at once."""
+
+    def __init__(self, pipe: list[str]) -> None:
+        super().__init__()
+        self.pipe = pipe
+
+    def flush(self) -> None:
+        self.pipe.append(self.getvalue())
+        self.seek(0)
+        self.truncate()
+
+
+class Unheld(io.StringIO):
+    """stderr sent to the same pipe or file as stdout, which it reaches as it is written."""
+
+    def __init__(self, pipe: list[str]) -> None:
+        super().__init__()
+        self.pipe = pipe
+
+    def write(self, text: str) -> int:
+        self.pipe.append(text)
+        return len(text)
+
+
+def test_the_warning_follows_what_the_command_says_in_one_pipe_with_it(
+    one_removed: Bets, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With stdout and stderr sent to one pipe or file, as with `2>&1 | tee`, the warning
+    still comes after the line that says the bet is still in the log."""
+    pipe: list[str] = []
+    answering(monkeypatch, "", stdin=Piped)
+
+    with redirect_stdout(Held(pipe)), redirect_stderr(Unheld(pipe)):
+        code = one_removed("remove", "2", "--reason", "logged twice")
+        sys.stdout.flush()  # as Python does when the command exits
+
+    last = "".join(pipe).splitlines(keepends=True)[-3:]
+    assert (code, last) == (0, [f"{QUESTION}\n", f"{NOT_REMOVED}\n", ENDED])
 
 
 # Inputs that cannot be read at all, by what reading them raises and the input it is read

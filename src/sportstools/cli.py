@@ -1086,6 +1086,8 @@ def run_bets(args: argparse.Namespace, settings: Settings, odds: OddsSource | No
         return watch_closes(args, settings, odds)
     warnings: list[str] = []
     try:
+        # Flushed, as Python holds stdout back when it is not a terminal: sent with stderr to
+        # one pipe or file, as with `2>&1 | tee`, what the command says still comes first.
         print(
             bets.run(
                 args,
@@ -1094,7 +1096,8 @@ def run_bets(args: argparse.Namespace, settings: Settings, odds: OddsSource | No
                 lambda: odds_source(settings, odds, refresh),
                 ask=answer,
                 warn=warnings.append,
-            )
+            ),
+            flush=True,
         )
     except (bets.BetsError, OddsError) as error:
         print(f"error: {error}", file=sys.stderr)
