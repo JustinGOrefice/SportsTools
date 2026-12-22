@@ -1157,9 +1157,40 @@ in a round that starts at the week's last kickoff, both kinds last as long and g
 together. When the first of the two reaches no device, the second waits for the next try,
 since the round's own starters are sent at every try and would otherwise go twice. At the
 round's last try, with no next one, it goes anyway, so an alert on a starter whose game is
-about to start is not lost to a failure of the other notification. When anything is sent,
-its urgency and the once-a-week rule are unchanged, and the Alerts page lists every alert
-all along. It was tested with made-up leagues and a stand-in push service.
+about to start is not lost to a failure of the other notification. Alerts with no game
+found at a later check of the round go with a tag that names the time of that check, so on
+a phone they do not take the place of those an earlier check sent, which are not sent
+again. When anything is sent, its urgency and the once-a-week rule are unchanged, and the
+Alerts page lists every alert all along. It was tested with made-up leagues and a
+stand-in push service.
+
+The watch kept what it had sent only in memory, so one started again, as every deploy
+does, sent an alert with no game again, and with the first copy held until the week's last
+kickoff, a phone could show both. A round already checked was checked and sent again too,
+if it had yet to kick off. The owner decided on 2026-12-22 that the watch keeps what it
+sent across restarts, as the digest watch does
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). The store's `push_sent`
+table keeps each alert that reached a device, by a tag such as
+`lineup-2026-15-alert-["<league>","RB",null,"empty"]`, and each round once its check sent
+something that did, such as `lineup-2026-15-round-1797556500`, by each of its kickoffs,
+since which kickoffs make a round depends on `--lead`: a watch started again with a longer
+one, whose round has taken in a later kickoff, checks it again. A watch reads the week's
+tags when the week begins, or when it starts, so it sends no alert with no game, and no
+round's notification, a second time; a starter still flagged is sent again before his own
+game, as by a watch that kept running. What reached no device is not kept, as with the
+digest, so a round that sent nothing is checked again by a watch started before its
+kickoff. The tries at a round stay in memory: a watch started between them checks the
+round at once, with its tries afresh, as before, and now sends only what no device has
+got. So the notification of alerts with no game is tagged by the time of its check, not by
+its try, whose count starts again in a watch started again: by the count, a new alert
+found then would take the place on a phone of those sent before the restart, which are not
+sent again. What cannot be kept, as when the disk is full, is said on the line and kept at
+the next check that can. While the store cannot be read, a round due is checked and its
+alerts printed, as before, but not sent, since what was sent before cannot be known; it is
+tried again as when no device could be reached. The schema is unchanged. It was tested
+with made-up leagues, a stand-in push service and a store in a test folder. A watch that
+kept its sends in memory alone leaves no rows, so the first deploy of this one in the
+middle of a week may send that week's alerts with no game once more.
 
 The player list's daily fetch followed on 2026-12-21
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), so that the alerts' check

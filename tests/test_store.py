@@ -188,11 +188,13 @@ def test_a_device_taken_out_is_no_longer_sent_to(store: Store) -> None:
     assert store.devices() == [LAPTOP]
 
 
-# What the digest watch keeps it has sent, by tag. A tag names only what was sent and its week.
+# What the digest and alerts watches keep they have sent, by tag. A tag names what was sent
+# and its week, and a lineup alert's its league, slot, player and problem too.
 
 
 def test_an_empty_store_has_sent_nothing_and_makes_no_file(store: Store) -> None:
     assert store.sent_at("digest-2026-16") is None
+    assert store.sent_tags("lineup-2026-16-") == []
     assert not store.path.exists()
 
 
@@ -204,6 +206,33 @@ def test_a_notification_kept_as_sent_is_found_by_its_tag(store: Store) -> None:
     # Sent again, it keeps the later time.
     store.save_sent("digest-2026-16", NOW + timedelta(hours=1))
     assert store.sent_at("digest-2026-16") == NOW + timedelta(hours=1)
+
+
+def test_the_tags_kept_for_a_week_are_found_by_how_they_begin(store: Store) -> None:
+    for tag in [
+        "lineup-2026-15-round-1797556500",
+        "lineup-2026-15-alert-x",
+        "lineup-2026-1-round-1",
+        "lineup-2026-150-round-1",
+        "digest-2026-15",
+    ]:
+        store.save_sent(tag, NOW)
+
+    found = Store(store.path).sent_tags("lineup-2026-15-")
+
+    assert found == ["lineup-2026-15-alert-x", "lineup-2026-15-round-1797556500"]
+
+
+def test_a_prefix_is_matched_letter_for_letter(store: Store) -> None:
+    store.save_sent("a_b-1", NOW)
+    store.save_sent("axb-1", NOW)
+
+    # As a pattern, `_` would match any letter, and `%` any run of them.
+    underscore = store.sent_tags("a_b-")
+    percent = store.sent_tags("a%")
+
+    assert underscore == ["a_b-1"]
+    assert percent == []
 
 
 def test_a_file_of_version_3_keeps_its_devices_and_gains_what_was_sent(store: Store) -> None:

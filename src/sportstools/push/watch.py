@@ -16,21 +16,31 @@ each day, 20 minutes before the check for the 1 PM games.
 When Sleeper or nflverse cannot be read, or no device could be reached, the check is tried
 again a few minutes later, while the round has yet to kick off. Of a round's two
 notifications, the second waits for that try when the first reached no device, unless no
-try of the round is left, when it is sent anyway.
+try of the round is left, when it is sent anyway. Alerts with no game that no try got to a
+device are due again before the next round.
+
+The store keeps the alerts that reached a device, and the rounds done with once something
+of theirs did, so the watch started again, as every deploy does, sends no alert with no
+game twice in a week, and no round's notification twice, unless what was sent could not be
+kept. What could not be kept is kept at the next check that can. A watch started between a
+round's tries checks it at once, with its tries afresh. While the store cannot be read, a
+round due is checked and printed but not sent, since what was sent before cannot be known,
+and tried again as when no device could be reached.
 """
 
-from collections.abc import Callable, Sequence
+import json
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
-from sportstools.lineup.alerts import AlertReport
+from sportstools.lineup.alerts import AlertReport, Problem
 from sportstools.projections.models import Schedule
 from sportstools.projections.nflverse import NflverseError
 from sportstools.promos.report import when
 from sportstools.push.lineup import Batch, Key, Slate, due, notifications, slates
 from sportstools.push.notify import Notification, Sent
 from sportstools.sleeper import SleeperError
-from sportstools.store import StoreError
+from sportstools.store import Store, StoreError
 
 # How long before a round's first kickoff its lineups are checked: time to read the news,
 # and to make a change in Sleeper.
@@ -77,18 +87,80 @@ def minutes(span: timedelta) -> str:
     return f"{count} minute{'' if count == 1 else 's'}"
 
 
+# What the tags the watch keeps in the store say they are, after the week.
+ROUND = "round"
+ALERT = "alert"
+
+
+def week_tag(season: int, week: int) -> str:
+    """What every tag the watch keeps for a week begins with."""
+    return f"lineup-{season}-{week}-"
+
+
+def round_tag(season: int, week: int, kickoff: datetime) -> str:
+    """The tag each kickoff of a round of the week is kept by once the round is done with:
+    the kickoff, in seconds since 1970, as in `lineup-2026-15-round-1797556500`."""
+    return f"{week_tag(season, week)}{ROUND}-{int(kickoff.timestamp())}"
+
+
+def alert_tag(season: int, week: int, key: Key) -> str:
+    """The tag an alert of the week is kept by once it reached a device: its key as a JSON
+    list of the league, the slot, the player or null, and the problem, as in
+    `lineup-2026-15-alert-["1","RB",null,"empty"]`."""
+    return f"{week_tag(season, week)}{ALERT}-{json.dumps(list(key), separators=(',', ':'))}"
+
+
+def _kickoff(text: str) -> datetime | None:
+    """A kickoff from its tag's seconds, or None for text that is not one."""
+    try:
+        return datetime.fromtimestamp(int(text), UTC)
+    except ValueError, OverflowError, OSError:
+        return None
+
+
+def _key(text: str) -> Key | None:
+    """An alert's key from its tag's JSON, or None for text that is not one."""
+    try:
+        league, slot, player, problem = json.loads(text)
+        key: Key = (
+            str(league),
+            str(slot),
+            None if player is None else str(player),
+            Problem(problem),
+        )
+    except ValueError, TypeError:
+        return None
+    return key
+
+
+def read_kept(tags: Iterable[str], prefix: str) -> tuple[set[datetime], set[Key]]:
+    """The kickoffs whose rounds are done with and the alerts sent, from the tags kept for
+    a week, which begin with `prefix`. A tag that reads as neither is left out."""
+    done: set[datetime] = set()
+    sent: set[Key] = set()
+    for tag in tags:
+        kind, _, text = tag.removeprefix(prefix).partition("-")
+        if kind == ROUND and (kickoff := _kickoff(text)) is not None:
+            done.add(kickoff)
+        elif kind == ALERT and (key := _key(text)) is not None:
+            sent.add(key)
+    return done, sent
+
+
 class AlertWatch:
     """Checks the lineups before each round of kickoffs, and sends what needs fixing.
 
-    `clock`, `sleep` and `say` are the time now, a pause of some seconds, and where its
-    lines go: the command line passes the real ones, and tests their stand-ins.
+    `store` keeps what was sent, and None keeps it in memory alone. `clock`, `sleep` and
+    `say` are the time now, a pause of some seconds, and where its lines go: the command
+    line passes the real ones, and tests their stand-ins.
     """
 
-    def __init__(  # noqa: PLR0913 - every argument after `send` is a named stand-in for tests
+    def __init__(  # noqa: PLR0913 - every argument after `store` is a named stand-in for tests
         self,
         read_week: ReadWeek,
         check: Check,
         send: Send,
+        store: Store | None,
         *,
         lead: timedelta = DEFAULT_LEAD,
         clock: Clock,
@@ -98,14 +170,20 @@ class AlertWatch:
         self._read_week = read_week
         self._check_lineups = check
         self._send = send
+        self._store = store
         self._lead = lead
         self._clock = clock
         self._sleep = sleep
         self._say = say
-        # The week watched, the rounds of it done with, sent or not, and the alerts sent.
+        # The week watched, the kickoffs of its rounds done with, sent or not, and the
+        # alerts sent: of those, the store keeps only what reached a device.
         self._week: tuple[int, int] | None = None
         self._done: set[datetime] = set()
         self._sent: set[Key] = set()
+        # Whether what the store kept of the week is still to be read, and the tags that
+        # reached a device but could not be kept yet, with when they were sent.
+        self._unread = False
+        self._unkept: list[tuple[str, datetime]] = []
         self._tries: dict[datetime, int] = {}
         self._retry_at: dict[datetime, datetime] = {}
         self._announced: str | None = None
@@ -137,37 +215,97 @@ class AlertWatch:
                 f"{minutes(RECHECK)}."
             )
             return RECHECK
-        self._start(games)
+        unread = self._start(games)
         rounds = slates(games.schedule, games.season, games.week, self._lead)
-        pending = [slate for slate in rounds if slate.first > now and slate.first not in self._done]
-        if not pending:
-            self._tell(
-                f"Every game of week {games.week} has kicked off. The week is read again every "
-                f"{minutes(RECHECK)}."
-            )
-            return RECHECK
-        slate = pending[0]
-        moment = self._check_at(slate)
-        if moment <= now:
+        pending = [slate for slate in rounds if slate.first > now and not self._finished(slate)]
+        moment = self._check_at(pending[0]) if pending else None
+        if moment is not None and moment <= now:
             # The week's last kickoff, until which an alert with no game is of use.
-            self._check(games, slate, rounds[-1].last, now)
+            self._check(games, pending[0], rounds[-1].last, now, unread)
             self._announced = None
             return timedelta(0)
+        if unread is not None and moment is not None:
+            # With no round left to check, what was sent is of no use, so the week's line
+            # below is said instead, and the store read again with the week.
+            if moment - now < RETRY:
+                later = f"at the check at {when(moment, now.tzinfo)}"
+            else:
+                later = f"in {minutes(RETRY)}"
+            self._tell(
+                f"What was sent cannot be read now ({why(unread)}), so it is read again {later}."
+            )
+            return min(moment - now, RETRY)
+        if moment is None:
+            self._tell(
+                f"{_left(games, rounds, now)} The week is read again every {minutes(RECHECK)}."
+            )
+            return RECHECK
         zone = now.tzinfo
         self._tell(
-            f"Next check at {when(moment, zone)}, before the kickoff at {when(slate.first, zone)}."
+            f"Next check at {when(moment, zone)}, before the kickoff at "
+            f"{when(pending[0].first, zone)}."
         )
         return min(moment - now, RECHECK)
 
-    def _start(self, games: WeekGames) -> None:
-        """Forget the last week once Sleeper says a new one has begun."""
+    def _start(self, games: WeekGames) -> StoreError | None:
+        """Forget the last week once Sleeper says a new one has begun, and add what the
+        store kept of this one once it can be read, so a watch started again does not send
+        it twice. Why it cannot be read now, or None."""
         week = (games.season, games.week)
         if week != self._week:
             self._week = week
-            self._done.clear()
-            self._sent.clear()
+            self._done = set()
+            self._sent = set()
             self._tries.clear()
             self._retry_at.clear()
+            self._unread = self._store is not None
+            # What could not be kept of the last week is of no use to a watch started again
+            # in this one.
+            self._unkept.clear()
+        if not self._unread or self._store is None:
+            return None
+        prefix = week_tag(games.season, games.week)
+        try:
+            done, sent = read_kept(self._store.sent_tags(prefix), prefix)
+        except StoreError as error:
+            return error
+        self._done |= done
+        self._sent |= sent
+        self._unread = False
+        return None
+
+    def _keep(self, games: WeekGames, slate: Slate, reached: Sequence[Key], now: datetime) -> str:
+        """Keep the alerts that reached a device, and the round once it is done with and
+        something of it reached one, after what could not be kept before. The sentence to
+        add to the line when they cannot be kept, or ""."""
+        if self._store is None:
+            return ""
+        if reached:
+            self._unkept += [(alert_tag(games.season, games.week, key), now) for key in reached]
+            if self._finished(slate):
+                self._unkept += [
+                    (round_tag(games.season, games.week, kickoff), now)
+                    for kickoff in slate.kickoffs
+                ]
+        while self._unkept:
+            tag, sent = self._unkept[0]
+            try:
+                self._store.save_sent(tag, sent)
+            except StoreError as error:
+                # With nothing of this check's reached, what is held is all an earlier's.
+                what = "What was sent" if reached else "What earlier checks sent"
+                return (
+                    f"{what} cannot be kept ({why(error)}), so the watch started again may "
+                    "send it again."
+                )
+            self._unkept.pop(0)
+        return ""
+
+    def _finished(self, slate: Slate) -> bool:
+        """Whether the round is done with: each of its kickoffs is. Which kickoffs make a
+        round depends on the lead, so a watch started again with a longer one may find that
+        a round done with has taken in a later kickoff, and checks the round again for it."""
+        return self._done.issuperset(slate.kickoffs)
 
     def _check_at(self, slate: Slate) -> datetime:
         start = slate.first - self._lead
@@ -179,7 +317,14 @@ class AlertWatch:
             self._say(line)
             self._announced = line
 
-    def _check(self, games: WeekGames, slate: Slate, last: datetime, now: datetime) -> None:
+    def _check(
+        self,
+        games: WeekGames,
+        slate: Slate,
+        last: datetime,
+        now: datetime,
+        unread: StoreError | None,
+    ) -> None:
         zone = now.tzinfo
         heading = f"Checked at {when(now, zone)}, before the kickoff at {when(slate.first, zone)}"
         try:
@@ -190,62 +335,116 @@ class AlertWatch:
             return
         found = due(report, slate, self._sent)
         if not found:
-            self._done.add(slate.first)
-            self._say(f"{heading}: nothing to send.")
+            self._done.update(slate.kickoffs)
+            self._say(_joined(f"{heading}: nothing to send.", self._keep(games, slate, [], now)))
             return
         batches = notifications(report, slate, last, found)
         if len(batches) > 1:
             heading += (
-                ": the alerts with no game go as their own notification, which a phone can get "
-                f"until the week's last kickoff at {when(last, zone)}.\n"
+                ": the alerts with no game make a notification of their own, of use until the "
+                f"week's last kickoff at {when(last, zone)}.\n"
             )
         else:
             heading += ": "
-        said, failed = self._send_each(batches, last_try=self._last_try(slate, now))
-        if failed:
-            self._say(f"{heading}{said} {self._later(slate, now)}")
+        last_try = self._last_try(slate, now)
+        said, unsent, reached = self._send_each(batches, last_try=last_try, unread=unread)
+        if not unsent:
+            self._done.update(slate.kickoffs)
+            after = self._keep(games, slate, reached, now)
+        else:
+            later = self._later(slate, now)
+            # On the round's last try, the alerts with no game that went nowhere are due
+            # again before the next round, if the week has one.
+            if (
+                last_try
+                and slate.last < last
+                and any(batch.until > slate.first for batch in unsent)
+            ):
+                later += " The alerts with no game are tried again before the next round."
+            # Kept after `_later`, which on the last try makes the round done with.
+            after = _joined(later, self._keep(games, slate, reached, now))
+        if not after:
+            self._say(f"{heading}{said}")
             return
-        self._done.add(slate.first)
-        self._say(f"{heading}{said}")
+        # After two notifications, on a line of its own: it is about the round, not the last.
+        apart = "\n" if len(batches) > 1 else " "
+        self._say(f"{heading}{said}{apart}{after}")
 
-    def _send_each(self, batches: Sequence[Batch], *, last_try: bool) -> tuple[str, bool]:
+    def _send_each(
+        self, batches: Sequence[Batch], *, last_try: bool, unread: StoreError | None
+    ) -> tuple[str, list[Batch], list[Key]]:
         """Send the notifications in turn, and keep the alerts of each that went as sent.
         After one that no device got, the rest wait for the next try, so that what is sent
         at every try is not sent twice; on the round's last try, with no next one, they go
-        anyway. What to print, and whether one failed."""
+        anyway. While the store cannot be read none goes, as it may have been sent before.
+        What to print, the notifications that did not go, and the alerts of those that
+        reached a device, for the store."""
         blocks = []
-        failed = False
+        unsent: list[Batch] = []
+        reached: list[Key] = []
         for batch in batches:
             shown = f"{batch.notification.title}\n{batch.notification.body}"
-            if failed and not last_try:
+            if unsent and not last_try:
                 blocks.append(f"{shown}\nNot sent, since the notification before it was not.")
+                unsent.append(batch)
                 continue
-            try:
-                sent = self._send(batch.notification, batch.until)
-            except FAILURES as error:
-                sent = Sent(f"Not sent: the devices cannot be read ({why(error)}).", again=True)
+            sent = self._deliver(batch, unread)
             blocks.append(f"{shown}\n{sent.text}")
             if sent.again:
-                failed = True
-            else:
-                self._sent.update(item.key for item in batch.alerts)
-        return "\n".join(blocks), failed
+                unsent.append(batch)
+                continue
+            keys = [item.key for item in batch.alerts]
+            self._sent.update(keys)
+            if sent.reached:
+                reached.extend(keys)
+        return "\n".join(blocks), unsent, reached
+
+    def _deliver(self, batch: Batch, unread: StoreError | None) -> Sent:
+        """Send a notification, or say why it was not."""
+        if unread is not None:
+            return Sent(
+                f"Not sent: what was sent before cannot be read now ({why(unread)}).",
+                again=True,
+            )
+        try:
+            return self._send(batch.notification, batch.until)
+        except FAILURES as error:
+            return Sent(f"Not sent: the devices cannot be read ({why(error)}).", again=True)
+
+    def _attempt(self, slate: Slate) -> int:
+        """Which try of the round a check of it now is, from 1."""
+        return self._tries.get(slate.first, 0) + 1
 
     def _last_try(self, slate: Slate, now: datetime) -> bool:
         """Whether a try of the round now is its last: the last of its TRIES, or too near
         its kickoff for another."""
-        tries = self._tries.get(slate.first, 0) + 1
-        return tries >= TRIES or now + RETRY >= slate.first
+        return self._attempt(slate) >= TRIES or now + RETRY >= slate.first
 
     def _later(self, slate: Slate, now: datetime) -> str:
         """Count a failed try, and say whether the round is tried again or given up on."""
         last_try = self._last_try(slate, now)
-        self._tries[slate.first] = self._tries.get(slate.first, 0) + 1
+        self._tries[slate.first] = self._attempt(slate)
         if not last_try:
             self._retry_at[slate.first] = now + RETRY
             return f"Tried again in {minutes(RETRY)}."
-        self._done.add(slate.first)
+        self._done.update(slate.kickoffs)
         return "Not tried again before this kickoff."
+
+
+def _left(games: WeekGames, rounds: Sequence[Slate], now: datetime) -> str:
+    """Why no round of the week is left to check. A round is left out once checked, which
+    is before it kicks off, or once it has kicked off, checked or not, as when the watch
+    started late. Its games have all kicked off only after its last kickoff."""
+    if not rounds:
+        return f"No game of week {games.week} has a kickoff time yet."
+    if any(slate.last > now for slate in rounds):
+        return f"No round of week {games.week} is left to check."
+    return f"Every game of week {games.week} has kicked off."
+
+
+def _joined(*parts: str) -> str:
+    """Sentences on one line, leaving out those that are empty."""
+    return " ".join(part for part in parts if part)
 
 
 def expires(until: datetime, now: datetime) -> timedelta:

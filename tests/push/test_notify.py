@@ -9,7 +9,7 @@ import pytest
 
 from sportstools.push.notify import NO_DEVICES, NO_STORE, Notification, Notifier, Sent
 from sportstools.push.webpush import MOST_OCTETS, PushError, PushKey, Subscription
-from sportstools.store import FILE_NAME, Store
+from sportstools.store import FILE_NAME, Store, StoreError
 from tests.push.test_webpush import RFC_RECEIVER, RFC_SECRET, decrypt
 
 NOW = datetime(2026, 12, 20, 16, 0, tzinfo=UTC)
@@ -115,6 +115,46 @@ def test_with_every_device_gone_nothing_was_sent(store: Store) -> None:
         "longer sent to."
     )
     assert store.devices() == []
+
+
+class Unwritable(Store):
+    """A store whose devices can be read but not taken out, as on a full disk."""
+
+    def remove_device(self, endpoint: str) -> bool:
+        raise StoreError("the store at /data could not be used (OperationalError).")
+
+
+def test_a_device_gone_while_the_store_cannot_be_written_hides_no_send(tmp_path: Path) -> None:
+    store = Unwritable(tmp_path / FILE_NAME)
+    store.save_device(PHONE, NOW)
+    store.save_device(LAPTOP, NOW)
+
+    sent = notifier(store, PushServices(laptop=410)).send(NOTE, timedelta(hours=1))
+
+    # The phone got it, so a caller is told so, not that nothing went, and does not send it
+    # again. The laptop stays, to be taken out at a later send.
+    assert sent == Sent(
+        "Sent to 1 device. 1 device had turned notifications off, but it cannot be taken out "
+        "now (the store at /data could not be used (OperationalError)), so the next "
+        "notification tries to take it out again.",
+        reached=1,
+    )
+    assert store.devices() == [PHONE, LAPTOP]
+
+
+def test_devices_gone_that_cannot_be_taken_out_are_not_tried_again(tmp_path: Path) -> None:
+    store = Unwritable(tmp_path / FILE_NAME)
+    store.save_device(PHONE, NOW)
+    store.save_device(LAPTOP, NOW)
+
+    sent = notifier(store, PushServices(phone=404, laptop=410)).send(NOTE, timedelta(hours=1))
+
+    # No device got it, and none will at a later try, so it is not one to try again.
+    assert sent == Sent(
+        "Not sent to any device. 2 devices had turned notifications off, but they cannot be "
+        "taken out now (the store at /data could not be used (OperationalError)), so the next "
+        "notification tries to take them out again."
+    )
 
 
 def test_a_device_that_could_not_be_reached_is_named_and_kept(store: Store) -> None:

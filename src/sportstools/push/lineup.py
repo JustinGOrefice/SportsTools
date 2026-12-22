@@ -128,7 +128,10 @@ def notification(
 
     One held past the round's first kickoff is titled for the week, not the round, and has
     a tag of its own, so that on a phone it does not take the place of the round's other
-    notification.
+    notification. It holds only the alerts with no game that no check before this one got
+    to a device, so its tag names the time of the check too: in place of an earlier check's,
+    a later try's or that of a watch started again, it would take alerts off the phone that
+    are not sent again.
     """
     context = report.context
     zone = context.now.tzinfo
@@ -137,7 +140,7 @@ def notification(
     tag = f"lineup-{context.season}-{context.week}-{int(slate.first.timestamp())}"
     if until > slate.first:
         title = f"{counted} for week {context.week}"
-        tag += "-week"
+        tag += f"-week-{int(context.now.timestamp())}"
     else:
         title = f"{counted} before {day_and_time(slate.first, zone)}"
     lines = []

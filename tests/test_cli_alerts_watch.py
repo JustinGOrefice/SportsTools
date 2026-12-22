@@ -17,13 +17,18 @@ from sportstools.promos.models import PENNSYLVANIA
 from sportstools.push import command, notify
 from sportstools.push.command import Leagues
 from sportstools.push.webpush import PUSH_KEY, PushKey, Subscription, decode
-from sportstools.store import FILE_NAME, Store
+from sportstools.store import FILE_NAME, Store, StoreError
 from tests.fakes import LEAGUE_ID, FakeSleeper, game, set_week, standard_dataset
 from tests.push.test_webpush import RFC_RECEIVER, RFC_SECRET, decrypt
 
 # Every synthetic game in week 15 kicks off at 1:00 PM in Pennsylvania on 20 December 2026.
 KICKOFF = datetime(2026, 12, 20, 13, tzinfo=PENNSYLVANIA)
 PHONE = Subscription("https://fcm.googleapis.com/fcm/send/made-up-phone", RFC_RECEIVER, RFC_SECRET)
+TABLET = Subscription(
+    "https://updates.push.services.mozilla.com/wpush/v2/made-up", RFC_RECEIVER, RFC_SECRET
+)
+# What a store that cannot be used says.
+UNUSABLE = "the store at /data could not be used (OperationalError)."
 
 WATCHING = (
     "Watching the lineups. Each round of kickoffs is checked 60 minutes before it, and what "
@@ -85,15 +90,16 @@ def settings(tmp_path: Path) -> Settings:
     )
 
 
-def watch(
+def watch(  # noqa: PLR0913 - the keywords say when the watch runs and on which games
     sleeper: FakeSleeper,
     settings: Settings,
     monkeypatch: pytest.MonkeyPatch,
     *argv: str,
     start: datetime = KICKOFF - timedelta(hours=3),
+    until: datetime = KICKOFF,
     dataset: Dataset | None = None,
 ) -> int:
-    clock = Clock(start, KICKOFF)
+    clock = Clock(start, until)
     monkeypatch.setattr(cli, "current_time", clock)
     monkeypatch.setattr(cli, "pause", clock.sleep)
     client = sleeper.client()
@@ -122,6 +128,7 @@ def test_the_watch_sends_the_alerts_to_each_device_before_kickoff(
         "Next check at Sun Dec 20, 12:00 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST.\n"
         f"{CHECKED}"
         "Sent to 1 device.\n"
+        "No round of week 15 is left to check. The week is read again every 30 minutes.\n"
         "Every game of week 15 has kicked off. The week is read again every 30 minutes.\n"
         "Stopped watching.\n"
     )
@@ -143,6 +150,14 @@ def test_the_watch_sends_the_alerts_to_each_device_before_kickoff(
     assert f"/league/{LEAGUE_ID}/rosters" in sleeper.requests
 
 
+def with_monday_night() -> Dataset:
+    """The synthetic games, with a made-up Monday night game as the week's last kickoff."""
+    monday = datetime(2026, 12, 21, 20, 15, tzinfo=PENNSYLVANIA)
+    standard = standard_dataset()
+    games = Schedule([*standard.schedule.games, game(15, "ARI", "SF", kickoff=monday)])
+    return replace(standard, schedule=games)
+
+
 def test_an_alert_with_no_game_is_held_until_the_weeks_last_kickoff(
     sleeper: FakeSleeper,
     settings: Settings,
@@ -153,19 +168,15 @@ def test_an_alert_with_no_game_is_held_until_the_weeks_last_kickoff(
     assert settings.data_dir is not None
     Store(settings.data_dir / FILE_NAME).save_device(PHONE, KICKOFF - timedelta(days=1))
     sleeper.routes["/players/nfl"]["101"]["injury_status"] = "Out"
-    # A made-up Monday night game, the week's last kickoff.
-    monday = datetime(2026, 12, 21, 20, 15, tzinfo=PENNSYLVANIA)
-    standard = standard_dataset()
-    games = Schedule([*standard.schedule.games, game(15, "ARI", "SF", kickoff=monday)])
 
-    code = watch(sleeper, settings, monkeypatch, dataset=replace(standard, schedule=games))
+    code = watch(sleeper, settings, monkeypatch, dataset=with_monday_night())
 
     assert code == 0
     out = capsys.readouterr().out
     assert (
         "Checked at Sun Dec 20, 12:00 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: the "
-        "alerts with no game go as their own notification, which a phone can get until the "
-        "week's last kickoff at Mon Dec 21, 8:15 PM EST.\n"
+        "alerts with no game make a notification of their own, of use until the week's last "
+        "kickoff at Mon Dec 21, 8:15 PM EST.\n"
         "1 lineup alert for week 15\n"
         "Synthetic League, FLEX: Nobody starts here.\n"
         "Sent to 1 device.\n"
@@ -179,8 +190,87 @@ def test_an_alert_with_no_game_is_held_until_the_weeks_last_kickoff(
     assert no_game.headers["TTL"] == str(32 * 3600 + 15 * 60)
     assert ruled_out.headers["TTL"] == "3600"
     tags = [json.loads(decrypt(request.content))["tag"] for request in push_service.requests]
+    # The first names the time of the check too, an hour before the kickoff.
     sunday = int(KICKOFF.timestamp())
-    assert tags == [f"lineup-2026-15-{sunday}-week", f"lineup-2026-15-{sunday}"]
+    assert tags == [f"lineup-2026-15-{sunday}-week-{sunday - 3600}", f"lineup-2026-15-{sunday}"]
+
+
+def test_a_device_gone_while_the_store_cannot_be_written_gets_each_alert_sent_once(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert settings.data_dir is not None
+    store = Store(settings.data_dir / FILE_NAME)
+    store.save_device(PHONE, KICKOFF - timedelta(days=1))
+    store.save_device(TABLET, KICKOFF - timedelta(days=1, minutes=-1))
+    # The tablet's subscription has ended, and the store cannot be written, as on a full
+    # disk, so the tablet cannot be taken out of it.
+    requests: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(410 if str(request.url) == TABLET.endpoint else 201)
+
+    def client() -> httpx.Client:
+        return httpx.Client(transport=httpx.MockTransport(answer))
+
+    def unwritable(*_: object) -> None:
+        raise StoreError(UNUSABLE)
+
+    monkeypatch.setattr(notify, "open_http", client)
+    monkeypatch.setattr(Store, "remove_device", unwritable)
+    monkeypatch.setattr(Store, "save_sent", unwritable)
+    sleeper.routes["/players/nfl"]["101"]["injury_status"] = "Out"
+
+    assert watch(sleeper, settings, monkeypatch, dataset=with_monday_night()) == 0
+
+    out = capsys.readouterr().out
+    gone = (
+        "1 device had turned notifications off, but it cannot be taken out now (the store at "
+        "/data could not be used (OperationalError)), so the next notification tries to take "
+        "it out again."
+    )
+    # The phone got both, so neither is tried again: each try's alerts with no game would
+    # have a tag of their own, and stay on the phone beside the last.
+    assert (
+        "1 lineup alert for week 15\n"
+        "Synthetic League, FLEX: Nobody starts here.\n"
+        f"Sent to 1 device. {gone}\n"
+        "1 lineup alert before Sun 1:00 PM EST\n"
+        "Synthetic League, QB: Quinn Backer is listed Out.\n"
+        f"Sent to 1 device. {gone}\n"
+        "What was sent cannot be kept (the store at /data could not be used "
+        "(OperationalError)), so the watch started again may send it again.\n"
+    ) in out
+    assert "Tried again" not in out
+    assert [str(request.url) for request in requests] == [PHONE.endpoint, TABLET.endpoint] * 2
+
+
+def test_a_watch_started_again_before_the_kickoff_does_not_send_the_round_again(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert settings.data_dir is not None
+    Store(settings.data_dir / FILE_NAME).save_device(PHONE, KICKOFF - timedelta(days=1))
+    # Stopped after the check, as a deploy stops it, and started again 20 minutes later.
+    first = watch(sleeper, settings, monkeypatch, until=KICKOFF - timedelta(minutes=50))
+    capsys.readouterr()
+
+    again = watch(sleeper, settings, monkeypatch, start=KICKOFF - timedelta(minutes=30))
+
+    assert (first, again) == (0, 0)
+    assert capsys.readouterr().out == (
+        f"{WATCHING}\n"
+        "No round of week 15 is left to check. The week is read again every 30 minutes.\n"
+        "Every game of week 15 has kicked off. The week is read again every 30 minutes.\n"
+        "Stopped watching.\n"
+    )
+    assert len(push_service.requests) == 1
 
 
 def test_the_watch_takes_a_lead_and_one_league(
@@ -225,6 +315,26 @@ def test_without_a_key_the_watch_prints_what_it_would_send(
     assert push_service.requests == []
 
 
+def test_without_a_key_a_store_that_cannot_be_read_holds_nothing_back(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert settings.data_dir is not None
+    settings.data_dir.mkdir(parents=True)
+    (settings.data_dir / FILE_NAME).write_text("not a database", encoding="utf-8")
+    keyless = replace(settings, push_key=None)
+
+    assert watch(sleeper, keyless, monkeypatch) == 0
+
+    # Nothing could be sent anyway, so the round is checked once, and says why not.
+    out = capsys.readouterr().out
+    assert f"{CHECKED}Not sent: no key for notifications is set.\n" in out
+    assert "cannot be read" not in out
+    assert out.count("Checked at") == 1
+
+
 def test_with_no_device_the_watch_says_where_to_turn_them_on(
     sleeper: FakeSleeper,
     settings: Settings,
@@ -238,6 +348,10 @@ def test_with_no_device_the_watch_says_where_to_turn_them_on(
         f"{CHECKED}Not sent: no device has notifications turned on. Turn them on under "
         "Settings in the web app, on each device.\n"
     ) in capsys.readouterr().out
+    # With no store file, as on a computer that never had one, it reads that nothing was
+    # sent, and makes none, since nothing reached a device.
+    assert settings.data_dir is not None
+    assert not (settings.data_dir / FILE_NAME).exists()
 
 
 @pytest.mark.parametrize(
