@@ -1957,10 +1957,13 @@ history `bets.history.csv`, names that start with either followed by a dot, and
   `Remove bet #3, because "logged twice"? [y/N]`: only `y` or `yes` then Enter removes it,
   and any other answer, Ctrl+C or Ctrl+D (Ctrl+Z then Enter on Windows), even after a `y`,
   leaves it in the log. The answer is read wherever the command has an input,
-  `docker compose exec -T` and `ssh` included. With none to read, as with `< /dev/null` or
-  `ssh -n`, it removes nothing too and says to add `--yes`, which removes the bet without
-  asking. Ctrl+D typed through `exec -T`, or `ssh` without `-t`, cannot be told from no
-  input, so it says the same. None of these is an error. A bet that changed while the
+  `docker compose exec -T` and `ssh` included, and from a pipe or a file only `y` or `yes`
+  then a line end removes it: `echo y |` does, `printf y |` does not. Through `exec -T`, or
+  `ssh` without `-t`, Ctrl+D after a `y` only passes the `y` on, so the command waits: a
+  second Ctrl+D leaves the bet, but an Enter still removes it. With no input to read, as
+  with `< /dev/null` or `ssh -n`, it removes nothing too and says to add `--yes`, which
+  removes the bet without asking. Ctrl+D alone typed through `exec -T`, or `ssh` without
+  `-t`, cannot be told from no input, so it says the same. None of these is an error. A bet that changed while the
   question waited, such as by a closing price read, is not removed. Once removed, the bet
   is printed again. Nothing is lost: its whole row moves to the log's history, a CSV file
   beside the log named after it,
@@ -2863,9 +2866,11 @@ reaches a stand-in for the bucket.
   `docker compose exec sportstools sportstools bets list`. The web app's Bets page does
   most of what they do. `bets remove` asks before it removes a bet, and reads the answer
   typed through `exec -T` or `ssh` too. Only `y` or `yes` then Enter removes it: Ctrl+D,
-  like any other answer, removes nothing, even after a `y`. Give it `--yes` where there is
-  no input to answer from, as with `ssh -n` or `< /dev/null`; without it, nothing is
-  removed there, and it says so.
+  like any other answer, removes nothing. Without a terminal there (`exec -T`, or `ssh`
+  without `-t`), Ctrl+D after a `y` takes a second Ctrl+D to leave the bet, since the
+  first only passes the `y` on, and an Enter typed instead removes it. Give it `--yes`
+  where there is no input to answer from, as with `ssh -n` or `< /dev/null`; without it,
+  nothing is removed there, and it says so.
 - **Updates:** `git pull && docker compose up -d --build` in `SportsTools/deploy`. A change
   to `deploy/caddy/` also needs `docker compose restart caddy` in NoNews's `deploy/`.
 - **A new device:** `client-certs.sh device ~/sportstools-ca <name>`, then install it.

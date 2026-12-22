@@ -1119,10 +1119,13 @@ def answer(question: str) -> str | None:
     `docker compose exec -T` and `ssh` pass on what is typed.
 
     Ctrl+C answers nothing, so it means no. So does the input's end at a terminal, Ctrl+D or,
-    on Windows, Ctrl+Z then Enter, and an answer ended with Ctrl+D rather than Enter. Elsewhere
-    its end cannot be told from no input at all: Ctrl+D typed through `exec -T`, or `ssh`
-    without `-t`, arrives just as `< /dev/null` or `ssh -n` gives it. So it gives None there,
-    as an input closed or opened only for writing does, such as with `<&-` or under nohup.
+    on Windows, Ctrl+Z then Enter, and an answer ended by the input's end rather than Enter,
+    wherever it is read: at a terminal, Ctrl+D after it; from a pipe or a file, a last line
+    with no line end, which is how `y` then Ctrl+D twice arrives through `exec -T`. Elsewhere
+    than a terminal the input's end with nothing before it cannot be told from no input at
+    all: Ctrl+D typed through `exec -T`, or `ssh` without `-t`, arrives just as
+    `< /dev/null` or `ssh -n` gives it. So it gives None there, as an input closed or opened
+    only for writing does, such as with `<&-` or under nohup.
 
     The answer is read as `read_line` reads it, not with `input()`, which would print the
     question on stderr at a terminal and take an answer ended with Ctrl+D as if its last
@@ -1147,9 +1150,11 @@ def answer(question: str) -> str | None:
     entered = line.endswith("\n")
     if not (terminal and (entered or (not line and END_TYPED_WITH_ENTER))):
         print(flush=True)
-    if terminal and not entered:  # Ctrl+D, with or without an answer before it
+    if not line:
+        return "" if terminal else None
+    if not entered:  # an answer ended by Ctrl+D or the input's end, not by Enter
         return ""
-    return line.removesuffix("\n") if line else None
+    return line.removesuffix("\n")
 
 
 def read_line() -> str:

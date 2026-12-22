@@ -1274,10 +1274,12 @@ def test_an_input_that_cannot_say_whether_it_is_a_terminal_is_not_one(
     assert not cli.at_terminal()
 
 
-# What is read in answer, and the line printed after the question. An input at its end,
-# which a pipe or a file cannot tell from Ctrl+D, gives no answer.
+# What is read in answer, and the line printed after the question. An answer that the
+# input's end rather than a line end ends is no. An input at its end with nothing before
+# it, which a pipe or a file cannot tell from Ctrl+D, gives no answer.
 READ_ANSWERS = [
-    ("y", "Removed bet #2 from the log:"),
+    ("y\n", "Removed bet #2 from the log:"),
+    ("y", "Nothing was removed: bet #2 is still in the log."),
     ("n\n", "Nothing was removed: bet #2 is still in the log."),
     ("", NO_ANSWER),
 ]
@@ -1302,6 +1304,46 @@ def test_the_question_s_line_is_ended_when_its_answer_is_not_typed_at_a_terminal
     asked = out.index('Remove bet #2, because "logged twice"? [y/N] ')
     assert (code, printed.err) == (0, "")
     assert out[asked + 1 : asked + 2] == [then]
+
+
+# What a file or a pipe holds in answer, and the bets left in the log: y or yes with no line
+# end after it, as `printf y |` gives and as y then Ctrl+D twice arrives through
+# `docker compose exec -T` or `ssh` without `-t`; and y or yes with one, as `echo y |` gives.
+READ_TO_THE_END = [
+    (b"y", [1, 2]),
+    (b"yes", [1, 2]),
+    (b"y\n", [1]),
+    (b"yes\r\n", [1]),
+]
+
+
+@pytest.mark.parametrize("read", READ_TO_THE_END)
+def test_only_y_or_yes_then_a_line_end_removes_when_read_from_a_file_or_a_pipe(
+    two_bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    read: tuple[bytes, list[int]],
+) -> None:
+    """Read from a real file, as the command reads it. Only y or yes then Enter removes the
+    bet, wherever the answer is read from: the input's end after y is no, as Ctrl+D after it
+    is at a terminal. Through `exec -T`, the first Ctrl+D after y passes it on, and the
+    second ends the input."""
+    (held, left) = read
+    answers = settings.bets_file.with_name("answers")
+    answers.write_bytes(held)
+    with answers.open(encoding="utf-8") as stdin:
+        monkeypatch.setattr(sys, "stdin", stdin)
+        code = two_bets("remove", "2", "--reason", "logged twice")
+
+    printed = capsys.readouterr()
+    out = printed.out.splitlines()
+    asked = out.index('Remove bet #2, because "logged twice"? [y/N] ')
+    kept = [bet.id for bet in read_log(settings.bets_file)]
+    assert (code, printed.err, kept) == (0, "", left)
+    if left == [1, 2]:
+        assert out[asked + 1 :] == ["Nothing was removed: bet #2 is still in the log."]
+        assert not settings.bets_file.with_name("bets.history.csv").exists()
 
 
 def test_a_history_that_cannot_be_read_is_said_before_the_question(

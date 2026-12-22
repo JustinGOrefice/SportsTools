@@ -1253,7 +1253,10 @@ command line:
   anything. At a terminal it means no, as Ctrl+C and `n` do, even after a `y` typed without
   its Enter. Typed through `exec -T`, or `ssh` without `-t`, it cannot be told from no
   input at all, so there, and with no input, the command removes nothing, says to add
-  `--yes` and exits 0 rather than with an error.
+  `--yes` and exits 0 rather than with an error. Without a terminal, an answer the input's
+  end rather than a line end ends is no too, as `printf y |` gives it and as `y` then
+  Ctrl+D twice arrives through `exec -T`. There one Ctrl+D after `y` only passes the `y`
+  on, so an Enter after it still completes `y` and removes the bet.
 - The bet's whole row moves to the log's history, `bets.history.csv` beside `bets.csv`,
   with when it was removed and the reason. So the log and its history together keep every
   bet in full, as the legal rule above now says. Each row of the history is one change, a
