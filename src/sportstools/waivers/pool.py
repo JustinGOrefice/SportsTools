@@ -60,19 +60,20 @@ def budget_left(league: League, roster: Roster | None) -> int | None:
 
 
 def rival_budget(league: League, rosters: Iterable[Roster], mine: Roster | None) -> int | None:
-    """The most waiver budget any other team with players has left: the most it can bid.
+    """The most waiver budget any other team with players and a manager has left: the most
+    it can bid.
 
     A team out of the playoffs counts, since it can still claim. A team without players, as
-    Sleeper shows one that is out of a league that drops a team each week, does not. Each
-    budget left is the league's budget less what Sleeper says the team has used. None when
-    the league does not use a budget, when the team is not known, or when no other team has
-    players.
+    Sleeper shows one that is out of a league that drops a team each week, does not, and
+    neither does a team nobody manages, which cannot bid. Each budget left is the league's
+    budget less what Sleeper says the team has used. None when the league does not use a
+    budget, when the team is not known, or when no other team has players and a manager.
     """
     if mine is None:
         return None
     left = [
         budget_left(league, roster)
         for roster in rosters
-        if roster.roster_id != mine.roster_id and rostered([roster])
+        if roster.roster_id != mine.roster_id and roster.has_manager and rostered([roster])
     ]
     return max((amount for amount in left if amount is not None), default=None)

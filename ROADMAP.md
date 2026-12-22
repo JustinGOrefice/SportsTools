@@ -425,9 +425,10 @@ On 2026-12-21 the bid began to count the other teams' budgets and the end of the
   since no team can bid more than it has, and the bid's line says so: "No other team with
   players has more than $5 left." A team out of the playoffs counts, since it can still
   claim. A team Sleeper shows without players does not, and the sentence says "with
-  players" because such a team can have more left. Each team's budget left is the
-  league's budget less Sleeper's `waiver_budget_used`, from the rosters call the waiver
-  targets already made, so no new call is made.
+  players" because such a team can have more left. Later that day a team nobody manages
+  was left out too (below). Each team's budget left is the league's budget less Sleeper's
+  `waiver_budget_used`, from the rosters call the waiver targets already made, so no new
+  call is made.
 - In the league's last week of playoffs, or week 17 where the settings do not say, the cap
   of half the budget left is lifted, because Sleeper resets the budget each season and
   what is left after that week is worth nothing. The owner confirmed on 2026-12-21 that
@@ -489,6 +490,18 @@ allow bidding more than the budget because not all bids will hit."
   ([Why was my waiver claim invalid?](https://support.sleeper.com/en/articles/3978623-why-was-my-waiver-claim-invalid)).
   The notes and the README say so. The pages do not say whether Sleeper takes claims
   whose bids come to more than the budget, so nothing is said about that.
+
+The owner also said on 2026-12-21 that a team nobody manages, an orphan, cannot bid, so it
+is no longer counted as a rival
+([#82](https://github.com/JustinGOrefice/SportsTools/issues/82)):
+
+- A bid is held to a dollar over the most budget left by any other team that someone
+  manages and that has players. A team with an owner or a co-owner in Sleeper's rosters
+  call is managed: co-owners count, as they already do when the tool finds the owner's own
+  team. Sleeper's API documentation, read on 2026-12-21, does not say how it shows a team
+  nobody manages, so a roster with no `owner_id` and no `co_owners` is taken as one.
+- The bid's line says "No other team with players and a manager has more than $5 left.",
+  and the notes and the README say the same.
 
 ### Phase 4: Web app
 

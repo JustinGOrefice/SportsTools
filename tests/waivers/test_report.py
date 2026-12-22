@@ -54,8 +54,9 @@ FOOTER = (
     "come to more than you have, since not every claim wins. Sleeper's help pages say it "
     "settles the claimed players from the highest bid down, and that a claim is invalid when "
     "you do not have enough budget for it. A bid is at most a dollar over the most any other "
-    "team with players has left, from Sleeper's own figure for what each team has used. It "
-    "knows nothing else about how your league bids, or about the seasons after this one.\n"
+    "team with players and a manager has left, from Sleeper's own figure for what each team "
+    "has used. It knows nothing else about how your league bids, or about the seasons after "
+    "this one.\n"
     "The projections are slow to notice a change in a player's role, which is often why a "
     "player is being added. Check the news on the most-added players.\n"
     "Trending adds: Sleeper.\n"
@@ -206,12 +207,12 @@ def test_a_bid_says_when_no_other_team_can_match_it() -> None:
     spent = advise(("Wire", 15.0), budget_left=0, rival_budget=6).targets[0]
 
     assert describe_bid(capped, 63) == (
-        "Suggested bid: $7 of the $63 you have left. No other team with players has more "
-        "than $6 left."
+        "Suggested bid: $7 of the $63 you have left. No other team with players and a manager "
+        "has more than $6 left."
     )
     assert describe_bid(broke, 63) == (
-        "Suggested bid: $1 of the $63 you have left. No other team with players has any "
-        "budget left."
+        "Suggested bid: $1 of the $63 you have left. No other team with players and a manager "
+        "has any budget left."
     )
     # Another team could match the bid, so what it has left goes unsaid.
     assert describe_bid(richer, 63) == "Suggested bid: $32 of the $63 you have left."
@@ -230,12 +231,12 @@ def test_a_bid_in_the_league_s_last_week_says_why_it_is_over_half() -> None:
     )
     assert describe_bid(capped, 63) == (
         f"Suggested bid: $41 of the $63 you have left. {LAST_WEEK_BID} No other team with "
-        "players has more than $40 left."
+        "players and a manager has more than $40 left."
     )
     # A bid within half of the budget left needs no word on the last week.
     assert describe_bid(small, 63) == (
-        "Suggested bid: $7 of the $63 you have left. No other team with players has more "
-        "than $6 left."
+        "Suggested bid: $7 of the $63 you have left. No other team with players and a manager "
+        "has more than $6 left."
     )
     section = html_section(LEAGUE, advise(("Wire", 15.0), budget_left=63, last_run=True))
     assert f"<li>{html_prose(describe_bid(whole, 63) or '')}</li>" in section

@@ -133,8 +133,8 @@ class Bid:
     """A suggested bid in the league's waiver budget, and what held it where it is."""
 
     amount: int
-    # The most any other team has left, when the bid is a dollar over it, so that no other
-    # team can bid as much. None when the bid is below that.
+    # The most any other team that can bid has left, when the bid is a dollar over it, so
+    # that no other team can bid as much. None when the bid is below that.
     rival: int | None = None
     # Whether the bid is over the half of the budget left that a bid is held to outside the
     # league's last week.
@@ -258,8 +258,8 @@ def suggested_bid(
     A rule of thumb from the size of the gain, held to half of the budget left. `last_run`
     lifts that cap in the league's last week, since a budget left after it is worth nothing:
     Sleeper resets the budget each season. The bid is never more than a dollar over `rival`,
-    the most any other team has left, which no other team can match. Beyond that it knows
-    nothing about how the league bids.
+    the most any other team that can bid has left, which no other team can match. Beyond
+    that it knows nothing about how the league bids.
     """
     if budget_left <= 0:
         return Bid(0)
@@ -295,10 +295,11 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
 
     `weeks` holds the outlooks for the week being looked at and then each later week to
     count, for the team's players and the free agents alike. `trending` gives Sleeper's
-    add counts by player id. `rival_budget` is the most budget any other team has left, and
-    `last_run` says whether the week looked at is the league's last, as `suggested_bid`
-    takes them. `later` gives each player's value in the seasons after this one, by player
-    id, where they count; a player it leaves out is worth nothing then.
+    add counts by player id. `rival_budget` is the most budget any other team that can bid
+    has left, one with players and a manager, and `last_run` says whether the week looked
+    at is the league's last, as `suggested_bid` takes them. `later` gives each player's
+    value in the seasons after this one, by player id, where they count; a player it leaves
+    out is worth nothing then.
     `later_cap` is the most seasons after this one those values count, where one is set.
     `returns` gives, for free agents on injured reserve, when each may play again and the
     chance that he has by each week. `most` is the most targets to find, at most
@@ -373,7 +374,7 @@ class _Budget:
     """What a team's bids are worked out from, in a league with a waiver budget."""
 
     left: int
-    # The most any other team has left. None when it is not known.
+    # The most any other team that can bid has left. None when it is not known.
     rival: int | None
     # Whether the week looked at is the league's last.
     last_run: bool

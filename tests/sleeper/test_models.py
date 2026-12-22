@@ -100,6 +100,7 @@ def test_roster_bench_excludes_starters_reserve_and_taxi() -> None:
     assert roster.is_managed_by("u1")
     assert roster.is_managed_by("u2")
     assert not roster.is_managed_by("u3")
+    assert roster.has_manager
     assert roster.settings.points_for == pytest.approx(1200.05)
     assert roster.settings.points_against == 1100
 
@@ -113,6 +114,17 @@ def test_an_empty_roster_has_empty_lists() -> None:
     assert roster.bench == []
     assert not roster.is_managed_by("u1")
     assert roster.settings.wins == 0
+
+
+def test_a_team_nobody_manages_has_no_owner_and_no_co_owner() -> None:
+    def roster(owner: str | None, co_owners: list[str] | None) -> Roster:
+        return Roster.model_validate({"roster_id": 3, "owner_id": owner, "co_owners": co_owners})
+
+    assert not roster(None, None).has_manager
+    assert not roster(None, []).has_manager
+    # A team run by its co-owners alone is managed.
+    assert roster(None, ["u2"]).has_manager
+    assert roster("u1", None).has_manager
 
 
 def test_matchup_before_kickoff() -> None:

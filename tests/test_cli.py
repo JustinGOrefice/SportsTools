@@ -21,6 +21,7 @@ from tests.fakes import (
     FakeSleeper,
     clock_at,
     league_json,
+    roster_json,
     set_week,
     standard_dataset,
 )
@@ -898,8 +899,9 @@ WAIVER_FOOTER = (
     "come to more than you have, since not every claim wins. Sleeper's help pages say it "
     "settles the claimed players from the highest bid down, and that a claim is invalid when "
     "you do not have enough budget for it. A bid is at most a dollar over the most any other "
-    "team with players has left, from Sleeper's own figure for what each team has used. It "
-    "knows nothing else about how your league bids, or about the seasons after this one.\n"
+    "team with players and a manager has left, from Sleeper's own figure for what each team "
+    "has used. It knows nothing else about how your league bids, or about the seasons after "
+    "this one.\n"
     "The projections are slow to notice a change in a player's role, which is often why a "
     "player is being added. Check the news on the most-added players.\n"
     "Trending adds: Sleeper.\n"
@@ -1070,9 +1072,12 @@ def test_waivers_bid_a_dollar_over_the_most_any_other_team_has_left(
     settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
     fake = waiver_sleeper()
-    rival = fake.routes[f"/league/{LEAGUE_ID}/rosters"][1]
+    rosters = fake.routes[f"/league/{LEAGUE_ID}/rosters"]
     # The other team has players, and $5 of its budget of $100 left. Ours has $63.
-    rival.update(players=["301"], settings={"waiver_budget_used": 95})
+    rosters[1].update(players=["301"], settings={"waiver_budget_used": 95})
+    # A team nobody manages has players and all $100 left, but cannot bid.
+    orphan = {"owner_id": None, "settings": {"waiver_budget_used": 0}}
+    rosters.append(roster_json(roster_id=3, starters=["302"], players=["302"], **orphan))
 
     code = main(
         ["waivers", "--league", LEAGUE_ID],
@@ -1084,7 +1089,7 @@ def test_waivers_bid_a_dollar_over_the_most_any_other_team_has_left(
     lines = capsys.readouterr().out.splitlines()
     assert code == 0
     bids = [line.strip() for line in lines if "Suggested bid" in line]
-    capped = "No other team with players has more than $5 left."
+    capped = "No other team with players and a manager has more than $5 left."
     assert bids == [
         f"- Suggested bid: $6 of the $63 you have left. {capped}",
         # Each bid is held to the rival's $5 on its own, from the whole budget left.
