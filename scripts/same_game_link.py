@@ -16,7 +16,8 @@ error, and how often both won against how often they would if unlinked. It does 
 every game, by size of spread and by thirds of the seasons. A push on either leg leaves
 the game out, and so does a game with no favourite. For every game it also prints the
 correlation of the margins themselves, before each is counted as won or lost. The
-correlation the tool uses is `SIDE_TOTAL_LINK` in `src/sportstools/promos/same_game.py`.
+correlation the tool uses is the NFL's in `SIDE_TOTAL_LINKS`, in
+`src/sportstools/promos/same_game.py`.
 """
 
 import argparse

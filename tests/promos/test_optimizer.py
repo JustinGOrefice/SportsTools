@@ -9,7 +9,7 @@ from sportstools.odds.consensus import fair_chances, selection
 from sportstools.odds.maths import fair_probabilities
 from sportstools.odds.models import Event, Market, Outcome
 from sportstools.odds.pa_markets import PaMarkets
-from sportstools.odds.the_odds_api import NFL
+from sportstools.odds.the_odds_api import NCAAB, NCAAF, NFL
 from sportstools.promos import early_win, optimizer, same_game, valuation
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import AnyPromotion
@@ -1475,7 +1475,7 @@ def test_a_same_game_only_boost_with_none_to_list_says_so() -> None:
 def test_the_line_for_none_to_list_names_the_longest_same_game_parlay() -> None:
     # It said "two or three legs" for a while after five were added.
     assert same_game.MOST_LEGS == 5
-    assert "or up to five with player props" in optimizer.NO_SAME_GAME
+    assert "or in the NFL up to five with player props" in optimizer.NO_SAME_GAME
 
 
 def test_a_boost_for_parlays_across_games_lists_no_same_game_parlays() -> None:
@@ -1491,7 +1491,7 @@ def test_a_boost_for_parlays_across_games_lists_no_same_game_parlays() -> None:
 NBA = "basketball_nba"
 NOT_FOR_THE_NBA = (
     "The tool lists no same-game parlays for the NBA: the links between a same-game parlay's "
-    "legs were measured only for the NFL."
+    "legs were measured only for the NFL, college football and college basketball."
 )
 
 
@@ -1511,12 +1511,13 @@ def test_a_same_game_only_boost_in_another_sport_says_its_links_were_not_measure
 
     assert recommendation.unhedged is None
     assert recommendation.same_game == ()
-    # In place of the line that says none fits, which was not why. It names the NFL as the
-    # one sport measured.
-    assert sorted(same_game.MEASURED_SPORTS) == [NFL]
+    # In place of the line that says none fits, which was not why. It names the sports
+    # measured, so it must change with them.
+    assert sorted(same_game.MEASURED_SPORTS) == sorted([NFL, NCAAF, NCAAB])
     alone = (
         "It is for same-game parlays alone, and the tool lists none for the NBA: the links "
-        "between a same-game parlay's legs were measured only for the NFL."
+        "between a same-game parlay's legs were measured only for the NFL, college football "
+        "and college basketball."
     )
     assert recommendation.remarks == (alone,)
 
@@ -1582,7 +1583,8 @@ def test_a_same_game_boost_names_each_of_its_sports_not_measured() -> None:
     # A sport without a name of its own is named by its key.
     named = (
         "The tool lists no same-game parlays for the NBA, the NHL and soccer_epl: the links "
-        "between a same-game parlay's legs were measured only for the NFL."
+        "between a same-game parlay's legs were measured only for the NFL, college football "
+        "and college basketball."
     )
     assert recommendation.remarks == (optimizer.SAME_GAME_ONLY, named)
 

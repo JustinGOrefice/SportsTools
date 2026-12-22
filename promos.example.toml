@@ -214,9 +214,10 @@ max_stake = 10
 
 # A boost on a same-game parlay alone. parlay_type = "same_game" says so: the tool then
 # recommends no parlay across games, and lists the same-game parlays to look up in the
-# app, which it does for NFL games alone: two legs or three, or up to five with player
-# props. For another sport it says why it lists none. "across_games" says the opposite,
-# for a boost that excludes same-game parlays.
+# app, which it does for NFL, college basketball and college football games: two legs or
+# three, or in the NFL up to five with player props. For another sport it says why it
+# lists none. "across_games" says the opposite, for a boost that excludes same-game
+# parlays.
 [[promotion]]
 name = "Example same-game parlay boost"
 book = "fanduel"

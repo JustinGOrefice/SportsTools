@@ -696,8 +696,10 @@ class Engine:
         offered = self._offered()
         players = self._players() if pairs_props(chosen, offered) else None
         try:
+            # The prices are the ones the page read for every promotion, so the parlays are
+            # the ones it lists, whatever markets this promotion names itself.
             report = promo_report(
-                chosen, [], KeptPrices(self._prices), now, offered, rules, players
+                chosen, [], KeptPrices(self._prices), now, offered, rules, players, read_for=active
             )
         except OddsNotKeptError:
             raise CannotError(PRICES_NOT_KEPT) from None

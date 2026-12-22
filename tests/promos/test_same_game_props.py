@@ -24,7 +24,7 @@ from sportstools.promos.same_game import (
     PROP_PAIR_LINKS,
     PROP_POSITIONS,
     SAME_PLAYER,
-    SIDE_TOTAL_LINK,
+    SIDE_TOTAL_LINKS,
     TEAMMATES,
     SameGameParlay,
     candidates,
@@ -275,7 +275,8 @@ def test_a_parlay_boost_in_a_sport_not_measured_says_why_once() -> None:
         assert not any("paired" in remark for remark in found.remarks)
         assert (
             "The tool lists no same-game parlays for the NBA: the links between a same-game "
-            "parlay's legs were measured only for the NFL."
+            "parlay's legs were measured only for the NFL, college football and college "
+            "basketball."
         ) in found.remarks
 
 
@@ -480,7 +481,8 @@ def test_a_side_a_total_and_a_prop_make_three_legs() -> None:
     assert [leg.market for leg in found.legs] == ["spreads", "totals", "player_rush_yds"]
     # The home team giving points is the favourite, so its margin goes with the over by
     # the side's link with the total, and the runner's yards with both by theirs.
-    links = [[1.0, SIDE_TOTAL_LINK, 0.323], [SIDE_TOTAL_LINK, 1.0, 0.060], [0.323, 0.060, 1.0]]
+    side_total = SIDE_TOTAL_LINKS[NFL][0].link
+    links = [[1.0, side_total, 0.323], [side_total, 1.0, 0.060], [0.323, 0.060, 1.0]]
     assert found.probability == pytest.approx(below_all([0.5, 0.5, 0.4], links))
     assert found.probability > 0.5 * 0.5 * 0.4
     assert found.likely_price < found.separate_price

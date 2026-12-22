@@ -15,10 +15,10 @@ from sportstools.odds.consensus import TRUSTED_BOOKS, TYPICAL_ESTIMATE_MISS, Fai
 from sportstools.odds.maths import EVEN_MONEY, Hedge, american_from_decimal
 from sportstools.odds.metered import Spent
 from sportstools.odds.models import BOOK_NAMES, MONEYLINE, OUTRIGHTS, SPREADS, Usage
+from sportstools.odds.the_odds_api import NCAAB, NCAAF, NFL
 from sportstools.promos.early_win import (
     GAMES_MEASURED,
     LONG_UNDERDOG,
-    NBA,
     TEAM_GAMES_UNDER_TENTH,
     TENTH,
 )
@@ -38,8 +38,21 @@ from sportstools.promos.models import (
     ProfitBoost,
     Promotion,
 )
-from sportstools.promos.optimizer import NO_FIT, Option, Recommendation, lead_and_lose
-from sportstools.promos.same_game import SameGameCheck, SameGameParlay, boost_for
+from sportstools.promos.optimizer import (
+    NO_FIT,
+    PARLAY_PUSH,
+    SPORT_NAMES,
+    Option,
+    Recommendation,
+    lead_and_lose,
+)
+from sportstools.promos.same_game import (
+    NARROW_WIN_SPORTS,
+    SIDE_TOTAL_LINKS,
+    SameGameCheck,
+    SameGameParlay,
+    boost_for,
+)
 from sportstools.promos.valuation import both_paid, parlay_price, parlay_probability
 
 NOTES = (
@@ -318,16 +331,15 @@ def limits(promotion: AnyPromotion) -> list[str]:
 
 
 def _sports_limit(promotion: AnyPromotion) -> str | None:
-    """The sports a promotion is for, as a limit to list, when there is more than one.
-
-    An Early Win's one sport is listed too when it is not the NBA: it decides whether the
-    promotion is valued at all.
+    """The sports a promotion is for, as a limit to list: more than one, or one other than
+    its kind's own, the NFL, or the NBA for an Early Win. So a boost for college games alone
+    says so, and an Early Win says which sport decides whether it is valued at all.
     """
     if promotion.futures:
         return None
     if len(promotion.sports) > 1:
         return f"sports: {', '.join(promotion.sports)}"
-    if isinstance(promotion, EarlyWin) and promotion.sports != (NBA,):
+    if promotion.sports != (type(promotion).model_fields["sport"].default,):
         return f"sport: {promotion.sports[0]}"
     return None
 
@@ -696,26 +708,18 @@ def _same_game(recommendation: Recommendation, now: datetime) -> list[str]:
     for number, parlay in enumerate(recommendation.same_game, start=1):
         lines.append(f"    {number}. {pair_name(parlay)}")
         lines += _parlay_lines(parlay, now)
-    plain = [not parlay.linked and not parlay.has_prop for parlay in recommendation.same_game]
-    props = any(parlay.has_prop for parlay in recommendation.same_game)
-    longer = [len(parlay.legs) > 2 for parlay in recommendation.same_game]  # noqa: PLR2004
-    if any(
-        long and not parlay.has_prop
-        for long, parlay in zip(longer, recommendation.same_game, strict=True)
-    ):
+    lines += _link_notes(recommendation.same_game)
+    if pushing := [
+        number
+        for number, parlay in enumerate(recommendation.same_game, start=1)
+        if _can_push(parlay)
+    ]:
+        numbers = ", ".join(str(number) for number in pushing[:-1])
+        which = f"parlays {numbers} and {pushing[-1]}" if numbers else f"parlay {pushing[0]}"
         lines.append(
-            "    In the NFL a game's margin and its total were measured as unlinked, so the "
-            "chance of the sides and the chance of the total multiply."
-        )
-    elif any(plain) and not props:
-        lines.append(
-            "    In the NFL a game's side and its total were measured as unlinked, so each fair "
-            "chance is the two legs' chances multiplied."
-        )
-    elif any(plain):
-        lines.append(
-            "    In the NFL a game's side and its total were measured as unlinked, so a side "
-            "with the total has a fair chance of the two legs' chances multiplied."
+            f"    A leg on a whole number, as in {which}, can push, which takes it out of the "
+            "parlay and shortens its price. The fair chance and the price worth taking leave "
+            "that out."
         )
     if any(parlay.linked for parlay in recommendation.same_game):
         lines += [
@@ -734,6 +738,7 @@ def _same_game(recommendation: Recommendation, now: datetime) -> list[str]:
             "was found no more linked with the props than not at all, so its chance and "
             "theirs multiply."
         )
+    props = [parlay for parlay in recommendation.same_game if parlay.has_prop]
     if props:
         lines.append(
             "    A player prop was measured as linked with its game's total, its sides and the "
@@ -741,15 +746,131 @@ def _same_game(recommendation: Recommendation, now: datetime) -> list[str]:
             "where the links make the legs likelier together, its price is likely nearer the "
             "one shown with the link counted than the legs multiplied."
         )
-    if any(
-        long and parlay.has_prop
-        for long, parlay in zip(longer, recommendation.same_game, strict=True)
-    ):
+    if any(len(parlay.legs) > 2 for parlay in props):  # noqa: PLR2004 - more than a pair
         lines.append(
             "    With three legs or more, the fair chance counts the link of every pair of its "
             "legs at once, which held up on past seasons."
         )
     return lines
+
+
+# Where each college sport's sides and totals were measured, and the credit its data asks
+# for. The NFL's were measured on nflverse's schedules, as the README credits.
+MEASURED_ON = {
+    NCAAB: (
+        "College basketball was measured on CollegeBasketballData's betting lines, which are "
+        "of unknown timing: they may not be the closing lines. Data provided by "
+        "CollegeBasketballData.com."
+    ),
+    NCAAF: (
+        "College football was measured on CollegeFootballData's betting lines, which are of "
+        "unknown timing: they may not be the closing lines. Data provided by "
+        "CollegeFootballData.com."
+    ),
+}
+# What else the measurement found in each college sport, said beside its parlays: where
+# the data lean from the links counted, and which parlays are listed for it, as the bands
+# of `SIDE_TOTAL_LINKS` lean.
+FOUND = {
+    NCAAB: (
+        "On every season, though, a favourite giving more than 5 points and up to 15 "
+        "covered or won with the over a little less often than unlinked, and one giving more "
+        "than 20 a little more often. Neither is counted: from 5 to 15 the later seasons "
+        "agreed, but the earlier fits were within two errors of unlinked, and past 20 the "
+        "later seasons did not agree. So there a side goes with the total only the way the "
+        "data lean, at the unlinked chance, which may be a little low but not high: from 5 to "
+        "15 points the favourite's side with the under or the underdog's with the over, and "
+        "past 20 the favourite's with the over or the underdog's with the under. The "
+        "favourite winning by less than the points does not go with the total there: which "
+        "way it leans turns on how winning and covering each go with the total, which were "
+        "not measured closely enough to say. Where it gives more than 10 and up to 15, "
+        "winning with the over held up on later seasons as less likely, so a moneyline goes "
+        "with the total there only as the favourite's, beside its own spread."
+    ),
+    NCAAF: (
+        "Where the favourite gives more than 21 points, only its spread with the over, or the "
+        "underdog's with the under, is listed, and a moneyline only as the favourite's, beside "
+        "its spread with the over: the link was measured on games between two FBS teams, a "
+        "game with a team from outside FBS, which the tool cannot tell apart, was linked more "
+        "strongly, and an upset did not go with the total as the link says. A favourite "
+        "giving more than 14 points and up to 21 covered with the over a little more often "
+        "than unlinked on every season too, and the later seasons agreed, but the earlier fit "
+        "was within two errors of unlinked, so it is not counted. So there only its side with "
+        "the over, or the underdog's with the under, is listed, at the unlinked chance, which "
+        "may be a little low but not high."
+    ),
+}
+
+
+def _link_notes(parlays: Sequence[SameGameParlay]) -> list[str]:
+    """For each sport among the parlays, in the order they come, how a game's sides and
+    total were found to go together, for its parlays without a prop, and where that was
+    measured."""
+    lines = []
+    for sport in dict.fromkeys(parlay.event.sport for parlay in parlays):
+        mine = [parlay for parlay in parlays if parlay.event.sport == sport]
+        plain = [parlay for parlay in mine if not parlay.has_prop]
+        where = SPORT_NAMES.get(sport, sport)
+        unlinked, beyond = _unlinked(sport)
+        said = None
+        if any(len(parlay.legs) > 2 for parlay in plain):  # noqa: PLR2004 - three legs
+            said = (
+                f"In {where} a game's margin and its total {unlinked} the chance of the sides "
+                f"and the chance of the total multiply.{beyond}"
+            )
+        elif any(not parlay.linked for parlay in plain):
+            # With a prop listed beside them, it says which parlays it means.
+            multiplied = (
+                "a side with the total has a fair chance of the two legs' chances multiplied"
+                if any(parlay.has_prop for parlay in mine)
+                else "each fair chance is the two legs' chances multiplied"
+            )
+            said = f"In {where} a game's side and its total {unlinked} {multiplied}.{beyond}"
+        if said is not None:
+            # What else was found for the side with the total follows it.
+            lines += [f"    {said}", *([f"    {FOUND[sport]}"] if sport in FOUND else [])]
+        if sport not in NARROW_WIN_SPORTS:
+            lines.append(
+                f"    In {where} the favourite's moneyline with the underdog's spread is not "
+                "listed: on past games the favourite won by less than the points less often "
+                "than the two legs' chances said."
+            )
+        if sport in MEASURED_ON:
+            lines.append(f"    {MEASURED_ON[sport]}")
+    return lines
+
+
+def _unlinked(sport: str) -> tuple[str, str]:
+    """How a sport's margin and total were measured, as the notes say it, and the link
+    counted past the points where they are unlinked, if any.
+
+    A sport's bands of the spread are unlinked throughout, or unlinked up to some number of
+    points and linked past it, as college football's are. The NFL's were measured near 0,
+    and the college sports' are 0 where no link held up, fitted on earlier seasons and
+    checked on later ones. The link past them is said even when no parlay listed is
+    there, since what else was found there (`FOUND`) follows it.
+    """
+    bands = SIDE_TOTAL_LINKS[sport]
+    tops = [band.top for band in bands if not band.link]
+    if len(tops) == len(bands):
+        if sport == NFL:
+            return "were measured as unlinked, so", ""
+        return (
+            "are counted as unlinked, since no link between them held up, fitted on earlier "
+            "seasons and checked on later ones, so",
+            "",
+        )
+    top = max(tops)
+    unlinked = (
+        f"are counted as unlinked where the favourite gives {top:g} points or fewer, since no "
+        "link held up there, fitted on earlier seasons and checked on later ones, so there"
+    )
+    link = next(band.link for band in bands if band.top > top)
+    return (
+        unlinked,
+        f" Where it gives more, its covering went with the over, a link of {link:+.2f}, which "
+        "the fair chance counts.",
+    )
 
 
 # Each player prop market a same-game parlay pairs, as it is read out.
@@ -764,6 +885,15 @@ PROP_NAMES = {
     "player_receptions": "receptions",
     "player_anytime_td": "anytime touchdown",
 }
+
+
+def _can_push(parlay: SameGameParlay) -> bool:
+    """Whether a leg of the parlay is on a whole number, which the result can land on. A
+    moneyline with a spread on one is never listed, but a spread or a total on one with the
+    other is."""
+    return any(
+        leg.outcome.point is not None and leg.outcome.point.is_integer() for leg in parlay.legs
+    )
 
 
 def pair_name(parlay: SameGameParlay) -> str:
@@ -790,7 +920,9 @@ def _parlay_lines(parlay: SameGameParlay, now: datetime, indent: str = "       "
         apart += (
             f", but they move together, so expect a price nearer {american(parlay.likely_price)}"
         )
-    elif parlay.has_prop and american(parlay.likely_price) != american(parlay.separate_price):
+    elif (parlay.has_prop or parlay.link) and american(parlay.likely_price) != american(
+        parlay.separate_price
+    ):
         apart += f", or about {american(parlay.likely_price)} with their link counted"
     return [
         f"{indent}{game(parlay.legs[0], now.tzinfo)}",
@@ -823,6 +955,11 @@ def check_lines(found: SameGameCheck, promotion: ParlayBoost, now: datetime) -> 
         f"  {pair_name(parlay)}, offered at {american(found.price)}",
         *_parlay_lines(parlay, now, "    "),
     ]
+    if _can_push(parlay):
+        lines.append(f"    {PARLAY_PUSH}")
+    if parlay.event.sport in MEASURED_ON:
+        # The fair chance rests on that sport's lines, so this says so, as the list does.
+        lines.append(f"    {MEASURED_ON[parlay.event.sport]}")
     if not found.qualifies:
         lines.append(
             f"  {american(found.price)} is outside this promotion's odds limits, so the boost "
@@ -866,7 +1003,11 @@ def log_command(found: SameGameCheck, promotion: ParlayBoost) -> str:
     ]
     if promotion.max_extra is not None:
         words.append(f"--boost-cap {promotion.max_extra:g}")
-    words += [f"--stake {found.stake:.2f}", f"--note {shlex.quote(SAME_GAME_NOTE)}"]
+    words.append(f"--stake {found.stake:.2f}")
+    if event.sport != NFL:
+        # The log takes a bet for the NFL unless told otherwise.
+        words.append(f"--sport {shlex.quote(event.sport)}")
+    words.append(f"--note {shlex.quote(SAME_GAME_NOTE)}")
     return " ".join(words)
 
 
@@ -884,6 +1025,7 @@ def log_values(found: SameGameCheck, promotion: ParlayBoost) -> dict[str, object
     game = f"{event.away_team or 'Away team'} at {event.home_team or 'home team'}"
     return {
         "book": promotion.book,
+        "sport": event.sport,
         "event": game,
         # The command gives the kickoff to the minute, so the page does too.
         "kickoff": event.kickoff.astimezone(PENNSYLVANIA).replace(second=0, microsecond=0),

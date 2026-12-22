@@ -13,51 +13,145 @@ total. Two legs may also be, for a parlay boost that names prop markets, a playe
 with its game's total or a side, linked as `PROP_LINKS` measured, or two props of one
 game, linked as `PROP_PAIR_LINKS` measured. Three to five may be props with a side, or a
 moneyline and a spread, and a total at most, every pair of them linked as measured and all
-of them at once as `copula.below_all` puts them together. Only the NFL is covered, where
-each was checked against what happened. ROADMAP.md, Phase 5, has the measurements.
+of them at once as `copula.below_all` puts them together. The NFL, college basketball and
+college football are covered, where a game's sides and total were checked against what
+happened, and props in the NFL alone. ROADMAP.md, Phase 5, has the measurements.
 
 Every leg is won on one of two numbers from the game: the margin between the teams, for
 a moneyline or a spread, or the points scored, for a total. Legs on the margin are
 decided by one number, so a team's moneyline with its own spread wins as the spread does,
 and a favourite's moneyline with the underdog's spread wins only when the favourite wins
-by less than the points. The margin and the points are linked by `SIDE_TOTAL_LINK`.
-`copula.rectangle` puts the two together.
+by less than the points, which is listed only in `NARROW_WIN_SPORTS`. The margin and the
+points are linked as `SIDE_TOTAL_LINKS` has it for the sport and the spread, and where a
+band leans one way, only the legs its lean makes likelier are listed. `copula.rectangle`
+puts the two together.
 """
 
 import math
-from collections.abc import Callable, Mapping, Sequence
+import statistics
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import combinations, product
 
 from sportstools.odds.consensus import family
 from sportstools.odds.models import FEATURED_MARKETS, MONEYLINE, SPREADS, TOTALS, Event
-from sportstools.odds.the_odds_api import NFL
+from sportstools.odds.the_odds_api import NCAAB, NCAAF, NFL
 from sportstools.promos import copula, valuation
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import ParlayBoost
 from sportstools.promos.players import Players, name_key
 
-# How a game's margin, from the favourite's side, and its total points go together: their
-# correlation once each is put on the normal scale (a Gaussian copula), counted from
-# whether the legs on each won or lost. Measured on nflverse's NFL schedules. For a side
-# with the total, 1999 to 2025: the correlation of the two counted as won or lost is
-# 0.004 ± 0.012 for the favourite covering with the over, across 6,947 games, and 0.006 ±
-# 0.012 for the favourite winning with the over, across 7,125, which neither band of
-# spreads nor third of those seasons moves from 0. For the moneyline, the spread and the
-# total together, 2006 to 2025, fitted on 2006 to 2015 and checked on 2016 to 2025: see
-# ROADMAP.md. Both count the two as unlinked, so the legs on the margin and the legs on
-# the points multiply. `scripts/same_game_link.py` and `scripts/same_game_three_legs.py`
-# measure it again.
-SIDE_TOTAL_LINK = 0.0
+
+@dataclass(frozen=True)
+class Band:
+    """A band of the points a favourite gives, more than the band before it gives and up
+    to `top`, and how its game's margin goes with the points there."""
+
+    top: float
+    # The correlation of the favourite's margin with the points once each is put on the
+    # normal scale (a Gaussian copula), fitted on the favourite covering with the over.
+    link: float
+    # Whether a moneyline goes with the total at `link`. Where it does not, a moneyline
+    # goes with the total only beside its own team's spread, which it does not narrow.
+    moneyline: bool = True
+    # Which way the favourite's margin goes with the points: 1 for the favourite's side
+    # with the over, -1 for it with the under, 0 for neither. A link leans its own way, so
+    # 0 here takes the sign of `link`; a band whose link is 0 may lean where the data did
+    # on every season though no link held up. Where it leans, only the legs it makes
+    # likelier together are listed (`_link_holds`), at the chance `link` gives, so a
+    # parlay there may be counted a little less likely than it is but never likelier.
+    lean: int = 0
+
+    def __post_init__(self) -> None:
+        sign = (self.link > 0.0) - (self.link < 0.0)
+        if self.lean not in (-1, 0, 1) or (sign and self.lean not in (0, sign)):
+            raise ValueError("a band leans 1 or -1, the way its link does, or 0")
+        if sign:
+            # Frozen, so set as the dataclass sets it.
+            object.__setattr__(self, "lean", sign)
+
+
+# How a game's margin, from the favourite's side, and its total points go together, by
+# sport, in bands of the points the favourite gives, from the fewest. Each band takes in
+# its top, as the measuring did: a favourite giving 10 points is in the band up to 10. A
+# link within two standard errors of 0 when fitted on earlier seasons, or that later
+# seasons agreed with less than with 0, is 0. ROADMAP.md, Phase 5, has the figures.
+#
+# The NFL, on nflverse's schedules. For a side with the total, 1999 to 2025: the
+# correlation of the two counted as won or lost is 0.004 ± 0.012 for the favourite
+# covering with the over, across 6,947 games, and 0.006 ± 0.012 for the favourite winning
+# with the over, across 7,125, which neither band of spreads nor third of those seasons
+# moves from 0. For the moneyline, the spread and the total together, 2006 to 2025, fitted
+# on 2006 to 2015 and checked on 2016 to 2025. Both count the two as unlinked, so the legs
+# on the margin and the legs on the points multiply. `scripts/same_game_link.py` and
+# `scripts/same_game_three_legs.py` measure it again.
+#
+# College basketball and college football, on the betting lines CollegeBasketballData and
+# CollegeFootballData keep, which are of unknown timing: neither site says they are the
+# closing lines. `scripts/college_same_game.py` fitted the link in bands of the spread set
+# beforehand, 5 points wide in basketball and 7 in football, on earlier seasons, and
+# checked it on later ones, on the favourite covering with the over and again on the
+# favourite winning with the over.
+#
+# Where no link held but the data leaned one way on every season and on every provider
+# read, the band leans that way with a link of 0 (`Band.lean`), as the owner decided on
+# 2026-12-22: only the legs the lean makes likelier are listed, counted as unlinked.
+#
+# In college basketball, on teamrankings' lines for 2013 to 2023 (45,439 games), no band
+# held on the favourite covering, so it is 0. A favourite giving more than 5 points and up
+# to 15 leans a little the other way: -0.031 ± 0.013 from 5 to 10 and -0.059 ± 0.019 from
+# 10 to 15 on every season, and -0.020 to -0.075 on every provider. One giving more than 20
+# leans with the over: +0.109 ± 0.034 on every season, and +0.10 to +0.18 on every
+# provider. Winning with the over held for 10 to 15 points, at -0.070 ± 0.025 across 6,740
+# games, so a moneyline goes with the total there only beside its own spread, which it
+# does not narrow: the favourite's.
+#
+# In college football, on Bovada's lines for 2019 to 2025 between two FBS teams (4,539
+# games), only a favourite giving more than 21 points held: fitted on 2019 to 2022 at
+# +0.237 ± 0.086 (309 games), it raised the log-likelihood of 2023 to 2025 (284 games) by
+# 8.3 against 0. Fitted again on every season, it is +0.320 ± 0.060, across 593 games:
+# such a favourite covering goes with the over. Winning did not, and an upset did not go
+# with the total as the link says, so a moneyline goes with it only beside its own spread,
+# which it does not narrow: the favourite's.
+# A game with a team from outside FBS, which the tool cannot tell apart, was linked more
+# strongly, +0.582 ± 0.075 across 248 games, so only the legs the link makes likelier are
+# listed there (`_link_holds`). One giving more than 14 points and up to 21 leans with the
+# over too: +0.166 ± 0.060 on every season, and +0.16 to +0.30 on every provider.
+SIDE_TOTAL_LINKS: Mapping[str, tuple[Band, ...]] = {
+    NFL: (Band(math.inf, 0.0),),
+    NCAAB: (
+        Band(5.0, 0.0),
+        Band(10.0, 0.0, lean=-1),
+        Band(15.0, 0.0, moneyline=False, lean=-1),
+        Band(20.0, 0.0),
+        Band(math.inf, 0.0, lean=1),
+    ),
+    NCAAF: (
+        Band(14.0, 0.0),
+        Band(21.0, 0.0, lean=1),
+        Band(math.inf, 0.320, moneyline=False),
+    ),
+}
 
 # The sports the parlays were checked in. A promotion for any other gets none.
-MEASURED_SPORTS = frozenset({NFL})
+MEASURED_SPORTS = frozenset(SIDE_TOTAL_LINKS)
+# The sports player props are paired in: only the NFL's were measured with their games.
+PROP_SPORTS = frozenset({NFL})
+# The sports where the favourite's moneyline with the underdog's spread is listed, since
+# the favourite won by less than the points about as often on past games as the two legs'
+# chances said. Its chance is theirs added less 1, so a small error in either leg's chance
+# moves it most. In college football it came in 22.4% ± 1.0 of 1,703 games between two FBS
+# teams on Bovada's lines, where their chances gave 24.6%, and less often on DraftKings'
+# and ESPN Bet's too (`scripts/college_same_game.py`), so it is not listed there.
+NARROW_WIN_SPORTS = frozenset({NFL, NCAAB})
 
 # How many parlays of each size to show, each from a different game, so that a game the
 # book will not combine leaves others to try.
 SHOWN = 3
 
 SIDES = frozenset({MONEYLINE, SPREADS})
+
+_NORMAL = statistics.NormalDist()
 
 # The markets a same-game parlay of each size is built from, one leg from each: two legs
 # of one market on one game either cannot both win or repeat each other. So three is the
@@ -316,8 +410,10 @@ class SameGameParlay:
     # The fair price for the parlay cut by what each leg's price keeps for the book: what
     # the legs would make together if the book priced the parlay as it prices the legs.
     # For unlinked legs it is `separate_price`. For a moneyline with a spread, which a
-    # book prices as one, it is where the book's price is likelier to be. A prop's link is
-    # an estimate, so one that would make this longer than `separate_price` is not counted.
+    # book prices as one, it is where the book's price is likelier to be, and so it is for
+    # a side with the total the game's link makes likelier together (`link`). A prop's link
+    # is an estimate, so one that would make this longer than `separate_price` is not
+    # counted.
     likely_price: float
     # The shortest price worth taking with the boost: below it, the parlay loses money on
     # average, or the price is shorter than the promotion allows and gets no boost.
@@ -325,6 +421,9 @@ class SameGameParlay:
     # The expected profit if the book paid `likely_price`, or the longest price the
     # promotion allows when that is shorter, which ranks the parlays.
     expected_value: float
+    # The link of the game's margin with its points that the fair chance counts, from the
+    # favourite's side, where the parlay has legs on both: see `SIDE_TOTAL_LINKS`.
+    link: float = 0.0
 
     @property
     def event(self) -> Event:
@@ -358,31 +457,34 @@ class SameGameCheck:
         return self.qualifies and self.expected_value > 0.0
 
 
-def joint_chance(side: Leg, total: Leg, link: float = SIDE_TOTAL_LINK) -> float:
+def joint_chance(side: Leg, total: Leg, link: float | None = None) -> float:
     """The fair chance that a game's side and its total both win."""
     return chance((side, total), link)
 
 
-def chance(legs: Sequence[Leg], link: float = SIDE_TOTAL_LINK) -> float:
+def chance(legs: Sequence[Leg], link: float | None = None) -> float:
     """The fair chance that legs from one game, each a side or a total, all win.
 
     The legs on the margin win together where all of their lines are cleared, and so do
     the legs on the points. Legs whose lines cannot all be cleared, such as one team's
     moneyline with the other's points given, never win together. `link` is the
     correlation of the favourite's margin with the points, so it counts for the favourite
-    with the over and for the underdog with the under.
+    with the over and for the underdog with the under. Left out, it is the link of the
+    game's band, as `link_for` finds it, whichever legs these are, and a ValueError where
+    the band is not known. Which legs that link was measured for, and so are listed, is
+    `_measured`'s to say.
     """
     margin = [leg for leg in legs if leg.market in SIDES]
     points = [leg for leg in legs if leg.market == TOTALS]
     if len(margin) + len(points) != len(legs):
         raise ValueError("a same-game parlay here has only sides and totals")
+    if link is None:
+        link = link_for(legs)
+        if link is None:
+            raise ValueError("how this game's margin goes with its points was not measured")
     # The margin is counted from the side of the team the first leg on it names, so the
     # legs alone say which way it runs.
-    team = margin[0].outcome.name.casefold() if margin else ""
-
-    def ours(leg: Leg) -> bool:
-        return leg.outcome.name.casefold() == team
-
+    ours = _team(margin)
     first = _range(margin, ours)
     second = _range(points, _over)
     if first is None or second is None:
@@ -392,6 +494,155 @@ def chance(legs: Sequence[Leg], link: float = SIDE_TOTAL_LINK) -> float:
     if margin and not _favoured(margin, ours):
         link = -link
     return copula.rectangle(first, second, link)
+
+
+def _team(margin: Sequence[Leg]) -> Callable[[Leg], bool]:
+    """Whether a leg on the margin is for the team the first of them names."""
+    team = margin[0].outcome.name.casefold() if margin else ""
+
+    def ours(leg: Leg) -> bool:
+        return leg.outcome.name.casefold() == team
+
+    return ours
+
+
+def side_total_band(event: Event, spread: float | None) -> Band | None:
+    """How a game's margin goes with its points, as `SIDE_TOTAL_LINKS` has it for its
+    sport, where the favourite gives `spread` points.
+
+    None for a sport that was not measured, or one with bands of the spread when no spread
+    is known.
+    """
+    bands = SIDE_TOTAL_LINKS.get(event.sport)
+    if bands is None:
+        return None
+    if len(bands) == 1:
+        return bands[0]
+    if spread is None:
+        return None
+    return next(band for band in bands if abs(spread) <= band.top)
+
+
+def game_spread(legs: Sequence[Leg]) -> float | None:
+    """The points the favourite gives in the legs' game: a spread's among the legs, or else
+    the middle of those the game's books were read at. None where no spread was read."""
+    for leg in legs:
+        if leg.market == SPREADS and leg.outcome.point is not None:
+            return abs(leg.outcome.point)
+    points = [
+        abs(outcome.point)
+        for book in (legs[0].event.books if legs else ())
+        if (market := book.market(SPREADS)) is not None
+        for outcome in market.outcomes
+        if outcome.point is not None
+    ]
+    return statistics.median(points) if points else None
+
+
+# Legs all on the margin or all on the points, which no link joins.
+APART = Band(math.inf, 0.0)
+
+
+def band_for(legs: Sequence[Leg]) -> Band | None:
+    """How the margin goes with the points for legs from one game: `APART` where they are
+    all on one of the two, and otherwise the game's band, as `side_total_band` finds it."""
+    markets = {leg.market for leg in legs}
+    if not markets & SIDES or TOTALS not in markets:
+        return APART
+    return side_total_band(legs[0].event, game_spread(legs))
+
+
+def link_for(legs: Sequence[Leg]) -> float | None:
+    """The link of the margin with the points for legs from one game, from `band_for`, or
+    None where the band is not known. It is the band's whichever legs these are: see
+    `_measured` for the legs it was measured for."""
+    band = band_for(legs)
+    return None if band is None else band.link
+
+
+def _link_holds(legs: Sequence[Leg], band: Band) -> bool:
+    """Whether the band's link was measured for the legs.
+
+    Where a moneyline was not found to go with the total at the band's link, the legs on
+    the margin must win where a spread among them does: a moneyline beside its own team's
+    spread, which it does not narrow, but not one alone or with the other team's. Where
+    the band leans, only the legs its lean makes likelier together are listed
+    (`_likelier`). Where the link is counted, in college football past 21 points, a game
+    with a team from outside FBS, which the tool cannot tell apart, was linked more
+    strongly, so the others would be counted too likely. Where the link is 0 and the band
+    leans, the others would be counted likelier than the data say, and those listed may be
+    counted a little less likely than they are.
+    """
+    margin = [leg for leg in legs if leg.market in SIDES]
+    points = [leg for leg in legs if leg.market == TOTALS]
+    if not margin or not points:
+        return True
+    if band.lean and not _likelier(margin, points, band.lean):
+        return False
+    if band.moneyline:
+        return True
+    ours = _team(margin)
+    spreads = [leg for leg in margin if leg.market == SPREADS]
+    return bool(spreads) and _range(margin, ours) == _range(spreads, ours)
+
+
+def _likelier(margin: Sequence[Leg], points: Sequence[Leg], lean: int) -> bool:
+    """Whether a link that leans `lean`'s way, from the favourite's side, makes legs on the
+    margin and on the points likelier to win together than unlinked.
+
+    Leaning 1, the favourite's side, won on the top of its margin, goes with the over, and
+    the underdog's with the under; leaning -1, the other way. It is the sign of the chance's
+    slope where the link is 0 (`_slope`).
+
+    The favourite winning by less than the points is won on a part between, so which way
+    it leans turns on how winning and covering each go with the points, and those were not
+    measured closely enough to say. In college basketball from 5 to 10 points, winning with
+    the over measured -0.043 ± 0.015 and covering -0.031 ± 0.013: counted apart, they put
+    it with the over, where one link for both would list it, a little less likely than
+    unlinked for a favourite of 75% or less. Past 20, winning measured +0.124 ± 0.128. So
+    where a band leans it is not listed with the points, rather than risk counting it
+    likelier.
+    """
+    ours = _team(margin)
+    first, second = _range(margin, ours), _range(points, _over)
+    if first is None or second is None:
+        # They never win together.
+        return False
+    if first[0] > 0.0 and first[1] < 1.0:
+        # A part between: the favourite winning by less than the points.
+        return False
+    if not _favoured(margin, ours):
+        lean = -lean
+    return lean * _slope(first) * _slope(second) > 0.0
+
+
+def _slope(part: tuple[float, float]) -> float:
+    """A number's share in how the chance that it lands in `part`, a range on the scale of
+    chances, together with a second number moves as a link between the two grows from 0:
+    the normal density at the part's top less that at its bottom. The chance moves at the
+    two numbers' shares multiplied. Below 0 for a top part, above 0 for a bottom part, and
+    for a part between, the sign of the end it is centred towards."""
+    low, top = part
+    return _density(top) - _density(low)
+
+
+def _density(chance: float) -> float:
+    """The standard normal density at the point below which `chance` of it lies: 0 at
+    either end."""
+    if chance <= 0.0 or chance >= 1.0:
+        return 0.0
+    return _NORMAL.pdf(_NORMAL.inv_cdf(chance))
+
+
+def _measured(legs: Sequence[Leg], band: Band) -> bool:
+    """Whether the legs' chance rests on what was checked for their sport: the band's link
+    (`_link_holds`), and a moneyline with the other team's spread only in
+    `NARROW_WIN_SPORTS`."""
+    names = {leg.market: leg.outcome.name.casefold() for leg in legs if leg.market in SIDES}
+    narrow = len(names) == len(SIDES) and names[MONEYLINE] != names[SPREADS]
+    if narrow and legs[0].event.sport not in NARROW_WIN_SPORTS:
+        return False
+    return _link_holds(legs, band)
 
 
 def latent_joint(first: float, second: float, link: float) -> float:
@@ -507,6 +758,30 @@ def lists_same_game(promotion: ParlayBoost) -> bool:
     return bool(MEASURED_SPORTS & set(promotion.sports))
 
 
+def needs_spread(promotion: ParlayBoost, sport: str, markets: Collection[str]) -> bool:
+    """Whether the promotion's same-game parlays in `sport` need its games' spreads read
+    beside `markets`, the ones it reads there.
+
+    Where the sport's side goes with its total by band of the spread, a moneyline with the
+    total is listed only once the game's spread is known (`side_total_band`), and a
+    promotion that names no spread would otherwise list none, or list one only when another
+    promotion happened to read the spreads.
+    """
+    return (
+        promotion.parlay_type != "across_games"
+        and len(SIDE_TOTAL_LINKS.get(sport, ())) > 1
+        and promotion.boost_for(2) is not None
+        and {MONEYLINE, TOTALS} <= set(markets)
+        and SPREADS not in markets
+    )
+
+
+def covers_prop_sport(promotion: ParlayBoost) -> bool:
+    """Whether the promotion covers a sport whose player props can go in its same-game
+    parlays: one where how a prop goes with its game was measured."""
+    return bool(PROP_SPORTS & set(promotion.sports))
+
+
 def candidates(
     promotion: ParlayBoost, legs: Sequence[Leg], players: Players | None = None
 ) -> tuple[SameGameParlay, ...]:
@@ -521,9 +796,10 @@ def candidates(
     kept: the book's own price may fall inside. A moneyline with a spread on a whole
     number is left out, since a push on the spread changes what the parlay pays.
 
-    A player prop is used only with `players`, where its player is found on one of the
-    game's two teams at a position its links were measured for. Past three legs, every
-    parlay has one: a game's sides and total give three legs at most.
+    A player prop is used only with `players`, in a sport in `PROP_SPORTS`, where its
+    player is found on one of the game's two teams at a position its links were measured
+    for. Past three legs, every parlay has one: a game's sides and total give three legs at
+    most.
     """
     if not lists_same_game(promotion):
         return ()
@@ -581,13 +857,17 @@ def _pieces(
     players: Players | None,
 ) -> dict[str, list[_Piece]]:
     """Each game's sides and total, then its props that could be placed, for each game
-    with a prop. None without `players`."""
+    with a prop in a sport in `PROP_SPORTS`. None without `players`."""
     if players is None:
         return {}
     floor = promotion.min_leg_price
     placed: dict[str, list[_Piece]] = {}
     for prop in legs:
-        if family(prop.market) not in PROP_LINKS or (floor is not None and prop.price < floor):
+        if (
+            prop.event.sport not in PROP_SPORTS
+            or family(prop.market) not in PROP_LINKS
+            or (floor is not None and prop.price < floor)
+        ):
             continue
         piece = _placed(prop, players)
         if piece is not None:
@@ -769,7 +1049,8 @@ def _margin(
     measured. The favourite's moneyline with the underdog's spread wins when the favourite
     wins by less than the points. The props' links with that narrow win were measured as
     no better than none (`scripts/narrow_win_prop.py`), and the margin with the total as
-    `SIDE_TOTAL_LINK`, 0, so its chance and the rest's multiply. The underdog's moneyline
+    unlinked in the one sport props are paired in (`SIDE_TOTAL_LINKS`, `PROP_SPORTS`), so
+    its chance and the rest's multiply. The underdog's moneyline
     with the favourite's spread never wins: None. So does a spread on a whole number, where
     a push changes what the parlay pays: it would be left out of the list in the end, and
     left in, it can take the search's place from parlays that could be listed.
@@ -816,8 +1097,11 @@ def _pair_link(first: _Piece, second: _Piece) -> float | None:
         return _prop_game_link(prop, game.leg)
     if {first.leg.market, second.leg.market} in ({MONEYLINE, TOTALS}, {SPREADS, TOTALS}):
         side, total = (first, second) if first.leg.market in SIDES else (second, first)
+        band = band_for((side.leg, total.leg))
+        if band is None or not _link_holds((side.leg, total.leg), band):
+            return None
         # The link is counted from the favourite's margin with the over.
-        return SIDE_TOTAL_LINK if _favourite(side.leg) == _over(total.leg) else -SIDE_TOTAL_LINK
+        return band.link if _favourite(side.leg) == _over(total.leg) else -band.link
     return None
 
 
@@ -886,12 +1170,19 @@ def _best(
 def _parlay(
     promotion: ParlayBoost, legs: Sequence[Leg], boost: float, probability: float | None = None
 ) -> SameGameParlay | None:
-    """The parlay with its prices and value. `probability` is given for a prop pair, and
-    otherwise found from the legs."""
+    """The parlay with its prices and value. `probability` is given for a parlay with a
+    prop, and otherwise found from the legs, with the link of the game's margin with its
+    points. Legs whose chance was not checked for their sport give none: see
+    `side_total_band` and `_measured`."""
     if _pushes(legs):
         return None
+    link = 0.0
     if probability is None:
-        probability = chance(legs)
+        band = band_for(legs)
+        if band is None or not _measured(legs, band):
+            return None
+        link = band.link
+        probability = chance(legs, link)
     if probability <= 0.0:
         # The legs cannot all win, or the books' chances leave no room for it.
         return None
@@ -918,7 +1209,7 @@ def _parlay(
     value = valuation.profit_boost(stake, best, boost, promotion.max_extra).expected_value(
         probability
     )
-    return SameGameParlay(tuple(legs), probability, price, likely, needed, value)
+    return SameGameParlay(tuple(legs), probability, price, likely, needed, value, link)
 
 
 def boost_for(promotion: ParlayBoost, parlay: SameGameParlay) -> float:

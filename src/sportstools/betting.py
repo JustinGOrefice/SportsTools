@@ -13,7 +13,7 @@ from sportstools.bets.bankroll import Standing, find_rules, standing
 from sportstools.bets.log import read_log
 from sportstools.config import Settings
 from sportstools.odds.consensus import CONSENSUS_BOOKS, alternate_line
-from sportstools.odds.models import FEATURED_MARKETS, OWNER_BOOKS, Event, OddsSource
+from sportstools.odds.models import FEATURED_MARKETS, OWNER_BOOKS, SPREADS, Event, OddsSource
 from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.the_odds_api import NFL, ODDS_MAX_AGE, KeptPrices, credit_cost
 from sportstools.promos.models import (
@@ -26,7 +26,7 @@ from sportstools.promos.models import (
 from sportstools.promos.optimizer import recommend
 from sportstools.promos.players import Players, from_sleeper
 from sportstools.promos.report import PromoReport
-from sportstools.promos.same_game import SameGameCheck
+from sportstools.promos.same_game import PROP_SPORTS, SameGameCheck, needs_spread
 from sportstools.promos.same_game import check as check_price
 from sportstools.sleeper import SleeperClient, SleeperError
 from sportstools.smart_bets.finder import (
@@ -60,17 +60,21 @@ def promo_markets(active: Sequence[AnyPromotion], offered: PaMarkets) -> dict[st
     sport, is not. A boosted price is left out, and so are the player props and alternate
     lines of a profit boost or a parlay boost: they are read one game at a time, by
     `game_reads`. An Early Win reads only the sports it was measured for, the only ones it
-    is valued in.
+    is valued in. The spreads are read beside a moneyline and a total whose same-game
+    parlays need each game's spread to be listed (`needs_spread`), as in college games.
     """
     searching = [promotion for promotion in active if not isinstance(promotion, BoostedPrice)]
     wanted: dict[str, set[str]] = {}
     for promotion in searching:
+        parlay = parlay_terms(promotion)
         for sport in promotion.valued_sports:
             listed = {
                 market
                 for market in main_markets(promotion)
                 if offered.offers(promotion.book, sport, market)
             }
+            if parlay is not None and needs_spread(parlay, sport, listed):
+                listed.add(SPREADS)
             if listed:
                 wanted.setdefault(sport, set()).update(listed)
     return {sport: sorted(markets) for sport, markets in sorted(wanted.items())}
@@ -104,23 +108,32 @@ def prop_markets(promotion: AnyPromotion, sport: str, offered: PaMarkets) -> tup
 
 
 def pairs_props(active: Sequence[AnyPromotion], offered: PaMarkets) -> bool:
-    """Whether a parlay boost among the active promotions reads player props, which its
-    same-game parlays pair with their games once each player's team is known. A game's
-    alternate lines are read one game at a time too, but have no player."""
+    """Whether a parlay boost among the active promotions reads player props in a sport
+    whose same-game parlays pair them (`PROP_SPORTS`), once each player's team is known. A
+    game's alternate lines are read one game at a time too, but have no player."""
     return any(
         takes_parlays(promotion)
+        and sport in PROP_SPORTS
         and any(not alternate_line(market) for market in prop_markets(promotion, sport, offered))
         for promotion in active
         for sport in promotion.sports
     )
 
 
+def parlay_terms(promotion: AnyPromotion) -> ParlayBoost | None:
+    """The parlays a promotion takes, as a parlay boost: itself, or a profit boost's that
+    takes parlays. None for any other."""
+    if isinstance(promotion, ParlayBoost):
+        return promotion
+    if isinstance(promotion, ProfitBoost) and promotion.parlays:
+        return promotion.as_parlay()
+    return None
+
+
 def takes_parlays(promotion: AnyPromotion) -> bool:
     """Whether a promotion lists same-game parlays: a parlay boost, or a profit boost that
     takes parlays."""
-    return isinstance(promotion, ParlayBoost) or (
-        isinstance(promotion, ProfitBoost) and promotion.parlays
-    )
+    return parlay_terms(promotion) is not None
 
 
 def players_from(client: SleeperClient) -> Players | None:
@@ -304,15 +317,21 @@ def promo_report(  # noqa: PLR0913, PLR0917 - the list and the rules sit beside 
     offered: PaMarkets,
     rules: Standing | None = None,
     players: Players | None = None,
+    *,
+    read_for: Sequence[AnyPromotion] | None = None,
 ) -> PromoReport:
     """Read the prices the active promotions need, and find the best use of each.
 
     Only markets on the Pennsylvania markets list, `offered`, are recommended or hedged
     in. With `rules`, a stake or a hedge of the owner's own money that is over them is
     marked. With `players`, a parlay boost's player props are paired with their games.
+    With `read_for`, the prices read are the ones those promotions need, as a report of
+    them all read them, and `active` is a few of them.
     """
     events: Mapping[str, Sequence[Event]] = (
-        read_promo_prices(active, source, now, offered) if active else {}
+        read_promo_prices(active if read_for is None else read_for, source, now, offered)
+        if active
+        else {}
     )
     usage = source.usage() if active else None
     recommendations = recommend(active, events, now, offered=offered, players=players)

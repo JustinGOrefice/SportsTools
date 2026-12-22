@@ -23,9 +23,10 @@ and the backtest. It can also send the lineup alerts to your phone before each r
 kickoffs, and a weekly digest before each week's first game. [ROADMAP.md](ROADMAP.md) has
 the plan, the phases and the legal and compliance rules that all work here follows.
 
-This is a personal project. It is not affiliated with Sleeper, FanDuel, DraftKings, the NFL
-or nflverse, and nothing in it is betting advice. Sports betting is for people aged 21 and over. If
-gambling is a problem for you or someone you know, call 1-800-GAMBLER.
+This is a personal project. It is not affiliated with Sleeper, FanDuel, DraftKings, the NFL,
+nflverse, CollegeFootballData or CollegeBasketballData, and nothing in it is betting advice.
+Sports betting is for people aged 21 and over. If gambling is a problem for you or someone
+you know, call 1-800-GAMBLER.
 
 ## Quick start
 
@@ -1401,6 +1402,10 @@ uv run sportstools promos --cost     # what reading the prices would cost; reads
 changes the default. Prices under 10 minutes old are reused; `--refresh` reads them again,
 which costs credits.
 
+The report and `promos --list` show each promotion's limits beside it. Its sport is among
+them when it covers more than one, or one other than its kind's own: the NFL, or the NBA for
+an Early Win. So a boost for college basketball alone says `sport: basketball_ncaab`.
+
 A promotion is over once its `expires` has passed, or once its `kickoff_to` has, since
 none of its games is left to bet on. `promos`, `promos --list` and the web app's
 Promotions page take it out of the file as they read it, with the comment lines just above
@@ -1454,7 +1459,7 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   ([#139](https://github.com/JustinGOrefice/SportsTools/issues/139))
 - **Same-game parlays to look up.** The tool cannot see a book's own price for several
   legs from one game, so it does not pick one. For a parlay boost that gives a boost on
-  two legs, it lists up to three NFL games' best pair, from the prices it already reads:
+  two legs, it lists up to three games' best pair, from the prices it already reads:
   a side (moneyline or spread) with the total, a team's moneyline with a half-point
   spread from the same game, or, when the promotion's `markets` name player props beside
   the total or a side, a prop with its game's total or a side. For one that gives a boost
@@ -1471,7 +1476,9 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   ```
 
   That says what the price is worth with the boost for that many legs and, when it is
-  worth taking, prints the `bets add` command that logs it once you place it.
+  worth taking, prints the `bets add` command that logs it once you place it. Within ten
+  minutes of the report it uses the prices the report read, at no cost, so it checks the
+  parlay the report numbered, even for a promotion that names fewer markets than another.
   `--promotion` alone reports one promotion. The web app's Promotions page has a box
   under each parlay for the same check. For a side with the total, the fair chance is
   the two legs' chances multiplied: on nflverse's schedules for 1999 to 2025, a game's
@@ -1483,18 +1490,82 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   The underdog's moneyline with the favourite's spread never wins and is not listed, and
   neither is a spread on a whole number, where a push changes what the parlay pays.
   `scripts/same_game_sides.py` checks these chances on past games
-  ([#128](https://github.com/JustinGOrefice/SportsTools/issues/128)). Three legs put the
-  two together: the chance on the margin, from the moneyline and the spread, times the
-  total's, since on 2006 to 2025 the margin and the total were again measured as
-  unlinked, and `scripts/same_game_three_legs.py` measures it again
+  ([#128](https://github.com/JustinGOrefice/SportsTools/issues/128)). A spread or a total
+  on a whole number is still listed beside the total or a side, and the list and the price
+  check say that such a leg can push, which takes it out of the parlay and shortens its
+  price. Three legs put the two together: the chance on the margin, from the moneyline and
+  the spread, times the total's, since on 2006 to 2025 the margin and the total were again
+  measured as unlinked, and `scripts/same_game_three_legs.py` measures it again
   ([#127](https://github.com/JustinGOrefice/SportsTools/issues/127)). `ROADMAP.md` has the
   figures. A book may refuse to combine a moneyline with a spread; if the app refuses a
   parlay, try the next. Four or five legs need a prop among them, and six or more are not
-  listed. Only NFL games are listed, because the links between a same-game parlay's legs
-  were measured only for the NFL. A promotion for another sport, such as an NBA same-game
-  boost, says so: a boost for same-game parlays alone says it in place of "none fits", and
-  one that takes any parlay says it beside the parlay across games it recommends
+  listed. Only NFL, college basketball and college football games are listed, because the
+  links between a same-game parlay's legs were measured only for those: see below for the
+  college games. A promotion for another sport, such as an NBA same-game boost, says so: a
+  boost for same-game parlays alone says it in place of "none fits", and one that takes
+  any parlay says it beside the parlay across games it recommends
   ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)).
+- **College basketball and college football.** Their same-game parlays are a game's
+  moneyline, spread and total, two or three legs as above, with no player props: how a
+  prop goes with its game was measured only for the NFL. `scripts/college_same_game.py`
+  measured the rest on CollegeBasketballData's and CollegeFootballData's betting lines and
+  final scores, each sport on its own, fitting on earlier seasons and checking on later
+  ones. Those lines are of unknown timing: neither site says they are the closing lines,
+  so the figures rest on lines that may have been taken before the close. In college
+  basketball, on teamrankings' lines for 2013 to 2023 (45,439 games), no link between a
+  game's side and its total held up, fitted on earlier seasons and checked on later ones,
+  so they are counted as unlinked. Still, on every season and every provider, a favourite
+  giving more than 5 points and up to 15 covered or won with the over a little less often
+  than that, and one giving more than 20 a little more often. There, as the owner decided
+  on 2026-12-22, only the side with the total that lean makes likelier is listed, at the
+  unlinked chance, so the tool may count it a little less likely than it is but never
+  likelier: from 5 to 15 points the favourite's side with the under or the underdog's with
+  the over, and past 20 the favourite's with the over or the underdog's with the under.
+  The favourite winning by less than the points does not go with the total there: which
+  way it leans turns on how winning and covering each go with the total, which were not
+  measured closely enough to say. Where it gives 10 to 15, the favourite winning with the
+  over held up as less likely, so a moneyline goes with the total there only as the
+  favourite's, beside its own spread. In college football, on Bovada's lines for 2019 to
+  2025 between two FBS teams (4,539 games), they are counted as unlinked where the
+  favourite gives 21 points or fewer, though from more than 14 points to 21 it covered
+  with the over a little more often on every season and every provider. There, in the same
+  way, only the favourite's side with the over, or the underdog's with the under, is
+  listed. Past 21 points, the favourite covering went with the over: fitted on 2019 to
+  2022 at +0.24, the link held up on 2023 to 2025, and fitted again on every season it is
+  +0.32, which the fair chance counts. There only the favourite's spread with the over, or
+  the underdog's with the under, is listed, and a moneyline only as the favourite's,
+  beside its spread with the over: an upset did not go with the total as the link says,
+  and a game with a team from outside FBS, which the tool cannot tell apart from the
+  others, was linked more strongly (+0.58). Each band of points takes in its top, as the
+  measuring did: a favourite giving exactly 5, 10, 14, 15, 20 or 21 points is in the band
+  that ends there. In both sports a moneyline with the total is listed only for a game
+  whose spread was read, which tells its band, so a promotion that names a moneyline and
+  the total but no spread reads the spreads too, for a credit more. It reads them even
+  where the Pennsylvania markets list leaves them out at its book, though none is then
+  recommended, and the report says so. The favourite's moneyline with the underdog's spread is
+  not listed in college football: the favourite won by less than the points in 22.4% of
+  1,703 games, where the legs' chances gave 24.6%. In college basketball it is listed, as
+  in the NFL. Bowl games and the basketball tournaments count like any other game. The
+  report and the price check say where each sport was measured and credit that site, as
+  their terms suggest. Data provided by CollegeFootballData.com and
+  CollegeBasketballData.com. `ROADMAP.md` has the figures. To measure them again, set your
+  own free key as `CFBD_API_KEY` in `.env`, which only the script reads, and fetch once:
+
+  ```bash
+  uv run python scripts/college_same_game.py --sport ncaab --fetch --env-file .env
+  uv run python scripts/college_same_game.py --sport ncaaf --fetch --env-file .env
+  uv run python scripts/college_same_game.py --sport ncaaf --teams other
+  uv run python scripts/college_same_game.py --sport ncaaf --provider "ESPN Bet" --first 2023 --split 2024
+  ```
+
+  The free tier allows 1,000 calls a month for both sites together. The two fetches above
+  take 69: 55 for basketball's 11 seasons, five slices each, and 14 for football's seven,
+  regular season and postseason apart. The last two commands read only what those
+  fetched. Before its first call a run asks the site how many calls are left, which costs
+  none, and it stops when fewer than 450 are left or after 150 calls. Every answer is kept
+  in the tool's cache, outside the repository, and a run without `--fetch` reads only the
+  cache, for nothing, so a season not yet over is refused. Nothing fetched is ever
+  committed, as the sites' terms require: only the figures fitted on it.
 - **Props in a same-game parlay.** A player prop goes with its game: a quarterback's
   passing yards with the over, a running back's rushing yards with their team's side. On
   nflverse's player stats for 2006 to 2025, `scripts/prop_link.py` measured that link for
@@ -1802,8 +1873,11 @@ approve the NFL's moneyline, spread and total as wagers on professional games (5
 Code § 1401a.6), but neither book publishes its list of Pennsylvania wagers, so check a
 market in the book's app before you rely on it, take out any it does not offer, and add
 others as you see them. A market that is not on the list is never read, which also
-saves credits. A list that is missing or cannot be read stops `promos` and `smart-bets`,
-and `SPORTSTOOLS_MARKETS_FILE` points to another file.
+saves credits, with one exception: a college game's spreads, which a same-game parlay
+boost reads to tell how a moneyline goes with the total ("College basketball and college
+football", under Promotions), and the report then says so. A list that is missing or
+cannot be read stops `promos` and `smart-bets`, and `SPORTSTOOLS_MARKETS_FILE` points to
+another file.
 
 ## Bet log
 
@@ -3061,7 +3135,8 @@ scripts/            `serve.sh`, which builds and runs the web app, `phone-cert.s
                     which applies the repository's settings and rulesets, and the Python
                     scripts that measured the figures README and ROADMAP cite
                     (`backtest_stash.py`, `same_game_*.py`, `prop_*.py`,
-                    `narrow_win_prop.py`, `early_win.py`, `check_reseeding.py`)
+                    `narrow_win_prop.py`, `early_win.py`, `college_same_game.py`,
+                    `check_reseeding.py`)
 .github/            CI workflows, Dependabot, issue and PR templates, rulesets
 ```
 

@@ -35,9 +35,9 @@ from sportstools.odds.consensus import (
     selection,
 )
 from sportstools.odds.maths import Hedge, MarginMethod, american_from_decimal
-from sportstools.odds.models import BOOK_NAMES, Event, Market, Outcome
+from sportstools.odds.models import BOOK_NAMES, SPREADS, Event, Market, Outcome
 from sportstools.odds.pa_markets import LIST_NAME, PaMarkets
-from sportstools.odds.the_odds_api import NFL
+from sportstools.odds.the_odds_api import NCAAB, NCAAF, NFL
 from sportstools.promos import early_win, valuation
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import (
@@ -56,9 +56,12 @@ from sportstools.promos.players import Players
 from sportstools.promos.same_game import (
     MEASURED_SPORTS,
     PROP_LINKS,
+    PROP_SPORTS,
     SameGameParlay,
     candidates,
+    covers_prop_sport,
     lists_same_game,
+    needs_spread,
 )
 from sportstools.promos.valuation import Position
 
@@ -114,19 +117,46 @@ SAME_GAME_ONLY = (
 )
 NO_SAME_GAME = (
     "It is for same-game parlays alone, and none fits it: the tool lists same-game parlays "
-    "from NFL games for you to look up, of two or three legs from a game's moneyline, spread "
-    "and total, or up to five with player props among them."
+    "from NFL, college football and college basketball games for you to look up, of two or "
+    "three legs from a game's moneyline, spread and total, or in the NFL up to five with "
+    "player props among them."
 )
+# Which same-game parlays of a college game are not listed, as `same_game._measured` and
+# the bands of `SIDE_TOTAL_LINKS` have it: said beside the line that none fits, since the
+# notes that say it beside listed parlays are not shown then.
+COLLEGE_LEFT_OUT = {
+    NCAAB: (
+        "In college basketball a moneyline goes with the total only in a game whose spread "
+        "was read. Where the favourite gives more than 5 points and up to 15, a side goes "
+        "with the total only as the favourite's with the under or the underdog's with the "
+        "over, and where it gives more than 20 only as the favourite's with the over or the "
+        "underdog's with the under, and in both the favourite winning by less than the "
+        "points does not go with the total. Where it gives more than 10 and up to 15, a "
+        "moneyline goes with the total only as the favourite's, beside its own spread."
+    ),
+    NCAAF: (
+        "In college football a moneyline goes with the total only in a game whose spread was "
+        "read. Where the favourite gives more than 14 points, a side goes with the total only "
+        "as the favourite's with the over or the underdog's with the under, and past 21 a "
+        "moneyline only as the favourite's, beside its own spread. The favourite's moneyline "
+        "with the underdog's spread is never listed."
+    ),
+}
 # Why none is listed for a sport other than those in `MEASURED_SPORTS`.
-UNMEASURED = "the links between a same-game parlay's legs were measured only for the NFL"
+UNMEASURED = (
+    "the links between a same-game parlay's legs were measured only for the NFL, college "
+    "football and college basketball"
+)
+# Why no player prop is paired in a sport in `MEASURED_SPORTS` but not in `PROP_SPORTS`.
+PROPS_UNMEASURED = "how a player prop goes with its game was measured only for the NFL"
 
 # How the reports name a sport, by The Odds API's key for it, as in "for the NBA". A sport
 # missing here is named by its key.
 SPORT_NAMES: dict[str, str] = {
     NFL: "the NFL",
-    "americanfootball_ncaaf": "college football",
+    NCAAF: "college football",
     "basketball_nba": "the NBA",
-    "basketball_ncaab": "college basketball",
+    NCAAB: "college basketball",
     "icehockey_nhl": "the NHL",
     "baseball_mlb": "MLB",
 }
@@ -265,7 +295,8 @@ def recommend(  # noqa: PLR0913 - the list and the player teams are optional, by
         if left_out:
             # A promotion with no play says why in place of the usual line, so it is kept.
             said = found.remarks or (() if found.unhedged else (NO_FIT,))
-            found = replace(found, remarks=(*said, _partly_listed(promotion, left_out)))
+            spreads = _spreads_read(promotion, left_out)
+            found = replace(found, remarks=(*said, _partly_listed(promotion, left_out), *spreads))
         recommendations.append(_with_pushes(found))
     return recommendations
 
@@ -413,6 +444,35 @@ def _partly_listed(promotion: AnyPromotion, left_out: Sequence[tuple[str, str]])
     )
 
 
+def _spreads_read(promotion: AnyPromotion, left_out: Sequence[tuple[str, str]]) -> tuple[str, ...]:
+    """What a promotion is told when its games' spreads were read though the list leaves
+    them out at its book: its same-game parlays pair a moneyline with the total only in a
+    game whose spread is known (`needs_spread`), as the prices were read for it."""
+    if isinstance(promotion, ParlayBoost):
+        parlay = promotion
+    elif isinstance(promotion, ProfitBoost) and promotion.parlays:
+        parlay = promotion.as_parlay()
+    else:
+        return ()
+    sports = [
+        SPORT_NAMES.get(sport, sport)
+        for sport in promotion.valued_sports
+        if (sport, SPREADS) in left_out
+        and needs_spread(
+            parlay,
+            sport,
+            {market for market in promotion.main_markets if (sport, market) not in left_out},
+        )
+    ]
+    if not sports:
+        return ()
+    return (
+        f"Its {_and(sports)} spreads were read all the same, for a credit, though none is "
+        "recommended: a moneyline goes with the total in a same-game parlay only where the "
+        "game's spread is known, which tells its band.",
+    )
+
+
 def position(
     promotion: BonusBet | ProfitBoost | NoSweat | DepositMatch | BetAndGet, price: float
 ) -> Position:
@@ -492,8 +552,26 @@ def _props_said(
     # measured `_with_unmeasured` says why none is listed.
     pairs = parlay.parlay_type != "across_games" and lists_same_game(parlay)
     player_props = [market for market in props if not alternate_line(market)]
-    if player_props and pairs and (unpaired := _unpaired(player_props, players)):
-        said.append(unpaired)
+    if player_props and pairs:
+        # Sleeper's player list is read only for a prop read in a sport that pairs props.
+        asked = any(
+            sport in PROP_SPORTS and (sport, market) not in left_out
+            for sport in parlay.sports
+            for market in player_props
+        )
+        if covers_prop_sport(parlay) and (
+            unpaired := _unpaired(player_props, players, asked=asked)
+        ):
+            said.append(unpaired)
+        if unpropped := [
+            SPORT_NAMES.get(sport, sport)
+            for sport in parlay.sports
+            if sport in MEASURED_SPORTS and sport not in PROP_SPORTS
+        ]:
+            said.append(
+                "The tool pairs no player props in same-game parlays for "
+                f"{_and(unpropped)}: {PROPS_UNMEASURED}."
+            )
     alternates = [market for market in props if alternate_line(market)]
     if alternates and pairs:
         said.append(
@@ -503,9 +581,11 @@ def _props_said(
     return said
 
 
-def _unpaired(props: Collection[str], players: Players | None) -> str | None:
-    """Which of a parlay boost's player props are not paired in same-game parlays, and why."""
-    if players is None:
+def _unpaired(props: Collection[str], players: Players | None, *, asked: bool) -> str | None:
+    """Which of a parlay boost's player props are not paired in same-game parlays, and why.
+    `asked` says whether each player's team was asked for, as it is only for a prop read in
+    a sport that pairs props."""
+    if players is None and asked:
         return (
             "Its player props are not paired in same-game parlays: that needs each player's "
             "team, from Sleeper's player list, which could not be read."
@@ -1000,8 +1080,13 @@ def _parlay_recommendation(
     # parlays across games alone.
     same_game = _same_game(promotion, legs, players)
     if promotion.parlay_type == "same_game":
-        said = SAME_GAME_ONLY if same_game else NO_SAME_GAME
-        return Recommendation(promotion, remarks=(said,), same_game=same_game)
+        if same_game:
+            return Recommendation(promotion, remarks=(SAME_GAME_ONLY,), same_game=same_game)
+        # A college game's parlays are fewer than an NFL game's, so this says which.
+        college = tuple(
+            COLLEGE_LEFT_OUT[sport] for sport in promotion.sports if sport in COLLEGE_LEFT_OUT
+        )
+        return Recommendation(promotion, remarks=(NO_SAME_GAME, *college))
     if not promotion.open_ended:
         ((count, _),) = promotion.schedule
         return Recommendation(promotion, _best_parlay(promotion, legs, count), same_game=same_game)

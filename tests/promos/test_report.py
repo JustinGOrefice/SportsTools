@@ -286,7 +286,8 @@ def test_limits_list_a_kickoff_window_and_more_than_one_sport() -> None:
     assert limits(until) == ["games that kick off by Sun Dec 13, 3:00 AM EST"]
     assert limits(after) == ["games that kick off from Sat Dec 19"]
     assert limits(combat) == ["sports: mma_mixed_martial_arts, boxing_boxing"]
-    assert limits(hockey) == []
+    # One sport is shown too when it is not the NFL, the kind's own.
+    assert limits(hockey) == ["sport: icehockey_nhl"]
 
 
 def test_limits_lists_only_what_was_entered() -> None:
@@ -858,8 +859,9 @@ def test_a_same_game_only_boost_says_why_it_has_no_parlay_across_games() -> None
     assert lines[start + 1 : start + 2] == [
         (
             "  It is for same-game parlays alone, and none fits it: the tool lists same-game "
-            "parlays from NFL games for you to look up, of two or three legs from a game's "
-            "moneyline, spread and total, or up to five with player props among them."
+            "parlays from NFL, college football and college basketball games for you to look "
+            "up, of two or three legs from a game's moneyline, spread and total, or in the NFL "
+            "up to five with player props among them."
         ),
     ]
 
@@ -874,11 +876,12 @@ def test_a_same_game_only_boost_in_another_sport_says_why_none_is_listed() -> No
 
     lines = render_text(PromoReport(LOCAL_NOW, found)).splitlines()
 
-    start = lines.index("  Limits: same-game parlays only")
+    start = lines.index("  Limits: same-game parlays only; sport: basketball_nba")
     assert lines[start + 1 :][:2] == [
         (
             "  It is for same-game parlays alone, and the tool lists none for the NBA: the links "
-            "between a same-game parlay's legs were measured only for the NFL."
+            "between a same-game parlay's legs were measured only for the NFL, college football "
+            "and college basketball."
         ),
         "",
     ]
@@ -925,8 +928,27 @@ def test_an_early_win_s_limits_show_a_sport_other_than_the_nba() -> None:
         "  No expiry",
         "  Limits: sport: americanfootball_nfl",
     ]
-    # Another kind's one sport is still left out of its limits.
-    assert limits(promotion("bonus_bet", amount=5, sport=NBA)) == []
+    # Another kind's one sport is shown when it is not the NFL, its own.
+    assert limits(promotion("bonus_bet", amount=5, sport=NBA)) == ["sport: basketball_nba"]
+    assert limits(promotion("bonus_bet", amount=5, sport=NFL)) == []
+
+
+def test_a_promotion_s_limits_show_one_sport_other_than_its_kind_s_own() -> None:
+    # A boost for college games alone says which, as an Early Win says a sport other than
+    # the NBA; a futures bet names its competition in its own words instead.
+    college = promotion("profit_boost", boost=30, max_stake=25, sport="basketball_ncaab")
+    football = promotion("profit_boost", boost=30, max_stake=25, sport=NFL)
+    title = promotion(
+        "profit_boost",
+        boost=30,
+        max_stake=25,
+        sport="americanfootball_nfl_super_bowl_winner",
+        markets=["outrights"],
+    )
+
+    assert limits(college) == ["sport: basketball_ncaab"]
+    assert limits(football) == []
+    assert "sport: americanfootball_nfl_super_bowl_winner" not in limits(title)
 
 
 def test_an_early_win_shows_the_measured_chance_of_leading_and_losing() -> None:

@@ -2,7 +2,9 @@
 #
 # Every bet that smart-bets, promos and the web app recommend is checked against this list,
 # and so is every hedge. A market that is not here, at that book and for that sport, is
-# left out of the recommendations, and the report names it. Prices for it are not read.
+# left out of the recommendations, and the report names it. Prices for it are not read,
+# but for a college game's spreads, which a same-game parlay boost reads to tell how a
+# moneyline goes with the total, and the report then says so.
 #
 # No odds provider says which state a price is offered in, and each book's list of the
 # events and wagers it takes in Pennsylvania is approved by the Gaming Control Board
