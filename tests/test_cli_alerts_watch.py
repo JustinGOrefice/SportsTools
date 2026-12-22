@@ -85,15 +85,16 @@ def settings(tmp_path: Path) -> Settings:
     )
 
 
-def watch(
+def watch(  # noqa: PLR0913 - the keywords say when the watch runs and on which games
     sleeper: FakeSleeper,
     settings: Settings,
     monkeypatch: pytest.MonkeyPatch,
     *argv: str,
     start: datetime = KICKOFF - timedelta(hours=3),
+    until: datetime = KICKOFF,
     dataset: Dataset | None = None,
 ) -> int:
-    clock = Clock(start, KICKOFF)
+    clock = Clock(start, until)
     monkeypatch.setattr(cli, "current_time", clock)
     monkeypatch.setattr(cli, "pause", clock.sleep)
     client = sleeper.client()
@@ -180,8 +181,34 @@ def test_an_alert_with_no_game_is_held_until_the_weeks_last_kickoff(
     assert no_game.headers["TTL"] == str(32 * 3600 + 15 * 60)
     assert ruled_out.headers["TTL"] == "3600"
     tags = [json.loads(decrypt(request.content))["tag"] for request in push_service.requests]
+    # The first names the time of the check too, an hour before the kickoff.
     sunday = int(KICKOFF.timestamp())
-    assert tags == [f"lineup-2026-15-{sunday}-week", f"lineup-2026-15-{sunday}"]
+    assert tags == [f"lineup-2026-15-{sunday}-week-{sunday - 3600}", f"lineup-2026-15-{sunday}"]
+
+
+def test_a_watch_started_again_before_the_kickoff_does_not_send_the_round_again(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert settings.data_dir is not None
+    Store(settings.data_dir / FILE_NAME).save_device(PHONE, KICKOFF - timedelta(days=1))
+    # Stopped after the check, as a deploy stops it, and started again 20 minutes later.
+    first = watch(sleeper, settings, monkeypatch, until=KICKOFF - timedelta(minutes=50))
+    capsys.readouterr()
+
+    again = watch(sleeper, settings, monkeypatch, start=KICKOFF - timedelta(minutes=30))
+
+    assert (first, again) == (0, 0)
+    assert capsys.readouterr().out == (
+        f"{WATCHING}\n"
+        "Every round of week 15 has been checked. The week is read again every 30 minutes.\n"
+        "Every game of week 15 has kicked off. The week is read again every 30 minutes.\n"
+        "Stopped watching.\n"
+    )
+    assert len(push_service.requests) == 1
 
 
 def test_the_watch_takes_a_lead_and_one_league(
@@ -239,6 +266,10 @@ def test_with_no_device_the_watch_says_where_to_turn_them_on(
         f"{CHECKED}Not sent: no device has notifications turned on. Turn them on under "
         "Settings in the web app, on each device.\n"
     ) in capsys.readouterr().out
+    # With no store file, as on a computer that never had one, it reads that nothing was
+    # sent, and makes none, since nothing reached a device.
+    assert settings.data_dir is not None
+    assert not (settings.data_dir / FILE_NAME).exists()
 
 
 @pytest.mark.parametrize(

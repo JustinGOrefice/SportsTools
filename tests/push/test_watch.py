@@ -1,19 +1,30 @@
-"""The alerts watch, with a clock the tests move on in place of sleeping, and stand-ins for
-Sleeper, nflverse and the devices. Every league, team and player here is made up."""
+"""The alerts watch, with a clock the tests move on in place of sleeping, stand-ins for
+Sleeper, nflverse and the devices, and, where a test needs one, a store in the test's own
+folder. Every league, team and player here is made up."""
 
 from collections.abc import Callable
 from datetime import datetime, timedelta
+from pathlib import Path
 
 import pytest
 
-from sportstools.lineup.alerts import AlertReport, GameWeek, TeamAlerts, find_alerts
+from sportstools.lineup.alerts import AlertReport, GameWeek, Problem, TeamAlerts, find_alerts
 from sportstools.projections.models import Game, Schedule
 from sportstools.projections.nflverse import NflverseError
 from sportstools.push.notify import Notification, Sent
-from sportstools.push.watch import AlertWatch, WeekGames, expires
+from sportstools.push.watch import (
+    AlertWatch,
+    WeekGames,
+    alert_tag,
+    expires,
+    read_kept,
+    round_tag,
+    week_tag,
+)
 from sportstools.sleeper import SleeperError
 from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
-from sportstools.store import StoreError
+from sportstools.store import FILE_NAME, Store, StoreError
+from tests.fakes import LEAGUE_ID
 from tests.lineup.builders import player, team_lineup
 from tests.lineup.test_alerts import league
 from tests.push.test_lineup import (
@@ -31,7 +42,7 @@ WATCHING = (
     "Watching the lineups. Each round of kickoffs is checked 60 minutes before it, and what "
     "needs fixing is sent to each device with notifications turned on. Stop with Ctrl+C."
 )
-SENT = Sent("Sent to 1 device.")
+SENT = Sent("Sent to 1 device.", reached=1)
 # What a check before Thursday's game says first, with alerts of both kinds to send.
 ON_THEIR_OWN = (
     "Checked at Thu Dec 17, 7:15 PM EST, before the kickoff at Thu Dec 17, 8:15 PM EST: the "
@@ -47,6 +58,20 @@ WITH_A_GAME = (
     "Main League, WR: Maybe Wideout is listed Questionable. His game kicks off Sun 8:20 PM "
     "EST.\n"
 )
+
+
+# What a push service that cannot take a notification now makes of it.
+FAILED = Sent("Not sent: its push service answered HTTP 503.", again=True)
+# FIRST, once its WR slot is empty too.
+EMPTIER = team_lineup(
+    [
+        ("QB", player("Hurt Passer", "QB", 20.0, team="KC", injury_status="Out")),
+        ("RB", None),
+        ("WR", None),
+    ]
+)
+# What a store that cannot be used says.
+UNUSABLE = "the store at /data could not be used (OperationalError)."
 
 
 class Harness:
@@ -72,6 +97,9 @@ class Harness:
         self.week_failures: list[Exception] = []
         self.check_failures: list[Exception] = []
         self.answers: list[Sent | Exception] = []
+        # What the watch keeps it sent in: none, to keep it in memory alone, unless a test
+        # says otherwise.
+        self.store: Store | None = None
 
     def clock(self) -> datetime:
         return self.now
@@ -117,6 +145,7 @@ class Harness:
             self.read_week,
             self.check,
             self.send,
+            self.store,
             lead=lead,
             clock=self.clock,
             sleep=self.sleep,
@@ -362,15 +391,8 @@ def test_a_later_try_sends_new_alerts_with_no_game_beside_those_already_sent() -
     harness = Harness(THURSDAY - LEAD, THURSDAY)
     # The empty RB slot reaches the phone and the alerts with a game do not. By the next try
     # the WR slot is empty too.
-    harness.answers = [SENT, Sent("Not sent: its push service answered HTTP 503.", again=True)]
-    emptier = team_lineup(
-        [
-            ("QB", player("Hurt Passer", "QB", 20.0, team="KC", injury_status="Out")),
-            ("RB", None),
-            ("WR", None),
-        ]
-    )
-    harness.lineups_at = lambda now: [("Main League", FIRST if now == THURSDAY - LEAD else emptier)]
+    harness.answers = [SENT, FAILED]
+    harness.lineups_at = lambda now: [("Main League", FIRST if now == THURSDAY - LEAD else EMPTIER)]
 
     lines = harness.run()
 
@@ -383,14 +405,16 @@ def test_a_later_try_sends_new_alerts_with_no_game_beside_those_already_sent() -
         f"Main League, QB: {RULED_OUT}\n"
         "Sent to 1 device."
     ).replace("Thu Dec 17, 7:15 PM", "Thu Dec 17, 7:20 PM")
-    # The second try's alert with no game has a tag of its own, so on the phone it does not
-    # take the place of the first's, whose empty RB slot is not sent again.
-    round_tag = f"lineup-2026-15-{int(THURSDAY.timestamp())}"
+    # The second try's alert with no game has a tag of its own, with the time of its check,
+    # so on the phone it does not take the place of the first's, whose empty RB slot is not
+    # sent again.
+    tag = f"lineup-2026-15-{int(THURSDAY.timestamp())}"
+    first, second = THURSDAY - LEAD, THURSDAY - LEAD + timedelta(minutes=5)
     assert [(note.tag, note.body.splitlines()[0]) for note, _ in harness.sent] == [
-        (f"{round_tag}-week", "Main League, RB: Nobody starts here."),
-        (round_tag, f"Main League, QB: {RULED_OUT}"),
-        (f"{round_tag}-week-2", "Main League, WR: Nobody starts here."),
-        (round_tag, f"Main League, QB: {RULED_OUT}"),
+        (f"{tag}-week-{int(first.timestamp())}", "Main League, RB: Nobody starts here."),
+        (tag, f"Main League, QB: {RULED_OUT}"),
+        (f"{tag}-week-{int(second.timestamp())}", "Main League, WR: Nobody starts here."),
+        (tag, f"Main League, QB: {RULED_OUT}"),
     ]
 
 
@@ -551,6 +575,228 @@ def test_a_new_week_starts_afresh() -> None:
         ("1 lineup alert for week 16", eastern(25, 13)),
         ("2 lineup alerts before Thu 1:00 PM EST", eastern(24, 13)),
     ]
+
+
+class FlakyStore(Store):
+    """A store whose reads or writes of what was sent fail, as a full disk or a broken file
+    would make them."""
+
+    def __init__(self, path: Path, *, reads: int = 0, writes: bool = False) -> None:
+        super().__init__(path)
+        self.reads = reads
+        self.writes = writes
+
+    def sent_tags(self, prefix: str) -> list[str]:
+        if self.reads:
+            self.reads -= 1
+            raise StoreError(UNUSABLE)
+        return super().sent_tags(prefix)
+
+    def save_sent(self, tag: str, now: datetime) -> None:
+        if self.writes:
+            raise StoreError(UNUSABLE)
+        super().save_sent(tag, now)
+
+
+@pytest.fixture
+def store(tmp_path: Path) -> Store:
+    return Store(tmp_path / FILE_NAME)
+
+
+def watched(start: datetime, until: datetime, store: Store | None) -> Harness:
+    """A watch run from `start` until it is stopped at `until`, keeping what it sent in
+    `store`, as on a server a deploy stops it."""
+    harness = Harness(start, until)
+    harness.store = store
+    harness.run()
+    return harness
+
+
+THURSDAY_TAG = f"lineup-2026-15-{int(THURSDAY.timestamp())}"
+
+
+def test_what_reached_a_device_is_kept_by_its_round_and_its_alerts(store: Store) -> None:
+    watched(THURSDAY - LEAD, THURSDAY, store)
+
+    kept = store.sent_tags("lineup-2026-15-")
+    times = {store.sent_at(tag) for tag in kept}
+
+    # Every alert sent, those with a game in a later round too, which that round sends only
+    # if it is their own, and the round.
+    assert kept == [
+        f'lineup-2026-15-alert-["{LEAGUE_ID}","QB","Hurt Passer","out"]',
+        f'lineup-2026-15-alert-["{LEAGUE_ID}","RB",null,"empty"]',
+        f'lineup-2026-15-alert-["{LEAGUE_ID}","WR","Maybe Wideout","questionable"]',
+        "lineup-2026-15-round-1797556500",
+    ]
+    assert times == {THURSDAY - LEAD}
+
+
+def test_a_watch_started_again_sends_no_alert_twice_that_week(store: Store) -> None:
+    # Stopped after Thursday's check, and started again on Friday.
+    watched(THURSDAY - LEAD, THURSDAY, store)
+
+    again = watched(eastern(18, 12), MONDAY + timedelta(hours=1), store)
+
+    # Each later round sends its own starter alone, as a watch that kept running would: the
+    # empty slot, and the starter whose game is Sunday night, were sent on Thursday.
+    assert [(note.title, until) for note, until in again.sent] == [
+        ("1 lineup alert before Sun 1:00 PM EST", SUNDAY),
+        ("1 lineup alert before Sun 8:20 PM EST", SUNDAY_NIGHT),
+    ]
+    shown = "\n".join(note.body for note, _ in again.sent)
+    assert "Nobody starts here." not in shown
+
+
+def test_a_round_sent_then_a_restart_before_its_kickoff_is_not_sent_again(store: Store) -> None:
+    watched(SUNDAY - LEAD, SUNDAY - LEAD + timedelta(minutes=10), store)
+
+    again = watched(SUNDAY - timedelta(minutes=30), SUNDAY, store)
+
+    assert again.lines[1:] == [
+        "Next check at Sun Dec 20, 3:05 PM EST, before the kickoff at Sun Dec 20, 4:05 PM EST."
+    ]
+    assert again.sent == []
+
+
+def test_a_watch_started_again_between_tries_sends_only_what_no_device_got(store: Store) -> None:
+    # The empty RB slot reaches the phone and the alerts with a game do not. The watch is
+    # stopped before the next try, and by the time it is started again the WR slot is empty
+    # too.
+    first = Harness(THURSDAY - LEAD, THURSDAY - LEAD + timedelta(minutes=2))
+    first.store = store
+    first.answers = [SENT, FAILED]
+    first.run()
+    restarted = THURSDAY - LEAD + timedelta(minutes=3)
+    again = Harness(restarted, THURSDAY)
+    again.store = store
+    again.lineups = [("Main League", EMPTIER)]
+
+    lines = again.run()
+
+    # Checked at once, with its tries afresh. The empty RB slot is not sent again, and the
+    # new alert with no game has a tag of its own, with the time of its check, so on the
+    # phone it does not take the place of the first watch's.
+    assert lines[1].startswith("Checked at Thu Dec 17, 7:18 PM EST")
+    assert lines[1].endswith("Sent to 1 device.")
+    sent = [(note.tag, note.body.splitlines()[0]) for note, _ in first.sent + again.sent]
+    assert sent == [
+        (
+            f"{THURSDAY_TAG}-week-{int((THURSDAY - LEAD).timestamp())}",
+            "Main League, RB: Nobody starts here.",
+        ),
+        (THURSDAY_TAG, f"Main League, QB: {RULED_OUT}"),
+        (
+            f"{THURSDAY_TAG}-week-{int(restarted.timestamp())}",
+            "Main League, WR: Nobody starts here.",
+        ),
+        (THURSDAY_TAG, f"Main League, QB: {RULED_OUT}"),
+    ]
+    done = store.sent_at(round_tag(2026, 15, THURSDAY))
+    assert done == restarted
+
+
+def test_a_restart_in_a_new_week_sends_that_weeks_alerts(store: Store) -> None:
+    watched(THURSDAY - LEAD, THURSDAY, store)
+    harness = Harness(eastern(24, 11), eastern(24, 13))
+    harness.store = store
+    harness.week_at = lambda _: WeekGames(
+        2026, 16, Schedule([*SCHEDULE.games, Game(2026, 16, "NYG", "SEA", kickoff=eastern(24, 13))])
+    )
+
+    harness.run()
+
+    # What was sent in week 15 holds nothing back in week 16: the empty slot goes again.
+    assert [(note.title, until) for note, until in harness.sent] == [
+        ("1 lineup alert for week 16", eastern(25, 13)),
+        ("2 lineup alerts before Thu 1:00 PM EST", eastern(24, 13)),
+    ]
+
+
+def test_what_reached_no_device_is_not_kept(store: Store) -> None:
+    harness = Harness(THURSDAY - LEAD, THURSDAY)
+    harness.store = store
+    harness.answers = [Sent("Not sent: no key for notifications is set.")] * 2
+
+    harness.run()
+
+    # So a watch started again sends it again, as the digest watch does.
+    assert not store.path.exists()
+    assert len(harness.sent) == 2
+
+
+def test_what_cannot_be_kept_as_sent_is_said_and_the_watch_goes_on(tmp_path: Path) -> None:
+    harness = Harness(THURSDAY - LEAD, SUNDAY)
+    harness.store = FlakyStore(tmp_path / FILE_NAME, writes=True)
+    harness.answers = [SENT, FAILED]
+
+    lines = harness.run()
+
+    unkept = (
+        "What was sent cannot be kept (the store at /data could not be used "
+        "(OperationalError)), so the watch started again may send it again."
+    )
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert checked[0].endswith(
+        f"Not sent: its push service answered HTTP 503.\nTried again in 5 minutes. {unkept}"
+    )
+    assert checked[1].endswith(f"Sent to 1 device. {unkept}")
+    # This run still knows what it sent, so the empty slot is not sent again on Sunday.
+    assert [note.title for note, _ in harness.sent] == [
+        "1 lineup alert for week 15",
+        "2 lineup alerts before Thu 8:15 PM EST",
+        "2 lineup alerts before Thu 8:15 PM EST",
+        "1 lineup alert before Sun 1:00 PM EST",
+    ]
+
+
+def test_a_store_that_cannot_be_read_is_read_again_shortly(tmp_path: Path) -> None:
+    harness = Harness(THURSDAY - LEAD, THURSDAY)
+    harness.store = FlakyStore(tmp_path / FILE_NAME, reads=1)
+
+    lines = harness.run()
+
+    assert lines[1] == (
+        "What was sent cannot be read now (the store at /data could not be used "
+        "(OperationalError)), so it is read again in 5 minutes."
+    )
+    assert harness.sleeps[0] == 5 * 60
+    assert lines[2].startswith("Checked at Thu Dec 17, 7:20 PM EST")
+
+
+def test_without_a_store_a_watch_started_again_sends_its_alerts_again() -> None:
+    watched(THURSDAY - LEAD, THURSDAY, None)
+
+    again = watched(SUNDAY - LEAD, SUNDAY, None)
+
+    assert [note.title for note, _ in again.sent] == [
+        "1 lineup alert for week 15",
+        "2 lineup alerts before Sun 1:00 PM EST",
+    ]
+
+
+def test_a_tag_that_reads_as_nothing_kept_is_left_out() -> None:
+    prefix = week_tag(2026, 15)
+    key = (LEAGUE_ID, "RB", None, Problem.EMPTY)
+    kept = [round_tag(2026, 15, THURSDAY), alert_tag(2026, 15, key)]
+    odd = [
+        f"{prefix}round-soon",
+        f"{prefix}round-{10**20}",
+        f"{prefix}alert-not json",
+        f'{prefix}alert-["{LEAGUE_ID}","RB"]',
+        f'{prefix}alert-["{LEAGUE_ID}","RB",null,"late"]',
+        f"{prefix}alert-7",
+        f"{prefix}digest",
+    ]
+
+    done, sent = read_kept([*kept, *odd], prefix)
+
+    assert kept == [
+        "lineup-2026-15-round-1797556500",
+        f'lineup-2026-15-alert-["{LEAGUE_ID}","RB",null,"empty"]',
+    ]
+    assert done == {THURSDAY}
+    assert sent == {key}
 
 
 def test_a_notification_lasts_until_its_kickoff() -> None:

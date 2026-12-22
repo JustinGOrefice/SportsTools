@@ -345,6 +345,7 @@ def watch_alerts(  # noqa: PLR0913 - the arguments after `settings` are stand-in
         leagues.week,
         leagues.check,
         sender(found, clock),
+        open_store(settings),
         lead=timedelta(minutes=args.lead),
         clock=clock,
         sleep=sleep,

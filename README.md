@@ -358,14 +358,15 @@ Sent to 1 device.
   while the watch still prints that it was sent. A phone left still with its screen off
   for hours, in Android's Doze, wakes less and less often, so this can happen.
 - An alert with no game, such as an empty slot or a starter on a bye or with no team, is
-  sent once a week, at the first check that finds it. The watch keeps what it sent only
-  while it runs, so one started again, as a deploy does, sends it again at its first
-  check. The push service holds it until the week's last kickoff, so a phone that sleeps
-  through the round's kickoff still gets it when it wakes. When the round has alerts with
-  a game too, those with no game go first, as their own notification titled for the week,
-  as above, and the watch says so. In a round that starts at the week's last kickoff, such
-  as Monday night alone, both kinds last as long, so they go together as one notification
-  titled for the round. The Alerts page lists every alert all along.
+  sent once a week, at the first check that finds it. The SQLite store in the data
+  directory keeps it once it reaches a device, so a watch started again, as a deploy does,
+  does not send it again. The push service holds it until the week's last kickoff, so a
+  phone that sleeps through the round's kickoff still gets it when it wakes. When the
+  round has alerts with a game too, those with no game go first, as their own notification
+  titled for the week, as above, and the watch says so. In a round that starts at the
+  week's last kickoff, such as Monday night alone, both kinds last as long, so they go
+  together as one notification titled for the round. The Alerts page lists every alert
+  all along.
 - The lineups are read from Sleeper again at each check. The injury statuses are as old as
   Sleeper's player list, which is fetched at most once a day. With `refresh --watch`
   running, as on the server, it is fetched at 11:40 AM each day, so the check before the
@@ -377,9 +378,18 @@ Sent to 1 device.
   Of a round's two notifications, the second waits for that try when the first reached no
   device, or goes anyway if no try is left, and one that went is not sent again. Alerts
   with no game that no try of the round got to a device are tried again before the next
-  round, and one found at a later try comes as a notification of its own, so it does not
+  round, and one found at a later check comes as a notification of its own, so it does not
   take the place of one sent before. It takes no `--week` or `--season`, and it reads the
   week again every 30 minutes, so it moves on to the next week by itself.
+- The store keeps what reached a device: each alert, and each round once its check sent
+  something that did. So a watch started again, as a deploy does, behaves as one that kept
+  running would: it sends no alert twice in a week, and does not check a round again that
+  it sent before. What reached no device is not kept, as with the digest, so a round that
+  sent nothing, or nothing that reached a device, is checked again by a watch started
+  before its kickoff, which sends only what no device has got. A watch started between a
+  round's tries checks it at once, with its three tries afresh. When the store cannot be
+  read, the watch reads it again 5 minutes later before it checks anything, and when what
+  was sent cannot be kept, the line it prints says so.
 - Without a key for notifications it only prints what it would send.
 
 To turn the notifications on:
@@ -2670,11 +2680,11 @@ second lock behind it. Nobody else gets as far as the login page.
 listens without https of its own, takes the device's address and scheme from what the
 proxy forwards, and asks for the password on any `--host`, `127.0.0.1` included. The data
 volume holds the bet log and its history, the promotions, the bankroll rules, their
-backups, the store of logins, backtest runs, devices with notifications on and digests
-sent, and the download cache. The image sets their paths, and the server's `deploy/.env`
-holds only your Sleeper username, your Odds API key, the password's hash and the key for
-notifications with its contact address, and `deploy/offsite.env` only the bucket's
-settings.
+backups, the store of logins, backtest runs, devices with notifications on, and digests
+and lineup alerts sent, and the download cache. The image sets their paths, and the
+server's `deploy/.env` holds only your Sleeper username, your Odds API key, the password's
+hash and the key for notifications with its contact address, and `deploy/offsite.env` only
+the bucket's settings.
 
 The image, the compose file and the site are checked in CI: the image runs behind Caddy,
 a request without a certificate, or with one from another CA, is refused, and a backup
@@ -2789,8 +2799,9 @@ reaches a stand-in for the bucket.
 - **Lineup alerts:** `alerts-watch` runs `alerts --watch` on the server and sends the
   alerts to each device that turned notifications on. `docker compose logs alerts-watch`
   shows each check. It names your leagues and players, and only root on the server can
-  read it. On a server set up before it came, add the key and the contact to
-  `deploy/.env` as step 3 says, then update.
+  read it. The store in the volume keeps which alerts and rounds reached a device, so an
+  update, which starts it again, never sends one twice. On a server set up before it came,
+  add the key and the contact to `deploy/.env` as step 3 says, then update.
 - **Weekly digest:** `digest-watch` runs `digest --watch` on the server and sends each
   week's digest 3 hours before its first kickoff, with the key and to the devices the lineup
   alerts use. `docker compose logs digest-watch` shows each. It names your leagues, and only
@@ -3028,8 +3039,8 @@ src/sportstools/   the package
                     exposure work, shared by the CLI and the service
   betting.py        the promotions and smart bets work, shared the same way
   store.py          the SQLite file that keeps backtest runs, login sessions, the devices
-                    with notifications on and the digests sent, for the web app and the
-                    watches
+                    with notifications on and the digests and lineup alerts sent, for the
+                    web app and the watches
   outline.py        a report's indented lines as an outline, for the web app and the HTML
                     pages
   places.py         where each league tool's notes send you next, on the command line or
