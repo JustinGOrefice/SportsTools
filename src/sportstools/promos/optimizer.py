@@ -37,6 +37,7 @@ from sportstools.odds.consensus import (
 from sportstools.odds.maths import Hedge, MarginMethod, american_from_decimal
 from sportstools.odds.models import BOOK_NAMES, Event, Market, Outcome
 from sportstools.odds.pa_markets import LIST_NAME, PaMarkets
+from sportstools.odds.the_odds_api import NFL
 from sportstools.promos import valuation
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import (
@@ -51,7 +52,13 @@ from sportstools.promos.models import (
     ProfitBoost,
 )
 from sportstools.promos.players import Players
-from sportstools.promos.same_game import PROP_LINKS, SameGameParlay, candidates, lists_same_game
+from sportstools.promos.same_game import (
+    MEASURED_SPORTS,
+    PROP_LINKS,
+    SameGameParlay,
+    candidates,
+    lists_same_game,
+)
 from sportstools.promos.valuation import Position
 
 # What a boosted price is told when none of the sport's games is its own.
@@ -106,8 +113,22 @@ SAME_GAME_ONLY = (
 )
 NO_SAME_GAME = (
     "It is for same-game parlays alone, and none fits it: the tool lists same-game parlays "
-    "of two or three legs, from NFL games, for you to look up."
+    "from NFL games for you to look up, of two or three legs from a game's moneyline, spread "
+    "and total, or up to five with player props among them."
 )
+# Why none is listed for a sport other than those in `MEASURED_SPORTS`.
+UNMEASURED = "the links between a same-game parlay's legs were measured only for the NFL"
+
+# How the reports name a sport, by The Odds API's key for it, as in "for the NBA". A sport
+# missing here is named by its key.
+SPORT_NAMES: dict[str, str] = {
+    NFL: "the NFL",
+    "americanfootball_ncaaf": "college football",
+    "basketball_nba": "the NBA",
+    "basketball_ncaab": "college basketball",
+    "icehockey_nhl": "the NHL",
+    "baseball_mlb": "MLB",
+}
 
 # Why a futures bet has no hedge, as a parlay has none.
 FUTURES_NO_HEDGE = (
@@ -226,6 +247,7 @@ def recommend(  # noqa: PLR0913 - the list and the player teams are optional, by
             found = _single_recommendation(
                 promotion, games, legs, method, offered=offered, players=players
             )
+        found = _with_unmeasured(found)
         if props_said := _props_said(promotion, games, props, left_out, players):
             # A promotion with no play still says why, before what was read for it.
             said = found.remarks or (() if found.unhedged else (NO_FIT,))
@@ -254,6 +276,45 @@ def _with_pushes(found: Recommendation) -> Recommendation:
     if hedged is not None and hedged.hedge is not None and any(_whole(leg) for leg in hedged.legs):
         said.append(HEDGE_PUSH)
     return replace(found, remarks=(*found.remarks, *said)) if said else found
+
+
+def _with_unmeasured(found: Recommendation) -> Recommendation:
+    """The recommendation, saying which of its sports it lists no same-game parlays for.
+
+    Same-game parlays are listed only where the links between their legs were measured,
+    so a parlay boost, or a profit boost that takes parlays, says so of any other sport it
+    covers, unless it takes parlays across games alone. A boost for same-game parlays
+    alone that covers none of the sports measured says it in place of "none fits".
+    """
+    promotion = found.promotion
+    if isinstance(promotion, ParlayBoost):
+        alone = promotion.parlay_type == "same_game"
+    elif isinstance(promotion, ProfitBoost) and promotion.parlays:
+        alone = False
+    else:
+        return found
+    unmeasured = [
+        SPORT_NAMES.get(sport, sport) for sport in promotion.sports if sport not in MEASURED_SPORTS
+    ]
+    if promotion.parlay_type == "across_games" or not unmeasured:
+        return found
+    sports = _and(unmeasured)
+    if alone and len(unmeasured) == len(promotion.sports):
+        # This takes the place of the line that says none fits.
+        said = (
+            f"It is for same-game parlays alone, and the tool lists none for {sports}: "
+            f"{UNMEASURED}."
+        )
+        return replace(found, remarks=(said,))
+    # A promotion with no play says why in place of the usual line, so it is kept.
+    kept = found.remarks or (() if found.unhedged else (NO_FIT,))
+    said = f"The tool lists no same-game parlays for {sports}: {UNMEASURED}."
+    return replace(found, remarks=(*kept, said))
+
+
+def _and(names: Sequence[str]) -> str:
+    """The names joined as a sentence would join them: "a", "a and b", "a, b and c"."""
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
 def _whole(leg: Leg) -> bool:
@@ -382,7 +443,8 @@ def _props_said(
     else:
         return said
     player_props = [market for market in props if not alternate_line(market)]
-    if player_props and (unpaired := _unpaired(player_props, players)):
+    # In a sport whose same-game parlays are not listed, `_with_unmeasured` says why.
+    if player_props and lists_same_game(parlay) and (unpaired := _unpaired(player_props, players)):
         said.append(unpaired)
     alternates = [market for market in props if alternate_line(market)]
     if alternates and parlay.parlay_type != "across_games" and lists_same_game(parlay):
