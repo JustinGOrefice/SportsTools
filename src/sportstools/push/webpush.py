@@ -55,8 +55,10 @@ TOKEN_LIFE = timedelta(hours=12)
 # How soon a phone saving its battery should wake for a notification (RFC 8030). Every
 # notification goes at normal, the lineup alerts included, as the owner chose on 2026-12-21.
 # A phone in Android's Doze may show one late, or never if it has not woken before the
-# notification's TTL runs out; for a lineup alert, that is the round's first kickoff, which
-# the watch's lead (60 minutes by default) is meant to leave room before.
+# notification's TTL runs out. For a lineup alert on a starter with a game, that is the
+# round's first kickoff, which the watch's lead (60 minutes by default) is meant to leave
+# room before, so a phone that stays asleep past it can still miss one. An alert with no
+# game, sent once a week, lasts until the week's last kickoff (`push/lineup.py`).
 URGENCY = "normal"
 
 # The sizes RFC 8291 and RFC 8188 set, in octets.

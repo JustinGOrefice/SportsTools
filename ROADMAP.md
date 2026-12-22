@@ -1130,11 +1130,23 @@ all of them: the lineup alerts, which had gone at high, as well as the digest an
 A phone saving its battery, as Android's Doze does, may show one a little late, and the
 alerts' check before each round of kickoffs, 60 minutes by default, leaves room for a short
 wait. Not for a long one: a phone left still for hours wakes less and less often, and the
-push service drops an alert it has not delivered by the round's first kickoff. An alert
-with no game, such as an empty slot, is sent once a week, so a phone that misses it does
-not get it again that week; the Alerts page still lists it. `push/webpush.py` sets the
-urgency in one place, and nothing that sends chooses another. When each notification is
-sent, and how long a push service holds it, is unchanged.
+push service drops an alert on a starter with a game if it has not delivered it by the
+round's first kickoff, after which it is of no use. `push/webpush.py` sets the urgency in
+one place, and nothing that sends chooses another. When each notification is sent was
+left as it was.
+
+An alert with no game, such as an empty slot or a starter on a bye or with no team, is
+sent once a week, so one dropped at a round's kickoff did not come again that week. Since
+2026-12-22, when the owner chose it, the push service holds such an alert until the week's
+last kickoff instead ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). A
+round with alerts of both kinds sends those with no game first, as their own notification
+titled for the week, such as "1 lineup alert for week 15", and the watch's log says so;
+in a round that starts at the week's last kickoff, both kinds last as long and go
+together. When the first of the two reaches no device, the second waits for the next try,
+since the round's own starters are sent at every try and would otherwise go twice. When
+anything is sent, its urgency and the once-a-week rule are unchanged, and the Alerts page
+lists every alert all along. It was tested with made-up leagues and a stand-in push
+service.
 
 The player list's daily fetch followed on 2026-12-21
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), so that the alerts' check

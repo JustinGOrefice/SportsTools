@@ -249,12 +249,13 @@ class Leagues:
 
 
 def sender(found: Notifier | None, clock: Callable[[], datetime]) -> Send:
-    """Sends a notification until its kickoff, or says that no key is set to send it with."""
+    """Sends a notification, which a push service may hold until the time given, or says
+    that no key is set to send it with."""
 
-    def send(sent_as: Notification, kickoff: datetime) -> Sent:
+    def send(sent_as: Notification, until: datetime) -> Sent:
         if found is None:
             return Sent(NOT_SENT)
-        return found.send(sent_as, expires(kickoff, clock()))
+        return found.send(sent_as, expires(until, clock()))
 
     return send
 
