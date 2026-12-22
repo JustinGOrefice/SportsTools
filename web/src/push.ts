@@ -1,8 +1,9 @@
 // Notifications on this device. The browser subscribes through its own push service with
 // the public half of the service's key, and the service keeps the subscription so that the
-// alerts watch can send the lineup alerts to it. The service worker (public/sw.js) shows
-// what comes. Only the browser knows whether this device is subscribed, so this file asks
-// it, and the wording for what the browser says is the page's own.
+// alerts and digest watches can send the lineup alerts and the weekly digest to it. The
+// service worker (public/sw.js) shows what comes. Only the browser knows whether this
+// device is subscribed, so this file asks it, and the wording for what the browser says is
+// the page's own.
 
 import { paths, post } from "./api";
 import type { NotificationsChanged } from "./types";

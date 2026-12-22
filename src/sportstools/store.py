@@ -1,8 +1,9 @@
 """What the tool keeps between runs, in one SQLite file in the user's data directory.
 
 So far that is the results of the backtests that were run, so the web app can show the
-latest without running one, the web app's login sessions, and the devices that turned its
-notifications on. The backtests are totals built from nflverse's public results. A run
+latest without running one, the web app's login sessions, the devices that turned its
+notifications on, and which weekly digests were sent, so that the watch started again does
+not send one twice. The backtests are totals built from nflverse's public results. A run
 with `--league` names that league in its scoring line, which is why the file lives outside
 the repository, like the cache, and is never committed. A session is kept as a hash of its
 token, which cannot be turned back into the token, so the file never holds what would let
@@ -28,8 +29,9 @@ logger = logging.getLogger(__name__)
 FILE_NAME = "sportstools.sqlite3"
 
 # The layout of the file. A file with a later one was written by a newer version of the
-# tool, and is left alone. Version 2 added the sessions, and 3 the devices.
-SCHEMA_VERSION = 3
+# tool, and is left alone. Version 2 added the sessions, 3 the devices, and 4 the
+# notifications sent once.
+SCHEMA_VERSION = 4
 
 # How many backtest runs are kept. Older ones are dropped as new ones are saved.
 KEPT_RUNS = 20
@@ -63,6 +65,14 @@ _SCHEMA = (
         p256dh TEXT NOT NULL,
         auth TEXT NOT NULL,
         added INTEGER NOT NULL
+    )
+    """,
+    # A notification a watch sends once, such as a week's digest, by its tag, which names
+    # only what it is and its week, and when it was sent, in seconds since 1970 (UTC).
+    """
+    CREATE TABLE IF NOT EXISTS push_sent (
+        tag TEXT PRIMARY KEY,
+        sent INTEGER NOT NULL
     )
     """,
 )
@@ -160,6 +170,21 @@ class Store:
             cursor = connection.execute("DELETE FROM push_devices WHERE endpoint = ?", (endpoint,))
         return cursor.rowcount > 0
 
+    def save_sent(self, tag: str, now: datetime) -> None:
+        """Keep that the notification with this tag was sent, so it is not sent again."""
+        with self._open() as connection:
+            connection.execute(
+                "INSERT OR REPLACE INTO push_sent (tag, sent) VALUES (?, ?)", (tag, _seconds(now))
+            )
+
+    def sent_at(self, tag: str) -> datetime | None:
+        """When the notification with this tag was sent, or None if it has not been."""
+        if not self.path.exists():
+            return None
+        with self._open() as connection:
+            row = connection.execute("SELECT sent FROM push_sent WHERE tag = ?", (tag,)).fetchone()
+        return None if row is None else datetime.fromtimestamp(int(row[0]), UTC)
+
     @contextmanager
     def _open(self) -> Iterator[sqlite3.Connection]:
         try:
@@ -180,7 +205,7 @@ class Store:
 
 
 def _seconds(moment: datetime) -> int:
-    """A time as whole seconds since 1970, which is how the sessions keep it."""
+    """A time as whole seconds since 1970, which is how the sessions and the sends keep it."""
     return int(moment.timestamp())
 
 

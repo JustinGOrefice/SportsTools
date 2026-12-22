@@ -610,8 +610,8 @@ command line writes them; and scheduled jobs that refresh players and projection
 weekly digest and the pre-kickoff alert
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). One job runs on its own
 since 2026-12-18: `bets close --watch` reads closing prices near each kickoff, on the server
-since 2026-12-21, as Phase 6 records. The pre-kickoff alert followed on 2026-12-21, as the
-end of this phase records.
+since 2026-12-21, as Phase 6 records. The pre-kickoff alert followed on 2026-12-21, and the
+weekly digest after it, as the end of this phase records.
 
 Adding and settling bets followed on 2026-12-19
 ([#149](https://github.com/JustinGOrefice/SportsTools/issues/149)), the first of the
@@ -983,12 +983,37 @@ by web push, now that the server runs all the time:
 - On the server, `alerts-watch` runs it from the same image and volume, held to 384 MB,
   over twice the most a check of the owner's leagues was measured to use (138 MB).
 
-Left out so far: the weekly digest, and scheduled jobs that refresh players and
-projections. The injury statuses stay as fresh as Sleeper's daily player list
+Left out so far: scheduled jobs that refresh players and projections. The injury statuses
+stay as fresh as Sleeper's daily player list
 ([#79](https://github.com/JustinGOrefice/SportsTools/issues/79)). It was tested with made-up
 leagues and a stand-in push service, and went to the server the same day. That evening the
 owner turned the notifications on from an Android phone, and the test arrived. An iPhone has
 not been tried, and the first lineup alert waits for week 16.
+
+The weekly digest followed, built on 2026-12-21 for the last two weeks of the fantasy
+playoffs ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)):
+
+- `sportstools digest` puts each league's week in one line, in the reports' own words:
+  start/sit's changes and the points they gain, the chance to win the matchup as set and
+  with the changes, the chance to win the title, and how many lineup alerts there are.
+  Waivers, exposure and bets are left out. `--send` sends it once.
+- A lineup that decides nothing this week, with no game in the league's playoffs or in a
+  best-ball league, gets the lineup alerts' reason in place of its changes, and its changes
+  are not counted. With no lineup that decides anything, as in week 18, nothing is sent.
+  When the injury statuses may be out of date, the digest starts with start/sit's warning.
+- `digest --watch` sends it 3 hours before the week's first kickoff (`--lead` changes it),
+  to every device with notifications on, as the alerts go, and a tap opens the Leagues page.
+  The owner chose the week's first game over Sunday morning on 2026-12-21, because week 16
+  has games on Christmas Day and the Saturday, which a Sunday digest would come after. It
+  rests on the news as it stands then, and the lineup alerts carry what comes after.
+- The store keeps which weeks' digests reached a device, so a restart or a deploy never
+  sends one twice. Its new table holds only each digest's tag, such as `digest-2026-16`,
+  and when it went. The schema moved to version 4.
+- On the server, `digest-watch` runs it from the same image and volume, held to 768 MB:
+  twice the most it was measured to use, 337 MB, as it built the projections from
+  nflverse's data on the owner's computer.
+
+It was tested with made-up leagues and a stand-in push service.
 
 ### Phase 5: Odds and promotion maximizer
 

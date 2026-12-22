@@ -74,6 +74,8 @@ class Sent:
     text: str
     # Whether trying again later may do better: no device got it, for a reason that may pass.
     again: bool = False
+    # How many devices it was sent to.
+    reached: int = 0
 
 
 def _devices(count: int) -> str:
@@ -168,4 +170,4 @@ class Notifier:
                 else:
                     failures.append(delivery.reason)
         text = _sent_text(len(devices), sent, failures, gone)
-        return Sent(text, again=sent == 0 and bool(failures))
+        return Sent(text, again=sent == 0 and bool(failures), reached=sent)
