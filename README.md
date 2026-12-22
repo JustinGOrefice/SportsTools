@@ -351,9 +351,9 @@ To turn the notifications on:
    them on that device. The device is kept in the SQLite file described under
    [Backtest](#backtest), so the service needs its data directory.
 
-An Android phone gets them in Chrome. An iPhone or iPad gets them only from the app added
-to the home screen, from iOS 16.4: install it as under [Installing it](#installing-it) and
-turn them on from there. That has not been tried yet.
+An Android phone gets them in Chrome, as tried on 2026-12-21. An iPhone or iPad gets them
+only from the app added to the home screen, from iOS 16.4: install it as under
+[Installing it](#installing-it) and turn them on from there. That has not been tried yet.
 
 Each notification goes through the push service of the device's browser, such as Google's
 for Chrome or Apple's for Safari, which delivers it. It is encrypted for that device
@@ -2437,10 +2437,14 @@ reaches a stand-in for the bucket.
      Profile Downloaded, Install. Safari uses it, and so should the app added to the home
      screen, though that has not been tried yet.
    - **Android:** under Settings, search for "certificate" and choose Install a
-     certificate, then VPN and app user certificate, and pick the `.p12`.
+     certificate, then VPN and app user certificate, and pick the `.p12`. CA certificate
+     refuses it: the phone needs no CA, since the site's own certificate is a public one.
    - **Windows:** open the `.p12`, choose Current User, and let Windows place it.
 
-   The browser asks which certificate to use the first time. Then open the subdomain, log
+   The browser asks which certificate to use the first time: pick the one this device's
+   `.p12` installed. The choice is remembered, so after a wrong one, or none, the site
+   answers `ERR_BAD_SSL_CLIENT_AUTH_CERT` without asking again until the browser is closed
+   for good (on Android, Force stop under its app info). Then open the subdomain, log
    in, and install the app as under [Installing it](#installing-it). Turn the lineup
    alerts on under Settings, from the installed app on an iPhone.
 

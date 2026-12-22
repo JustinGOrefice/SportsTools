@@ -965,7 +965,9 @@ by web push, now that the server runs all the time:
 Left out so far: the weekly digest, and scheduled jobs that refresh players and
 projections. The injury statuses stay as fresh as Sleeper's daily player list
 ([#79](https://github.com/JustinGOrefice/SportsTools/issues/79)). It was tested with made-up
-leagues and a stand-in push service, and has not yet sent to a real phone.
+leagues and a stand-in push service, and went to the server the same day. That evening the
+owner turned the notifications on from an Android phone, and the test arrived. An iPhone has
+not been tried, and the first lineup alert waits for week 16.
 
 ### Phase 5: Odds and promotion maximizer
 
