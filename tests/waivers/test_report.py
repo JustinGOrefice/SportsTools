@@ -13,6 +13,7 @@ from sportstools.waivers.report import (
     FOOTNOTES,
     INTRO,
     KEEPER_NOTE,
+    LAST_WEEK_BID,
     MODEL_ROLE_NOTE,
     NO_MOVE,
     ROLE_NOTE,
@@ -45,8 +46,11 @@ FOOTER = (
     "against past seasons, but not the waiver percentages or the bids.\n"
     "A dropped player's worth as cover for an injury is not counted, so look at the drop "
     "before you make it.\n"
-    "A bid is a rule of thumb from the size of the gain this season. It knows nothing about "
-    "how your league bids, or about the seasons after this one.\n"
+    "A bid is a rule of thumb from the size of the gain this season: at most half of the "
+    "budget you have left, or all of it in the league's last week, since Sleeper resets the "
+    "budget each season. It is at most a dollar over the most any other team with players "
+    "has left, from Sleeper's own figure for what each team has used. It knows nothing else "
+    "about how your league bids, or about the seasons after this one.\n"
     "The projections are slow to notice a change in a player's role, which is often why a "
     "player is being added. Check the news on the most-added players.\n"
     "Trending adds: Sleeper.\n"
@@ -58,11 +62,13 @@ STARTER, SCRUB = player("Starter", "WR", 8.0), player("Scrub", "WR", 1.0)
 LINEUP = team_lineup([("QB", player("Passer", "QB", 27.0)), ("WR", STARTER)], [SCRUB])
 
 
-def advise(
+def advise(  # noqa: PLR0913 - the options are find_targets', named
     *free: tuple[str, float | None],
     open_spots: int = 0,
     trending: dict[str, int] | None = None,
     budget_left: int | None = None,
+    rival_budget: int | None = None,
+    last_run: bool = False,
     later: dict[str, float] | None = None,
 ) -> WaiverAdvice:
     """The advice for a team with one receiver slot, given free-agent receivers by name."""
@@ -76,6 +82,8 @@ def advise(
         open_spots=open_spots,
         trending=trending,
         budget_left=budget_left,
+        rival_budget=rival_budget,
+        last_run=last_run,
         later=later,
     )
 
@@ -150,6 +158,49 @@ def test_a_bid_is_described_against_the_budget_left() -> None:
     assert describe_bid(target, 63) == "Suggested bid: $32 of the $63 you have left."
     assert describe_bid(spent, 0) == "Suggested bid: $0, because your budget is spent."
     assert describe_bid(no_budget, None) is None
+
+
+def test_a_bid_says_when_no_other_team_can_match_it() -> None:
+    capped = advise(("Wire", 15.0), budget_left=63, rival_budget=6).targets[0]
+    broke = advise(("Wire", 15.0), budget_left=63, rival_budget=0).targets[0]
+    richer = advise(("Wire", 15.0), budget_left=63, rival_budget=40).targets[0]
+    spent = advise(("Wire", 15.0), budget_left=0, rival_budget=6).targets[0]
+
+    assert describe_bid(capped, 63) == (
+        "Suggested bid: $7 of the $63 you have left. No other team with players has more "
+        "than $6 left."
+    )
+    assert describe_bid(broke, 63) == (
+        "Suggested bid: $1 of the $63 you have left. No other team with players has any "
+        "budget left."
+    )
+    # Another team could match the bid, so what it has left goes unsaid.
+    assert describe_bid(richer, 63) == "Suggested bid: $32 of the $63 you have left."
+    assert describe_bid(spent, 0) == "Suggested bid: $0, because your budget is spent."
+
+
+def test_a_bid_in_the_league_s_last_week_says_why_it_is_over_half() -> None:
+    whole = advise(("Wire", 15.0), budget_left=63, last_run=True).targets[0]
+    capped = advise(("Wire", 15.0), budget_left=63, rival_budget=40, last_run=True).targets[0]
+    small = advise(("Wire", 15.0), budget_left=63, rival_budget=6, last_run=True).targets[0]
+
+    assert describe_bid(whole, 63) == (
+        "Suggested bid: $63 of the $63 you have left. No week of the league's season is left "
+        "after this one, and Sleeper resets the waiver budget each season, so the bid is not "
+        "held to half of what you have left."
+    )
+    assert describe_bid(capped, 63) == (
+        f"Suggested bid: $41 of the $63 you have left. {LAST_WEEK_BID} No other team with "
+        "players has more than $40 left."
+    )
+    # A bid within half of the budget left needs no word on the last week.
+    assert describe_bid(small, 63) == (
+        "Suggested bid: $7 of the $63 you have left. No other team with players has more "
+        "than $6 left."
+    )
+    section = html_section(LEAGUE, advise(("Wire", 15.0), budget_left=63, last_run=True))
+    assert f"<li>{html_prose(describe_bid(whole, 63) or '')}</li>" in section
+    assert "the league&#x27;s season" in section
 
 
 def test_the_text_report_ranks_the_targets_and_lists_the_trending_players() -> None:

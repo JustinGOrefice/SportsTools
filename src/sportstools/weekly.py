@@ -82,7 +82,13 @@ from sportstools.values.ages import age_on
 from sportstools.values.curves import fitted_curves
 from sportstools.values.report import TeamValues, ValuesReport
 from sportstools.values.worth import Later, LeagueValues, league_values
-from sportstools.waivers.pool import budget_left, free_agents, open_spots, rostered
+from sportstools.waivers.pool import (
+    budget_left,
+    free_agents,
+    open_spots,
+    rival_budget,
+    rostered,
+)
 from sportstools.waivers.report import TeamWaivers, WaiverReport, footnotes_for
 from sportstools.waivers.returns import INJURED_RESERVE, Return, expected_return
 from sportstools.waivers.targets import (
@@ -205,6 +211,7 @@ def team_waivers(
         # Nothing is projected for a team that can claim nobody.
         return without_players(ahead)
     rosters = context.client.rosters(league.league_id)
+    mine = find_roster(rosters, context.user.user_id)
     pool = free_agents(league, rosters, context.players)
     wanted = [*places(entry), *pool]
     weeks = [
@@ -231,7 +238,10 @@ def team_waivers(
         context.now,
         open_spots=open_spots(league, lineup),
         trending=trending,
-        budget_left=budget_left(league, find_roster(rosters, context.user.user_id)),
+        budget_left=budget_left(league, mine),
+        rival_budget=rival_budget(league, rosters, mine),
+        # A budget left after the league's last week is worth nothing.
+        last_run=context.week >= _last_week(league),
         later=later,
         later_cap=context.later_cap,
         returns=returning(context, pool),
@@ -269,13 +279,15 @@ def waiver_targets(context: Week, lineups: Sequence[LeagueLineup], places: Place
     return WaiverReport(context.season, context.week, teams, notes)
 
 
+def _last_week(league: League) -> int:
+    """A league's last week of playoffs, from its settings, or week 17 where they do not say."""
+    return last_playoff_week(league.settings) or FINAL_WEEK
+
+
 def _ahead(context: Week, league: League) -> tuple[int, ...]:
     """The weeks a league's moves and values count: from this one to its last of playoffs."""
     return horizon(
-        context.projector.dataset.schedule,
-        context.season,
-        context.week,
-        last_playoff_week(league.settings) or FINAL_WEEK,
+        context.projector.dataset.schedule, context.season, context.week, _last_week(league)
     )
 
 

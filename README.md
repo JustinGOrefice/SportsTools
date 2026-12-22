@@ -684,8 +684,16 @@ Synthetic League (2026), week 15: Synthetic Squad
   points and the probability that it does is more than 5 percentage points from 50%, or,
   in a dynasty league, when it is a stash.
 - **The bid**, in leagues with a waiver budget, is a rule of thumb from the size of the
-  gain this season: at most half of what you have left. It knows nothing about how your
-  league bids, or about the seasons after this one.
+  gain this season: at most half of what you have left. In the league's last week of
+  playoffs it can be all of it, in a dynasty league too, because Sleeper resets the budget
+  each season and what is left after that week is worth nothing. A bid over half says
+  why. A bid is never more than a dollar over the most any other team with players has
+  left, teams out of the playoffs included, since they can still claim, and then it says
+  so: "No other team with players has more than $5 left." A team Sleeper shows without
+  players, as it does one knocked out of a league that drops a team each week, is not
+  counted. Each team's budget left is the league's budget less what Sleeper says the team
+  has used. Beyond that the bid knows nothing about how your league bids, or about the
+  seasons after this one.
 - **Sleeper's trending adds** are not mixed into the points. They settle ties and are given
   as a reason. The most-added free agents the projections do not rate are listed apart,
   because a wave of adds is often the first sign of a change in a player's role.

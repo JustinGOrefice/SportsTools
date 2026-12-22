@@ -68,8 +68,11 @@ NOTES = (
     "result.",
     "A dropped player's worth as cover for an injury is not counted, so look at the drop "
     "before you make it.",
-    "A bid is a rule of thumb from the size of the gain this season. It knows nothing about "
-    "how your league bids, or about the seasons after this one.",
+    "A bid is a rule of thumb from the size of the gain this season: at most half of the "
+    "budget you have left, or all of it in the league's last week, since Sleeper resets the "
+    "budget each season. It is at most a dollar over the most any other team with players "
+    "has left, from Sleeper's own figure for what each team has used. It knows nothing else "
+    "about how your league bids, or about the seasons after this one.",
     ROLE_NOTE,
     "Trending adds: Sleeper.",
 )
@@ -154,12 +157,29 @@ def verdict(target: Target) -> str:
     return found
 
 
+# Why a bid in the league's last week can be over half of the budget left.
+LAST_WEEK_BID = (
+    "No week of the league's season is left after this one, and Sleeper resets the waiver "
+    "budget each season, so the bid is not held to half of what you have left."
+)
+
+
 def describe_bid(target: Target, budget_left: int | None) -> str | None:
-    if target.bid is None or budget_left is None:
+    bid = target.bid
+    if bid is None or budget_left is None:
         return None
     if budget_left == 0:
         return "Suggested bid: $0, because your budget is spent."
-    return f"Suggested bid: ${target.bid} of the ${budget_left} you have left."
+    found = [f"Suggested bid: ${bid.amount} of the ${budget_left} you have left."]
+    if bid.over_half:
+        found.append(LAST_WEEK_BID)
+    # Only teams with players are counted: one Sleeper shows without them, as it does a team
+    # out of a league that drops a team each week, can have more left but cannot claim.
+    if bid.rival == 0:
+        found.append("No other team with players has any budget left.")
+    elif bid.rival is not None:
+        found.append(f"No other team with players has more than ${bid.rival} left.")
+    return " ".join(found)
 
 
 def describe_watched(watched: Watched) -> str:

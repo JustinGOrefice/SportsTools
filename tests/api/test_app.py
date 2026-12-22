@@ -318,6 +318,21 @@ def test_waivers_rank_the_targets_with_a_drop_and_a_bid(client: TestClient) -> N
     assert body["notes"] == [*expected, ATTRIBUTION]
 
 
+def test_waivers_bid_a_dollar_over_the_most_any_other_team_has_left(
+    recorder: Recorder, client: TestClient
+) -> None:
+    rival = recorder.sleeper.routes[f"/league/{LEAGUE_ID}/rosters"][1]
+    rival.update(players=["301"], settings={"waiver_budget_used": 95})
+
+    first = client.get(WAIVERS).json()["waivers"]["targets"][0]
+
+    # The sentence is the engine's, so the page needs nothing new to show it.
+    assert first["reasons"][0] == (
+        "Suggested bid: $6 of the $63 you have left. No other team with players has more "
+        "than $5 left."
+    )
+
+
 def test_waivers_with_no_move_worth_making(recorder: Recorder, client: TestClient) -> None:
     routes = recorder.sleeper.routes
     routes["/players/nfl"] = {
