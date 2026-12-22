@@ -882,7 +882,9 @@ def test_start_sit_does_not_write_a_report_unless_asked(
 WAIVER_FOOTER = (
     "\n"
     "A target's points are the expected points the move adds to your best lineup over the "
-    "weeks shown. Each target is judged alone, against your roster as it is now.\n"
+    "weeks shown. The moves can all be made together: each is counted with the moves above "
+    "it made first, so no two drop the same player or fill the same open roster spot, and a "
+    "move that no longer adds points once they are made is left out.\n"
     "The percentage is the probability that the move adds points. A move within 5 percentage "
     "points of 50% is left out, except a stash in a dynasty league, so no move is a normal "
     "result.\n"
@@ -890,11 +892,12 @@ WAIVER_FOOTER = (
     "against past seasons, but not the waiver percentages or the bids.\n"
     "A dropped player's worth as cover for an injury is not counted, so look at the drop "
     "before you make it.\n"
-    "A bid is a rule of thumb from the size of the gain this season: at most half of the "
-    "budget you have left, or all of it in the league's last week, since Sleeper resets the "
-    "budget each season. It is at most a dollar over the most any other team with players "
-    "has left, from Sleeper's own figure for what each team has used. It knows nothing else "
-    "about how your league bids, or about the seasons after this one.\n"
+    "A bid is a rule of thumb from the size of the gain this season, taken from what the bids "
+    "above it leave of your budget so that all of them can be placed: at most half of that, "
+    "or all of it in the league's last week, since Sleeper resets the budget each season. It "
+    "is at most a dollar over the most any other team with players has left, from Sleeper's "
+    "own figure for what each team has used. It knows nothing else about how your league "
+    "bids, or about the seasons after this one.\n"
     "The projections are slow to notice a change in a player's role, which is often why a "
     "player is being added. Check the news on the most-added players.\n"
     "Trending adds: Sleeper.\n"
@@ -910,7 +913,7 @@ MOST_ADDED = (
 
 
 @pytest.mark.usefixtures("friday")
-def test_waivers_rank_pickups_with_a_drop_for_each(
+def test_waivers_rank_moves_that_can_all_be_made_together(
     settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
     fake = waiver_sleeper()
@@ -918,6 +921,9 @@ def test_waivers_rank_pickups_with_a_drop_for_each(
     code = main(["waivers"], settings=settings, client=fake.client(), dataset=waiver_dataset())
 
     assert code == 0
+    # Each move is counted with the ones above it made: the second drops Flex Option, whom
+    # Wire Wonder took out of the lineup, not Tad Ender, whom the first drops, and its bid
+    # comes from what the first leaves.
     assert capsys.readouterr().out == (
         "Synthetic League (2026), week 15: Synthetic Squad\n"
         "  Waiver targets for weeks 15 to 17\n"
@@ -929,18 +935,20 @@ def test_waivers_rank_pickups_with_a_drop_for_each(
         "         - Week 17: starts at FLEX for a projected 18.5 points, and Flex Option "
         "leaves your lineup (+7.5).\n"
         "         - Dropping Tad Ender costs your lineup nothing in these weeks.\n"
-        "    2. Add Spare Back (RB, GB), drop Tad Ender (TE, DET): +7.1 points, >99% to add "
-        "points\n"
-        "         - Suggested bid: $12 of the $63 you have left.\n"
+        "    2. Add Spare Back (RB, GB), drop Flex Option (WR, GB) [Questionable]: +7.1 "
+        "points, >99% to add points\n"
+        "         - Suggested bid: $6 of the $36 you have left after the bid above.\n"
+        "         - Counted with move 1 made first.\n"
         "         - Week 15: starts at RB for a projected 8.5 points, and Rush Carrier leaves "
         "your lineup (+3.5).\n"
         "         - Week 17: starts at RB for a projected 8.5 points, and Rush Carrier leaves "
         "your lineup (+3.5).\n"
-        "         - Dropping Tad Ender costs your lineup nothing in these weeks.\n"
+        "         - Dropping Flex Option costs your lineup nothing in these weeks.\n"
         "         - Trending on Sleeper: added 2,600 times in the last 24 hours.\n"
         "    3. Add Deep Reserve (TE, MIA), drop Last Man (WR, DAL): +0.4 points, 59% to add "
         "points\n"
-        "         - Suggested bid: $1 of the $63 you have left.\n"
+        "         - Suggested bid: $1 of the $30 you have left after the bids above.\n"
+        "         - Counted with moves 1 and 2 made first.\n"
         "         - Week 16: starts at FLEX for a projected 3.9 points, in place of Last Man "
         "(+0.4).\n"
         "         - Dropping Last Man costs your lineup nothing in these weeks.\n"
@@ -994,7 +1002,22 @@ def test_waivers_need_no_drop_when_the_roster_has_room(
     lines = capsys.readouterr().out.splitlines()
     assert code == 0
     assert lines[2] == "    1. Add Wire Wonder (WR, DET): +16.3 points, >99% to add points"
-    assert "         - You have an open roster spot, so nobody has to be dropped." in lines
+    open_spot = "         - You have an open roster spot, so nobody has to be dropped."
+    # The first move takes the one open spot, so the moves after it need a drop.
+    assert lines.count(open_spot) == 1
+    assert (
+        "    2. Add Spare Back (RB, GB), drop Tad Ender (TE, DET): +7.1 points, >99% to add points"
+    ) in lines
+    # Without Last Man, nobody on the team can fill the flex slot in week 16, so Deep Reserve
+    # adds more than he does with Last Man on the team.
+    assert (
+        "    3. Add Deep Reserve (TE, MIA), drop Flex Option (WR, GB) [Questionable]: +3.9 "
+        "points, >99% to add points"
+    ) in lines
+    assert (
+        "         - Week 16: starts at FLEX for a projected 3.9 points, in a slot that would be "
+        "empty (+3.9)."
+    ) in lines
 
 
 @pytest.mark.usefixtures("friday")
@@ -1059,15 +1082,13 @@ def test_waivers_bid_a_dollar_over_the_most_any_other_team_has_left(
     lines = capsys.readouterr().out.splitlines()
     assert code == 0
     bids = [line.strip() for line in lines if "Suggested bid" in line]
-    capped = (
-        "- Suggested bid: $6 of the $63 you have left. No other team with players has more "
-        "than $5 left."
-    )
+    capped = "No other team with players has more than $5 left."
     assert bids == [
-        capped,
-        capped,
+        f"- Suggested bid: $6 of the $63 you have left. {capped}",
+        # Each bid is held to the rival's $5 on its own, from what the bids above leave.
+        f"- Suggested bid: $6 of the $57 you have left after the bid above. {capped}",
         # Less than the other team has left, so it can be outbid and says nothing of it.
-        "- Suggested bid: $1 of the $63 you have left.",
+        "- Suggested bid: $1 of the $51 you have left after the bids above.",
     ]
 
 
@@ -1090,8 +1111,8 @@ def test_waivers_bid_more_than_half_the_budget_in_the_league_s_last_week(
     assert bids == [
         # Over the $32 that half of the budget left allows before the league's last week.
         f"- Suggested bid: $36 of the $63 you have left. {waiver_report.LAST_WEEK_BID}",
-        # Within half of it, so the last week changes nothing and goes unsaid.
-        "- Suggested bid: $17 of the $63 you have left.",
+        # Within half of what the bid above leaves, so the last week goes unsaid.
+        "- Suggested bid: $6 of the $27 you have left after the bid above.",
     ]
 
 
@@ -1106,7 +1127,7 @@ def test_waivers_bid_more_than_half_the_budget_in_the_league_s_last_week(
             15,
             [
                 f"- Suggested bid: $42 of the $63 you have left. {waiver_report.LAST_WEEK_BID}",
-                "- Suggested bid: $17 of the $63 you have left.",
+                "- Suggested bid: $5 of the $21 you have left after the bid above.",
             ],
         ),
         # A final over two weeks from week 17 ends in week 18. With no games in week 18 yet,
@@ -1117,7 +1138,7 @@ def test_waivers_bid_more_than_half_the_budget_in_the_league_s_last_week(
             17,
             [
                 "- Suggested bid: $32 of the $63 you have left.",
-                "- Suggested bid: $17 of the $63 you have left.",
+                "- Suggested bid: $7 of the $31 you have left after the bid above.",
             ],
         ),
     ],
@@ -1246,6 +1267,9 @@ def test_waivers_write_the_page_with_the_start_sit_calls(
     assert '<span class="slot">Add 1</span><span class="name">Wire Wonder ' in page
     assert "<li>Drop Tad Ender (TE, DET).</li>" in page
     assert "<li>Suggested bid: $27 of the $63 you have left.</li>" in page
+    assert '<span class="slot">Add 2</span><span class="name">Spare Back ' in page
+    assert "<li>Suggested bid: $6 of the $36 you have left after the bid above.</li>" in page
+    assert "<li>Counted with move 1 made first.</li>" in page
     assert "<h3>Most added on Sleeper and free in this league</h3>" in page
     # The league without a team has no waiver section.
     assert page.count("<h3>Waiver targets") == 1

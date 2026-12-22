@@ -731,16 +731,23 @@ Leagues left out
 ## Waivers
 
 `sportstools waivers` ranks the free agents worth picking up in each league, each with the
-player to drop for him. With made-up players:
+player to drop for him, as moves you can make together. With made-up players:
 
 ```
 Synthetic League (2026), week 15: Synthetic Squad
   Waiver targets for weeks 15 to 17
-    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): +15.0 points, >99% to add points
-         - Suggested bid: $25 of the $63 you have left.
-         - Week 15: starts at FLEX for a projected 18.5 points, and Flex Option leaves your lineup (+7.5).
+    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): +16.3 points, >99% to add points
+         - Suggested bid: $27 of the $63 you have left.
+         - Week 15: starts at FLEX for a projected 18.5 points, and Flex Option leaves your lineup (+8.7).
          - Week 17: starts at FLEX for a projected 18.5 points, and Flex Option leaves your lineup (+7.5).
          - Dropping Tad Ender costs your lineup nothing in these weeks.
+    2. Add Spare Back (RB, GB), drop Flex Option (WR, GB) [Questionable]: +7.1 points, >99% to add points
+         - Suggested bid: $6 of the $36 you have left after the bid above.
+         - Counted with move 1 made first.
+         - Week 15: starts at RB for a projected 8.5 points, and Rush Carrier leaves your lineup (+3.5).
+         - Week 17: starts at RB for a projected 8.5 points, and Rush Carrier leaves your lineup (+3.5).
+         - Dropping Flex Option costs your lineup nothing in these weeks.
+         - Trending on Sleeper: added 2,600 times in the last 24 hours.
   Most added on Sleeper and free in this league
     New Signing (RB, KC): 700 adds in the last 24 hours. He has no projection.
 ```
@@ -755,16 +762,25 @@ Synthetic League (2026), week 15: Synthetic Squad
 - **The drop** is the player whose loss costs your lineup least over those weeks. With an
   open roster spot nobody is dropped. A player with no projection, one ruled out by
   injury and one whose game has started are never suggested as the drop.
+- **The moves can all be made together.** The first is the move that adds most to your
+  roster as it is. Each after it is counted with the moves above it made: their pickups
+  are on your bench, their drops are gone and their open roster spots are used, and it
+  says so: "Counted with move 1 made first." So no two moves drop the same player or fill
+  the same open spot, a player picked up above is never the drop, and a move that no
+  longer clearly adds points once those are made is left out. The moves are chosen one at
+  a time, so the list is not always the best set of moves taken together.
 - **No move this week** is a normal result. A target is listed only when the move adds
   points and the probability that it does is more than 5 percentage points from 50%, or,
   in a dynasty league, when it is a stash.
 - **The bid**, in leagues with a waiver budget, is a rule of thumb from the size of the
-  gain this season: at most half of what you have left. In the league's last week of
-  playoffs it can be all of it, in a dynasty league too, because Sleeper resets the budget
-  each season and what is left after that week is worth nothing. A bid over half says
-  why. A bid is never more than a dollar over the most any other team with players has
-  left, teams out of the playoffs included, since they can still claim, and then it says
-  so: "No other team with players has more than $5 left." A team Sleeper shows without
+  gain this season: at most half of what you have left. Each bid below the first comes
+  from what the bids above it leave, so that you can place them all, and says so: "$6 of
+  the $36 you have left after the bid above". In the league's last week of playoffs it
+  can be all of it, in a dynasty league too, because Sleeper resets the budget each
+  season and what is left after that week is worth nothing. A bid over half says why. A
+  bid is never more than a dollar over the most any other team with players has left,
+  teams out of the playoffs included, since they can still claim, and then it says so:
+  "No other team with players has more than $5 left." A team Sleeper shows without
   players, as it does one knocked out of a league that drops a team each week, is not
   counted. Each team's budget left is the league's budget less what Sleeper says the team
   has used. Beyond that the bid knows nothing about how your league bids, or about the
@@ -800,9 +816,8 @@ Synthetic League (2026), week 15: Synthetic Squad
   suggested on points he may not score, and the reason gives the week he went on injured
   reserve, the first week he may play and his chance to be back by the last week shown.
   Any other free agent ruled out by injury is not suggested for this season.
-- Each target is judged alone, against your roster as it is now. A dropped player's worth
-  as cover for an injury, and his worth next season in a keeper league, are not counted,
-  so look at the drop before you make it.
+- A dropped player's worth as cover for an injury, and his worth next season in a keeper
+  league, are not counted, so look at the drop before you make it.
 - A team with no players gets no targets. In a league that drops a team each week, Sleeper
   shows a team that is out without players, and such a team can claim nobody.
 

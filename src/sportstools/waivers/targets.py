@@ -21,6 +21,13 @@ A target is listed only when he clearly beats the bench: the move has to add poi
 the probability that it does has to be outside the coin-flip range the start/sit calls use.
 "No move" is a normal result.
 
+The targets are moves that can all be made together. The first is the move that adds most to
+the roster as it is. Each after it is the move that adds most with the moves above it made:
+their pickups are on the bench, their drops are gone and their open roster spots are used.
+So no two moves drop the same player or fill the same open spot, a player picked up above is
+never the drop, and a move that no longer clearly adds points once those are made is left
+out. Each bid comes from the budget the bids above it leave, so they can all be placed.
+
 In a dynasty league each player's value in the seasons after this one can be given (from
 `values/worth.py`). A move then also counts what it adds beyond this season: the target's
 later value less the drop's. The drop is the player whose loss costs least this season and
@@ -43,6 +50,7 @@ slowest. The usage model reads snap counts and hands on part of the chances of a
 ruled out by his injury status, but it is slow to see a role that opens in full.
 """
 
+import copy
 import math
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
@@ -130,6 +138,9 @@ class Bid:
     # Whether the bid is over the half of the budget left that a bid is held to outside the
     # league's last week.
     over_half: bool = False
+    # What the bids for the moves above this one take. The bid comes from what they leave,
+    # so that all of them can be placed together.
+    above: int = 0
 
 
 @dataclass(frozen=True)
@@ -155,6 +166,8 @@ class Target:
     # Whether he is a stash: picked up for the seasons after this one, because he does not
     # clearly add points in it.
     stash: bool = False
+    # How many moves above this one it is counted with, as made first. Zero for the first.
+    made: int = 0
 
     @property
     def total(self) -> float:
@@ -277,8 +290,10 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     later: Mapping[str, float] | None = None,
     later_cap: int | None = None,
     returns: Mapping[str, Return] | None = None,
+    most: int = MAX_TARGETS,
 ) -> WaiverAdvice:
-    """The free agents worth picking up for a team, best first, with a drop for each.
+    """The free agents worth picking up for a team, best first, with a drop for each: moves
+    that can all be made together.
 
     `weeks` holds the outlooks for the week being looked at and then each later week to
     count, for the team's players and the free agents alike. `trending` gives Sleeper's
@@ -288,7 +303,8 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     id, where they count; a player it leaves out is worth nothing then.
     `later_cap` is the most seasons after this one those values count, where one is set.
     `returns` gives, for free agents on injured reserve, when each may play again and the
-    chance that he has by each week. `now` must carry a time zone.
+    chance that he has by each week. `most` is the most targets to find, at most
+    `MAX_TARGETS`, for a caller that needs fewer. `now` must carry a time zone.
     """
     if not weeks:
         raise ValueError("at least one week is needed")
@@ -298,7 +314,7 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     roster = _Roster(lineup, weeks, now, later, returns)
     trending = trending or {}
     budget = None if budget_left is None else _Budget(budget_left, rival_budget, last_run)
-    targets = roster.targets(pool, open_spots, trending, budget)
+    targets = roster.targets(pool, open_spots, trending, budget, min(most, MAX_TARGETS))
     return WaiverAdvice(
         weeks=tuple(week.week for week in weeks),
         targets=targets,
@@ -363,17 +379,47 @@ class _Budget:
     rival: int | None
     # Whether the week looked at is the league's last.
     last_run: bool
+    # What the bids above take of what is left.
+    above: int = 0
 
     def bid(self, gain: float, lineup_points: float) -> Bid:
-        return suggested_bid(
-            gain, lineup_points, self.left, rival=self.rival, last_run=self.last_run
+        """A bid from what the bids above leave of the budget."""
+        found = suggested_bid(
+            gain,
+            lineup_points,
+            self.left - self.above,
+            rival=self.rival,
+            last_run=self.last_run,
         )
+        return replace(found, above=self.above)
+
+    def after(self, bid: Bid | None) -> _Budget:
+        """The budget for the move below one that bids `bid`."""
+        return replace(self, above=self.above + (bid.amount if bid else 0))
 
 
 @dataclass(frozen=True)
 class _Move:
     add: str
     drop: str | None
+
+    @classmethod
+    def of(cls, target: Target) -> _Move:
+        return cls(target.player.player_id, target.drop.player_id if target.drop else None)
+
+
+def _made_first(count: int) -> str:
+    """What a move is counted with: the `count` moves above it, made first."""
+    if count == 1:
+        return "Counted with move 1 made first."
+    if count == 2:  # noqa: PLR2004 - two moves are named, not a range
+        return "Counted with moves 1 and 2 made first."
+    return f"Counted with moves 1 to {count} made first."
+
+
+def _order(target: Target) -> tuple[float, int, str]:
+    """How targets are ranked: by what they add, then by Sleeper's trending adds."""
+    return (-target.total, -(target.adds or 0), target.player.name)
 
 
 def _swapped(lineup: TeamLineup, move: _Move) -> TeamLineup:
@@ -424,6 +470,16 @@ def _week_gain(
     )
 
 
+@dataclass(frozen=True)
+class _Search:
+    """What the search for each move looks at."""
+
+    # The free agents who could be among the best targets, and the stashes among them.
+    looked_at: tuple[str, ...]
+    stashes: frozenset[str]
+    trending: Mapping[str, int]
+
+
 class _Roster:
     """One team over the weeks looked at, and what each possible move does to its lineups."""
 
@@ -452,9 +508,22 @@ class _Roster:
             if any(found.chances.get(week.week, 0.0) > 0 for week in weeks)
         }
         self.weeks = counted_weeks(weeks, self.returns)
+        # The players picked up by the moves made on this roster, who are never dropped.
+        self.added: frozenset[str] = frozenset()
+        self._rebase(lineup)
+
+    def _rebase(self, lineup: TeamLineup) -> None:
+        self.lineup = lineup
         # The best lineup each week with the roster as it is.
-        self.base = [best_starters(lineup, week.outlooks, now) for week in self.weeks]
+        self.base = [best_starters(lineup, week.outlooks, self.now) for week in self.weeks]
         self.points = sum(_total(starters) for starters in self.base)
+
+    def made(self, move: _Move) -> _Roster:
+        """The roster once a move is made: the pickup on the bench, and the drop gone."""
+        after = copy.copy(self)
+        after.added = self.added | {move.add}
+        after._rebase(_swapped(self.lineup, move))
+        return after
 
     def swap(self, add: str, drop: str | None) -> tuple[WeekGain, ...]:
         """What picking up `add`, and dropping `drop` for him, does to each week's lineup."""
@@ -554,11 +623,16 @@ class _Roster:
         return [player_id for _, player_id in found[: 2 * MAX_TARGETS]]
 
     def _droppable(self) -> list[Candidate]:
-        """The players who may be dropped, the one projected for the fewest points first."""
+        """The players who may be dropped, the one projected for the fewest points first.
+
+        A player picked up by a move above is not one of them.
+        """
         members = [item.player for item in self.lineup.starters if item.player is not None]
         members += self.lineup.bench
         valued = []
         for member in members:
+            if member.player_id in self.added:
+                continue
             outlook = self._outlook(member.player_id)
             if outlook is None or not self._projected(member.player_id):
                 continue
@@ -574,36 +648,67 @@ class _Roster:
         open_spots: int,
         trending: Mapping[str, int],
         budget: _Budget | None,
+        most: int = MAX_TARGETS,
     ) -> tuple[Target, ...]:
-        # What each free agent adds if nobody has to be dropped: the most he can add, this
-        # season and, with his later value, after it.
+        """Up to `most` moves that can all be made together, best first.
+
+        The first is the move that adds most to the roster as it is. Each after it is the
+        move that adds most to the roster with the moves above it made, which use the open
+        spots first. Its bid comes from what their bids leave of the budget.
+        """
         pool = list(pool)
         shortlist = self._shortlist(pool)
         stashes = self._stashes(pool)
-        looked_at = [
-            *shortlist,
-            *(player_id for player_id in stashes if player_id not in shortlist),
+        search = _Search(
+            looked_at=(
+                *shortlist,
+                *(player_id for player_id in stashes if player_id not in shortlist),
+            ),
+            stashes=frozenset(stashes),
+            trending=trending,
+        )
+        roster = self
+        found: list[Target] = []
+        while len(found) < most:
+            target = roster.best(search, max(open_spots - len(found), 0), budget)
+            if target is None:
+                break
+            if found:
+                made = len(found)
+                target = replace(target, made=made, reasons=(_made_first(made), *target.reasons))
+            found.append(target)
+            roster = roster.made(_Move.of(target))
+            budget = budget.after(target.bid) if budget is not None else None
+        return tuple(found)
+
+    def best(self, search: _Search, open_spots: int, budget: _Budget | None) -> Target | None:
+        """The move that adds most to the roster as it is, or None when no move is worth
+        listing. A free agent picked up by a move made on it is not looked at again."""
+        # What each free agent adds if nobody has to be dropped: the most he can add, this
+        # season and, with his later value, after it.
+        alone = [
+            (self.swap(player_id, None), player_id)
+            for player_id in search.looked_at
+            if player_id not in self.added
         ]
-        alone = [(self.swap(player_id, None), player_id) for player_id in looked_at]
         promising = sorted(
             (
                 (_gain(weeks) + self.later.get(player_id, 0.0), player_id, weeks)
                 for weeks, player_id in alone
-                if _gain(weeks) > 0 or player_id in stashes
+                if _gain(weeks) > 0 or player_id in search.stashes
             ),
             key=lambda item: (-item[0], item[1]),
         )
         droppable = None if open_spots > 0 else self._droppable()
-        found: list[Target] = []
+        found: Target | None = None
         for ceiling, player_id, weeks in promising:
-            if len(found) == MAX_TARGETS and ceiling <= found[-1].total:
-                break  # nobody further down the list can add more than the targets found
-            target = self._target(player_id, weeks, droppable, trending, budget)
-            if target is not None:
-                found.append(target)
-                found.sort(key=lambda item: (-item.total, -(item.adds or 0), item.player.name))
-                del found[MAX_TARGETS:]
-        return tuple(found)
+            floor = -math.inf if found is None else found.total
+            if ceiling < floor:
+                break  # nobody further down the list can add as much as the move found
+            target = self._target(player_id, weeks, droppable, search.trending, budget, floor=floor)
+            if target is not None and (found is None or _order(target) < _order(found)):
+                found = target
+        return found
 
     def _judge(
         self, player_id: str, drop: Candidate | None, weeks: tuple[WeekGain, ...]
@@ -621,17 +726,28 @@ class _Roster:
         return _Judged(drop, weeks, gain, chance, later, stash, listed)
 
     def _best_drop(
-        self, player_id: str, ceiling: float, droppable: Sequence[Candidate]
+        self,
+        player_id: str,
+        ceiling: float,
+        droppable: Sequence[Candidate],
+        floor: float = -math.inf,
     ) -> tuple[_Judged | None, bool]:
         """The move with the drop for a target that is worth listing and adds most, and
         whether a drop that costs less had to be passed over because its move was not.
 
         Among the moves worth listing, it drops the player whose loss costs least this
-        season and after it together.
+        season and after it together. `ceiling` is what the target adds with nobody dropped.
+        A drop is not tried when, even if he cost nothing this season, the move could not
+        reach `floor`, what a move already found adds, or beat the best drop tried: such a
+        drop could change neither the moves listed nor whether one was passed over.
         """
         best: _Judged | None = None
         cheapest = -math.inf
+        his = self.later.get(player_id, 0.0)
         for candidate in droppable:
+            reach = ceiling + his - self.later.get(candidate.player_id, 0.0)
+            if reach < floor or (best is not None and reach <= best.total):
+                continue
             weeks = self.swap(player_id, candidate.player_id)
             judged = self._judge(player_id, candidate, weeks)
             kept = judged.gain - self.later.get(candidate.player_id, 0.0)
@@ -646,20 +762,24 @@ class _Roster:
     def _later_of(self, drop: Candidate | None) -> float:
         return self.later.get(drop.player_id, 0.0) if drop else 0.0
 
-    def _target(
+    def _target(  # noqa: PLR0913 - the floor is named
         self,
         player_id: str,
         alone: tuple[WeekGain, ...],
         droppable: Sequence[Candidate] | None,
         trending: Mapping[str, int],
         budget: _Budget | None,
+        *,
+        floor: float = -math.inf,
     ) -> Target | None:
+        """The move for a free agent, and why. None when no move for him is worth listing.
+        Where a drop is needed, a drop that cannot reach `floor` is not tried."""
         outlook = self.listed[player_id]
         passed_over = False
         if droppable is None:
             judged: _Judged | None = self._judge(player_id, None, alone)
         else:
-            judged, passed_over = self._best_drop(player_id, _gain(alone), droppable)
+            judged, passed_over = self._best_drop(player_id, _gain(alone), droppable, floor)
         if judged is None or not judged.listed:
             return None  # no move for him is worth listing
         drop, weeks, gain, later, stash = (
