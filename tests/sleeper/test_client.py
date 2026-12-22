@@ -1,3 +1,4 @@
+import json
 import logging
 from datetime import UTC, datetime
 from pathlib import Path
@@ -8,12 +9,13 @@ import pytest
 from sportstools.sleeper.cache import FileCache, MemoryCache
 from sportstools.sleeper.client import (
     MAX_RETRY_AFTER,
+    Refreshed,
     SleeperClient,
     SleeperError,
     SleeperNotFoundError,
 )
 from sportstools.sleeper.models import RESEEDED
-from tests.fakes import LEAGUE_ID, SEASON, USER_ID, FakeSleeper
+from tests.fakes import LEAGUE_ID, SEASON, USER_ID, FakeSleeper, players_json
 
 
 def test_user(sleeper: FakeSleeper) -> None:
@@ -622,3 +624,105 @@ def test_a_fresh_player_list_is_not_marked_as_a_failed_refresh(sleeper: FakeSlee
     client.players()
 
     assert not client.players_refresh_failed
+
+
+# 2 January 1970, a day after the clock's start, when the tests below first fetch the list.
+SECOND_DAY = datetime(1970, 1, 2, tzinfo=UTC)
+
+
+def test_refresh_players_keeps_the_list_as_sleeper_sent_it(
+    sleeper: FakeSleeper, tmp_path: Path
+) -> None:
+    now = [86_400.0]
+    cache = FileCache(tmp_path, clock=lambda: now[0])
+    client = sleeper.client(cache=cache, clock=lambda: now[0])
+    before = client.players_fetched_at()
+
+    refreshed = client.refresh_players()
+
+    assert before is None
+    assert refreshed == Refreshed(SECOND_DAY, fetched=True)
+    fetched_at = client.players_fetched_at()
+    assert fetched_at == SECOND_DAY
+    (stored,) = tmp_path.glob("*.json")
+    # The fake sends the list as json.dumps writes it, and the cache keeps those words.
+    written = stored.read_text(encoding="utf-8")
+    assert written.endswith(f'"value": {json.dumps(players_json())}}}')
+    # A command after it reads the list from the cache, with its statuses as of the fetch.
+    now[0] += 3_600.0
+    later = sleeper.client(cache=cache, clock=lambda: now[0])
+    players = later.players()
+    assert players["101"].name == "Quinn Backer"
+    assert later.players_as_of == SECOND_DAY
+    assert sleeper.requests == ["/players/nfl"]
+
+
+def test_refresh_players_fetches_nothing_within_a_day_of_the_last_fetch(
+    sleeper: FakeSleeper,
+) -> None:
+    now = [86_400.0]
+    cache = MemoryCache(clock=lambda: now[0])
+    # Another command fetched the list.
+    sleeper.client(cache=cache, clock=lambda: now[0]).players()
+
+    now[0] += 86_399.0
+    client = sleeper.client(cache=cache, clock=lambda: now[0])
+    early = client.refresh_players()
+    assert early == Refreshed(SECOND_DAY, fetched=False)
+    assert sleeper.requests == ["/players/nfl"]
+
+    now[0] += 1.0
+    due = client.refresh_players()
+    assert due == Refreshed(datetime(1970, 1, 3, tzinfo=UTC), fetched=True)
+    assert sleeper.requests == ["/players/nfl", "/players/nfl"]
+
+
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
+        ('{"101": {"player_id": "101"', "answer for /players/nfl was not JSON"),
+        ('["not", "an", "object"]', "player list was not in the expected format"),
+        ("null", "player list was not in the expected format"),
+    ],
+)
+def test_refresh_players_keeps_nothing_that_is_not_a_player_list(
+    sleeper: FakeSleeper, body: str, message: str
+) -> None:
+    sleeper.failures = [httpx.Response(200, text=body)]
+    client = sleeper.client(cache=MemoryCache())
+
+    with pytest.raises(SleeperError, match=message):
+        client.refresh_players()
+
+    fetched_at = client.players_fetched_at()
+    assert fetched_at is None
+
+
+def test_refresh_players_takes_a_list_after_white_space(sleeper: FakeSleeper) -> None:
+    sleeper.failures = [httpx.Response(200, text='\n  {"101": {"player_id": "101"}}')]
+    client = sleeper.client(cache=MemoryCache())
+
+    refreshed = client.refresh_players()
+    players = client.players()
+
+    assert refreshed.fetched
+    assert set(players) == {"101"}
+
+
+def test_refresh_players_leaves_the_last_list_when_sleeper_cannot_give_one(
+    sleeper: FakeSleeper,
+) -> None:
+    now = [86_400.0]
+    cache = MemoryCache(clock=lambda: now[0])
+    sleeper.client(cache=cache, clock=lambda: now[0]).refresh_players()
+
+    now[0] += 2 * 86_400.0
+    sleeper.failures = [httpx.Response(503), httpx.Response(503)]
+    client = sleeper.client(cache=cache, clock=lambda: now[0], max_retries=1)
+
+    with pytest.raises(SleeperError, match=r"did not answer /players/nfl after 2 attempts"):
+        client.refresh_players()
+
+    fetched_at = client.players_fetched_at()
+    assert fetched_at == SECOND_DAY
+    assert sleeper.sleeps == [0.5]

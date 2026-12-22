@@ -708,8 +708,8 @@ which stay in their files while the command line writes them; and scheduled jobs
 refresh players and projections, the weekly digest and the pre-kickoff alert
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). One job runs on its own
 since 2026-12-18: `bets close --watch` reads closing prices near each kickoff, on the server
-since 2026-12-21, as Phase 6 records. The pre-kickoff alert followed on 2026-12-21, and the
-weekly digest after it, as the end of this phase records.
+since 2026-12-21, as Phase 6 records. The pre-kickoff alert followed on 2026-12-21, then the
+weekly digest and the player list's daily fetch, as the end of this phase records.
 
 Adding and settling bets followed on 2026-12-19
 ([#149](https://github.com/JustinGOrefice/SportsTools/issues/149)), the first of the
@@ -1133,6 +1133,40 @@ with no game, such as an empty slot, is sent once a week, so a phone that misses
 not get it again that week; the Alerts page still lists it. `push/webpush.py` sets the
 urgency in one place, and nothing that sends chooses another. When each notification is
 sent, and how long a push service holds it, is unchanged.
+
+The player list's daily fetch followed on 2026-12-21
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), so that the alerts' check
+before the 1 PM games reads injury statuses minutes old:
+
+- `sportstools refresh --watch` fetches Sleeper's player list each day at a set time, 11:40
+  AM Eastern unless `--at` says otherwise. The owner chose 11:40 on 2026-12-21: after the
+  inactives for the 1 PM games, out at 11:30, and before the alerts' check at noon. Every
+  other command reads that copy from the cache, the alerts and the digest included. Before,
+  whatever needed the list first after it turned a day old fetched it, so its time drifted.
+- It keeps Sleeper's rule: never two fetches within 24 hours, whoever made the last. A fetch
+  later in the day than the set time, by a retry or by another command, is followed by one
+  24 hours after it, so that a day of games always has a list under a day old. The owner
+  chose on 2026-12-21 to move the time back with one gap longer than 24 hours, which the
+  watch takes on a Tuesday or a Wednesday, the days without games most weeks. In that gap
+  the web app or a command may fetch the list itself, as it is over a day old, and the move
+  then waits a week.
+- A failed fetch is tried again 5 minutes later, twice, then every 30 minutes. While Sleeper
+  says it is the offseason, nothing is fetched.
+- The list is kept in the cache as Sleeper sent it, checked as JSON but not read into
+  players. The cache gained a write for such text, and a read of when an entry was stored
+  from the start of its file alone. On a made-up list of 13.5 MB, over twice Sleeper's, the
+  fetch peaked at 117 MB on the owner's computer, where reading it into players peaked at
+  143 MB.
+- `sportstools refresh` on its own fetches the list once, if the last fetch is a day old.
+- The weekly digest goes 3 hours before the week's first kickoff. Before a Thursday night
+  game it has that day's list. Before a 1 PM kickoff it goes at 10 AM, with the list from
+  11:40 the day before, about 22 hours old, and the alerts at noon carry the newer one.
+- On the server, `refresh-watch` runs it from the same image and volume, held to 256 MB,
+  with no settings of its own.
+
+It was tested with made-up players and a stand-in for Sleeper. Whether Sleeper's list shows
+the game-day inactives by 11:40 has not been checked: comparing the noon alert with the
+news on a Sunday would say.
 
 ### Phase 5: Odds and promotion maximizer
 
@@ -2694,7 +2728,9 @@ player list. None that is free and documented updates more often than once a day
   purpose, so it cannot be used for real, and its free personal tier has only last
   season's data.
 
-The owner chose on 2026-12-18 to keep the alerts on Sleeper's daily list.
+The owner chose on 2026-12-18 to keep the alerts on Sleeper's daily list. Since 2026-12-21
+it is fetched at 11:40 AM Eastern each day, before the alerts' check for the 1 PM games, as
+Phase 4 records.
 
 Left out of the injuries:
 

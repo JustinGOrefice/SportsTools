@@ -154,6 +154,27 @@ services:
     mem_limit: 768m
     logging: *logging
 
+  # Fetches Sleeper's player list, which carries the injury statuses, once a day at 11:40 AM
+  # Eastern, as `refresh --watch` does on a computer (README.md, Lineup alerts): after the
+  # inactives for the 1 PM games, and before the alerts' check for them at noon. The other
+  # containers read it from the cache in the volume. It needs no settings, so it gets no
+  # .env, and what it prints names no league or player.
+  refresh-watch:
+    image: sportstools
+    # The image built for the service above, never one of that name from a registry.
+    pull_policy: never
+    restart: unless-stopped
+    command: ["sportstools", "refresh", "--watch"]
+    volumes:
+      - data:/data
+    # The image's check asks the web service, which runs in its own container.
+    healthcheck:
+      disable: true
+    # Over twice the most it was measured to use (117 MB), fetching a made-up list over twice
+    # the size of Sleeper's. It keeps the list as it came and never reads it into players.
+    mem_limit: 256m
+    logging: *logging
+
 volumes:
   # The bet log, promotions, bankroll rules, their backups, the store of backtest runs,
   # logins, devices with notifications on and digests sent, and the download cache.

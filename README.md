@@ -54,6 +54,7 @@ uv run sportstools check-estimate  # measure the estimate for a line with one si
 uv run sportstools futures         # the competitions with futures, and which books price one
 uv run sportstools bets report   # the return and closing-line value of the bets you log
 uv run sportstools backup        # the bet log, promotions and bankroll rules in one dated archive
+uv run sportstools refresh       # Sleeper's player list again, once the last fetch is a day old
 uv run sportstools backtest      # how the projections and the confidence figures did on past weeks
 scripts/serve.sh                  # the web app at http://127.0.0.1:8000 (needs Node.js)
 uv run sportstools password       # set the password the web app asks for on your network
@@ -79,10 +80,12 @@ matchups and playoff brackets for five minutes, transactions for fifteen, league
 drafts for up to an hour, and the player list for a day, as Sleeper asks. `--refresh`
 fetches everything again except the player list. If the player list is due to be fetched
 again and Sleeper cannot give it, a copy up to a week old is used instead, and `start-sit`
-says so. Set `SPORTSTOOLS_CACHE_DIR` to keep the
-cache somewhere else. The old `SPORTS_TOOLS_*` setting names are still accepted during
-the rename. If only the old `sports-tools` cache or data directory exists, it is reused;
-new directories are used once they are created.
+says so. `sportstools refresh` fetches the player list again once the last fetch is a day
+old, and `refresh --watch` does so each day at a set time, as
+[The player list, before the 1 PM games](#the-player-list-before-the-1-pm-games) describes.
+Set `SPORTSTOOLS_CACHE_DIR` to keep the cache somewhere else. The old `SPORTS_TOOLS_*`
+setting names are still accepted during the rename. If only the old `sports-tools` cache or
+data directory exists, it is reused; new directories are used once they are created.
 
 ## Projections
 
@@ -305,8 +308,9 @@ Synthetic League (2026): Synthetic Squad
 - `--league` checks one league, and `--week` another week, such as next week for its byes.
 - The injury statuses come from Sleeper's player list. Sleeper asks that the list is
   fetched at most once a day, so a status can be up to a day old, and `--refresh` does
-  not fetch it again. The report says when the list was fetched. Check the latest news
-  before kickoff.
+  not fetch it again. The report says when the list was fetched. `refresh --watch` fetches
+  it at a set time each day, as [below](#the-player-list-before-the-1-pm-games). Check the
+  latest news before kickoff.
 - Players on your reserve and taxi lists are not named as options, because starting one
   takes a roster move first.
 - The web app has the same alerts, in the same words, on its Alerts page, and the Leagues
@@ -350,7 +354,10 @@ Sent to 1 device.
   at the first check that finds it. A phone that misses it does not get it again that
   week, but the Alerts page still lists it.
 - The lineups are read from Sleeper again at each check. The injury statuses are as old as
-  Sleeper's player list, which is fetched at most once a day, so check the latest news.
+  Sleeper's player list, which is fetched at most once a day. With `refresh --watch`
+  running, as on the server, it is fetched at 11:40 AM each day, so the check before the
+  1 PM games reads it 20 minutes old, and every later check that day under 8 hours old.
+  Check the latest news all the same.
 - When nflverse cannot be reached, the schedule it downloaded last stands in, if it is
   under a week old. When Sleeper cannot be reached, or no device could be sent to, it tries
   again 5 minutes later, with three tries for each round at most, all before its kickoff.
@@ -380,6 +387,41 @@ Each notification goes through the push service of the device's browser, such as
 for Chrome or Apple's for Safari, which delivers it. It is encrypted for that device
 alone (RFC 8291), so the push service cannot read the league names and players in it. The
 service sends to no other address: a subscription to any other host is refused.
+
+### The player list, before the 1 PM games
+
+Each command fetches Sleeper's player list, with its injury statuses, when it needs it and
+the last fetch is a day old, so the time of day it is fetched drifts with whatever needed it
+first. The check before Sunday's 1 PM games could then read statuses from the afternoon
+before. `sportstools refresh --watch` keeps running and fetches the list each day at 11:40 AM
+Eastern time: after the inactives for the 1 PM games are out, 90 minutes before kickoff,
+and before the alerts' check at noon. Every command after it reads that copy from the
+cache. `--at 11:50` fetches at 11:50 instead. With made-up times:
+
+```
+Fetching Sleeper's player list once a day at 11:40 AM EST, never within 24 hours of the last fetch, while Sleeper says there are NFL games. Stop with Ctrl+C.
+Sleeper's player list was fetched at Sat Dec 19, 11:40 AM EST. Next fetch at Sun Dec 20, 11:40 AM EST.
+Fetched Sleeper's player list at Sun Dec 20, 11:40 AM EST.
+Sleeper's player list was fetched at Sun Dec 20, 11:40 AM EST. Next fetch at Mon Dec 21, 11:40 AM EST.
+```
+
+- It never fetches the list within 24 hours of the last fetch, its own or another
+  command's, as Sleeper asks.
+- A fetch later in the day than 11:40, by the watch trying again after a failure or by
+  another command while the watch was stopped, is followed by one 24 hours after it, so
+  that every day of games has a list under a day old. On a Tuesday or a Wednesday, which
+  have no games most weeks, it waits for 11:40 the next day instead: that one gap longer
+  than 24 hours moves the fetch back to its time. While the list is over a day old in that
+  gap, the web app or a command that needs it fetches it itself, and the move then waits
+  for the next Tuesday or Wednesday.
+- When Sleeper cannot give the list, it tries again 5 minutes later, twice, and then every
+  30 minutes. While Sleeper says it is the offseason, it fetches nothing, and asks again
+  each day at 11:40.
+- It keeps the list as Sleeper sent it, checked but not read into players, so it takes
+  little memory.
+- Whether Sleeper's list shows the inactives by 11:40 has not been checked yet.
+- `sportstools refresh` without `--watch` fetches the list once, now, if the last fetch is
+  a day old, and otherwise says when it can be.
 
 ## Weekly digest
 
@@ -430,6 +472,12 @@ The week 15 digest was sent at Sun Dec 20, 10:00 AM EST. The week is read again 
   injury statuses in Sleeper's player list, which is fetched at most once a day. News that
   comes later, such as a starter ruled out on the Saturday, reaches your phone through the
   lineup alerts before each round of kickoffs, from `alerts --watch`. Run both.
+- With [`refresh --watch`](#the-player-list-before-the-1-pm-games) fetching the list at
+  11:40 AM each day, a digest sent before a Thursday night game, at 5:15 PM, has that day's
+  list. When the week's first game kicks off at 1 PM, the digest goes at 10 AM, before that
+  day's fetch, so its statuses are from 11:40 AM the day before, about 22 hours old. The
+  lineup alerts' check at noon has the new list. Either way the list is under a day old, so
+  the digest reads it from the cache and never fetches it itself.
 - It follows the week Sleeper says it is and nflverse's schedule, as `alerts --watch` does,
   and reads the leagues from Sleeper afresh when it builds the digest.
 - The SQLite store in the data directory keeps which weeks' digests reached a device, so a
@@ -2510,7 +2558,7 @@ second lock behind it. Nobody else gets as far as the login page.
 | File | What it is |
 |------|------------|
 | `Dockerfile` | The service with the built web app, run as `sportstools serve --host 0.0.0.0 --behind-proxy` by a user of its own |
-| `deploy/compose.yaml` | The `sportstools` service and its `data` volume, on the `sportstools-proxy` network that NoNews's compose file makes, with no port published; and `backup` and `backup-offsite`, which back the files up each night and copy the backups off the server; `close-watch`, which reads closing prices near each kickoff; `alerts-watch`, which sends the lineup alerts before each round of kickoffs; and `digest-watch`, which sends the weekly digest before each week's first game |
+| `deploy/compose.yaml` | The `sportstools` service and its `data` volume, on the `sportstools-proxy` network that NoNews's compose file makes, with no port published; and `backup` and `backup-offsite`, which back the files up each night and copy the backups off the server; `close-watch`, which reads closing prices near each kickoff; `alerts-watch`, which sends the lineup alerts before each round of kickoffs; `digest-watch`, which sends the weekly digest before each week's first game; and `refresh-watch`, which fetches Sleeper's player list each day at 11:40 AM Eastern |
 | `deploy/offsite.env.example` | The off-server bucket's settings, which only `backup-offsite` reads |
 | `deploy/caddy/sportstools.caddy` | The site, which NoNews's Caddy imports from that folder |
 | `deploy/client-certs.sh` | Makes the CA, and a certificate for each device |
@@ -2586,7 +2634,7 @@ reaches a stand-in for the bucket.
    ```
 5. **Start SportsTools**, in `SportsTools/deploy`: `docker compose up -d --build`. After a
    minute `docker compose ps` shows the service healthy, and `backup`, `backup-offsite`,
-   `close-watch`, `alerts-watch` and `digest-watch` running.
+   `close-watch`, `alerts-watch`, `digest-watch` and `refresh-watch` running.
 6. **Move your files onto the server**, from your computer, so that there is one bet log:
 
    ```bash
@@ -2642,6 +2690,14 @@ reaches a stand-in for the bucket.
   root on the server can read it. The store in the volume keeps which weeks' digests were
   sent, so an update, which starts it again, never sends one twice. It is held to 768 MB,
   twice the most it was measured to use, as it builds the projections.
+- **Player list:** `refresh-watch` runs `refresh --watch` on the server and fetches
+  Sleeper's player list each day at 11:40 AM Eastern, before the lineup alerts' check for
+  the 1 PM games, as [The player list](#the-player-list-before-the-1-pm-games) says. The
+  other containers read it from the cache in the volume, so the alerts and the digest go
+  out with it. `docker compose logs refresh-watch` shows each fetch, and names no league or
+  player. It needs no settings, so on a server set up before it came, update. It is held to
+  256 MB, over twice the most it was measured to use, as it never reads the list into
+  players.
 - **Backups**, as NoNews's are: each night after 03:00 UTC, `backup` puts the bet log, the
   promotions and the bankroll rules in one archive in the volume's `backups/`, and keeps 7
   days of them. Every hour `backup-offsite` copies each new one to the bucket under
@@ -2816,7 +2872,8 @@ file, because the action runs only the copy on `main`.
 
 ```
 src/sportstools/   the package
-  sleeper/          the Sleeper client, its models and the lineup view
+  sleeper/          the Sleeper client, its models, the lineup view, and the `refresh`
+                    command, which fetches the player list at a set time each day
   projections/      past results from nflverse, the baseline, the usage model and the spread
   lineup/           the lineup optimizer, the confidence in each call, the report, the
                     alerts on the lineup as it is set, the chance to win the matchup, the
