@@ -28,6 +28,7 @@
         "do_not_enforce_on_create": false,
         "required_status_checks": [
           { "context": "Lint, types, tests", "integration_id": 15368 },
+          { "context": "Tests on Windows", "integration_id": 15368 },
           { "context": "Audit dependencies", "integration_id": 15368 },
           { "context": "Secret scan", "integration_id": 15368 },
           { "context": "Review dependencies", "integration_id": 15368 },

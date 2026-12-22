@@ -1014,7 +1014,9 @@ change holds a lock on `bets.csv.lock` beside the log from its read to its write
 waits ten seconds for another says the log is busy and changes nothing, and the watch tries
 such a write again a minute later. No change holds the lock while it asks The Odds API, as
 props are read a game at a time: prices are mapped onto the log as it is once read, and a
-link or a leg is refused if its bet changed while its game was looked up.
+link or a leg is refused if its bet changed while its game was looked up. Since 2026-12-22
+CI runs the type check and the tests on Windows too, a required check the owner chose, so
+the `msvcrt` half is checked on each pull request as the `fcntl` half was.
 
 A change by hand to a file in the volume takes no lock, so since 2026-12-21 README.md's
 Hosting gives the steps for one: stop what writes the file (the service and the watch for

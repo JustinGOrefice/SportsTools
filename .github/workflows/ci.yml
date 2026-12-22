@@ -13,8 +13,9 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# The job names below are the required checks in .github/rulesets/protect-main.json.
-# Rename a job there too, or pull requests will wait forever for the old name.
+# The job names below, all but the deploy job's, are required checks in
+# .github/rulesets/protect-main.json. Rename a job there too, or pull requests will wait
+# forever for the old name.
 jobs:
   quality:
     name: Lint, types, tests
@@ -47,6 +48,30 @@ jobs:
         run: npm --prefix web test
       - name: Web app build
         run: npm --prefix web run build
+
+  # The type check and the Python tests again on Windows, where code that branches on
+  # sys.platform takes its other way: the bet log's lock uses msvcrt there, not fcntl. mypy
+  # checks only the branch for the platform it runs on, so the job above never reads it.
+  # Under Git Bash, as on the owner's computer, so the tests of scripts/phone-cert.sh find
+  # bash and openssl and run. No lint and no web app: they are the same everywhere, and the
+  # job above has them.
+  windows:
+    name: Tests on Windows
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Type check
+        run: uv run mypy
+      # -rs lists each test skipped here, with its reason.
+      - name: Tests (80% coverage floor)
+        run: uv run pytest -rs
 
   audit:
     name: Audit dependencies

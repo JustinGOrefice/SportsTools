@@ -3064,7 +3064,11 @@ unless asked for. The ones for The Odds API are also skipped without `ODDS_API_K
 one of them costs one credit.
 
 Every check runs again in CI, which also audits the locked dependencies of both the Python
-package and the web app, and reviews the dependencies a pull request adds. CodeQL scans
+package and the web app, and reviews the dependencies a pull request adds. CI runs on Linux,
+and runs the type check and the Python tests on Windows too, under Git Bash, so the code
+that takes another way there, such as the bet log's lock, is checked on each pull request.
+On Windows, run pytest from Git Bash as well: it has the bash and openssl that the tests of
+`scripts/phone-cert.sh` need, and without them those tests are skipped. CodeQL scans
 each pull request, and a ruleset blocks the merge while it reports a warning or a security
 alert of medium or higher. `main` is protected: changes go through a pull request, the
 checks must pass, and pull requests are squash-merged. Dependabot opens weekly pull
