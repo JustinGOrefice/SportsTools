@@ -7,6 +7,7 @@ repository. Humans are welcome to read it too.
 
 ```bash
 uv sync                               # install the project and dev tools into .venv
+uv run pre-commit install             # once per clone: the hooks on commit and push
 uv run ruff check --fix && uv run ruff format
 uv run mypy                           # strict
 uv run pytest                         # 80% coverage floor
@@ -61,5 +62,5 @@ has the full rules and the reason for each. In short:
 - Commit as the GitHub noreply address already set in the local git config. Don't commit
   under a personal email address.
 - Never commit secrets. `.env` is ignored; document new variables in `.env.example`.
-  gitleaks runs on commit and in CI.
+  gitleaks runs on commit once the hooks are installed, and in CI.
 - Don't merge pull requests or change repository settings unless asked.

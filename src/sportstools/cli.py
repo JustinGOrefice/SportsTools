@@ -188,7 +188,8 @@ def build_parser() -> argparse.ArgumentParser:
     waivers = commands.add_parser(
         "waivers",
         parents=[shared, one_league],
-        help="rank the free agents worth picking up in each league, with a drop for each",
+        help="rank the free agents worth picking up in each league, as moves made together, "
+        "with a drop where the roster is full",
     )
     values = commands.add_parser(
         "values",
@@ -261,7 +262,8 @@ def build_parser() -> argparse.ArgumentParser:
     playoffs = commands.add_parser(
         "playoffs",
         parents=[shared, one_league],
-        help="the chance to win the championship in each league, through its playoff bracket",
+        help="the chance to make the playoffs and to win the championship in each league, "
+        "through its playoff bracket",
     )
     # It looks ahead from the week it is now: the weeks before are over.
     playoffs.set_defaults(week=None)
