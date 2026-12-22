@@ -913,17 +913,23 @@ def test_an_early_win_shows_the_measured_chance_of_leading_and_losing() -> None:
     assert f"{extra:.1%}" == "17.6%"
     lines = text.splitlines()
     assert lines[2:12] == [
-        "Ten up: FanDuel Early Win: a moneyline paid as a win once its team leads by 10 "
-        "points, stake up to $25.00",
+        (
+            "Ten up: FanDuel Early Win: a moneyline paid as a win once its team leads by 10 "
+            "points, stake up to $25.00"
+        ),
         "  No expiry",
         "  Best play:",
         "    Away Team moneyline +310 at FanDuel",
         "      Away Team at Home Team, Sun Dec 13, 1:00 PM EST",
         "      Fair chance 21.9% from 2 books. Price seen 12 min ago.",
-        "      Only 2 books price this line, so its fair chance is a rough estimate, and so is "
-        "the value worked out from it.",
-        "      Up by 10 and still lost: 17.6% at this chance, as measured on 5,879 NBA "
-        "regular-season games. Paid as a win 39.6% of the time.",
+        (
+            "      Only 2 books price this line, so its fair chance is a rough estimate, and so "
+            "is the value worked out from it."
+        ),
+        (
+            "      Up by 10 and still lost: 17.6% at this chance, as measured on 5,879 NBA "
+            "regular-season games. Paid as a win 39.6% of the time."
+        ),
         "    Stake: $25.00",
         "    Expected value: $15.54",
     ]
@@ -931,8 +937,10 @@ def test_an_early_win_shows_the_measured_chance_of_leading_and_losing() -> None:
         "  With a hedge, on the same bet:",
         "    Hedge: $81.15 on Home Team moneyline -380 at DraftKings. Price seen 12 min ago.",
         "    Locks in -$3.65: -$3.65 if the first bet wins, -$3.64 if the hedge wins.",
-        "    If its team goes up by 10 and loses, both are paid: $98.86, 17.6% of the time. "
-        "Expected value with the hedge: $14.41.",
+        (
+            "    If its team goes up by 10 and loses, both are paid: $98.86, 17.6% of the "
+            "time. Expected value with the hedge: $14.41."
+        ),
     ]
     # The sources the figures were measured on are credited as their licences ask.
     assert lines[-1] == EARLY_WIN_NOTE

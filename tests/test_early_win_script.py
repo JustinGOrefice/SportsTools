@@ -289,7 +289,9 @@ def test_a_release_that_is_gone_says_why_and_stops(
 
     url = script.PLAYS_URL.format(release=script.PLAYS_RELEASE, season=2022)
     assert str(stopped.value) == f"{url} is not there any more. {script.PLAYS_GONE}"
-    assert "NBA.com" in script.PLAYS_GONE
+    assert "espn_nba_pbp, is partly built on NBA.com, which ROADMAP.md rules out" in (
+        script.PLAYS_GONE
+    )
     assert not any(tmp_path.iterdir())
 
 
@@ -318,7 +320,8 @@ def test_bet_better_s_file_is_read_by_its_columns(script: ModuleType, tmp_path: 
 
     (found,) = script.load_closes(path)
 
-    assert found == close(script, home_chance=0.7123)
+    expected = close(script, home_chance=0.7123)
+    assert found == expected
 
 
 def test_each_chance_falls_in_one_band(script: ModuleType) -> None:

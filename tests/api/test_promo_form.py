@@ -146,8 +146,10 @@ def test_an_early_win_added_is_written_with_its_lead(
     assert response.status_code == 200
     assert flat(response.json()["lines"])[:2] == [
         "Added to the promotions file:",
-        "Ten up: DraftKings Early Win: a moneyline paid as a win once its team leads by 10 "
-        "points, stake up to $25.00",
+        (
+            "Ten up: DraftKings Early Win: a moneyline paid as a win once its team leads by 10 "
+            "points, stake up to $25.00"
+        ),
     ]
     # The NBA is its sport unless another is named, so the file leaves it out.
     assert settings.promos_file.read_text(encoding="utf-8") == (
