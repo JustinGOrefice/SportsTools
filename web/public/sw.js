@@ -1,7 +1,7 @@
 // The service worker. It keeps the app's own files so the app opens when the service
 // cannot be reached, and it never keeps an answer from /api: those are real league data,
 // and a stale lineup call is worse than none. It also shows the notifications the service
-// sends, such as the lineup alerts.
+// sends, such as the lineup alerts and the weekly digest.
 
 // The number goes up when a kept file changes, here the manifest, so that a browser
 // holding the last copy fetches the new one.
@@ -66,7 +66,8 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(request.mode === "navigate" ? page(request) : asset(request));
 });
 
-// A notification from the alerts watch, or the settings page's test (src/sportstools/push).
+// A notification from the alerts or digest watch, or the settings page's test
+// (src/sportstools/push).
 // Its JSON has a title, a body, the page a tap opens and a tag: a newer notification with
 // the same tag takes the place of the one before, and still alerts.
 function message(data) {

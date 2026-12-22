@@ -63,7 +63,7 @@ def test_a_notification_goes_to_every_device_in_the_store(store: Store) -> None:
 
     sent = notifier(store, services).send(NOTE, timedelta(minutes=45))
 
-    assert sent == Sent("Sent to 2 devices.")
+    assert sent == Sent("Sent to 2 devices.", reached=2)
     assert [str(request.url) for request in services.requests] == [
         PHONE.endpoint,
         LAPTOP.endpoint,
@@ -86,7 +86,7 @@ def test_a_notification_can_go_to_one_device_alone(store: Store) -> None:
 
     sent = notifier(store, services).send(NOTE, timedelta(hours=1), to=[LAPTOP], urgency="normal")
 
-    assert sent == Sent("Sent to 1 device.")
+    assert sent == Sent("Sent to 1 device.", reached=1)
     (request,) = services.requests
     assert str(request.url) == LAPTOP.endpoint
     assert request.headers["Urgency"] == "normal"
@@ -99,7 +99,8 @@ def test_a_device_that_turned_notifications_off_is_taken_out(store: Store) -> No
     sent = notifier(store, PushServices(phone=410)).send(NOTE, timedelta(hours=1))
 
     assert sent == Sent(
-        "Sent to 1 device. 1 device had turned notifications off, so it is no longer sent to."
+        "Sent to 1 device. 1 device had turned notifications off, so it is no longer sent to.",
+        reached=1,
     )
     assert store.devices() == [LAPTOP]
 
@@ -124,7 +125,7 @@ def test_a_device_that_could_not_be_reached_is_named_and_kept(store: Store) -> N
     sent = notifier(store, PushServices(laptop=500)).send(NOTE, timedelta(hours=1))
 
     assert sent == Sent(
-        "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 500."
+        "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 500.", reached=1
     )
     assert store.devices() == [PHONE, LAPTOP]
 

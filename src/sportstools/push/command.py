@@ -1,5 +1,7 @@
-"""The lineup alerts' commands: `sportstools alerts`, whose `--watch` sends them before each
-round of kickoffs, and `sportstools push-key`, which makes the key they are signed with."""
+"""The notifications' commands: `sportstools alerts`, whose `--watch` sends the lineup alerts
+before each round of kickoffs, `sportstools digest`, whose `--watch` sends each league's week
+before the week's first kickoff, and `sportstools push-key`, which makes the key they are
+signed with."""
 
 import argparse
 import os
@@ -13,19 +15,25 @@ from sportstools.api.command import ENV_FILE, SHADOWED, write_env
 from sportstools.config import Settings
 from sportstools.lineup.alerts import AlertReport, GameWeek
 from sportstools.projections.models import Dataset
-from sportstools.projections.nflverse import load_schedule
+from sportstools.projections.nflverse import ATTRIBUTION, load_dataset, load_schedule
+from sportstools.projections.outlook import Projector
+from sportstools.projections.sources import build_source
+from sportstools.push import digest_watch
+from sportstools.push.digest import NOTHING, kickoffs, week_digest
+from sportstools.push.digest_watch import DigestWatch
 from sportstools.push.notify import Notification, Notifier, Sent
 from sportstools.push.watch import DEFAULT_LEAD, AlertWatch, Send, Sleep, WeekGames, expires
 from sportstools.push.webpush import PUSH_KEY, PushError, PushKey
 from sportstools.sleeper import SleeperClient
 from sportstools.sleeper.cache import FileCache
-from sportstools.sleeper.lineup import fetch_leagues, fetch_lineups, select_leagues
-from sportstools.store import open_store
-from sportstools.weekly import lineup_alerts
+from sportstools.sleeper.lineup import LeagueLineup, fetch_leagues, fetch_lineups, select_leagues
+from sportstools.store import StoreError, open_store
+from sportstools.weekly import Week, lineup_alerts
 
 KEY_SAVED = (
-    "Saved a new key for notifications in {file}. Start the service and the alerts watch "
-    "again for it to take effect, then turn notifications on under Settings on each device."
+    "Saved a new key for notifications in {file}. Start the service and the alerts and digest "
+    "watches again for it to take effect, then turn notifications on under Settings on each "
+    "device."
 )
 
 KEY_SET = (
@@ -38,6 +46,10 @@ NO_KEY = (
     "printed here. `sportstools push-key` makes one."
 )
 NOT_SENT = "Not sent: no key for notifications is set."
+NO_KEY_FOR_DIGEST = (
+    "No key for notifications is set, so nothing is sent: each week's digest is only printed "
+    "here. `sportstools push-key` makes one."
+)
 
 NO_USERNAME = "error: no Sleeper username. Pass --username or set SLEEPER_USERNAME in .env."
 FOLLOWS_THE_WEEK = (
@@ -54,6 +66,42 @@ def minutes_above_zero(text: str) -> int:
     if number < 1:
         raise argparse.ArgumentTypeError(f"{text!r} is not a whole number of 1 or more")
     return number
+
+
+def add_digest_command(
+    commands: argparse._SubParsersAction[argparse.ArgumentParser],
+    parents: Sequence[argparse.ArgumentParser],
+) -> argparse.ArgumentParser:
+    """`digest`, with `--send` and `--watch`. The caller adds the choice of projections."""
+    digest = commands.add_parser(
+        "digest",
+        parents=list(parents),
+        help="each league's week in a line: the start/sit changes, the chance to win the "
+        "matchup and the title, and the lineup alerts",
+    )
+    # It looks at the week it is now, as `playoffs` does, whose title chances it gives.
+    digest.set_defaults(week=None)
+    choice = digest.add_mutually_exclusive_group()
+    choice.add_argument(
+        "--send",
+        action="store_true",
+        help="also send it now to each device with notifications turned on in the web app",
+    )
+    choice.add_argument(
+        "--watch",
+        action="store_true",
+        help="keep running: each week, a while before its first kickoff, send it to each "
+        "device with notifications turned on in the web app, once. Stop with Ctrl+C",
+    )
+    digest.add_argument(
+        "--lead",
+        type=minutes_above_zero,
+        default=int(digest_watch.DEFAULT_LEAD.total_seconds() // 60),
+        metavar="MINUTES",
+        help="with --watch: how long before the week's first kickoff to send it "
+        "(default: %(default)s)",
+    )
+    return digest
 
 
 def add_alerts_commands(
@@ -86,7 +134,8 @@ def add_alerts_commands(
     key = commands.add_parser(
         "push-key",
         help="make the key the web app's notifications are signed with, and keep it in "
-        f"{ENV_FILE}. The lineup alerts sent by `sportstools alerts --watch` need it",
+        f"{ENV_FILE}. The notifications sent by `sportstools alerts --watch` and "
+        "`sportstools digest --watch` need it",
     )
     choice = key.add_mutually_exclusive_group()
     choice.add_argument(
@@ -131,7 +180,7 @@ def notifier(settings: Settings) -> Notifier | None:
 class Leagues:
     """What the watch reads from Sleeper and nflverse: the week, and every lineup.
 
-    `client` and `dataset` stand in for Sleeper and for nflverse's schedule in tests.
+    `client` and `dataset` stand in for Sleeper and for nflverse's data in tests.
     """
 
     settings: Settings
@@ -140,6 +189,8 @@ class Leagues:
     league: str | None
     client: SleeperClient | None = None
     dataset: Dataset | None = None
+    # The projections the digest uses. None for the settings' choice.
+    source: str | None = None
 
     @contextmanager
     def _sleeper(self, refresh: bool) -> Iterator[SleeperClient]:
@@ -172,16 +223,104 @@ class Leagues:
             week = GameWeek(games.schedule, games.season, games.week, now)
             return lineup_alerts(client, user, week, lineups)
 
+    def digest(self, games: WeekGames, now: datetime) -> Notification | None:
+        """The week's digest, from every lineup read afresh and the projections, as
+        `sportstools digest` builds it. None when there is nothing to send."""
+        with self._sleeper(refresh=True) as client:
+            user, _season, leagues = fetch_leagues(client, self.username, str(games.season))
+            lineups = fetch_lineups(client, user, select_leagues(leagues, self.league))
+            dataset = self.dataset
+            if dataset is None:
+                cache_dir = self.settings.cache_dir
+                seasons = [games.season - 1, games.season]
+                dataset = load_dataset(seasons, cache_dir / "nflverse", FileCache(cache_dir))
+            source = build_source(self.source or self.settings.projection_source, dataset)
+            context = Week(
+                client,
+                user,
+                Projector(dataset, source=source),
+                client.players(),
+                games.season,
+                games.week,
+                now,
+                status_max_age=self.settings.status_max_age,
+            )
+            return week_digest(context, lineups)
 
-def sender(found: Notifier | None, clock: Callable[[], datetime]) -> Send:
+
+def sender(found: Notifier | None, clock: Callable[[], datetime], urgency: str = "high") -> Send:
     """Sends a notification until its kickoff, or says that no key is set to send it with."""
 
     def send(sent_as: Notification, kickoff: datetime) -> Sent:
         if found is None:
             return Sent(NOT_SENT)
-        return found.send(sent_as, expires(kickoff, clock()))
+        return found.send(sent_as, expires(kickoff, clock()), urgency=urgency)
 
     return send
+
+
+def show_digest(
+    args: argparse.Namespace, context: Week, lineups: Sequence[LeagueLineup], settings: Settings
+) -> int:
+    """`digest`: print the week's digest, and with `--send` send it once, now.
+
+    It is of use until the week's last kickoff, to a phone that is off till then. A digest
+    sent here is not kept as sent, so the watch still sends its own.
+    """
+    built = week_digest(context, lineups)
+    if built is None:
+        print(NOTHING)
+        return 0
+    print(f"{built.title}\n{built.body}\n\n{ATTRIBUTION}")
+    if not args.send:
+        return 0
+    try:
+        found = notifier(settings)
+    except PushError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    if found is None:
+        print(f"\n{NOT_SENT}")
+        return 1
+    # A week without kickoff times leaves it no longer than the push service takes.
+    schedule = context.projector.dataset.schedule
+    last = max(kickoffs(schedule, context.season, context.week), default=context.now)
+    try:
+        sent = found.send(built, expires(last, context.now), urgency="normal")
+    except StoreError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    print(f"\n{sent.text}")
+    return 0 if sent.reached else 1
+
+
+def say(line: str) -> None:
+    """A watch's line, printed at once, so a service's log shows it as it happens."""
+    print(line, flush=True)
+
+
+def _watching(args: argparse.Namespace, settings: Settings) -> tuple[str, Notifier | None] | None:
+    """The username a watch reads and what it sends with, or None with why not printed."""
+    username = args.username or settings.sleeper_username
+    if not username:
+        print(NO_USERNAME, file=sys.stderr)
+        return None
+    if args.week is not None or args.season is not None:
+        print(FOLLOWS_THE_WEEK, file=sys.stderr)
+        return None
+    try:
+        return username, notifier(settings)
+    except PushError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return None
+
+
+def _keep_watching(watch: AlertWatch | DigestWatch) -> int:
+    try:
+        watch.run()
+    except KeyboardInterrupt:
+        say("Stopped watching.")
+    return 0
 
 
 def watch_alerts(  # noqa: PLR0913 - the arguments after `settings` are stand-ins for tests
@@ -194,37 +333,51 @@ def watch_alerts(  # noqa: PLR0913 - the arguments after `settings` are stand-in
     sleep: Sleep,
 ) -> int:
     """`alerts --watch`: check the lineups before each round of kickoffs until stopped."""
-    username = args.username or settings.sleeper_username
-    if not username:
-        print(NO_USERNAME, file=sys.stderr)
+    ready = _watching(args, settings)
+    if ready is None:
         return 2
-    if args.week is not None or args.season is not None:
-        print(FOLLOWS_THE_WEEK, file=sys.stderr)
-        return 2
-    try:
-        found = notifier(settings)
-    except PushError as error:
-        print(f"error: {error}", file=sys.stderr)
-        return 2
+    username, found = ready
     leagues = Leagues(settings, username, args.league, client, dataset)
-
-    def say(line: str) -> None:
-        print(line, flush=True)
-
     if found is None:
         say(NO_KEY)
-    lead = timedelta(minutes=args.lead)
     watch = AlertWatch(
         leagues.week,
         leagues.check,
         sender(found, clock),
-        lead=lead,
+        lead=timedelta(minutes=args.lead),
         clock=clock,
         sleep=sleep,
         say=say,
     )
-    try:
-        watch.run()
-    except KeyboardInterrupt:
-        say("Stopped watching.")
-    return 0
+    return _keep_watching(watch)
+
+
+def watch_digest(  # noqa: PLR0913 - the arguments after `settings` are stand-ins for tests
+    args: argparse.Namespace,
+    settings: Settings,
+    *,
+    client: SleeperClient | None,
+    dataset: Dataset | None,
+    clock: Callable[[], datetime],
+    sleep: Sleep,
+) -> int:
+    """`digest --watch`: send each week's digest before its first kickoff until stopped."""
+    ready = _watching(args, settings)
+    if ready is None:
+        return 2
+    username, found = ready
+    leagues = Leagues(settings, username, args.league, client, dataset, args.source)
+    if found is None:
+        say(NO_KEY_FOR_DIGEST)
+    watch = DigestWatch(
+        leagues.week,
+        leagues.digest,
+        # A digest is read at leisure, so a phone saving its battery may hold it a while.
+        sender(found, clock, urgency="normal"),
+        open_store(settings),
+        lead=timedelta(minutes=args.lead),
+        clock=clock,
+        sleep=sleep,
+        say=say,
+    )
+    return _keep_watching(watch)

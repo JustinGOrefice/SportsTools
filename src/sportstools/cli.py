@@ -77,7 +77,14 @@ from sportstools.promos.report import (
     render_list,
 )
 from sportstools.promos.report import render_text as render_promos
-from sportstools.push.command import add_alerts_commands, run_push_key, watch_alerts
+from sportstools.push.command import (
+    add_alerts_commands,
+    add_digest_command,
+    run_push_key,
+    show_digest,
+    watch_alerts,
+    watch_digest,
+)
 from sportstools.review.command import add_review_command, run_review
 from sportstools.review.season import past_weeks
 from sportstools.sleeper import SleeperClient, SleeperError
@@ -124,6 +131,9 @@ from sportstools.weekly import (
 
 SLOT_WIDTH = 12
 NAME_WIDTH = 44
+
+# The commands that look from the week it is now, and so take no --week.
+THIS_WEEK_ONLY = {"playoffs", "digest"}
 
 PROJECTION_NOTES = (
     "Points are the expected score under each league's own rules, if the player plays.\n"
@@ -254,6 +264,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     # It looks ahead from the week it is now: the weeks before are over.
     playoffs.set_defaults(week=None)
+    digest = add_digest_command(commands, [shared, one_league])
     exposure_command = commands.add_parser(
         "exposure",
         parents=[shared, one_league],
@@ -273,6 +284,7 @@ def build_parser() -> argparse.ArgumentParser:
         matchups,
         playoffs,
         exposure_command,
+        digest,
     ):
         weekly.add_argument(
             "--source",
@@ -535,8 +547,8 @@ def week_context(
     if week is None:
         return None
     if not projector.dataset.schedule.has_games(season, week):
-        # The playoffs command has no --week: it looks ahead from the week it is now.
-        hint = "" if args.command == "playoffs" else " Pass --week to choose another."
+        # The playoffs and digest commands have no --week: they look from the week it is now.
+        hint = "" if args.command in THIS_WEEK_ONLY else " Pass --week to choose another."
         print(
             f"error: the schedule has no regular-season games in week {week} of {season}.{hint}",
             file=sys.stderr,
@@ -584,20 +596,22 @@ def show_exposure(context: Week, lineups: Sequence[LeagueLineup], settings: Sett
 def run_week(
     args: argparse.Namespace, context: Week, lineups: Sequence[LeagueLineup], settings: Settings
 ) -> int:
-    """The commands that look at one week, from projections to exposure."""
+    """The commands that look at one week, from projections to the digest."""
     if args.command == "projections":
         outlooks = [roster_outlooks(context, entry) for entry in lineups]
         return show_projections(lineups, outlooks, context.week)
-    if args.command == "matchups":
-        print(render_matchups(matchup_chances(context, lineups)))
-        return 0
-    if args.command == "playoffs":
-        print(render_playoffs(title_chances(context, lineups)))
-        return 0
     if args.command == "exposure":
         return show_exposure(context, lineups, settings)
-    if args.command == "values":
-        print(render_values(player_values(context, lineups, args.top)))
+    if args.command == "digest":
+        return show_digest(args, context, lineups, settings)
+    # The commands that print one report and nothing more.
+    printed: dict[str, Callable[[], str]] = {
+        "matchups": lambda: render_matchups(matchup_chances(context, lineups)),
+        "playoffs": lambda: render_playoffs(title_chances(context, lineups)),
+        "values": lambda: render_values(player_values(context, lineups, args.top)),
+    }
+    if args.command in printed:
+        print(printed[args.command]())
         return 0
     return show_week(args.command, context, lineups, args.html)
 
@@ -1125,9 +1139,10 @@ def run_leagues(
     dataset: Dataset | None,
 ) -> int:
     """The commands that read Sleeper. `client` and `dataset` are for tests."""
-    if args.command == "alerts" and args.watch:
+    watches = {"alerts": watch_alerts, "digest": watch_digest}
+    if args.command in watches and args.watch:
         # Each check opens a client of its own, which reads Sleeper afresh.
-        return watch_alerts(
+        return watches[args.command](
             args,
             settings,
             client=client,

@@ -1,9 +1,10 @@
 """The web app's notifications: turning them on and off on a device, and sending a test.
 
-Each device that turns them on is kept in the store, and the alerts watch sends the lineup
-alerts to it (`push/watch.py`), so the service itself only adds, takes out and tests a
-device. Like every path under /api, these need the login when the service asks for one,
-so only the owner's own devices can be added.
+Each device that turns them on is kept in the store, and the watches send to it: the alerts
+watch the lineup alerts (`push/watch.py`), and the digest watch each week's digest
+(`push/digest_watch.py`). So the service itself only adds, takes out and tests a device.
+Like every path under /api, these need the login when the service asks for one, so only the
+owner's own devices can be added.
 """
 
 import time
@@ -25,20 +26,21 @@ NO_KEY = (
 )
 NO_STORE = "No data directory is set, so no device can be kept to send notifications to."
 SENT_BY_THE_WATCH = (
-    "While `sportstools alerts --watch` runs, as the alerts-watch service does on the server, "
-    "the lineup alerts are sent before each round of kickoffs to each device that turns "
-    "notifications on here."
+    "Each device that turns notifications on here gets the lineup alerts before each round of "
+    "kickoffs while `sportstools alerts --watch` runs, and each league's week in one digest "
+    "before the week's first game while `sportstools digest --watch` runs, as the "
+    "alerts-watch and digest-watch services do on the server."
 )
 TURNED_ON = "Notifications are on for this device. Send a test to see one."
 TURNED_OFF = "Notifications are off for this device."
 NOT_ON = "This device does not have notifications turned on here. Turn them on first."
 
-# The test, which says what the lineup alerts will look like. A tap opens the settings.
+# The test, which says what the notifications will look like. A tap opens the settings.
 TEST = Notification(
     title="SportsTools",
     body=(
         "Notifications work on this device. The lineup alerts come like this, before each "
-        "round of kickoffs."
+        "round of kickoffs, and the weekly digest before each week's first game."
     ),
     url="/#/settings",
     tag="test",

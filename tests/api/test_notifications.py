@@ -27,9 +27,10 @@ from tests.push.test_webpush import RFC_RECEIVER, RFC_SECRET, decrypt
 ENDPOINT = "https://fcm.googleapis.com/fcm/send/made-up-phone"
 DEVICE = {"endpoint": ENDPOINT, "keys": {"p256dh": RFC_RECEIVER, "auth": RFC_SECRET}}
 SENT_BY_THE_WATCH = (
-    "While `sportstools alerts --watch` runs, as the alerts-watch service does on the server, "
-    "the lineup alerts are sent before each round of kickoffs to each device that turns "
-    "notifications on here."
+    "Each device that turns notifications on here gets the lineup alerts before each round of "
+    "kickoffs while `sportstools alerts --watch` runs, and each league's week in one digest "
+    "before the week's first game while `sportstools digest --watch` runs, as the "
+    "alerts-watch and digest-watch services do on the server."
 )
 
 
@@ -134,7 +135,7 @@ def test_a_test_goes_to_this_device_alone(
         "title": "SportsTools",
         "body": (
             "Notifications work on this device. The lineup alerts come like this, before each "
-            "round of kickoffs."
+            "round of kickoffs, and the weekly digest before each week's first game."
         ),
         "url": "/#/settings",
         "tag": "test",

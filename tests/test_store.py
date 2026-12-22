@@ -147,8 +147,9 @@ def test_a_file_of_the_first_version_gains_the_later_tables_and_keeps_its_runs(
     assert store.latest_backtest() == '{"run": 1}'
     assert store.find_session("made-up-token-hash", "made-up-salt", NOW) is not None
     with closing(sqlite3.connect(store.path)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 3
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 4
     assert store.devices() == []
+    assert store.sent_at("digest-2026-16") is None
 
 
 # Made-up devices: the addresses and keys are shaped like a browser's, and lead nowhere.
@@ -185,3 +186,33 @@ def test_a_device_taken_out_is_no_longer_sent_to(store: Store) -> None:
     assert store.remove_device(PHONE.endpoint) is True
     assert store.remove_device(PHONE.endpoint) is False
     assert store.devices() == [LAPTOP]
+
+
+# What the digest watch keeps it has sent, by tag. A tag names only what was sent and its week.
+
+
+def test_an_empty_store_has_sent_nothing_and_makes_no_file(store: Store) -> None:
+    assert store.sent_at("digest-2026-16") is None
+    assert not store.path.exists()
+
+
+def test_a_notification_kept_as_sent_is_found_by_its_tag(store: Store) -> None:
+    store.save_sent("digest-2026-16", NOW)
+
+    assert Store(store.path).sent_at("digest-2026-16") == NOW
+    assert store.sent_at("digest-2026-17") is None
+    # Sent again, it keeps the later time.
+    store.save_sent("digest-2026-16", NOW + timedelta(hours=1))
+    assert store.sent_at("digest-2026-16") == NOW + timedelta(hours=1)
+
+
+def test_a_file_of_version_3_keeps_its_devices_and_gains_what_was_sent(store: Store) -> None:
+    store.save_device(PHONE, NOW)
+    with closing(sqlite3.connect(store.path)) as connection, connection:
+        connection.execute("DROP TABLE push_sent")
+        connection.execute("PRAGMA user_version = 3")
+
+    store.save_sent("digest-2026-16", NOW)
+
+    assert store.devices() == [PHONE]
+    assert store.sent_at("digest-2026-16") == NOW
