@@ -853,6 +853,53 @@ def test_the_report_and_the_summary_cover_the_whole_log(
     assert "The log has no bet that settled in 2025." in last_year
 
 
+def test_the_report_says_what_the_bonus_bets_returned_and_were_worth_at_the_close(
+    bets: Bets, capsys: pytest.CaptureFixture[str]
+) -> None:
+    looked_up = bets("add", *MONEYLINE, "--odds", "+180", "--stake", "10", "--bonus-bet")
+    own_words = bets(
+        "add",
+        *("--book", "fanduel", "--event", "A made-up game", "--market", "h2h"),
+        *("--pick", "Made-up Team", "--odds", "+250", "--stake", "5", "--bonus-bet"),
+    )
+    bets.at(SUNDAY)
+    closed = bets("close")
+    bets.at(SUNDAY.replace(hour=16, minute=20))
+    won = bets("settle", "1", "won")
+    lost = bets("settle", "2", "lost")
+    capsys.readouterr()
+    reported = bets("report")
+    report = capsys.readouterr().out
+
+    assert (looked_up, own_words, closed, won, lost, reported) == (0, 0, 0, 0, 0, 0)
+    sections = report.split("\n\n")
+    # The cash edge at the close misstates a bonus bet, so it is left out, and with no cash
+    # bet at the closing fair chance there is no edge to give.
+    assert sections[2].splitlines()[-1] == (
+        "  No average edge at the closing fair chance: every bet with one is a bonus bet "
+        "(1 bet), and a bonus bet's stake is not your money."
+    )
+    assert sections[3].splitlines() == [
+        "Bonus bets",
+        "  2 bonus bets, $15.00 face value: 1 won, 1 lost.",
+        "  Returned: $18.00 in cash, 120% ± 134% of face value (2 bets).",
+        # +180 at FanDuel had an edge of -3.8% at the close, a fair chance of 34%: a $10
+        # bonus bet was worth 34% of the $18 a win pays.
+        "  Worth at the closing fair chance: 62% of face value (1 bet).",
+        "  No worth at the close for 1 bet: 1 logged without what a closing price takes.",
+        (
+            "  A bonus bet is valued at the close from its closing price, which takes a "
+            "moneyline, a spread, a total, an alternate line or a player prop matched to its "
+            "game, with --game or `sportstools bets link`, or a parlay whose legs are matched "
+            "with `sportstools bets leg`."
+        ),
+        (
+            "  The promotions count a bonus bet at 70% of face value unless a promotion sets "
+            "its own, and these figures do not change that."
+        ),
+    ]
+
+
 def test_a_csv_file_is_imported_once(
     two_bets: Bets, settings: Settings, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

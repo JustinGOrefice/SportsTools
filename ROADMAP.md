@@ -1331,9 +1331,10 @@ stays at 2.8. By distance: under 5 points 2.0 (72 lines), 5 to 10 points 6.5 (10
 10 to 20 points 2.1 (31 lines), 20 or more 4.0 (19 lines); taking nothing out of the price
 missed by 4.2. So `MAX_ESTIMATE_GAP` went from 10 to 20 points.
 
-Still open on #83: the bonus bet's 70%. The smart bets count a prop's line with one side by
-the same estimate since [#80](https://github.com/JustinGOrefice/SportsTools/issues/80), as
-Phase 6 records.
+Still open on #83: the bonus bet's 70%. Since 2026-12-21 the bets report measures the
+owner's own bonus bets (Phase 6), and the 70% stays until enough of them are in. The smart
+bets count a prop's line with one side by the same estimate since
+[#80](https://github.com/JustinGOrefice/SportsTools/issues/80), as Phase 6 records.
 
 On 2026-12-17 a profit boost could name player prop markets
 ([#49](https://github.com/JustinGOrefice/SportsTools/issues/49)). `markets` takes any of The
@@ -2177,6 +2178,37 @@ recorded when a bet is logged since [#72](https://github.com/JustinGOrefice/Spor
 a won bet settles at the boosted payout without `--payout`, and closing-line value compares
 the price before the boost with the close, with the boost's worth shown apart.
 
+What the owner's bonus bets returned, and what they were worth at the close, are in
+`bets report` since 2026-12-21, toward replacing the 70% a bonus bet counts at in the
+promotions ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)):
+
+- `bets/bonus.py` counts a bonus bet once it is won, lost or cashed out. A push or a void
+  comes back as a bonus bet, so counting it would count the same bonus bet twice.
+- The report's Bonus bets section gives what they paid back in cash as a share of their
+  face value, and what they were worth at the closing fair chance: what a win pays, boost
+  included, times that chance, for each one whose close is on the line taken. A parlay's
+  chance is its legs' chances multiplied, as for its closing price.
+- Each figure says how many bets it rests on, with a ± of about two standard errors, as the
+  backtest's margins are. What they returned takes its margin from how far a win or a loss
+  moves each bet, at the closing fair chance or, without one, the chance its price
+  implies. A bonus bet at +400 returns nothing or four times its face, so that figure
+  takes hundreds of bets. The worth at the close takes its margin from how the bets'
+  worths spread, and settles in a few dozen.
+- It counts the ones with no worth at the close and says why: logged without what a
+  closing price takes, no closing price, the line moved, or no fair chance read. A bonus
+  bet logged in the owner's own words gets no close, and nor does one on its game in a
+  market that has none, such as a first-half line, or without its line, so the section
+  says what a closing price takes. A parlay whose leg's line moved is counted as moved,
+  as its bet's line says.
+
+The owner decided that the section changes nothing yet: the promotions keep the 70% until
+enough bonus bets are in. The owner also decided to leave bonus bets out of the closing-line
+value's average edge at the closing fair chance. That edge is the expected profit on a stake
+of the owner's own money, and a bonus bet's win pays without its stake, so it misstates one.
+Its price is still compared with the close like any other bet's, and the closing-line value
+says how many bonus bets the edge leaves out, or that there is no edge to give when only
+bonus bets have a closing fair chance.
+
 The owner logged a first real bet on 2026-12-11 and set his bankroll rules the same day.
 The bet was a player prop in a sport other than the NFL, found with the free game lookup
 under `--sport`, which is the first use of the log outside the NFL. `bets list`, `bets report` and
@@ -2953,7 +2985,8 @@ is built:
   for a first closing price on a moneyline, a spread or a total, which Phase 6 still lists
   and the server's watch reads near each kickoff since 2026-12-21, and to log enough bonus
   bets to replace the 70% assumption
-  ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)).
+  ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)), each on its game so it
+  gets a closing price: `bets report` measures them since 2026-12-21.
 - **March to July 2027.** The offseason work. Of the scheduled jobs and notifications that
   waited for hosting, which came early, on 2026-12-20
   ([#172](https://github.com/JustinGOrefice/SportsTools/issues/172)), a job that refreshes

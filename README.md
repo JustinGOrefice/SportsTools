@@ -1457,7 +1457,9 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   is locked in by betting the other side at your other book, and it can be a different
   bet. Parlays get no hedge.
 - A bonus bet you would win from a promotion counts at 70% of its face value unless the
-  promotion sets `bonus_bet_value`.
+  promotion sets `bonus_bet_value`. `bets report` measures what your own bonus bets
+  returned and were worth at the close ([Bet log](#bet-log)), to replace the 70% once
+  enough are logged.
 - **A bet-and-get whose reward is not a bonus bet**, such as a subscription, takes
   `reward`, what it is, and `reward_value`, what it is worth to you in dollars, in place of
   `bonus`. The figure is yours and is counted whole: a reward you would not have bought is
@@ -1688,7 +1690,7 @@ uv run sportstools bets link 2 --game chiefs             # match a bet logged wi
 uv run sportstools bets leg 3 --game lions --market h2h --pick lions   # a parlay's leg
 uv run sportstools bets settle 1 won                     # record how bet 1 ended
 uv run sportstools bets player 2 "First Last"            # name the player of prop 2
-uv run sportstools bets report                           # return and closing-line value
+uv run sportstools bets report                           # return, closing-line value, bonus bets
 uv run sportstools bets summary --year 2026              # a year's winnings and losses
 uv run sportstools bets bankroll                         # your rules, and what they allow now
 ```
@@ -1820,6 +1822,22 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   are then prices for another bet.
 - **Return.** Profit as a share of your own money staked on settled bets, overall and at
   each book. A bonus bet's stake is not your money, so it is not counted as staked.
+- **Bonus bets.** Once a bonus bet has been won, lost or cashed out, the report says what
+  your bonus bets returned in cash as a share of their face value, and what they were
+  worth at the closing fair chance: what a win pays times that chance, for each one whose
+  close is on the line you took. A push or a void is left out, since it comes back as a
+  bonus bet to play again. Each figure says how many bets it rests on, with a ± of about
+  two standard errors. What they returned swings a long way, since one at +400 returns
+  nothing or four times its face, so it takes hundreds of bets to settle; the worth at the
+  close settles in a few dozen. The report counts the ones with no worth at the close and
+  says why: logged without what a closing price takes, no closing price, the line moved
+  (on any leg, for a parlay), or no fair chance read. Log a bonus bet on its game, with
+  `--game`, in a market that gets a closing price, so it can get one. The promotions still
+  count a bonus bet at 70% of face value, and the report does not change that. In the
+  closing-line value, a bonus bet's price is compared with the close like any other, but
+  it is left out of the average edge, which is worked out for a stake of your own money and
+  misstates a bet whose win pays without its stake. When every bet with a closing fair
+  chance is a bonus bet, the report says there is no edge to give.
 - **Year-end summary.** The winnings, losses and net of the bets that settled in a year,
   overall and at each book, to keep with your tax records. It reports totals from the log
   and does not calculate tax. It is only as complete as the log, so check it against each
