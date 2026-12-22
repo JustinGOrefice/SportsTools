@@ -798,7 +798,7 @@ def _link_notes(parlays: Sequence[SameGameParlay]) -> list[str]:
         mine = [parlay for parlay in parlays if parlay.event.sport == sport]
         plain = [parlay for parlay in mine if not parlay.has_prop]
         where = SPORT_NAMES.get(sport, sport)
-        unlinked, beyond = _unlinked(sport, any(parlay.link for parlay in plain))
+        unlinked, beyond = _unlinked(sport)
         said = None
         if any(len(parlay.legs) > 2 for parlay in plain):  # noqa: PLR2004 - three legs
             said = (
@@ -827,14 +827,15 @@ def _link_notes(parlays: Sequence[SameGameParlay]) -> list[str]:
     return lines
 
 
-def _unlinked(sport: str, counted: bool) -> tuple[str, str]:
-    """How a sport's margin and total were measured, as the notes say it, and what to add
-    where `counted`, a link other than 0, was counted for a parlay listed.
+def _unlinked(sport: str) -> tuple[str, str]:
+    """How a sport's margin and total were measured, as the notes say it, and the link
+    counted past the points where they are unlinked, if any.
 
     A sport's bands of the spread are unlinked throughout, or unlinked up to some number of
     points and linked past it, as college football's are. The NFL's were measured near 0,
     and the college sports' are 0 where no link held up, fitted on earlier seasons and
-    checked on later ones.
+    checked on later ones. The link past them is said even when no parlay listed is
+    there, since what else was found there (`FOUND`) follows it.
     """
     bands = SIDE_TOTAL_LINKS[sport]
     tops = [band.top for band in bands if not band.link]
@@ -851,8 +852,6 @@ def _unlinked(sport: str, counted: bool) -> tuple[str, str]:
         f"are counted as unlinked where the favourite gives {top:g} points or fewer, since no "
         "link held up there, fitted on earlier seasons and checked on later ones, so there"
     )
-    if not counted:
-        return unlinked, ""
     link = next(band.link for band in bands if band.top > top)
     return (
         unlinked,

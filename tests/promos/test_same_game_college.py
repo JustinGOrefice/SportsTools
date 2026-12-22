@@ -659,15 +659,18 @@ def test_a_college_football_blowout_says_its_link_is_counted() -> None:
     ]
 
 
-def test_a_close_college_football_game_says_only_where_it_was_unlinked() -> None:
+def test_a_close_college_football_game_says_the_link_past_21_points_first() -> None:
     lines = report_lines(boost(NCAAF, legs=3), {NCAAF: [hoops(1, NCAAF)]})
 
+    # No parlay listed is past 21 points, but what was found there follows, so the link
+    # it speaks of is said first.
     assert notes(lines)[:4] == [
         (
             "    In college football a game's margin and its total are counted as unlinked "
             "where the favourite gives 21 points or fewer, since no link held up there, fitted "
             "on earlier seasons and checked on later ones, so there the chance of the sides "
-            "and the chance of the total multiply."
+            "and the chance of the total multiply. Where it gives more, its covering went "
+            f"with the over, a link of {BLOWOUT:+.2f}, which the fair chance counts."
         ),
         CFB_FOUND,
         NO_NARROW_WIN,
@@ -701,7 +704,8 @@ def test_a_parlay_where_a_band_leans_is_priced_unlinked_and_the_notes_say_why() 
             "    In college football a game's side and its total are counted as unlinked where "
             "the favourite gives 21 points or fewer, since no link held up there, fitted on "
             "earlier seasons and checked on later ones, so there each fair chance is the two "
-            "legs' chances multiplied."
+            "legs' chances multiplied. Where it gives more, its covering went with the over, "
+            f"a link of {BLOWOUT:+.2f}, which the fair chance counts."
         ),
         CFB_FOUND,
         NO_NARROW_WIN,
