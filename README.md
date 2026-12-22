@@ -1385,7 +1385,11 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   ([#127](https://github.com/JustinGOrefice/SportsTools/issues/127)). `ROADMAP.md` has the
   figures. A book may refuse to combine a moneyline with a spread; if the app refuses a
   parlay, try the next. Four or five legs need a prop among them, and six or more are not
-  listed.
+  listed. Only NFL games are listed, because the links between a same-game parlay's legs
+  were measured only for the NFL. A promotion for another sport, such as an NBA same-game
+  boost, says so: a boost for same-game parlays alone says it in place of "none fits", and
+  one that takes any parlay says it beside the parlay across games it recommends
+  ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)).
 - **Props in a same-game parlay.** A player prop goes with its game: a quarterback's
   passing yards with the over, a running back's rushing yards with their team's side. On
   nflverse's player stats for 2006 to 2025, `scripts/prop_link.py` measured that link for
