@@ -1965,21 +1965,23 @@ history `bets.history.csv`, names that start with either followed by a dot, and
   or an empty pipe, nothing is removed and the command exits 0, but it was not run as it
   should be, so a warning on stderr says to add `--yes`, which removes the bet without
   asking. Ctrl+D alone typed through `exec -T`, or `ssh` without `-t`, cannot be told from
-  that, so it warns too. An input that cannot be read at all, closed with `<&-` or opened
-  only for writing as nohup leaves it, is an error, exit code 1: the bet is not removed,
-  and the error says to add `--yes`. A bet that changed while the question waited, such as
-  by a closing price read, is not removed. Once removed, the bet is printed again. Nothing
-  is lost: its whole row moves to the log's history, a CSV file beside the log named after
-  it, `bets.history.csv` beside `bets.csv`, with when it was removed and the reason, which
-  must be given. A settled bet removed no longer counts in the report or in its year's
-  summary, and its number is never given to another bet by `bets add` or `bets import`.
-  The history's first columns are `changed`, `change` and `reason`, where `change` is
-  `removed`, or `resettled` for a result changed, and the rest are the log's, so a removed
-  row copied back into the log without those three puts the bet back. A command given the
-  number of a bet removed says when it was removed and why. A new bet's number depends on
-  the history, so one that cannot be read stops `bets add`, `bets import`, `bets remove`
-  and a change of result, naming the file and the line, and `bets remove` says so before
-  it asks. The web app's Bets page removes a bet too.
+  that, so it warns too. An input the command itself cannot read at all, closed with `<&-`
+  or opened only for writing as nohup leaves it, is an error, exit code 1: the bet is not
+  removed, and the error says to add `--yes`. Through `exec -T` such an input warns
+  instead, since `docker compose` reads it in the command's place and passes on only its
+  end. A bet that changed while the question waited, such as by a closing price read, is
+  not removed. Once removed, the bet is printed again. Nothing is lost: its whole row moves
+  to the log's history, a CSV file beside the log named after it, `bets.history.csv` beside
+  `bets.csv`, with when it was removed and the reason, which must be given. A settled bet
+  removed no longer counts in the report or in its year's summary, and its number is never
+  given to another bet by `bets add` or `bets import`. The history's first columns are
+  `changed`, `change` and `reason`, where `change` is `removed`, or `resettled` for a
+  result changed, and the rest are the log's, so a removed row copied back into the log
+  without those three puts the bet back. A command given the number of a bet removed says
+  when it was removed and why. A new bet's number depends on the history, so one that
+  cannot be read stops `bets add`, `bets import`, `bets remove` and a change of result,
+  naming the file and the line, and `bets remove` says so before it asks. The web app's
+  Bets page removes a bet too.
 - **Closing-line value.** `bets close` reads the price at your own book for each open bet
   whose game kicks off within the hour, or the minutes `--within` gives, and the fair
   chance across the books at that moment. It costs one credit for each kind of market,
@@ -2873,9 +2875,10 @@ reaches a stand-in for the bucket.
   without `-t`), Ctrl+D alone also warns that the input ended with no answer, since it
   cannot be told from no input at all, and Ctrl+D after a `y` takes a second Ctrl+D to
   leave the bet, since the first only passes the `y` on, and an Enter typed instead
-  removes it. Give it `--yes` where there is no input to answer from, as with `ssh -n` or
-  `< /dev/null`; without it, nothing is removed there, with a warning, and an input that
-  cannot be read at all, as under nohup, is an error.
+  removes it. Give it `--yes` where there is no input to answer from, as with `ssh -n`,
+  `< /dev/null` or nohup; without it, nothing is removed there, with a warning. `exec -T`
+  reads the input in the command's place and passes on only its end, so one it cannot
+  read, as under nohup, warns too rather than being an error.
 - **Updates:** `git pull && docker compose up -d --build` in `SportsTools/deploy`. A change
   to `deploy/caddy/` also needs `docker compose restart caddy` in NoNews's `deploy/`.
 - **A new device:** `client-certs.sh device ~/sportstools-ca <name>`, then install it.

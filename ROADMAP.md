@@ -1261,11 +1261,13 @@ command line:
   as it was not used correctly. Where the input is not a terminal and ends before any
   answer (`< /dev/null`, `ssh -n`, an empty pipe, or Ctrl+D typed through `exec -T`, which
   cannot be told apart), nothing is removed and the command exits 0, with a warning on
-  stderr that says to add `--yes`. An input that cannot be read at all, closed with `<&-`,
-  opened only for writing as nohup leaves it, or closed since the command started, is an
-  error with exit code 1, which says the same. With `<&-` the question is not shown, since
-  nothing could answer it. Ctrl+D at a terminal stays a plain no, with no warning, as do
-  Ctrl+C, any answer but `y` or `yes`, and an answer with no line end.
+  stderr that says to add `--yes`. An input the command itself cannot read at all, closed
+  with `<&-`, opened only for writing as nohup leaves it, or closed since the command
+  started, is an error with exit code 1, which says the same. With `<&-` the question is
+  not shown, since nothing could answer it. Through `exec -T`, `docker compose` reads the
+  input in the command's place and passes on only its end, so there such an input warns.
+  Ctrl+D at a terminal stays a plain no, with no warning, as do Ctrl+C, any answer but `y`
+  or `yes`, and an answer with no line end.
 - The bet's whole row moves to the log's history, `bets.history.csv` beside `bets.csv`,
   with when it was removed and the reason. So the log and its history together keep every
   bet in full, as the legal rule above now says. Each row of the history is one change, a
