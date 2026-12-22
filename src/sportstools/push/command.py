@@ -146,11 +146,8 @@ class Leagues:
         if self.client is not None:
             yield self.client
             return
-        opened = SleeperClient(cache=FileCache(self.settings.cache_dir), refresh=refresh)
-        try:
+        with SleeperClient(cache=FileCache(self.settings.cache_dir), refresh=refresh) as opened:
             yield opened
-        finally:
-            opened.close()
 
     def week(self) -> WeekGames | None:
         """The week it is, as Sleeper says, and the season's games. None in a week without

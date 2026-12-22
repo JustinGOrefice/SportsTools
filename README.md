@@ -330,7 +330,8 @@ Sent to 1 device.
   the page has.
 - The lineups are read from Sleeper again at each check. The injury statuses are as old as
   Sleeper's player list, which is fetched at most once a day, so check the latest news.
-- When Sleeper or nflverse cannot be reached, or no device could be sent to, it tries
+- When nflverse cannot be reached, the schedule it downloaded last stands in, if it is
+  under a week old. When Sleeper cannot be reached, or no device could be sent to, it tries
   again 5 minutes later, with three tries for each round at most, all before its kickoff.
   It takes no `--week` or `--season`, and it reads the week again every 30 minutes, so it
   moves on to the next week by itself.

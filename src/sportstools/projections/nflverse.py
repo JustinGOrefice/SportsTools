@@ -36,6 +36,12 @@ ATTRIBUTION = (
 # nflverse publishes new results overnight, so the built dataset is reused for this long.
 DATASET_MAX_AGE = 6 * 60 * 60
 
+# When the schedule is due to be downloaded again and nflverse cannot be reached, a cached
+# copy up to this old is used in its place, so the lineup alerts still go out. Kickoffs
+# rarely change within a week, but the NFL moves late-season games, so an older copy could
+# name the wrong time.
+SCHEDULE_FALLBACK_MAX_AGE = 7 * 24 * 60 * 60
+
 # nflverse gives kickoff times in US Eastern time.
 EASTERN = ZoneInfo("America/New_York")
 
@@ -549,20 +555,29 @@ def load_dataset(
     return replace(dataset, fetched_at=datetime.fromtimestamp(fetched_at, UTC))
 
 
+def _kept_schedule(cache: Cache, key: str, max_age: float) -> tuple[float, Schedule] | None:
+    """When the schedule under `key` was kept, and the schedule, if a copy no older than
+    `max_age` is kept in a shape that reads as games."""
+    entry = cache.entry(key, max_age)
+    if entry is None or not isinstance(entry[1], list):
+        return None
+    try:
+        return entry[0], games_from_json(entry[1])
+    except TypeError, ValueError:
+        return None
+
+
 def load_schedule(season: int, cache_dir: Path, cache: Cache) -> Schedule:
     """The season's regular-season games with their kickoffs, downloaded or read from the
     cache: what the lineup alerts need, without the statistics the projections read.
 
-    Raises NflverseError if the download fails or cannot be read.
+    When the download fails, a copy kept up to `SCHEDULE_FALLBACK_MAX_AGE` ago is used.
+    Raises NflverseError if there is none, or the download cannot be read.
     """
     key = f"nflverse-schedule:1:{season}"
-    entry = cache.entry(key, DATASET_MAX_AGE)
-    if entry is not None and isinstance(entry[1], list):
-        try:
-            return games_from_json(entry[1])
-        except TypeError, ValueError:
-            # Kept in another shape: download it again.
-            pass
+    kept = _kept_schedule(cache, key, DATASET_MAX_AGE)
+    if kept is not None:
+        return kept[1]
     # Imported here because polars is slow to load and a cached schedule does not need it.
     import nflreadpy  # noqa: PLC0415
     from nflreadpy.config import update_config  # noqa: PLC0415
@@ -571,7 +586,15 @@ def load_schedule(season: int, cache_dir: Path, cache: Cache) -> Schedule:
     try:
         rows = nflreadpy.load_schedules([season]).select(SCHEDULE_COLUMNS)
     except _download_errors() as error:
-        raise NflverseError(f"Could not load nflverse's schedule: {error}") from error
+        older = _kept_schedule(cache, key, SCHEDULE_FALLBACK_MAX_AGE)
+        if older is None:
+            raise NflverseError(f"Could not load nflverse's schedule: {error}") from error
+        logger.warning(
+            "Could not download nflverse's schedule again (%s); using the copy from %s",
+            error,
+            datetime.fromtimestamp(older[0], UTC).isoformat(timespec="minutes"),
+        )
+        return older[1]
     schedule = Schedule(
         game(row) for row in rows.iter_rows(named=True) if row.get("game_type") == "REG"
     )

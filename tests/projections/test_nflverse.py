@@ -11,11 +11,13 @@ from polars.exceptions import ColumnNotFoundError
 
 from sportstools.projections.models import Dataset, Placement
 from sportstools.projections.nflverse import (
+    DATASET_MAX_AGE,
     INJURY_CHANGED,
     INJURY_COLUMNS,
     PLAYER_COLUMNS,
     ROSTER_COLUMNS,
     SCHEDULE_COLUMNS,
+    SCHEDULE_FALLBACK_MAX_AGE,
     SNAP_COLUMNS,
     STAT_FRAME_COLUMNS,
     NflverseError,
@@ -831,6 +833,52 @@ def test_a_schedule_that_fails_to_download_is_reported_and_not_cached(
         load_schedule(2026, tmp_path, cache)
 
     assert cache.get("nflverse-schedule:1:2026", 60) is None
+
+
+class Clock:
+    """A clock for the cache, which a test moves on."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def test_a_failed_download_falls_back_to_an_older_schedule(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    nflverse = FakeNflverse(monkeypatch)
+    clock = Clock()
+    cache = MemoryCache(clock=clock)
+    kept = load_schedule(2026, tmp_path, cache)
+    # Too old to use as it is, but within the week a fallback may be.
+    clock.now = DATASET_MAX_AGE + 1
+    nflverse.failure = ConnectionError("Failed to download")
+
+    with caplog.at_level("WARNING"):
+        schedule = load_schedule(2026, tmp_path, cache)
+
+    assert schedule.games == kept.games
+    assert len(nflverse.calls) == 2
+    assert (
+        "Could not download nflverse's schedule again (Failed to download); "
+        "using the copy from 1970-01-01T00:00+00:00"
+    ) in caplog.text
+
+
+def test_a_failed_download_does_not_fall_back_to_a_schedule_over_a_week_old(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    nflverse = FakeNflverse(monkeypatch)
+    clock = Clock()
+    cache = MemoryCache(clock=clock)
+    load_schedule(2026, tmp_path, cache)
+    clock.now = SCHEDULE_FALLBACK_MAX_AGE
+    nflverse.failure = ConnectionError("Failed to download")
+
+    with pytest.raises(NflverseError, match="Could not load nflverse's schedule: Failed"):
+        load_schedule(2026, tmp_path, cache)
 
 
 @pytest.mark.parametrize("kept", [{"games": []}, [["not", "a", "game"]], "text"])
