@@ -389,7 +389,7 @@ def test_waivers_rank_the_targets_with_a_drop_and_a_bid(client: TestClient) -> N
     assert first["reasons"][0] == "Suggested bid: $27 of the $63 you have left."
     assert second["player"]["name"] == "Spare Back"
     assert second["trending"]
-    # The moves can be made together: the second drops someone else, is counted with the
+    # The moves fit on the roster together: the second drops someone else, is counted with the
     # first made, and bids from the whole budget left, all in the engine's own words.
     assert second["drop"]["name"] == "Flex Option"
     assert second["reasons"][:2] == [

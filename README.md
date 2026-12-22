@@ -772,7 +772,7 @@ Synthetic League (2026), week 15: Synthetic Squad
 - **The drop** is the player whose loss costs your lineup least over those weeks. With an
   open roster spot nobody is dropped. A player with no projection, one ruled out by
   injury and one whose game has started are never suggested as the drop.
-- **The moves can all be made together.** The first is the move that adds most to your
+- **The moves fit on your roster together.** The first is the move that adds most to your
   roster as it is. Each after it is counted with the moves above it made: their pickups
   are on your bench, their drops are gone and their open roster spots are used, and it
   says so: "Counted with move 1 made first." So no two moves drop the same player or fill

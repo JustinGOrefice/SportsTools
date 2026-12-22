@@ -400,8 +400,8 @@ What the waiver engine leaves out:
   best with the ones above it made (below), so two moves that are not the best alone can
   sometimes add more together than the list's first two.
 - Whether a free agent is on waivers or free to add at once. Sleeper's API does not say.
-- How the league bids, beyond the most each other team has left, and what a waiver priority
-  is worth in leagues without a budget.
+- How the league bids, beyond the most each other team with players and a manager has left,
+  and what a waiver priority is worth in leagues without a budget.
 - Whether budget traded between teams is in Sleeper's figure for what each team has used.
   The bid takes that figure as Sleeper gives it.
 - Next season in a keeper league, which gets a warning that a drop can cost more than it
@@ -465,9 +465,9 @@ nothing over the weeks left, every target tended to drop the same player:
   seconds where they took 0.49, 3.2 where they took 0.79 when later seasons count, and 2.3
   where they took 0.43 with two open spots. Over three weeks, as from week 15, they took
   0.09 seconds where they took 0.02, and 0.20 where they took 0.13 when later seasons
-  count. A drop whose later value leaves the move
-  short of one already found is no longer tried, which changes no result. The owner said
-  on 2026-12-21 that the time it takes is fine.
+  count. A drop whose later value leaves the move short of one already found is no longer
+  tried, which changes no result. The owner said on 2026-12-21 that the time it takes is
+  fine.
 
 Later on 2026-12-21 the owner chose that each target's bid be worked out from the whole
 budget left ([#82](https://github.com/JustinGOrefice/SportsTools/issues/82)): "We should
@@ -482,7 +482,9 @@ allow bidding more than the budget because not all bids will hit."
   because the bid above uses the rest of your budget." and the words "after the bid above"
   are gone. A budget spent before the week still gets "Suggested bid: $0, because your
   budget is spent." The notes say once, not on each bid, that the bids are each from the
-  whole budget and can come to more than it, since not every claim wins.
+  whole budget and can come to more than it, since not every claim wins. The first note
+  said the moves can all be made together, which their bids no longer always allow, so it
+  now says the moves fit on your roster together.
 - Sleeper's help pages, read on 2026-12-21, say that claims are settled from the player
   with the highest bid down
   ([How do FAAB and waivers work?](https://support.sleeper.com/en/articles/4678615-how-do-faab-and-waivers-work)),

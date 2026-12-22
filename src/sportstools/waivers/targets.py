@@ -21,13 +21,13 @@ A target is listed only when he clearly beats the bench: the move has to add poi
 the probability that it does has to be outside the coin-flip range the start/sit calls use.
 "No move" is a normal result.
 
-The targets are moves that can all be made together. The first is the move that adds most to
-the roster as it is. Each after it is the move that adds most with the moves above it made:
-their pickups are on the bench, their drops are gone and their open roster spots are used.
-So no two moves drop the same player or fill the same open spot, a player picked up above is
-never the drop, and a move that no longer clearly adds points once those are made is left
-out. Each bid is worked out from the whole budget left, as if no bid above it were placed,
-since not every claim wins, so the bids together can come to more than the budget.
+The targets are moves that fit on the roster together. The first is the move that adds most
+to the roster as it is. Each after it is the move that adds most with the moves above it
+made: their pickups are on the bench, their drops are gone and their open roster spots are
+used. So no two moves drop the same player or fill the same open spot, a player picked up
+above is never the drop, and a move that no longer clearly adds points once those are made
+is left out. Each bid is worked out from the whole budget left, as if no bid above it were
+placed, since not every claim wins, so the bids together can come to more than the budget.
 
 In a dynasty league each player's value in the seasons after this one can be given (from
 `values/worth.py`). A move then also counts what it adds beyond this season: the target's
@@ -291,7 +291,7 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     most: int = MAX_TARGETS,
 ) -> WaiverAdvice:
     """The free agents worth picking up for a team, best first, with a drop for each: moves
-    that can all be made together.
+    that fit on the roster together.
 
     `weeks` holds the outlooks for the week being looked at and then each later week to
     count, for the team's players and the free agents alike. `trending` gives Sleeper's
@@ -639,7 +639,7 @@ class _Roster:
         budget: _Budget | None,
         most: int = MAX_TARGETS,
     ) -> tuple[Target, ...]:
-        """Up to `most` moves that can all be made together, best first.
+        """Up to `most` moves that fit on the roster together, best first.
 
         The first is the move that adds most to the roster as it is. Each after it is the
         move that adds most to the roster with the moves above it made, which use the open

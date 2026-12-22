@@ -883,7 +883,7 @@ def test_start_sit_does_not_write_a_report_unless_asked(
 WAIVER_FOOTER = (
     "\n"
     "A target's points are the expected points the move adds to your best lineup over the "
-    "weeks shown. The moves can all be made together: each is counted with the moves above "
+    "weeks shown. The moves fit on your roster together: each is counted with the moves above "
     "it made first, so no two drop the same player or fill the same open roster spot, and a "
     "move that no longer adds points once they are made is left out.\n"
     "The percentage is the probability that the move adds points. A move within 5 percentage "
