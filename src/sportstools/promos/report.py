@@ -15,7 +15,13 @@ from sportstools.odds.consensus import TRUSTED_BOOKS, TYPICAL_ESTIMATE_MISS, Fai
 from sportstools.odds.maths import EVEN_MONEY, Hedge, american_from_decimal
 from sportstools.odds.metered import Spent
 from sportstools.odds.models import BOOK_NAMES, MONEYLINE, OUTRIGHTS, SPREADS, Usage
-from sportstools.promos.early_win import GAMES_MEASURED
+from sportstools.promos.early_win import (
+    GAMES_MEASURED,
+    LONG_UNDERDOG,
+    NBA,
+    TEAM_GAMES_UNDER_TENTH,
+    TENTH,
+)
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import (
     END_OF_DAY,
@@ -46,13 +52,27 @@ NOTES = (
     "Every bet is placed by you, by hand, in your own account, while in Pennsylvania.",
 )
 
-# The sources Early Win's figures were measured on, credited as their licences ask.
+# The sources Early Win's figures were fitted on, credited as their licences ask: by name,
+# with a link to Bet Better's dataset and to the licence.
 EARLY_WIN_NOTE = (
-    "Early Win's chances of leading and losing were measured on regular-season NBA games, and "
-    "a playoff game is valued with the same figure, from play-by-play in SportsDataverse's "
-    "ESPN release (Data: SportsDataverse (sportsdataverse.org), CC BY 4.0) and closing win "
-    "chances from Bet Better (betbetter.world), https://doi.org/10.17632/5mygfmbjsj.1 "
-    "(CC BY 4.0)."
+    "Early Win's chances of leading and losing come from a model fitted on regular-season NBA "
+    "games, and a playoff game is valued with the same figure. The model was fitted on "
+    "play-by-play from SportsDataverse's ESPN release (Data: SportsDataverse "
+    "(sportsdataverse.org), CC BY 4.0) and closing win chances from Bet Better "
+    "(betbetter.world), https://doi.org/10.17632/5mygfmbjsj.1, CC BY 4.0. The licence is at "
+    "https://creativecommons.org/licenses/by/4.0/."
+)
+
+# What an Early Win's play on a long underdog says beside it, and one under a tenth more.
+EARLY_WIN_LONG_UNDERDOG = (
+    f"For a team with under a {LONG_UNDERDOG:.0%} chance of winning, the chance of leading and "
+    "losing, and so the value, may be a little high: over the seasons measured, teams with a "
+    "10% to 20% chance led by 10 and lost about a fifth less often than the figure says, and "
+    "a little less often at the other leads."
+)
+EARLY_WIN_FEW_MEASURED = (
+    f"Under a {TENTH:.0%} chance, only {TEAM_GAMES_UNDER_TENTH} team-games were measured, so "
+    "the figure is checked least there."
 )
 
 # The most the games read one at a time may cost in one run of `promos`, in credits.
@@ -292,9 +312,24 @@ def limits(promotion: AnyPromotion) -> list[str]:
         parts.append(f"{named} with: {', '.join(promotion.games)}")
     if window := _kickoff_window(promotion):
         parts.append(window)
-    if len(promotion.sports) > 1 and not promotion.futures:
-        parts.append(f"sports: {', '.join(promotion.sports)}")
+    if sports := _sports_limit(promotion):
+        parts.append(sports)
     return parts
+
+
+def _sports_limit(promotion: AnyPromotion) -> str | None:
+    """The sports a promotion is for, as a limit to list, when there is more than one.
+
+    An Early Win's one sport is listed too when it is not the NBA: it decides whether the
+    promotion is valued at all.
+    """
+    if promotion.futures:
+        return None
+    if len(promotion.sports) > 1:
+        return f"sports: {', '.join(promotion.sports)}"
+    if isinstance(promotion, EarlyWin) and promotion.sports != (NBA,):
+        return f"sport: {promotion.sports[0]}"
+    return None
 
 
 # How `limits` names a parlay type other than "any".
@@ -386,16 +421,23 @@ def _leg_lines(leg: Leg, now: datetime) -> list[str]:
 
 
 def _early_win_lines(promotion: AnyPromotion, leg: Leg) -> list[str]:
-    """For an Early Win: how often the team leads by the margin and loses, as measured, and
-    so how often the bet is paid."""
+    """For an Early Win: how often the team leads by the margin and loses, from the fitted
+    model, and so how often the bet is paid. A play on a long underdog says, beside it, that
+    the figure may be high."""
     if not isinstance(promotion, EarlyWin):
         return []
     extra = lead_and_lose(promotion, leg)
-    return [
-        f"      Up by {promotion.margin} and still lost: {extra:.1%} at this chance, as "
-        f"measured on {GAMES_MEASURED:,} NBA regular-season games. Paid as a win "
+    lines = [
+        f"      Up by {promotion.margin} and still lost: {extra:.1%} at this chance, from a "
+        f"model fitted on {GAMES_MEASURED:,} NBA regular-season games. Paid as a win "
         f"{leg.probability + extra:.1%} of the time."
     ]
+    if leg.probability < LONG_UNDERDOG:
+        caution = EARLY_WIN_LONG_UNDERDOG
+        if leg.probability < TENTH:
+            caution += f" {EARLY_WIN_FEW_MEASURED}"
+        lines.append(f"      {caution}")
+    return lines
 
 
 def _estimated(chance: FairChance) -> str:
@@ -590,26 +632,47 @@ def _hedged(recommendation: Recommendation, now: datetime, standing: Standing | 
         f"Price seen {age(now - option.hedge_leg.updated)} ago."
     )
     lines += _hedge_warning(promotion, option, hedge.stake, standing)
-    lines.append(
-        f"    Locks in {money(hedge.guaranteed)}: {money(hedge.profit_if_bet_wins)} if the "
-        f"first bet wins, {money(hedge.profit_if_hedge_wins)} if the hedge wins."
-    )
+    lines.append(f"    {_locked_in(promotion, hedge)}")
     lines += _not_cash(promotion)
     lines += _both_paid(promotion, option, option.hedge_leg, hedge)
     return lines
 
 
+def _locked_in(promotion: AnyPromotion, hedge: Hedge) -> str:
+    """What a hedge locks in, whichever bet wins.
+
+    An Early Win's hedge also wins when the first bet's team leads by the margin and loses,
+    and then both are paid, as the next line says. So the hedge winning alone is the hedge
+    winning without that lead, and what it locks in is the least it ends with.
+    """
+    locked = money(hedge.guaranteed)
+    first = f"{money(hedge.profit_if_bet_wins)} if the first bet wins"
+    if not isinstance(promotion, EarlyWin):
+        return f"Locks in {locked}: {first}, {money(hedge.profit_if_hedge_wins)} if the hedge wins."
+    return (
+        f"Locks in at least {locked}: {first}, {money(hedge.profit_if_hedge_wins)} if the hedge "
+        f"wins without the first bet's team going up by {promotion.margin}."
+    )
+
+
 def _both_paid(promotion: AnyPromotion, option: Option, hedge_leg: Leg, hedge: Hedge) -> list[str]:
-    """For an Early Win with a hedge: what both bets pay when the team leads and loses."""
+    """For an Early Win with a hedge: what both bets pay when the team leads and loses, and
+    what it is worth, which says so when it loses money on average."""
     if not isinstance(promotion, EarlyWin):
         return []
     (leg,) = option.legs
     extra = lead_and_lose(promotion, leg)
-    return [
+    lines = [
         f"    If its team goes up by {promotion.margin} and loses, both are paid: "
         f"{money(both_paid(hedge, hedge_leg.price))}, {extra:.1%} of the time. Expected value "
         f"with the hedge: {money(option.expected_value)}."
     ]
+    if option.expected_value <= 0.0:
+        lines.append(
+            "    Not worth using with a hedge at these prices: even the best bet with one loses "
+            "money on average."
+        )
+    return lines
 
 
 def _not_cash(promotion: AnyPromotion) -> list[str]:

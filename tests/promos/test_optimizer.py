@@ -1785,7 +1785,7 @@ def test_a_moneyline_outside_the_chances_measured_is_left_out() -> None:
     assert beside.remarks == (optimizer.EARLY_WIN_OUT_OF_RANGE,)
 
 
-def test_an_early_win_on_a_long_underdog_says_its_figure_may_be_high() -> None:
+def test_an_early_win_on_a_long_underdog_leaves_its_warning_to_the_play() -> None:
     long_shot = event(
         book("fanduel", moneyline(-650, 480)),
         book("draftkings", moneyline(-600, 450)),
@@ -1795,11 +1795,11 @@ def test_an_early_win_on_a_long_underdog_says_its_figure_may_be_high() -> None:
 
     (recommendation,) = recommend([entry], {NBA: [long_shot]}, NOW)
 
+    # The report says beside each play on a long underdog that its figure may be high, as
+    # the hedge can be on another bet than the best play: a remark would sit under the best.
     leg = only_leg(recommendation)
-    assert leg.probability < optimizer.LONG_UNDERDOG
-    assert recommendation.remarks == (optimizer.EARLY_WIN_LONG_UNDERDOG,)
-    # A team more likely to win than that gets no such line.
-    assert in_sport(NBA, entry).remarks == ()
+    assert leg.probability < early_win.LONG_UNDERDOG
+    assert recommendation.remarks == ()
 
 
 def test_an_early_win_in_a_sport_not_measured_says_so_and_reads_nothing() -> None:

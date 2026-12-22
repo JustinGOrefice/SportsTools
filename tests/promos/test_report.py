@@ -1,5 +1,6 @@
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -13,6 +14,8 @@ from sportstools.promos.legs import Leg
 from sportstools.promos.models import AnyPromotion
 from sportstools.promos.optimizer import recommend
 from sportstools.promos.report import (
+    EARLY_WIN_FEW_MEASURED,
+    EARLY_WIN_LONG_UNDERDOG,
     EARLY_WIN_NOTE,
     NOTES,
     PromoReport,
@@ -905,6 +908,27 @@ def test_an_early_win_s_limits_leave_out_its_one_market() -> None:
     ]
 
 
+def test_an_early_win_s_limits_show_a_sport_other_than_the_nba() -> None:
+    # Its sport decides whether it is valued at all, so one other than the NBA is shown.
+    football = promotion("early_win", margin=10, max_stake=25, sport=NFL, name="Football")
+    basketball = promotion("early_win", margin=10, max_stake=25, sport=NBA)
+    both = promotion("early_win", margin=10, max_stake=25, sport=[NBA, NFL])
+
+    assert limits(football) == ["sport: americanfootball_nfl"]
+    assert limits(basketball) == []
+    assert limits(both) == ["sports: basketball_nba, americanfootball_nfl"]
+    assert render_list([football], LOCAL_NOW).splitlines() == [
+        (
+            "Football: FanDuel Early Win: a moneyline paid as a win once its team leads by 10 "
+            "points, stake up to $25.00"
+        ),
+        "  No expiry",
+        "  Limits: sport: americanfootball_nfl",
+    ]
+    # Another kind's one sport is still left out of its limits.
+    assert limits(promotion("bonus_bet", amount=5, sport=NBA)) == []
+
+
 def test_an_early_win_shows_the_measured_chance_of_leading_and_losing() -> None:
     text = early_win_report(promotion("early_win", margin=10, max_stake=25, name="Ten up"))
 
@@ -927,8 +951,8 @@ def test_an_early_win_shows_the_measured_chance_of_leading_and_losing() -> None:
             "is the value worked out from it."
         ),
         (
-            "      Up by 10 and still lost: 17.6% at this chance, as measured on 5,879 NBA "
-            "regular-season games. Paid as a win 39.6% of the time."
+            "      Up by 10 and still lost: 17.6% at this chance, from a model fitted on 5,879 "
+            "NBA regular-season games. Paid as a win 39.6% of the time."
         ),
         "    Stake: $25.00",
         "    Expected value: $15.54",
@@ -936,7 +960,11 @@ def test_an_early_win_shows_the_measured_chance_of_leading_and_losing() -> None:
     assert lines[12:16] == [
         "  With a hedge, on the same bet:",
         "    Hedge: $81.15 on Home Team moneyline -380 at DraftKings. Price seen 12 min ago.",
-        "    Locks in -$3.65: -$3.65 if the first bet wins, -$3.64 if the hedge wins.",
+        # The hedge also wins when the team leads and loses, and then both are paid.
+        (
+            "    Locks in at least -$3.65: -$3.65 if the first bet wins, -$3.64 if the hedge "
+            "wins without the first bet's team going up by 10."
+        ),
         (
             "    If its team goes up by 10 and loses, both are paid: $98.86, 17.6% of the "
             "time. Expected value with the hedge: $14.41."
@@ -944,9 +972,11 @@ def test_an_early_win_shows_the_measured_chance_of_leading_and_losing() -> None:
     ]
     # The sources the figures were measured on are credited as their licences ask.
     assert lines[-1] == EARLY_WIN_NOTE
-    assert "Bet Better (betbetter.world), https://doi.org/10.17632/5mygfmbjsj.1 (CC BY 4.0)" in (
+    # Bet Better's with a link to its dataset and to the licence, as CC BY 4.0 asks.
+    assert "Bet Better (betbetter.world), https://doi.org/10.17632/5mygfmbjsj.1, CC BY 4.0" in (
         EARLY_WIN_NOTE
     )
+    assert "https://creativecommons.org/licenses/by/4.0/" in EARLY_WIN_NOTE
     assert "Data: SportsDataverse (sportsdataverse.org), CC BY 4.0" in EARLY_WIN_NOTE
     # Playoff games were not measured, and the note says their figure is the regular season's.
     assert "a playoff game is valued with the same figure" in EARLY_WIN_NOTE
@@ -966,6 +996,86 @@ def test_an_early_win_hedged_on_a_different_bet_shows_that_bet_s_chance_too() ->
     chances = [line for line in lines if line.startswith("      Up by 10 and still lost: ")]
     assert len(chances) == 2
     assert lines.index(chances[1]) > start
+
+
+def nba_game(
+    fanduel: tuple[float, float],
+    draftkings: tuple[float, float],
+    pinnacle: tuple[float, float] | None = None,
+    **overrides: Any,
+) -> Event:
+    """A made-up NBA game's moneylines at each book, the home team's first."""
+    books = [book("fanduel", moneyline(*fanduel)), book("draftkings", moneyline(*draftkings))]
+    if pinnacle is not None:
+        books.append(book("pinnacle", moneyline(*pinnacle)))
+    return event(*books, sport=NBA, **overrides)
+
+
+def early_win_lines(margin: int, *slate: Event) -> list[str]:
+    entry = promotion("early_win", margin=margin, max_stake=25)
+    found = recommend([entry], {NBA: list(slate)}, LOCAL_NOW)
+    return render_text(PromoReport(LOCAL_NOW, found)).splitlines()
+
+
+def test_a_long_underdog_s_warning_is_beside_the_play_it_is_for() -> None:
+    # The best play is a 23.7% underdog, and the best with a hedge a 16.8% one in another
+    # game: only that one is a long underdog.
+    lines = early_win_lines(
+        10,
+        nba_game((-300, 330), (-400, 300), (-320, 270)),
+        nba_game(
+            (-600, 420),
+            (-450, 450),
+            (-560, 420),
+            event_id="game-2",
+            home_team="Third Team",
+            away_team="Fourth Team",
+        ),
+    )
+
+    hedged = lines.index("  With a hedge, on a different bet:")
+    chances = [index for index, line in enumerate(lines) if "% chance of winning" in line]
+    assert lines[4:6] == ["  Best play:", "    Away Team moneyline +330 at FanDuel"]
+    assert "Fair chance 23.7%" in lines[7]
+    assert "Fair chance 16.8%" in lines[hedged + 3]
+    # Its warning follows the bet it is for, under the hedge, and not the best play.
+    assert chances == [hedged + 6]
+    assert lines[hedged + 6] == f"      {EARLY_WIN_LONG_UNDERDOG}"
+
+
+def test_a_play_under_a_tenth_says_how_few_teams_were_measured_there() -> None:
+    longest = early_win_lines(10, nba_game((-1400, 1100), (-1500, 1000)))
+    long = early_win_lines(10, nba_game((-650, 480), (-600, 450)))
+
+    assert "Fair chance 7.0%" in longest[7]
+    assert longest[10] == f"      {EARLY_WIN_LONG_UNDERDOG} {EARLY_WIN_FEW_MEASURED}"
+    assert EARLY_WIN_FEW_MEASURED == (
+        "Under a 10% chance, only 87 team-games were measured, so the figure is checked least "
+        "there."
+    )
+    assert "Fair chance 15." in long[7]
+    assert long[10] == f"      {EARLY_WIN_LONG_UNDERDOG}"
+
+
+def test_an_early_win_s_hedge_that_loses_money_says_so() -> None:
+    # Up by 20 the lead is rare, so no hedge makes up for what the other book keeps.
+    losing = early_win_lines(20, nba_game((-588, 518), (-588, 512)))
+    paying = early_win_lines(10, nba_game((-588, 518), (-588, 512)))
+
+    worth = losing.index(next(line for line in losing if "Expected value with the hedge" in line))
+    assert losing[worth].endswith("Expected value with the hedge: -$0.37.")
+    assert losing[worth + 1] == (
+        "    Not worth using with a hedge at these prices: even the best bet with one loses "
+        "money on average."
+    )
+    # The best play without a hedge is still worth something, so it says nothing of it.
+    assert (
+        losing.count(
+            "    Not worth using at these prices: even the best bet loses money on average."
+        )
+        == 0
+    )
+    assert not any("Not worth" in line for line in paying)
 
 
 def test_an_early_win_in_a_sport_not_measured_says_so_and_credits_nothing() -> None:

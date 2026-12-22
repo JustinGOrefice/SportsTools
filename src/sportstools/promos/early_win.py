@@ -45,6 +45,13 @@ GAMES_MEASURED = 5_879
 LOWEST_CHANCE = 0.06
 HIGHEST_CHANCE = 0.94
 
+# Under this fair chance, the figure ran a little high on the seasons measured: teams with a
+# 10% to 20% chance led by 10 and lost 128 times where it gives 160.
+LONG_UNDERDOG = 0.2
+# Under this fair chance, few teams were measured: TEAM_GAMES_UNDER_TENTH of them.
+TENTH = 0.1
+TEAM_GAMES_UNDER_TENTH = 87
+
 _NORMAL = NormalDist()
 
 
@@ -79,7 +86,8 @@ def lead_and_lose_at(probability: float, margin: float, spread: float) -> float:
 
 
 def lead_and_lose(probability: float, margin: int) -> float:
-    """The measured chance an NBA team leads by `margin` points at some point and loses."""
+    """The chance an NBA team leads by `margin` points at some point and loses, from the
+    model with the swing fitted on the games measured."""
     if not measured(margin):
         raise ValueError(
             f"Early Win was measured for margins of {FEWEST_POINTS} to {MOST_POINTS} points, "

@@ -140,14 +140,6 @@ EARLY_WIN_OUT_OF_RANGE = (
     f"Left out: moneylines whose fair chance is under {early_win.LOWEST_CHANCE:.0%} or over "
     f"{early_win.HIGHEST_CHANCE:.0%}, past the chances Early Win was measured at."
 )
-# Under this fair chance, an Early Win's figure ran a little high on the seasons measured.
-LONG_UNDERDOG = 0.2
-EARLY_WIN_LONG_UNDERDOG = (
-    f"For a team with under a {LONG_UNDERDOG:.0%} chance of winning, the chance of leading and "
-    "losing, and so the value, may be a little high: over the seasons measured, teams with a "
-    "10% to 20% chance led by 10 and lost about a fifth less often than the figure says, and "
-    "a little less often at the other leads."
-)
 
 # Why a futures bet has no hedge, as a parlay has none.
 FUTURES_NO_HEDGE = (
@@ -603,7 +595,8 @@ def _best_single(
 
 
 def lead_and_lose(promotion: EarlyWin, leg: Leg) -> float:
-    """The measured chance that a moneyline's team leads by the promotion's margin and loses."""
+    """The chance that a moneyline's team leads by the promotion's margin and loses, from
+    the model fitted on the games measured."""
     return early_win.lead_and_lose(leg.probability, promotion.margin)
 
 
@@ -614,11 +607,12 @@ def _early_win(
 
     Only the sports it was measured for are valued, and only teams whose fair chance is
     in the range measured. A bet is paid as a win with the team's fair chance and its
-    measured chance of leading by the margin and losing, added. The hedge is the other
-    team's moneyline at the owner's other book, staked to even out the team winning and
-    the team losing without the lead: when it leads and loses, both are paid. That chance
-    of both is what the hedge keeps, so the hedged bets are ranked by expected value too,
-    not by the amount locked in, which a hedge on any moneyline holds near nothing.
+    fitted chance of leading by the margin and losing, added; the report says beside each
+    play on a long underdog that its figure may be high. The hedge is the other team's
+    moneyline at the owner's other book, staked to even out the team winning and the team
+    losing without the lead: when it leads and loses, both are paid. That chance of both
+    is what the hedge keeps, so the hedged bets are ranked by expected value too, not by
+    the amount locked in, which a hedge on any moneyline holds near nothing.
     """
     measured = [leg for leg in legs if leg.event.sport in early_win.MEASURED_SPORTS]
     taken = [leg for leg in measured if promotion.accepts(leg.price)]
@@ -641,11 +635,6 @@ def _early_win(
     remarks: tuple[str, ...] = ()
     if len(usable) < len(taken):
         remarks = (EARLY_WIN_OUT_OF_RANGE,) if unhedged else (NO_FIT, EARLY_WIN_OUT_OF_RANGE)
-    if any(
-        option is not None and option.legs[0].probability < LONG_UNDERDOG
-        for option in (unhedged, hedged)
-    ):
-        remarks = (*remarks, EARLY_WIN_LONG_UNDERDOG)
     no_hedge = None
     if hedged is None and offered is not None:
         no_hedge = _hedge_unlisted(promotion, promotion.markets, offered)
