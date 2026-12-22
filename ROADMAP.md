@@ -378,7 +378,8 @@ Built on 2026-12-10, in `src/sportstools/waivers/`:
   Otherwise the result is "No move this week".
 - The bid is a rule of thumb: the pickup's share of the lineup's expected points over
   those weeks, times five, capped at half of the budget left, and at least $1. Since
-  2026-12-21 it also counts the other teams' budgets and the league's last week (below).
+  2026-12-21 it also counts the other teams' budgets and the league's last week, and each
+  target's bid is worked out from the whole budget left (below).
 - Sleeper's trending adds are not points, so they are not mixed into the value. They
   settle a tie, they are given as a reason, and the most-added free agents who are not
   targets are listed apart with why: listed as out, no projection, or not rated. Sleeper
@@ -399,8 +400,8 @@ What the waiver engine leaves out:
   best with the ones above it made (below), so two moves that are not the best alone can
   sometimes add more together than the list's first two.
 - Whether a free agent is on waivers or free to add at once. Sleeper's API does not say.
-- How the league bids, beyond the most each other team has left, and what a waiver priority
-  is worth in leagues without a budget.
+- How the league bids, beyond the most each other team with players and a manager has left,
+  and what a waiver priority is worth in leagues without a budget.
 - Whether budget traded between teams is in Sleeper's figure for what each team has used.
   The bid takes that figure as Sleeper gives it.
 - Next season in a keeper league, which gets a warning that a drop can cost more than it
@@ -424,9 +425,10 @@ On 2026-12-21 the bid began to count the other teams' budgets and the end of the
   since no team can bid more than it has, and the bid's line says so: "No other team with
   players has more than $5 left." A team out of the playoffs counts, since it can still
   claim. A team Sleeper shows without players does not, and the sentence says "with
-  players" because such a team can have more left. Each team's budget left is the
-  league's budget less Sleeper's `waiver_budget_used`, from the rosters call the waiver
-  targets already made, so no new call is made.
+  players" because such a team can have more left. Later that day a team nobody manages
+  was left out too (below). Each team's budget left is the league's budget less Sleeper's
+  `waiver_budget_used`, from the rosters call the waiver targets already made, so no new
+  call is made.
 - In the league's last week of playoffs, or week 17 where the settings do not say, the cap
   of half the budget left is lifted, because Sleeper resets the budget each season and
   what is left after that week is worth nothing. The owner confirmed on 2026-12-21 that
@@ -448,9 +450,10 @@ nothing over the weeks left, every target tended to drop the same player:
   fill the same open spot, a player picked up above is never the drop, and a move that no
   longer clearly adds points once those are made is left out. A drop above can also leave
   room that a later move fills, and the later move's points count it.
-- Each bid comes from what the bids above it leave of the budget, so all of them can be
-  placed, and its sentence says "of the $36 you have left after the bid above". Each is
-  still held to a dollar over the richest other team, which could bid on any of them.
+- Each bid came from what the bids above it left of the budget, so all of them could be
+  placed, and its sentence said "of the $36 you have left after the bid above". Each was
+  still held to a dollar over the richest other team, which could bid on any of them. The
+  owner changed that the same day, so that each bid is from the whole budget (below).
 - The owner chose on 2026-12-21 to list only moves that can all be made together, not
   backup claims that name the same drop as a move above, which Sleeper would run only if
   the first fails.
@@ -462,8 +465,45 @@ nothing over the weeks left, every target tended to drop the same player:
   seconds where they took 0.49, 3.2 where they took 0.79 when later seasons count, and 2.3
   where they took 0.43 with two open spots. Over three weeks, as from week 15, they took
   0.09 seconds where they took 0.02, and 0.20 where they took 0.13 when later seasons
-  count. A drop whose later value leaves the move
-  short of one already found is no longer tried, which changes no result.
+  count. A drop whose later value leaves the move short of one already found is no longer
+  tried, which changes no result. The owner said on 2026-12-21 that the time it takes is
+  fine.
+
+Later on 2026-12-21 the owner chose that each target's bid be worked out from the whole
+budget left ([#82](https://github.com/JustinGOrefice/SportsTools/issues/82)): "We should
+allow bidding more than the budget because not all bids will hit."
+
+- Each bid follows the first move's rules from the whole budget left, as if no bid above
+  it were placed: at most half of it, or all of it in the league's last week, and never
+  more than a dollar over the richest other team. So the bids together can come to more
+  than the budget. Each move's points are still counted with the moves above it made
+  first.
+- The bid's sentence is "of the $63 you have left" on every move. "Suggested bid: $0,
+  because the bid above uses the rest of your budget." and the words "after the bid above"
+  are gone. A budget spent before the week still gets "Suggested bid: $0, because your
+  budget is spent." The notes say once, not on each bid, that the bids are each from the
+  whole budget and can come to more than it, since not every claim wins. The first note
+  said the moves can all be made together, which their bids no longer always allow, so it
+  now says the moves fit on your roster together.
+- Sleeper's help pages, read on 2026-12-21, say that claims are settled from the player
+  with the highest bid down
+  ([How do FAAB and waivers work?](https://support.sleeper.com/en/articles/4678615-how-do-faab-and-waivers-work)),
+  and list "You did not have enough FAAB" among the reasons a claim is invalid
+  ([Why was my waiver claim invalid?](https://support.sleeper.com/en/articles/3978623-why-was-my-waiver-claim-invalid)).
+  The notes and the README say so. The pages do not say whether Sleeper takes claims
+  whose bids come to more than the budget, so nothing is said about that.
+
+The owner also said on 2026-12-21 that a team nobody manages, an orphan, cannot bid, so it
+is no longer counted as a rival
+([#82](https://github.com/JustinGOrefice/SportsTools/issues/82)):
+
+- A bid is held to a dollar over the most budget left by any other team that someone
+  manages and that has players. A team with an owner or a co-owner in Sleeper's rosters
+  call is managed: co-owners count, as they already do when the tool finds the owner's own
+  team. Sleeper's API documentation, read on 2026-12-21, does not say how it shows a team
+  nobody manages, so a roster with no `owner_id` and no `co_owners` is taken as one.
+- The bid's line says "No other team with players and a manager has more than $5 left.",
+  and the notes and the README say the same.
 
 ### Phase 4: Web app
 

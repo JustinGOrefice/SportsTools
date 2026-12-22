@@ -231,6 +231,12 @@ class Roster(SleeperModel):
         return user_id == self.owner_id or user_id in self.co_owners
 
     @property
+    def has_manager(self) -> bool:
+        """Whether someone manages the team: it has an owner or a co-owner. A team with
+        neither, an orphan, is run by nobody."""
+        return bool(self.owner_id or self.co_owners)
+
+    @property
     def bench(self) -> list[str]:
         """Players who are not starting and are not on the reserve or taxi lists."""
         elsewhere = {*self.starters, *self.reserve, *self.taxi}

@@ -21,12 +21,13 @@ A target is listed only when he clearly beats the bench: the move has to add poi
 the probability that it does has to be outside the coin-flip range the start/sit calls use.
 "No move" is a normal result.
 
-The targets are moves that can all be made together. The first is the move that adds most to
-the roster as it is. Each after it is the move that adds most with the moves above it made:
-their pickups are on the bench, their drops are gone and their open roster spots are used.
-So no two moves drop the same player or fill the same open spot, a player picked up above is
-never the drop, and a move that no longer clearly adds points once those are made is left
-out. Each bid comes from the budget the bids above it leave, so they can all be placed.
+The targets are moves that fit on the roster together. The first is the move that adds most
+to the roster as it is. Each after it is the move that adds most with the moves above it
+made: their pickups are on the bench, their drops are gone and their open roster spots are
+used. So no two moves drop the same player or fill the same open spot, a player picked up
+above is never the drop, and a move that no longer clearly adds points once those are made
+is left out. Each bid is worked out from the whole budget left, as if no bid above it were
+placed, since not every claim wins, so the bids together can come to more than the budget.
 
 In a dynasty league each player's value in the seasons after this one can be given (from
 `values/worth.py`). A move then also counts what it adds beyond this season: the target's
@@ -132,15 +133,12 @@ class Bid:
     """A suggested bid in the league's waiver budget, and what held it where it is."""
 
     amount: int
-    # The most any other team has left, when the bid is a dollar over it, so that no other
-    # team can bid as much. None when the bid is below that.
+    # The most any other team that can bid has left, when the bid is a dollar over it, so
+    # that no other team can bid as much. None when the bid is below that.
     rival: int | None = None
     # Whether the bid is over the half of the budget left that a bid is held to outside the
     # league's last week.
     over_half: bool = False
-    # What the bids for the moves above this one take. The bid comes from what they leave,
-    # so that all of them can be placed together.
-    above: int = 0
 
 
 @dataclass(frozen=True)
@@ -260,8 +258,8 @@ def suggested_bid(
     A rule of thumb from the size of the gain, held to half of the budget left. `last_run`
     lifts that cap in the league's last week, since a budget left after it is worth nothing:
     Sleeper resets the budget each season. The bid is never more than a dollar over `rival`,
-    the most any other team has left, which no other team can match. Beyond that it knows
-    nothing about how the league bids.
+    the most any other team that can bid has left, which no other team can match. Beyond
+    that it knows nothing about how the league bids.
     """
     if budget_left <= 0:
         return Bid(0)
@@ -293,14 +291,15 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     most: int = MAX_TARGETS,
 ) -> WaiverAdvice:
     """The free agents worth picking up for a team, best first, with a drop for each: moves
-    that can all be made together.
+    that fit on the roster together.
 
     `weeks` holds the outlooks for the week being looked at and then each later week to
     count, for the team's players and the free agents alike. `trending` gives Sleeper's
-    add counts by player id. `rival_budget` is the most budget any other team has left, and
-    `last_run` says whether the week looked at is the league's last, as `suggested_bid`
-    takes them. `later` gives each player's value in the seasons after this one, by player
-    id, where they count; a player it leaves out is worth nothing then.
+    add counts by player id. `rival_budget` is the most budget any other team that can bid
+    has left, one with players and a manager, and `last_run` says whether the week looked
+    at is the league's last, as `suggested_bid` takes them. `later` gives each player's
+    value in the seasons after this one, by player id, where they count; a player it leaves
+    out is worth nothing then.
     `later_cap` is the most seasons after this one those values count, where one is set.
     `returns` gives, for free agents on injured reserve, when each may play again and the
     chance that he has by each week. `most` is the most targets to find, at most
@@ -375,27 +374,17 @@ class _Budget:
     """What a team's bids are worked out from, in a league with a waiver budget."""
 
     left: int
-    # The most any other team has left. None when it is not known.
+    # The most any other team that can bid has left. None when it is not known.
     rival: int | None
     # Whether the week looked at is the league's last.
     last_run: bool
-    # What the bids above take of what is left.
-    above: int = 0
 
     def bid(self, gain: float, lineup_points: float) -> Bid:
-        """A bid from what the bids above leave of the budget."""
-        found = suggested_bid(
-            gain,
-            lineup_points,
-            self.left - self.above,
-            rival=self.rival,
-            last_run=self.last_run,
+        """A bid from the whole budget left, whatever the moves above bid: not every claim
+        wins, so the bids together can come to more than the budget."""
+        return suggested_bid(
+            gain, lineup_points, self.left, rival=self.rival, last_run=self.last_run
         )
-        return replace(found, above=self.above)
-
-    def after(self, bid: Bid | None) -> _Budget:
-        """The budget for the move below one that bids `bid`."""
-        return replace(self, above=self.above + (bid.amount if bid else 0))
 
 
 @dataclass(frozen=True)
@@ -650,11 +639,11 @@ class _Roster:
         budget: _Budget | None,
         most: int = MAX_TARGETS,
     ) -> tuple[Target, ...]:
-        """Up to `most` moves that can all be made together, best first.
+        """Up to `most` moves that fit on the roster together, best first.
 
         The first is the move that adds most to the roster as it is. Each after it is the
         move that adds most to the roster with the moves above it made, which use the open
-        spots first. Its bid comes from what their bids leave of the budget.
+        spots first. Its bid comes from the whole budget, as the first move's does.
         """
         pool = list(pool)
         shortlist = self._shortlist(pool)
@@ -678,7 +667,6 @@ class _Roster:
                 target = replace(target, made=made, reasons=(_made_first(made), *target.reasons))
             found.append(target)
             roster = roster.made(_Move.of(target))
-            budget = budget.after(target.bid) if budget is not None else None
         return tuple(found)
 
     def best(self, search: _Search, open_spots: int, budget: _Budget | None) -> Target | None:

@@ -752,7 +752,7 @@ Synthetic League (2026), week 15: Synthetic Squad
          - Week 17: starts at FLEX for a projected 18.5 points, and Flex Option leaves your lineup (+7.5).
          - Dropping Tad Ender costs your lineup nothing in these weeks.
     2. Add Spare Back (RB, GB), drop Flex Option (WR, GB) [Questionable]: +7.1 points, >99% to add points
-         - Suggested bid: $6 of the $36 you have left after the bid above.
+         - Suggested bid: $11 of the $63 you have left.
          - Counted with move 1 made first.
          - Week 15: starts at RB for a projected 8.5 points, and Rush Carrier leaves your lineup (+3.5).
          - Week 17: starts at RB for a projected 8.5 points, and Rush Carrier leaves your lineup (+3.5).
@@ -772,7 +772,7 @@ Synthetic League (2026), week 15: Synthetic Squad
 - **The drop** is the player whose loss costs your lineup least over those weeks. With an
   open roster spot nobody is dropped. A player with no projection, one ruled out by
   injury and one whose game has started are never suggested as the drop.
-- **The moves can all be made together.** The first is the move that adds most to your
+- **The moves fit on your roster together.** The first is the move that adds most to your
   roster as it is. Each after it is counted with the moves above it made: their pickups
   are on your bench, their drops are gone and their open roster spots are used, and it
   says so: "Counted with move 1 made first." So no two moves drop the same player or fill
@@ -783,18 +783,21 @@ Synthetic League (2026), week 15: Synthetic Squad
   points and the probability that it does is more than 5 percentage points from 50%, or,
   in a dynasty league, when it is a stash.
 - **The bid**, in leagues with a waiver budget, is a rule of thumb from the size of the
-  gain this season: at most half of what you have left. Each bid below the first comes
-  from what the bids above it leave, so that you can place them all, and says so: "$6 of
-  the $36 you have left after the bid above". In the league's last week of playoffs it
-  can be all of it, in a dynasty league too, because Sleeper resets the budget each
-  season and what is left after that week is worth nothing. A bid over half says why. A
-  bid is never more than a dollar over the most any other team with players has left,
-  teams out of the playoffs included, since they can still claim, and then it says so:
-  "No other team with players has more than $5 left." A team Sleeper shows without
-  players, as it does one knocked out of a league that drops a team each week, is not
-  counted. Each team's budget left is the league's budget less what Sleeper says the team
-  has used. Beyond that the bid knows nothing about how your league bids, or about the
-  seasons after this one.
+  gain this season: at most half of what you have left. Each bid below the first is
+  worked out the same way from your whole budget, as if no bid above it were placed, so
+  together the bids can come to more than you have, since not every claim wins. Sleeper's
+  help pages say it settles the claimed players from the highest bid down, and that a
+  claim is invalid when you do not have enough budget for it. In the league's last week
+  of playoffs a bid can be all of it, in a dynasty league too, because Sleeper resets the
+  budget each season and what is left after that week is worth nothing. A bid over half
+  says why. A bid is never more than a dollar over the most any other team with players
+  and a manager has left, teams out of the playoffs included, since they can still claim,
+  and then it says so: "No other team with players and a manager has more than $5 left."
+  A team Sleeper shows without players, as it does one knocked out of a league that drops
+  a team each week, is not counted, and neither is a team nobody manages, with no owner
+  and no co-owner, since it cannot bid. Each team's budget left is the league's budget
+  less what Sleeper says the team has used. Beyond that the bid knows nothing about how
+  your league bids, or about the seasons after this one.
 - **Sleeper's trending adds** are not mixed into the points. They settle ties and are given
   as a reason. The most-added free agents the projections do not rate are listed apart,
   because a wave of adds is often the first sign of a change in a player's role.
