@@ -9,9 +9,10 @@ from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.exposure.report import NO_BETS
 from sportstools.lineup import matchup_report
+from sportstools.lineup.alerts import NO_GAME
 from sportstools.projections.sources import BASELINE
 from tests.bets.builders import bet
-from tests.fakes import FakeSleeper
+from tests.fakes import LEAGUE_ID, FakeSleeper
 from tests.test_cli_matchups import FRIDAY, rival_dataset, with_rival
 
 # Week 15's synthetic games kick off at 18:00 UTC on Sunday 20 December 2026.
@@ -129,6 +130,18 @@ def test_exposure_counts_the_games_on_after_every_kickoff(
     assert "  DAL at KC, on now\n" in out
     assert " scored and " in out
     assert matchup_report.LOCKED not in out
+
+
+def test_exposure_leaves_out_a_team_without_a_playoff_game_with_start_sit_s_reason(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Week 15 is the league's first playoff week. Sleeper pairs the rival and not you.
+    with_rival(sleeper)
+    sleeper.routes[f"/league/{LEAGUE_ID}/matchups/15"][0]["matchup_id"] = None
+
+    assert run(sleeper, settings, "--league", "Synthetic") == 0
+
+    assert f"Leagues left out\n  Synthetic League: {NO_GAME}\n" in capsys.readouterr().out
 
 
 def test_exposure_stops_at_a_bet_log_it_cannot_read(

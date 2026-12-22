@@ -501,16 +501,21 @@ def data_age(context: Week) -> DataAge:
     )
 
 
+def _side_of(sides: Sequence[Matchup], roster: Roster | None) -> tuple[Matchup | None, bool]:
+    """A roster's side of a week's matchups, if Sleeper lists one, and whether Sleeper pairs
+    any team in the week, as `no_game` reads them."""
+    mine = roster.roster_id if roster else None
+    found = next((side for side in sides if side.roster_id == mine), None)
+    return found, any(side.matchup_id is not None for side in sides)
+
+
 def _my_side(
     client: SleeperClient, user: User, league: League, week: int
 ) -> tuple[Matchup | None, bool]:
     """The user's side of a week's matchups, if Sleeper lists one, and whether Sleeper pairs
     any team in the week."""
     roster = find_roster(client.rosters(league.league_id), user.user_id)
-    mine = roster.roster_id if roster else None
-    sides = client.matchups(league.league_id, week)
-    found = next((side for side in sides if side.roster_id == mine), None)
-    return found, any(side.matchup_id is not None for side in sides)
+    return _side_of(client.matchups(league.league_id, week), roster)
 
 
 def team_advice(context: Week, entry: LeagueLineup, stale_statuses: bool) -> TeamAdvice:
@@ -596,12 +601,16 @@ def _opponent_starters(league: League, theirs: Matchup) -> list[tuple[str, str |
 
 
 def _no_matchup(entry: LeagueLineup) -> str | None:
-    """Why a team's matchup is not worth judging, before anything is read for it."""
+    """Why a team's matchup is not worth judging, before anything is read for it.
+
+    A team with nobody to start, as start/sit and the alerts count players, has no players
+    to it either: a player on the reserve or taxi list cannot score this week.
+    """
     if entry.lineup is None:
         return matchup_report.NO_TEAM
     if entry.league.settings.best_ball:
         return matchup_report.BEST_BALL
-    if not has_players(entry.lineup):
+    if not has_lineup_players(entry.lineup):
         return matchup_report.NO_PLAYERS
     return None
 
@@ -655,7 +664,7 @@ def _other_week(
     )
 
 
-def team_matchup(
+def team_matchup(  # noqa: PLR0911 - one return for each reason there is no chance to win
     context: Week, entry: LeagueLineup, *, locked: bool = False, whole_round: bool = True
 ) -> TeamMatchup:
     """The chance to win a team's matchup this week, or why there is none.
@@ -664,6 +673,10 @@ def team_matchup(
     False. Once every game of the week has kicked off, nothing is left to choose and Sleeper
     has the week's score, so the matchup is skipped unless `locked` asks for it all the same.
     A week of a round over two weeks is still judged then, for the round's score.
+
+    A team whose lineup decides nothing this week is skipped with start/sit's reason, by
+    start/sit's rule, whether or not the week's games have kicked off: the league's season is
+    over, or Sleeper lists no game for the team in a week of the league's playoffs.
     """
     league, lineup = entry.league, entry.lineup
     skipped = _no_matchup(entry)
@@ -672,13 +685,20 @@ def team_matchup(
     kicked_off = _all_kicked_off(context)
     # A week whose every game has kicked off is left to Sleeper, unless a round needs it.
     to_skip = kicked_off and not locked
-    weeks = _round_partner(context, league) if whole_round else None
-    if to_skip and weeks is None:
+    if to_skip and not in_playoffs(league, context.week):
+        # Before the playoffs no lineup is idle by start/sit's rule and no round lasts two
+        # weeks, so nothing more is read.
         return TeamMatchup(entry, skipped=matchup_report.LOCKED)
     rosters = context.client.rosters(league.league_id)
     roster = find_roster(rosters, context.user.user_id)
     sides = context.client.matchups(league.league_id, context.week)
-    mine = next((item for item in sides if roster and item.roster_id == roster.roster_id), None)
+    mine, paired = _side_of(sides, roster)
+    idle = no_game(league, context.week, mine, paired)
+    if idle is not None:
+        return TeamMatchup(entry, skipped=idle)
+    weeks = _round_partner(context, league) if whole_round else None
+    if to_skip and weeks is None:
+        return TeamMatchup(entry, skipped=matchup_report.LOCKED)
     theirs = find_opponent(sides, mine) if mine else None
     if mine is None or theirs is None:
         return TeamMatchup(entry, skipped=matchup_report.NO_OPPONENT)

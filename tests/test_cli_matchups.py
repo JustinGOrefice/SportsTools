@@ -8,15 +8,26 @@ import pytest
 from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
-from sportstools.lineup.matchup_report import BEST_ALREADY, MEDIAN, NOTES
+from sportstools.lineup.alerts import NO_GAME
+from sportstools.lineup.matchup_report import BEST_ALREADY, LOCKED, MEDIAN, NO_OPPONENT, NOTES
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.sources import BASELINE
-from tests.fakes import LEAGUE_ID, FakeSleeper, log, set_week, standard_dataset
+from tests.fakes import (
+    LEAGUE_ID,
+    SEASON,
+    USER_ID,
+    FakeSleeper,
+    log,
+    set_week,
+    standard_dataset,
+)
 
 # Every synthetic game in week 15 kicks off at 18:00 UTC on 20 December 2026, unless a test
 # moves one.
 FRIDAY = datetime(2026, 12, 18, 12, tzinfo=UTC)
 THURSDAY_NIGHT = datetime(2026, 12, 18, 1, 15, tzinfo=UTC)
+# Sunday night of week 15, five hours after its every game kicked off.
+SUNDAY_NIGHT = datetime(2026, 12, 20, 23, tzinfo=UTC)
 
 SOURCE_NOTE = (
     "Projections assume the player plays, and do not know about snap counts or the opposing "
@@ -294,6 +305,28 @@ def test_matchups_skip_a_team_with_no_players(
     assert skipped(capsys.readouterr().out, "This team has no players.")
 
 
+# With a game, and with none in week 15, the league's first playoff week.
+@pytest.mark.parametrize("game", [1, None])
+def test_matchups_skip_a_team_of_only_reserve_and_taxi_players_as_start_sit_does(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    game: int | None,
+) -> None:
+    # Nobody to start, as start/sit and the alerts count players, so that is said first.
+    with_rival(sleeper)
+    roster = sleeper.routes[f"/league/{LEAGUE_ID}/rosters"][0]
+    roster.update(starters=None, players=["107", "108"], reserve=["107"], taxi=["108"])
+    sleeper.routes[f"/league/{LEAGUE_ID}/matchups/15"][0]["matchup_id"] = game
+
+    assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
+
+    out = capsys.readouterr().out
+    assert skipped(out, "This team has no players.")
+    assert NO_GAME not in out
+    assert not any("/matchups/" in request for request in sleeper.requests)
+
+
 def skipped(out: str, reason: str) -> bool:
     return f"Synthetic League (2026), week 15: Synthetic Squad\n  {reason}\n" in out
 
@@ -309,14 +342,82 @@ def test_matchups_skip_an_opponent_with_no_starters(
     )
 
 
-def test_matchups_skip_a_week_without_an_opponent(
-    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+def set_league(sleeper: FakeSleeper, **settings: Any) -> None:
+    """Change the made-up league's settings in the user's list of leagues, which `matchups`
+    reads."""
+    league = sleeper.routes[f"/user/{USER_ID}/leagues/nfl/{SEASON}"][0]
+    league["settings"] = league["settings"] | settings
+
+
+# Before the week's games, and once every one of them has kicked off.
+WHEN = pytest.mark.parametrize("now", [FRIDAY, SUNDAY_NIGHT])
+
+
+@WHEN
+def test_matchups_give_a_team_without_a_playoff_game_start_sit_s_reason(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    now: datetime,
 ) -> None:
+    monkeypatch.setattr(cli, "current_time", lambda: now)
+    # Week 15 is the league's first playoff week. Sleeper pairs the rival and not you: you
+    # are out, or have a bye.
     sleeper.routes[f"/league/{LEAGUE_ID}/matchups/15"][0]["matchup_id"] = None
 
     assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
 
-    assert skipped(capsys.readouterr().out, "Sleeper lists no opponent for this team this week.")
+    out = capsys.readouterr().out
+    assert skipped(out, NO_GAME)
+    assert NO_OPPONENT not in out
+    assert LOCKED not in out
+
+
+@WHEN
+def test_matchups_once_the_league_s_season_is_over(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    now: datetime,
+) -> None:
+    monkeypatch.setattr(cli, "current_time", lambda: now)
+    # Four teams play two playoff rounds from week 13, so the final was in week 14.
+    set_league(sleeper, playoff_week_start=13, playoff_teams=4)
+    with_rival(sleeper)
+
+    assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
+
+    assert skipped(
+        capsys.readouterr().out, "This league's season is over: its playoffs ended in week 14."
+    )
+
+
+# Before the playoffs, and in a league without them.
+@pytest.mark.parametrize("start", [16, 0])
+def test_matchups_say_sleeper_lists_no_opponent_outside_the_playoffs(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str], start: int
+) -> None:
+    set_league(sleeper, playoff_week_start=start)
+    sleeper.routes[f"/league/{LEAGUE_ID}/matchups/15"][0]["matchup_id"] = None
+
+    assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
+
+    assert skipped(capsys.readouterr().out, NO_OPPONENT)
+
+
+def test_matchups_say_sleeper_lists_no_opponent_in_a_playoff_round_it_has_not_paired(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A round that waits on the one before pairs nobody yet, so it is not a week without a
+    # game, as start/sit reads it too.
+    for side in sleeper.routes[f"/league/{LEAGUE_ID}/matchups/15"]:
+        side["matchup_id"] = None
+
+    assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
+
+    assert skipped(capsys.readouterr().out, NO_OPPONENT)
 
 
 def test_matchups_skip_a_best_ball_league(
