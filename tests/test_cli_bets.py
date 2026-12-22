@@ -14,8 +14,9 @@ import pytest
 from sportstools import cli
 from sportstools.bets import lock
 from sportstools.bets.bankroll import HELPLINE
+from sportstools.bets.closing import moved, targets
 from sportstools.bets.log import read_log
-from sportstools.bets.watch import Watch
+from sportstools.bets.watch import Watch, keep_kickoffs
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.odds.consensus import CONSENSUS_BOOKS
@@ -1664,7 +1665,7 @@ def test_a_failed_read_is_tried_once_more_a_minute_later(
 ) -> None:
     two_bets.at(SUNDAY)
     # The client tries a call four times before it gives up.
-    two_bets.odds_api.failures = [httpx.ConnectError("down")] * 4
+    two_bets.odds_api.failing[ODDS_PATH] = [httpx.ConnectError("down")] * 4
 
     watch_closes(two_bets, monkeypatch, AFTER_KICKOFF)
 
@@ -1683,7 +1684,7 @@ def test_a_read_that_fails_twice_or_a_used_up_quota_is_not_tried_again(
     two_bets: Bets, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     two_bets.at(SUNDAY)
-    two_bets.odds_api.failures = [httpx.ConnectError("down")] * 8
+    two_bets.odds_api.failing[ODDS_PATH] = [httpx.ConnectError("down")] * 8
 
     watch_closes(two_bets, monkeypatch, AFTER_KICKOFF)
 
@@ -1693,7 +1694,7 @@ def test_a_read_that_fails_twice_or_a_used_up_quota_is_not_tried_again(
 
     two_bets.at(SUNDAY)
     quota = httpx.Response(401, json=error_json("OUT_OF_USAGE_CREDITS"))
-    two_bets.odds_api.failures = [quota]
+    two_bets.odds_api.failing[ODDS_PATH] = [quota]
 
     watch_closes(two_bets, monkeypatch, AFTER_KICKOFF)
 
@@ -1818,13 +1819,13 @@ def test_a_bet_added_after_a_failed_read_gets_its_own_second_try(
     bets.at(SUNDAY.replace(minute=50))
     said: list[str] = []
     watcher = a_watch(bets, settings, bets.odds_api.client(), said)
-    bets.odds_api.failures = [httpx.ConnectError("down")] * 4
+    bets.odds_api.failing[ODDS_PATH] = [httpx.ConnectError("down")] * 4
     assert watcher.step() == timedelta(0)
     assert said[-1].endswith("Tried again in 1 minute: bet #1.")
 
     assert bets("add", *SPREAD, "--point", "-6.5", "--odds", "-105", "--stake", "20") == 0
     bets.at(SUNDAY.replace(minute=51))
-    bets.odds_api.failures = [httpx.ConnectError("down")] * 4
+    bets.odds_api.failing[ODDS_PATH] = [httpx.ConnectError("down")] * 4
     assert watcher.step() == timedelta(0)
 
     assert said[-1].endswith("Not tried again: bet #1. Tried again in 1 minute: bet #2.")
@@ -1916,7 +1917,8 @@ def test_a_used_up_quota_on_a_game_s_props_is_not_tried_again(
     assert bets("add", *PROP) == 0
     capsys.readouterr()
     bets.at(SUNDAY)
-    bets.odds_api.failures = [httpx.Response(401, json=error_json("OUT_OF_USAGE_CREDITS"))]
+    quota = httpx.Response(401, json=error_json("OUT_OF_USAGE_CREDITS"))
+    bets.odds_api.failing[EVENT_ODDS_PATH] = [quota]
 
     watch_closes(bets, monkeypatch, AFTER_KICKOFF, "--props")
 
@@ -1946,6 +1948,188 @@ def test_a_watch_keeps_nothing_while_the_log_is_changed_elsewhere(
     assert "the bet log is being changed elsewhere, and was still busy after 0.3" in said[0]
     (moneyline,) = read_log(settings.bets_file)
     assert moneyline.closing_odds is None
+
+
+# Games moved to another time after their bets were matched to them, as the NFL moves
+# late-season games. The new times are made up.
+
+LOGGED_KICKOFF = SUNDAY.replace(hour=13, minute=0)
+MOVED_LATER = SUNDAY.replace(hour=16, minute=25)
+MOVED_EARLIER = SUNDAY.replace(minute=40)
+STARTED = SUNDAY.replace(hour=12, minute=0)
+WAS = "Dallas Cowboys at Kansas City Chiefs moved from Sun Dec 13, 1:00 PM EST to "
+
+
+def move_game(runner: Bets, kickoff: datetime, event_id: str = EVENT_ID) -> None:
+    """List a fake game at another kickoff, in the free list of games and with its prices."""
+    routes = runner.odds_api.routes
+    for event in [*routes[EVENTS_PATH], *routes[ODDS_PATH]]:
+        if event["id"] == event_id:
+            event["commence_time"] = kickoff.isoformat()
+
+
+def test_a_game_moved_later_is_read_before_its_new_kickoff_and_the_log_keeps_it(
+    two_bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    two_bets.at(SUNDAY)
+    move_game(two_bets, MOVED_LATER)
+
+    watch_closes(two_bets, monkeypatch, MOVED_LATER)
+
+    out = capsys.readouterr().out
+    assert out.splitlines()[1:5] == [
+        f"{WAS}Sun Dec 13, 4:25 PM EST. Read before the new kickoff: bet #1 and bet #2.",
+        "The log now has the new kickoff.",
+        (
+            "Next read at Sun Dec 13, 4:15 PM EST, for bet #1 and bet #2, Dallas Cowboys at "
+            "Kansas City Chiefs."
+        ),
+        "Closing prices at Sun Dec 13, 4:15 PM EST",
+    ]
+    assert out.count("seen 10 min before kickoff") == 2
+    # One read, at the new time, and none at the old one.
+    assert two_bets.odds_api.used == 2
+    read_at = MOVED_LATER - timedelta(minutes=10)
+    kept = {(bet.kickoff, bet.closing_seen) for bet in read_log(settings.bets_file)}
+    assert kept == {(MOVED_LATER, read_at)}
+
+
+def test_a_game_moved_to_a_time_already_past_is_not_read(
+    two_bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    two_bets.at(SUNDAY)
+    move_game(two_bets, STARTED)
+
+    watch_closes(two_bets, monkeypatch, AFTER_KICKOFF)
+
+    assert capsys.readouterr().out.splitlines()[1:4] == [
+        f"{WAS}Sun Dec 13, 12:00 PM EST, and has kicked off. Not read: bet #1 and bet #2.",
+        "The log now has the new kickoff.",
+        "No open bet is waiting for a closing price. The log is read again every 5 minutes.",
+    ]
+    assert not any(request.startswith(ODDS_PATH) for request in two_bets.odds_api.requests)
+    kept = {(bet.kickoff, bet.closing_odds) for bet in read_log(settings.bets_file)}
+    assert kept == {(STARTED, None)}
+
+
+def test_each_leg_of_a_parlay_is_read_before_its_own_game_s_new_kickoff(
+    bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    codes = [
+        bets("add", *PARLAY, "--legs", "2"),
+        bets("leg", "1", *CHIEFS_LEG),
+        bets("leg", "1", "--game", "lions", "--market", "h2h", "--pick", "lions"),
+    ]
+    capsys.readouterr()
+    bets.at(SUNDAY)
+    move_game(bets, MOVED_EARLIER)
+    move_game(bets, MOVED_LATER, OTHER_EVENT_ID)
+
+    watch_closes(bets, monkeypatch, AFTER_KICKOFF)
+
+    lines = capsys.readouterr().out.splitlines()
+    assert codes == [0, 0, 0]
+    # The first game now kicks off ten minutes from the start, so it is read at once.
+    assert lines[1:5] == [
+        f"{WAS}Sun Dec 13, 12:40 PM EST. Read before the new kickoff: leg 1 of bet #1.",
+        (
+            "Green Bay Packers at Detroit Lions moved from Sun Dec 13, 1:00 PM EST to Sun Dec 13, "
+            "4:25 PM EST. Read before the new kickoff: leg 2 of bet #1."
+        ),
+        "The log now has the new kickoffs.",
+        "Closing prices at Sun Dec 13, 12:30 PM EST",
+    ]
+    assert lines[-2] == (
+        "Next read at Sun Dec 13, 4:15 PM EST, for leg 2 of bet #1, Green Bay Packers at "
+        "Detroit Lions."
+    )
+    (parlay,) = read_log(settings.bets_file)
+    assert [(leg.kickoff, leg.closing_seen) for leg in parlay.legs] == [
+        (MOVED_EARLIER, SUNDAY),
+        (MOVED_LATER, None),
+    ]
+
+
+def test_a_watch_that_cannot_read_the_list_of_games_says_so_once_and_reads_as_logged(
+    two_bets: Bets, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    two_bets.at(SUNDAY)
+    # Two looks at the list fail, after the client's own tries, and the third answers.
+    two_bets.odds_api.failing[EVENTS_PATH] = [httpx.ConnectError("down")] * 8
+
+    watch_closes(two_bets, monkeypatch, AFTER_KICKOFF)
+
+    out = capsys.readouterr().out
+    assert out.splitlines()[1:4] == [
+        (
+            "The kickoffs in the log could not be checked against The Odds API's list of games "
+            "(The Odds API did not answer /sports/americanfootball_nfl/events after 4 attempts "
+            "(ConnectError)), so each game is read at the kickoff in the log."
+        ),
+        (
+            "Next read at Sun Dec 13, 12:50 PM EST, for bet #1 and bet #2, Dallas Cowboys at "
+            "Kansas City Chiefs."
+        ),
+        "Closing prices at Sun Dec 13, 12:50 PM EST",
+    ]
+    assert out.count("could not be checked") == 1
+    assert two_bets.odds_api.failing[EVENTS_PATH] == []
+
+
+def test_a_moved_kickoff_the_log_cannot_take_yet_is_read_by_and_written_at_the_next_look(
+    bets: Bets, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    code = bets("add", *MONEYLINE, "--odds", "+180", "--stake", "10")
+    bets.at(SUNDAY)
+    move_game(bets, MOVED_LATER)
+    said: list[str] = []
+    watcher = a_watch(bets, settings, bets.odds_api.client(), said)
+    monkeypatch.setattr(lock, "LOCK_WAIT", 0.3)
+
+    with held_elsewhere(settings.bets_file):
+        waits = [watcher.step(), watcher.step()]
+    held = read_log(settings.bets_file)[0].kickoff
+    waits.append(watcher.step())
+    kept = read_log(settings.bets_file)[0].kickoff
+
+    assert code == 0
+    # Each look waits for the new time, and the move is said once.
+    assert waits == [timedelta(minutes=5)] * 3
+    assert said[0].startswith(
+        f"{WAS}Sun Dec 13, 4:25 PM EST. Read before the new kickoff: bet #1.\nThe bet log "
+        "cannot be changed now, so the new kickoff is written to it at the next look. the bet "
+        "log is being changed elsewhere, and was still busy after 0.3"
+    )
+    assert said[1:] == [
+        "Next read at Sun Dec 13, 4:15 PM EST, for bet #1, Dallas Cowboys at Kansas City Chiefs."
+    ]
+    assert (held, kept) == (LOGGED_KICKOFF, MOVED_LATER)
+
+
+def test_a_move_is_written_only_on_a_bet_still_waiting_on_its_game(
+    two_bets: Bets, settings: Settings
+) -> None:
+    logged = read_log(settings.bets_file)
+    found = moved([target for bet in logged for target in targets(bet)], {EVENT_ID: MOVED_LATER})
+    code = two_bets("settle", "2", "won")
+
+    made = keep_kickoffs(settings.bets_file, found)
+    again = keep_kickoffs(settings.bets_file, found)
+
+    moneyline, spread = read_log(settings.bets_file)
+    assert code == 0
+    # The spread settled after the move was found, so only the moneyline moves, and once.
+    assert (made, again) == ([found[0]], [])
+    assert (moneyline.kickoff, spread.kickoff) == (MOVED_LATER, LOGGED_KICKOFF)
 
 
 class Meanwhile(OddsSource):
