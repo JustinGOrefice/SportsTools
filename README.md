@@ -2608,17 +2608,50 @@ reaches a stand-in for the bucket.
   days. `docker compose logs backup backup-offsite` shows each. To make one now:
   `docker compose exec backup sportstools backup --to /data/backups`.
 - **Restoring a backup:** list them, set the current file aside, and unpack the one you
-  want over it. Leave out `bets.csv` to restore all three files:
+  want over it, with the service and `close-watch` stopped for the reason under Changing a
+  file by hand (below). Leave out `bets.csv` to restore all three files:
 
   ```bash
+  docker compose stop sportstools close-watch
   docker compose exec backup ls /data/backups
   docker compose exec backup cp /data/bets.csv /data/bets.csv.before-restore
   docker compose exec backup tar -xzf /data/backups/sportstools-YYYYMMDD-HHMM.tar.gz -C /data bets.csv
+  docker compose start sportstools close-watch
   ```
 
   For a copy from the bucket, download it in the provider's console, send it in, and unpack
   it the same way from `/tmp/restore.tar.gz`:
   `ssh <server> "cd SportsTools/deploy && docker compose exec -T backup sh -c 'cat > /tmp/restore.tar.gz'" < sportstools-YYYYMMDD-HHMM.tar.gz`.
+- **Changing a file by hand:** the bankroll rules have no form in the app, so this is how
+  they change. It also fixes what no form or `bets` command can, such as a bet logged twice
+  or with the wrong stake. The image has no editor, so the file is copied out, edited on
+  the server and swapped in whole. In `SportsTools/deploy`:
+
+  ```bash
+  file=bets.csv   # or promos.toml, or bankroll.toml
+  docker compose stop sportstools close-watch
+  docker compose exec backup sportstools backup --to /data/backups
+  (umask 077; docker compose exec -T backup cat /data/$file > ~/$file)
+  nano ~/$file
+  docker compose exec -T backup sh -c "cat > /data/$file.new" < ~/$file
+  docker compose exec backup mv /data/$file.new /data/$file
+  docker compose start sportstools close-watch
+  rm ~/$file
+  ```
+
+  The service writes the bet log and the promotions, and `close-watch` the bet log. Their
+  changes take turns through a lock that a change from outside does not take, so both are
+  stopped first, or a change of theirs in between would be lost. The app is away until
+  they start again. Nothing writes the bankroll rules, so for them alone the stop and the
+  start can be left out. The file's commands run in `backup`, which has the service's
+  image, volume and user. `cat` leaves the new file the service's own, where `docker
+  compose cp` would leave it root's, and `mv` swaps it in at once, so nothing reads it half
+  written. Before the `mv`, `docker compose exec backup sportstools bets list --file
+  /data/bets.csv.new` checks that an edited log still reads, `promos --list --file
+  /data/promos.toml.new` the promotions and `bets bankroll --rules /data/bankroll.toml.new`
+  the rules: each says what it cannot read. The backup made at the start is the undo, as
+  under Restoring a backup. The copy in `~` holds your real bets or promotions, so it is
+  deleted at the end.
 - **Memory:** the container is held to 768 MB, twice the most it was measured to use, so
   it cannot take what NoNews needs.
 
