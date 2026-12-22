@@ -843,6 +843,27 @@ def test_a_same_game_only_boost_says_why_it_has_no_parlay_across_games() -> None
     assert lines[start + 1 : start + 2] == [
         (
             "  It is for same-game parlays alone, and none fits it: the tool lists same-game "
-            "parlays of two or three legs, from NFL games, for you to look up."
+            "parlays from NFL games for you to look up, of two or three legs from a game's "
+            "moneyline, spread and total, or up to five with player props among them."
         ),
+    ]
+
+
+def test_a_same_game_only_boost_in_another_sport_says_why_none_is_listed() -> None:
+    nba = "basketball_nba"
+    entry = promotion(
+        "parlay_boost", boost=25, min_legs=3, max_stake=25, parlay_type="same_game", sport=nba
+    )
+    slate = [replace(each, sport=nba) for each in games()]
+    found = recommend([entry], {nba: slate}, LOCAL_NOW)
+
+    lines = render_text(PromoReport(LOCAL_NOW, found)).splitlines()
+
+    start = lines.index("  Limits: same-game parlays only")
+    assert lines[start + 1 :][:2] == [
+        (
+            "  It is for same-game parlays alone, and the tool lists none for the NBA: the links "
+            "between a same-game parlay's legs were measured only for the NFL."
+        ),
+        "",
     ]

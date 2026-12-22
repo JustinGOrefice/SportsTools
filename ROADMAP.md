@@ -1956,6 +1956,29 @@ A moneyline with a spread beside props was added the same day
   pair alone (19.0% ± 0.8 against 18.6%).
 - **Left out.** Six legs or more, and sports other than the NFL.
 
+A same-game boost for another sport was answered plainly on 2026-12-21
+([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)). Before, a boost for
+same-game parlays alone in another sport was told that none fit, in words left from before
+five legs:
+
+- **Another sport.** A parlay boost, or a profit boost that takes parlays, now says which
+  of its sports it lists no same-game parlays for, because the links between a same-game
+  parlay's legs were measured only for the NFL. A boost for same-game parlays alone in no
+  measured sport says so in place of "none fits"; one that takes any parlay says it beside
+  the parlay across games it recommends, which before said nothing of same-game parlays.
+  The props such a boost names are no longer said to be unpaired as well, since this is
+  the reason. Sports are named as "the NBA" or "college basketball", or by The Odds API's
+  key for one the tool has no name for.
+- **None fits.** An NFL boost for same-game parlays alone with none to list now says that
+  the tool lists two or three legs from a game's moneyline, spread and total, or up to five
+  with player props among them, where it said two or three.
+- **Across games.** A boost for parlays across games alone no longer says its player props
+  are not paired in same-game parlays, in the NFL or another sport: it takes none to pair
+  them in. Its alternate lines were already left unsaid that way.
+- **Left out.** Measuring another sport, and same-game parlays across several games (SGP+
+  and SGPx), which stay open in #188. Nothing new is read. It was tested on made-up prices
+  only.
+
 ### Phase 6: Smart bets and tracking
 
 - The fair price for a market is the consensus across books with the margin removed. FanDuel
