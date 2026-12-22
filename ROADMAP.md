@@ -2444,7 +2444,10 @@ chose for them under "Phase 0 findings":
   3.3. Without a moneyline, a moneyline goes with the total only beside its own team's
   spread, which it does not narrow. Where the link is not 0, only the legs it makes
   likelier are listed (above). A college moneyline with the total in a game whose spread
-  was not read is not listed, since its band is not known. Where the link makes the legs
+  was not read is not listed, since its band is not known, so a promotion whose same-game
+  parlays could pair them reads the spreads even when it names none (`needs_spread`), for a
+  credit more: otherwise it would list such a pair only when another promotion read the
+  spreads, and its own price check would find none. Where the link makes the legs
   likelier, the parlay is ranked at the likely price it gives, as a prop's link is.
 - **What is listed.** A parlay boost that covers college basketball or college football
   lists those games' parlays beside the NFL's, as above. The report names the sport in
@@ -2455,8 +2458,12 @@ chose for them under "Phase 0 findings":
   says the same about the lines and gives the credit. A bet logged from one, by the command
   it prints or from the web app, is logged under its sport. A boost that names player
   props says that none are paired in college games, and an NBA boost still says that none
-  of its same-game parlays are listed. Sleeper's player list is read only for a boost that
-  names player props in the NFL. It was tested on made-up games and prices only.
+  of its same-game parlays are listed. A boost for same-game parlays alone that finds no
+  college pair to list says which pairs the bands leave out. Sleeper's player list is read
+  only for a boost that names player props in the NFL, and the report blames it only then.
+  The web page checks a same-game price on the prices the page read for every promotion,
+  so a promotion that names fewer markets than another is checked on the parlays the page
+  lists. It was tested on made-up games and prices only.
 - **Left out.** Player props in college games: how a prop goes with its game was measured
   only for the NFL, and Pennsylvania may not allow college player props at all ("Phase 0
   findings"). The NBA, which waits for closing lines. Same-game parlays across several

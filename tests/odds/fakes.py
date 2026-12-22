@@ -123,6 +123,9 @@ class FakeOddsApi:
         self.remaining = 500
         self.used = 0
         self.now = 1_000_000.0
+        # Whether a price answer keeps only the markets asked for, as The Odds API's does.
+        # Left off, each answers with every market its route has.
+        self.only_asked = False
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         path = request.url.path.removeprefix("/v4")
@@ -140,9 +143,12 @@ class FakeOddsApi:
         cost = 0 if path.endswith("/events") or path == "/sports" else self._cost(request)
         self.remaining -= cost
         self.used += cost
+        body = self.routes[path]
+        if self.only_asked and "markets" in request.url.params:
+            body = only_markets(body, set(request.url.params["markets"].split(",")))
         return httpx.Response(
             200,
-            content=json.dumps(self.routes[path]),
+            content=json.dumps(body),
             headers={
                 "Content-Type": "application/json",
                 "x-requests-remaining": str(self.remaining),
@@ -163,6 +169,19 @@ class FakeOddsApi:
         http = httpx.Client(transport=httpx.MockTransport(self.handler), base_url=BASE_URL)
         kwargs.setdefault("clock", self.clock)
         return TheOddsApiClient(API_KEY, http=http, sleep=self.sleeps.append, **kwargs)
+
+
+def only_markets(body: Any, markets: set[str]) -> Any:
+    """A price answer, for a sport's games or for one game, with only `markets` in each book."""
+
+    def game(raw: dict[str, Any]) -> dict[str, Any]:
+        books = [
+            book | {"markets": [market for market in book["markets"] if market["key"] in markets]}
+            for book in raw.get("bookmakers", [])
+        ]
+        return raw | {"bookmakers": books}
+
+    return [game(raw) for raw in body] if isinstance(body, list) else game(body)
 
 
 def standard_odds_api() -> FakeOddsApi:

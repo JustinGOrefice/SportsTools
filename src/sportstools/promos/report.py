@@ -764,15 +764,16 @@ FOUND = {
         "On every season, though, a favourite giving 5 to 15 points covered or won with the "
         "over a little less often than unlinked. Where it gives 10 to 15, winning with the "
         "over held up on later seasons as less likely, so a moneyline goes with the total "
-        "there only beside its own spread."
+        "there only as the favourite's, beside its own spread."
     ),
     NCAAF: (
         "Where the favourite gives more than 21 points, only its spread with the over, or the "
-        "underdog's with the under, is listed, and a moneyline only beside its own spread: the "
-        "link was measured on games between two FBS teams, a game with a team from outside "
-        "FBS, which the tool cannot tell apart, was linked more strongly, and an upset did not "
-        "go with the total as the link says. A favourite giving 14 to 21 points covered with "
-        "the over a little more often than unlinked on every season too."
+        "underdog's with the under, is listed, and a moneyline only as the favourite's, beside "
+        "its spread with the over: the link was measured on games between two FBS teams, a "
+        "game with a team from outside FBS, which the tool cannot tell apart, was linked more "
+        "strongly, and an upset did not go with the total as the link says. A favourite "
+        "giving 14 to 21 points covered with the over a little more often than unlinked on "
+        "every season too."
     ),
 }
 
@@ -821,7 +822,8 @@ def _unlinked(sport: str, counted: bool) -> tuple[str, str]:
 
     A sport's bands of the spread are unlinked throughout, or unlinked up to some number of
     points and linked past it, as college football's are. The NFL's were measured near 0,
-    and the college sports' are 0 where no link held up on later seasons.
+    and the college sports' are 0 where no link held up, fitted on earlier seasons and
+    checked on later ones.
     """
     bands = SIDE_TOTAL_LINKS[sport]
     tops = [band.top for band in bands if not band.link]
@@ -829,13 +831,14 @@ def _unlinked(sport: str, counted: bool) -> tuple[str, str]:
         if sport == NFL:
             return "were measured as unlinked, so", ""
         return (
-            "are counted as unlinked, since no link between them held up on later seasons, so",
+            "are counted as unlinked, since no link between them held up, fitted on earlier "
+            "seasons and checked on later ones, so",
             "",
         )
     top = max(tops)
     unlinked = (
         f"are counted as unlinked where the favourite gives {top:g} points or fewer, since no "
-        "link held up there on later seasons, so there"
+        "link held up there, fitted on earlier seasons and checked on later ones, so there"
     )
     if not counted:
         return unlinked, ""

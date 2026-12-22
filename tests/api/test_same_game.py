@@ -472,6 +472,33 @@ def test_a_three_leg_parlay_is_logged_with_its_three_legs(
     assert logged.model_dump(exclude={"legs"}) == typed.model_dump(exclude={"legs"})
 
 
+NARROW_BOOST = BOOST.replace("Two-leg boost", "Narrow boost").replace(
+    "max_stake = 25", 'max_stake = 25\nmarkets = ["spreads", "totals"]'
+)
+
+
+def test_a_promotion_naming_fewer_markets_than_the_page_read_is_checked_on_its_prices(
+    client: TestClient, settings: Settings, odds_api: FakeOddsApi
+) -> None:
+    # The page reads each sport's markets for every promotion at once. A check made of this
+    # promotion's markets alone would look for prices that were never read.
+    settings.promos_file.write_text(NARROW_BOOST + BONUS_BET, encoding="utf-8")
+    page = read_prices(client)
+    assert page["same_game"] == [
+        {"section": 0, "promotion": "Narrow boost", "number": 1, "pair": PAIR}
+    ]
+    requests = len(odds_api.requests)
+
+    response = check(client, promotion="Narrow boost", pair=PAIR)
+
+    assert response.status_code == 200
+    assert response.json()["worth_taking"] is True
+    assert len(odds_api.requests) == requests
+    assert log(client, promotion="Narrow boost", price="+300", pair=PAIR).status_code == 200
+    (logged,) = read_log(settings.bets_file)
+    assert logged.selection == PAIR
+
+
 PROP_BOOST = BOOST.replace(
     "max_stake = 25", 'max_stake = 25\nmarkets = ["totals", "player_pass_yds"]'
 )

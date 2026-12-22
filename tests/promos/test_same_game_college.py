@@ -7,10 +7,12 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from sportstools.betting import pairs_props
 from sportstools.odds.consensus import FairChance
 from sportstools.odds.models import Event, Market, Outcome
+from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.the_odds_api import NCAAB, NCAAF, NFL
-from sportstools.promos import copula, same_game
+from sportstools.promos import copula, optimizer, same_game
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import ParlayBoost
 from sportstools.promos.optimizer import recommend
@@ -335,15 +337,16 @@ CBB_FOUND = (
     "    On every season, though, a favourite giving 5 to 15 points covered or won with the "
     "over a little less often than unlinked. Where it gives 10 to 15, winning with the over "
     "held up on later seasons as less likely, so a moneyline goes with the total there only "
-    "beside its own spread."
+    "as the favourite's, beside its own spread."
 )
 CFB_FOUND = (
     "    Where the favourite gives more than 21 points, only its spread with the over, or the "
-    "underdog's with the under, is listed, and a moneyline only beside its own spread: the "
-    "link was measured on games between two FBS teams, a game with a team from outside FBS, "
-    "which the tool cannot tell apart, was linked more strongly, and an upset did not go "
-    "with the total as the link says. A favourite giving 14 to 21 points covered with the "
-    "over a little more often than unlinked on every season too."
+    "underdog's with the under, is listed, and a moneyline only as the favourite's, beside "
+    "its spread with the over: the link was measured on games between two FBS teams, a game "
+    "with a team from outside FBS, which the tool cannot tell apart, was linked more "
+    "strongly, and an upset did not go with the total as the link says. A favourite giving "
+    "14 to 21 points covered with the over a little more often than unlinked on every "
+    "season too."
 )
 NO_NARROW_WIN = (
     "    In college football the favourite's moneyline with the underdog's spread is not "
@@ -359,8 +362,8 @@ def test_a_college_basketball_parlay_names_its_sport_and_where_it_was_measured()
     assert notes(lines)[:3] == [
         (
             "    In college basketball a game's margin and its total are counted as unlinked, "
-            "since no link between them held up on later seasons, so the chance of the sides "
-            "and the chance of the total multiply."
+            "since no link between them held up, fitted on earlier seasons and checked on "
+            "later ones, so the chance of the sides and the chance of the total multiply."
         ),
         CBB_FOUND,
         CBB_CREDIT,
@@ -410,8 +413,8 @@ def test_parlays_of_two_sports_have_each_sports_notes_in_the_order_listed() -> N
         ],
         NCAAB: [
             "    In college basketball a game's side and its total are counted as unlinked, "
-            "since no link between them held up on later seasons, so each fair chance is the "
-            "two legs' chances multiplied.",
+            "since no link between them held up, fitted on earlier seasons and checked on "
+            "later ones, so each fair chance is the two legs' chances multiplied.",
             CBB_FOUND,
             CBB_CREDIT,
         ],
@@ -446,10 +449,10 @@ def test_a_college_football_blowout_says_its_link_is_counted() -> None:
     assert notes(lines)[:4] == [
         (
             "    In college football a game's side and its total are counted as unlinked where "
-            "the favourite gives 21 points or fewer, since no link held up there on later "
-            "seasons, so there each fair chance is the two legs' chances multiplied. Where it "
-            f"gives more, its covering went with the over, a link of {BLOWOUT:+.2f}, which the "
-            "fair chance counts."
+            "the favourite gives 21 points or fewer, since no link held up there, fitted on "
+            "earlier seasons and checked on later ones, so there each fair chance is the two "
+            "legs' chances multiplied. Where it gives more, its covering went with the over, "
+            f"a link of {BLOWOUT:+.2f}, which the fair chance counts."
         ),
         CFB_FOUND,
         NO_NARROW_WIN,
@@ -463,9 +466,9 @@ def test_a_close_college_football_game_says_only_where_it_was_unlinked() -> None
     assert notes(lines)[:4] == [
         (
             "    In college football a game's margin and its total are counted as unlinked "
-            "where the favourite gives 21 points or fewer, since no link held up there on "
-            "later seasons, so there the chance of the sides and the chance of the total "
-            "multiply."
+            "where the favourite gives 21 points or fewer, since no link held up there, fitted "
+            "on earlier seasons and checked on later ones, so there the chance of the sides "
+            "and the chance of the total multiply."
         ),
         CFB_FOUND,
         NO_NARROW_WIN,
@@ -493,16 +496,17 @@ def test_a_college_parlay_is_logged_under_its_sport() -> None:
     assert log_values(check(nfl, first, price(600)), nfl)["sport"] == NFL
 
 
+def with_points(played: Event) -> Event:
+    """The game with a player's points priced at FanDuel."""
+    props = Market("player_points", UPDATED, (Outcome("Over", price(-110), 20.5, "A Guard"),))
+    fanduel, draftkings = played.books
+    return replace(played, books=(replace(fanduel, markets=(*fanduel.markets, props)), draftkings))
+
+
 def test_a_college_boost_that_names_player_props_says_they_are_not_paired() -> None:
     entry = boost(NCAAB, markets=[*MAIN, "player_points"])
-    props = Market("player_points", UPDATED, (Outcome("Over", price(-110), 20.5, "A Guard"),))
-    played = hoops()
-    fanduel, draftkings = played.books
-    with_props = replace(
-        played, books=(replace(fanduel, markets=(*fanduel.markets, props)), draftkings)
-    )
 
-    (found,) = recommend([entry], {NCAAB: [with_props]}, NOW)
+    (found,) = recommend([entry], {NCAAB: [with_points(hoops())]}, NOW)
 
     assert found.same_game
     assert (
@@ -512,6 +516,73 @@ def test_a_college_boost_that_names_player_props_says_they_are_not_paired() -> N
     # Not that they were not measured, or that the players could not be placed.
     assert not any("Not paired in same-game parlays" in remark for remark in found.remarks)
     assert not any("Sleeper's player list" in remark for remark in found.remarks)
+
+
+def test_props_read_outside_the_nfl_alone_do_not_send_the_owner_to_sleeper() -> None:
+    # The list has player points for college basketball alone, so the NFL reads no prop,
+    # and Sleeper's player list is never asked for.
+    offered = PaMarkets(
+        frozenset(
+            (book, sport, market)
+            for book in ("fanduel", "draftkings")
+            for sport, markets in ((NFL, MAIN), (NCAAB, [*MAIN, "player_points"]))
+            for market in markets
+        )
+    )
+    entry = boost([NFL, NCAAB], markets=[*MAIN, "player_points"])
+    assert not pairs_props([entry], offered)
+    games = {NFL: [hoops(2, NFL)], NCAAB: [with_points(hoops())]}
+
+    (found,) = recommend([entry], games, NOW, offered=offered)
+
+    assert not any("Sleeper's player list" in remark for remark in found.remarks)
+    assert (
+        "Not paired in same-game parlays, because how they go with their game was not "
+        "measured: player_points."
+    ) in found.remarks
+    # Read in an NFL game, a prop does need the players, and says so when they are missing.
+    (nfl,) = recommend([entry], games, NOW)
+    assert any("Sleeper's player list, which could not be read" in said for said in nfl.remarks)
+
+
+def none_fits(entry: ParlayBoost, games: dict[str, list[Event]]) -> tuple[str, ...]:
+    (found,) = recommend([entry], games, NOW)
+    assert found.same_game == ()
+    return found.remarks
+
+
+def test_a_same_game_boost_with_no_college_pair_says_which_pairs_are_left_out() -> None:
+    # Past 21 points, a moneyline goes with the total only as the favourite's, beside its
+    # spread and the over, and this boost names no spread.
+    moneyline_total = boost(NCAAF, markets=["h2h", "totals"], parlay_type="same_game")
+    blowout_game = event(
+        book("fanduel", moneyline(-5000, 1800), spread(-110, -110, -24.5), total(-110, -110, 58.5)),
+        book(
+            "draftkings", moneyline(-5000, 1800), spread(-110, -110, -24.5), total(-110, -110, 58.5)
+        ),
+        sport=NCAAF,
+    )
+
+    remarks = none_fits(moneyline_total, {NCAAF: [blowout_game]})
+
+    assert remarks == (
+        optimizer.NO_SAME_GAME,
+        "In college football a moneyline goes with the total only in a game whose spread was "
+        "read. Where the favourite gives more than 21 points, only its spread with the over, "
+        "or the underdog's with the under, is listed, and a moneyline only as the favourite's "
+        "beside those two. The favourite's moneyline with the underdog's spread is never "
+        "listed.",
+    )
+    both = boost([NFL, NCAAB], markets=["h2h", "totals"], parlay_type="same_game", legs=4)
+    assert none_fits(both, {NCAAB: [hoops()]}) == (
+        optimizer.NO_SAME_GAME,
+        "In college basketball a moneyline goes with the total only in a game whose spread "
+        "was read, and where the favourite gives 10 to 15 points only as the favourite's, "
+        "beside its own spread.",
+    )
+    # An NFL boost has no such pairs left out.
+    nfl = boost(NFL, markets=["h2h", "totals"], parlay_type="same_game", legs=4)
+    assert none_fits(nfl, {NFL: [hoops(1, NFL)]}) == (optimizer.NO_SAME_GAME,)
 
 
 def test_an_nba_boost_still_says_which_sports_were_measured() -> None:

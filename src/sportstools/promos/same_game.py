@@ -28,7 +28,7 @@ two together.
 
 import math
 import statistics
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from itertools import combinations, product
 
@@ -80,14 +80,16 @@ class Band:
 # held on the favourite covering, so it is 0. A favourite giving 5 to 15 points leans a
 # little the other way: -0.031 ± 0.013 and -0.059 ± 0.019 on every season. Winning with
 # the over held for 10 to 15 points, at -0.070 ± 0.025 across 6,740 games, so a moneyline
-# goes with the total there only beside its own spread.
+# goes with the total there only beside its own spread, which it does not narrow: the
+# favourite's.
 #
 # In college football, on Bovada's lines for 2019 to 2025 between two FBS teams (4,539
 # games), only a favourite giving more than 21 points held: fitted on 2019 to 2022 at
 # +0.237 ± 0.086 (309 games), it raised the log-likelihood of 2023 to 2025 (284 games) by
 # 8.3 against 0. Fitted again on every season, it is +0.320 ± 0.060, across 593 games:
 # such a favourite covering goes with the over. Winning did not, and an upset did not go
-# with the total as the link says, so a moneyline goes with it only beside its own spread.
+# with the total as the link says, so a moneyline goes with it only beside its own spread,
+# which it does not narrow: the favourite's.
 # A game with a team from outside FBS, which the tool cannot tell apart, was linked more
 # strongly, +0.582 ± 0.075 across 248 games, so only the legs the link makes likelier are
 # listed there (`_link_holds`).
@@ -431,8 +433,10 @@ def chance(legs: Sequence[Leg], link: float | None = None) -> float:
     the legs on the points. Legs whose lines cannot all be cleared, such as one team's
     moneyline with the other's points given, never win together. `link` is the
     correlation of the favourite's margin with the points, so it counts for the favourite
-    with the over and for the underdog with the under. Left out, it is the game's, as
-    `link_for` finds it, and a ValueError where that was not measured.
+    with the over and for the underdog with the under. Left out, it is the link of the
+    game's band, as `link_for` finds it, whichever legs these are, and a ValueError where
+    the band is not known. Which legs that link was measured for, and so are listed, is
+    `_measured`'s to say.
     """
     margin = [leg for leg in legs if leg.market in SIDES]
     points = [leg for leg in legs if leg.market == TOTALS]
@@ -514,7 +518,8 @@ def band_for(legs: Sequence[Leg]) -> Band | None:
 
 def link_for(legs: Sequence[Leg]) -> float | None:
     """The link of the margin with the points for legs from one game, from `band_for`, or
-    None where it was not measured."""
+    None where the band is not known. It is the band's whichever legs these are: see
+    `_measured` for the legs it was measured for."""
     band = band_for(legs)
     return None if band is None else band.link
 
@@ -665,6 +670,24 @@ def lists_same_game(promotion: ParlayBoost) -> bool:
     """Whether the promotion covers a sport its same-game parlays can be listed in: one
     where the links between their legs were measured."""
     return bool(MEASURED_SPORTS & set(promotion.sports))
+
+
+def needs_spread(promotion: ParlayBoost, sport: str, markets: Collection[str]) -> bool:
+    """Whether the promotion's same-game parlays in `sport` need its games' spreads read
+    beside `markets`, the ones it reads there.
+
+    Where the sport's side goes with its total by band of the spread, a moneyline with the
+    total is listed only once the game's spread is known (`side_total_band`), and a
+    promotion that names no spread would otherwise list none, or list one only when another
+    promotion happened to read the spreads.
+    """
+    return (
+        promotion.parlay_type != "across_games"
+        and len(SIDE_TOTAL_LINKS.get(sport, ())) > 1
+        and promotion.boost_for(2) is not None
+        and {MONEYLINE, TOTALS} <= set(markets)
+        and SPREADS not in markets
+    )
 
 
 def covers_prop_sport(promotion: ParlayBoost) -> bool:

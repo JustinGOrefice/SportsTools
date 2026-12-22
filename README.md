@@ -1488,21 +1488,25 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   ones. Those lines are of unknown timing: neither site says they are the closing lines,
   so the figures rest on lines that may have been taken before the close. In college
   basketball, on teamrankings' lines for 2013 to 2023 (45,439 games), no link between a
-  game's side and its total held up on later seasons, so they are counted as unlinked,
-  though a favourite giving 5 to 15 points covered or won with the over a little less
-  often than that. Where it gives 10 to 15, the favourite winning with the over held up as
-  less likely, so a moneyline goes with the total there only beside its own spread. In
-  college football, on Bovada's lines for 2019 to 2025 between two FBS teams (4,539 games),
-  they are counted as unlinked where the favourite gives 21 points or fewer. Past that,
-  the favourite covering went with the over: a link of +0.32, fitted on 2019 to 2022 and
-  checked on 2023 to 2025, which the fair chance counts. There only the favourite's spread
-  with the over, or the underdog's with the under, is listed, and a moneyline only beside
-  its own spread: an upset did not go with the total as the link says, and a game with a
-  team from outside FBS, which the tool cannot tell apart from the others, was linked
-  more strongly (+0.58). The favourite's moneyline with the underdog's spread is not
-  listed in college football: the favourite won by less than the points in 22.4% of 1,703
-  games, where the legs' chances gave 24.6%. In college basketball it is listed, as in the
-  NFL. Bowl games and the basketball tournaments count like any other game. The report
+  game's side and its total held up, fitted on earlier seasons and checked on later ones,
+  so they are counted as unlinked, though a favourite giving 5 to 15 points covered or won
+  with the over a little less often than that. Where it gives 10 to 15, the favourite
+  winning with the over held up as less likely, so a moneyline goes with the total there
+  only as the favourite's, beside its own spread. In college football, on Bovada's lines
+  for 2019 to 2025 between two FBS teams (4,539 games), they are counted as unlinked where
+  the favourite gives 21 points or fewer. Past that, the favourite covering went with the
+  over: fitted on 2019 to 2022 at +0.24, the link held up on 2023 to 2025, and fitted
+  again on every season it is +0.32, which the fair chance counts. There only the
+  favourite's spread with the over, or the underdog's with the under, is listed, and a
+  moneyline only as the favourite's, beside its spread with the over: an upset did not go
+  with the total as the link says, and a game with a team from outside FBS, which the tool
+  cannot tell apart from the others, was linked more strongly (+0.58). In both sports a
+  moneyline with the total is listed only for a game whose spread was read, which tells
+  its band, so a promotion that names a moneyline and the total but no spread reads the
+  spreads too, for a credit more. The favourite's moneyline with the underdog's spread is
+  not listed in college football: the favourite won by less than the points in 22.4% of
+  1,703 games, where the legs' chances gave 24.6%. In college basketball it is listed, as
+  in the NFL. Bowl games and the basketball tournaments count like any other game. The report
   and the price check say where each sport was measured and credit that site, as their
   terms suggest. Data provided by CollegeFootballData.com and CollegeBasketballData.com.
   `ROADMAP.md` has the figures. To measure them again, set your own free key as

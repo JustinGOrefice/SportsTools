@@ -409,3 +409,56 @@ def test_a_college_basketball_parlay_is_listed_checked_and_logged_under_its_spor
     (bet,) = read_log(settings.bets_file)
     assert bet.sport == COLLEGE
     assert bet.leg_count == 3
+
+
+# A boost on a college moneyline with the total, which names no spread.
+MONEYLINE_TOTAL_BOOST = f"""
+[[promotion]]
+name = "Moneyline and total"
+book = "fanduel"
+kind = "parlay_boost"
+boost = 50
+legs = 2
+max_stake = 25
+parlay_type = "same_game"
+sport = "{COLLEGE}"
+markets = ["h2h", "totals"]
+expires = 2026-12-20
+"""
+
+
+def test_a_college_moneyline_with_the_total_reads_the_spread_that_gives_its_band(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A college game's side goes with its total by band of the spread, so a boost that names
+    # no spread still reads them, or it would list a moneyline with the total only when
+    # another promotion read the spreads, and its own price check would find none.
+    settings.promos_file.write_text(MONEYLINE_TOTAL_BOOST, encoding="utf-8")
+    write_markets(settings.markets_file, entry(BOOKS, COLLEGE, ("h2h", "spreads", "totals")))
+    fanduel = [moneylines(1.4, 3.1), spreads(1.95, 1.87), totals(1.91, 2.0)]
+    draftkings = [moneylines(1.38, 3.2), spreads(1.91, 1.91), totals(1.91, 1.91)]
+    teams = {"sport_key": COLLEGE, "sport_title": "NCAAB"}
+    game = event_json(
+        bookmakers=[
+            book_json("fanduel", "FanDuel", fanduel),
+            book_json("draftkings", "DraftKings", draftkings),
+        ],
+        **teams,
+    )
+    odds_api.routes = {
+        f"/sports/{COLLEGE}/events": [event_json(**teams)],
+        f"/sports/{COLLEGE}/odds": [game],
+    }
+    # As The Odds API does, an answer has only the markets asked for.
+    odds_api.only_asked = True
+
+    assert run(settings, odds_api) == 0
+    out = capsys.readouterr().out
+    (read,) = [asked for asked in odds_api.requests if "/odds?" in asked]
+    assert "markets=h2h%2Cspreads%2Ctotals" in read
+    assert "    1. Kansas City Chiefs moneyline + Under 47.5" in out
+
+    args = ["--promotion", "Moneyline and total", "--same-game", "1", "--price", "+200"]
+    assert run(settings, odds_api, *args) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[1] == "  Kansas City Chiefs moneyline + Under 47.5, offered at +200"

@@ -21,7 +21,7 @@ from sportstools.odds.consensus import CONSENSUS_BOOKS, fair_chances
 from sportstools.odds.models import Event, Market, OddsSource, Outcome, Usage
 from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.teams import NFL_TEAMS
-from sportstools.odds.the_odds_api import NFL, credit_cost
+from sportstools.odds.the_odds_api import NCAAB, NCAAF, NFL, credit_cost
 from sportstools.projections.nflverse import NflverseError
 from sportstools.promos.models import AnyPromotion
 from sportstools.smart_bets.pushes import LazyPushes, PastGame, PushChances
@@ -401,3 +401,55 @@ def test_an_early_win_reads_only_the_sports_it_is_valued_in() -> None:
     assert promo_markets([both], EVERYTHING) == {"basketball_nba": ["h2h"]}
     # And nothing one game at a time.
     assert game_reads([nba, football], SCHEDULE, NOW, EVERYTHING) == []
+
+
+# Each game's moneyline, spread and total, at both books, in the NFL and college games.
+MAIN_LISTED = PaMarkets(
+    frozenset(
+        (book, sport, market)
+        for book in ("fanduel", "draftkings")
+        for sport in (NFL, NCAAB, NCAAF)
+        for market in ("h2h", "spreads", "totals")
+    )
+)
+MONEYLINE_TOTAL = ["h2h", "totals"]
+
+
+def test_a_college_moneyline_with_the_total_reads_the_spreads_that_give_its_band() -> None:
+    # A college game's side goes with its total by band of the spread, which only the
+    # spreads say. The NFL has one band for every spread, so it needs none.
+    pair = promotion(
+        "parlay_boost",
+        boost=50,
+        legs=2,
+        max_stake=25,
+        sport=[NFL, NCAAB, NCAAF],
+        markets=MONEYLINE_TOTAL,
+        parlay_type="same_game",
+    )
+    either = promotion(
+        "profit_boost", boost=25, max_stake=10, parlays=True, sport=NCAAB, markets=MONEYLINE_TOTAL
+    )
+
+    assert promo_markets([pair], MAIN_LISTED) == {
+        NCAAF: ["h2h", "spreads", "totals"],
+        NCAAB: ["h2h", "spreads", "totals"],
+        NFL: MONEYLINE_TOTAL,
+    }
+    assert promo_markets([either], MAIN_LISTED) == {NCAAB: ["h2h", "spreads", "totals"]}
+
+
+def test_spreads_are_not_read_for_a_college_boost_that_lists_no_moneyline_with_the_total() -> None:
+    def college(kind: str, **settings: object) -> AnyPromotion:
+        values: dict[str, object] = {"max_stake": 25, "sport": NCAAB} | settings
+        return promotion(kind, boost=50, **values)
+
+    # Parlays across games alone, three legs or more, a single, or no total.
+    across = college("parlay_boost", legs=2, markets=MONEYLINE_TOTAL, parlay_type="across_games")
+    longer = college("parlay_boost", min_legs=3, markets=MONEYLINE_TOTAL)
+    single = college("profit_boost", markets=MONEYLINE_TOTAL)
+    moneyline_only = college("parlay_boost", legs=2, markets=["h2h"])
+
+    for entry in (across, longer, single):
+        assert promo_markets([entry], MAIN_LISTED) == {NCAAB: MONEYLINE_TOTAL}
+    assert promo_markets([moneyline_only], MAIN_LISTED) == {NCAAB: ["h2h"]}
