@@ -1605,6 +1605,63 @@ def test_a_bet_changed_while_the_question_waited_is_not_removed(
     assert not settings.bets_file.with_name("bets.history.csv").exists()
 
 
+# Answers that do not remove the bet: n then Enter and Ctrl+D at a terminal, and the
+# input's end off one, which would otherwise warn.
+NOT_REMOVING = [("n\n", Terminal), ("", Terminal), ("", Piped)]
+
+
+@pytest.mark.parametrize(("answer", "stdin"), NOT_REMOVING)
+def test_a_bet_removed_elsewhere_while_the_question_waited_is_said_to_be(
+    two_bets: Bets,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    answer: str,
+    stdin: type[io.StringIO],
+) -> None:
+    """A bet removed elsewhere, as from the web app, while the question waited for an answer
+    that does not remove it is not said to be still in the log, and no warning says to add
+    --yes, which would now be refused."""
+
+    def removed_elsewhere() -> str:
+        assert two_bets("remove", "2", "--reason", "from the web app", "--yes") == 0
+        return answer
+
+    answering(monkeypatch, removed_elsewhere, stdin=stdin)
+
+    code = two_bets("remove", "2", "--reason", "logged twice")
+
+    printed = capsys.readouterr()
+    said = printed.out.splitlines()[-1]
+    assert (code, printed.err) == (0, "")
+    assert said == (
+        "Nothing was removed here: bet #2 was removed from the log while the question waited, "
+        'on Thu Dec 10, 4:00 PM EST: "from the web app".'
+    )
+
+
+def test_a_bet_gone_from_the_log_with_no_history_of_it_is_said_to_have_left(
+    two_bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A bet taken out of the log by hand while the question waited has no removal in the
+    history to tell of, so only that it left the log is said."""
+
+    def edited_by_hand() -> str:
+        write_log(settings.bets_file, read_log(settings.bets_file)[:1])
+        return ""
+
+    answering(monkeypatch, edited_by_hand, stdin=Piped)
+
+    code = two_bets("remove", "2", "--reason", "logged twice")
+
+    printed = capsys.readouterr()
+    said = printed.out.splitlines()[-1]
+    assert (code, printed.err) == (0, "")
+    assert said == "Nothing was removed here: bet #2 left the log while the question waited."
+
+
 def test_the_log_is_not_held_while_the_question_waits(
     two_bets: Bets, settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:

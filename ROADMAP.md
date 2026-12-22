@@ -1248,7 +1248,7 @@ command line:
   exec -T` included; with none, as with `ssh -n` or `< /dev/null`, it removes nothing and
   says to add `--yes`. The log is not held while the question waits, since the web service
   and the watches change it too, so a bet that changed meanwhile is refused as the page's
-  is.
+  is, and one removed meanwhile is said to be, whatever the answer.
 - The same day the owner decided that Ctrl+D at the question exits without changing
   anything. At a terminal it means no, as Ctrl+C and `n` do, even after a `y` typed without
   its Enter. Typed through `exec -T`, or `ssh` without `-t`, it cannot be told from no

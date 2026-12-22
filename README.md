@@ -1970,7 +1970,9 @@ history `bets.history.csv`, names that start with either followed by a dot, and
   removed, and the error says to add `--yes`. Through `exec -T` such an input warns
   instead, since `docker compose` reads it in the command's place and passes on only its
   end. A bet that changed while the question waited, such as by a closing price read, is
-  not removed. Once removed, the bet is printed again. Nothing is lost: its whole row moves
+  not removed. One removed elsewhere meanwhile, as from the Bets page, is said to be, with
+  when and why, in place of the line that says it is still in the log or the warning. Once
+  removed, the bet is printed again. Nothing is lost: its whole row moves
   to the log's history, a CSV file beside the log named after it, `bets.history.csv` beside
   `bets.csv`, with when it was removed and the reason, which must be given. A settled bet
   removed no longer counts in the report or in its year's summary, and its number is never
