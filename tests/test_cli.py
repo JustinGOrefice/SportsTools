@@ -795,8 +795,11 @@ WAIVER_FOOTER = (
     "against past seasons, but not the waiver percentages or the bids.\n"
     "A dropped player's worth as cover for an injury is not counted, so look at the drop "
     "before you make it.\n"
-    "A bid is a rule of thumb from the size of the gain this season. It knows nothing about "
-    "how your league bids, or about the seasons after this one.\n"
+    "A bid is a rule of thumb from the size of the gain this season: at most half of the "
+    "budget you have left, or all of it in the league's last week, since Sleeper resets the "
+    "budget each season. It is at most a dollar over the most any other team with players "
+    "has left, from Sleeper's own figure for what each team has used. It knows nothing else "
+    "about how your league bids, or about the seasons after this one.\n"
     "The projections are slow to notice a change in a player's role, which is often why a "
     "player is being added. Check the news on the most-added players.\n"
     "Trending adds: Sleeper.\n"
@@ -940,6 +943,57 @@ def test_waivers_suggest_no_bid_in_a_league_without_a_budget(
     assert code == 0
     assert "Add Wire Wonder" in out
     assert "Suggested bid" not in out
+
+
+@pytest.mark.usefixtures("friday")
+def test_waivers_bid_a_dollar_over_the_most_any_other_team_has_left(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = waiver_sleeper()
+    rival = fake.routes[f"/league/{LEAGUE_ID}/rosters"][1]
+    # The other team has players, and $5 of its budget of $100 left. Ours has $63.
+    rival.update(players=["301"], settings={"waiver_budget_used": 95})
+
+    code = main(
+        ["waivers", "--league", LEAGUE_ID],
+        settings=settings,
+        client=fake.client(),
+        dataset=waiver_dataset(),
+    )
+
+    lines = capsys.readouterr().out.splitlines()
+    assert code == 0
+    bids = [line.strip() for line in lines if "Suggested bid" in line]
+    assert bids == [
+        "- Suggested bid: $6 of the $63 you have left. No other team has more than $5 left.",
+        "- Suggested bid: $6 of the $63 you have left. No other team has more than $5 left.",
+        # Less than the other team has left, so it can be outbid and says nothing of it.
+        "- Suggested bid: $1 of the $63 you have left.",
+    ]
+
+
+@pytest.mark.usefixtures("friday")
+def test_waivers_bid_more_than_half_the_budget_in_the_league_s_last_week(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = main(
+        ["waivers", "--week", "17", "--league", LEAGUE_ID],
+        settings=settings,
+        client=waiver_sleeper().client(),
+        dataset=waiver_dataset(),
+    )
+
+    lines = capsys.readouterr().out.splitlines()
+    assert code == 0
+    # The league's settings do not say when its playoffs end, so week 17 is its last.
+    assert lines[1] == "  Waiver targets for week 17"
+    bids = [line.strip() for line in lines if "Suggested bid" in line]
+    assert bids == [
+        # Over the $32 that half of the budget left allows before the league's last week.
+        f"- Suggested bid: $36 of the $63 you have left. {waiver_report.LAST_WEEK_BID}",
+        # Within half of it, so the last week changes nothing and goes unsaid.
+        "- Suggested bid: $17 of the $63 you have left.",
+    ]
 
 
 @pytest.mark.usefixtures("friday")
