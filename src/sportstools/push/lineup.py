@@ -6,6 +6,14 @@ the alerts on starters whose games are in it are sent, since it is the last chan
 change them, with any other alert not sent before that week. So a starter ruled out on
 Friday is heard about at the next round, and again before his own game, while a bye that
 was already sent waits for the app.
+
+A push service holds a notification for a phone that has not woken for it only while it is
+of use. An alert on a starter with a game is of use until the round's first kickoff: by
+then his game has kicked off, or it is in a later round, before which the alert is sent
+again. An alert with no kickoff of its own, such as an empty slot or a starter on a bye, is
+sent once a week, so it is held until the week's last kickoff. A round with alerts of both
+kinds sends those with no game as their own notification, unless the round's first kickoff
+is the week's last, when both kinds last as long and go together.
 """
 
 from collections.abc import Collection, Iterator, Sequence
@@ -31,6 +39,10 @@ class Slate:
     @property
     def first(self) -> datetime:
         return self.kickoffs[0]
+
+    @property
+    def last(self) -> datetime:
+        return self.kickoffs[-1]
 
     def holds(self, kickoff: datetime) -> bool:
         return self.kickoffs[0] <= kickoff <= self.kickoffs[-1]
@@ -75,6 +87,12 @@ class Due:
         league = self.team.entry.league.league_id
         return (league, self.alert.slot, player.player_id if player else None, self.alert.problem)
 
+    def lasts_until(self, slate: Slate, last: datetime) -> datetime:
+        """When the alert, sent before `slate`, is of no more use: the round's first kickoff
+        for a starter with a game, and `last`, the week's last kickoff, for an alert with no
+        kickoff of its own."""
+        return slate.first if self.kickoff is not None else last
+
 
 def _alerts(report: AlertReport) -> Iterator[Due]:
     for team in report.teams:
@@ -101,20 +119,62 @@ def day_and_time(moment: datetime, zone: tzinfo | None) -> str:
     return f"{local:%a} {local.hour % NOON or NOON}:{local:%M} {half} {local:%Z}".strip()
 
 
-def notification(report: AlertReport, slate: Slate, alerts: Sequence[Due]) -> Notification:
-    """The notification for the alerts due before a round: a line for each, under the
-    league's name. An alert on a starter in a later round says when his game kicks off."""
-    zone = report.context.now.tzinfo
+def notification(
+    report: AlertReport, slate: Slate, alerts: Sequence[Due], until: datetime
+) -> Notification:
+    """The notification for alerts due before a round, which are of use until `until`: a
+    line for each, under the league's name. An alert on a starter in a later round says when
+    his game kicks off.
+
+    One held past the round's first kickoff is titled for the week, not the round, and has
+    a tag of its own, so that on a phone it does not take the place of the round's other
+    notification.
+    """
+    context = report.context
+    zone = context.now.tzinfo
     count = len(alerts)
-    title = (
-        f"{count} lineup alert{'' if count == 1 else 's'} before {day_and_time(slate.first, zone)}"
-    )
+    counted = f"{count} lineup alert{'' if count == 1 else 's'}"
+    tag = f"lineup-{context.season}-{context.week}-{int(slate.first.timestamp())}"
+    if until > slate.first:
+        title = f"{counted} for week {context.week}"
+        tag += "-week"
+    else:
+        title = f"{counted} before {day_and_time(slate.first, zone)}"
     lines = []
     for item in alerts:
         line = f"{item.team.entry.league.name}, {item.alert.slot}: {brief(item.alert)}"
         if item.kickoff is not None and not slate.holds(item.kickoff):
             line += f" His game kicks off {day_and_time(item.kickoff, zone)}."
         lines.append(line)
-    context = report.context
-    tag = f"lineup-{context.season}-{context.week}-{int(slate.first.timestamp())}"
     return Notification(title, "\n".join(lines), ALERTS_PAGE, tag)
+
+
+@dataclass(frozen=True)
+class Batch:
+    """Alerts that go as one notification, and when it is of no more use. A push service
+    holds it until then for a phone that has not woken for it."""
+
+    alerts: tuple[Due, ...]
+    notification: Notification
+    until: datetime
+
+
+def notifications(
+    report: AlertReport, slate: Slate, last: datetime, alerts: Sequence[Due]
+) -> list[Batch]:
+    """The notifications for the alerts due before a round: one for each time the alerts
+    are of use until, with `last` the week's last kickoff. So a round with alerts of both
+    kinds sends those with no game as their own notification, unless the round's first
+    kickoff is the week's last, when both kinds last as long.
+
+    Those with no game go first and the alerts with a game last, since the round's own
+    starters are due at every try of the round, sent before or not: had they reached a
+    phone ahead of a notification that then failed, the next try would send them again.
+    """
+    groups: dict[datetime, list[Due]] = {}
+    for item in alerts:
+        groups.setdefault(item.lasts_until(slate, last), []).append(item)
+    return [
+        Batch(tuple(groups[until]), notification(report, slate, groups[until], until), until)
+        for until in sorted(groups, reverse=True)
+    ]

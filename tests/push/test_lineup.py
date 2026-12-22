@@ -24,6 +24,7 @@ from sportstools.push.lineup import (
     day_and_time,
     due,
     notification,
+    notifications,
     slates,
 )
 from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
@@ -84,6 +85,7 @@ def test_a_round_holds_its_kickoffs_and_no_others() -> None:
     late = Slate((EARLY_LATE, LATE))
 
     assert late.first == EARLY_LATE
+    assert late.last == LATE
     assert late.holds(EARLY_LATE)
     assert late.holds(LATE)
     assert not late.holds(SUNDAY)
@@ -166,7 +168,7 @@ def test_the_notification_names_each_league_and_slot() -> None:
     found = report(THURSDAY - LEAD, ("Main League", FIRST), ("Dynasty League", SECOND))
     slate = Slate((SUNDAY,))
 
-    note = notification(found, slate, due(found, slate, sent=set()))
+    note = notification(found, slate, due(found, slate, sent=set()), SUNDAY)
 
     assert note.title == "4 lineup alerts before Sun 1:00 PM EST"
     assert note.body == (
@@ -184,10 +186,119 @@ def test_one_alert_is_one_alert() -> None:
     found = report(SUNDAY - LEAD, ("Main League", FIRST))
     slate = Slate((SUNDAY,))
 
-    note = notification(found, slate, due(found, slate, {("x", "y", None, Problem.EMPTY)})[:1])
+    alerts = due(found, slate, {("x", "y", None, Problem.EMPTY)})[:1]
+
+    note = notification(found, slate, alerts, SUNDAY)
 
     assert note.title == "1 lineup alert before Sun 1:00 PM EST"
     assert note.body == "Main League, QB: Hurt Passer is listed Out."
+
+
+@pytest.mark.parametrize(
+    ("starter", "until"),
+    [
+        # No kickoff of its own: sent once a week, so of use until the week's last kickoff.
+        (None, MONDAY),
+        (player("Rest End", "TE", 8.0, team="SEA"), MONDAY),
+        (player("Cut Wideout", "WR", 8.0, team=None), MONDAY),
+        (player("Ghost", None, None, team=None), MONDAY),
+        # A game in the round, or in a later one, before which the alert is sent again.
+        (player("Hurt", "RB", 8.0, team="LAC", injury_status="Out"), THURSDAY),
+        (player("Maybe", "RB", 8.0, team="KC", injury_status="Questionable"), THURSDAY),
+    ],
+)
+def test_an_alert_lasts_until_the_weeks_last_kickoff_or_its_rounds_first(
+    starter: PlayerOutlook | None, until: datetime
+) -> None:
+    found = report(THURSDAY - LEAD, ("Main League", team_lineup([("FLEX", starter)])))
+    alerts = due(found, Slate((THURSDAY,)), sent=set())
+
+    lasting = [item.lasts_until(Slate((THURSDAY,)), MONDAY) for item in alerts]
+
+    assert lasting == [until]
+
+
+def test_a_round_with_both_kinds_sends_those_with_no_game_first_on_their_own() -> None:
+    found = report(THURSDAY - LEAD, ("Main League", FIRST), ("Dynasty League", SECOND))
+    slate = Slate((THURSDAY,))
+
+    batches = notifications(found, slate, MONDAY, due(found, slate, sent=set()))
+
+    assert [batch.until for batch in batches] == [MONDAY, THURSDAY]
+    week, game = batches[0], batches[1]
+    assert described(week.alerts) == [
+        ("Main League", "RB", Problem.EMPTY),
+        ("Dynasty League", "TE", Problem.BYE),
+    ]
+    assert week.notification.title == "2 lineup alerts for week 15"
+    assert week.notification.body == (
+        "Main League, RB: Nobody starts here.\nDynasty League, TE: Rest End is on a bye."
+    )
+    # A tag of its own, so that on a phone neither takes the other's place.
+    assert week.notification.tag == f"lineup-2026-15-{int(THURSDAY.timestamp())}-week"
+    assert described(game.alerts) == [
+        ("Main League", "QB", Problem.OUT),
+        ("Main League", "WR", Problem.QUESTIONABLE),
+    ]
+    assert game.notification.title == "2 lineup alerts before Thu 8:15 PM EST"
+    assert game.notification.body == (
+        "Main League, QB: Hurt Passer is listed Out. His game kicks off Sun 1:00 PM EST.\n"
+        "Main League, WR: Maybe Wideout is listed Questionable. His game kicks off Sun 8:20 PM "
+        "EST."
+    )
+    assert game.notification.tag == f"lineup-2026-15-{int(THURSDAY.timestamp())}"
+
+
+def test_one_kind_alone_is_one_notification() -> None:
+    found = report(THURSDAY - LEAD, ("Dynasty League", SECOND))
+    slate = Slate((THURSDAY,))
+
+    batches = notifications(found, slate, MONDAY, due(found, slate, sent=set()))
+
+    assert len(batches) == 1
+    assert batches[0].until == MONDAY
+    assert batches[0].notification.title == "1 lineup alert for week 15"
+
+    games = report(SUNDAY - LEAD, ("Main League", FIRST))
+    sent = {item.key for item in due(games, Slate((THURSDAY,)), sent=set())}
+    sunday = notifications(games, Slate((SUNDAY,)), MONDAY, due(games, Slate((SUNDAY,)), sent))
+
+    assert [(batch.until, batch.notification.title) for batch in sunday] == [
+        (SUNDAY, "1 lineup alert before Sun 1:00 PM EST")
+    ]
+
+
+def test_in_a_round_that_starts_at_the_weeks_last_kickoff_both_kinds_go_together() -> None:
+    night = team_lineup(
+        [("RB", None), ("WR", player("Night Wideout", "WR", 9.0, team="ARI", injury_status="Out"))]
+    )
+    found = report(MONDAY - LEAD, ("Main League", night))
+    slate = Slate((MONDAY,))
+
+    batches = notifications(found, slate, MONDAY, due(found, slate, sent=set()))
+
+    # Both kinds last until the same kickoff, so one notification holds them all.
+    assert len(batches) == 1
+    assert batches[0].until == MONDAY
+    assert batches[0].notification.title == "2 lineup alerts before Mon 8:15 PM EST"
+    assert batches[0].notification.body == (
+        "Main League, RB: Nobody starts here.\nMain League, WR: Night Wideout is listed Out."
+    )
+    assert batches[0].notification.tag == f"lineup-2026-15-{int(MONDAY.timestamp())}"
+
+
+def test_a_last_round_of_kickoffs_close_together_holds_the_ones_with_no_game_to_its_last() -> None:
+    # As if the late games were the week's last: the empty slot lasts until the 4:25 game,
+    # and the alert with a game only until the round's first, at 4:05.
+    found = report(EARLY_LATE - LEAD, ("Main League", FIRST))
+    slate = Slate((EARLY_LATE, LATE))
+
+    batches = notifications(found, slate, slate.last, due(found, slate, sent=set()))
+
+    assert [(batch.until, batch.notification.title) for batch in batches] == [
+        (LATE, "1 lineup alert for week 15"),
+        (EARLY_LATE, "1 lineup alert before Sun 4:05 PM EST"),
+    ]
 
 
 @pytest.mark.parametrize(

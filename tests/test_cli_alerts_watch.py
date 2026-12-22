@@ -12,13 +12,13 @@ import pytest
 from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings, load_settings
-from sportstools.projections.models import Schedule
+from sportstools.projections.models import Dataset, Schedule
 from sportstools.promos.models import PENNSYLVANIA
 from sportstools.push import command, notify
 from sportstools.push.command import Leagues
 from sportstools.push.webpush import PUSH_KEY, PushKey, Subscription, decode
 from sportstools.store import FILE_NAME, Store
-from tests.fakes import LEAGUE_ID, FakeSleeper, set_week, standard_dataset
+from tests.fakes import LEAGUE_ID, FakeSleeper, game, set_week, standard_dataset
 from tests.push.test_webpush import RFC_RECEIVER, RFC_SECRET, decrypt
 
 # Every synthetic game in week 15 kicks off at 1:00 PM in Pennsylvania on 20 December 2026.
@@ -91,13 +91,17 @@ def watch(
     monkeypatch: pytest.MonkeyPatch,
     *argv: str,
     start: datetime = KICKOFF - timedelta(hours=3),
+    dataset: Dataset | None = None,
 ) -> int:
     clock = Clock(start, KICKOFF)
     monkeypatch.setattr(cli, "current_time", clock)
     monkeypatch.setattr(cli, "pause", clock.sleep)
     client = sleeper.client()
     return main(
-        ["alerts", "--watch", *argv], settings=settings, client=client, dataset=standard_dataset()
+        ["alerts", "--watch", *argv],
+        settings=settings,
+        client=client,
+        dataset=dataset or standard_dataset(),
     )
 
 
@@ -123,10 +127,11 @@ def test_the_watch_sends_the_alerts_to_each_device_before_kickoff(
     )
     (request,) = push_service.requests
     assert str(request.url) == PHONE.endpoint
-    # It lasts until the kickoff, an hour after it was sent.
+    # An alert with no game lasts until the week's last kickoff, which is its only one here,
+    # an hour after it was sent.
     assert request.headers["TTL"] == "3600"
     # At normal urgency, as every notification goes: a phone saving its battery may show it
-    # late, and the push service drops it if the phone has not woken for it by the kickoff.
+    # late, and the push service drops it if the phone has not woken for it by then.
     assert request.headers["Urgency"] == "normal"
     assert json.loads(decrypt(request.content)) == {
         "title": "1 lineup alert before Sun 1:00 PM EST",
@@ -136,6 +141,46 @@ def test_the_watch_sends_the_alerts_to_each_device_before_kickoff(
     }
     # Sleeper was read afresh for the check.
     assert f"/league/{LEAGUE_ID}/rosters" in sleeper.requests
+
+
+def test_an_alert_with_no_game_is_held_until_the_weeks_last_kickoff(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert settings.data_dir is not None
+    Store(settings.data_dir / FILE_NAME).save_device(PHONE, KICKOFF - timedelta(days=1))
+    sleeper.routes["/players/nfl"]["101"]["injury_status"] = "Out"
+    # A made-up Monday night game, the week's last kickoff.
+    monday = datetime(2026, 12, 21, 20, 15, tzinfo=PENNSYLVANIA)
+    standard = standard_dataset()
+    games = Schedule([*standard.schedule.games, game(15, "ARI", "SF", kickoff=monday)])
+
+    code = watch(sleeper, settings, monkeypatch, dataset=replace(standard, schedule=games))
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert (
+        "Checked at Sun Dec 20, 12:00 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: the "
+        "alerts with no game go as their own notification, which a phone can get until the "
+        "week's last kickoff at Mon Dec 21, 8:15 PM EST.\n"
+        "1 lineup alert for week 15\n"
+        "Synthetic League, FLEX: Nobody starts here.\n"
+        "Sent to 1 device.\n"
+        "1 lineup alert before Sun 1:00 PM EST\n"
+        "Synthetic League, QB: Quinn Backer is listed Out.\n"
+        "Sent to 1 device.\n"
+    ) in out
+    no_game, ruled_out = push_service.requests
+    # The empty slot is held until Monday night's kickoff, 32 hours and 15 minutes after the
+    # check, and the starter ruled out only until Sunday's, an hour after it.
+    assert no_game.headers["TTL"] == str(32 * 3600 + 15 * 60)
+    assert ruled_out.headers["TTL"] == "3600"
+    tags = [json.loads(decrypt(request.content))["tag"] for request in push_service.requests]
+    sunday = int(KICKOFF.timestamp())
+    assert tags == [f"lineup-2026-15-{sunday}-week", f"lineup-2026-15-{sunday}"]
 
 
 def test_the_watch_takes_a_lead_and_one_league(

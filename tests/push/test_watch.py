@@ -14,6 +14,7 @@ from sportstools.push.watch import AlertWatch, WeekGames, expires
 from sportstools.sleeper import SleeperError
 from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
 from sportstools.store import StoreError
+from tests.lineup.builders import player, team_lineup
 from tests.lineup.test_alerts import league
 from tests.push.test_lineup import (
     FIRST,
@@ -31,6 +32,19 @@ WATCHING = (
     "needs fixing is sent to each device with notifications turned on. Stop with Ctrl+C."
 )
 SENT = Sent("Sent to 1 device.")
+# What a check before Thursday's game says first, with alerts of both kinds to send.
+ON_THEIR_OWN = (
+    "Checked at Thu Dec 17, 7:15 PM EST, before the kickoff at Thu Dec 17, 8:15 PM EST: the "
+    "alerts with no game go as their own notification, which a phone can get until the week's "
+    "last kickoff at Mon Dec 21, 8:15 PM EST.\n"
+)
+# FIRST's alerts with a game, before Thursday's.
+WITH_A_GAME = (
+    "2 lineup alerts before Thu 8:15 PM EST\n"
+    "Main League, QB: Hurt Passer is listed Out. His game kicks off Sun 1:00 PM EST.\n"
+    "Main League, WR: Maybe Wideout is listed Questionable. His game kicks off Sun 8:20 PM "
+    "EST.\n"
+)
 
 
 class Harness:
@@ -110,12 +124,11 @@ def test_each_round_is_checked_an_hour_before_and_only_what_is_due_is_sent() -> 
         WATCHING,
         "Next check at Thu Dec 17, 7:15 PM EST, before the kickoff at Thu Dec 17, 8:15 PM EST.",
         (
-            "Checked at Thu Dec 17, 7:15 PM EST, before the kickoff at Thu Dec 17, 8:15 PM EST: "
-            "3 lineup alerts before Thu 8:15 PM EST\n"
-            "Main League, QB: Hurt Passer is listed Out. His game kicks off Sun 1:00 PM EST.\n"
+            f"{ON_THEIR_OWN}"
+            "1 lineup alert for week 15\n"
             "Main League, RB: Nobody starts here.\n"
-            "Main League, WR: Maybe Wideout is listed Questionable. His game kicks off Sun 8:20 "
-            "PM EST.\n"
+            "Sent to 1 device.\n"
+            f"{WITH_A_GAME}"
             "Sent to 1 device."
         ),
         "Next check at Sun Dec 20, 12:00 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST.",
@@ -144,8 +157,16 @@ def test_each_round_is_checked_an_hour_before_and_only_what_is_due_is_sent() -> 
         ),
         "Every game of week 15 has kicked off. The week is read again every 30 minutes.",
     ]
-    # Each notification is no use once its round kicks off.
-    assert [kickoff for _, kickoff in harness.sent] == [THURSDAY, SUNDAY, SUNDAY_NIGHT]
+    # The empty slot is of use until the week's last kickoff, and the alerts with a game only
+    # until their round's first.
+    assert [(note.title, until) for note, until in harness.sent] == [
+        ("1 lineup alert for week 15", MONDAY),
+        ("2 lineup alerts before Thu 8:15 PM EST", THURSDAY),
+        ("1 lineup alert before Sun 1:00 PM EST", SUNDAY),
+        ("1 lineup alert before Sun 8:20 PM EST", SUNDAY_NIGHT),
+    ]
+    # It is still sent once a week.
+    assert [note.body.count("Nobody starts here.") for note, _ in harness.sent] == [1, 0, 0, 0]
     # It wakes at least every half hour while it waits, and no more often.
     assert max(harness.sleeps) == 30 * 60
     assert harness.sleeps.count(0) == 5
@@ -158,7 +179,7 @@ def test_a_watch_started_after_a_check_was_due_checks_at_once() -> None:
 
     assert lines[1].startswith(
         "Checked at Sun Dec 20, 12:50 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
-        "3 lineup alerts"
+        "the alerts with no game go as their own notification"
     )
     assert harness.sleeps[0] == 0
 
@@ -194,7 +215,8 @@ def test_lineups_that_cannot_be_read_are_tried_again_while_there_is_time() -> No
         ),
     ]
     assert lines[5].startswith("Checked at Thu Dec 17, 7:25 PM EST")
-    assert len(harness.sent) == 1
+    # The round's two notifications, the alerts with no game on their own.
+    assert len(harness.sent) == 2
 
 
 def test_a_round_is_given_up_on_after_three_tries_or_near_its_kickoff() -> None:
@@ -226,18 +248,134 @@ def test_a_notification_no_device_got_is_sent_again_and_counted_as_new() -> None
     lines = harness.run()
 
     checked = [line for line in lines if line.startswith("Checked")]
-    assert [line.splitlines()[-1] for line in checked] == [
-        "Not sent: its push service answered HTTP 503. Tried again in 5 minutes.",
+    assert checked[0] == (
+        f"{ON_THEIR_OWN}"
+        "1 lineup alert for week 15\n"
+        "Main League, RB: Nobody starts here.\n"
+        "Not sent: its push service answered HTTP 503.\n"
+        f"{WITH_A_GAME}"
+        "Not sent, since the notification before it was not. Tried again in 5 minutes."
+    )
+    assert [line.splitlines()[3] for line in checked[1:3]] == [
         (
             "Not sent: the devices cannot be read (the store at /data could not be used "
-            "(OperationalError)). Tried again in 5 minutes."
+            "(OperationalError))."
         ),
-        "Not sent: its push service answered HTTP 503. Not tried again before this kickoff.",
-        "Sent to 1 device.",
+        "Not sent: its push service answered HTTP 503.",
     ]
-    # None reached a device on Thursday, so Sunday's sends every alert again.
-    assert len(harness.sent) == 4
-    assert harness.sent[-1][0].title == "3 lineup alerts before Sun 1:00 PM EST"
+    # The third try is the round's last, so the alerts with a game go anyway.
+    assert checked[2].endswith(
+        "Not sent: its push service answered HTTP 503.\n"
+        f"{WITH_A_GAME}"
+        "Sent to 1 device. Not tried again before this kickoff."
+    )
+    # The first two tries sent only the first of the two. The empty slot reached no device on
+    # Thursday, so Sunday's check sends it again, with the round's own starter.
+    assert [note.title for note, _ in harness.sent] == [
+        "1 lineup alert for week 15",
+        "1 lineup alert for week 15",
+        "1 lineup alert for week 15",
+        "2 lineup alerts before Thu 8:15 PM EST",
+        "1 lineup alert for week 15",
+        "1 lineup alert before Sun 1:00 PM EST",
+    ]
+    assert checked[3].endswith("Sent to 1 device.")
+
+
+def test_on_a_rounds_last_try_the_alerts_with_a_game_go_after_a_failed_first() -> None:
+    # Started 3 minutes before the kickoff, too near it for a second try.
+    harness = Harness(SUNDAY - timedelta(minutes=3), SUNDAY)
+    out = player("Sunday Back", "RB", 20.0, team="KC", injury_status="Out")
+    harness.lineups = [("Main League", team_lineup([("RB", out), ("WR", None)]))]
+    harness.answers = [
+        Sent("Not sent: its push service answered HTTP 503.", again=True),
+        StoreError("the store at /data could not be used (OperationalError)."),
+    ]
+
+    lines = harness.run()
+
+    assert lines[1] == (
+        "Checked at Sun Dec 20, 12:57 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: the "
+        "alerts with no game go as their own notification, which a phone can get until the "
+        "week's last kickoff at Mon Dec 21, 8:15 PM EST.\n"
+        "1 lineup alert for week 15\n"
+        "Main League, WR: Nobody starts here.\n"
+        "Not sent: its push service answered HTTP 503.\n"
+        "1 lineup alert before Sun 1:00 PM EST\n"
+        "Main League, RB: Sunday Back is listed Out.\n"
+        "Not sent: the devices cannot be read (the store at /data could not be used "
+        "(OperationalError)). Not tried again before this kickoff."
+    )
+    # Both were tried, each with its own expiry.
+    assert [(note.title, until) for note, until in harness.sent] == [
+        ("1 lineup alert for week 15", MONDAY),
+        ("1 lineup alert before Sun 1:00 PM EST", SUNDAY),
+    ]
+
+
+def test_when_only_the_second_notification_fails_only_it_is_sent_again() -> None:
+    harness = Harness(THURSDAY - LEAD, THURSDAY)
+    harness.answers = [SENT, Sent("Not sent: its push service answered HTTP 503.", again=True)]
+
+    lines = harness.run()
+
+    assert lines[1] == (
+        f"{ON_THEIR_OWN}"
+        "1 lineup alert for week 15\n"
+        "Main League, RB: Nobody starts here.\n"
+        "Sent to 1 device.\n"
+        f"{WITH_A_GAME}"
+        "Not sent: its push service answered HTTP 503. Tried again in 5 minutes."
+    )
+    # The empty slot reached the phone, so the next try sends the rest alone.
+    assert lines[3] == (
+        "Checked at Thu Dec 17, 7:20 PM EST, before the kickoff at Thu Dec 17, 8:15 PM EST: "
+        f"{WITH_A_GAME}"
+        "Sent to 1 device."
+    )
+    assert [(note.title, until) for note, until in harness.sent] == [
+        ("1 lineup alert for week 15", MONDAY),
+        ("2 lineup alerts before Thu 8:15 PM EST", THURSDAY),
+        ("2 lineup alerts before Thu 8:15 PM EST", THURSDAY),
+    ]
+
+
+def test_an_alert_with_no_game_alone_lasts_until_the_weeks_last_kickoff() -> None:
+    harness = Harness(THURSDAY - LEAD, MONDAY + timedelta(hours=1))
+    harness.lineups = [("Main League", team_lineup([("RB", None)]))]
+
+    lines = harness.run()
+
+    assert lines[1] == (
+        "Checked at Thu Dec 17, 7:15 PM EST, before the kickoff at Thu Dec 17, 8:15 PM EST: "
+        "1 lineup alert for week 15\n"
+        "Main League, RB: Nobody starts here.\n"
+        "Sent to 1 device."
+    )
+    # Sent once, before Thursday's game, and held until Monday night's.
+    assert [(note.title, until) for note, until in harness.sent] == [
+        ("1 lineup alert for week 15", MONDAY)
+    ]
+    assert (
+        lines.count(
+            "Checked at Sun Dec 20, 12:00 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+            "nothing to send."
+        )
+        == 1
+    )
+
+
+def test_an_alert_with_a_game_alone_lasts_until_its_rounds_first_kickoff() -> None:
+    harness = Harness(THURSDAY - LEAD, SUNDAY)
+    out = player("Hurt Passer", "QB", 20.0, team="KC", injury_status="Out")
+    harness.lineups = [("Main League", team_lineup([("QB", out)]))]
+
+    harness.run()
+
+    assert [(note.title, until) for note, until in harness.sent] == [
+        ("1 lineup alert before Thu 8:15 PM EST", THURSDAY),
+        ("1 lineup alert before Sun 1:00 PM EST", SUNDAY),
+    ]
 
 
 def test_a_week_that_cannot_be_read_is_read_again_shortly() -> None:
@@ -276,6 +414,8 @@ def test_a_new_week_starts_afresh() -> None:
 
     lines = harness.run()
 
+    # Monday night's game is the week's last kickoff, so the empty slot lasts as long as the
+    # round's own alerts, and goes with them.
     assert lines[1].endswith(
         "1 lineup alert before Mon 8:15 PM EST\n"
         "Main League, RB: Nobody starts here.\n"
@@ -285,8 +425,13 @@ def test_a_new_week_starts_afresh() -> None:
         "Next check at Thu Dec 24, 12:00 PM EST, before the kickoff at Thu Dec 24, 1:00 PM EST."
         in lines
     )
-    # Week 16's first round sends every alert as new, the empty slot sent in week 15 too.
-    assert harness.sent[-1][0].title == "3 lineup alerts before Thu 1:00 PM EST"
+    # Week 16's first round sends every alert as new, the empty slot sent in week 15 too,
+    # and holds it until week 16's last kickoff, on Christmas Day.
+    assert [(note.title, until) for note, until in harness.sent] == [
+        ("1 lineup alert before Mon 8:15 PM EST", MONDAY),
+        ("1 lineup alert for week 16", eastern(25, 13)),
+        ("2 lineup alerts before Thu 1:00 PM EST", eastern(24, 13)),
+    ]
 
 
 def test_a_notification_lasts_until_its_kickoff() -> None:

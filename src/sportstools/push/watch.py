@@ -3,9 +3,10 @@ round of kickoffs.
 
 The watch keeps running. It reads the week it is and its games, sleeps until a little
 before the next round of kickoffs, checks every lineup as `sportstools alerts` does, and
-sends what needs fixing as one notification to each device that turned them on in the web
-app. Which alerts go before which round is `push/lineup.py`'s to say. A round with nothing
-to fix sends nothing.
+sends what needs fixing to each device that turned them on in the web app: as one
+notification, or as two when the alerts with no game are held longer than the rest. Which
+alerts go before which round, and how long each is held, is `push/lineup.py`'s to say. A
+round with nothing to fix sends nothing.
 
 Each check reads the leagues from Sleeper afresh, so a lineup changed a minute before is
 seen as it is now. The injury statuses come from Sleeper's player list, which is fetched at
@@ -13,10 +14,12 @@ most once a day, as Sleeper asks, so a status can be up to a day old, as on the 
 With `refresh --watch` running (`sleeper/refresh.py`), it is fetched at 11:40 AM Eastern
 each day, 20 minutes before the check for the 1 PM games.
 When Sleeper or nflverse cannot be read, or no device could be reached, the check is tried
-again a few minutes later, while the round has yet to kick off.
+again a few minutes later, while the round has yet to kick off. Of a round's two
+notifications, the second waits for that try when the first reached no device, unless no
+try of the round is left, when it is sent anyway.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -24,7 +27,7 @@ from sportstools.lineup.alerts import AlertReport
 from sportstools.projections.models import Schedule
 from sportstools.projections.nflverse import NflverseError
 from sportstools.promos.report import when
-from sportstools.push.lineup import Key, Slate, due, notification, slates
+from sportstools.push.lineup import Batch, Key, Slate, due, notifications, slates
 from sportstools.push.notify import Notification, Sent
 from sportstools.sleeper import SleeperError
 from sportstools.store import StoreError
@@ -135,11 +138,8 @@ class AlertWatch:
             )
             return RECHECK
         self._start(games)
-        pending = [
-            slate
-            for slate in slates(games.schedule, games.season, games.week, self._lead)
-            if slate.first > now and slate.first not in self._done
-        ]
+        rounds = slates(games.schedule, games.season, games.week, self._lead)
+        pending = [slate for slate in rounds if slate.first > now and slate.first not in self._done]
         if not pending:
             self._tell(
                 f"Every game of week {games.week} has kicked off. The week is read again every "
@@ -149,7 +149,8 @@ class AlertWatch:
         slate = pending[0]
         moment = self._check_at(slate)
         if moment <= now:
-            self._check(games, slate, now)
+            # The week's last kickoff, until which an alert with no game is of use.
+            self._check(games, slate, rounds[-1].last, now)
             self._announced = None
             return timedelta(0)
         zone = now.tzinfo
@@ -178,7 +179,7 @@ class AlertWatch:
             self._say(line)
             self._announced = line
 
-    def _check(self, games: WeekGames, slate: Slate, now: datetime) -> None:
+    def _check(self, games: WeekGames, slate: Slate, last: datetime, now: datetime) -> None:
         zone = now.tzinfo
         heading = f"Checked at {when(now, zone)}, before the kickoff at {when(slate.first, zone)}"
         try:
@@ -192,31 +193,62 @@ class AlertWatch:
             self._done.add(slate.first)
             self._say(f"{heading}: nothing to send.")
             return
-        sent_as = notification(report, slate, found)
-        try:
-            sent = self._send(sent_as, slate.first)
-        except FAILURES as error:
-            sent = Sent(f"Not sent: the devices cannot be read ({why(error)}).", again=True)
-        said = f"{heading}: {sent_as.title}\n{sent_as.body}\n{sent.text}"
-        if sent.again:
-            self._say(f"{said} {self._later(slate, now)}")
+        batches = notifications(report, slate, last, found)
+        if len(batches) > 1:
+            heading += (
+                ": the alerts with no game go as their own notification, which a phone can get "
+                f"until the week's last kickoff at {when(last, zone)}.\n"
+            )
+        else:
+            heading += ": "
+        said, failed = self._send_each(batches, last_try=self._last_try(slate, now))
+        if failed:
+            self._say(f"{heading}{said} {self._later(slate, now)}")
             return
         self._done.add(slate.first)
-        self._sent.update(item.key for item in found)
-        self._say(said)
+        self._say(f"{heading}{said}")
+
+    def _send_each(self, batches: Sequence[Batch], *, last_try: bool) -> tuple[str, bool]:
+        """Send the notifications in turn, and keep the alerts of each that went as sent.
+        After one that no device got, the rest wait for the next try, so that what is sent
+        at every try is not sent twice; on the round's last try, with no next one, they go
+        anyway. What to print, and whether one failed."""
+        blocks = []
+        failed = False
+        for batch in batches:
+            shown = f"{batch.notification.title}\n{batch.notification.body}"
+            if failed and not last_try:
+                blocks.append(f"{shown}\nNot sent, since the notification before it was not.")
+                continue
+            try:
+                sent = self._send(batch.notification, batch.until)
+            except FAILURES as error:
+                sent = Sent(f"Not sent: the devices cannot be read ({why(error)}).", again=True)
+            blocks.append(f"{shown}\n{sent.text}")
+            if sent.again:
+                failed = True
+            else:
+                self._sent.update(item.key for item in batch.alerts)
+        return "\n".join(blocks), failed
+
+    def _last_try(self, slate: Slate, now: datetime) -> bool:
+        """Whether a try of the round now is its last: the last of its TRIES, or too near
+        its kickoff for another."""
+        tries = self._tries.get(slate.first, 0) + 1
+        return tries >= TRIES or now + RETRY >= slate.first
 
     def _later(self, slate: Slate, now: datetime) -> str:
         """Count a failed try, and say whether the round is tried again or given up on."""
-        tries = self._tries.get(slate.first, 0) + 1
-        self._tries[slate.first] = tries
-        again = now + RETRY
-        if tries < TRIES and again < slate.first:
-            self._retry_at[slate.first] = again
+        last_try = self._last_try(slate, now)
+        self._tries[slate.first] = self._tries.get(slate.first, 0) + 1
+        if not last_try:
+            self._retry_at[slate.first] = now + RETRY
             return f"Tried again in {minutes(RETRY)}."
         self._done.add(slate.first)
         return "Not tried again before this kickoff."
 
 
-def expires(kickoff: datetime, now: datetime) -> timedelta:
-    """How long a push service may hold a notification: until the kickoff it is about."""
-    return max(kickoff - now, timedelta(0))
+def expires(until: datetime, now: datetime) -> timedelta:
+    """How long a push service may hold a notification: until the kickoff after which it is
+    of no use."""
+    return max(until - now, timedelta(0))
