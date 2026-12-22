@@ -110,7 +110,7 @@ primary source before the phase that depends on it.
 | The tool covers one person's own accounts. It has no features for other people's bets or for a second account at a book | The same regulations |
 | No automated access to a sportsbook and no stored sportsbook credentials | The sportsbooks' terms of use |
 | Each promotion is used within its own terms, which are entered with it. Hedge suggestions were held back until both books' terms had been read, which the owner did on 2026-12-10 | Hedging appears to be legal in regulated states, but a book's terms may restrict it |
-| Data comes from documented sources, within their terms and licences, with attribution where asked. Undocumented endpoints are used only if the provider's terms allow it | Sleeper's terms of use, the odds provider's terms, CollegeBasketballData's and CollegeFootballData's terms, and the CC BY 4.0 licences on nflverse's, SportsDataverse's and Bet Better's data. "Phase 0 findings" records how each was read, and the owner's decisions on the sources for other sports |
+| Data comes from documented sources, within their terms and licences, with attribution where asked. Undocumented endpoints are used only if the provider's terms allow it | Sleeper's terms of use, the odds provider's terms, CollegeBasketballData's and CollegeFootballData's terms, and the CC BY 4.0 licences on nflverse's and Bet Better's data. SportsDataverse's files built from ESPN are used under their CC BY 4.0 licence, as nflverse's are, although ESPN's terms forbid the scripted collection behind them: the owner allowed them on 2026-12-21. "Phase 0 findings" records how each was read, and the owner's decisions on the sources for other sports |
 | Sleeper is read only through its documented API, for non-commercial use, without a login, under 1,000 calls a minute, with the player list fetched at most once a day and Sleeper credited wherever its trending data is shown | Sleeper's API documentation allows this much. Its Terms of Use prohibit automated access to its apps and website without written consent |
 | No real data is committed: no league or league-mate names, no bet records and no provider responses. Test fixtures are synthetic | The repository is public, league-mates' data is theirs, and providers restrict redistribution |
 | No team, league or sportsbook logos, and nothing that implies affiliation | Trademarks |
@@ -3550,26 +3550,28 @@ game's result with its closing spread, total and moneyline, and players' box sco
 props, so each link between legs can be fitted on some seasons and checked on others, as the
 NFL's were. #189 needs each NBA game's score through the game and its pre-game win chance.
 No source found is free, documented, openly licensed and complete. Every free source of NBA
-box scores or play-by-play traces back to NBA.com or ESPN, and no free source with clear
-terms has several seasons of closing spreads and totals.
+box scores or play-by-play traces back to NBA.com, ESPN or Sports Reference, and no free
+source with clear terms has several seasons of closing spreads and totals.
 
 | Source | Free | Documented | What it gives | Terms | Decision |
 |--------|------|------------|---------------|-------|----------|
-| Bet Better's [Closing odds vs results across 14 sports leagues, 2021-2026](https://doi.org/10.17632/5mygfmbjsj.1), on Mendeley Data | Yes | The dataset page gives the method and the columns | For each NBA regular-season game from October 2021 to March 2026, the home team's closing win chance, with each book's margin removed and three books or more averaged, the result and the final score. Its college files hold one season each, too few. No spreads, totals, prices or players | CC BY 4.0: "Please credit Bet Better." Built from "Closing moneylines from The Odds API" | Accepted for the NBA's closing win chance and scores |
+| Bet Better's [Closing odds vs results across 14 sports leagues, 2021-2026](https://doi.org/10.17632/5mygfmbjsj.1), on Mendeley Data | Yes | The dataset page gives the method and the columns | For each NBA regular-season game from October 2021 to March 2026, the home team's closing win chance, with each book's margin removed and three books or more averaged, the result and the final score. Its college files each hold part of one season, too few. No spreads, totals, prices or players | CC BY 4.0: "Please credit Bet Better." Built from "Closing moneylines from The Odds API" | Accepted for the NBA's closing win chance and scores |
 | [CollegeBasketballData.com](https://collegebasketballdata.com/terms) API | Yes: 1,000 calls a month, shared with CollegeFootballData | Yes | Men's college basketball results, player box scores, play-by-play with the score after each play, and lines from 2013: spread, total, moneylines and opening values | Commercial use and private storage allowed, kept after access ends. No bulk copies, mirrors or keys in public code | Accepted for college sides and totals, through its own API with the owner's own key |
 | [CollegeFootballData.com](https://collegefootballdata.com/terms) API | Yes, within the same 1,000 calls | Yes | College football results, lines from 2013 by provider with a consensus, player box scores from 2004 and plays from 2001 | The same terms as CollegeBasketballData's | Accepted on the same conditions |
 | [SportsDataverse](https://github.com/sportsdataverse/sportsdataverse-data/blob/main/DATA-USE.md) release files built from ESPN | Yes | Yes, with data dictionaries | NBA results and player box scores from 1994, and play-by-play with the running score from 2002. Men's college basketball results from 2002, box scores from 2005 and play-by-play for 2003 and from 2006. College football results, box scores and play-by-play from 2004 | CC BY 4.0 for SportsDataverse's own work, not for betting lines or odds. ESPN's terms "apply separately" | Allowed, as nflverse's statistics are. Not its lines or odds, and not its files built from CollegeFootballData |
-| [FiveThirtyEight's NBA Elo](https://github.com/fivethirtyeight/data/tree/master/nba-forecasts) | Yes | Its method was published. The file survives only in copies | A pre-game Elo win chance for every NBA game up to 2022-23 | CC BY 4.0. Its game information is from Basketball-Reference | Available, not decided |
-| [Neil Paine's NBA Elo archive](https://github.com/Neil-Paine-1/NBA-elo) | Yes, to 2024-25. Later seasons are paid | A README only | FiveThirtyEight's series carried on to 2024-25 | MIT | Available, not decided |
-| [The Odds API's historical odds](https://the-odds-api.com/historical-odds-data/) | No: from $30 a month for 20,000 credits to $119 for 5 million | Yes | Spreads, totals and moneylines by book, FanDuel and DraftKings among them, in snapshots 10 minutes apart and 5 from September 2022: the NBA and college football from June 2020, college basketball from November 2020, props from May 2023. No results or box scores | Accepted under "Odds providers" | Parked with all paid data |
+| [FiveThirtyEight's NBA Elo](https://github.com/fivethirtyeight/data/tree/master/nba-forecasts) | Yes | Its method was published. The file survives only in copies | A pre-game Elo win chance for each NBA game. The original ran to 2022-23, but the copies the research found end about 2020-21, apart from Paine's | CC BY 4.0. Its game information is from Basketball-Reference | Available, not decided |
+| [Neil Paine's NBA Elo archive](https://github.com/Neil-Paine-1/NBA-elo) | Yes, to 2024-25. Later seasons are paid | A README only | FiveThirtyEight's series carried on to 2024-25, perhaps without that season's playoffs, by a method that may blend in betting prices | MIT for his own work. The rows carried over from FiveThirtyEight stay CC BY 4.0 | Available, not decided |
+| [The Odds API's historical odds](https://the-odds-api.com/historical-odds-data/) | No: from $30 a month for 20,000 credits to $249 for 15 million | Yes | Spreads, totals and moneylines by book, FanDuel and DraftKings among them, in snapshots 10 minutes apart and 5 from September 2022: the NBA and college football from June 2020, college basketball from November 2020, props from May 2023. No results or box scores | Accepted under "Odds providers" | Parked with all paid data |
 | [balldontlie](https://www.balldontlie.io/terms.html) | Games only. Box scores need $9.99 a month, play-by-play and odds $39.99 | Yes | NBA results and box scores. Play-by-play and odds only from 2025-26 | Any lawful use, wagering products and keeping the data included. Its sources are not named | Parked |
-| [BigDataBall](https://www.bigdataball.com/tos/) | No: NBA play-by-play at $40 a season, odds or player data at $30 | Product pages | NBA play-by-play with the running score from 2002-03, and odds from 2020-21 | One copy, on one device, for personal, non-commercial use. Its sources are not named | Parked |
+| [BigDataBall](https://www.bigdataball.com/tos/) | No: NBA play-by-play at $40 a season, odds or player data at $30 | Product pages | NBA play-by-play with the running score from 2002-03, and odds from 2020-21 | One copy, on one device, for personal, non-commercial use. It names FanDuel as its main source of odds, and no source for its play-by-play | Parked |
 
-**Bet Better's set.** [The Odds API's terms](https://the-odds-api.com/terms-and-conditions.html),
-last updated 2026-08-31, say "Do not resell, repackage, or redistribute our data as a
-standalone data product", whether through an API, a data feed, downloadable files "or any
-other format intended to serve as a source of raw data for others". They allow "Calculating
-and displaying values you derive from our data" and "Using our data in research papers and
+#### Bet Better's set
+
+[The Odds API's terms](https://the-odds-api.com/terms-and-conditions.html), last updated
+2026-08-31, say "Do not resell, repackage, or redistribute our data as a standalone data
+product", whether through an API, a data feed, downloadable files "or any other format
+intended to serve as a source of raw data for others". They allow "Calculating and
+displaying values you derive from our data" and "Using our data in research papers and
 analytical dashboards". The set holds no price and names no book, only each game's
 margin-free win chance averaged across the books, so this roadmap reads it as values derived
 from The Odds API's data, which its terms allow. The owner accepted that reading on
@@ -3577,30 +3579,37 @@ from The Odds API's data, which its terms allow. The owner accepted that reading
 [NBA study page](https://betbetter.world/studies/nba-back-to-backs-2021-2026) says the prices
 were "collected about 30 minutes before tip-off", with "Regular-season games only", so its
 close is the price half an hour before tip-off, not the last one. Anything the tool shows
-that is built on it credits "Bet Better (betbetter.world)", as that page asks. The file is
-kept on the owner's machine or server and never committed.
+that is built on it credits "Bet Better (betbetter.world)" in plain text, as that page
+words it, with a link to the dataset's DOI and its licence, as CC BY 4.0 asks. The page
+also asks for a link to itself, which the tool leaves out: the site's footer links an
+"Affiliate Disclosure" and a "Best Betting Sites" page. The file is kept on the owner's
+machine or server and never committed.
 
-**CollegeBasketballData and CollegeFootballData.** Rad Sports Analytics LLC runs both under
-one set of terms, effective 2026-08-12. "Commercial use is permitted." A user may "privately
-cache, store, normalize, and retain API responses", keep what was fetched in "a private
-historical corpus" after access ends, and "perform historical analysis, backtesting, feature
-engineering, and model training". A user may not "sell, sublicense, publish, or provide API
-Data as a standalone dataset or bulk download", operate "a raw feed, public database mirror,
-proxy", or "expose, transfer, publish, or embed an API key in public or client-side code",
-and "API keys are non-transferable and may be used only by the individual or organization to
-whom they are issued". Betting analysis is the user's own responsibility under the law. The
-free tier is 1,000 calls a month for both sites together, and
-[CollegeFootballData's tier page](https://collegefootballdata.com/api-tiers) lists historical
-data and betting lines on it;
-[CollegeBasketballData's](https://collegebasketballdata.com/api-tiers) keeps back only extras
-such as previews, the live scoreboard and past seasons' pregame features. The owner accepted
-both on 2026-12-21 for college sides and totals, on these conditions:
+#### CollegeBasketballData and CollegeFootballData
 
-- Each is read only through its own API, with a free key the owner signs up for. Neither key
-  exists yet. The keys stay in `.env` on the server, never in the web app's bundle or the
-  repository.
-- Nothing fetched is committed. Only figures fitted on it, such as the link between two
-  legs, are.
+Rad Sports Analytics LLC runs both under one set of terms, effective 2026-08-12. "Commercial
+use is permitted." A user may "privately cache, store, normalize, and retain API responses",
+keep what was fetched in "a private historical corpus" after access ends, and "perform
+historical analysis, backtesting, feature engineering, and model training". A user may not
+"sell, sublicense, publish, or provide API Data as a standalone dataset or bulk download",
+operate "a raw feed, public database mirror, proxy", or "expose, transfer, publish, or embed
+an API key in public or client-side code", and "API keys are non-transferable and may be
+used only by the individual or organization to whom they are issued". Betting analysis is
+the user's own responsibility under the law.
+
+The free tier is 1,000 calls a month for both sites together.
+[CollegeFootballData's tier page](https://collegefootballdata.com/api-tiers) says "Every API
+key and tier covers college football and college basketball, with one shared monthly call
+limit", but the terms tie each key to "the Applicable Platform", which they define as "The
+Rad Sports Analytics platform whose API you access", so whether one key serves both sites
+is to be seen at sign-up. That tier page lists historical data and betting lines on the free
+tier; [CollegeBasketballData's](https://collegebasketballdata.com/api-tiers) keeps back only
+extras such as previews, the live scoreboard and past seasons' pregame features. The owner
+accepted both on 2026-12-21 for college sides and totals, on these conditions:
+
+- Each is read only through its own API, with the owner's own free key. Keys stay in `.env`
+  on the server, never in the web app's bundle or the repository.
+- Nothing fetched is committed.
 - No copy of their data made by anyone else is used. cbbreadr, which republished
   CollegeBasketballData's data as release files, was "Taken down at the request of
   collegebasketballdata.com's owner" and archived on 2025-08-20. SportsDataverse's files
@@ -3610,54 +3619,82 @@ both on 2026-12-21 for college sides and totals, on these conditions:
   says the spread behind its records against the spread comes from the first of six
   providers that has one and "may differ from the opening or closing line".
   [CollegeFootballData's](https://api.collegefootballdata.com/data-availability) says only
-  "Provider and field coverage varies by game." The tool treats them as lines taken at an
-  unknown time, and says so wherever it uses them.
+  "Provider and field coverage varies by game." and never says closing. Its own JavaScript
+  client, archived on 2026-09-30, described the lines call as "Closing betting lines" in one
+  place and "Betting lines" in another, but no current page says so. The tool treats them as
+  lines taken at an unknown time, and says so wherever it uses them.
 
-**SportsDataverse.** Its DATA-USE.md, which has no date, says "SportsDataverse licenses its
-own work in the data under the Creative Commons Attribution 4.0 International license", that
-"League and team names and logos, and betting lines or odds that appear in the data, aren't
-covered by it", and that "Upstream provider terms apply separately": "the CC BY 4.0 grant
-doesn't override their terms". Its NBA files name ESPN as their source.
+This roadmap reads the terms as letting figures fitted on the data, such as the link
+between two legs, be committed, as the NFL's are: they let a user "publish and commercialize
+independently created analyses, models, model weights", while the API Data that may not be
+published includes "stored or normalized copies". That reading is not part of the owner's
+decision.
+
+#### SportsDataverse
+
+Its DATA-USE.md, which has no date, says "SportsDataverse licenses its own work in the data
+under the Creative Commons Attribution 4.0 International license", that "League and team
+names and logos, and betting lines or odds that appear in the data, aren't covered by it",
+and that "Upstream provider terms apply separately": "the CC BY 4.0 grant doesn't override
+their terms". Its NBA files name ESPN as their source.
 [Disney's terms of use](https://disneytermsofuse.com/english/), last updated 2024-05-24,
 cover products "branded Disney, ABC, ESPN". They forbid anyone to "access, monitor, copy or
 extract the Disney Products using a robot, spider, script, or other automated means",
 including for "compiling, building, creating or contributing to any collection of data, data
 set or database", and they license use "for your personal, noncommercial use only".
 
-The case for the files is the one this roadmap made for nflverse's statistics: a published,
-documented compilation under CC BY 4.0, downloaded from its releases, while the project
-itself never calls ESPN. The case against is recorded here as well. Disney's terms forbid
-the scripted collection the files come from, SportsDataverse says ESPN's terms still apply,
-and this roadmap set nflverse's FantasyPros rankings aside partly because the terms of their
-source left their licence unclear (see "Projection sources"). The owner weighed both on
-2026-12-21 and allowed the files, on these conditions:
+The case for the files is the footing on which this roadmap uses nflverse's statistics: a
+published, documented compilation under CC BY 4.0, downloaded from its releases. The roadmap
+accepted nflverse's on that licence without examining where nflverse gets its data, and the
+project itself never calls ESPN. The case against is recorded here as well. Disney's terms
+forbid the scripted collection the files come from, SportsDataverse says ESPN's terms still
+apply, and this roadmap set nflverse's FantasyPros rankings aside partly because the terms
+of their source left their licence unclear (see "Projection sources"). The owner weighed
+both on 2026-12-21 and allowed the files, on these conditions:
 
 - They are downloaded from SportsDataverse's releases. ESPN's own APIs are never called.
 - No betting line or odds in them is used. The licence leaves them out, and the NBA spreads
-  of its 2024 to 2026 seasons are a consensus of The Odds API's closing lines, built from a
-  private copy of its history (as the commit that added them says), which The Odds API's
-  terms do not allow to be passed on as files.
+  of its 2024 to 2026 seasons are "the real consensus closing line" from "The Odds API
+  historical backfill", as the commit that added them says. The script that built them reads
+  a private copy of The Odds API's history, and The Odds API's terms do not allow its data
+  to be passed on as files.
 - None of SportsDataverse's files built from CollegeFootballData is used, since
   CollegeFootballData's terms forbid bulk copies.
-- Each game's play-by-play is checked against its final score, since the research found
-  games where the two differ.
 - The files stay on the owner's machine or server. Anything shown from them credits "Data:
   SportsDataverse (sportsdataverse.org), CC BY 4.0", as DATA-USE.md asks.
 
-**FiveThirtyEight and Neil Paine: not decided.** FiveThirtyEight's data repository says
-"Unless otherwise noted, our data sets are available under the Creative Commons Attribution
-4.0 International License" and "As of June 13, 2023, sports predictions and forecasts are no
-longer being updated." Its NBA Elo file was linked from FiveThirtyEight's own site, which
-now redirects elsewhere, so only copies of it remain. Neil Paine's "Archive of NBA Elo data
-(updated from FiveThirtyEight version)" is under the MIT License, "Copyright (c) 2024 Neil
-Paine". The research found it runs to 2024-25, with later seasons behind his paid
-newsletter, and did not check its columns. FiveThirtyEight says "Game information is from
-Basketball-Reference.com", so only the probability columns of either would be used, with
-scores from a source accepted above. Both are recorded as available. The owner has not
-decided on them.
+Apart from those conditions, the research found games whose play-by-play ends on a score
+other than the final, so each game's last play-by-play score is to be checked against its
+final score before the game is used.
 
-**Paid data: parked.** On 2026-12-21 the owner chose to wait on all paid data for #188 and
-#189 and take it up later. What each would give:
+#### FiveThirtyEight and Neil Paine: not decided
+
+FiveThirtyEight's data repository says "Unless otherwise noted, our data sets are available
+under the Creative Commons Attribution 4.0 International License" and "As of June 13, 2023,
+sports predictions and forecasts are no longer being updated." Its NBA page links the Elo
+file only on FiveThirtyEight's own site, which now redirects elsewhere, so only copies of it
+remain. The original ran to 2022-23, but the copies the research found end about 2020-21.
+Only Paine's archive and an archived copy of the dead link go further, and neither was
+checked for those seasons.
+
+Neil Paine's "Archive of NBA Elo data (updated from FiveThirtyEight version)" is under the
+MIT License, "Copyright (c) 2024 Neil Paine". That covers his own work: the rows carried
+over from FiveThirtyEight stay under CC BY 4.0. The research found it runs to 2024-25, with
+later seasons behind his paid newsletter, and that the file for 2025 may stop before that
+season's playoffs. It also found that his later method may blend preseason win-total odds,
+linked from Basketball-Reference, and FanDuel's market prices into the Elo, so those win
+chances may be partly a betting market's. It did not check the file's columns.
+
+FiveThirtyEight's README for its older NBA Elo file says "Game information is from
+Basketball-Reference.com", so only the probability columns of either would be used, with
+scores from a source accepted above. Of those, the Elo win chance would be used, not the
+RAPTOR one, which the research found is built on the NBA's player-tracking data. Both are
+recorded as available. The owner has not decided on them.
+
+#### Paid data: parked
+
+On 2026-12-21 the owner chose to wait on all paid data for #188 and #189 and take it up
+later. What each would give:
 
 - **The Odds API's historical odds**, the only documented source found of closing lines at
   the owner's own books, from 2020-21. It has no closing field, so a close is the last
@@ -3678,11 +3715,16 @@ decided on them.
   odds at $30 a season from 2020-21. Its terms, last updated 2024-07-03, allow exporting
   "only one copy" to an "only single device", "only for your personal, non-commercial use",
   so the files could live on the computer or on the server, not both, and not in the nightly
-  backup. It does not name its sources.
+  backup. Its help pages name FanDuel for its odds: "Our main resource is FanDuel's
+  sportsbook for most of the sports", in a reply of 2024-01-19. It names no source for its
+  play-by-play. The research found it keyed to NBA.com's game ids, with a change of format
+  in November 2025, about when NBA.com's statistics endpoints were reported to stop
+  returning data. That points to NBA.com and its ban on gambling use, though only
+  circumstantially.
 - Others of the kind, such as SportsDataIO's Discovery Lab for personal use, publish neither
   their prices nor how many seasons they hold.
 
-**Ruled out for these needs:**
+#### Ruled out for these needs
 
 - **Anything built on NBA.com**, such as `nba_api` and most NBA sets on Kaggle.
   [NBA.com's terms](https://www.nba.com/termsofuse), last updated 2026-07-13, say its
@@ -3717,8 +3759,9 @@ decided on them.
   permanently delete or destroy all Data obtained from the Service" once an account ends
   ([terms](https://sportsgameodds.com/terms), last updated 2026-06-23).
 
-**Leads only a person in a browser can check.** Both sites refuse automated readers, and
-both refused again on 2026-12-21.
+#### Leads only a person in a browser can check
+
+Both sites refuse automated readers, and both refused again on 2026-12-21.
 
 - AusSportsBetting is said to offer free downloads of past NBA odds. Neither the files nor
   their terms could be read.
@@ -3728,14 +3771,18 @@ both refused again on 2026-12-21.
   lines. It does not name its sources, how far back its lines go or whether they are closing
   lines: those are to ask NatStat in writing.
 
-**Pennsylvania and college player props.** Two secondary sources, an article in Maryland
-Matters of 2026-10-14 and the Action Network's table of state rules, say Pennsylvania bans
-all college player prop bets. Neither page could be opened again on 2026-12-21, and the
-Gaming Control Board's own rules have not been checked, so this is not settled.
-`pa-markets.toml` lists no college player props. If it holds, #188's college parlays in
-Pennsylvania are sides and totals only, and the college box scores are not needed.
+#### Pennsylvania and college player props
 
-**What this leaves.** From the sources accepted or allowed, without paid data:
+Two secondary sources, an article in Maryland Matters of 2026-10-14 and the Action
+Network's table of state rules, say Pennsylvania bans all college player prop bets. Neither
+page could be opened again on 2026-12-21, and the Gaming Control Board's own rules have not
+been checked, so this is not settled. `pa-markets.toml` lists no college player props. If
+it holds, #188's college parlays in Pennsylvania are sides and totals only, and the college
+box scores are not needed.
+
+#### What this leaves
+
+From the sources accepted or allowed, without paid data:
 
 - Early Win (#189) can be measured on the NBA's regular seasons from 2021-22 to mid-March
   2026, with the score through each game from SportsDataverse and the pre-game win chance
