@@ -386,10 +386,10 @@ def test_a_college_basketball_parlay_is_listed_checked_and_logged_under_its_spor
 
     assert run(settings, odds_api) == 0
     out = capsys.readouterr().out
-    # The favourite gives 6.5 points, where its side leans to the under: so its own spread
-    # goes with the under, and its winning by less than the points with the over.
+    # The favourite gives 6.5 points, where its side leans to the under, so the best three
+    # legs listed are its moneyline and spread with the under. Which legs each band lists,
+    # the favourite winning by less than the points among them, is tested with the bands.
     assert "    1. Kansas City Chiefs moneyline + Kansas City Chiefs -6.5 + Under 47.5" in out
-    assert "Dallas Cowboys +6.5 + Under 47.5" not in out
     assert (
         "    College basketball was measured on CollegeBasketballData's betting lines, which "
         "are of unknown timing: they may not be the closing lines. Data provided by "

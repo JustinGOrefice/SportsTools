@@ -1766,9 +1766,9 @@ That was built the same day:
   33.07% where they give 32.92%. No band of spreads (3.5 points or less, 3.5 to 7, more
   than 7) or third of the seasons differs from 0 by more than about one and a quarter
   standard errors. The margins themselves are linked a little, 0.051 ± 0.012, but that
-  does not carry through to whether each side wins. So `SIDE_TOTAL_LINK` is 0, and a
-  pair's fair chance is its legs' chances multiplied. `scripts/same_game_link.py`
-  measures it again.
+  does not carry through to whether each side wins. So the NFL's link in
+  `SIDE_TOTAL_LINKS` is 0, and a pair's fair chance is its legs' chances multiplied.
+  `scripts/same_game_link.py` measures it again.
 - **What is listed.** For a parlay boost that gives a boost on two legs, the best pair of a
   side (moneyline or spread) with the total from each NFL game, ranked by expected value
   at the price the legs multiply to, up to three games. Each shows its fair chance and the
@@ -1849,9 +1849,10 @@ moneyline, a half-point spread and its total, so that is what is listed:
   where both lines are cleared, so every three-leg parlay that can win is one of six
   cells: three regions of the margin (the underdog wins, the favourite wins without
   covering, the favourite covers) by two sides of the total.
-- **The margin and the total are linked by a Gaussian copula.** The total's chance and
-  the margin region's chance are put on the normal scale and joined with a correlation,
-  `SIDE_TOTAL_LINK`, which keeps the answer a valid probability for any legs and any link
+- **The margin and the total are linked by a Gaussian copula.** The total's chance and the
+  margin region's chance are put on the normal scale and joined with a correlation, the
+  link `SIDE_TOTAL_LINKS` holds for the game's sport and band of the spread, and the
+  copula keeps the answer a valid probability for any legs and any link
   (`promos/copula.py`, Genz's method for two linked normals). At 0 the chances multiply,
   so the side and total pairs are counted as before.
 - **The link was fitted on held-out seasons and stays 0.** `scripts/same_game_three_legs.py`
@@ -2129,10 +2130,10 @@ A moneyline with a spread beside props was added the same day
   about as much as with it covering, so the two links nearly cancel, and the difference
   and no link are within 0.0013 of each other in every cell. Passing yards' over, for one:
   9.74% ± 0.81% of player-games had both, the difference says 8.71% and no link 8.74%.
-- **What is used.** The owner chose to count the narrow win as unlinked from the props,
-  as the tool counts any link that does no better than none on held-out seasons: its
-  chance, the two legs' chances added less 1, times the rest's. The margin and the total
-  are unlinked already (`SIDE_TOTAL_LINK`). The underdog's moneyline with the favourite's
+- **What is used.** The owner chose to count the narrow win as unlinked from the props, as
+  the tool counts any link that does no better than none on held-out seasons: its chance,
+  the two legs' chances added less 1, times the rest's. The margin and the total are
+  unlinked already (`SIDE_TOTAL_LINKS`). The underdog's moneyline with the favourite's
   spread never wins and is not listed, and a moneyline with a spread on a whole number is
   still left out.
 - **What else it shows.** Narrow wins happened a little more often than the prices said:
@@ -2476,23 +2477,25 @@ chose for them under "Phase 0 findings":
   lists those games' parlays beside the NFL's, as above. The report names the sport in
   each note, says that its lines were of unknown timing, what the data lean towards beyond
   the links counted and which side with the total each leaning band lists, and credits the
-  site: "Data provided by
-  CollegeBasketballData.com." or "Data provided by CollegeFootballData.com.", as their terms
-  suggest. The price check for a college parlay, on the command line and on the web page,
-  says the same about the lines and gives the credit. A bet logged from one, by the command
-  it prints or from the web app, is logged under its sport. A boost that names player
-  props says that none are paired in college games, and an NBA boost still says that none
-  of its same-game parlays are listed. A boost for same-game parlays alone that finds no
-  college pair to list says which pairs the bands leave out, the way each leaning band
-  lists among them. Sleeper's player list is read
-  only for a boost that names player props in the NFL, and the report blames it only then.
-  The web page checks a same-game price on the prices the page read for every promotion,
-  so a promotion that names fewer markets than another is checked on the parlays the page
-  lists. It was tested on made-up games and prices only.
+  site: "Data provided by CollegeBasketballData.com." or "Data provided by
+  CollegeFootballData.com.", as their terms suggest. The price check for a college parlay,
+  on the command line and on the web page, says the same about the lines and gives the
+  credit. A bet logged from one, by the command it prints or from the web app, is logged
+  under its sport. A boost that names player props says that none are paired in college
+  games, and an NBA boost still says that none of its same-game parlays are listed. A
+  boost for same-game parlays alone that finds no college pair to list says which pairs
+  the bands leave out, the way each leaning band lists among them. Sleeper's player list
+  is read only for a boost that names player props in the NFL, and the report blames it
+  only then. The web page checks a same-game price on the prices the page read for every
+  promotion, so a promotion that names fewer markets than another is checked on the
+  parlays the page lists. The command line's check does the same while the report's prices
+  are kept, at no cost. A same-game parlay with a spread or a total on a whole number,
+  which the bands' edges often are, says that it can push, in the list and in the price
+  check, as a parlay across games does. It was tested on made-up games and prices only.
 - **Left out.** Player props in college games: how a prop goes with its game was measured
   only for the NFL, and Pennsylvania's licensed books may not offer college player props
-  at all ("Pennsylvania and college player props"). The NBA, which waits for closing lines. Same-game parlays across several
-  games (SGP+ and SGPx), which stay open in #188.
+  at all ("Pennsylvania and college player props"). The NBA, which waits for closing
+  lines. Same-game parlays across several games (SGP+ and SGPx), which stay open in #188.
 - **Decided by the owner.** The checks left at 0 three links the data lean away from:
   college football's for 14 to 21 points, +0.166 on every season and +0.16 to +0.30 on
   every provider; college basketball's for 5 to 10 and 10 to 15 points, -0.031 and -0.059
@@ -2511,13 +2514,17 @@ chose for them under "Phase 0 findings":
   which link past 21 points at about +0.58, not +0.32, are not told apart; and in college
   basketball from 10 to 15 points, where winning with the over held up at -0.070, a
   moneyline goes with the total only beside its own spread, which in practice is the
-  favourite's, rather than that link being counted. In the leaning bands the favourite
-  winning by less than the points is not listed with the total ("What is used"), which
-  keeps to the owner's rule. The same day the owner said yes to two smaller choices: a
-  promotion's limits name its one sport when it is not its kind's own, the NFL, or the NBA
-  for an Early Win, so a boost for college games alone says which; and a promotion whose
-  same-game parlays could pair a college moneyline with the total reads the spreads for a
-  credit more, as above. None of these stays open.
+  favourite's, rather than that link being counted. The same day the owner said yes to two
+  smaller choices: a promotion's limits name its one sport when it is not its kind's own,
+  the NFL, or the NBA for an Early Win, so a boost for college games alone says which; and
+  a promotion whose same-game parlays could pair a college moneyline with the total reads
+  the spreads for a credit more, as above. None of these stays open.
+- **Open for the owner.** In the leaning bands the favourite winning by less than the
+  points is not listed with the total ("What is used"). That was chosen in review as a
+  reading of the owner's rule that such a parlay is never counted likelier, not decided by
+  the owner: winning and covering, measured apart, put the pair one link would list a
+  little less likely than unlinked, but the gap is within the errors, so the owner may
+  prefer it listed again. #219 asks.
 
 ### Phase 6: Smart bets and tracking
 
