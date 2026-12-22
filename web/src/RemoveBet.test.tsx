@@ -202,6 +202,7 @@ describe("removing a bet", () => {
           ...cowboys,
           version: "9f0e1d2c3b4a5968",
           open: false,
+          settled: { result: "lost", payout: null },
           item: item(COWBOYS, "Placed Thu Dec 17. Stake $10.00. Lost."),
         },
         ...rest,
@@ -223,6 +224,41 @@ describe("removing a bet", () => {
     });
     expect(sent(1)).toEqual({ version: "c3a1f0e29b7d4a65", reason: "logged twice" });
     expect(sent(3)).toEqual({ version: "9f0e1d2c3b4a5968", reason: "logged twice" });
+  });
+
+  it("keeps an open bet among the open bets, with the refusal under it, once it shows as settled", async () => {
+    const changed =
+      "Bet #3 changed after the page showed it, so it was not removed. It now shows as it is: " +
+      "remove it again if it should still go.";
+    const answers: Record<string, unknown> = {
+      "/api/bets": betsPage,
+      "POST /api/bets/3/remove": new Refusal(409, changed),
+    };
+    await openLog(answers);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    // Bet 3 settled from the command line after the page loaded.
+    answers["/api/bets"] = {
+      ...betsPage,
+      bets: betsPage.bets.map((bet) =>
+        bet.id === 3
+          ? {
+              ...bet,
+              version: "9f0e1d2c3b4a5968",
+              open: false,
+              settled: { result: "lost", payout: null },
+              item: item(COWBOYS, "Placed Thu Dec 17. Stake $10.00. Lost."),
+            }
+          : bet,
+      ),
+    };
+
+    fireEvent.click(screen.getByRole("button", { name: "Remove bet 3" }));
+    fireEvent.change(card(COWBOYS).getByLabelText("Reason"), { target: { value: "logged twice" } });
+    fireEvent.click(card(COWBOYS).getByRole("button", { name: "Remove it" }));
+
+    expect(await card(COWBOYS).findByText("Placed Thu Dec 17. Stake $10.00. Lost.")).toBeTruthy();
+    expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([changed]);
+    expect(card(COWBOYS).getByLabelText("Reason")).toHaveProperty("value", "logged twice");
   });
 
   it("keeps what it said once the last bet has gone, until a bet is added", async () => {

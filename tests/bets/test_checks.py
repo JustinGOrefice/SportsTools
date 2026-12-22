@@ -51,7 +51,7 @@ def test_a_value_without_words_of_its_own_is_named_as_it_was_given() -> None:
 
 def test_a_value_the_request_does_not_take_is_named_as_it_was_given() -> None:
     # A stake has words of its own, but a settlement takes none.
-    assert refusal(SettleIn, {"result": "won", "stake": 5}) == (
+    assert refusal(SettleIn, {"version": "0", "result": "won", "stake": 5}) == (
         "the bet cannot be saved:\n  stake: Extra inputs are not permitted"
     )
 
@@ -74,8 +74,9 @@ def test_words_that_are_a_sentence_already_are_kept_as_they_are() -> None:
 
 
 # The request's values that are not said in plain words: the times have the words of the
-# caller's fields (`bets/commands.py`, `Fields`), and a checkbox or a note cannot be wrong.
-UNSAID = {"kickoff", "placed", "on", "bonus_bet", "note"}
+# caller's fields (`bets/commands.py`, `Fields`), a checkbox, a note or a reason cannot be
+# wrong, and the version is the page's own, sent with each bet as the page showed it.
+UNSAID = {"kickoff", "placed", "on", "bonus_bet", "note", "reason", "version"}
 
 
 @pytest.mark.parametrize("request_model", [BetIn, SettleIn])

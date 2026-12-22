@@ -464,8 +464,9 @@ footer {
   width: 4.5rem;
 }
 
-/* The form under each open bet that settles it, and the button under each promotion and
-   each bet that takes it out of its file, with the reason a bet is removed. */
+/* The form under each bet that settles it or changes its result, and the button under each
+   promotion and each bet that takes it out of its file, with the reason a bet is removed or
+   its result changed. */
 .settle,
 .remove {
   border-top: 1px solid var(--line);
@@ -478,12 +479,14 @@ footer {
   width: 6rem;
 }
 
-.remove input {
+.remove input,
+.settle input.reason {
   max-width: 100%;
   width: 16rem;
 }
 
-.remove p {
+.remove p,
+.settle p {
   margin: 0.4rem 0;
 }
 

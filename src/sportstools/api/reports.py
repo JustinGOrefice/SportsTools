@@ -233,6 +233,16 @@ def match_out(needed: ToMatch | None) -> MatchOut | None:
     )
 
 
+class SettledOut(Schema):
+    """How a settled bet ended, as the log has it, which the form that changes its result
+    starts from."""
+
+    result: Literal["won", "lost", "push", "void", "cash_out"]
+    # What the book paid back, stake included, when it was given, as a cash-out's always
+    # is. None when it is worked out from the odds.
+    payout: float | None
+
+
 class BetItemOut(Schema):
     id: int
     # A short hash of the bet's row in the log, which a form under the bet sends back, so a
@@ -240,6 +250,8 @@ class BetItemOut(Schema):
     version: str
     # Whether the bet is still to be settled.
     open: bool
+    # How it ended, or None while it is open.
+    settled: SettledOut | None
     item: ItemOut
     # What matching it to its game asks for, or None when matching would give it no
     # closing price, or it has nothing left to match.
@@ -454,20 +466,52 @@ class BetIn(Schema):
 
 
 class SettleIn(Schema):
-    """How an open bet ended, to record as `sportstools bets settle` would."""
+    """How a bet ended, to record as `sportstools bets settle` would, from the page that
+    showed it: an open bet's result, or a settled bet's result changed, with the reason."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+    version: Annotated[
+        str,
+        Field(
+            description=(
+                "The bet's version, as the page showed it. A bet changed since is not settled."
+            )
+        ),
+    ]
     result: Annotated[
         Literal["won", "lost", "push", "void", "cash_out"], Field(description="How it ended.")
     ]
     payout: Annotated[
         Figure | None,
-        Field(description="What the book paid back, stake included. A cash-out needs it."),
+        Field(
+            description=(
+                "What the book paid back, stake included. A cash-out needs it. Left out, it is "
+                "worked out from the odds, or kept for a settled bet left with its result."
+            )
+        ),
     ] = None
     on: Annotated[
-        Words | None, Field(description="When it settled, in Eastern time. Now if left out.")
+        Words | None,
+        Field(
+            description=(
+                "When it settled, in Eastern time. If left out, now for an open bet, and when "
+                "it settled before for a settled one."
+            )
+        ),
     ] = None
+    # Only a change of a settled bet's result needs it, as `--reason` is needed, so it is
+    # not required here: one left out is blank, which the engine refuses for a settled bet in
+    # words that name no option, as it refuses a blank `--reason`.
+    reason: Annotated[
+        str,
+        Field(
+            description=(
+                "Why a settled bet's result is changed, such as picked the wrong result, which "
+                "a change needs. It is kept with the bet's earlier row. Left out for an open bet."
+            )
+        ),
+    ] = ""
 
 
 class LinkIn(Schema):
@@ -593,8 +637,8 @@ class RemoveIn(Schema):
 
 
 class BetChangedOut(Schema):
-    """A bet added, matched, given its player, settled or removed from the page, or the
-    closing prices read there, in the words the command line prints."""
+    """A bet added, matched, given its player, settled, settled again or removed from the
+    page, or the closing prices read there, in the words the command line prints."""
 
     lines: list[ItemOut]
 
@@ -938,6 +982,14 @@ def same_game_logged(text: str) -> SameGameLoggedOut:
     return SameGameLoggedOut(lines=outline(text.splitlines()))
 
 
+def settled_out(bet: Bet) -> SettledOut | None:
+    """How a bet ended, for the form that changes its result to start from, or None while it
+    is open."""
+    if bet.result == "open":
+        return None
+    return SettledOut(result=bet.result, payout=bet.payout)
+
+
 def bet_changed(text: str) -> BetChangedOut:
     """What adding, matching, settling or removing a bet says, as the command line prints
     it."""
@@ -1095,6 +1147,7 @@ def bets_page(
                 id=bet.id,
                 version=version(bet),
                 open=bet.is_open,
+                settled=settled_out(bet),
                 item=outline(bets_report.bet_lines(bet, now, steps=BETS_PAGE))[0],
                 match=match_out(to_match(bet, now)),
                 name_player=player_to_name(bet, now),

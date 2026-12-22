@@ -7,8 +7,6 @@ option. No test reads a real file or calls The Odds API: the log is in the test'
 folder, and the games come from a stand-in that counts each request it gets.
 """
 
-import re
-import shlex
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -142,7 +140,11 @@ def add(client: TestClient, **values: Any) -> Any:
 
 
 def settle(client: TestClient, bet_id: int, **values: Any) -> Any:
-    return client.post(f"{BETS}/{bet_id}/settle", json=values, headers=FROM_APP)
+    """Settles a bet as the Bets page shows it now, sending the version it shows."""
+    page = client.get(BETS).json()
+    shown = {bet["id"]: bet["version"] for bet in page["bets"]}
+    body = {"version": shown.get(bet_id, "0")} | values
+    return client.post(f"{BETS}/{bet_id}/settle", json=body, headers=FROM_APP)
 
 
 def test_a_bet_on_a_game_is_logged_as_the_command_line_logs_it(
@@ -765,35 +767,20 @@ def test_a_push_breaks_even(two_bets: TestClient) -> None:
     assert flat(response.json()["lines"])[-1] == "    It broke even."
 
 
-def test_a_bet_that_has_settled_is_not_settled_again_from_the_page(
-    two_bets: TestClient, settings: Settings
+def test_the_page_shows_how_each_settled_bet_ended_for_the_form_that_changes_it(
+    two_bets: TestClient,
 ) -> None:
+    before = two_bets.get(BETS).json()["bets"]
     settle(two_bets, 1, result="lost")
+    settle(two_bets, 2, result="cash_out", payout=12.5)
 
-    response = settle(two_bets, 1, result="won")
+    after = two_bets.get(BETS).json()["bets"]
 
-    assert response.status_code == 409
-    assert response.json() == {
-        "detail": (
-            "Bet #1 has settled already, as lost. To change it, run "
-            "`sportstools bets settle 1 RESULT`, with RESULT one of won, lost, push, void or "
-            "cash_out."
-        )
-    }
-    assert [bet.result for bet in read_log(settings.bets_file)] == ["lost", "open"]
-
-
-def test_the_command_the_refusal_names_corrects_a_settled_bet(
-    two_bets: TestClient, settings: Settings, command_line: Callable[..., list[str]]
-) -> None:
-    settle(two_bets, 1, result="lost")
-    detail = settle(two_bets, 1, result="won").json()["detail"]
-    named = re.search(r"`sportstools bets (.+?)`", detail)
-    assert named is not None
-
-    command_line(*shlex.split(named.group(1).replace("RESULT", "won")))
-
-    assert [bet.result for bet in read_log(settings.bets_file)] == ["won", "open"]
+    assert [bet["settled"] for bet in before] == [None, None]
+    assert [(bet["id"], bet["open"], bet["settled"]) for bet in after] == [
+        (2, False, {"result": "cash_out", "payout": 12.5}),
+        (1, False, {"result": "lost", "payout": None}),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -827,6 +814,7 @@ def test_settling_without_a_log_says_there_is_none(client: TestClient, settings:
         (1, {"result": "open"}),
         (1, {}),
         (1, {"result": "won", "stake": 5}),
+        (1, {"result": "won", "reason": 5}),
     ],
 )
 def test_a_settlement_with_a_value_wrong_missing_or_extra_is_refused(
@@ -836,8 +824,22 @@ def test_a_settlement_with_a_value_wrong_missing_or_extra_is_refused(
     assert [bet.result for bet in read_log(settings.bets_file)] == ["open", "open"]
 
 
+def test_a_settlement_without_the_version_the_page_showed_is_refused(
+    two_bets: TestClient, settings: Settings
+) -> None:
+    response = two_bets.post(f"{BETS}/1/settle", json={"result": "won"}, headers=FROM_APP)
+    schemas = two_bets.get("/api/openapi.json").json()["components"]["schemas"]
+
+    assert response.status_code == 422
+    assert response.json() == {"detail": "The bet cannot be saved:\n  version: Field required"}
+    assert schemas["SettleIn"]["required"] == ["version", "result"]
+    assert [bet.result for bet in read_log(settings.bets_file)] == ["open", "open"]
+
+
 def test_only_the_web_app_can_settle_a_bet(two_bets: TestClient, settings: Settings) -> None:
-    response = two_bets.post(f"{BETS}/1/settle", json={"result": "won"})
+    version = two_bets.get(BETS).json()["bets"][1]["version"]
+
+    response = two_bets.post(f"{BETS}/1/settle", json={"version": version, "result": "won"})
 
     assert response.status_code == 403
     assert read_log(settings.bets_file)[0].is_open
@@ -846,8 +848,10 @@ def test_only_the_web_app_can_settle_a_bet(two_bets: TestClient, settings: Setti
 def test_settling_needs_a_login_on_a_network(
     two_bets: TestClient, engine: Engine, settings: Settings
 ) -> None:
+    version = two_bets.get(BETS).json()["bets"][1]["version"]
+
     response = network_client(engine).post(
-        f"{BETS}/1/settle", json={"result": "won"}, headers=FROM_APP
+        f"{BETS}/1/settle", json={"version": version, "result": "won"}, headers=FROM_APP
     )
 
     assert response.status_code == 401

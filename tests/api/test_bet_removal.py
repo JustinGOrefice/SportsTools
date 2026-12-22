@@ -135,7 +135,8 @@ def test_removing_a_bet_says_what_the_command_line_says_and_keeps_it(
     command_line: Callable[..., tuple[int, list[str]]],
 ) -> None:
     at(SUNDAY_EVENING)
-    settled = client.post(f"{BETS}/1/settle", json={"result": "won"}, headers=FROM_APP)
+    body = {"version": shown(client)[1], "result": "won"}
+    settled = client.post(f"{BETS}/1/settle", json=body, headers=FROM_APP)
     logged = read_log(settings.bets_file)
     versions = shown(client)
 
@@ -178,7 +179,8 @@ def test_every_bet_on_the_page_has_a_version_that_changes_only_with_it(
     logged = {bet.id: version(bet) for bet in read_log(settings.bets_file)}
     before = shown(client)
     at(SUNDAY_EVENING)
-    settled = client.post(f"{BETS}/2/settle", json={"result": "lost"}, headers=FROM_APP)
+    body = {"version": before[2], "result": "lost"}
+    settled = client.post(f"{BETS}/2/settle", json=body, headers=FROM_APP)
 
     after = shown(client)
 
