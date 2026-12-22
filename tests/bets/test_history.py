@@ -18,6 +18,12 @@ from sportstools.bets.log import COLUMNS, BetLogError, render_csv, write_log
 from tests.bets.builders import NOW, bet, settled
 
 
+def refuse() -> None:
+    """What a log that refuses a change does. Raised from here, not in a `with` block, as
+    CodeQL would read the lines after the block as never run."""
+    raise BetLogError("made-up failure")
+
+
 def test_the_history_is_beside_the_log_and_named_for_it(tmp_path: Path) -> None:
     named = [
         history_path(tmp_path / "bets.csv"),
@@ -102,7 +108,7 @@ def test_a_change_the_log_did_not_take_leaves_the_history_as_it_was(
         pytest.raises(BetLogError, match="made-up failure"),
         kept(log, removal(bet(id=2), "logged twice", NOW)),
     ):
-        raise BetLogError("made-up failure")
+        refuse()
 
     now = history_path(log).read_bytes() if history_path(log).exists() else None
     assert now == was
