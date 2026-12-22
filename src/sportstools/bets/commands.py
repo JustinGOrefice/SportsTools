@@ -10,6 +10,7 @@ from collections.abc import Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from enum import Enum, auto
 from pathlib import Path
 
 from pydantic import ValidationError
@@ -101,9 +102,22 @@ from sportstools.promos.report import money, when
 # Opens the odds provider. It is called only by the commands that read from it.
 OpenOdds = Callable[[], AbstractContextManager[OddsSource]]
 
-# Asks the question shown and gives the answer typed, or None when there is no input to read
-# an answer from, such as one at its end.
-Ask = Callable[[str], str | None]
+
+class NoAnswer(Enum):
+    """Why a question was given no answer."""
+
+    # The input ended with nothing before it, where it is not a terminal: `< /dev/null`,
+    # `ssh -n`, or Ctrl+D typed through `docker compose exec -T`, which cannot be told apart.
+    ENDED = auto()
+    # The input cannot be read at all, such as one closed or opened only for writing.
+    UNREADABLE = auto()
+
+
+# Asks the question shown and gives the answer typed, or why there is none.
+Ask = Callable[[str], str | NoAnswer]
+
+# Says a warning, which the command line prints on stderr after what the command says.
+Warn = Callable[[str], None]
 
 # The time now, read when a command starts and again when a question is answered.
 Clock = Callable[[], datetime]
@@ -387,11 +401,18 @@ def _game_options(parser: argparse.ArgumentParser, what: str) -> None:
     )
 
 
-def run(
-    args: argparse.Namespace, settings: Settings, clock: Clock, odds: OpenOdds, *, ask: Ask
+def run(  # noqa: PLR0913 - `ask` and `warn` are how `bets remove` talks with the owner
+    args: argparse.Namespace,
+    settings: Settings,
+    clock: Clock,
+    odds: OpenOdds,
+    *,
+    ask: Ask,
+    warn: Warn,
 ) -> str:
     """Run one `bets` command and return what it has to say. `ask` asks before `bets remove`
-    removes a bet, and the clock is read again once it is answered."""
+    removes a bet, and the clock is read again once it is answered. `warn` says what is
+    wrong with how a command was run, though it went on."""
     path: Path = args.file or settings.bets_file
     now = clock()
     changes: dict[str, Callable[[], str]] = {
@@ -399,7 +420,7 @@ def run(
         "import": lambda: _import(args.csv, path),
         "settle": lambda: _settle(args, path, now),
         "player": lambda: name_player(path, args.id, args.name, now, fields=OPTIONS),
-        "remove": lambda: _remove(args, path, clock, ask),
+        "remove": lambda: _remove(args, path, clock, ask, warn),
         "close": lambda: _close(args, path, now, odds),
         "link": lambda: _link(args, path, now, odds),
         "leg": lambda: _leg(args, path, now, odds),
@@ -1196,13 +1217,19 @@ def name_player(  # noqa: PLR0913 - `fields` names the caller's steps in its ans
     return text
 
 
-def _remove(args: argparse.Namespace, path: Path, clock: Clock, ask: Ask) -> str:
+def _remove(args: argparse.Namespace, path: Path, clock: Clock, ask: Ask, warn: Warn) -> str:
     """`bets remove`: show the bet and ask before removing it, unless `--yes` says not to.
 
-    Only yes removes it. With no input to read an answer from, such as with `< /dev/null` or
-    `ssh -n`, the removal is refused, saying how to make it without asking. A blank reason, a
-    number the log does not hold and a history that cannot be read are each refused before
-    the question, rather than once it is answered.
+    Only yes removes it. Any other answer means no, as Ctrl+C and Ctrl+D at a terminal do.
+    Off a terminal, the input's end with nothing before it, as with `< /dev/null` or
+    `ssh -n`, removes nothing either. It is not an error, since Ctrl+D typed through
+    `docker compose exec -T` arrives just as it does, but the command was not run as it
+    should be, so a warning says to add `--yes` to remove the bet without the question. An
+    input that cannot be read at all, such as one closed or opened only for writing, is an
+    error that says the same. A blank reason, a number the log does not hold and a history
+    that cannot be read are each refused before the question, rather than once it is
+    answered. A bet removed elsewhere while the question waited is said to be, whatever the
+    answer, in place of saying it is still in the log or how to remove it.
 
     The log is not held while the question waits for an answer, since the web service and
     the watches change it too. So the bet is removed only if it is still as it was shown, and
@@ -1220,14 +1247,43 @@ def _remove(args: argparse.Namespace, path: Path, clock: Clock, ask: Ask) -> str
         f'Remove bet #{bet.id}, because "{why}"? [y/N] ',
     ]
     answer = ask("\n".join(question))
-    if answer is None:
-        raise BetLogError(
-            f"no answer could be read, so bet #{bet.id} was not removed. Add --yes to remove "
+    if answer is NoAnswer.UNREADABLE:
+        raise BetsError(
+            f"the input cannot be read, so bet #{bet.id} was not removed. Add --yes to remove "
             "it without the question."
         )
-    if answer.strip().lower() not in {"y", "yes"}:
-        return f"Nothing was removed: bet #{bet.id} is still in the log."
-    return remove_bet(path, bet.id, why, clock(), shown=version(bet), asked=True)
+    if answer is not NoAnswer.ENDED and answer.strip().lower() in {"y", "yes"}:
+        return remove_bet(path, bet.id, why, clock(), shown=version(bet), asked=True)
+    gone = _removed_meanwhile(path, bet.id, clock())
+    if gone is not None:
+        return gone
+    if answer is NoAnswer.ENDED:
+        warn(
+            f"the input ended with no answer. Add --yes to remove bet #{bet.id} without the "
+            "question."
+        )
+    return f"Nothing was removed: bet #{bet.id} is still in the log."
+
+
+def _removed_meanwhile(path: Path, bet_id: int, now: datetime) -> str | None:
+    """What to say when the bet numbered `bet_id`, shown with the question, was removed
+    elsewhere, as from the web app, while the question waited for an answer that did not
+    remove it: None while the log still holds it, or when the log cannot be read. Saying it
+    is still in the log, or how to remove it, would then be untrue."""
+    try:
+        bets = read_log(path)
+    except BetsError:
+        return None
+    if any(bet.id == bet_id for bet in bets):
+        return None
+    gone = _last_removal(path, bet_id)
+    if gone is None:
+        return f"Nothing was removed here: bet #{bet_id} left the log while the question waited."
+    why = f': "{gone.reason}"' if gone.reason else ""
+    return (
+        f"Nothing was removed here: bet #{bet_id} was removed from the log while the question "
+        f"waited, on {when(gone.changed, now.tzinfo, now)}{why}."
+    )
 
 
 def _reason(bet_id: int, reason: str) -> str:

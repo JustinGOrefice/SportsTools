@@ -1250,7 +1250,26 @@ command line:
   exec -T` included; with none, as with `ssh -n` or `< /dev/null`, it removes nothing and
   says to add `--yes`. The log is not held while the question waits, since the web service
   and the watches change it too, so a bet that changed meanwhile is refused as the page's
-  is.
+  is, and one removed meanwhile is said to be, whatever the answer.
+- The same day the owner decided that Ctrl+D at the question exits without changing
+  anything. At a terminal it means no, as Ctrl+C and `n` do, even after a `y` typed without
+  its Enter. Typed through `exec -T`, or `ssh` without `-t`, it cannot be told from no
+  input at all, so there it removes nothing, as no input does, with the warning below.
+  Without a terminal, an answer the input's end rather than a line end ends is no too, as
+  `printf y |` gives it and as `y` then Ctrl+D twice arrives through `exec -T`. There one
+  Ctrl+D after `y` only passes the `y` on, so an Enter after it still completes `y` and
+  removes the bet.
+- Later that day the owner decided that `bets remove` with no input should warn, or exit 1,
+  as it was not used correctly. Where the input is not a terminal and ends before any
+  answer (`< /dev/null`, `ssh -n`, an empty pipe, or Ctrl+D typed through `exec -T`, which
+  cannot be told apart), nothing is removed and the command exits 0, with a warning on
+  stderr that says to add `--yes`. An input the command itself cannot read at all, closed
+  with `<&-`, opened only for writing as nohup leaves it, or closed since the command
+  started, is an error with exit code 1, which says the same. With `<&-` the question is
+  not shown, since nothing could answer it. Through `exec -T`, `docker compose` reads the
+  input in the command's place and passes on only its end, so there such an input warns.
+  Ctrl+D at a terminal stays a plain no, with no warning, as do Ctrl+C, any answer but `y`
+  or `yes`, and an answer with no line end.
 - The bet's whole row moves to the log's history, `bets.history.csv` beside `bets.csv`,
   with when it was removed and the reason. So the log and its history together keep every
   bet in full, as the legal rule above now says. Each row of the history is one change, a

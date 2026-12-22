@@ -1,7 +1,9 @@
 """Command-line entry point."""
 
 import argparse
+import io
 import math
+import os
 import re
 import sys
 import time
@@ -10,6 +12,7 @@ from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import TextIO
 
 from sportstools import __version__
 from sportstools.api.command import (
@@ -129,6 +132,10 @@ from sportstools.weekly import (
     waiver_targets,
     week_over,
 )
+
+if sys.platform == "win32":
+    import ctypes
+    import msvcrt
 
 SLOT_WIDTH = 12
 NAME_WIDTH = 44
@@ -1077,7 +1084,10 @@ def run_bets(args: argparse.Namespace, settings: Settings, odds: OddsSource | No
     refresh = getattr(args, "refresh", False)
     if args.action == "close" and args.watch:
         return watch_closes(args, settings, odds)
+    warnings: list[str] = []
     try:
+        # Flushed, as Python holds stdout back when it is not a terminal: sent with stderr to
+        # one pipe or file, as with `2>&1 | tee`, what the command says still comes first.
         print(
             bets.run(
                 args,
@@ -1085,11 +1095,15 @@ def run_bets(args: argparse.Namespace, settings: Settings, odds: OddsSource | No
                 pennsylvania_now,
                 lambda: odds_source(settings, odds, refresh),
                 ask=answer,
-            )
+                warn=warnings.append,
+            ),
+            flush=True,
         )
     except (bets.BetsError, OddsError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
+    for warning in warnings:
+        print(f"warning: {warning}", file=sys.stderr)
     return 0
 
 
@@ -1098,29 +1112,107 @@ def pennsylvania_now() -> datetime:
     return current_time().astimezone(PENNSYLVANIA)
 
 
-def answer(question: str) -> str | None:
-    """What is typed in answer to the question, or None when there is no input to read it
-    from: one at its end, as with `< /dev/null` or `ssh -n`, or one closed or opened only for
-    writing, as with `<&-` or under nohup. `docker compose exec -T` passes on what is typed.
-    Ctrl+C answers nothing, so it means no.
+# How the end of the input is typed at a terminal: Ctrl+D, which ends no line, or on Windows
+# Ctrl+Z then Enter, whose Enter does.
+END_TYPED_WITH_ENTER = sys.platform == "win32"
 
-    The question's line is ended before anything else is printed, a refusal on stderr
-    included. At a terminal, the Enter typed ends it. An answer read from a pipe or a file
-    shows nowhere, so it is ended here.
+# The most taken in one read of an answer typed at a terminal, which gives a line at most
+# this long.
+TYPED_MOST = 4096
+
+# What Windows PowerShell puts before what it pipes when its $OutputEncoding is UTF-8 with
+# one, as `[Text.Encoding]::UTF8` is: no part of the answer.
+BYTE_ORDER_MARK = "\ufeff"
+
+
+def answer(question: str) -> str | bets.NoAnswer:
+    """What is typed in answer to the question, or why there is none. `docker compose exec -T`
+    and `ssh` pass on what is typed.
+
+    Ctrl+C answers nothing, so it means no. So does the input's end at a terminal, Ctrl+D or,
+    on Windows, Ctrl+Z then Enter, and an answer ended by the input's end rather than Enter,
+    wherever it is read: at a terminal, Ctrl+D after it; from a pipe or a file, a last line
+    with no line end, which is how `y` then Ctrl+D twice arrives through `exec -T`. So does
+    what was read but is not text in the input's encoding, which cannot be yes.
+
+    Elsewhere than a terminal, the input's end with nothing before it cannot be told from no
+    input at all: Ctrl+D typed through `exec -T`, or `ssh` without `-t`, arrives just as
+    `< /dev/null` or `ssh -n` gives it. That is `NoAnswer.ENDED`. An input that cannot be
+    read at all is `NoAnswer.UNREADABLE`: one opened only for writing, as nohup leaves it,
+    one closed since the command started, or none, as `<&-` leaves Python. With none, the
+    question is not shown, since nothing could answer it. The byte order mark Windows
+    PowerShell can put before what it pipes is left out, so `'y' |` is y and `@() |` ends
+    the input with nothing before it, as they are without one.
+
+    The answer is read as `read_line` reads it, not with `input()`, which would print the
+    question on stderr at a terminal and take an answer ended with Ctrl+D as if its last
+    letter were the Enter. The question goes to stdout, as everything after it does, and its
+    line is ended before anything else is printed, an error or a warning on stderr included.
+    At a terminal, the Enter typed ends it, and on Windows so does the Enter after Ctrl+Z. An
+    answer read from a pipe or a file shows nowhere, and Ctrl+C, Ctrl+D and a read that fails
+    end no line, so it is ended here.
     """
     if sys.stdin is None:  # Python has no input when the command starts with it closed
-        return None
+        return bets.NoAnswer.UNREADABLE
+    print(question, end="", flush=True)
     try:
-        typed = input(question)
-    except KeyboardInterrupt:
+        line = read_line().removeprefix(BYTE_ORDER_MARK)
+    except KeyboardInterrupt, UnicodeDecodeError:  # Ctrl+C, or bytes that are not text
         print(flush=True)
         return ""
-    except EOFError, OSError:
+    except OSError, ValueError:  # an input that cannot be read, or one closed
         print(flush=True)
-        return None
-    if not sys.stdin.isatty():
+        return bets.NoAnswer.UNREADABLE
+    terminal = at_terminal()
+    entered = line.endswith("\n")
+    if not (terminal and (entered or (not line and END_TYPED_WITH_ENTER))):
         print(flush=True)
-    return typed
+    if not line:
+        return "" if terminal else bets.NoAnswer.ENDED
+    if not entered:  # an answer ended by Ctrl+D or the input's end, not by Enter
+        return ""
+    return line.removesuffix("\n")
+
+
+def read_line() -> str:
+    """A line read from the input, ended with a line end unless the input's end or Ctrl+D
+    came first. At a terminal elsewhere than Windows, Ctrl+D after an answer passes on what
+    was typed with no line end, where reading a whole line would go on to wait for Enter, so
+    the line there is what one read gives. Nothing else reads the input, so Python's own
+    buffer of it holds nothing this leaves behind."""
+    if sys.platform != "win32" and at_terminal():
+        typed = os.read(sys.stdin.fileno(), TYPED_MOST)
+        return typed.decode(sys.stdin.encoding, "replace")
+    return sys.stdin.readline()
+
+
+def at_terminal() -> bool:
+    """Whether the input is a terminal. One that cannot say, such as one closed, is not."""
+    try:
+        return sys.stdin is not None and sys.stdin.isatty() and console(sys.stdin)
+    except OSError, ValueError:
+        return False
+
+
+if sys.platform == "win32":
+
+    def console(stream: TextIO) -> bool:
+        """Whether an input that says it is a terminal is Windows' console. Its null device
+        says it is one too, yet `< NUL` gives no answer, as `< /dev/null` does elsewhere. An
+        input with no file behind it is taken at its word."""
+        try:
+            handle = msvcrt.get_osfhandle(stream.fileno())
+        except io.UnsupportedOperation:
+            return True
+        mode = ctypes.c_ulong()
+        kernel32 = ctypes.windll.kernel32
+        return bool(kernel32.GetConsoleMode(ctypes.c_void_p(handle), ctypes.byref(mode)))
+
+else:
+
+    def console(stream: TextIO) -> bool:
+        """Elsewhere than Windows, an input that says it is a terminal is one."""
+        return True
 
 
 def watch_closes(args: argparse.Namespace, settings: Settings, odds: OddsSource | None) -> int:

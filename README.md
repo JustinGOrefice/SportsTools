@@ -1954,23 +1954,36 @@ history `bets.history.csv`, names that start with either followed by a dot, and
   app's Bets page changes a result too.
 - **Removing a bet.** `bets remove 3 --reason "logged twice"` takes a bet logged by
   mistake out of the log, open or settled. It first shows the bet and asks
-  `Remove bet #3, because "logged twice"? [y/N]`: only `y` or `yes` removes it, and any
-  other answer, or Ctrl+C, leaves it in the log. The answer is read wherever the command
-  has an input, `docker compose exec -T` and `ssh` included. With none to read, as with
-  `< /dev/null` or `ssh -n`, it removes nothing and says to add `--yes`, which removes the
-  bet without asking. A bet that changed while the question waited, such as by a closing
-  price read, is not removed. Once removed, the bet is printed again. Nothing is lost: its
-  whole row moves to the log's history, a CSV file beside the log named after it,
-  `bets.history.csv` beside `bets.csv`, with when it was removed and the reason, which
-  must be given. A settled bet removed no longer counts in the report or in its year's
-  summary, and its number is never given to another bet by `bets add` or `bets import`.
-  The history's first columns are `changed`, `change` and `reason`, where `change` is
-  `removed`, or `resettled` for a result changed, and the rest are the log's, so a removed
-  row copied back into the log without those three puts the bet back. A command given the
-  number of a bet removed says when it was removed and why. A new bet's number depends on
-  the history, so one that cannot be read stops `bets add`, `bets import`, `bets remove`
-  and a change of result, naming the file and the line, and `bets remove` says so before
-  it asks. The web app's Bets page removes a bet too.
+  `Remove bet #3, because "logged twice"? [y/N]`: only `y` or `yes` then Enter removes it,
+  and any other answer, Ctrl+C or Ctrl+D (Ctrl+Z then Enter on Windows), even after a `y`,
+  leaves it in the log. The answer is read wherever the command has an input,
+  `docker compose exec -T` and `ssh` included, and from a pipe or a file only `y` or `yes`
+  then a line end removes it: `echo y |` does, `printf y |` does not. Through `exec -T`, or
+  `ssh` without `-t`, Ctrl+D after a `y` only passes the `y` on, so the command waits: a
+  second Ctrl+D leaves the bet, but an Enter still removes it. Where the input is not a
+  terminal and ends before any answer, as with `< /dev/null` (`< NUL` on Windows), `ssh -n`
+  or an empty pipe, nothing is removed and the command exits 0, but it was not run as it
+  should be, so a warning on stderr says to add `--yes`, which removes the bet without
+  asking. Ctrl+D alone typed through `exec -T`, or `ssh` without `-t`, cannot be told from
+  that, so it warns too. An input the command itself cannot read at all, closed with `<&-`
+  or opened only for writing as nohup leaves it, is an error, exit code 1: the bet is not
+  removed, and the error says to add `--yes`. Through `exec -T` such an input warns
+  instead, since `docker compose` reads it in the command's place and passes on only its
+  end. A bet that changed while the question waited, such as by a closing price read, is
+  not removed. One removed elsewhere meanwhile, as from the Bets page, is said to be, with
+  when and why, in place of the line that says it is still in the log or the warning. Once
+  removed, the bet is printed again. Nothing is lost: its whole row moves
+  to the log's history, a CSV file beside the log named after it, `bets.history.csv` beside
+  `bets.csv`, with when it was removed and the reason, which must be given. A settled bet
+  removed no longer counts in the report or in its year's summary, and its number is never
+  given to another bet by `bets add` or `bets import`. The history's first columns are
+  `changed`, `change` and `reason`, where `change` is `removed`, or `resettled` for a
+  result changed, and the rest are the log's, so a removed row copied back into the log
+  without those three puts the bet back. A command given the number of a bet removed says
+  when it was removed and why. A new bet's number depends on the history, so one that
+  cannot be read stops `bets add`, `bets import`, `bets remove` and a change of result,
+  naming the file and the line, and `bets remove` says so before it asks. The web app's
+  Bets page removes a bet too.
 - **Closing-line value.** `bets close` reads the price at your own book for each open bet
   whose game kicks off within the hour, or the minutes `--within` gives, and the fair
   chance across the books at that moment. It costs one credit for each kind of market,
@@ -2859,8 +2872,15 @@ reaches a stand-in for the bucket.
 - **The bet log is on the server now**, so the `bets` commands run there:
   `docker compose exec sportstools sportstools bets list`. The web app's Bets page does
   most of what they do. `bets remove` asks before it removes a bet, and reads the answer
-  typed through `exec -T` or `ssh` too. Give it `--yes` where there is no input to answer
-  from, as with `ssh -n` or `< /dev/null`.
+  typed through `exec -T` or `ssh` too. Only `y` or `yes` then Enter removes it: Ctrl+D,
+  like any other answer, removes nothing. Without a terminal there (`exec -T`, or `ssh`
+  without `-t`), Ctrl+D alone also warns that the input ended with no answer, since it
+  cannot be told from no input at all, and Ctrl+D after a `y` takes a second Ctrl+D to
+  leave the bet, since the first only passes the `y` on, and an Enter typed instead
+  removes it. Give it `--yes` where there is no input to answer from, as with `ssh -n`,
+  `< /dev/null` or nohup; without it, nothing is removed there, with a warning. `exec -T`
+  reads the input in the command's place and passes on only its end, so one it cannot
+  read, as under nohup, warns too rather than being an error.
 - **Updates:** `git pull && docker compose up -d --build` in `SportsTools/deploy`. A change
   to `deploy/caddy/` also needs `docker compose restart caddy` in NoNews's `deploy/`.
 - **A new device:** `client-certs.sh device ~/sportstools-ca <name>`, then install it.
