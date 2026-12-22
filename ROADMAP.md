@@ -330,6 +330,10 @@ still told of changes to make:
   look at such a week, which is left for later.
 - The web app's own "This team has no players." gave way to the engine's words, which the
   service now sends with the reason for any team without calls.
+- The weekly digest takes the reason from the calls, so a team without a game keeps its
+  line, and a league whose season is over gets a line that says so. The rule for a team
+  with no players is the alerts' too: one with only reserve or taxi players has nobody to
+  start, so it is told that before anything is said of its game.
 
 It was tested with made-up leagues only. No result is recorded here.
 

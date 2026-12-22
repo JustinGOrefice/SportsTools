@@ -19,7 +19,14 @@ from sportstools.push.digest import NOTHING
 from sportstools.push.watch import WeekGames
 from sportstools.push.webpush import PushKey
 from sportstools.store import FILE_NAME, Store
-from tests.fakes import LEAGUE_ID, FakeSleeper, set_week, standard_sleeper
+from tests.fakes import (
+    LEAGUE_ID,
+    USER_ID,
+    FakeSleeper,
+    league_json,
+    set_week,
+    standard_sleeper,
+)
 from tests.push.test_webpush import decrypt
 from tests.test_cli_alerts_watch import KICKOFF, PHONE, Clock, PushService
 from tests.test_cli_matchups import ATTRIBUTION, FRIDAY, RIVAL_STARTERS, with_rival
@@ -191,14 +198,34 @@ def test_with_no_game_for_your_team_in_the_playoffs_there_is_no_digest(
     push_service: PushService,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    # Sleeper lists no game this week for either team, as once the league's playoffs are over.
-    for side in sleeper.routes[f"/league/{LEAGUE_ID}/matchups/15"]:
-        side["matchup_id"] = None
+    # Sleeper pairs the rival and not you, as for a team that is out or on a bye.
+    sleeper.routes[f"/league/{LEAGUE_ID}/matchups/15"][0]["matchup_id"] = None
     store(settings).save_device(PHONE, FRIDAY)
 
     code = run(sleeper, settings, "--send")
 
-    # Start/sit still finds the change to make, but the lineup decides nothing.
+    # Start/sit gives no calls, only the reason, so the lineup decides nothing.
+    assert code == 0
+    assert capsys.readouterr().out == f"{NOTHING}\n"
+    assert push_service.requests == []
+
+
+def test_once_the_league_s_season_is_over_there_is_no_digest(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Four teams play two playoff rounds from week 13, so the final was in week 14.
+    over = league_json(settings={"playoff_week_start": 13, "playoff_teams": 4})
+    sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"][0] = over
+    # The title chances read the rounds already played, which pair nobody here.
+    for week in (13, 14):
+        sleeper.routes[f"/league/{LEAGUE_ID}/matchups/{week}"] = []
+    store(settings).save_device(PHONE, FRIDAY)
+
+    code = run(sleeper, settings, "--send")
+
     assert code == 0
     assert capsys.readouterr().out == f"{NOTHING}\n"
     assert push_service.requests == []

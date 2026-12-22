@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -15,6 +16,7 @@ from sportstools.lineup.alerts import (
     Problem,
     TeamAlerts,
     find_alerts,
+    has_lineup_players,
     in_playoffs,
     no_game,
     remark,
@@ -23,7 +25,7 @@ from sportstools.lineup.alerts import (
     team_alerts,
 )
 from sportstools.projections.models import Game, Schedule
-from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
+from sportstools.sleeper.lineup import LeagueLineup, LineupSlot, TeamLineup
 from sportstools.sleeper.models import TWO_WEEK_FINAL, League, Matchup
 from tests.fakes import league_json
 from tests.lineup.builders import BEFORE, KICKOFF, player, team_lineup
@@ -189,6 +191,36 @@ def test_a_team_without_players_is_skipped() -> None:
     nobody = team_lineup([("QB", None), ("RB", None)])
 
     assert team_alerts(entry(nobody), SIDE, WEEK).skipped == NO_PLAYERS
+
+
+def test_a_team_of_only_reserve_and_taxi_players_has_nobody_to_start() -> None:
+    listed = team_lineup([("RB", player("Hurt", "RB", 9.0))], bench=[player("Rookie", "WR", 4.0)])
+    hurt, rookie = listed.starters[0].player, listed.bench[0]
+    assert hurt is not None
+    nobody = replace(
+        listed, starters=(LineupSlot("RB", None),), bench=(), reserve=(hurt,), taxi=(rookie,)
+    )
+
+    found = has_lineup_players(nobody)
+    # It says so before it looks for a game, as start/sit does.
+    team = team_alerts(entry(nobody, playoff_week_start=15), None, WEEK)
+
+    assert found is False
+    assert team.skipped == NO_PLAYERS
+
+
+@pytest.mark.parametrize(
+    "lineup",
+    [
+        team_lineup([("RB", player("Rush", "RB", 9.0))]),
+        # A bench player is someone to start, with every slot empty.
+        EMPTY_SLOT_LINEUP,
+    ],
+)
+def test_a_starter_or_a_bench_player_is_someone_to_start(lineup: TeamLineup) -> None:
+    found = has_lineup_players(lineup)
+
+    assert found is True
 
 
 @pytest.mark.parametrize("matchup", [None, Matchup(roster_id=1)])

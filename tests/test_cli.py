@@ -743,6 +743,32 @@ def test_start_sit_for_a_team_with_no_game_in_the_playoffs(
 
 
 @pytest.mark.usefixtures("friday")
+def test_start_sit_for_a_team_of_only_reserve_players_without_a_playoff_game(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Nobody to start, as the alerts count players, so start/sit says that before the game.
+    roster = sleeper.routes[f"/league/{LEAGUE_ID}/rosters"][0]
+    roster.update(starters=None, players=["107"], reserve=["107"])
+    sleeper.routes[f"/league/{LEAGUE_ID}/matchups/15"][0]["matchup_id"] = None
+
+    code = main(
+        ["start-sit", "--league", LEAGUE_ID],
+        settings=settings,
+        client=sleeper.client(clock=clock_at(FETCHED)),
+        dataset=standard_dataset(),
+    )
+
+    assert code == 0
+    assert capsys.readouterr().out == (
+        f"{CURRENT_STATUSES}"
+        "Synthetic League (2026), week 15: Synthetic Squad\n"
+        "  This team has no players.\n"
+        f"{START_SIT_FOOTER}"
+    )
+    assert not any("/matchups/" in request for request in sleeper.requests)
+
+
+@pytest.mark.usefixtures("friday")
 def test_start_sit_once_the_league_s_season_is_over(
     sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -388,9 +388,10 @@ Synthetic League: 1 change to make (+9.9 points). Chance to win: 7% with your li
   such as for a team with no game this week. Those commands say why.
 - A lineup that decides nothing this week gets the reason `alerts` gives in place of its
   changes, and the title leaves its changes out: a team Sleeper lists no game for in the
-  league's playoffs, such as one on a bye, and a team in a best-ball league, where Sleeper
-  sets the lineup. When no lineup of yours decides anything, as in week 18 once every
-  league's playoffs are over, there is no digest and nothing is sent.
+  league's playoffs, such as one on a bye, a team whose league's season is over, and a team
+  in a best-ball league, where Sleeper sets the lineup. When no lineup of yours decides
+  anything, as in week 18 once every league's playoffs are over, there is no digest and
+  nothing is sent.
 - When the injury statuses may be out of date, it starts with the warning `start-sit`
   gives.
 - It looks from the week it is now, as `playoffs` does, so it takes no `--week`. `--league`

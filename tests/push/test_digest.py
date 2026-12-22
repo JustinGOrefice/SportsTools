@@ -13,6 +13,7 @@ from sportstools.lineup.alerts import (
     GameWeek,
     Problem,
     TeamAlerts,
+    season_over,
 )
 from sportstools.lineup.freshness import TEAM_WARNING, DataAge
 from sportstools.lineup.matchup import MatchupOutlook, Side
@@ -75,14 +76,14 @@ def flagged(count: int) -> tuple[Alert, ...]:
 
 
 def reports(
-    teams: Sequence[tuple[LeagueLineup, Advice | None]],
+    teams: Sequence[tuple[LeagueLineup, Advice | None] | TeamAdvice],
     matchups: Sequence[TeamMatchup] = (),
     titles: Sequence[TeamPlayoffs] = (),
     alerts: Sequence[TeamAlerts] = (),
     data_age: DataAge | None = None,
 ) -> Notification | None:
     """The digest of week 15 from the start/sit calls, chances and alerts given."""
-    calls = [TeamAdvice(found, advice) for found, advice in teams]
+    calls = [team if isinstance(team, TeamAdvice) else TeamAdvice(*team) for team in teams]
     return digest(
         Report(2026, 15, NOW, calls, data_age=data_age),
         MatchupReport(2026, 15, NOW, matchups),
@@ -149,6 +150,40 @@ def test_a_lineup_that_decides_nothing_gets_the_alerts_reason_in_place_of_its_ch
     )
 
 
+def test_start_sit_s_reason_for_a_team_without_calls_takes_the_place_of_its_changes() -> None:
+    main, bye, over = league("Main League"), league("Bye League"), league("Over League")
+    ended = season_over(14)
+
+    # Start/sit gives the alerts' reason, and no calls, for a lineup that decides nothing.
+    found = reports(
+        [
+            (main, CHANGED),
+            TeamAdvice(bye, None, skipped=NO_GAME),
+            TeamAdvice(over, None, skipped=ended),
+        ],
+        titles=[TeamPlayoffs(bye, outlook())],
+        alerts=[
+            TeamAlerts(main, flagged(1)),
+            TeamAlerts(bye, skipped=NO_GAME),
+            TeamAlerts(over, skipped=ended),
+        ],
+    )
+    idle = reports(
+        [TeamAdvice(bye, None, skipped=NO_GAME), TeamAdvice(over, None, skipped=ended)],
+        alerts=[TeamAlerts(bye, skipped=NO_GAME), TeamAlerts(over, skipped=ended)],
+    )
+
+    assert found == Notification(
+        "Week 15: 1 change to make, 1 lineup alert",
+        "Main League: 1 change to make (+6.0 points). 1 lineup alert.\n"
+        f"Bye League: {NO_GAME} Chance to win the title: 7%. Chance to reach the final: 19%.\n"
+        "Over League: This league's season is over: its playoffs ended in week 14.",
+        LEAGUES_PAGE,
+        "digest-2026-15",
+    )
+    assert idle is None
+
+
 def test_with_no_lineup_that_decides_anything_there_is_no_digest() -> None:
     over, best = league("Over League"), league("Best League")
 
@@ -206,10 +241,13 @@ def test_the_changes_are_counted_as_start_sit_s_summary_counts_them() -> None:
 def test_a_league_line_leaves_out_the_parts_with_nothing_to_say() -> None:
     main = league("Main League")
 
-    assert league_line(SET, "Main League", None, None, 0) == "Main League: No changes to make."
-    assert league_line(
-        SET, "Main League", TeamMatchup(main), TeamPlayoffs(main, skipped=NOT_IN), 0
-    ) == ("Main League: No changes to make.")
+    alone = league_line(changes_line(SET), "Main League", None, None, 0)
+    without = league_line(
+        changes_line(SET), "Main League", TeamMatchup(main), TeamPlayoffs(main, skipped=NOT_IN), 0
+    )
+
+    assert alone == "Main League: No changes to make."
+    assert without == "Main League: No changes to make."
 
 
 def test_a_week_s_tag_and_its_kickoffs_in_order() -> None:

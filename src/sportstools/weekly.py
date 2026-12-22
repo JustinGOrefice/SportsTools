@@ -13,7 +13,14 @@ from sportstools.bets.models import Bet
 from sportstools.exposure.tally import Exposure, tally
 from sportstools.lineup import matchup_report, playoffs_report
 from sportstools.lineup.advice import advise
-from sportstools.lineup.alerts import AlertReport, GameWeek, in_playoffs, no_game, team_alerts
+from sportstools.lineup.alerts import (
+    AlertReport,
+    GameWeek,
+    has_lineup_players,
+    in_playoffs,
+    no_game,
+    team_alerts,
+)
 from sportstools.lineup.freshness import DEFAULT_STATUS_MAX_AGE, DataAge
 from sportstools.lineup.matchup import GAME_LENGTH, Counted, OtherWeek, Side, assess, gap, side
 from sportstools.lineup.matchup_report import MatchupReport, TeamMatchup
@@ -511,13 +518,13 @@ def team_advice(context: Week, entry: LeagueLineup, stale_statuses: bool) -> Tea
 
     A team whose lineup decides nothing this week gets the lineup alerts' reason in place
     of calls: the league's season is over, or Sleeper lists no game for it in a playoff week.
-    A team with no players is not asked about: the report says it has none, as the alerts
-    say first.
+    A team with nobody to start, as the alerts count players, is not asked about: the report
+    says it has no players, as the alerts say first.
     """
     league, lineup = entry.league, entry.lineup
     if lineup is None:
         return TeamAdvice(entry, None)
-    if has_players(lineup):
+    if has_lineup_players(lineup):
         # The matchups only count in the playoffs, so they are not read before them.
         matchup, paired = (
             _my_side(context.client, context.user, league, context.week)

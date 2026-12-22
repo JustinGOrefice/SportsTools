@@ -3,10 +3,10 @@
 For each league with a team of yours, one line: start/sit's changes and the points they
 gain, the chance to win the matchup as set and with the changes, the chance to win the
 title, and how many lineup alerts the lineup has, in the words the reports use. A lineup
-that decides nothing this week, with no game in the league's playoffs or in a best-ball
-league, gets the lineup alerts' reason in place of its changes. It rests on the news as it
-stands when it is built. What changes after that reaches the phone through the lineup alerts
-before each round of kickoffs.
+that decides nothing this week, with no game in the league's playoffs, once the league's
+season is over or in a best-ball league, gets the lineup alerts' reason in place of its
+changes. It rests on the news as it stands when it is built. What changes after that
+reaches the phone through the lineup alerts before each round of kickoffs.
 """
 
 from collections.abc import Sequence
@@ -67,21 +67,16 @@ def changes_line(advice: Advice) -> str:
     return f"{_plural(len(advice.changes), 'change')} to make ({advice.gain:+.1f} points)."
 
 
-def league_line(  # noqa: PLR0913 - one argument for each report the line draws on
-    advice: Advice,
-    name: str,
-    matchup: TeamMatchup | None,
-    title: TeamPlayoffs | None,
-    alerts: int,
-    *,
-    idle: str | None = None,
+def league_line(
+    first: str, name: str, matchup: TeamMatchup | None, title: TeamPlayoffs | None, alerts: int
 ) -> str:
     """One league's part: its name, then each part that has something to say.
 
-    `idle` is why the lineup decides nothing this week, said in place of its changes. A
-    chance the reports leave out, with their reason, is left out here: the app has it.
+    `first` is start/sit's changes, from `changes_line`, or why the lineup decides nothing
+    this week in their place. A chance the reports leave out, with their reason, is left out
+    here: the app has it.
     """
-    parts = [idle or changes_line(advice)]
+    parts = [first]
     if matchup is not None and matchup.outlook is not None:
         parts.append(matchup_report.headline(matchup.outlook)[0])
     if title is not None and title.outlook is not None:
@@ -122,18 +117,23 @@ def digest(
     changes = flagged = 0
     deciding = False
     for team in report.teams:
-        advice = team.advice
-        if advice is None:
-            continue
         league = team.entry.league
-        count = counts.get(league.league_id, 0)
-        matchup, title = by_matchup.get(league.league_id), by_title.get(league.league_id)
-        why = idle.get(league.league_id)
-        lines.append(league_line(advice, league.name, matchup, title, count, idle=why))
-        flagged += count
-        if why is None:
+        # Start/sit gives no calls, only the reason, for a team without a game or once the
+        # league's season is over. The alerts' reason covers a best-ball league.
+        advice, why = team.advice, team.skipped or idle.get(league.league_id)
+        if why is not None:
+            first = why
+        elif advice is not None:
+            first = changes_line(advice)
             changes += len(advice.changes)
             deciding = True
+        else:
+            # You have no team in the league.
+            continue
+        count = counts.get(league.league_id, 0)
+        matchup, title = by_matchup.get(league.league_id), by_title.get(league.league_id)
+        lines.append(league_line(first, league.name, matchup, title, count))
+        flagged += count
     if not deciding:
         return None
     return Notification(

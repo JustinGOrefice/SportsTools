@@ -223,6 +223,15 @@ def _this_week(player: LineupPlayer, context: GameWeek) -> tuple[Problem, str] |
     return None
 
 
+def has_lineup_players(lineup: TeamLineup) -> bool:
+    """Whether a team has anyone to set in its lineup: a starter, or a player on its bench.
+
+    A player on its reserve or taxi list cannot start, so a team of only those has no
+    players to the alerts, and to the start/sit calls.
+    """
+    return any(item.player for item in lineup.starters) or bool(lineup.bench)
+
+
 def in_playoffs(league: League, week: int) -> bool:
     """Whether `week` is one of the league's playoff weeks, or comes after them."""
     # Sleeper gives 0 to a league without playoffs.
@@ -259,7 +268,7 @@ def team_alerts(
         return TeamAlerts(entry, skipped=NO_TEAM)
     if league.settings.best_ball:
         return TeamAlerts(entry, skipped=BEST_BALL)
-    if not any(item.player for item in lineup.starters) and not lineup.bench:
+    if not has_lineup_players(lineup):
         return TeamAlerts(entry, skipped=NO_PLAYERS)
     idle = no_game(league, context.week, matchup, paired)
     if idle is not None:
