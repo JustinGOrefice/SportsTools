@@ -345,7 +345,9 @@ def watch_alerts(  # noqa: PLR0913 - the arguments after `settings` are stand-in
         leagues.week,
         leagues.check,
         sender(found, clock),
-        open_store(settings),
+        # With no key nothing is sent, so nothing is kept, and the store is left unread: one
+        # that cannot be read then holds no check's alerts back from being printed.
+        None if found is None else open_store(settings),
         lead=timedelta(minutes=args.lead),
         clock=clock,
         sleep=sleep,

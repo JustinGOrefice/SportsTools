@@ -315,6 +315,26 @@ def test_without_a_key_the_watch_prints_what_it_would_send(
     assert push_service.requests == []
 
 
+def test_without_a_key_a_store_that_cannot_be_read_holds_nothing_back(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert settings.data_dir is not None
+    settings.data_dir.mkdir(parents=True)
+    (settings.data_dir / FILE_NAME).write_text("not a database", encoding="utf-8")
+    keyless = replace(settings, push_key=None)
+
+    assert watch(sleeper, keyless, monkeypatch) == 0
+
+    # Nothing could be sent anyway, so the round is checked once, and says why not.
+    out = capsys.readouterr().out
+    assert f"{CHECKED}Not sent: no key for notifications is set.\n" in out
+    assert "cannot be read" not in out
+    assert out.count("Checked at") == 1
+
+
 def test_with_no_device_the_watch_says_where_to_turn_them_on(
     sleeper: FakeSleeper,
     settings: Settings,

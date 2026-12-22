@@ -393,7 +393,8 @@ Sent to 1 device.
   cannot be read, a round due then is checked and printed but not sent, since what was
   sent before cannot be known, and tried again 5 minutes later, as when no device could be
   reached.
-- Without a key for notifications it only prints what it would send.
+- Without a key for notifications it only prints what it would send, and leaves the store
+  alone, so one that cannot be read holds nothing back.
 
 To turn the notifications on:
 
