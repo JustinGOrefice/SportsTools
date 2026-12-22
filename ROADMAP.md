@@ -2202,12 +2202,12 @@ promotions ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)):
   as its bet's line says.
 
 The owner decided that the section changes nothing yet: the promotions keep the 70% until
-enough bonus bets are in. He also decided to leave bonus bets out of the closing-line
-value's average edge at the closing fair chance. That edge is the expected profit on a
-stake of the owner's own money, and a bonus bet's win pays without its stake, so it
-misstates one. Its price is still compared with the close like any other bet's, and the
-closing-line value says how many bonus bets the edge leaves out, or that there is no edge
-to give when only bonus bets have a closing fair chance.
+enough bonus bets are in. The owner also decided to leave bonus bets out of the closing-line
+value's average edge at the closing fair chance. That edge is the expected profit on a stake
+of the owner's own money, and a bonus bet's win pays without its stake, so it misstates one.
+Its price is still compared with the close like any other bet's, and the closing-line value
+says how many bonus bets the edge leaves out, or that there is no edge to give when only
+bonus bets have a closing fair chance.
 
 The owner logged a first real bet on 2026-12-11 and set his bankroll rules the same day.
 The bet was a player prop in a sport other than the NFL, found with the free game lookup
