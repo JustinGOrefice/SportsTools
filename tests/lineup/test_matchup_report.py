@@ -1,5 +1,6 @@
 from typing import Any
 
+from sportstools.lineup import alerts
 from sportstools.lineup.advice import Change
 from sportstools.lineup.matchup import Basis, Counted, Entry, MatchupOutlook, OtherWeek, Side, Swap
 from sportstools.lineup.matchup_report import (
@@ -126,6 +127,10 @@ def test_once_every_game_of_the_week_has_kicked_off_the_lineup_is_locked() -> No
 
     assert risk(MatchupOutlook(empty, RIVAL, 0.7, locked=True)) == [WEEK_LOCKED]
     assert WEEK_LOCKED == "Every game this week has kicked off, so the lineup is locked."
+
+
+def test_a_locked_week_reads_as_it_does_on_the_alerts_page() -> None:
+    assert WEEK_LOCKED == alerts.LOCKED
 
 
 def test_once_every_starter_s_game_has_kicked_off_the_lineup_is_locked() -> None:

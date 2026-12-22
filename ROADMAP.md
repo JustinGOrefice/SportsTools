@@ -2940,8 +2940,8 @@ rough order of value for the effort:
      first week that the next week's lineup is still to set. It says the lineup is locked
      whenever every starter's game has kicked off, too, where it used to say that no bench
      player raised the chance to win.
-   - A round of one week, and a week whose other week Sleeper pairs other teams in, are
-     still left to Sleeper once every game of the week has kicked off.
+   - A round of one week, and a week whose other week Sleeper does not pair the same two
+     teams in, are still left to Sleeper once every game of the week has kicked off.
 
    The Matchup tab shows it with no change of its own. It has not been run against the
    owner's leagues yet.

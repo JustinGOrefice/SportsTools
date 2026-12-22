@@ -380,14 +380,20 @@ def test_a_round_of_one_week_is_left_to_sleeper_once_its_every_game_has_kicked_o
     assert f"{MATCHUPS}/15" not in sleeper.requests
 
 
+# Sleeper lists no matchups for the other week, or pairs you with another team in it.
+@pytest.mark.parametrize("listed", [False, True])
 def test_a_locked_week_of_a_round_sleeper_does_not_pair_is_left_to_sleeper(
     sleeper: FakeSleeper,
     settings: Settings,
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
+    listed: bool,
 ) -> None:
     monkeypatch.setattr(cli, "current_time", lambda: SUNDAY_NIGHT)
-    sleeper.routes[f"{MATCHUPS}/16"] = []
+    if listed:
+        sleeper.routes[f"{MATCHUPS}/16"][1]["roster_id"] = 3
+    else:
+        sleeper.routes[f"{MATCHUPS}/16"] = []
 
     run(sleeper, settings)
 

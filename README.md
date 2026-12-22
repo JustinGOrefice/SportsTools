@@ -413,8 +413,8 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
   that raises the chance to win by half a percentage point or more. The spreads depend
   only on a player's position and projection size, so two players seldom differ enough in
   risk to make up for fewer points, and most weeks the report says the recommended lineup
-  is also the best chance. Once every starter's game has kicked off, or every game of the
-  week, nothing is left to choose, and the report says the lineup is locked instead.
+  is also the best chance. Once every starter's game has kicked off, nothing is left to
+  choose, and the report says the lineup is locked instead.
 - **A playoff round over two weeks.** When the league's playoff rounds, or its final, last
   two weeks and Sleeper pairs the same two teams in both, the chance to win is for the
   round: the team that scores more over both weeks wins it. The other week's gap is added
@@ -451,8 +451,9 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
 - A best-ball league is skipped, and so is a team with no opponent this week: a bye or an
   exit in the league's playoffs, or a league without head-to-head games. So is everything
   once the week's last game has kicked off, since Sleeper has the score, except in a
-  playoff round over two weeks, as above. A league that also plays each team against the
-  median score says that game is left out.
+  playoff round over two weeks whose other week Sleeper pairs the same two teams in, as
+  above. A league that also plays each team against the median score says that game is
+  left out.
 - `--league` looks at one league, `--week` at another week and `--source baseline` uses the
   baseline's projections in place of the usage model's.
 - The backtest checks the start/sit calls against past seasons, not this chance to win.
