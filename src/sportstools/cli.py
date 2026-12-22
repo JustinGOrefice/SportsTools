@@ -1,6 +1,7 @@
 """Command-line entry point."""
 
 import argparse
+import io
 import math
 import re
 import sys
@@ -10,6 +11,7 @@ from contextlib import contextmanager
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import TextIO
 
 from sportstools import __version__
 from sportstools.api.command import (
@@ -129,6 +131,11 @@ from sportstools.weekly import (
     waiver_targets,
     week_over,
 )
+
+if sys.platform == "win32":
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
 
 SLOT_WIDTH = 12
 NAME_WIDTH = 44
@@ -1098,46 +1105,75 @@ def pennsylvania_now() -> datetime:
     return current_time().astimezone(PENNSYLVANIA)
 
 
+# How the end of the input is typed at a terminal: Ctrl+D, which ends no line, or on Windows
+# Ctrl+Z then Enter, whose Enter does.
+END_TYPED_WITH_ENTER = sys.platform == "win32"
+
+
 def answer(question: str) -> str | None:
     """What is typed in answer to the question, or None when no answer can be read.
     `docker compose exec -T` and `ssh` pass on what is typed.
 
     Ctrl+C answers nothing, so it means no. So does the input's end at a terminal, Ctrl+D or,
-    on Windows, Ctrl+Z then Enter. Elsewhere its end cannot be told from no input at all:
-    Ctrl+D typed through `exec -T`, or `ssh` without `-t`, arrives just as `< /dev/null` or
-    `ssh -n` gives it. So it gives None there, as an input closed or opened only for writing
-    does, such as with `<&-` or under nohup.
+    on Windows, Ctrl+Z then Enter, and an answer ended with Ctrl+D rather than Enter. Elsewhere
+    its end cannot be told from no input at all: Ctrl+D typed through `exec -T`, or `ssh`
+    without `-t`, arrives just as `< /dev/null` or `ssh -n` gives it. So it gives None there,
+    as an input closed or opened only for writing does, such as with `<&-` or under nohup.
 
-    The question's line is ended before anything else is printed, a refusal on stderr
-    included. At a terminal, the Enter typed ends it. An answer read from a pipe or a file
-    shows nowhere, and Ctrl+C and Ctrl+D end no line, so it is ended here.
+    The answer is read as a line, not with `input()`, which would print the question on
+    stderr at a terminal and take an answer ended with Ctrl+D as if its last letter were the
+    Enter. The question goes to stdout, as everything after it does, and its line is ended
+    before anything else is printed, a refusal on stderr included. At a terminal, the Enter
+    typed ends it, and on Windows so does the Enter after Ctrl+Z. An answer read from a pipe
+    or a file shows nowhere, and Ctrl+C and Ctrl+D end no line, so it is ended here.
     """
     if sys.stdin is None:  # Python has no input when the command starts with it closed
         return None
+    print(question, end="", flush=True)
     try:
-        typed = input(question)
+        line = sys.stdin.readline()
     except KeyboardInterrupt:
         print(flush=True)
         return ""
-    except EOFError:
-        print(flush=True)
-        return "" if at_terminal() else None
-    except OSError:
+    except OSError, ValueError:  # an input that cannot be read, or one closed
         print(flush=True)
         return None
-    if not at_terminal():
+    terminal = at_terminal()
+    entered = line.endswith("\n")
+    if not (terminal and (entered or (not line and END_TYPED_WITH_ENTER))):
         print(flush=True)
-    return typed
+    if terminal and not entered:  # Ctrl+D, with or without an answer before it
+        return ""
+    return line.removesuffix("\n") if line else None
 
 
 def at_terminal() -> bool:
-    """Whether the input is a terminal. One that cannot say, such as one closed since the
-    command started, is not. Windows says its null device is one, so there `< NUL` means no
-    as Ctrl+D does, without the line on `--yes`: it still removes nothing."""
+    """Whether the input is a terminal. One that cannot say, such as one closed, is not."""
     try:
-        return sys.stdin is not None and sys.stdin.isatty()
+        return sys.stdin is not None and sys.stdin.isatty() and console(sys.stdin)
     except OSError, ValueError:
         return False
+
+
+if sys.platform == "win32":
+
+    def console(stream: TextIO) -> bool:
+        """Whether an input that says it is a terminal is Windows' console. Its null device
+        says it is one too, yet `< NUL` gives no answer, as `< /dev/null` does elsewhere. An
+        input with no file behind it is taken at its word."""
+        try:
+            handle = msvcrt.get_osfhandle(stream.fileno())
+        except io.UnsupportedOperation:
+            return True
+        mode = wintypes.DWORD()
+        kernel32 = ctypes.windll.kernel32
+        return bool(kernel32.GetConsoleMode(wintypes.HANDLE(handle), ctypes.byref(mode)))
+
+else:
+
+    def console(stream: TextIO) -> bool:
+        """Elsewhere than Windows, an input that says it is a terminal is one."""
+        return True
 
 
 def watch_closes(args: argparse.Namespace, settings: Settings, odds: OddsSource | None) -> int:

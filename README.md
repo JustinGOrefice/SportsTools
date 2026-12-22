@@ -1954,15 +1954,16 @@ history `bets.history.csv`, names that start with either followed by a dot, and
   app's Bets page changes a result too.
 - **Removing a bet.** `bets remove 3 --reason "logged twice"` takes a bet logged by
   mistake out of the log, open or settled. It first shows the bet and asks
-  `Remove bet #3, because "logged twice"? [y/N]`: only `y` or `yes` removes it, and any
-  other answer, Ctrl+C or Ctrl+D (Ctrl+Z then Enter on Windows) leaves it in the log. The
-  answer is read wherever the command has an input, `docker compose exec -T` and `ssh`
-  included. With none to read, as with `< /dev/null` or `ssh -n`, it removes nothing too
-  and says to add `--yes`, which removes the bet without asking. Ctrl+D typed through
-  `exec -T`, or `ssh` without `-t`, cannot be told from no input, so it says the same. None
-  of these is an error. A bet that changed while the question waited, such as by a closing
-  price read, is not removed. Once removed, the bet is printed again. Nothing is lost: its
-  whole row moves to the log's history, a CSV file beside the log named after it,
+  `Remove bet #3, because "logged twice"? [y/N]`: only `y` or `yes` then Enter removes it,
+  and any other answer, Ctrl+C or Ctrl+D (Ctrl+Z then Enter on Windows), even after a `y`,
+  leaves it in the log. The answer is read wherever the command has an input,
+  `docker compose exec -T` and `ssh` included. With none to read, as with `< /dev/null` or
+  `ssh -n`, it removes nothing too and says to add `--yes`, which removes the bet without
+  asking. Ctrl+D typed through `exec -T`, or `ssh` without `-t`, cannot be told from no
+  input, so it says the same. None of these is an error. A bet that changed while the
+  question waited, such as by a closing price read, is not removed. Once removed, the bet
+  is printed again. Nothing is lost: its whole row moves to the log's history, a CSV file
+  beside the log named after it,
   `bets.history.csv` beside `bets.csv`, with when it was removed and the reason, which
   must be given. A settled bet removed no longer counts in the report or in its year's
   summary, and its number is never given to another bet by `bets add` or `bets import`.
@@ -2861,9 +2862,10 @@ reaches a stand-in for the bucket.
 - **The bet log is on the server now**, so the `bets` commands run there:
   `docker compose exec sportstools sportstools bets list`. The web app's Bets page does
   most of what they do. `bets remove` asks before it removes a bet, and reads the answer
-  typed through `exec -T` or `ssh` too. Only `y` or `yes` removes it: Ctrl+D, like any
-  other answer, removes nothing. Give it `--yes` where there is no input to answer from, as
-  with `ssh -n` or `< /dev/null`; without it, nothing is removed there, and it says so.
+  typed through `exec -T` or `ssh` too. Only `y` or `yes` then Enter removes it: Ctrl+D,
+  like any other answer, removes nothing, even after a `y`. Give it `--yes` where there is
+  no input to answer from, as with `ssh -n` or `< /dev/null`; without it, nothing is
+  removed there, and it says so.
 - **Updates:** `git pull && docker compose up -d --build` in `SportsTools/deploy`. A change
   to `deploy/caddy/` also needs `docker compose restart caddy` in NoNews's `deploy/`.
 - **A new device:** `client-certs.sh device ~/sportstools-ca <name>`, then install it.

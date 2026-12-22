@@ -1,6 +1,7 @@
 """The bets commands, run against a stand-in for The Odds API with made-up games and bets."""
 
 import io
+import os
 import sys
 import threading
 from collections.abc import Callable, Iterator, Sequence
@@ -115,38 +116,36 @@ class Piped(io.StringIO):
         return False
 
 
-class Unsure(io.StringIO):
-    """An input that cannot say whether it is a terminal, as one closed since the command
-    started."""
-
-    def isatty(self) -> bool:
-        raise ValueError("I/O operation on closed file.")
-
-
 def answering(
     monkeypatch: pytest.MonkeyPatch,
     *answers: str | type[BaseException] | Callable[[], str],
     stdin: type[io.StringIO] = Terminal,
-) -> list[str]:
-    """Answer each question a command asks with the next of `answers`, as typed at a
-    terminal unless `stdin` says otherwise, and keep the questions. An exception is raised
-    in place of an answer, as Ctrl+C, Ctrl+D or a closed input does, and a function is
-    called for its answer. A question with no answer left fails."""
-    questions: list[str] = []
+) -> list[str | type[BaseException]]:
+    """Answer each question a command asks with the next of `answers`, each the line read:
+    `"y\\n"` for y then Enter, `""` for Ctrl+D and `"y"` for y then Ctrl+D. They are typed at
+    a terminal unless `stdin` says otherwise, and a terminal shows each as it is typed. The
+    terminal is one elsewhere than Windows, where Ctrl+D ends no line. An exception is raised
+    in place of an answer, as Ctrl+C or a closed input does, and a function is called for
+    its answer. Keep what is read or raised. A question with no answer left fails."""
+    read: list[str | type[BaseException]] = []
     left = list(answers)
+    typed_at = stdin()
 
-    def ask(question: str = "") -> str:
-        questions.append(question)
+    def readline(size: int | None = -1, /) -> str:
         answer = left.pop(0)
-        if isinstance(answer, str):
-            return answer
         if isinstance(answer, type):
+            read.append(answer)
             raise answer
-        return answer()
+        line = answer if isinstance(answer, str) else answer()
+        read.append(line)
+        if typed_at.isatty():
+            sys.stdout.write(line)
+        return line
 
-    monkeypatch.setattr(sys, "stdin", stdin())
-    monkeypatch.setattr("builtins.input", ask)
-    return questions
+    monkeypatch.setattr(typed_at, "readline", readline)
+    monkeypatch.setattr(sys, "stdin", typed_at)
+    monkeypatch.setattr(cli, "END_TYPED_WITH_ENTER", False)
+    return read
 
 
 def test_a_bet_on_a_game_is_matched_to_the_providers_game_for_free(
@@ -931,21 +930,18 @@ def test_a_bet_removed_from_the_log_is_kept_in_full_in_its_history(
     settled = two_bets("settle", "1", "lost")
     (logged, _) = read_log(settings.bets_file)
     capsys.readouterr()
-    questions = answering(monkeypatch, answer)
+    asked = answering(monkeypatch, f"{answer}\n")
 
     code = two_bets("remove", "1", "--reason", "  logged   twice ")
 
-    assert (settled, code) == (0, 0)
+    printed = capsys.readouterr()
+    assert (settled, code, len(asked), printed.err) == (0, 0, 1, "")
     # The bet is shown, and removed only once the question is answered yes.
-    assert [question.splitlines() for question in questions] == [
-        [
-            "This bet would be removed from the log:",
-            *LOST_MONEYLINE,
-            'Remove bet #1, because "logged twice"? [y/N] ',
-        ]
-    ]
     history = settings.bets_file.with_name("bets.history.csv")
-    assert capsys.readouterr().out.splitlines() == [
+    assert printed.out.splitlines() == [
+        "This bet would be removed from the log:",
+        *LOST_MONEYLINE,
+        f'Remove bet #1, because "logged twice"? [y/N] {answer}',
         "Removed bet #1 from the log:",
         *LOST_MONEYLINE,
         "It no longer counts in the report or in 2026's summary.",
@@ -1056,9 +1052,13 @@ def test_a_removal_needs_its_reason_and_its_bet(
     assert not settings.bets_file.with_name("bets.history.csv").exists()
 
 
-# Ctrl+C, and the end of the input at a terminal, Ctrl+D or Ctrl+Z then Enter on Windows,
-# answer nothing, so they mean no.
-@pytest.mark.parametrize("answer", ["", "n", "no", "yess", KeyboardInterrupt, EOFError])
+# Enter alone and any answer but yes, typed with its Enter, mean no. So do Ctrl+C and the
+# end of the input at a terminal, Ctrl+D, which answer nothing, and y or yes ended with
+# Ctrl+D rather than Enter.
+NOT_YES = ["\n", "n\n", "no\n", "yess\n", KeyboardInterrupt, "", "y", "yes"]
+
+
+@pytest.mark.parametrize("answer", NOT_YES)
 def test_any_answer_but_yes_removes_nothing(
     two_bets: Bets,
     settings: Settings,
@@ -1067,32 +1067,56 @@ def test_any_answer_but_yes_removes_nothing(
     answer: str | type[BaseException],
 ) -> None:
     log = settings.bets_file.read_bytes()
-    questions = answering(monkeypatch, answer, stdin=Terminal)
+    asked = answering(monkeypatch, answer, stdin=Terminal)
 
     code = two_bets("remove", "2", "--reason", "logged twice")
 
     printed = capsys.readouterr()
-    said = printed.out.strip()
-    assert (code, len(questions), printed.err) == (0, 1, "")
-    assert said == "Nothing was removed: bet #2 is still in the log."
+    typed = answer.removesuffix("\n") if isinstance(answer, str) else ""
+    assert (code, len(asked), printed.err) == (0, 1, "")
+    assert printed.out.splitlines()[-2:] == [
+        f'Remove bet #2, because "logged twice"? [y/N] {typed}',
+        "Nothing was removed: bet #2 is still in the log.",
+    ]
     assert settings.bets_file.read_bytes() == log
     assert not settings.bets_file.with_name("bets.history.csv").exists()
 
 
-def test_ctrl_d_at_a_terminal_ends_the_question_s_line_and_removes_nothing(
+def ctrl_d() -> str:
+    """The input's end typed at a terminal elsewhere than Windows, which shows nothing."""
+    return ""
+
+
+def ctrl_z_then_enter() -> str:
+    """The input's end typed at Windows' console, which shows ^Z and the Enter."""
+    sys.stdout.write("^Z\n")
+    return ""
+
+
+# How the input's end is typed at a terminal, whether its Enter ends the question's line,
+# and what is shown after the question.
+TYPED_ENDS = [(ctrl_d, False, ""), (ctrl_z_then_enter, True, "^Z")]
+
+
+@pytest.mark.parametrize("typed", TYPED_ENDS)
+def test_the_input_s_end_at_a_terminal_ends_the_question_s_line_once_and_removes_nothing(
     two_bets: Bets,
     settings: Settings,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
+    typed: tuple[Callable[[], str], bool, str],
 ) -> None:
-    """Ctrl+D at a terminal ends the input with no Enter, through the real `input()`, so
-    what is printed next starts a line of its own. The log and its history are left as
-    they were, and it is no error."""
+    """Ctrl+D ends the input with no Enter, so the question's line is ended here, and what
+    is printed next starts a line of its own. The Enter after Ctrl+Z on Windows has ended
+    it already, so no empty line follows. The log and its history are left as they were,
+    and it is no error."""
+    (end, with_enter, shown) = typed
     removed = two_bets("remove", "1", "--reason", "logged twice", "--yes")
     history = settings.bets_file.with_name("bets.history.csv")
     kept = (settings.bets_file.read_bytes(), history.read_bytes())
     capsys.readouterr()
-    monkeypatch.setattr(sys, "stdin", Terminal(""))
+    answering(monkeypatch, end)
+    monkeypatch.setattr(cli, "END_TYPED_WITH_ENTER", with_enter)
 
     code = two_bets("remove", "2", "--reason", "logged twice")
 
@@ -1101,7 +1125,7 @@ def test_ctrl_d_at_a_terminal_ends_the_question_s_line_and_removes_nothing(
     left = (settings.bets_file.read_bytes(), history.read_bytes())
     assert (removed, code, printed.err) == (0, 0, "")
     assert lines[-2:] == [
-        'Remove bet #2, because "logged twice"? [y/N] ',
+        f'Remove bet #2, because "logged twice"? [y/N] {shown}',
         "Nothing was removed: bet #2 is still in the log.",
     ]
     assert left == kept
@@ -1118,7 +1142,7 @@ def test_a_removal_keeps_when_the_answer_came_not_when_the_question_was_asked(
     def hours_later() -> str:
         """The question waits three hours for its answer."""
         two_bets.at(answered)
-        return "y"
+        return "y\n"
 
     answering(monkeypatch, hours_later)
 
@@ -1133,15 +1157,20 @@ def test_a_removal_keeps_when_the_answer_came_not_when_the_question_was_asked(
     )
 
 
-# Inputs with no answer to read, by what reading one raises and the input it is read from:
+# What is said when no answer can be read.
+NO_ANSWER = (
+    "Nothing was removed: no answer was read, so bet #2 is still in the log. Add --yes to "
+    "remove it without the question."
+)
+
+# Inputs with no answer to read, by what is read or raised and the input it is read from:
 # one at its end that is not a terminal, which is how `< /dev/null` and `ssh -n` give it and
-# how Ctrl+D typed through `docker compose exec -T` or `ssh` without `-t` arrives; one at its
-# end that cannot say whether it is a terminal; one that cannot be read, as under nohup,
-# which opens it only for writing, or a terminal that cannot be read; and one closed before
-# the command starts, as `<&-` leaves it, when Python has none.
-NO_INPUT: list[tuple[type[BaseException], type[io.StringIO]] | None] = [
-    (EOFError, Piped),
-    (EOFError, Unsure),
+# how Ctrl+D typed through `docker compose exec -T` or `ssh` without `-t` arrives; one that
+# cannot be read, as under nohup, which opens it only for writing, or a terminal that cannot
+# be read; and one closed before the command starts, as `<&-` leaves it, when Python has
+# none.
+NO_INPUT: list[tuple[str | type[BaseException], type[io.StringIO]] | None] = [
+    ("", Piped),
     (OSError, Piped),
     (OSError, Terminal),
     None,
@@ -1154,27 +1183,62 @@ def test_a_removal_with_no_answer_to_read_says_how_to_make_it_without_the_questi
     settings: Settings,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
-    ended: tuple[type[BaseException], type[io.StringIO]] | None,
+    ended: tuple[str | type[BaseException], type[io.StringIO]] | None,
 ) -> None:
     """Nothing is removed, and it is no error."""
     log = settings.bets_file.read_bytes()
     if ended is None:
         monkeypatch.setattr(sys, "stdin", None)
     else:
-        (raised, stdin) = ended
-        answering(monkeypatch, raised, stdin=stdin)
+        (read, stdin) = ended
+        answering(monkeypatch, read, stdin=stdin)
 
     code = two_bets("remove", "2", "--reason", "logged twice")
 
     printed = capsys.readouterr()
-    said = printed.out.strip()
     assert (code, printed.err) == (0, "")
-    assert said == (
-        "Nothing was removed: no answer was read, so bet #2 is still in the log. Add --yes to "
-        "remove it without the question."
-    )
+    assert printed.out.splitlines()[-1] == NO_ANSWER
     assert settings.bets_file.read_bytes() == log
     assert not settings.bets_file.with_name("bets.history.csv").exists()
+
+
+@pytest.mark.parametrize("closed", [False, True])
+def test_no_answer_is_read_from_the_null_device_or_a_closed_input(
+    two_bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    closed: bool,
+) -> None:
+    """Read from a real file, not a stand-in. Windows says its null device is a terminal,
+    yet `< NUL` gives no answer there, as `< /dev/null` does elsewhere. An input that has
+    been closed cannot be read at all. Neither removes anything, and neither is an error."""
+    log = settings.bets_file.read_bytes()
+    with Path(os.devnull).open(encoding="utf-8") as null:
+        if closed:
+            null.close()
+        monkeypatch.setattr(sys, "stdin", null)
+
+        code = two_bets("remove", "2", "--reason", "logged twice")
+
+    printed = capsys.readouterr()
+    assert (code, printed.err) == (0, "")
+    assert printed.out.splitlines()[-2:] == [
+        'Remove bet #2, because "logged twice"? [y/N] ',
+        NO_ANSWER,
+    ]
+    assert settings.bets_file.read_bytes() == log
+    assert not settings.bets_file.with_name("bets.history.csv").exists()
+
+
+def test_an_input_that_cannot_say_whether_it_is_a_terminal_is_not_one(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    closed = io.StringIO()
+    closed.close()
+    monkeypatch.setattr(sys, "stdin", closed)
+
+    assert not cli.at_terminal()
 
 
 # What is read in answer, and the line printed after the question. An input at its end,
@@ -1182,13 +1246,7 @@ def test_a_removal_with_no_answer_to_read_says_how_to_make_it_without_the_questi
 READ_ANSWERS = [
     ("y", "Removed bet #2 from the log:"),
     ("n\n", "Nothing was removed: bet #2 is still in the log."),
-    (
-        "",
-        (
-            "Nothing was removed: no answer was read, so bet #2 is still in the log. Add "
-            "--yes to remove it without the question."
-        ),
-    ),
+    ("", NO_ANSWER),
 ]
 
 
@@ -1259,7 +1317,7 @@ def test_a_bet_changed_while_the_question_waited_is_not_removed(
     def settled_elsewhere() -> str:
         """The bet is settled, as from another window or the web app, before the answer."""
         assert two_bets("settle", "1", "won") == 0
-        return "y"
+        return "y\n"
 
     answering(monkeypatch, settled_elsewhere)
 
@@ -1285,7 +1343,7 @@ def test_the_log_is_not_held_while_the_question_waits(
         as it could not if `bets remove` held it while asking."""
         with held_elsewhere(settings.bets_file):
             pass
-        return "y"
+        return "y\n"
 
     answering(monkeypatch, changed_elsewhere)
 
