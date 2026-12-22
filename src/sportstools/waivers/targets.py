@@ -81,7 +81,8 @@ TRENDING_HOURS = 24
 # expected points, times this. A pickup that adds 4% to the lineup is worth 20% of it.
 BID_FACTOR = 5.0
 
-# The largest share of the budget left that is suggested for one player.
+# The largest share of the budget left that is suggested for one player, except in the
+# league's last week, when all of it can go.
 MAX_BID_SHARE = 0.5
 
 # The fewest points a stash, a pickup for the seasons after this one, has to add this season
@@ -119,6 +120,19 @@ class WeekGain:
 
 
 @dataclass(frozen=True)
+class Bid:
+    """A suggested bid in the league's waiver budget, and what held it where it is."""
+
+    amount: int
+    # The most any other team has left, when the bid is a dollar over it, so that no other
+    # team can bid as much. None when the bid is below that.
+    rival: int | None = None
+    # Whether the bid is over the half of the budget left that a bid is held to outside the
+    # league's last week.
+    over_half: bool = False
+
+
+@dataclass(frozen=True)
 class Target:
     """A free agent to pick up, and who to drop for him."""
 
@@ -133,7 +147,7 @@ class Target:
     # How many times Sleeper's users added him in the trending window, if he is trending.
     adds: int | None
     # A suggested bid in the league's waiver budget. None when the league has no budget.
-    bid: int | None
+    bid: Bid | None
     reasons: tuple[str, ...]
     # What the move adds in the seasons after this one: his later value less the drop's.
     # Zero where later seasons are not counted.
@@ -215,17 +229,38 @@ def horizon(
     return tuple(w for w in weeks if w == week or schedule.has_games(season, w))
 
 
-def suggested_bid(gain: float, lineup_points: float, budget_left: int) -> int:
+def _dollars(budget_left: int, share: float) -> int:
+    """A share of the budget left, to the nearest dollar, and at least one."""
+    return max(1, math.floor(budget_left * share + 0.5))
+
+
+def suggested_bid(
+    gain: float,
+    lineup_points: float,
+    budget_left: int,
+    *,
+    rival: int | None = None,
+    last_run: bool = False,
+) -> Bid:
     """A bid for a pickup that adds `gain` points to a lineup worth `lineup_points`.
 
-    A rule of thumb from the size of the gain. It knows nothing about how the league bids.
+    A rule of thumb from the size of the gain, held to half of the budget left. `last_run`
+    lifts that cap in the league's last week, since a budget left after it is worth nothing:
+    Sleeper resets the budget each season. The bid is never more than a dollar over `rival`,
+    the most any other team has left, which no other team can match. Beyond that it knows
+    nothing about how the league bids.
     """
     if budget_left <= 0:
-        return 0
-    share = MAX_BID_SHARE
+        return Bid(0)
+    most = 1.0 if last_run else MAX_BID_SHARE
+    share = most
     if lineup_points > 0:
-        share = min(MAX_BID_SHARE, BID_FACTOR * gain / lineup_points)
-    return max(1, math.floor(budget_left * share + 0.5))
+        share = min(most, BID_FACTOR * gain / lineup_points)
+    amount = _dollars(budget_left, share)
+    half = _dollars(budget_left, MAX_BID_SHARE)
+    if rival is not None and amount > rival:
+        return Bid(rival + 1, rival, over_half=rival + 1 > half)
+    return Bid(amount, over_half=amount > half)
 
 
 def find_targets(  # noqa: PLR0913 - the optional arguments are named
@@ -237,6 +272,8 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     open_spots: int = 0,
     trending: Mapping[str, int] | None = None,
     budget_left: int | None = None,
+    rival_budget: int | None = None,
+    last_run: bool = False,
     later: Mapping[str, float] | None = None,
     later_cap: int | None = None,
     returns: Mapping[str, Return] | None = None,
@@ -245,8 +282,10 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
 
     `weeks` holds the outlooks for the week being looked at and then each later week to
     count, for the team's players and the free agents alike. `trending` gives Sleeper's
-    add counts by player id. `later` gives each player's value in the seasons after this
-    one, by player id, where they count; a player it leaves out is worth nothing then.
+    add counts by player id. `rival_budget` is the most budget any other team has left, and
+    `last_run` says whether the week looked at is the league's last, as `suggested_bid`
+    takes them. `later` gives each player's value in the seasons after this one, by player
+    id, where they count; a player it leaves out is worth nothing then.
     `later_cap` is the most seasons after this one those values count, where one is set.
     `returns` gives, for free agents on injured reserve, when each may play again and the
     chance that he has by each week. `now` must carry a time zone.
@@ -258,7 +297,8 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     pool = list(free_agents)
     roster = _Roster(lineup, weeks, now, later, returns)
     trending = trending or {}
-    targets = roster.targets(pool, open_spots, trending, budget_left)
+    budget = None if budget_left is None else _Budget(budget_left, rival_budget, last_run)
+    targets = roster.targets(pool, open_spots, trending, budget)
     return WaiverAdvice(
         weeks=tuple(week.week for week in weeks),
         targets=targets,
@@ -312,6 +352,22 @@ def counted_weeks(
     first, *later = weeks
     healed_weeks = (first, *(WeekOutlooks(week.week, healed(week.outlooks)) for week in later))
     return tuple(_returning(week, returns) for week in healed_weeks)
+
+
+@dataclass(frozen=True)
+class _Budget:
+    """What a team's bids are worked out from, in a league with a waiver budget."""
+
+    left: int
+    # The most any other team has left. None when it is not known.
+    rival: int | None
+    # Whether the week looked at is the league's last.
+    last_run: bool
+
+    def bid(self, gain: float, lineup_points: float) -> Bid:
+        return suggested_bid(
+            gain, lineup_points, self.left, rival=self.rival, last_run=self.last_run
+        )
 
 
 @dataclass(frozen=True)
@@ -513,7 +569,11 @@ class _Roster:
         return [candidate for _, candidate in valued]
 
     def targets(
-        self, pool: Iterable[str], open_spots: int, trending: Mapping[str, int], budget: int | None
+        self,
+        pool: Iterable[str],
+        open_spots: int,
+        trending: Mapping[str, int],
+        budget: _Budget | None,
     ) -> tuple[Target, ...]:
         # What each free agent adds if nobody has to be dropped: the most he can add, this
         # season and, with his later value, after it.
@@ -592,7 +652,7 @@ class _Roster:
         alone: tuple[WeekGain, ...],
         droppable: Sequence[Candidate] | None,
         trending: Mapping[str, int],
-        budget: int | None,
+        budget: _Budget | None,
     ) -> Target | None:
         outlook = self.listed[player_id]
         passed_over = False
@@ -641,7 +701,7 @@ class _Roster:
             chance=judged.chance,
             weeks=weeks,
             adds=adds,
-            bid=None if budget is None else suggested_bid(gain, self.points, budget),
+            bid=None if budget is None else budget.bid(gain, self.points),
             reasons=tuple(reasons),
             later=later,
             stash=stash,

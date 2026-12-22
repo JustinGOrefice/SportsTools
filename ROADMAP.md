@@ -351,7 +351,8 @@ Built on 2026-12-10, in `src/sportstools/waivers/`:
   as normal, with the spreads of the players who enter or leave the lineup each week.
   Otherwise the result is "No move this week".
 - The bid is a rule of thumb: the pickup's share of the lineup's expected points over
-  those weeks, times five, capped at half of the budget left, and at least $1.
+  those weeks, times five, capped at half of the budget left, and at least $1. Since
+  2026-12-21 it also counts the other teams' budgets and the league's last week (below).
 - Sleeper's trending adds are not points, so they are not mixed into the value. They
   settle a tie, they are given as a reason, and the most-added free agents who are not
   targets are listed apart with why: listed as out, no projection, or not rated. Sleeper
@@ -371,7 +372,10 @@ What the waiver engine leaves out:
 - Two moves together. Each target is judged alone against the roster as it is, so two
   targets can share a drop.
 - Whether a free agent is on waivers or free to add at once. Sleeper's API does not say.
-- How the league bids, and what a waiver priority is worth in leagues without a budget.
+- How the league bids, beyond the most each other team has left, and what a waiver priority
+  is worth in leagues without a budget.
+- Whether budget traded between teams is in Sleeper's figure for what each team has used.
+  The bid takes that figure as Sleeper gives it.
 - Next season in a keeper league, which gets a warning that a drop can cost more than it
   shows. A dynasty league's moves count the next seasons from the player values of
   [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) (2026-12-17).
@@ -385,6 +389,23 @@ had found. `start-sit` said that the team had no players, and `waivers` still li
 pickups for it, each with a bid. A team with no players now gets no targets and is told
 why, on the command line, on the HTML page and in the web app, and nothing is projected
 for it. No result of that run is recorded here.
+
+On 2026-12-21 the bid began to count the other teams' budgets and the end of the season
+([#82](https://github.com/JustinGOrefice/SportsTools/issues/82)):
+
+- A bid is held to a dollar over the most budget any other team with players has left,
+  since no team can bid more than it has, and the bid's line says so: "No other team with
+  players has more than $5 left." A team out of the playoffs counts, since it can still
+  claim. A team Sleeper shows without players does not, and the sentence says "with
+  players" because such a team can have more left. Each team's budget left is the
+  league's budget less Sleeper's `waiver_budget_used`, from the rosters call the waiver
+  targets already made, so no new call is made.
+- In the league's last week of playoffs, or week 17 where the settings do not say, the cap
+  of half the budget left is lifted, because Sleeper resets the budget each season and
+  what is left after that week is worth nothing. The owner confirmed on 2026-12-21 that
+  it resets in his dynasty league too, so the rule holds in every league. A bid over half
+  of the budget left says why.
+- Both are said in the bid's own sentence, so the web app shows them with nothing new.
 
 ### Phase 4: Web app
 
