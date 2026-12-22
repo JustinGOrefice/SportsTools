@@ -8,10 +8,12 @@ from sportstools.bets.bankroll import BankrollRules, standing
 from sportstools.odds.models import BookOdds, Event, Market, Outcome, Usage
 from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.the_odds_api import NFL
+from sportstools.promos.early_win import lead_and_lose
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import AnyPromotion
 from sportstools.promos.optimizer import recommend
 from sportstools.promos.report import (
+    EARLY_WIN_NOTE,
     NOTES,
     PromoReport,
     age,
@@ -250,6 +252,16 @@ def test_game_names_the_teams_and_the_kickoff() -> None:
             promotion("parlay_insurance", legs=4, max_stake=25),
             "FanDuel insurance on a parlay of 4 legs, stake up to $25.00, 100% back in bonus "
             "bets (counted at 70% of face value) if exactly one leg loses",
+        ),
+        (
+            promotion("early_win", margin=10, max_stake=25),
+            "FanDuel Early Win: a moneyline paid as a win once its team leads by 10 points, "
+            "stake up to $25.00",
+        ),
+        (
+            promotion("early_win", margin=20, max_stake=50, book="draftkings"),
+            "DraftKings Early Win: a moneyline paid as a win once its team leads by 20 points, "
+            "stake up to $50.00",
         ),
     ],
 )
@@ -867,3 +879,93 @@ def test_a_same_game_only_boost_in_another_sport_says_why_none_is_listed() -> No
         ),
         "",
     ]
+
+
+NBA = "basketball_nba"
+
+
+def early_win_report(*promotions: AnyPromotion) -> str:
+    """The report for the promotions, on the made-up games played as NBA games."""
+    slate = [replace(each, sport=NBA) for each in games()]
+    found = recommend(promotions, {NBA: slate}, LOCAL_NOW)
+    return render_text(PromoReport(LOCAL_NOW, found))
+
+
+def test_an_early_win_s_limits_leave_out_its_one_market() -> None:
+    plain = promotion("early_win", margin=10, max_stake=25)
+    limited = promotion(
+        "early_win", margin=10, max_stake=25, min_odds=-200, max_odds=400, games=["Celtics"]
+    )
+
+    assert limits(plain) == []
+    assert limits(limited) == [
+        "odds of -200 or longer",
+        "odds of +400 or shorter",
+        "games with: Celtics",
+    ]
+
+
+def test_an_early_win_shows_the_measured_chance_of_leading_and_losing() -> None:
+    text = early_win_report(promotion("early_win", margin=10, max_stake=25, name="Ten up"))
+
+    # The best play is the +310 underdog, whose fair chance is 21.9% from two books.
+    extra = lead_and_lose(0.2194, 10)
+    assert f"{extra:.1%}" == "17.6%"
+    lines = text.splitlines()
+    assert lines[2:12] == [
+        "Ten up: FanDuel Early Win: a moneyline paid as a win once its team leads by 10 "
+        "points, stake up to $25.00",
+        "  No expiry",
+        "  Best play:",
+        "    Away Team moneyline +310 at FanDuel",
+        "      Away Team at Home Team, Sun Dec 13, 1:00 PM EST",
+        "      Fair chance 21.9% from 2 books. Price seen 12 min ago.",
+        "      Only 2 books price this line, so its fair chance is a rough estimate, and so is "
+        "the value worked out from it.",
+        "      Up by 10 and still lost: 17.6% at this chance, as measured on 5,879 NBA games. "
+        "Paid as a win 39.6% of the time.",
+        "    Stake: $25.00",
+        "    Expected value: $15.54",
+    ]
+    assert lines[12:16] == [
+        "  With a hedge, on the same bet:",
+        "    Hedge: $81.15 on Home Team moneyline -380 at DraftKings. Price seen 12 min ago.",
+        "    Locks in -$3.65: -$3.65 if the first bet wins, -$3.64 if the hedge wins.",
+        "    If its team goes up by 10 and loses, both are paid: $98.86, 17.6% of the time. "
+        "Expected value with the hedge: $14.41.",
+    ]
+    # The sources the figures were measured on are credited as their licences ask.
+    assert lines[-1] == EARLY_WIN_NOTE
+    assert "Bet Better (betbetter.world), https://doi.org/10.17632/5mygfmbjsj.1 (CC BY 4.0)" in (
+        EARLY_WIN_NOTE
+    )
+    assert "Data: SportsDataverse (sportsdataverse.org), CC BY 4.0" in EARLY_WIN_NOTE
+
+
+def test_an_early_win_hedged_on_a_different_bet_shows_that_bet_s_chance_too() -> None:
+    slate = [replace(each, sport=NBA) for each in games()]
+    entry = promotion("early_win", margin=10, max_stake=25)
+    (best,) = recommend([entry], {NBA: slate}, LOCAL_NOW)
+    (second,) = recommend([entry], {NBA: slate[1:]}, LOCAL_NOW)
+    # The hedge is ranked apart from the best play, so it can be on another game.
+    moved = replace(best, hedged=second.hedged)
+
+    lines = render_text(PromoReport(LOCAL_NOW, [moved])).splitlines()
+
+    start = lines.index("  With a hedge, on a different bet:")
+    chances = [line for line in lines if line.startswith("      Up by 10 and still lost: ")]
+    assert len(chances) == 2
+    assert lines.index(chances[1]) > start
+
+
+def test_an_early_win_in_a_sport_not_measured_says_so_and_credits_nothing() -> None:
+    entry = promotion("early_win", margin=10, max_stake=25, sport=NFL)
+
+    text = report(entry)
+
+    assert (
+        "  The tool values no Early Win for the NFL: how often a team that goes up by a margin "
+        "still loses was measured only for the NBA."
+    ) in text.splitlines()
+    assert EARLY_WIN_NOTE not in text
+    assert "Up by 10" not in text

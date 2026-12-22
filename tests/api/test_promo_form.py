@@ -130,6 +130,36 @@ def test_a_promotion_added_is_listed_as_the_command_line_lists_it(
     )
 
 
+def test_an_early_win_added_is_written_with_its_lead(
+    client: TestClient, settings: Settings
+) -> None:
+    early_win = {
+        "name": "Ten up",
+        "book": "draftkings",
+        "kind": "early_win",
+        "margin": 10,
+        "max_stake": 25,
+    }
+
+    response = add(client, early_win)
+
+    assert response.status_code == 200
+    assert flat(response.json()["lines"])[:2] == [
+        "Added to the promotions file:",
+        "Ten up: DraftKings Early Win: a moneyline paid as a win once its team leads by 10 "
+        "points, stake up to $25.00",
+    ]
+    # The NBA is its sport unless another is named, so the file leaves it out.
+    assert settings.promos_file.read_text(encoding="utf-8") == (
+        "[[promotion]]\n"
+        'name = "Ten up"\n'
+        'book = "draftkings"\n'
+        'kind = "early_win"\n'
+        "margin = 10\n"
+        "max_stake = 25\n"
+    )
+
+
 def test_the_page_lists_each_promotion_by_its_name_once_added(client: TestClient) -> None:
     empty = client.get(PROMOS).json()
     assert empty["entered"] == []
@@ -315,6 +345,22 @@ def refusal(*problems: str) -> str:
                 "kickoff_to": "Sunday",
             },
             ["Day of the game: a day, such as 2026-12-20."],
+        ),
+        ({"kind": "early_win", "max_stake": 25}, ["Fill in Lead it needs, in points."]),
+        (
+            {"kind": "early_win", "margin": 25, "max_stake": 25},
+            [
+                "Lead it needs, in points: Early Win was measured for leads of 5 to 20 points, "
+                "not 25."
+            ],
+        ),
+        (
+            {"kind": "early_win", "margin": 10.5, "max_stake": 25},
+            ["Lead it needs, in points: a whole number of points, such as 10."],
+        ),
+        (
+            {"kind": "early_win", "margin": 10},
+            ["Fill in Stake up to, in dollars."],
         ),
         (
             {"markets": ["outrights"], "sport": " ", "kickoff_to": "2026-12-13"},

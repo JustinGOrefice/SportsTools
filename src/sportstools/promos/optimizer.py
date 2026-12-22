@@ -38,7 +38,7 @@ from sportstools.odds.maths import Hedge, MarginMethod, american_from_decimal
 from sportstools.odds.models import BOOK_NAMES, Event, Market, Outcome
 from sportstools.odds.pa_markets import LIST_NAME, PaMarkets
 from sportstools.odds.the_odds_api import NFL
-from sportstools.promos import valuation
+from sportstools.promos import early_win, valuation
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import (
     AnyPromotion,
@@ -46,6 +46,7 @@ from sportstools.promos.models import (
     BonusBet,
     BoostedPrice,
     DepositMatch,
+    EarlyWin,
     NoSweat,
     ParlayBoost,
     ParlayInsurance,
@@ -129,6 +130,24 @@ SPORT_NAMES: dict[str, str] = {
     "icehockey_nhl": "the NHL",
     "baseball_mlb": "MLB",
 }
+
+# Why an Early Win is valued for no sport but those in `early_win.MEASURED_SPORTS`.
+EARLY_WIN_UNMEASURED = (
+    "how often a team that goes up by a margin still loses was measured only for the NBA"
+)
+# What an Early Win says when moneylines it would take were left out for their chances.
+EARLY_WIN_OUT_OF_RANGE = (
+    f"Left out: moneylines whose fair chance is under {early_win.LOWEST_CHANCE:.0%} or over "
+    f"{early_win.HIGHEST_CHANCE:.0%}, past the chances Early Win was measured at."
+)
+# Under this fair chance, an Early Win's figure ran a little high on the seasons measured.
+LONG_UNDERDOG = 0.2
+EARLY_WIN_LONG_UNDERDOG = (
+    f"For a team with under a {LONG_UNDERDOG:.0%} chance of winning, the chance of leading and "
+    "losing, and so the value, may be a little high: over the seasons measured, teams with a "
+    "10% to 20% chance led by 10 and lost about a fifth less often than the figure says, and "
+    "a little less often at the other leads."
+)
 
 # Why a futures bet has no hedge, as a parlay has none.
 FUTURES_NO_HEDGE = (
@@ -227,13 +246,10 @@ def recommend(  # noqa: PLR0913 - the list and the player teams are optional, by
                 _with_pushes(_boosted_game(promotion, events, now, method, offered))
             )
             continue
-        left_out = (
-            offered.unlisted(promotion.book, promotion.sports, promotion.markets) if offered else []
-        )
-        if len(left_out) == len(promotion.sports) * len(promotion.markets):
-            recommendations.append(
-                Recommendation(promotion, remarks=(_none_listed(promotion, left_out),))
-            )
+        sports = _sports_valued(promotion)
+        left_out = offered.unlisted(promotion.book, sports, promotion.markets) if offered else []
+        if len(left_out) == len(sports) * len(promotion.markets):
+            recommendations.append(_nothing_to_read(promotion, left_out))
             continue
         props = promotion.prop_markets if isinstance(promotion, ProfitBoost | ParlayBoost) else ()
         chances = fair_chances(games, method)
@@ -243,6 +259,8 @@ def recommend(  # noqa: PLR0913 - the list and the player teams are optional, by
         legs = _legs(promotion, games, chances, offered, props)
         if isinstance(promotion, ParlayBoost | ParlayInsurance):
             found = _parlay_recommendation(promotion, legs, players)
+        elif isinstance(promotion, EarlyWin):
+            found = _early_win(promotion, legs, offered)
         else:
             found = _single_recommendation(
                 promotion, games, legs, method, offered=offered, players=players
@@ -287,6 +305,8 @@ def _with_unmeasured(found: Recommendation) -> Recommendation:
     alone that covers none of the sports measured says it in place of "none fits".
     """
     promotion = found.promotion
+    if isinstance(promotion, EarlyWin):
+        return _early_win_unmeasured(found, promotion)
     if isinstance(promotion, ParlayBoost):
         alone = promotion.parlay_type == "same_game"
     elif isinstance(promotion, ProfitBoost) and promotion.parlays:
@@ -310,6 +330,27 @@ def _with_unmeasured(found: Recommendation) -> Recommendation:
     # A promotion with no play says why in place of the usual line, so it is kept.
     kept = found.remarks or (() if found.unhedged else (NO_FIT,))
     said = f"The tool lists no same-game parlays for {sports}: {UNMEASURED}."
+    return replace(found, remarks=(*kept, said))
+
+
+def _early_win_unmeasured(found: Recommendation, promotion: EarlyWin) -> Recommendation:
+    """An Early Win, saying which of its sports the tool does not value it for.
+
+    For a promotion with no sport measured, the line takes the place of the one that says
+    none fits. For one with some, it follows the play.
+    """
+    unmeasured = [
+        SPORT_NAMES.get(sport, sport)
+        for sport in promotion.sports
+        if sport not in early_win.MEASURED_SPORTS
+    ]
+    if not unmeasured:
+        return found
+    said = f"The tool values no Early Win for {_and(unmeasured)}: {EARLY_WIN_UNMEASURED}."
+    if len(unmeasured) == len(promotion.sports):
+        return replace(found, remarks=(said, *found.remarks))
+    # A promotion with no play says why in place of the usual line, so it is kept.
+    kept = found.remarks or (() if found.unhedged else (NO_FIT,))
     return replace(found, remarks=(*kept, said))
 
 
@@ -342,9 +383,26 @@ def _single_recommendation(  # noqa: PLR0913 - what a single bet's search needs
     return found
 
 
+def _sports_valued(promotion: AnyPromotion) -> tuple[str, ...]:
+    """The sports a promotion is valued in: for an Early Win, those it was measured for,
+    and for every other kind, every sport it covers."""
+    return promotion.valued_sports if isinstance(promotion, EarlyWin) else promotion.sports
+
+
+def _nothing_to_read(
+    promotion: AnyPromotion, left_out: Sequence[tuple[str, str]]
+) -> Recommendation:
+    """A promotion none of whose markets is read: the list has none of them at its book, or
+    it is an Early Win for no sport it was measured for, which says so in place of that."""
+    if not isinstance(promotion, EarlyWin):
+        return Recommendation(promotion, remarks=(_none_listed(promotion, left_out),))
+    said = (_none_listed(promotion, left_out),) if promotion.valued_sports else ()
+    return _with_unmeasured(Recommendation(promotion, remarks=said))
+
+
 def _markets_named(promotion: AnyPromotion, left_out: Sequence[tuple[str, str]]) -> str:
     """The markets left out, with their sport when the promotion covers more than one."""
-    if len(promotion.sports) == 1:
+    if len(_sports_valued(promotion)) == 1:
         return ", ".join(market for _, market in left_out)
     return ", ".join(f"{market} for {sport}" for sport, market in left_out)
 
@@ -352,7 +410,7 @@ def _markets_named(promotion: AnyPromotion, left_out: Sequence[tuple[str, str]])
 def _none_listed(promotion: AnyPromotion, left_out: Sequence[tuple[str, str]]) -> str:
     """What a promotion is told when the list has none of its markets at its book."""
     book = BOOK_NAMES.get(promotion.book, promotion.book)
-    sports = ", ".join(promotion.sports)
+    sports = ", ".join(_sports_valued(promotion))
     return (
         f"None of its markets is on {LIST_NAME} at {book} for {sports}: "
         f"{_markets_named(promotion, left_out)}. Add one to pa-markets.toml once you have "
@@ -548,6 +606,56 @@ def _best_single(
     elif hedged is None and offered is not None:
         no_hedge = _hedge_unlisted(promotion, promotion.markets, offered)
     return Recommendation(promotion, unhedged, hedged, no_hedge=no_hedge)
+
+
+def lead_and_lose(promotion: EarlyWin, leg: Leg) -> float:
+    """The measured chance that a moneyline's team leads by the promotion's margin and loses."""
+    return early_win.lead_and_lose(leg.probability, promotion.margin)
+
+
+def _early_win(
+    promotion: EarlyWin, legs: Sequence[Leg], offered: PaMarkets | None
+) -> Recommendation:
+    """The best moneyline for an Early Win, with and without a hedge.
+
+    Only the sports it was measured for are valued, and only teams whose fair chance is
+    in the range measured. A bet is paid as a win with the team's fair chance and its
+    measured chance of leading by the margin and losing, added. The hedge is the other
+    team's moneyline at the owner's other book, staked to even out the team winning and
+    the team losing without the lead: when it leads and loses, both are paid. That chance
+    of both is what the hedge keeps, so the hedged bets are ranked by expected value too,
+    not by the amount locked in, which a hedge on any moneyline holds near nothing.
+    """
+    measured = [leg for leg in legs if leg.event.sport in early_win.MEASURED_SPORTS]
+    taken = [leg for leg in measured if promotion.accepts(leg.price)]
+    usable = [leg for leg in taken if early_win.in_range(leg.probability)]
+    unhedged: Option | None = None
+    hedged: Option | None = None
+    for leg in usable:
+        extra = lead_and_lose(promotion, leg)
+        played = valuation.early_win(promotion.max_stake, leg.price)
+        value = played.expected_value(valuation.paid_chance(leg.probability, extra))
+        if unhedged is None or value > unhedged.expected_value:
+            unhedged = Option((leg,), played.stake, value)
+        hedge_leg = _hedge_leg(promotion, leg, offered)
+        if hedge_leg is None:
+            continue
+        hedge = played.hedge(hedge_leg.price)
+        both = valuation.early_win_hedged(hedge, hedge_leg.price, leg.probability, extra)
+        if hedged is None or both > hedged.expected_value:
+            hedged = Option((leg,), played.stake, both, hedge_leg, hedge)
+    remarks: tuple[str, ...] = ()
+    if len(usable) < len(taken):
+        remarks = (EARLY_WIN_OUT_OF_RANGE,) if unhedged else (NO_FIT, EARLY_WIN_OUT_OF_RANGE)
+    if any(
+        option is not None and option.legs[0].probability < LONG_UNDERDOG
+        for option in (unhedged, hedged)
+    ):
+        remarks = (*remarks, EARLY_WIN_LONG_UNDERDOG)
+    no_hedge = None
+    if hedged is None and offered is not None:
+        no_hedge = _hedge_unlisted(promotion, promotion.markets, offered)
+    return Recommendation(promotion, unhedged, hedged, remarks, no_hedge)
 
 
 def _futures(found: Recommendation, games: Sequence[Event], method: MarginMethod) -> Recommendation:

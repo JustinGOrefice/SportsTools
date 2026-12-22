@@ -74,6 +74,7 @@ BOXES = {
     "pick": Box("Pick"),
     "point": Box("Line", "a number, such as 29.5"),
     "player": Box("Player"),
+    "margin": Box("Lead it needs, in points", "a whole number of points, such as 10"),
 }
 
 # Where one kind's box for a setting has a label of its own.

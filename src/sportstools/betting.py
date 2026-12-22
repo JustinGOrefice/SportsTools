@@ -19,6 +19,7 @@ from sportstools.odds.the_odds_api import NFL, ODDS_MAX_AGE, KeptPrices, credit_
 from sportstools.promos.models import (
     AnyPromotion,
     BoostedPrice,
+    EarlyWin,
     ParlayBoost,
     ProfitBoost,
     PromoFileError,
@@ -59,12 +60,13 @@ def promo_markets(active: Sequence[AnyPromotion], offered: PaMarkets) -> dict[st
     market the Pennsylvania markets list does not have at the promotion's book, for that
     sport, is not. A boosted price is left out, and so are the player props and alternate
     lines of a profit boost or a parlay boost: they are read one game at a time, by
-    `game_reads`.
+    `game_reads`. An Early Win reads only the sports it was measured for, the only ones it
+    is valued in.
     """
     searching = [promotion for promotion in active if not isinstance(promotion, BoostedPrice)]
     wanted: dict[str, set[str]] = {}
     for promotion in searching:
-        for sport in promotion.sports:
+        for sport in _sports_read(promotion):
             listed = {
                 market
                 for market in main_markets(promotion)
@@ -73,6 +75,11 @@ def promo_markets(active: Sequence[AnyPromotion], offered: PaMarkets) -> dict[st
             if listed:
                 wanted.setdefault(sport, set()).update(listed)
     return {sport: sorted(markets) for sport, markets in sorted(wanted.items())}
+
+
+def _sports_read(promotion: AnyPromotion) -> tuple[str, ...]:
+    """The sports whose main markets a promotion reads."""
+    return promotion.valued_sports if isinstance(promotion, EarlyWin) else promotion.sports
 
 
 def boosted_listed(promotion: BoostedPrice, offered: PaMarkets) -> bool:

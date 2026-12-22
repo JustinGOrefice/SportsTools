@@ -1406,7 +1406,7 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
 ```
 
 - **Kinds.** Bonus bets, profit boosts, no-sweat bets, deposit matches, bet-and-get offers,
-  parlay boosts, parlay insurance and a boosted price on one named bet.
+  parlay boosts, parlay insurance, a boosted price on one named bet and Early Win.
   `promos.example.toml` shows the settings for each.
 - **A parlay boost that grows with each leg**, such as 5% on two legs up to 105%, takes
   `boost_by_legs = { 2 = 5, 3 = 10, 4 = 20 }` in place of `boost` and `legs`, as the
@@ -1517,6 +1517,26 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   teams, is not guessed at: the report names the bets it fits. It
   also shows what the books pay for the same bet without the boost, and the hedge when
   your other book prices the other side.
+- **Early Win**, which FanDuel and DraftKings both run, pays a moneyline as a win once its
+  team leads by a margin at any point in the game, overtime included, or wins at the end.
+  FanDuel's "10 up to win" is `kind = "early_win"` with `margin = 10`; DraftKings' margin
+  may differ. It takes `max_stake` and the limits every kind takes, and it is valued for
+  NBA moneylines alone, so the NBA is its sport unless another is named. The tool ranks
+  each NBA moneyline it can price by expected value: the bet is paid as a win with the
+  team's fair chance plus the chance it leads by the margin and still loses, which the
+  report shows beside the play. That chance was measured on 5,879 NBA regular-season games
+  from 2021-22 to mid-March 2026, by `scripts/early_win.py`, for whole margins of 5 to 20
+  points; any other margin is refused. Up by 10, it is about 15% for an even game, 17.5%
+  for a team with a 20% chance and 7% for one with 80%. A team whose fair chance is under
+  6% or over 94% is left out, and for one under 20% the report says the figure may be a
+  little high. The hedge is the other team's moneyline at your other book: when the team
+  leads and loses, both are paid. A promotion for another sport says why it is not valued
+  there, and its prices are not read. The play-by-play is from SportsDataverse's ESPN
+  release (Data: SportsDataverse (sportsdataverse.org), CC BY 4.0) and the closing win
+  chances from Bet Better (betbetter.world),
+  [10.17632/5mygfmbjsj.1](https://doi.org/10.17632/5mygfmbjsj.1), CC BY 4.0. Neither is
+  kept in the repository; `ROADMAP.md` has the figures and the check on seasons the fit
+  did not see ([#189](https://github.com/JustinGOrefice/SportsTools/issues/189)).
 - **A line with one side.** Books show a player's main line with an over and an under,
   and his other lines, such as "25 points or more", with the over alone. A margin cannot
   be taken out of one price. So a book that shows a boosted price's line that way counts
@@ -1538,7 +1558,8 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   on average at that chance. Both are estimates.
 - **Best play** has the highest expected value. **With a hedge** has the most profit that
   is locked in by betting the other side at your other book, and it can be a different
-  bet. Parlays get no hedge.
+  bet; for an Early Win, whose hedge locks in about nothing, it has the highest expected
+  value with the hedge. Parlays get no hedge.
 - A bonus bet you would win from a promotion counts at 70% of its face value unless the
   promotion sets `bonus_bet_value`. `bets report` measures what your own bonus bets
   returned and were worth at the close ([Bet log](#bet-log)), to replace the 70% once

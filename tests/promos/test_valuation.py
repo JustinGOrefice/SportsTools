@@ -124,6 +124,47 @@ def test_a_deposit_match_costs_the_margin_on_its_wagering() -> None:
     assert position.expected_value(1 / 1.9) == pytest.approx(100.0)
 
 
+def test_an_early_win_is_an_ordinary_bet_paid_more_often() -> None:
+    position = valuation.early_win(25.0, 2.5)
+
+    assert position == Position(25.0, pytest.approx(37.5), -25.0)
+    # Paid as a win when the team wins, 40%, or leads by the margin and loses, 15%.
+    paid = valuation.paid_chance(0.4, 0.15)
+    assert paid == pytest.approx(0.55)
+    assert position.expected_value(paid) == pytest.approx(0.55 * 37.5 - 0.45 * 25.0)
+
+
+def test_a_team_cannot_win_and_lead_and_lose_more_than_every_time() -> None:
+    with pytest.raises(ValueError, match="cannot also lead and lose"):
+        valuation.paid_chance(0.9, 0.2)
+    with pytest.raises(ValueError, match="probability"):
+        valuation.paid_chance(0.5, -0.1)
+    with pytest.raises(ValueError, match="probability"):
+        valuation.paid_chance(1.5, 0.0)
+
+
+def test_an_early_win_with_a_hedge_is_paid_twice_when_its_team_leads_and_loses() -> None:
+    position = valuation.early_win(25.0, 2.5)
+    hedge = position.hedge(1.6)
+
+    # The hedge evens out the team winning and losing without the lead.
+    assert hedge.stake == pytest.approx(39.06)
+    assert hedge.profit_if_bet_wins == pytest.approx(37.5 - 39.06)
+    assert hedge.profit_if_hedge_wins == pytest.approx(-25.0 + 39.06 * 0.6)
+    # Leading and losing pays the bet as a win and the hedge as the winner it is.
+    both = valuation.both_paid(hedge, 1.6)
+    assert both == pytest.approx(37.5 + 39.06 * 0.6)
+    assert valuation.early_win_hedged(hedge, 1.6, 0.4, 0.15) == pytest.approx(
+        0.4 * hedge.profit_if_bet_wins + 0.15 * both + 0.45 * hedge.profit_if_hedge_wins
+    )
+    # With no chance of leading and losing, it is an ordinary hedged bet.
+    assert valuation.early_win_hedged(hedge, 1.6, 0.4, 0.0) == pytest.approx(
+        0.4 * hedge.profit_if_bet_wins + 0.6 * hedge.profit_if_hedge_wins
+    )
+    with pytest.raises(ValueError, match="cannot also lead and lose"):
+        valuation.early_win_hedged(hedge, 1.6, 0.9, 0.2)
+
+
 def test_parlay_price_and_chance() -> None:
     assert valuation.parlay_price([2.0, 1.5, 3.0]) == pytest.approx(9.0)
     assert valuation.parlay_probability([0.5, 0.6, 0.3]) == pytest.approx(0.09)
@@ -191,6 +232,8 @@ def test_amounts_of_money_are_checked(amount: float) -> None:
         valuation.bet_and_get(5.0, 2.0, amount)
     with pytest.raises(ValueError, match="amount of money"):
         valuation.parlay_insurance(amount, [2.0], [0.5], 0.7)
+    with pytest.raises(ValueError, match="amount of money"):
+        valuation.early_win(amount, 2.0)
 
 
 @pytest.mark.parametrize("price", [1.0, 0.5, float("nan")])
@@ -203,3 +246,7 @@ def test_prices_are_checked(price: float) -> None:
         valuation.bet_and_get(5.0, price, 100.0)
     with pytest.raises(ValueError, match="price"):
         valuation.deposit_match(100.0, 1000.0, price)
+    with pytest.raises(ValueError, match="price"):
+        valuation.early_win(25.0, price)
+    with pytest.raises(ValueError, match="price"):
+        valuation.both_paid(valuation.early_win(25.0, 2.0).hedge(2.0), price)

@@ -12,9 +12,10 @@ from datetime import datetime, time, timedelta, tzinfo
 
 from sportstools.bets.bankroll import Standing
 from sportstools.odds.consensus import TRUSTED_BOOKS, TYPICAL_ESTIMATE_MISS, FairChance, family
-from sportstools.odds.maths import EVEN_MONEY, american_from_decimal
+from sportstools.odds.maths import EVEN_MONEY, Hedge, american_from_decimal
 from sportstools.odds.metered import Spent
 from sportstools.odds.models import BOOK_NAMES, MONEYLINE, OUTRIGHTS, SPREADS, Usage
+from sportstools.promos.early_win import GAMES_MEASURED
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import (
     END_OF_DAY,
@@ -24,15 +25,16 @@ from sportstools.promos.models import (
     BonusBet,
     BoostedPrice,
     DepositMatch,
+    EarlyWin,
     NoSweat,
     ParlayBoost,
     ParlayInsurance,
     ProfitBoost,
     Promotion,
 )
-from sportstools.promos.optimizer import NO_FIT, Option, Recommendation
+from sportstools.promos.optimizer import NO_FIT, Option, Recommendation, lead_and_lose
 from sportstools.promos.same_game import SameGameCheck, SameGameParlay, boost_for
-from sportstools.promos.valuation import parlay_price, parlay_probability
+from sportstools.promos.valuation import both_paid, parlay_price, parlay_probability
 
 NOTES = (
     "Expected value is the average profit in dollars if the same bet were made many times.",
@@ -42,6 +44,14 @@ NOTES = (
     "and without a hedge. The choice is yours.",
     "Each promotion's own terms apply, and the tool checks only the limits entered with it.",
     "Every bet is placed by you, by hand, in your own account, while in Pennsylvania.",
+)
+
+# The sources Early Win's figures were measured on, credited as their licences ask.
+EARLY_WIN_NOTE = (
+    "Early Win's chances of leading and losing were measured on NBA play-by-play from "
+    "SportsDataverse's ESPN release (Data: SportsDataverse (sportsdataverse.org), CC BY 4.0) "
+    "and closing win chances from Bet Better (betbetter.world), "
+    "https://doi.org/10.17632/5mygfmbjsj.1 (CC BY 4.0)."
 )
 
 # The most the games read one at a time may cost in one run of `promos`, in credits.
@@ -192,6 +202,11 @@ def _offer(promotion: AnyPromotion) -> str:
                 f"boosted price: {_named_bet(promotion)} at {promotion.odds:+g}, stake up to "
                 f"{money(promotion.max_stake)}"
             )
+        case EarlyWin():
+            offer = (
+                f"Early Win: a moneyline paid as a win once its team leads by "
+                f"{promotion.margin} points, stake up to {money(promotion.max_stake)}"
+            )
         case _:  # a bet-and-get, the only kind left
             offer = _bet_and_get_offer(promotion)
     return offer
@@ -265,7 +280,11 @@ def limits(promotion: AnyPromotion) -> list[str]:
         parts.append(PARLAY_TYPES[promotion.parlay_type])
     if promotion.futures:
         parts.append(f"a futures bet on who wins {', '.join(promotion.sports)}")
-    elif promotion.markets != Promotion.model_fields["markets"].default:
+    elif (
+        not isinstance(promotion, EarlyWin)
+        and promotion.markets != Promotion.model_fields["markets"].default
+    ):
+        # An Early Win is on moneylines alone, as its kind says.
         parts.append(f"markets: {', '.join(promotion.markets)}")
     if promotion.games:
         named = "outcomes" if promotion.futures else "games"
@@ -363,6 +382,19 @@ def _leg_lines(leg: Leg, now: datetime) -> list[str]:
     if chance.estimated:
         lines.append(f"      {_estimated(chance)}")
     return lines
+
+
+def _early_win_lines(promotion: AnyPromotion, leg: Leg) -> list[str]:
+    """For an Early Win: how often the team leads by the margin and loses, as measured, and
+    so how often the bet is paid."""
+    if not isinstance(promotion, EarlyWin):
+        return []
+    extra = lead_and_lose(promotion, leg)
+    return [
+        f"      Up by {promotion.margin} and still lost: {extra:.1%} at this chance, as "
+        f"measured on {GAMES_MEASURED:,} NBA games. Paid as a win {leg.probability + extra:.1%} "
+        "of the time."
+    ]
 
 
 def _estimated(chance: FairChance) -> str:
@@ -480,6 +512,7 @@ def _unhedged(
         lines = ["  The bet, at its boosted price:"]
     for leg in option.legs:
         lines += _leg_lines(leg, now)
+        lines += _early_win_lines(promotion, leg)
     if parlay:
         price = parlay_price([leg.price for leg in option.legs])
         chance = parlay_probability([leg.probability for leg in option.legs])
@@ -547,6 +580,7 @@ def _hedged(recommendation: Recommendation, now: datetime, standing: Standing | 
     lines = ["  With a hedge, on the same bet:" if same else "  With a hedge, on a different bet:"]
     if not same:
         lines += _leg_lines(option.legs[0], now)
+        lines += _early_win_lines(promotion, option.legs[0])
         lines.append(f"    {_stake(promotion, option)}")
         lines += _stake_warning(promotion, option, standing)
     hedge = option.hedge
@@ -560,7 +594,21 @@ def _hedged(recommendation: Recommendation, now: datetime, standing: Standing | 
         f"first bet wins, {money(hedge.profit_if_hedge_wins)} if the hedge wins."
     )
     lines += _not_cash(promotion)
+    lines += _both_paid(promotion, option, option.hedge_leg, hedge)
     return lines
+
+
+def _both_paid(promotion: AnyPromotion, option: Option, hedge_leg: Leg, hedge: Hedge) -> list[str]:
+    """For an Early Win with a hedge: what both bets pay when the team leads and loses."""
+    if not isinstance(promotion, EarlyWin):
+        return []
+    (leg,) = option.legs
+    extra = lead_and_lose(promotion, leg)
+    return [
+        f"    If its team goes up by {promotion.margin} and loses, both are paid: "
+        f"{money(both_paid(hedge, hedge_leg.price))}, {extra:.1%} of the time. Expected value "
+        f"with the hedge: {money(option.expected_value)}."
+    ]
 
 
 def _not_cash(promotion: AnyPromotion) -> list[str]:
@@ -927,6 +975,11 @@ def footnotes(report: PromoReport) -> list[str]:
     if not report.recommendations:
         return []
     notes = list(NOTES)
+    if any(
+        isinstance(recommendation.promotion, EarlyWin) and recommendation.unhedged is not None
+        for recommendation in report.recommendations
+    ):
+        notes.append(EARLY_WIN_NOTE)
     if report.spent is not None:
         notes.append(spent_note(report.spent))
     if report.usage is not None:

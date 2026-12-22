@@ -21,7 +21,8 @@ type Kind =
   | "bet_and_get"
   | "parlay_boost"
   | "parlay_insurance"
-  | "boosted_price";
+  | "boosted_price"
+  | "early_win";
 
 const KINDS: [Kind, string][] = [
   ["bonus_bet", "Bonus bet"],
@@ -32,7 +33,13 @@ const KINDS: [Kind, string][] = [
   ["parlay_boost", "Parlay boost"],
   ["parlay_insurance", "Parlay insurance"],
   ["boosted_price", "Boosted price"],
+  ["early_win", "Early Win"],
 ];
+
+/** The sport a kind is for when the file names none: the NBA for an Early Win, else the NFL. */
+function defaultSport(kind: Kind): string {
+  return kind === "early_win" ? "basketball_nba" : "americanfootball_nfl";
+}
 
 /** The kinds that can be used on a futures bet: who wins a competition. */
 const TAKE_FUTURES = new Set<Kind>(["bonus_bet", "profit_boost", "no_sweat"]);
@@ -138,6 +145,8 @@ interface Draft {
   point: string;
   player: string;
   gameDay: string;
+  /** An Early Win's lead, in points. */
+  margin: string;
 }
 
 const EMPTY: Draft = {
@@ -191,6 +200,7 @@ const EMPTY: Draft = {
   point: "",
   player: "",
   gameDay: "",
+  margin: "",
 };
 
 /** One name alone, or a list of them, as the file takes a sport or a market. */
@@ -203,10 +213,10 @@ function ticked(value: boolean): true | undefined {
   return value ? true : undefined;
 }
 
-/** The sport, or sports, a promotion on a game is for. The NFL is the file's default. */
+/** The sport, or sports, a promotion on a game is for. The kind's own is the file's default. */
 function sportOf(draft: Draft): string | string[] | undefined {
   if (draft.sport === ANOTHER) return oneOrMore(list(draft.sports));
-  return draft.sport === "americanfootball_nfl" ? undefined : draft.sport;
+  return draft.sport === defaultSport(draft.kind) ? undefined : draft.sport;
 }
 
 /**
@@ -214,6 +224,8 @@ function sportOf(draft: Draft): string | string[] | undefined {
  * prop, is the file's default, which is left to it.
  */
 function marketsOf(draft: Draft): string[] | undefined {
+  // An Early Win is on moneylines alone, which is its file default.
+  if (draft.kind === "early_win") return undefined;
   const takesProps = TAKE_PROPS.has(draft.kind);
   const props = takesProps ? (list(draft.props) ?? []) : [];
   const ticked = (markets: [string, string][]) =>
@@ -310,6 +322,8 @@ function offer(draft: Draft): Record<string, unknown> {
         point: figure(draft.point),
       };
     }
+    case "early_win":
+      return { margin: figure(draft.margin), max_stake: figure(draft.maxStake) };
   }
 }
 
@@ -451,7 +465,7 @@ export function AddPromotion({ onAdded }: { onAdded: () => void }) {
       (changed) => {
         setSending({ status: "done", changed });
         // The next promotion starts empty but for its book and its kind.
-        setDraft({ ...EMPTY, book: draft.book, kind: draft.kind });
+        setDraft({ ...EMPTY, book: draft.book, kind: draft.kind, sport: defaultSport(draft.kind) });
         onAdded();
       },
       (error: unknown) => {
@@ -549,7 +563,14 @@ export function AddPromotion({ onAdded }: { onAdded: () => void }) {
             value={kind}
             onChange={(event) => {
               const picked = KINDS.find(([value]) => value === event.target.value);
-              if (picked !== undefined) set("kind", picked[0]);
+              if (picked === undefined) return;
+              const [chosen] = picked;
+              // An Early Win is for the NBA, so picking it picks the NBA too.
+              setDraft((now) => ({
+                ...now,
+                kind: chosen,
+                sport: chosen === "early_win" ? defaultSport(chosen) : now.sport,
+              }));
             }}
           >
             {KINDS.map(([value, shown]) => (
@@ -730,6 +751,18 @@ export function AddPromotion({ onAdded }: { onAdded: () => void }) {
             {counted}
           </>
         )}
+        {kind === "early_win" && (
+          <>
+            <Field
+              id="promo-margin"
+              label="Lead it needs, in points"
+              hint="The lead that pays it as a win, such as 10 for 10 up to win."
+            >
+              {text("margin", "promo-margin", { hinted: true })}
+            </Field>
+            {stakeUpTo}
+          </>
+        )}
         {kind === "boosted_price" && (
           <>
             <Field id="promo-odds" label="Boosted odds" hint="As the promotion shows them, such as +130.">
@@ -790,27 +823,29 @@ export function AddPromotion({ onAdded }: { onAdded: () => void }) {
           ) : (
             <>
               {sport}
-              <fieldset className="choice">
-                <legend>Markets</legend>
-                {marketChoices(kind).map(([market, shown]) => (
-                  <label key={market}>
-                    <input
-                      type="checkbox"
-                      checked={draft.markets.includes(market)}
-                      onChange={(event) => {
-                        const on = event.target.checked;
-                        setDraft((now) => ({
-                          ...now,
-                          markets: on
-                            ? [...now.markets, market]
-                            : now.markets.filter((each) => each !== market),
-                        }));
-                      }}
-                    />{" "}
-                    {shown}
-                  </label>
-                ))}
-              </fieldset>
+              {kind !== "early_win" && (
+                <fieldset className="choice">
+                  <legend>Markets</legend>
+                  {marketChoices(kind).map(([market, shown]) => (
+                    <label key={market}>
+                      <input
+                        type="checkbox"
+                        checked={draft.markets.includes(market)}
+                        onChange={(event) => {
+                          const on = event.target.checked;
+                          setDraft((now) => ({
+                            ...now,
+                            markets: on
+                              ? [...now.markets, market]
+                              : now.markets.filter((each) => each !== market),
+                          }));
+                        }}
+                      />{" "}
+                      {shown}
+                    </label>
+                  ))}
+                </fieldset>
+              )}
               {TAKE_PROPS.has(kind) && (
                 <Field
                   id="promo-props"
