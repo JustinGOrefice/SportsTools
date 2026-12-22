@@ -108,6 +108,13 @@ class Side:
         """Whether any starter's game has kicked off, so the team has points so far."""
         return any(entry.basis in (Basis.SCORED, Basis.LIVE) for entry in self.entries)
 
+    @property
+    def locked(self) -> bool:
+        """Whether every starter's game has kicked off, so none of them can be changed."""
+        return bool(self.entries) and all(
+            entry.basis in (Basis.SCORED, Basis.LIVE) for entry in self.entries
+        )
+
     def without_scores(self) -> tuple[Entry, ...]:
         """The starters who count for nothing as they stand: empty, out, on a bye or teamless."""
         return tuple(
@@ -182,6 +189,8 @@ class MatchupOutlook:
     swaps: tuple[Swap, ...] = ()
     # The round's other week, when it lasts two weeks. Every chance above is for the round.
     other: OtherWeek | None = None
+    # Whether every game of the week has kicked off, so the lineup can no longer change.
+    locked: bool = False
 
     @property
     def best(self) -> Side:
@@ -393,12 +402,14 @@ def assess(  # noqa: PLR0913, PLR0917 - the matchup's parts, as the caller has r
     now: datetime,
     scored: Mapping[str, float],
     other: OtherWeek | None = None,
+    *,
+    locked: bool = False,
 ) -> MatchupOutlook:
     """The chance to win with the lineup as set and as recommended, and the swaps that help.
 
     `mine` is the lineup as set, `advice` the start/sit engine's calls for it and `scored`
     Sleeper's points so far by player id, for both teams. With `other`, the round's other
-    week, every chance is for the round.
+    week, every chance is for the round. `locked` says every game of the week has kicked off.
     """
     chance = win_chance(mine, opponent, other=other)
     recommended = recommended_chance = None
@@ -407,7 +418,14 @@ def assess(  # noqa: PLR0913, PLR0917 - the matchup's parts, as the caller has r
         recommended = side(mine.team_name, starters, now, scored)
         recommended_chance = win_chance(recommended, opponent, other=other)
     outlook = MatchupOutlook(
-        mine, opponent, chance, advice.changes, recommended, recommended_chance, other=other
+        mine,
+        opponent,
+        chance,
+        advice.changes,
+        recommended,
+        recommended_chance,
+        other=other,
+        locked=locked,
     )
     swaps = _swaps(advice, outlook.best, opponent, outlook.best_chance, now, other)
     return replace(outlook, swaps=swaps)

@@ -12,6 +12,7 @@ from sportstools.waivers.targets import (
     MAX_WATCHED,
     NO_PLAYERS,
     STASH_MARGIN,
+    Bid,
     WaiverAdvice,
     WeekOutlooks,
     find_targets,
@@ -101,7 +102,34 @@ def test_the_horizon_after_the_fantasy_season_is_the_week_itself() -> None:
 def test_a_bid_follows_the_size_of_the_gain(
     gain: float, lineup_points: float, budget_left: int, bid: int
 ) -> None:
-    assert suggested_bid(gain, lineup_points, budget_left) == bid
+    assert suggested_bid(gain, lineup_points, budget_left) == Bid(bid)
+
+
+@pytest.mark.parametrize(
+    ("gain", "rival", "last_run", "bid"),
+    [
+        (4.0, 30, False, Bid(20)),  # no other team can bid that much, so the bid stands
+        (4.0, 19, False, Bid(20, 19)),  # already a dollar over the most another team has
+        (4.0, 6, False, Bid(7, 6)),  # held to a dollar over it
+        (4.0, 0, False, Bid(1, 0)),
+        (50.0, 40, False, Bid(41, 40)),
+        (14.0, None, True, Bid(70, over_half=True)),  # the league's last week lifts the cap
+        (50.0, None, True, Bid(100, over_half=True)),
+        (4.0, None, True, Bid(20)),  # and a small gain is still a small bid in it
+        (50.0, 60, True, Bid(61, 60, over_half=True)),
+        (50.0, 40, True, Bid(41, 40)),
+    ],
+)
+def test_a_bid_counts_the_richest_rival_and_the_league_s_last_week(
+    gain: float, rival: int | None, last_run: bool, bid: Bid
+) -> None:
+    assert suggested_bid(gain, 100.0, 100, rival=rival, last_run=last_run) == bid
+
+
+def test_a_spent_budget_bids_nothing_even_in_the_last_week() -> None:
+    assert suggested_bid(50.0, 100.0, 0, rival=0, last_run=True) == Bid(0)
+    # A budget of a dollar has nothing over half of it to give.
+    assert suggested_bid(50.0, 100.0, 1, last_run=True) == Bid(1)
 
 
 def test_targets_need_at_least_one_week() -> None:
@@ -622,9 +650,34 @@ def test_a_bid_is_suggested_where_the_league_has_a_budget() -> None:
 
     # Seven points on a lineup worth 35 is a fifth of it, which the cap holds to half of
     # the budget left.
-    assert advice.targets[0].bid == suggested_bid(7.0, 35.0, 63) == 32
+    assert advice.targets[0].bid == suggested_bid(7.0, 35.0, 63) == Bid(32)
     assert advice.budget_left == 63
-    assert spent.targets[0].bid == 0
+    assert spent.targets[0].bid == Bid(0)
+
+
+def test_a_bid_counts_the_rival_budget_and_the_league_s_last_week() -> None:
+    passer, starter = player("Passer", "QB", 27.0), player("Starter", "WR", 8.0)
+    scrub, wire = player("Scrub", "WR", 1.0), player("Wire", "WR", 15.0)
+    lineup = team_lineup([("QB", passer), ("WR", starter)], [scrub])
+    outlooks = weeks([passer, starter, scrub, wire])
+
+    def bid(rival: int | None = None, *, last_run: bool = False) -> Bid | None:
+        advice = find_targets(
+            lineup,
+            ["Wire"],
+            outlooks,
+            BEFORE,
+            budget_left=63,
+            rival_budget=rival,
+            last_run=last_run,
+        )
+        return advice.targets[0].bid
+
+    assert bid(6) == Bid(7, 6)
+    assert bid(40) == Bid(32)
+    # In the league's last week a fifth of the lineup is worth the whole budget left.
+    assert bid(last_run=True) == Bid(63, over_half=True)
+    assert bid(40, last_run=True) == Bid(41, 40, over_half=True)
 
 
 def test_trending_free_agents_who_are_not_targets_are_listed_with_the_reason() -> None:

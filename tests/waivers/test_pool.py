@@ -3,6 +3,7 @@ from sportstools.waivers.pool import (
     budget_left,
     free_agents,
     open_spots,
+    rival_budget,
     rostered,
     startable_positions,
 )
@@ -101,3 +102,45 @@ def test_there_is_no_budget_in_a_league_that_does_not_bid() -> None:
     assert budget_left(priority, roster()) is None
     assert budget_left(unset, roster()) is None
     assert budget_left(LEAGUE, None) is None
+
+
+def test_the_rival_budget_is_the_most_another_team_with_players_has_left() -> None:
+    mine = roster(settings={"waiver_budget_used": 99})
+    rosters = [
+        mine,
+        roster(roster_id=2, settings={"waiver_budget_used": 90}),
+        roster(roster_id=3, settings={"waiver_budget_used": 70}),
+        # Out of a league that drops a team each week: it can claim nobody.
+        roster(
+            roster_id=4,
+            starters=None,
+            players=None,
+            reserve=None,
+            settings={"waiver_budget_used": 0},
+        ),
+        # Players on the taxi list alone still make a team that can claim.
+        roster(
+            roster_id=5,
+            starters=None,
+            players=None,
+            reserve=None,
+            taxi=["301"],
+            settings={"waiver_budget_used": 60},
+        ),
+    ]
+
+    # The team's own budget is not a rival's, however little it has left.
+    assert rival_budget(LEAGUE, rosters, mine) == 40
+    assert rival_budget(LEAGUE, rosters[:3], mine) == 30
+    assert rival_budget(LEAGUE, rosters[:3], rosters[2]) == 10
+
+
+def test_there_is_no_rival_budget_without_a_budget_a_team_or_a_rival_with_players() -> None:
+    priority = League.model_validate(league_json(settings={"waiver_type": 0, "waiver_budget": 100}))
+    mine, rival = roster(), roster(roster_id=2)
+    empty = roster(roster_id=2, starters=None, players=None, reserve=None)
+
+    assert rival_budget(priority, [mine, rival], mine) is None
+    assert rival_budget(LEAGUE, [mine, rival], None) is None
+    assert rival_budget(LEAGUE, [mine, empty], mine) is None
+    assert rival_budget(LEAGUE, [mine], mine) is None

@@ -318,6 +318,21 @@ def test_waivers_rank_the_targets_with_a_drop_and_a_bid(client: TestClient) -> N
     assert body["notes"] == [*expected, ATTRIBUTION]
 
 
+def test_waivers_bid_a_dollar_over_the_most_any_other_team_has_left(
+    recorder: Recorder, client: TestClient
+) -> None:
+    rival = recorder.sleeper.routes[f"/league/{LEAGUE_ID}/rosters"][1]
+    rival.update(players=["301"], settings={"waiver_budget_used": 95})
+
+    first = client.get(WAIVERS).json()["waivers"]["targets"][0]
+
+    # The sentence is the engine's, so the page needs nothing new to show it.
+    assert first["reasons"][0] == (
+        "Suggested bid: $6 of the $63 you have left. No other team with players has more "
+        "than $5 left."
+    )
+
+
 def test_waivers_with_no_move_worth_making(recorder: Recorder, client: TestClient) -> None:
     routes = recorder.sleeper.routes
     routes["/players/nfl"] = {
@@ -501,6 +516,25 @@ def test_matchup_in_a_two_week_round_is_for_the_round(
         "Projected score in week 16, with the lineup the start/sit engine would set"
     )
     assert matchup_report.ROUND in matchup["cautions"]
+
+
+def test_matchup_keeps_a_two_week_round_in_view_once_its_week_has_kicked_off(
+    recorder: Recorder, client: TestClient
+) -> None:
+    with_rival(recorder)
+    in_a_two_week_final(recorder, recorder.sleeper.routes[f"/league/{LEAGUE_ID}/matchups/15"])
+    # Sunday night of week 15, five hours after its every game kicked off.
+    recorder.now = recorder.now.replace(day=20, hour=23)
+
+    body = client.get(MATCHUP).json()
+
+    assert body["skipped"] is None
+    matchup = body["matchup"]
+    assert matchup["headline"][0].startswith("Chance to win the round of weeks 15 and 16: ")
+    assert matchup["headline"][3].startswith("Round score so far, from week 15: ")
+    assert matchup["headline"][4].startswith("Projected round total: ")
+    assert matchup["changes"] == []
+    assert matchup["risk"] == [f"{matchup_report.WEEK_LOCKED} Week 16's lineup is still to set."]
 
 
 def test_matchup_in_a_round_sleeper_does_not_pair_says_so(

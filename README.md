@@ -413,7 +413,8 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
   that raises the chance to win by half a percentage point or more. The spreads depend
   only on a player's position and projection size, so two players seldom differ enough in
   risk to make up for fewer points, and most weeks the report says the recommended lineup
-  is also the best chance.
+  is also the best chance. Once every starter's game has kicked off, nothing is left to
+  choose, and the report says the lineup is locked instead.
 - **A playoff round over two weeks.** When the league's playoff rounds, or its final, last
   two weeks and Sleeper pairs the same two teams in both, the chance to win is for the
   round: the team that scores more over both weeks wins it. The other week's gap is added
@@ -437,10 +438,22 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
   `start-sit` would set for each team, with today's injury statuses. When Sleeper pairs
   other teams in the round's other week, the chance is for this week alone, and the report
   says so.
+
+  Once every game of either week has kicked off, the round stays in view: its score so far,
+  its projected total and the chance to win it. In place of the riskier or steadier choice
+  the report says the lineup is locked, and in the first week that the next week's lineup
+  is still to set:
+
+  ```
+    A riskier or steadier choice
+      Every game this week has kicked off, so the lineup is locked. Week 16's lineup is still to set.
+  ```
 - A best-ball league is skipped, and so is a team with no opponent this week: a bye or an
   exit in the league's playoffs, or a league without head-to-head games. So is everything
-  once the week's last game has kicked off. A league that also plays each team against the
-  median score says that game is left out.
+  once the week's last game has kicked off, since Sleeper has the score, except in a
+  playoff round over two weeks whose other week Sleeper pairs the same two teams in, as
+  above. A league that also plays each team against the median score says that game is
+  left out.
 - `--league` looks at one league, `--week` at another week and `--source baseline` uses the
   baseline's projections in place of the usage model's.
 - The backtest checks the start/sit calls against past seasons, not this chance to win.
@@ -671,8 +684,16 @@ Synthetic League (2026), week 15: Synthetic Squad
   points and the probability that it does is more than 5 percentage points from 50%, or,
   in a dynasty league, when it is a stash.
 - **The bid**, in leagues with a waiver budget, is a rule of thumb from the size of the
-  gain this season: at most half of what you have left. It knows nothing about how your
-  league bids, or about the seasons after this one.
+  gain this season: at most half of what you have left. In the league's last week of
+  playoffs it can be all of it, in a dynasty league too, because Sleeper resets the budget
+  each season and what is left after that week is worth nothing. A bid over half says
+  why. A bid is never more than a dollar over the most any other team with players has
+  left, teams out of the playoffs included, since they can still claim, and then it says
+  so: "No other team with players has more than $5 left." A team Sleeper shows without
+  players, as it does one knocked out of a league that drops a team each week, is not
+  counted. Each team's budget left is the league's budget less what Sleeper says the team
+  has used. Beyond that the bid knows nothing about how your league bids, or about the
+  seasons after this one.
 - **Sleeper's trending adds** are not mixed into the points. They settle ties and are given
   as a reason. The most-added free agents the projections do not rate are listed apart,
   because a wave of adds is often the first sign of a change in a player's role.

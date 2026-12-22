@@ -166,6 +166,34 @@ def test_a_side_counts_each_starter_by_slot() -> None:
     assert built.unprojected() == (built.entries[1],)
     assert built.without_scores() == (built.entries[2],)
     assert built.live() == ()
+    assert not built.locked
+
+
+def test_a_side_is_locked_once_every_starter_s_game_has_kicked_off() -> None:
+    passer, catcher = player("Passer", "QB", 20.0), player("Catcher", "WR", 12.0)
+    late = player("Late", "WR", 12.0, kickoff=AFTER + GAME_LENGTH)
+    over = KICKOFF + GAME_LENGTH
+
+    # One starter's game is over and the other's is on: both are locked.
+    assert side("Synthetic Squad", [("QB", passer), ("WR", catcher)], AFTER, {}).locked
+    assert side("Synthetic Squad", [("QB", passer), ("WR", catcher)], over, {}).locked
+    # A starter still to play, or an empty slot, can still change.
+    assert not side("Synthetic Squad", [("QB", passer), ("WR", late)], AFTER, {}).locked
+    assert not side("Synthetic Squad", [("QB", passer), ("FLEX", None)], AFTER, {}).locked
+    assert not side("Synthetic Squad", [], AFTER, {}).locked
+
+
+def test_the_outlook_says_whether_every_game_of_the_week_has_kicked_off() -> None:
+    starter, backup = player("Starter", "RB", 12.0), player("Backup", "RB", 8.0)
+    starters: Starters = [("RB", starter)]
+    advice = advise(team_lineup(starters, [backup]), everything(starters, [backup]), AFTER)
+    mine = side("Synthetic Squad", starters, AFTER, {})
+    rival = team(projected(10.0, 5.0), name="Rival")
+
+    assert not assess(mine, advice, rival, AFTER, {}).locked
+    outlook = assess(mine, advice, rival, AFTER, {}, locked=True)
+    assert outlook.locked
+    assert (outlook.changes, outlook.swaps) == ((), ())
 
 
 def test_the_lineup_as_set_and_with_the_start_sit_changes() -> None:
