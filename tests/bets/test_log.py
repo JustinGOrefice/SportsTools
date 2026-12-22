@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,7 @@ from sportstools.bets.log import (
     read_log,
     render_csv,
     replace,
+    version,
     write_log,
 )
 from sportstools.bets.models import Bet
@@ -205,6 +207,15 @@ def test_importing_adds_what_is_new_and_numbers_it_after_the_log() -> None:
     assert result.duplicates == 1
 
 
+def test_an_import_numbers_its_bets_after_those_removed_from_the_log() -> None:
+    held = [bet(id=4)]
+    new = bet(id=1, selection="Dallas Cowboys", point=6.5)
+
+    result = merge(held, [new, bet(id=2, point=7.5)], retired=[3, 6])
+
+    assert [added.id for added in result.added] == [7, 8]
+
+
 def test_two_rows_alike_in_one_file_are_two_bets() -> None:
     # A spreadsheet that holds only the date gives two bets of one day the same moment.
     twice = [bet(id=1), bet(id=2)]
@@ -218,6 +229,36 @@ def test_two_rows_alike_in_one_file_are_two_bets() -> None:
     assert (again.added, again.duplicates) == ([], 2)
     # A third row alike is one more bet than the log holds.
     assert ([added.id for added in third.added], third.duplicates) == ([3], 2)
+
+
+def test_an_import_leaves_out_a_bet_removed_from_the_log() -> None:
+    held = [bet(id=1)]
+    removed = bet(id=2, selection="Dallas Cowboys", point=6.5)
+    imported = [bet(id=1), removed.model_copy(update={"id": 2}), bet(id=3, point=7.5)]
+
+    result = merge(held, imported, retired=[2], removed=[removed])
+
+    assert [(added.id, added.point) for added in result.added] == [(3, 7.5)]
+    assert (result.duplicates, result.removed) == (1, 1)
+
+
+def test_a_removed_bet_put_back_in_the_log_by_hand_counts_once() -> None:
+    # Two rows alike are two bets of one day. One was removed and put back by hand.
+    twice = [bet(id=1), bet(id=2)]
+
+    result = merge([bet(id=1)], twice, retired=[1], removed=[bet(id=1)])
+
+    assert [added.id for added in result.added] == [2]
+    assert (result.duplicates, result.removed) == (1, 0)
+
+
+def test_two_rows_alike_one_of_them_removed_are_left_out_once_each() -> None:
+    twice = [bet(id=1), bet(id=2)]
+
+    result = merge([bet(id=1)], [*twice, bet(id=3)], retired=[2], removed=[bet(id=2)])
+
+    assert [added.id for added in result.added] == [3]
+    assert (result.duplicates, result.removed) == (1, 1)
 
 
 def test_a_bet_is_the_same_whatever_case_it_was_typed_in() -> None:
@@ -310,10 +351,32 @@ def test_bets_are_found_numbered_and_replaced_by_id() -> None:
 
     assert next_id([]) == 1
     assert next_id(bets) == 4
+    # A number a bet removed from the log had is not given again.
+    after_removed = [next_id(bets, [5]), next_id([], [2]), next_id(bets, [2])]
+    assert after_removed == [6, 3, 4]
     assert find(bets, 3) == bets[1]
     assert replace(bets, changed) == [bets[0], changed]
     with pytest.raises(BetLogError, match="the log has no bet 2"):
         find(bets, 2)
+
+
+def test_a_bet_s_version_changes_with_any_cell_of_its_row() -> None:
+    first, again = version(bet()), version(bet())
+    changed = [
+        bet(id=2),
+        bet(stake=20.5),
+        bet(notes="Made up"),
+        settled("won"),
+        bet(closing_odds=-115, closing_seen=NOW),
+        bet(placed=NOW),
+    ]
+    versions = {version(each) for each in changed}
+    short_hex = re.fullmatch("[0-9a-f]{16}", first)
+
+    assert first == again
+    assert short_hex is not None
+    assert first not in versions
+    assert len(versions) == len(changed)
 
 
 def test_the_log_s_columns_are_the_bet_s_fields() -> None:

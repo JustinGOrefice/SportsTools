@@ -36,6 +36,7 @@ from sportstools.bets.commands import (
     player_to_name,
     to_match,
 )
+from sportstools.bets.log import version
 from sportstools.bets.models import Bet
 from sportstools.bets.steps import Steps
 from sportstools.bets.summary import YearSummary
@@ -234,6 +235,9 @@ def match_out(needed: ToMatch | None) -> MatchOut | None:
 
 class BetItemOut(Schema):
     id: int
+    # A short hash of the bet's row in the log, which a form under the bet sends back, so a
+    # bet changed after the page loaded is not changed again from it.
+    version: str
     # Whether the bet is still to be settled.
     open: bool
     item: ItemOut
@@ -562,9 +566,35 @@ class CloseIn(Schema):
     ] = False
 
 
+class RemoveIn(Schema):
+    """A bet to remove from the log, as `sportstools bets remove` would, from the page that
+    showed it."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    version: Annotated[
+        str,
+        Field(
+            description=(
+                "The bet's version, as the page showed it. A bet changed since is not removed."
+            )
+        ),
+    ]
+    # Required, as `--reason` is: a body without one is refused like any value missing, and
+    # a blank one in the engine's words, as the command line refuses it.
+    reason: Annotated[
+        str,
+        Field(
+            description=(
+                "Why it is removed, such as logged twice, which must be given. It is kept with it."
+            )
+        ),
+    ]
+
+
 class BetChangedOut(Schema):
-    """A bet added, matched, given its player or settled from the page, or the closing
-    prices read there, in the words the command line prints."""
+    """A bet added, matched, given its player, settled or removed from the page, or the
+    closing prices read there, in the words the command line prints."""
 
     lines: list[ItemOut]
 
@@ -909,7 +939,8 @@ def same_game_logged(text: str) -> SameGameLoggedOut:
 
 
 def bet_changed(text: str) -> BetChangedOut:
-    """What adding, matching or settling a bet says, as the command line prints it."""
+    """What adding, matching, settling or removing a bet says, as the command line prints
+    it."""
     return BetChangedOut(lines=outline(text.splitlines()))
 
 
@@ -1062,6 +1093,7 @@ def bets_page(
         bets=[
             BetItemOut(
                 id=bet.id,
+                version=version(bet),
                 open=bet.is_open,
                 item=outline(bets_report.bet_lines(bet, now, steps=BETS_PAGE))[0],
                 match=match_out(to_match(bet, now)),

@@ -498,8 +498,8 @@ export interface SmartBetsPage {
 }
 
 /**
- * A bet added, matched, given its player or settled from the page, or the closing prices read
- * there, in the words the command line prints.
+ * A bet added, matched, given its player, settled or removed from the page, or the closing
+ * prices read there, in the words the command line prints.
  */
 export interface BetChanged {
   lines: Item[];
@@ -522,6 +522,11 @@ export interface Match {
 
 export interface BetItem {
   id: number;
+  /**
+   * A short hash of the bet's row in the log, which a form under the bet sends back, so a bet
+   * changed after the page loaded is not changed again from it.
+   */
+  version: string;
   /** Whether the bet is still to be settled. */
   open: boolean;
   item: Item;

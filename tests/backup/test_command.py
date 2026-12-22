@@ -1,3 +1,4 @@
+import tarfile
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -54,6 +55,29 @@ def test_a_backup_goes_where_it_is_told(
     archive = tmp_path / "elsewhere" / archive_name(NOW)
     assert archive.is_file()
     assert capsys.readouterr().out == f"Backed up bets.csv to {archive}.\n"
+
+
+def test_the_bet_log_s_history_is_backed_up_beside_it(
+    settings: Settings, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    history = settings.bets_file.with_name("bets.history.csv")
+    history.write_bytes(b"a made-up bet removed from the log\n")
+    args = build_parser().parse_args(["backup", "--to", str(tmp_path / "backups")])
+
+    code = back_up_command(args, settings, clock=lambda: NOW, sleep=stop)
+
+    assert code == 0
+
+    archive = tmp_path / "backups" / archive_name(NOW)
+    assert capsys.readouterr().out == f"Backed up bets.csv and bets.history.csv to {archive}.\n"
+    with tarfile.open(archive) as tar:
+        names = tar.getnames()
+        kept = tar.extractfile("bets.history.csv")
+        assert kept is not None
+        held = kept.read()
+
+    assert names == ["bets.csv", "bets.history.csv"]
+    assert held == b"a made-up bet removed from the log\n"
 
 
 def test_with_no_data_folder_it_asks_where(
@@ -131,8 +155,8 @@ def test_nightly_backs_up_until_it_is_stopped(
     archive = folder / archive_name(NOW)
     assert archive.is_file()
     assert capsys.readouterr().out.splitlines() == [
-        f"Backing up bets.csv, promos.toml and bankroll.toml to {folder} each day after "
-        "05:00 UTC, and keeping 3 days of backups. Stop with Ctrl+C.",
+        f"Backing up bets.csv, bets.history.csv, promos.toml and bankroll.toml to {folder} "
+        "each day after 05:00 UTC, and keeping 3 days of backups. Stop with Ctrl+C.",
         f"Backed up bets.csv to {archive}.",
         "Stopped backing up.",
     ]

@@ -344,11 +344,12 @@ def _boost_worth(value: ClosingValue) -> str:
     return text + "."
 
 
-def bet_lines(bet: Bet, now: datetime, *, steps: Steps) -> list[str]:
+def bet_lines(bet: Bet, now: datetime, *, steps: Steps | None) -> list[str]:
     """A bet as the list shows it: how it stands, then its game, its close and its note.
 
     A log runs over more than one year, so a time in another year than now's shows it. A
     step still to take is named as `steps` names it: a command, or the web app's form.
+    None names none, for a bet no longer in the log, which has no step left.
     """
     zone = now.tzinfo
     game = bet.event if bet.kickoff is None else f"{bet.event}, {when(bet.kickoff, zone, now)}"
@@ -359,7 +360,7 @@ def bet_lines(bet: Bet, now: datetime, *, steps: Steps) -> list[str]:
     lines += leg_lines(bet, now)
     if close := closing_line(bet):
         lines.append(f"    {close}")
-    elif bet.is_open and (waiting := parlay_waiting(bet, now, steps=steps)):
+    elif bet.is_open and steps is not None and (waiting := parlay_waiting(bet, now, steps=steps)):
         lines.append(f"    {waiting}")
     if bet.notes:
         lines.append(f"    Note: {bet.notes}")

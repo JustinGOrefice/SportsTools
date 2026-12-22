@@ -16,7 +16,7 @@ const LOOKED_UP = "3. Dallas Cowboys +3.5 -105 at DraftKings";
 
 function bet(id: number, title: string, match: Match | null): BetItem {
   const placed = item(title, "Sunday's early game. Placed Sun Dec 13.");
-  return { id, open: true, item: placed, match, name_player: false };
+  return { id, version: `v${String(id)}`, open: true, item: placed, match, name_player: false };
 }
 
 /** The log with three bets in your own words, each still to be matched, above the others. */

@@ -33,8 +33,9 @@ services:
     mem_limit: 768m
     logging: *logging
 
-  # Each night after 03:00 UTC, the bet log, the promotions and the bankroll rules in one
-  # archive in /data/backups, kept 7 days, as NoNews's backups are (README.md, Hosting).
+  # Each night after 03:00 UTC, the bet log and its history, the promotions and the
+  # bankroll rules in one archive in /data/backups, kept 7 days, as NoNews's backups are
+  # (README.md, Hosting).
   backup:
     image: sportstools
     # The image built for the service above, never one of that name from a registry.
