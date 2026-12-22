@@ -131,7 +131,7 @@ def answering(
     left = list(answers)
     typed_at = stdin()
 
-    def readline(size: int | None = -1, /) -> str:
+    def read_line() -> str:
         answer = left.pop(0)
         if isinstance(answer, type):
             read.append(answer)
@@ -142,8 +142,8 @@ def answering(
             sys.stdout.write(line)
         return line
 
-    monkeypatch.setattr(typed_at, "readline", readline)
     monkeypatch.setattr(sys, "stdin", typed_at)
+    monkeypatch.setattr(cli, "read_line", read_line)
     monkeypatch.setattr(cli, "END_TYPED_WITH_ENTER", False)
     return read
 
@@ -1229,6 +1229,39 @@ def test_no_answer_is_read_from_the_null_device_or_a_closed_input(
     ]
     assert settings.bets_file.read_bytes() == log
     assert not settings.bets_file.with_name("bets.history.csv").exists()
+
+
+# What is typed at a real terminal, and the bets left in the log: y, Ctrl+D, then Enter;
+# Ctrl+D alone; n then Enter; y then Enter; yes then Enter.
+AT_A_TERMINAL = [
+    (b"y\x04\n", [1, 2]),
+    (b"\x04", [1, 2]),
+    (b"n\n", [1, 2]),
+    (b"y\n", [1]),
+    (b"yes\n", [1]),
+]
+
+
+@pytest.mark.parametrize(("typed", "left"), AT_A_TERMINAL)
+def test_only_y_or_yes_then_enter_removes_at_a_real_terminal(
+    two_bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    typed: bytes,
+    left: list[int],
+) -> None:
+    """A pseudo-terminal, as `docker compose exec` and `ssh -t` give. Ctrl+D after y passes
+    y on with no line end, and that is no, though an Enter follows. Windows has none."""
+    pty = pytest.importorskip("pty")
+    (keyboard, terminal) = pty.openpty()
+    os.write(keyboard, typed)
+    with os.fdopen(terminal, encoding="utf-8") as stdin:
+        monkeypatch.setattr(sys, "stdin", stdin)
+        code = two_bets("remove", "2", "--reason", "logged twice")
+    os.close(keyboard)
+
+    kept = [bet.id for bet in read_log(settings.bets_file)]
+    assert (code, kept) == (0, left)
 
 
 def test_an_input_that_cannot_say_whether_it_is_a_terminal_is_not_one(

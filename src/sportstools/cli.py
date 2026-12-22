@@ -3,6 +3,7 @@
 import argparse
 import io
 import math
+import os
 import re
 import sys
 import time
@@ -135,7 +136,6 @@ from sportstools.weekly import (
 if sys.platform == "win32":
     import ctypes
     import msvcrt
-    from ctypes import wintypes
 
 SLOT_WIDTH = 12
 NAME_WIDTH = 44
@@ -1109,6 +1109,10 @@ def pennsylvania_now() -> datetime:
 # Ctrl+Z then Enter, whose Enter does.
 END_TYPED_WITH_ENTER = sys.platform == "win32"
 
+# The most taken in one read of an answer typed at a terminal, which gives a line at most
+# this long.
+TYPED_MOST = 4096
+
 
 def answer(question: str) -> str | None:
     """What is typed in answer to the question, or None when no answer can be read.
@@ -1120,18 +1124,19 @@ def answer(question: str) -> str | None:
     without `-t`, arrives just as `< /dev/null` or `ssh -n` gives it. So it gives None there,
     as an input closed or opened only for writing does, such as with `<&-` or under nohup.
 
-    The answer is read as a line, not with `input()`, which would print the question on
-    stderr at a terminal and take an answer ended with Ctrl+D as if its last letter were the
-    Enter. The question goes to stdout, as everything after it does, and its line is ended
-    before anything else is printed, a refusal on stderr included. At a terminal, the Enter
-    typed ends it, and on Windows so does the Enter after Ctrl+Z. An answer read from a pipe
-    or a file shows nowhere, and Ctrl+C and Ctrl+D end no line, so it is ended here.
+    The answer is read as `read_line` reads it, not with `input()`, which would print the
+    question on stderr at a terminal and take an answer ended with Ctrl+D as if its last
+    letter were the Enter. The question goes to stdout, as everything after it does, and its
+    line is ended before anything else is printed, a refusal on stderr included. At a
+    terminal, the Enter typed ends it, and on Windows so does the Enter after Ctrl+Z. An
+    answer read from a pipe or a file shows nowhere, and Ctrl+C and Ctrl+D end no line, so it
+    is ended here.
     """
     if sys.stdin is None:  # Python has no input when the command starts with it closed
         return None
     print(question, end="", flush=True)
     try:
-        line = sys.stdin.readline()
+        line = read_line()
     except KeyboardInterrupt:
         print(flush=True)
         return ""
@@ -1145,6 +1150,18 @@ def answer(question: str) -> str | None:
     if terminal and not entered:  # Ctrl+D, with or without an answer before it
         return ""
     return line.removesuffix("\n") if line else None
+
+
+def read_line() -> str:
+    """A line read from the input, ended with a line end unless the input's end or Ctrl+D
+    came first. At a terminal elsewhere than Windows, Ctrl+D after an answer passes on what
+    was typed with no line end, where reading a whole line would go on to wait for Enter, so
+    the line there is what one read gives. Nothing else reads the input, so Python's own
+    buffer of it holds nothing this leaves behind."""
+    if sys.platform != "win32" and at_terminal():
+        typed = os.read(sys.stdin.fileno(), TYPED_MOST)
+        return typed.decode(sys.stdin.encoding, "replace")
+    return sys.stdin.readline()
 
 
 def at_terminal() -> bool:
@@ -1165,9 +1182,9 @@ if sys.platform == "win32":
             handle = msvcrt.get_osfhandle(stream.fileno())
         except io.UnsupportedOperation:
             return True
-        mode = wintypes.DWORD()
+        mode = ctypes.c_ulong()
         kernel32 = ctypes.windll.kernel32
-        return bool(kernel32.GetConsoleMode(wintypes.HANDLE(handle), ctypes.byref(mode)))
+        return bool(kernel32.GetConsoleMode(ctypes.c_void_p(handle), ctypes.byref(mode)))
 
 else:
 
