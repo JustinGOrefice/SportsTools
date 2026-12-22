@@ -208,6 +208,19 @@ def test_a_notification_kept_as_sent_is_found_by_its_tag(store: Store) -> None:
     assert store.sent_at("digest-2026-16") == NOW + timedelta(hours=1)
 
 
+def test_a_notification_taken_out_of_those_kept_is_no_longer_found(store: Store) -> None:
+    # With nothing kept yet, there is nothing to take out, and no file is made for it.
+    store.forget_sent("lineup-2026-15-owed-x")
+    assert not store.path.exists()
+    store.save_sent("lineup-2026-15-owed-x", NOW)
+    store.save_sent("lineup-2026-15-owed-y", NOW)
+
+    store.forget_sent("lineup-2026-15-owed-x")
+    store.forget_sent("lineup-2026-15-owed-z")
+
+    assert Store(store.path).sent_tags("lineup-2026-15-") == ["lineup-2026-15-owed-y"]
+
+
 def test_the_tags_kept_for_a_week_are_found_by_how_they_begin(store: Store) -> None:
     for tag in [
         "lineup-2026-15-round-1797556500",

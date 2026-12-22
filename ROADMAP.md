@@ -1205,35 +1205,71 @@ last kickoff and sent to it alone. The devices that had them get nothing more, a
 with no game found later still goes to every device. The store's `push_sent` table keeps,
 for each week, each device that has had the week's alerts with no game, by a tag such as
 `lineup-2026-15-device-3f2a9c41d07e5b68`: the first 16 hex digits of the SHA-256 of the
-device's endpoint, since an endpoint is a capability URL and is kept out of tags and
-logs. One tag a device and week, rather than one for each alert it had, is enough for this:
-a device turned on since has had none of them, and each found later goes to every device.
-So a device whose push service fails only for a later one, while others take it, does not
-get that one again, as before this change. A device with no tag that week counts as new
-whenever it was added, so one whose push service could not take them gets them at the next
-check too, while one that had notifications on when they first went out gets them with
-every device, as before, and not again. A device is kept only once it has had every one
-the check still finds: a new device that a check's new alert with no game reached while its
-catch-up failed, or that the catch-up reached while the new alert missed it, or reached no
-device and waited for the round's next try, gets them all at the next check, so it may show
-one of them twice; kept on either, it would never have got the other. When a catch-up fails, the line says the device gets them at the next check, or
-that no check is left this week. An alert with no game that reached no device, as when none
-had notifications on or every subscription had ended, is in the watch's memory alone, as
-before; once the catch-up gets it to a device turned on since, it is kept, so a watch
-started again does not send it to every device as new. The notification's tag,
-`lineup-2026-15-missed`, names the week alone, so a copy sent again, to a device that missed
-part of it or after a restart that could not keep the device, takes the first's place on a
-phone. The line names a store error that stops both the round's notification and the
-catch-up once. These followed an end-to-end check and a review of the change. The rules
-of #215 hold: while the store cannot be read nothing is sent; what cannot be kept is kept
-at the next check that can; and while the devices cannot be read, the line says so and a
-new device waits for the next check. A device turned on after the week's last check gets
-nothing more that week, since nothing more is checked, and from the next week is like any
-other. The web service and the Alerts page are unchanged, and so is the schema. It was
-tested with made-up leagues and devices, a stand-in push service and a store in a test
-folder. A watch from before this change keeps no devices, so deployed in the middle of a
-week after #215's watch sent that week's alerts with no game, it sends each device those
-still found once more at its next check.
+device's endpoint, since an endpoint is a capability URL and is kept out of tags and logs.
+One tag a device and week, rather than one for each alert it had, is enough for this: a
+device turned on since has had none of them, and each found later goes to every device. A
+device with no tag that week counts as new whenever it was added, while one that had
+notifications on when they first went out gets them with every device, as before, and not
+again. With the retry below, a device is kept once a check's notification of new alerts with
+no game, or the catch-up, went to it, whether its push service took it or not, since one
+that could not is owed it. An alert with no game that reached no device, as when none had
+notifications on or every subscription had ended, is in the watch's memory alone, as before;
+once the catch-up gets it to a device turned on since, it is kept, so a watch started again
+does not send it to every device as new. The notification's tag, `lineup-2026-15-missed`,
+names the week alone, so a copy sent again, to a device whose push service could not take it
+or after a restart that could not keep the device, takes the first's place on a phone. The
+line names a store error that stops both the round's notification and the catch-up once.
+These followed an end-to-end check and a review of the change. The rules of #215 hold: while
+the store cannot be read nothing is sent; what cannot be kept is kept at the next check that
+can; and while the devices cannot be read, the line says so and a new device waits for the
+next check. A device turned on after the week's last check gets nothing more that week,
+since nothing more is checked, and from the next week is like any other. The web service and
+the Alerts page are unchanged, and so is the schema. It was tested with made-up leagues and
+devices, a stand-in push service and a store in a test folder. A watch from before this
+change keeps no devices, so deployed in the middle of a week after #215's watch sent that
+week's alerts with no game, it sends each device those still found once more at its next
+check.
+
+A device whose push service could not take a notification, while the push services of other
+devices took it, did not get it again: a round was tried again only while no device had its
+notification, three times at most, and a device kept as having had the week's alerts with no
+game missed a later one for good. The owner decided on 2026-12-22 that any device whose push
+service fails gets the notification again at the next try
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). `Notifier.send` names the
+devices whose push services could not take it, by endpoint, which is left out of its repr
+and of every line; a device that had turned notifications off (404 or 410) is taken out of
+the store, as before, and not tried again. Each such device is owed the notification. At
+each try, 5 minutes apart, the watch reads the lineups again and sends it to that device
+alone, or with the devices owed the same, built from those of its alerts still found by the
+rules it was first built by, with the same tag and held until the same time, the TTL counted
+from the try. A notification of alerts with a game is tried until its round's first kickoff,
+and one with no game, and the catch-up, at the round's tries and then at each later check
+and its tries, until the week's last kickoff. One whose alerts are all fixed, or whose
+device turned notifications off, is owed no more, and the devices that had it get nothing
+more. The round's own three tries are left for what could go to no device it names, as while
+the devices cannot be read. The devices are read once a try, so each of its notifications
+goes to the same ones. Each try's line says what went to how many devices and why some did
+not, then that they are tried again in 5 minutes or at the next check, or "Not sent to 1
+device before this kickoff." The store's `push_sent` table keeps what a device is owed until
+it has it, by a tag such as
+`lineup-2026-15-owed-3f2a9c41d07e5b68-["lineup-2026-15-1797789600",1797789600,1797789600,[["<league>","QB","<player>","out"]]]`:
+the device's digest, the notification's tag, its round's first kickoff, when it is of no
+more use, and its alerts. So a watch started again sends it to that device alone, at once,
+and to none that had it. It is kept before the round and the devices, so a store that fails
+between them leaves a notification sent twice, not lost, and a notification with the same
+tag that a watch started again sends to every device settles what a device was owed. The
+schema is unchanged. The owner kept four cases as they are: a device turned on after the
+week's last check gets nothing more that week; a device turned on since, at a check that
+finds a new alert with no game, may get two notifications titled for the week; turning
+notifications off and on again gives a device a new address, which counts as a new device;
+and an occasional duplicate, when a device missed part of a check's alerts with no game, was
+accepted, and is gone, since a device is now kept once a notification went to it and is owed
+only what it missed; a store that fails before a watch is started again can still send one
+twice, as the line says. The digest watch and the web service's test notification are
+unchanged: they read only a send's line, whether it reached a device, and whether to try
+again. It was tested with made-up leagues and devices, a stand-in push service answering for
+each device, a store in a test folder, and the real notifier against a stand-in push service
+answering HTTP 500 to one device.
 
 The player list's daily fetch followed on 2026-12-21
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), so that the alerts' check

@@ -25,9 +25,12 @@ from sportstools.push.lineup import (
     day_and_time,
     due,
     earlier,
+    missed_tag,
     notification,
     notifications,
+    resent,
     slates,
+    still_found,
 )
 from sportstools.push.notify import Notification
 from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
@@ -362,6 +365,59 @@ def test_in_the_weeks_last_round_those_sent_before_are_still_titled_for_the_week
         "Main League, RB: Nobody starts here.\nMain League, WR: Nobody starts here."
     )
     assert batch.notification.tag == "lineup-2026-15-missed"
+
+
+def test_the_alerts_still_found_are_those_not_fixed_since_in_the_order_given() -> None:
+    thursday = report(THURSDAY - LEAD, ("Main League", FIRST))
+    keys = [item.key for item in due(thursday, Slate((THURSDAY,)), sent=set())]
+    # By Sunday the RB slot is filled.
+    filled = team_lineup(
+        [
+            ("QB", player("Hurt Passer", "QB", 20.0, team="KC", injury_status="Out")),
+            ("RB", player("Spare Back", "RB", 6.0, team="DAL")),
+            ("WR", player("Maybe Wideout", "WR", 9.0, team="NYG", injury_status="Questionable")),
+        ]
+    )
+    sunday = report(SUNDAY - LEAD, ("Main League", filled))
+
+    found = still_found(sunday, list(reversed(keys)))
+
+    assert described(found) == [
+        ("Main League", "WR", Problem.QUESTIONABLE),
+        ("Main League", "QB", Problem.OUT),
+    ]
+
+
+def test_a_notification_sent_again_keeps_its_tag_and_its_time() -> None:
+    thursday = report(THURSDAY - LEAD, ("Main League", FIRST))
+    slate = Slate((THURSDAY,))
+    week, game = notifications(thursday, slate, MONDAY, due(thursday, slate, sent=set()))
+    later = report(THURSDAY - LEAD + timedelta(minutes=5), ("Main League", FIRST))
+
+    # Built at a later try, the alerts with no game keep the first check's tag, not this
+    # one's, and those with a game theirs.
+    again = resent(later, slate, week.alerts, week.until, week.notification.tag)
+    assert again == week
+    assert resent(later, slate, game.alerts, game.until, game.notification.tag) == game
+
+    # Sent at a later round's check, of a round of its own, it is still titled as it was.
+    sunday = report(SUNDAY - LEAD, ("Main League", FIRST))
+    alerts = still_found(sunday, [item.key for item in week.alerts])
+    copy = resent(sunday, slate, alerts, MONDAY, week.notification.tag)
+    assert copy.notification == week.notification
+    assert copy.until == MONDAY
+
+
+def test_a_catch_up_sent_again_is_built_as_the_catch_up() -> None:
+    monday = report(MONDAY - LEAD, ("Main League", FIRST))
+    missed = earlier(monday, {item.key for item in due(monday, Slate((THURSDAY,)), sent=set())})
+    tag = missed_tag(2026, 15)
+
+    # Even in the week's last round, which a round's own would be titled for.
+    again = resent(monday, Slate((MONDAY,)), missed, MONDAY, tag)
+
+    assert tag == "lineup-2026-15-missed"
+    assert again == catch_up(monday, missed, MONDAY)
 
 
 @pytest.mark.parametrize(

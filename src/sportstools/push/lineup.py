@@ -17,11 +17,14 @@ is the week's last, when both kinds last as long and go together.
 
 A device that has not had the week's alerts with no game, such as one that turned
 notifications on since they were sent, gets those still found at the next check, as one
-notification of the same kind, to it alone.
+notification of the same kind, to it alone. A device whose push service could not take a
+notification is sent it again, alone, or with the devices that missed the same, built by
+the same rules from those of its alerts still found, under the same tag and held until the
+same time.
 """
 
 from collections.abc import Collection, Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, tzinfo
 
 from sportstools.lineup.alerts import Alert, AlertReport, Problem, TeamAlerts, brief
@@ -114,6 +117,13 @@ def due(report: AlertReport, slate: Slate, sent: Collection[Key]) -> list[Due]:
         for item in _alerts(report)
         if (item.kickoff is not None and slate.holds(item.kickoff)) or item.key not in sent
     ]
+
+
+def still_found(report: AlertReport, keys: Sequence[Key]) -> list[Due]:
+    """Those of the alerts `keys` that the report still lists, in their order. One fixed
+    since is left out."""
+    found = {item.key: item for item in _alerts(report)}
+    return [found[key] for key in keys if key in found]
 
 
 def earlier(report: AlertReport, sent: Collection[Key]) -> list[Due]:
@@ -209,12 +219,34 @@ def catch_up(report: AlertReport, alerts: Sequence[Due], last: datetime) -> Batc
     held until `last`, that kickoff, as when they were first sent.
 
     Its tag names the week alone, so on a phone it takes the place of none of the week's
-    other notifications, and a copy sent again takes the first's: as to a device that missed
-    part of what a check found, or by a watch started again that could not keep that the
+    other notifications, and a copy sent again takes the first's: as to a device whose push
+    service could not take it, or by a watch started again that could not keep that the
     device had them.
     """
     context = report.context
     title = f"{_counted(alerts)} for week {context.week}"
-    tag = f"lineup-{context.season}-{context.week}-missed"
+    tag = missed_tag(context.season, context.week)
     body = "\n".join(_line(item) for item in alerts)
     return Batch(tuple(alerts), Notification(title, body, ALERTS_PAGE, tag), last)
+
+
+def missed_tag(season: int, week: int) -> str:
+    """The tag of the week's notification for a device that has not had its alerts with no
+    game, which names the week alone."""
+    return f"lineup-{season}-{week}-missed"
+
+
+def resent(
+    report: AlertReport, slate: Slate, alerts: Sequence[Due], until: datetime, tag: str
+) -> Batch:
+    """A notification for a device whose push service could not take it when it went with
+    the tag `tag` before `slate`, held until `until`: built from `alerts`, those of its alerts
+    still found, by the rules it was first built by, and sent with the same tag and held
+    until the same time. So on the phone it takes the place of no other notification, and a
+    copy that did arrive after all is replaced, not shown twice. The catch-up is built as
+    `catch_up` builds it."""
+    context = report.context
+    if tag == missed_tag(context.season, context.week):
+        return catch_up(report, alerts, until)
+    first = notification(report, slate, alerts, until)
+    return Batch(tuple(alerts), replace(first, tag=tag), until)

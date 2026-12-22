@@ -2,9 +2,10 @@
 
 So far that is the results of the backtests that were run, so the web app can show the
 latest without running one, the web app's login sessions, the devices that turned its
-notifications on, and which weekly digests and lineup alerts were sent, and which devices
-had a week's lineup alerts with no game, so that a watch started again does not send one
-twice. The backtests are totals built from nflverse's public results. A run with
+notifications on, and which weekly digests and lineup alerts were sent, which devices
+were sent a week's lineup alerts with no game, and which lineup notifications a device's
+push service could not take, so that a watch started again sends none twice and forgets no
+device it owes one. The backtests are totals built from nflverse's public results. A run with
 `--league` names that league in its scoring line, which is why the file lives outside the
 repository, like the cache, and is never committed. A session is kept as a hash of its
 token, which cannot be turned back into the token, so the file never holds what would let
@@ -72,8 +73,9 @@ _SCHEMA = (
     # of them, by its tag, and when it was sent, in seconds since 1970 (UTC). A tag names
     # what was sent and its week, and a lineup alert's its league's Sleeper id, its slot, its
     # player's Sleeper id and its problem too, as `push/watch.py` makes them. A device that
-    # had a week's lineup alerts with no game is kept by a digest of its endpoint, never the
-    # endpoint, which is a capability URL.
+    # was sent a week's lineup alerts with no game is kept by a digest of its endpoint, never
+    # the endpoint, which is a capability URL, and so is one owed a notification its push
+    # service could not take, whose tag is taken out once it has it.
     """
     CREATE TABLE IF NOT EXISTS push_sent (
         tag TEXT PRIMARY KEY,
@@ -181,6 +183,14 @@ class Store:
             connection.execute(
                 "INSERT OR REPLACE INTO push_sent (tag, sent) VALUES (?, ?)", (tag, _seconds(now))
             )
+
+    def forget_sent(self, tag: str) -> None:
+        """Take the notification with this tag out of those kept, as a watch does with what
+        it owed a device once the device has it."""
+        if not self.path.exists():
+            return
+        with self._open() as connection:
+            connection.execute("DELETE FROM push_sent WHERE tag = ?", (tag,))
 
     def sent_at(self, tag: str) -> datetime | None:
         """When the notification with this tag was sent, or None if it has not been."""

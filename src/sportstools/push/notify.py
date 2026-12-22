@@ -3,7 +3,9 @@
 The devices are kept in the store, so the web service, which adds and removes them, and
 the watch, which sends to them, can run apart, as they do on the server. A device whose
 push service says its subscription has ended is taken out of the store, or, while the store
-cannot be written, at a later send that can.
+cannot be written, at a later send that can. What came of a send names the devices it
+reached and those whose push service could not take it, so the alerts watch can send those
+it again, alone; a device that had turned notifications off is neither.
 """
 
 import json
@@ -81,9 +83,10 @@ class Sent:
     # had a notification. An endpoint is a capability URL, so they are left out of the repr,
     # and the watch keeps each only as a digest.
     endpoints: tuple[str, ...] = field(default=(), repr=False)
-    # How many devices' push services could not take it, as when one answered HTTP 500. A
-    # device that had turned notifications off is not one of them.
-    failed: int = 0
+    # The endpoints of the devices whose push services could not take it, as when one
+    # answered HTTP 500, so the alerts watch can send it to them again. A device that had
+    # turned notifications off is not one of them. Left out of the repr, as above.
+    failed: tuple[str, ...] = field(default=(), repr=False)
 
 
 def _devices(count: int) -> str:
@@ -180,6 +183,7 @@ class Notifier:
         reached: list[str] = []
         gone = _Gone()
         failures: list[str] = []
+        failed: list[str] = []
         with self._http() as http:
             for device in devices:
                 delivery = send(
@@ -205,6 +209,7 @@ class Notifier:
                         gone.removed += 1
                 else:
                     failures.append(delivery.reason)
+                    failed.append(device.endpoint)
         sent = len(reached)
         text = _sent_text(len(devices), sent, failures, gone)
         return Sent(
@@ -212,5 +217,5 @@ class Notifier:
             again=sent == 0 and bool(failures),
             reached=sent,
             endpoints=tuple(reached),
-            failed=len(failures),
+            failed=tuple(failed),
         )

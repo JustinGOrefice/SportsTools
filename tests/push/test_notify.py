@@ -174,11 +174,42 @@ def test_a_device_that_could_not_be_reached_is_named_and_kept(store: Store) -> N
         "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 500.",
         reached=1,
         endpoints=(PHONE.endpoint,),
-        # Counted apart from a device that had turned notifications off, which the alerts
-        # watch does not say gets them later.
-        failed=1,
+        # Named apart from a device that had turned notifications off, so the alerts watch
+        # can send it to the laptop again, alone.
+        failed=(LAPTOP.endpoint,),
     )
     assert store.devices() == [PHONE, LAPTOP]
+    # Like the devices it reached, those it did not are left out of the repr.
+    shown = repr(sent)
+    assert "made-up" not in shown
+
+
+def test_each_device_is_named_by_what_came_of_it(store: Store) -> None:
+    store.save_device(PHONE, NOW)
+    store.save_device(LAPTOP, NOW)
+
+    # The phone has turned notifications off, and the laptop's push service cannot be
+    # reached.
+    def handler(request: httpx.Request) -> httpx.Response:
+        if str(request.url) == LAPTOP.endpoint:
+            raise httpx.ConnectError("refused", request=request)
+        return httpx.Response(410)
+
+    def client() -> httpx.Client:
+        return httpx.Client(transport=httpx.MockTransport(handler))
+
+    sent = Notifier(PushKey.generate(), None, store, http=client, clock=NOW.timestamp).send(
+        NOTE, timedelta(hours=1)
+    )
+
+    # The laptop alone is one to send it to again: the phone is gone, and not named.
+    assert sent == Sent(
+        "Not sent: its push service could not be reached (ConnectError). 1 device had turned "
+        "notifications off, so it is no longer sent to.",
+        again=True,
+        failed=(LAPTOP.endpoint,),
+    )
+    assert store.devices() == [LAPTOP]
 
 
 def test_when_no_device_got_it_a_later_try_may_do_better(store: Store) -> None:
@@ -186,7 +217,9 @@ def test_when_no_device_got_it_a_later_try_may_do_better(store: Store) -> None:
 
     sent = notifier(store, PushServices(phone=503)).send(NOTE, timedelta(hours=1))
 
-    assert sent == Sent("Not sent: its push service answered HTTP 503.", again=True, failed=1)
+    assert sent == Sent(
+        "Not sent: its push service answered HTTP 503.", again=True, failed=(PHONE.endpoint,)
+    )
 
 
 def test_without_devices_or_a_store_nothing_is_sent(store: Store) -> None:

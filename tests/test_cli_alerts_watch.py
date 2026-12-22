@@ -62,15 +62,21 @@ class Clock:
 
 class PushService:
     """Stands in for the push service: answers 201, or 500 to the endpoints in `failing`,
-    and keeps each request."""
+    and to those in `failures` as many times as it says first, and keeps each request."""
 
     def __init__(self) -> None:
         self.requests: list[httpx.Request] = []
         self.failing: set[str] = set()
+        self.failures: dict[str, int] = {}
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
-        return httpx.Response(500 if str(request.url) in self.failing else 201)
+        endpoint = str(request.url)
+        left = self.failures.get(endpoint, 0)
+        if left:
+            self.failures[endpoint] = left - 1
+            return httpx.Response(500)
+        return httpx.Response(500 if endpoint in self.failing else 201)
 
     def client(self) -> httpx.Client:
         return httpx.Client(transport=httpx.MockTransport(self.handler))
@@ -258,7 +264,54 @@ def test_a_device_turned_on_since_gets_the_alerts_with_no_game_sent_before_alone
     }
 
 
-def test_a_device_whose_push_service_fails_all_week_is_told_of_at_the_last_check(
+def test_a_device_whose_push_service_fails_is_sent_it_alone_at_the_next_try(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert settings.data_dir is not None
+    store = Store(settings.data_dir / FILE_NAME)
+    store.save_device(PHONE, KICKOFF - timedelta(days=1))
+    store.save_device(TABLET, KICKOFF - timedelta(days=1, minutes=-1))
+    # The tablet's push service cannot take the first notification sent to it.
+    push_service.failures = {TABLET.endpoint: 1}
+
+    code = watch(sleeper, settings, monkeypatch)
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert (
+        f"{CHECKED}"
+        "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 500. Tried again "
+        "for 1 device in 5 minutes.\n"
+        "Next check at Sun Dec 20, 12:05 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST.\n"
+        "Checked at Sun Dec 20, 12:05 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+        "again, for 1 device whose push service could not take it:\n"
+        "1 lineup alert before Sun 1:00 PM EST\n"
+        "Synthetic League, FLEX: Nobody starts here.\n"
+        "Sent to 1 device.\n"
+    ) in out
+    # No line names a device by its endpoint.
+    assert "made-up" not in out
+    phone, tablet, again = push_service.requests
+    assert [str(request.url) for request in (phone, tablet, again)] == [
+        PHONE.endpoint,
+        TABLET.endpoint,
+        TABLET.endpoint,
+    ]
+    # The same notification, under the same tag, held until the same kickoff: 55 minutes
+    # from 12:05.
+    first = json.loads(decrypt(tablet.content))
+    assert json.loads(decrypt(again.content)) == first
+    assert first["tag"] == f"lineup-2026-15-{int(KICKOFF.timestamp())}"
+    assert tablet.headers["TTL"] == "3600"
+    assert again.headers["TTL"] == "3300"
+    assert store.sent_tags("lineup-2026-15-owed-") == []
+
+
+def test_a_device_whose_push_service_fails_all_week_is_tried_until_the_weeks_last_kickoff(
     sleeper: FakeSleeper,
     settings: Settings,
     push_service: PushService,
@@ -276,26 +329,33 @@ def test_a_device_whose_push_service_fails_all_week_is_told_of_at_the_last_check
 
     assert code == 0
     out = capsys.readouterr().out
-    # Sunday's empty slot reaches the phone alone.
+    slot = "1 lineup alert for week 15\nSynthetic League, FLEX: Nobody starts here.\n"
+    again = "again, for 1 device whose push service could not take it:\n"
+    busy = "Not sent: its push service answered HTTP 500."
+    # Sunday's empty slot reaches the phone alone, and the tablet is sent it every 5 minutes.
     assert (
-        "Synthetic League, FLEX: Nobody starts here.\n"
-        "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 500.\n"
+        f"{slot}Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 500. "
+        "Tried again for 1 device in 5 minutes.\n"
     ) in out
-    # Monday's check, the week's last, sends it to the tablet alone, which the notifier
-    # counts as a failure, so the line says what comes of it.
+    # The last try before Sunday's kickoff leaves it for Monday's check.
     assert (
-        "Checked at Mon Dec 21, 7:15 PM EST, before the kickoff at Mon Dec 21, 8:15 PM EST: the "
-        "alerts with no game found earlier this week, for 1 device that has not had them, such "
-        "as one that turned notifications on since:\n"
-        "1 lineup alert for week 15\n"
-        "Synthetic League, FLEX: Nobody starts here.\n"
-        "Not sent: its push service answered HTTP 500. A device whose push service could not "
-        "take them does not get them, since no check is left this week.\n"
+        "Checked at Sun Dec 20, 12:55 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+        f"{again}{slot}{busy} Tried again for 1 device at the next check.\n"
     ) in out
-    # The phone alone is kept as having had it.
-    assert store.sent_tags("lineup-2026-15-device-") == [
-        f"lineup-2026-15-device-{device_name(PHONE.endpoint)}"
-    ]
+    # And the last before Monday's, the week's last, says it did not go.
+    assert (
+        "Checked at Mon Dec 21, 8:10 PM EST, before the kickoff at Mon Dec 21, 8:15 PM EST: "
+        f"{again}{slot}{busy} Not sent to 1 device before this kickoff.\n"
+    ) in out
+    tablet = [request for request in push_service.requests if str(request.url) == TABLET.endpoint]
+    # At noon, at the 11 tries to 12:55, and at the 12 from 7:15 on Monday to 8:10.
+    assert len(tablet) == 1 + 11 + 12
+    # Both devices are kept as sent the week's alerts with no game, so neither is caught up,
+    # and the tablet is owed nothing once no try is left.
+    assert store.sent_tags("lineup-2026-15-device-") == sorted(
+        f"lineup-2026-15-device-{device_name(device.endpoint)}" for device in (PHONE, TABLET)
+    )
+    assert store.sent_tags("lineup-2026-15-owed-") == []
 
 
 def test_without_a_key_no_device_is_sent_the_alerts_with_no_game_alone(
