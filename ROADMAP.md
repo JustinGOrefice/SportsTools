@@ -3330,16 +3330,16 @@ that day is not listed.
 | Issue | Merged | Left | Parked, or waiting for the owner |
 |-------|--------|------|-----------------------------------|
 | [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) | Each player's value over a replacement player to the league's last playoff week, from its scoring, starting slots, size and injuries, with later seasons in dynasty leagues, which the waiver wire and the trade analyzer use (#108, #113, #115, #179, #180) | A value for a draft pick, which draft day against today and picks in the trade analyzer and the reviews wait on; the reviews' use of a dynasty player's later value; team defences and individual defenders, which need projections first; a spread for later values that keeps the stash and drop calls as good as now | Nothing. Keeper leagues count this season alone, as the owner chose on 2026-12-17 |
-| [#6](https://github.com/JustinGOrefice/SportsTools/issues/6) | The service, the installable app, its screens, the login, CI and hosting (#29, #35, #84, #146, #181); adding, settling and closing bets, matching them, and the promotions form (#150, #155, #164, #166, #167, #168); the pre-kickoff alert (#196, #208), the weekly digest (#201) and the player list's daily fetch (#209) | A job that refreshes the projections; correcting a bet's details (`bets edit` and a form), planned, with its defaults to go to the owner first; a league's own page on a phone, and an iPhone | Whether the bet log and the promotions move to SQLite or stay in their files, as the box allows; whether any setting should change in the app, where the bankroll rules stay read-only by the owner's choice of 2026-12-21; whether the projections job is needed, since they are rebuilt when a command needs them |
+| [#6](https://github.com/JustinGOrefice/SportsTools/issues/6) | The service, the installable app, its screens, the login, CI and hosting (#29, #35, #84, #146, #181); adding, settling and closing bets, matching them, and the promotions form (#150, #155, #164, #166, #167, #168); the pre-kickoff alert (#196, #208), the weekly digest (#201) and the player list's daily fetch (#209) | A job that refreshes the projections; correcting a bet's details (`bets edit` and a form), planned, with its defaults to go to the owner first; a league's own page on a phone, and an iPhone | Whether the projections job is needed, since they are rebuilt when a command needs them. The owner settled the other two on 2026-12-22: the bet log and the promotions stay in their files, which meets the SQLite box as worded, and no setting is changed in the app |
 | [#7](https://github.com/JustinGOrefice/SportsTools/issues/7) | The odds client and maths, promotion entry and its form, a valuation for each kind and the optimizer (#17, #20, #166); Pennsylvania's markets only (#111, #186); a boost for a sport other than the NFL says why no same-game parlay is listed (#204) | The real API's error format, seen only when a real error comes; #11's reading of 58 Pa. Code §§ 1401a.7 and 1408a.4; the promotion kinds of #188 and #190 (below) | As for #188 and #190 |
 | [#10](https://github.com/JustinGOrefice/SportsTools/issues/10) | Lineup alerts (#40, #60), the chance to win a matchup and the playoff odds (#56, #57, #61, #62, #63, #64, #67, #87), the exposure view (#58, #59) and the trade analyzer (#147, #177) | The draft assistant, for August 2027; the daily fantasy optimizer, once the CSV exchange and Pennsylvania's contest rules are confirmed (#11); Yahoo leagues through its documented API, as ESPN's is undocumented; a weekly brief written with the Claude API, whose terms are to be read first | Prop lines as projection input wait for an odds credit budget or a paid plan; whether the weekly digest (#201) makes the written brief not needed |
-| [#11](https://github.com/JustinGOrefice/SportsTools/issues/11) | Sleeper's, The Odds API's and the books' Pennsylvania terms, the projection licences, the notice, the login, the tax rules and the log's fields (#12, #15, #17, #22, #44, #146, #181) | The current text of 58 Pa. Code §§ 1401a.7 and 1408a.4, read from the official code and recorded; Pennsylvania's fantasy contest rules and the sites' rules on CSV files, before the daily fantasy optimizer; the yearly re-read before each season, which now takes in CollegeBasketballData's, CollegeFootballData's, Bet Better's and SportsDataverse's terms. Pennsylvania's rule on college player props is tracked in #188 | Where to track the yearly re-read, since a yearly box cannot stay ticked |
+| [#11](https://github.com/JustinGOrefice/SportsTools/issues/11) | Sleeper's, The Odds API's and the books' Pennsylvania terms, the projection licences, the notice, the login, the tax rules and the log's fields (#12, #15, #17, #22, #44, #146, #181) | The current text of 58 Pa. Code §§ 1401a.7 and 1408a.4, read from the official code and recorded; Pennsylvania's fantasy contest rules and the sites' rules on CSV files, before the daily fantasy optimizer; the yearly re-read before each season, which now takes in CollegeBasketballData's, CollegeFootballData's, Bet Better's and SportsDataverse's terms, and each August the Gaming Control Board's records on college player props (#188) | Where to track the yearly re-read, since a yearly box cannot stay ticked |
 | [#75](https://github.com/JustinGOrefice/SportsTools/issues/75) | Nothing yet | A test of each weekly command with no statistics for the season, now with `digest`, `trade`, `values` and the server's alert and digest watches, which try again; saying in the output what week 1 rests on; a try on the 2027 schedule and lines | Box 2: the owner chose betting lines on 2026-12-21. Which lines, player props or season win totals, and the weekly odds credit budget wait for the owner |
 | [#76](https://github.com/JustinGOrefice/SportsTools/issues/76) | A two-week playoff round (#87), its score so far and projected total (#106), kept in view in both weeks (#198), and start/sit's words for a team without a playoff game (#211) | The game against the median; best-ball leagues; a check against past seasons, which needs opponents in the backtest; a run of the round's lines against the owner's leagues | Nothing |
 | [#77](https://github.com/JustinGOrefice/SportsTools/issues/77) | Sleeper's documentation read: it names no tiebreaker, division or seeding, so points stay the only tiebreaker and a league with divisions stays left out, with its reason (#205). The owner struck seeding a league with divisions from the issue on 2026-12-22, since nothing documents it | A check of a league that plays a median game against Sleeper's standings, once one is at hand: none of the owner's leagues plays one | Whether to wait for such a league or look for one sooner |
 | [#82](https://github.com/JustinGOrefice/SportsTools/issues/82) | The league's last playoff week (#103), injured free agents worth stashing (#144), moves made together with no shared drop or open spot (#203), and bids held to a dollar over the richest rival with a manager, lifted in the last week, each from the whole budget, with the order Sleeper settles claims in (#199, #210, #212) | Depth, a player's worth as injury cover; how the league bids beyond the rivals' budgets; what a waiver priority is worth without a budget. Whether a free agent is on waivers stays out while Sleeper's API does not say | Nothing |
 | [#83](https://github.com/JustinGOrefice/SportsTools/issues/83) | The one-sided prop estimate measured again and held to 20 points from the main line (#109, #112); what the logged bonus bets returned and were worth at the close, with counts and margins (#206) | Nothing to build | Parked by the owner: the 70% stays until the log holds enough bonus bets, and the owner first settles what counts as enough |
-| [#188](https://github.com/JustinGOrefice/SportsTools/issues/188) | A boost for a sport other than the NFL says why no same-game parlay is listed (#204); the sources the owner accepted for college sides and totals, and SportsDataverse's box scores (#207) | SGP+ (FanDuel) and SGPx (DraftKings), on the NFL games already measured | NBA sides, totals and props need past closing lines, and paid data is parked by the owner. College player props wait on Pennsylvania's rule, read from the Gaming Control Board's own text, and then on the owner |
+| [#188](https://github.com/JustinGOrefice/SportsTools/issues/188) | A boost for a sport other than the NFL says why no same-game parlay is listed (#204); the sources the owner accepted for college sides and totals, and SportsDataverse's box scores (#207) | SGP+ (FanDuel) and SGPx (DraftKings), on the NFL games already measured | NBA sides, totals and props need past closing lines, and paid data is parked by the owner. College player props are not offered in Pennsylvania, so none are planned ("Pennsylvania and college player props") |
 | [#189](https://github.com/JustinGOrefice/SportsTools/issues/189) | The data sources recorded: SportsDataverse's play-by-play and Bet Better's pre-game win chance, NBA 2021-22 to mid-March 2026 (#207) | — | Paid play-by-play, parked by the owner |
 | [#190](https://github.com/JustinGOrefice/SportsTools/issues/190) | Nothing yet | A promotion kind with its reward's worth; if the reward turns on leading the night, that chance across the night's games; its report line and form | King of the Court's terms, copied from See Details the next time it runs: everything waits on them |
 
@@ -4191,12 +4191,37 @@ Both sites refuse automated readers, and both refused again on 2026-12-21.
 
 #### Pennsylvania and college player props
 
-Two secondary sources, an article in Maryland Matters of 2026-10-14 and the Action
-Network's table of state rules, say Pennsylvania bans all college player prop bets. Neither
-page could be opened again on 2026-12-21, and the Gaming Control Board's own rules have not
-been checked, so this is not settled. `pa-markets.toml` lists no college player props. If
-it holds, #188's college parlays in Pennsylvania are sides and totals only, and the college
-box scores are not needed.
+Read from the Gaming Control Board's own records on 2026-12-22: Pennsylvania's licensed
+sportsbooks may not offer player props on college athletes, so the tool lists none, and
+#188's college parlays in Pennsylvania are sides and totals only. `pa-markets.toml` lists
+no college player props, and the college box scores are not needed.
+
+No statute or regulation names the rule. A book may offer only the events and wager types
+the Board approves in its Catalog of Events and Wagers (58 Pa. Code § 1401a.6(a) and
+§ 1408a.3(i)–(j)), and may not knowingly accept "any wagers other than those permitted by
+the Board" (§ 1401a.7(b)(6)). The Board has not approved college player props. On 2024-03-20
+it fined a licensee $10,000 "for offering unapproved college prop bets" from 2022-08-27 to
+2022-09-11, and at that meeting the platform operator's counsel told the Board that "college
+prop bets are not permitted in Pennsylvania, they cannot be accepted." Betting on college
+games is allowed (§ 1401a.6(b)(2)), and fantasy contests on college players are barred by
+statute (4 Pa.C.S. § 326(a)(2)), so a contest is no way around it. The record leaves college
+team props unclear: they stay out unless the owner decides otherwise.
+
+The approved catalogs are not published, so the Board could change this without a
+rulemaking, and the latest record that says so is from 2024. No Board press release, change
+to the Pennsylvania Code or Bulletin notice changed it through 2026-12-19. A college player
+prop seen at a Pennsylvania book is taken as the book's error, as in 2022, not as
+permission, and a book's own list of what it offers in Pennsylvania is a prompt to read the
+Board's records again, not the authority. These sources are re-read each August, before the
+college football season, with #11's yearly re-read:
+
+- [58 Pa. Code § 1401a.6](https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/058/chapter1401a/s1401a.6.html),
+  [§ 1401a.7](https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/058/chapter1401a/s1401a.7.html)
+  and [§ 1408a.3](https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/058/chapter1408a/s1408a.3.html)
+- The Board's [press release of 2024-03-20](https://gamingcontrolboard.pa.gov/sites/default/files/2024-03/032024_Fines_0.pdf),
+  the [transcript of that meeting](https://gamingcontrolboard.pa.gov/sites/default/files/2024-10/03.20.2024_FINAL%20MEETING%20TRANSCRIPT.pdf),
+  pages 57 to 62, and its [press releases](https://gamingcontrolboard.pa.gov/news-and-transparency/press-release)
+  since
 
 #### What this leaves
 
@@ -4245,7 +4270,6 @@ Still open:
 |----------|----------------|
 | Web app or native apps | PWA first; wrap it for the stores later if needed |
 | FiveThirtyEight's and Neil Paine's NBA Elo | Recorded as available, not decided ("FiveThirtyEight and Neil Paine: not decided") |
-| College player props in Pennsylvania ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)) | Read the Gaming Control Board's own rules first: two secondary sources say they are banned ("Pennsylvania and college player props") |
 | What week 1's projections rest on ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) | Betting lines, as the owner chose on 2026-12-21. Which lines, player props or season win totals, and the weekly odds credit budget wait for the owner |
 
 When to move a service off its free tier:
