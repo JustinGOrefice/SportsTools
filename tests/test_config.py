@@ -226,6 +226,24 @@ def test_the_password_hash_is_read_and_kept_out_of_the_repr(tmp_path: Path) -> N
     assert load_settings({"SPORTSTOOLS_PASSWORD_HASH": ""}, env_file).password_hash is None
 
 
+def test_the_push_key_is_read_and_kept_out_of_the_repr(tmp_path: Path) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "SPORTSTOOLS_PUSH_KEY=made-up-push-key\nSPORTSTOOLS_PUSH_CONTACT= mailto:a@example.com \n",
+        encoding="utf-8",
+    )
+
+    settings = load_settings({}, env_file)
+
+    assert settings.push_key == "made-up-push-key"
+    assert "made-up-push-key" not in repr(settings)
+    assert settings.push_contact == "mailto:a@example.com"
+    absent = load_settings({}, tmp_path / "absent.env")
+    assert (absent.push_key, absent.push_contact) == (None, None)
+    emptied = load_settings({"SPORTSTOOLS_PUSH_KEY": "", "SPORTSTOOLS_PUSH_CONTACT": " "}, env_file)
+    assert (emptied.push_key, emptied.push_contact) == (None, None)
+
+
 def test_the_odds_api_key_is_optional(tmp_path: Path) -> None:
     assert load_settings({}, tmp_path / "absent.env").odds_api_key is None
     assert load_settings({"ODDS_API_KEY": ""}, tmp_path / "absent.env").odds_api_key is None

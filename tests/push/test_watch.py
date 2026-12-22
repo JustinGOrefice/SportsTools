@@ -1,0 +1,294 @@
+"""The alerts watch, with a clock the tests move on in place of sleeping, and stand-ins for
+Sleeper, nflverse and the devices. Every league, team and player here is made up."""
+
+from collections.abc import Callable
+from datetime import datetime, timedelta
+
+import pytest
+
+from sportstools.lineup.alerts import AlertReport, GameWeek, TeamAlerts, find_alerts
+from sportstools.projections.models import Game, Schedule
+from sportstools.projections.nflverse import NflverseError
+from sportstools.push.notify import Notification, Sent
+from sportstools.push.watch import AlertWatch, WeekGames, expires
+from sportstools.sleeper import SleeperError
+from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
+from sportstools.store import StoreError
+from tests.lineup.test_alerts import league
+from tests.push.test_lineup import (
+    FIRST,
+    LEAD,
+    MONDAY,
+    SCHEDULE,
+    SUNDAY,
+    SUNDAY_NIGHT,
+    THURSDAY,
+    eastern,
+)
+
+WATCHING = (
+    "Watching the lineups. Each round of kickoffs is checked 60 minutes before it, and what "
+    "needs fixing is sent to each device with notifications turned on. Stop with Ctrl+C."
+)
+SENT = Sent("Sent to 1 device.")
+
+
+class Harness:
+    """The watch's stand-ins: a clock that sleeping moves on, a week, the lineups and the
+    devices. Sleeping past `until` stops the watch, as Ctrl+C would."""
+
+    def __init__(self, start: datetime, until: datetime) -> None:
+        self.now = start
+        self.until = until
+        self.lines: list[str] = []
+        self.sleeps: list[float] = []
+        self.sent: list[tuple[Notification, datetime]] = []
+        # The week it is at a time: week 15 unless a test says otherwise.
+        self.week_at: Callable[[datetime], WeekGames | None] = lambda _: WeekGames(
+            2026, 15, SCHEDULE
+        )
+        self.lineups: list[tuple[str, TeamLineup]] = [("Main League", FIRST)]
+        # What the next reads and sends fail with, or answer, in turn.
+        self.week_failures: list[Exception] = []
+        self.check_failures: list[Exception] = []
+        self.answers: list[Sent | Exception] = []
+
+    def clock(self) -> datetime:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        moment = self.now + timedelta(seconds=seconds)
+        if moment > self.until:
+            raise KeyboardInterrupt
+        self.now = moment
+
+    def read_week(self) -> WeekGames | None:
+        if self.week_failures:
+            raise self.week_failures.pop(0)
+        return self.week_at(self.now)
+
+    def check(self, games: WeekGames, now: datetime) -> AlertReport:
+        if self.check_failures:
+            raise self.check_failures.pop(0)
+        week = GameWeek(games.schedule, games.season, games.week, now)
+        teams = [
+            TeamAlerts(
+                LeagueLineup(league().model_copy(update={"name": name}), lineup),
+                find_alerts(lineup, week),
+            )
+            for name, lineup in self.lineups
+        ]
+        return AlertReport(week, teams, None)
+
+    def send(self, notification: Notification, kickoff: datetime) -> Sent:
+        self.sent.append((notification, kickoff))
+        answer = self.answers.pop(0) if self.answers else SENT
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def run(self, lead: timedelta = LEAD) -> list[str]:
+        watch = AlertWatch(
+            self.read_week,
+            self.check,
+            self.send,
+            lead=lead,
+            clock=self.clock,
+            sleep=self.sleep,
+            say=self.lines.append,
+        )
+        with pytest.raises(KeyboardInterrupt):
+            watch.run()
+        return self.lines
+
+
+def test_each_round_is_checked_an_hour_before_and_only_what_is_due_is_sent() -> None:
+    harness = Harness(eastern(17, 12), MONDAY + timedelta(hours=1))
+
+    assert harness.run() == [
+        WATCHING,
+        "Next check at Thu Dec 17, 7:15 PM EST, before the kickoff at Thu Dec 17, 8:15 PM EST.",
+        (
+            "Checked at Thu Dec 17, 7:15 PM EST, before the kickoff at Thu Dec 17, 8:15 PM EST: "
+            "3 lineup alerts before Thu 8:15 PM EST\n"
+            "Main League, QB: Hurt Passer is listed Out. His game kicks off Sun 1:00 PM EST.\n"
+            "Main League, RB: Nobody starts here.\n"
+            "Main League, WR: Maybe Wideout is listed Questionable. His game kicks off Sun 8:20 "
+            "PM EST.\n"
+            "Sent to 1 device."
+        ),
+        "Next check at Sun Dec 20, 12:00 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST.",
+        (
+            "Checked at Sun Dec 20, 12:00 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+            "1 lineup alert before Sun 1:00 PM EST\n"
+            "Main League, QB: Hurt Passer is listed Out.\n"
+            "Sent to 1 device."
+        ),
+        "Next check at Sun Dec 20, 3:05 PM EST, before the kickoff at Sun Dec 20, 4:05 PM EST.",
+        (
+            "Checked at Sun Dec 20, 3:05 PM EST, before the kickoff at Sun Dec 20, 4:05 PM EST: "
+            "nothing to send."
+        ),
+        "Next check at Sun Dec 20, 7:20 PM EST, before the kickoff at Sun Dec 20, 8:20 PM EST.",
+        (
+            "Checked at Sun Dec 20, 7:20 PM EST, before the kickoff at Sun Dec 20, 8:20 PM EST: "
+            "1 lineup alert before Sun 8:20 PM EST\n"
+            "Main League, WR: Maybe Wideout is listed Questionable.\n"
+            "Sent to 1 device."
+        ),
+        "Next check at Mon Dec 21, 7:15 PM EST, before the kickoff at Mon Dec 21, 8:15 PM EST.",
+        (
+            "Checked at Mon Dec 21, 7:15 PM EST, before the kickoff at Mon Dec 21, 8:15 PM EST: "
+            "nothing to send."
+        ),
+        "Every game of week 15 has kicked off. The week is read again every 30 minutes.",
+    ]
+    # Each notification is no use once its round kicks off.
+    assert [kickoff for _, kickoff in harness.sent] == [THURSDAY, SUNDAY, SUNDAY_NIGHT]
+    # It wakes at least every half hour while it waits, and no more often.
+    assert max(harness.sleeps) == 30 * 60
+    assert harness.sleeps.count(0) == 5
+
+
+def test_a_watch_started_after_a_check_was_due_checks_at_once() -> None:
+    harness = Harness(SUNDAY - timedelta(minutes=10), SUNDAY)
+
+    lines = harness.run()
+
+    assert lines[1].startswith(
+        "Checked at Sun Dec 20, 12:50 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+        "3 lineup alerts"
+    )
+    assert harness.sleeps[0] == 0
+
+
+def test_a_lineup_with_nothing_to_fix_sends_nothing() -> None:
+    harness = Harness(THURSDAY - LEAD, THURSDAY)
+    harness.lineups = []
+
+    harness.run()
+
+    assert harness.sent == []
+    assert harness.lines[1] == (
+        "Checked at Thu Dec 17, 7:15 PM EST, before the kickoff at Thu Dec 17, 8:15 PM EST: "
+        "nothing to send."
+    )
+
+
+def test_lineups_that_cannot_be_read_are_tried_again_while_there_is_time() -> None:
+    harness = Harness(THURSDAY - LEAD, THURSDAY)
+    harness.check_failures = [SleeperError("Sleeper answered 503"), NflverseError("no schedule")]
+
+    lines = harness.run()
+
+    assert lines[1:4] == [
+        (
+            "Checked at Thu Dec 17, 7:15 PM EST, before the kickoff at Thu Dec 17, 8:15 PM EST: "
+            "the lineups cannot be read now (Sleeper answered 503). Tried again in 5 minutes."
+        ),
+        "Next check at Thu Dec 17, 7:20 PM EST, before the kickoff at Thu Dec 17, 8:15 PM EST.",
+        (
+            "Checked at Thu Dec 17, 7:20 PM EST, before the kickoff at Thu Dec 17, 8:15 PM EST: "
+            "the lineups cannot be read now (no schedule). Tried again in 5 minutes."
+        ),
+    ]
+    assert lines[5].startswith("Checked at Thu Dec 17, 7:25 PM EST")
+    assert len(harness.sent) == 1
+
+
+def test_a_round_is_given_up_on_after_three_tries_or_near_its_kickoff() -> None:
+    harness = Harness(THURSDAY - LEAD, THURSDAY)
+    harness.check_failures = [SleeperError("down")] * 3
+
+    lines = harness.run()
+
+    assert [line.rsplit(". ", 1)[-1] for line in lines if line.startswith("Checked")] == [
+        "Tried again in 5 minutes.",
+        "Tried again in 5 minutes.",
+        "Not tried again before this kickoff.",
+    ]
+    assert harness.sent == []
+
+    late = Harness(THURSDAY - timedelta(minutes=4), THURSDAY)
+    late.check_failures = [SleeperError("down")]
+    assert late.run()[1].endswith("Not tried again before this kickoff.")
+
+
+def test_a_notification_no_device_got_is_sent_again_and_counted_as_new() -> None:
+    harness = Harness(THURSDAY - LEAD, SUNDAY - LEAD)
+    harness.answers = [
+        Sent("Not sent: its push service answered HTTP 503.", again=True),
+        StoreError("the store at /data could not be used (OperationalError)."),
+        Sent("Not sent: its push service answered HTTP 503.", again=True),
+    ]
+
+    lines = harness.run()
+
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert [line.splitlines()[-1] for line in checked] == [
+        "Not sent: its push service answered HTTP 503. Tried again in 5 minutes.",
+        (
+            "Not sent: the devices cannot be read (the store at /data could not be used "
+            "(OperationalError)). Tried again in 5 minutes."
+        ),
+        "Not sent: its push service answered HTTP 503. Not tried again before this kickoff.",
+        "Sent to 1 device.",
+    ]
+    # None reached a device on Thursday, so Sunday's sends every alert again.
+    assert len(harness.sent) == 4
+    assert harness.sent[-1][0].title == "3 lineup alerts before Sun 1:00 PM EST"
+
+
+def test_a_week_that_cannot_be_read_is_read_again_shortly() -> None:
+    harness = Harness(THURSDAY - LEAD - timedelta(minutes=3), THURSDAY - LEAD)
+    harness.week_failures = [SleeperError("Sleeper answered 502")]
+
+    lines = harness.run()
+
+    assert lines[1] == (
+        "The week's games cannot be read now (Sleeper answered 502), so they are read again "
+        "in 5 minutes."
+    )
+    assert harness.sleeps[0] == 5 * 60
+
+
+def test_without_games_it_waits_and_says_so_once() -> None:
+    harness = Harness(eastern(17, 12), eastern(17, 14))
+    harness.week_at = lambda _: None
+
+    assert harness.run() == [
+        WATCHING,
+        "There are no NFL games this week. The week is read again every 30 minutes.",
+    ]
+    assert harness.sleeps == [30 * 60] * 5
+
+
+def test_a_new_week_starts_afresh() -> None:
+    harness = Harness(MONDAY - LEAD, eastern(24, 13))
+    next_week = WeekGames(
+        2026, 16, Schedule([*SCHEDULE.games, Game(2026, 16, "NYG", "SEA", kickoff=eastern(24, 13))])
+    )
+
+    this_week = WeekGames(2026, 15, SCHEDULE)
+    # Sleeper starts week 16 on the Tuesday.
+    harness.week_at = lambda now: this_week if now < eastern(22, 12) else next_week
+
+    lines = harness.run()
+
+    assert lines[1].endswith(
+        "1 lineup alert before Mon 8:15 PM EST\n"
+        "Main League, RB: Nobody starts here.\n"
+        "Sent to 1 device."
+    )
+    assert (
+        "Next check at Thu Dec 24, 12:00 PM EST, before the kickoff at Thu Dec 24, 1:00 PM EST."
+        in lines
+    )
+    # Week 16's first round sends every alert as new, the empty slot sent in week 15 too.
+    assert harness.sent[-1][0].title == "3 lineup alerts before Thu 1:00 PM EST"
+
+
+def test_a_notification_lasts_until_its_kickoff() -> None:
+    assert expires(SUNDAY, SUNDAY - LEAD) == LEAD
+    assert expires(SUNDAY, SUNDAY + LEAD) == timedelta(0)

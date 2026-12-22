@@ -1,13 +1,22 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { settings } from "./fixtures";
+import { ApiError } from "./api";
+import { pushKey, settings, settingsWithPush } from "./fixtures";
 import { useInstall } from "./install";
-import { SettingsPage } from "./SettingsPage";
+import { pushState, sendTest, turnOff, turnOn } from "./push";
+import { BLOCKED, NOT_ALLOWED, ON, SettingsPage, UNSUPPORTED } from "./SettingsPage";
 import { serve } from "./testing";
+import type { Notifications, NotificationsChanged } from "./types";
 
-// The browser's part is played here. install.test.ts covers the real thing.
+// The browser's part is played here. install.test.ts and push.test.ts cover the real thing.
 vi.mock("./install", () => ({ useInstall: vi.fn() }));
+vi.mock("./push", () => ({
+  pushState: vi.fn(),
+  turnOn: vi.fn(),
+  turnOff: vi.fn(),
+  sendTest: vi.fn(),
+}));
 
 /** A browser in some state. One that `offers` installs is Chrome, Edge or Android's. */
 function browser(state: {
@@ -87,5 +96,186 @@ describe("installing from the settings page", () => {
     expect(screen.getByText(/tap Share, then Add to Home Screen/)).toBeTruthy();
     expect(screen.queryByText(/has not offered/)).toBeNull();
     expect((await screen.findByRole("alert")).textContent).toContain("cannot be reached");
+  });
+});
+
+/** The notifications as the service says they stand once `devices` have them on. */
+function standing(devices: number): Notifications {
+  return {
+    ...settingsWithPush.notifications,
+    text: `While \`sportstools alerts --watch\` runs, the lineup alerts are sent. ${String(devices)} device(s) have them on.`,
+    devices,
+  };
+}
+
+function answer(text: string, devices: number): NotificationsChanged {
+  return { text, notifications: standing(devices) };
+}
+
+/** Open the settings of a service with a key, on a device that stands as `state` says. */
+async function settingsOn(state: Awaited<ReturnType<typeof pushState>>) {
+  browser({ canInstall: false, installed: true });
+  vi.mocked(pushState).mockResolvedValue(state);
+  serve({ "/api/settings": settingsWithPush });
+  render(<SettingsPage />);
+  await screen.findByText(/No device has them on yet/);
+}
+
+describe("notifications on the settings page", () => {
+  it("gives the service's reason when it has no key, and no button", async () => {
+    browser({ canInstall: false, installed: true });
+    serve({ "/api/settings": settings });
+
+    render(<SettingsPage />);
+
+    const reason = await screen.findByText(/has no key to sign notifications with/);
+    expect(reason.querySelector("code")?.textContent).toBe("sportstools push-key");
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(pushState).not.toHaveBeenCalled();
+  });
+
+  it("says when the browser cannot get notifications", async () => {
+    await settingsOn("unsupported");
+
+    expect(await screen.findByText(UNSUPPORTED)).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(pushState).toHaveBeenCalledWith(pushKey);
+  });
+
+  it("says when notifications are blocked", async () => {
+    await settingsOn("blocked");
+
+    expect(await screen.findByText(BLOCKED)).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("treats a browser that cannot say where it stands as off", async () => {
+    browser({ canInstall: false, installed: true });
+    vi.mocked(pushState).mockRejectedValue(new Error("no worker"));
+    serve({ "/api/settings": settingsWithPush });
+
+    render(<SettingsPage />);
+
+    expect(await screen.findByRole("button", { name: "Turn on notifications on this device" })).toBeTruthy();
+  });
+
+  it("turns them on and shows what the service says", async () => {
+    await settingsOn("off");
+    vi.mocked(turnOn).mockResolvedValue({
+      state: "on",
+      changed: answer("Notifications are on for this device. Send a test to see one.", 1),
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Turn on notifications on this device" }));
+
+    expect((await screen.findByRole("status")).textContent).toBe(
+      "Notifications are on for this device. Send a test to see one.",
+    );
+    expect(turnOn).toHaveBeenCalledWith(pushKey);
+    expect(screen.getByText(/1 device\(s\) have them on/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Send a test" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Turn off" })).toBeTruthy();
+    // The service's words stand in for the page's own.
+    expect(screen.queryByText(ON)).toBeNull();
+  });
+
+  it("shows the button busy while turning on", async () => {
+    await settingsOn("off");
+    vi.mocked(turnOn).mockReturnValue(new Promise(() => undefined));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Turn on notifications on this device" }));
+
+    const button = await screen.findByRole("button", { name: "Turning on…" });
+    expect(button.getAttribute("aria-busy")).toBe("true");
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("says so when the browser was not allowed to show them", async () => {
+    await settingsOn("off");
+    vi.mocked(turnOn).mockResolvedValue({ state: "off", changed: null });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Turn on notifications on this device" }));
+
+    expect((await screen.findByRole("status")).textContent).toBe(NOT_ALLOWED);
+    expect(screen.getByRole("button", { name: "Turn on notifications on this device" })).toBeTruthy();
+  });
+
+  it("says they are blocked when the person says no", async () => {
+    await settingsOn("off");
+    vi.mocked(turnOn).mockResolvedValue({ state: "blocked", changed: null });
+
+    fireEvent.click(await screen.findByRole("button", { name: "Turn on notifications on this device" }));
+
+    expect(await screen.findByText(BLOCKED)).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("shows why they could not be turned on", async () => {
+    await settingsOn("off");
+    vi.mocked(turnOn).mockRejectedValue(
+      new ApiError(422, "This browser's push service is not one the app sends to: those of Chrome, Firefox, Safari and Edge."),
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Turn on notifications on this device" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain("is not one the app sends to");
+    expect(screen.getByRole("button", { name: "Turn on notifications on this device" })).toBeTruthy();
+  });
+
+  it("says something went wrong when the browser fails without a message", async () => {
+    await settingsOn("off");
+    vi.mocked(turnOn).mockRejectedValue("refused");
+
+    fireEvent.click(await screen.findByRole("button", { name: "Turn on notifications on this device" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Something went wrong.");
+  });
+
+  it("sends a test and says what came of it", async () => {
+    await settingsOn("on");
+    vi.mocked(sendTest).mockResolvedValue(answer("Sent to 1 device.", 1));
+
+    expect(await screen.findByText(ON)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Send a test" }));
+
+    expect((await screen.findByRole("status")).textContent).toBe("Sent to 1 device.");
+    expect(sendTest).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Send a test" })).toBeTruthy();
+    expect(screen.queryByText(ON)).toBeNull();
+  });
+
+  it("offers to turn them on again when the service does not have this device", async () => {
+    await settingsOn("on");
+    vi.mocked(sendTest).mockRejectedValue(
+      new ApiError(409, "This device does not have notifications turned on here. Turn them on first."),
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Send a test" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain("Turn them on first.");
+    expect(screen.getByRole("button", { name: "Turn on notifications on this device" })).toBeTruthy();
+  });
+
+  it("keeps them on when a test cannot be sent for another reason", async () => {
+    await settingsOn("on");
+    vi.mocked(sendTest).mockRejectedValue(new ApiError(0, "The service cannot be reached."));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Send a test" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe("The service cannot be reached.");
+    expect(screen.getByRole("button", { name: "Send a test" })).toBeTruthy();
+    expect(screen.queryByText(ON)).toBeNull();
+  });
+
+  it("turns them off", async () => {
+    await settingsOn("on");
+    vi.mocked(turnOff).mockResolvedValue(answer("Notifications are off for this device.", 0));
+
+    fireEvent.click(await screen.findByRole("button", { name: "Turn off" }));
+
+    expect((await screen.findByRole("status")).textContent).toBe("Notifications are off for this device.");
+    expect(screen.getByRole("button", { name: "Turn on notifications on this device" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Send a test" })).toBeNull();
   });
 });

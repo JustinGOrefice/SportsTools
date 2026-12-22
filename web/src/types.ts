@@ -329,6 +329,24 @@ export interface PlayoffsPage {
   notes: string[];
 }
 
+/** Whether a device can turn the notifications on, and what the settings page says of them. */
+export interface Notifications {
+  /**
+   * The public half of the service's key, in base64url, which a browser subscribes with.
+   * Null when the service has no key, so no device can turn them on and `text` says why.
+   */
+  key: string | null;
+  /** What is sent and when, and how many devices have them on, or why none can. */
+  text: string;
+  devices: number;
+}
+
+/** What the service did for this device, and the notifications as they now stand. */
+export interface NotificationsChanged {
+  text: string;
+  notifications: Notifications;
+}
+
 export interface Settings {
   version: string;
   sleeper_username: string | null;
@@ -338,6 +356,7 @@ export interface Settings {
   login_required: boolean;
   /** Until when this device is logged in, or why no password is asked for. */
   login: string;
+  notifications: Notifications;
 }
 
 /** What the service says once the app has logged in or out. */

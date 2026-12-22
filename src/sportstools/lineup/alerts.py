@@ -235,6 +235,19 @@ def team_alerts(entry: LeagueLineup, matchup: Matchup | None, context: GameWeek)
     return TeamAlerts(entry, find_alerts(lineup, context))
 
 
+def brief(alert: Alert) -> str:
+    """The alert in a few words, as a notification on a phone has room for: who, and what is
+    wrong. The bench players who could take the slot are left to the app."""
+    player = alert.player
+    if player is None or alert.problem is Problem.UNKNOWN:
+        return alert.message
+    if alert.problem is Problem.BYE:
+        return f"{player.name} is on a bye."
+    if alert.problem is Problem.NO_TEAM:
+        return f"{player.name} has no NFL team."
+    return f"{player.name} is listed {player.injury_status}."
+
+
 def remedy(alert: Alert, places: Places) -> str:
     """Who on the bench could take the slot, or why nobody there can, with where the free
     agents are ranked as `places` names it."""

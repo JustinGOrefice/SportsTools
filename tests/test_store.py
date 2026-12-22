@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from sportstools.config import Settings
+from sportstools.push.webpush import Subscription
 from sportstools.store import FILE_NAME, KEPT_RUNS, SCHEMA_VERSION, Store, StoreError, open_store
 
 NOW = datetime(2026, 12, 10, 21, 0, tzinfo=UTC)
@@ -126,7 +127,9 @@ def test_looking_for_a_session_makes_no_file(store: Store) -> None:
     assert not store.path.exists()
 
 
-def test_a_file_of_the_first_version_gains_the_sessions_and_keeps_its_runs(store: Store) -> None:
+def test_a_file_of_the_first_version_gains_the_later_tables_and_keeps_its_runs(
+    store: Store,
+) -> None:
     store.path.parent.mkdir(parents=True)
     with closing(sqlite3.connect(store.path)) as connection, connection:
         connection.execute(
@@ -144,4 +147,41 @@ def test_a_file_of_the_first_version_gains_the_sessions_and_keeps_its_runs(store
     assert store.latest_backtest() == '{"run": 1}'
     assert store.find_session("made-up-token-hash", "made-up-salt", NOW) is not None
     with closing(sqlite3.connect(store.path)) as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 2
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == SCHEMA_VERSION == 3
+    assert store.devices() == []
+
+
+# Made-up devices: the addresses and keys are shaped like a browser's, and lead nowhere.
+PHONE = Subscription("https://fcm.googleapis.com/fcm/send/made-up-phone", "phone-key", "phone")
+LAPTOP = Subscription("https://fcm.googleapis.com/fcm/send/made-up-laptop", "laptop-key", "laptop")
+
+
+def test_an_empty_store_has_no_devices_and_makes_no_file(store: Store) -> None:
+    assert store.devices() == []
+    assert store.remove_device(PHONE.endpoint) is False
+    assert not store.path.exists()
+
+
+def test_devices_are_kept_in_the_order_they_turned_notifications_on(store: Store) -> None:
+    store.save_device(LAPTOP, NOW + timedelta(minutes=1))
+    store.save_device(PHONE, NOW)
+
+    assert Store(store.path).devices() == [PHONE, LAPTOP]
+
+
+def test_a_device_that_turns_notifications_on_again_keeps_its_new_keys(store: Store) -> None:
+    store.save_device(PHONE, NOW)
+    renewed = Subscription(PHONE.endpoint, "new-key", "new-secret")
+
+    store.save_device(renewed, NOW + timedelta(days=1))
+
+    assert store.devices() == [renewed]
+
+
+def test_a_device_taken_out_is_no_longer_sent_to(store: Store) -> None:
+    store.save_device(PHONE, NOW)
+    store.save_device(LAPTOP, NOW)
+
+    assert store.remove_device(PHONE.endpoint) is True
+    assert store.remove_device(PHONE.endpoint) is False
+    assert store.devices() == [LAPTOP]

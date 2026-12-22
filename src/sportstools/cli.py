@@ -77,6 +77,7 @@ from sportstools.promos.report import (
     render_list,
 )
 from sportstools.promos.report import render_text as render_promos
+from sportstools.push.command import add_alerts_commands, run_push_key, watch_alerts
 from sportstools.review.command import add_review_command, run_review
 from sportstools.review.season import past_weeks
 from sportstools.sleeper import SleeperClient, SleeperError
@@ -239,14 +240,7 @@ def build_parser() -> argparse.ArgumentParser:
         default=FITTED_SEASONS[1],
         help="the last season to fit on (default: %(default)s)",
     )
-    alerts_command = commands.add_parser(
-        "alerts",
-        parents=[shared, one_league],
-        help="flag starters on a bye, ruled out or questionable, and empty slots, before kickoff",
-    )
-    alerts_command.add_argument(
-        "--week", type=int, help="week to check, this one or a later one (default: this one)"
-    )
+    add_alerts_commands(commands, [shared, one_league])
     matchups = commands.add_parser(
         "matchups",
         parents=[shared, one_league],
@@ -1106,6 +1100,7 @@ def main(  # noqa: PLR0913 - every argument after `argv` is a stand-in for tests
     alone = {
         "serve": run_serve,
         "password": run_password,
+        "push-key": run_push_key,
         "age-curves": run_age_curves,
         "backup": run_backup,
     }
@@ -1120,6 +1115,26 @@ def main(  # noqa: PLR0913 - every argument after `argv` is a stand-in for tests
     }
     if args.command in betting:
         return betting[args.command](args, settings, odds)
+    return run_leagues(args, settings, client, dataset)
+
+
+def run_leagues(
+    args: argparse.Namespace,
+    settings: Settings,
+    client: SleeperClient | None,
+    dataset: Dataset | None,
+) -> int:
+    """The commands that read Sleeper. `client` and `dataset` are for tests."""
+    if args.command == "alerts" and args.watch:
+        # Each check opens a client of its own, which reads Sleeper afresh.
+        return watch_alerts(
+            args,
+            settings,
+            client=client,
+            dataset=dataset,
+            clock=lambda: current_time().astimezone(PENNSYLVANIA),
+            sleep=pause,
+        )
     owns_client = client is None
     if client is None:
         # The backtest command has no --refresh: it reads a league's rules at most.

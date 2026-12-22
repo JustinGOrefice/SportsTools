@@ -8,11 +8,12 @@ committed or passed on: it is cached in the user's cache directory, outside the 
 import logging
 import time
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from sportstools.projections.models import (
@@ -361,6 +362,39 @@ def build_dataset(  # noqa: PLR0913 - the optional rows are named
     )
 
 
+def games_to_json(schedule: Schedule) -> list[list[object]]:
+    return [
+        [
+            item.season,
+            item.week,
+            item.home,
+            item.away,
+            item.kickoff.isoformat() if item.kickoff else None,
+            item.home_implied,
+            item.away_implied,
+            item.played,
+        ]
+        for item in schedule.games
+    ]
+
+
+def games_from_json(rows: Iterable[Sequence[Any]]) -> Schedule:
+    """The schedule `games_to_json` kept. Raises ValueError or TypeError for another shape."""
+    return Schedule(
+        Game(
+            season,
+            week,
+            home,
+            away,
+            datetime.fromisoformat(start) if start else None,
+            home_implied,
+            away_implied,
+            played,
+        )
+        for season, week, home, away, start, home_implied, away_implied, played in rows
+    )
+
+
 def dataset_to_json(dataset: Dataset) -> dict[str, object]:
     return {
         "logs": {
@@ -371,19 +405,7 @@ def dataset_to_json(dataset: Dataset) -> dict[str, object]:
             for player_id, logs in dataset.logs.items()
         },
         "positions": dataset.positions,
-        "games": [
-            [
-                item.season,
-                item.week,
-                item.home,
-                item.away,
-                item.kickoff.isoformat() if item.kickoff else None,
-                item.home_implied,
-                item.away_implied,
-                item.played,
-            ]
-            for item in dataset.schedule.games
-        ],
+        "games": games_to_json(dataset.schedule),
         "unmatched": dataset.unmatched,
         "absences": [
             [season, week, sorted(players)]
@@ -405,19 +427,7 @@ def dataset_from_json(data: object) -> Dataset | None:
             player_id: [GameLog(*fields) for fields in player_logs]
             for player_id, player_logs in data["logs"].items()
         }
-        games = [
-            Game(
-                season,
-                week,
-                home,
-                away,
-                datetime.fromisoformat(start) if start else None,
-                home_implied,
-                away_implied,
-                played,
-            )
-            for season, week, home, away, start, home_implied, away_implied, played in data["games"]
-        ]
+        schedule = games_from_json(data["games"])
         absent = {
             (int(season), int(week)): frozenset(str(player) for player in players)
             for season, week, players in data["absences"]
@@ -425,7 +435,7 @@ def dataset_from_json(data: object) -> Dataset | None:
         return Dataset(
             logs,
             dict(data["positions"]),
-            Schedule(games),
+            schedule,
             int(data["unmatched"]),
             absences=absent,
             reserve={
@@ -537,3 +547,33 @@ def load_dataset(
     )
     cache.set(key, dataset_to_json(dataset))
     return replace(dataset, fetched_at=datetime.fromtimestamp(fetched_at, UTC))
+
+
+def load_schedule(season: int, cache_dir: Path, cache: Cache) -> Schedule:
+    """The season's regular-season games with their kickoffs, downloaded or read from the
+    cache: what the lineup alerts need, without the statistics the projections read.
+
+    Raises NflverseError if the download fails or cannot be read.
+    """
+    key = f"nflverse-schedule:1:{season}"
+    entry = cache.entry(key, DATASET_MAX_AGE)
+    if entry is not None and isinstance(entry[1], list):
+        try:
+            return games_from_json(entry[1])
+        except TypeError, ValueError:
+            # Kept in another shape: download it again.
+            pass
+    # Imported here because polars is slow to load and a cached schedule does not need it.
+    import nflreadpy  # noqa: PLC0415
+    from nflreadpy.config import update_config  # noqa: PLC0415
+
+    update_config(cache_mode="filesystem", cache_dir=cache_dir)
+    try:
+        rows = nflreadpy.load_schedules([season]).select(SCHEDULE_COLUMNS)
+    except _download_errors() as error:
+        raise NflverseError(f"Could not load nflverse's schedule: {error}") from error
+    schedule = Schedule(
+        game(row) for row in rows.iter_rows(named=True) if row.get("game_type") == "REG"
+    )
+    cache.set(key, games_to_json(schedule))
+    return schedule

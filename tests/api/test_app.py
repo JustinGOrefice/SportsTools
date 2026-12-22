@@ -74,6 +74,14 @@ def test_settings_say_whether_a_key_is_set_and_never_send_it(
         ],
         "login_required": False,
         "login": "The service listens on this computer only, so it asks for no password.",
+        "notifications": {
+            "key": None,
+            "text": (
+                "This service has no key to sign notifications with, so they cannot be turned "
+                "on. `sportstools push-key` makes one, as README.md's Lineup alerts says."
+            ),
+            "devices": 0,
+        },
     }
     assert "made-up-key" not in response.text
 
@@ -1081,6 +1089,9 @@ def test_the_openapi_description_lists_the_reports(client: TestClient) -> None:
         "/api/bets/summary",
         "/api/backtest",
         "/api/backtest/run",
+        "/api/push/devices",
+        "/api/push/devices/remove",
+        "/api/push/test",
     }
     assert client.get("/docs").status_code == 404
 

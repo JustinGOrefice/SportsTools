@@ -1,0 +1,336 @@
+"""`sportstools alerts --watch` and `sportstools push-key`, against the fake Sleeper, the
+synthetic schedule and a stand-in push service. Nothing here is real league data."""
+
+import json
+from dataclasses import replace
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import httpx
+import pytest
+
+from sportstools import cli
+from sportstools.cli import main
+from sportstools.config import Settings, load_settings
+from sportstools.projections.models import Schedule
+from sportstools.promos.models import PENNSYLVANIA
+from sportstools.push import command, notify
+from sportstools.push.command import Leagues
+from sportstools.push.webpush import PUSH_KEY, PushKey, Subscription, decode
+from sportstools.store import FILE_NAME, Store
+from tests.fakes import LEAGUE_ID, FakeSleeper, set_week, standard_dataset
+from tests.push.test_webpush import RFC_RECEIVER, RFC_SECRET, decrypt
+
+# Every synthetic game in week 15 kicks off at 1:00 PM in Pennsylvania on 20 December 2026.
+KICKOFF = datetime(2026, 12, 20, 13, tzinfo=PENNSYLVANIA)
+PHONE = Subscription("https://fcm.googleapis.com/fcm/send/made-up-phone", RFC_RECEIVER, RFC_SECRET)
+
+WATCHING = (
+    "Watching the lineups. Each round of kickoffs is checked 60 minutes before it, and what "
+    "needs fixing is sent to each device with notifications turned on. Stop with Ctrl+C."
+)
+CHECKED = (
+    "Checked at Sun Dec 20, 12:00 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+    "1 lineup alert before Sun 1:00 PM EST\n"
+    "Synthetic League, FLEX: Nobody starts here.\n"
+)
+
+
+class Clock:
+    """The time now, which sleeping moves on. Sleeping past `until` stops the watch, as
+    Ctrl+C would."""
+
+    def __init__(self, now: datetime, until: datetime) -> None:
+        self.now = now
+        self.until = until
+
+    def __call__(self) -> datetime:
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        moment = self.now + timedelta(seconds=seconds)
+        if moment > self.until:
+            raise KeyboardInterrupt
+        self.now = moment
+
+
+class PushService:
+    """Stands in for the push service: answers 201 and keeps each request."""
+
+    def __init__(self) -> None:
+        self.requests: list[httpx.Request] = []
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        return httpx.Response(201)
+
+    def client(self) -> httpx.Client:
+        return httpx.Client(transport=httpx.MockTransport(self.handler))
+
+
+@pytest.fixture
+def push_service(monkeypatch: pytest.MonkeyPatch) -> PushService:
+    service = PushService()
+    monkeypatch.setattr(notify, "open_http", service.client)
+    return service
+
+
+@pytest.fixture
+def settings(tmp_path: Path) -> Settings:
+    return Settings(
+        sleeper_username="test_manager",
+        cache_dir=tmp_path / "cache",
+        data_dir=tmp_path / "data",
+        push_key=PushKey.generate().setting(),
+    )
+
+
+def watch(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    *argv: str,
+    start: datetime = KICKOFF - timedelta(hours=3),
+) -> int:
+    clock = Clock(start, KICKOFF)
+    monkeypatch.setattr(cli, "current_time", clock)
+    monkeypatch.setattr(cli, "pause", clock.sleep)
+    client = sleeper.client()
+    return main(
+        ["alerts", "--watch", *argv], settings=settings, client=client, dataset=standard_dataset()
+    )
+
+
+def test_the_watch_sends_the_alerts_to_each_device_before_kickoff(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert settings.data_dir is not None
+    Store(settings.data_dir / FILE_NAME).save_device(PHONE, KICKOFF - timedelta(days=1))
+
+    assert watch(sleeper, settings, monkeypatch) == 0
+
+    assert capsys.readouterr().out == (
+        f"{WATCHING}\n"
+        "Next check at Sun Dec 20, 12:00 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST.\n"
+        f"{CHECKED}"
+        "Sent to 1 device.\n"
+        "Every game of week 15 has kicked off. The week is read again every 30 minutes.\n"
+        "Stopped watching.\n"
+    )
+    (request,) = push_service.requests
+    assert str(request.url) == PHONE.endpoint
+    # It lasts until the kickoff, an hour after it was sent.
+    assert request.headers["TTL"] == "3600"
+    assert json.loads(decrypt(request.content)) == {
+        "title": "1 lineup alert before Sun 1:00 PM EST",
+        "body": "Synthetic League, FLEX: Nobody starts here.",
+        "url": "/#/alerts",
+        "tag": f"lineup-2026-15-{int(KICKOFF.timestamp())}",
+    }
+    # Sleeper was read afresh for the check.
+    assert f"/league/{LEAGUE_ID}/rosters" in sleeper.requests
+
+
+def test_the_watch_takes_a_lead_and_one_league(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert watch(sleeper, settings, monkeypatch, "--lead", "15", "--league", "Commissioner") == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[1] == (
+        "Next check at Sun Dec 20, 12:45 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST."
+    )
+    # The owner has no team in that league, so there is nothing to send.
+    assert lines[2] == (
+        "Checked at Sun Dec 20, 12:45 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+        "nothing to send."
+    )
+    assert "15 minutes before it" in lines[0]
+    assert push_service.requests == []
+
+
+def test_without_a_key_the_watch_prints_what_it_would_send(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    keyless = Settings(sleeper_username="test_manager", cache_dir=settings.cache_dir)
+
+    assert watch(sleeper, keyless, monkeypatch) == 0
+
+    out = capsys.readouterr().out
+    assert out.startswith(
+        "No key for notifications is set, so nothing is sent: each check's alerts are only "
+        f"printed here. `sportstools push-key` makes one.\n{WATCHING}\n"
+    )
+    assert f"{CHECKED}Not sent: no key for notifications is set.\n" in out
+    assert push_service.requests == []
+
+
+def test_with_no_device_the_watch_says_where_to_turn_them_on(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert watch(sleeper, settings, monkeypatch) == 0
+
+    assert (
+        f"{CHECKED}Not sent: no device has notifications turned on. Turn them on under "
+        "Settings in the web app, on each device.\n"
+    ) in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("argv", "overrides", "error"),
+    [
+        (
+            [],
+            {"sleeper_username": None},
+            "error: no Sleeper username. Pass --username or set SLEEPER_USERNAME in .env.\n",
+        ),
+        (
+            ["--week", "16"],
+            {},
+            "error: --watch follows the week it is, as Sleeper says it, so it takes no --week "
+            "or --season.\n",
+        ),
+        (
+            ["--season", "2025"],
+            {},
+            "error: --watch follows the week it is, as Sleeper says it, so it takes no --week "
+            "or --season.\n",
+        ),
+        (
+            [],
+            {"push_key": "not a key"},
+            "error: SPORTSTOOLS_PUSH_KEY is not a key that `sportstools push-key` makes. Make a "
+            "new one with it.\n",
+        ),
+    ],
+)
+def test_the_watch_refuses_what_it_cannot_follow(  # noqa: PLR0913, PLR0917 - the fixtures and the cases' parts
+    argv: list[str],
+    overrides: dict[str, str | None],
+    error: str,
+    sleeper: FakeSleeper,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    changed = replace(settings, **overrides)
+
+    assert watch(sleeper, changed, monkeypatch, *argv) == 2
+
+    assert capsys.readouterr() == ("", error)
+    assert sleeper.requests == []
+
+
+def test_the_lead_is_a_whole_number_of_minutes(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        cli.build_parser().parse_args(["alerts", "--watch", "--lead", "0"])
+
+    assert "'0' is not a whole number of 1 or more" in capsys.readouterr().err
+
+
+def test_push_key_writes_a_key_to_the_env_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv(PUSH_KEY, raising=False)
+    (tmp_path / ".env").write_bytes(b"SLEEPER_USERNAME=test_manager\n")
+
+    assert main(["push-key"], settings=Settings(None, tmp_path)) == 0
+
+    lines = (tmp_path / ".env").read_bytes().decode().splitlines()
+    assert lines[0] == "SLEEPER_USERNAME=test_manager"
+    name, _, value = lines[1].partition("=")
+    assert name == PUSH_KEY
+    assert len(decode(value)) == 32
+    assert load_settings({}, tmp_path / ".env").push_key == value
+    out = capsys.readouterr()
+    assert out.out.startswith("Saved a new key for notifications in .env.")
+    assert value not in out.out + out.err
+
+
+def test_push_key_keeps_a_key_that_is_set_unless_told_to_replace_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv(PUSH_KEY, raising=False)
+    (tmp_path / ".env").write_bytes(b"SPORTSTOOLS_PUSH_KEY=old\n")
+    settings = Settings(None, tmp_path, push_key="old")
+
+    assert main(["push-key"], settings=settings) == 2
+    assert (tmp_path / ".env").read_bytes() == b"SPORTSTOOLS_PUSH_KEY=old\n"
+    assert "Pass --replace to make one anyway" in capsys.readouterr().err
+
+    assert main(["push-key", "--replace"], settings=settings) == 0
+    assert load_settings({}, tmp_path / ".env").push_key not in {None, "old"}
+
+
+def test_push_key_can_print_a_key_for_another_env_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+
+    assert main(["push-key", "--print"], settings=Settings(None, tmp_path, push_key="old")) == 0
+
+    name, _, value = capsys.readouterr().out.strip().partition("=")
+    assert name == PUSH_KEY
+    PushKey.from_setting(value)
+    assert not (tmp_path / ".env").exists()
+
+
+def test_push_key_warns_when_the_environment_hides_the_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv(PUSH_KEY, "from-the-environment")
+
+    assert main(["push-key", "--replace"], settings=Settings(None, tmp_path)) == 0
+
+    assert capsys.readouterr().err == (
+        "warning: SPORTSTOOLS_PUSH_KEY is also set in the environment, which comes before "
+        ".env, so the service will keep using that one. Remove it from the environment.\n"
+    )
+
+
+def test_the_lead_must_be_a_number(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        cli.build_parser().parse_args(["alerts", "--watch", "--lead", "soon"])
+
+    assert "'soon' is not a whole number of 1 or more" in capsys.readouterr().err
+
+
+def test_without_a_dataset_the_week_reads_nflverses_schedule(
+    sleeper: FakeSleeper, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    asked: list[tuple[int, Path]] = []
+
+    def schedule(season: int, cache_dir: Path, _cache: object) -> Schedule:
+        asked.append((season, cache_dir))
+        return standard_dataset().schedule
+
+    monkeypatch.setattr(command, "load_schedule", schedule)
+    leagues = Leagues(settings, "test_manager", None, sleeper.client())
+
+    found = leagues.week()
+
+    assert found is not None
+    assert (found.season, found.week) == (2026, 15)
+    assert asked == [(2026, settings.cache_dir / "nflverse")]
+    # A week the schedule has no games in, such as between seasons, is none to watch.
+    set_week(sleeper, 22)
+    assert Leagues(settings, "test_manager", None, sleeper.client()).week() is None

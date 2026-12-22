@@ -26,6 +26,7 @@ from sportstools.projections.nflverse import (
     game,
     kickoff,
     load_dataset,
+    load_schedule,
     placements,
     player_ids,
     snap_shares,
@@ -778,3 +779,69 @@ def test_injured_reserve_survives_a_trip_through_json() -> None:
 
     assert restored is not None
     assert restored.reserve == {"102": Placement(2026, 1)}
+
+
+def test_load_schedule_downloads_the_seasons_games_alone_and_caches_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    nflverse = FakeNflverse(monkeypatch)
+    cache = MemoryCache()
+
+    schedule = load_schedule(2026, tmp_path / "nflverse", cache)
+
+    # Nothing but the schedule, which is all the lineup alerts need.
+    assert nflverse.calls == [("schedules", [2026])]
+    assert nflverse.config == {"cache_mode": "filesystem", "cache_dir": tmp_path / "nflverse"}
+    assert [(match.week, match.home, match.away) for match in schedule.games] == [
+        (1, "KC", "DAL"),
+        (2, "KC", "DAL"),
+    ]
+    assert schedule.games[0].kickoff == datetime.fromisoformat("2026-12-13T13:00-05:00")
+
+    # Read again from the cache, without nflreadpy.
+    monkeypatch.setitem(sys.modules, "nflreadpy", None)
+    again = load_schedule(2026, tmp_path / "nflverse", cache)
+
+    assert again.games == schedule.games
+    assert len(nflverse.calls) == 1
+
+
+def test_load_schedule_keeps_the_regular_season_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    FakeNflverse(monkeypatch)
+    rows = [schedule_row(18), schedule_row(19, game_type="WC"), schedule_row(22, game_type="SB")]
+    # The fake package's own, which it took when it was made.
+    monkeypatch.setattr(sys.modules["nflreadpy"], "load_schedules", lambda _: FakeFrame(rows))
+
+    schedule = load_schedule(2026, tmp_path, MemoryCache())
+
+    assert [match.week for match in schedule.games] == [18]
+
+
+@pytest.mark.parametrize("failure", FAILURES)
+def test_a_schedule_that_fails_to_download_is_reported_and_not_cached(
+    failure: Exception, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    nflverse = FakeNflverse(monkeypatch)
+    nflverse.failure = failure
+    cache = MemoryCache()
+
+    with pytest.raises(NflverseError, match=f"Could not load nflverse's schedule: {failure}"):
+        load_schedule(2026, tmp_path, cache)
+
+    assert cache.get("nflverse-schedule:1:2026", 60) is None
+
+
+@pytest.mark.parametrize("kept", [{"games": []}, [["not", "a", "game"]], "text"])
+def test_a_schedule_kept_in_another_shape_is_downloaded_again(
+    kept: object, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    nflverse = FakeNflverse(monkeypatch)
+    cache = MemoryCache()
+    cache.set("nflverse-schedule:1:2026", kept)
+
+    schedule = load_schedule(2026, tmp_path, cache)
+
+    assert nflverse.calls == [("schedules", [2026])]
+    assert len(schedule.games) == 2

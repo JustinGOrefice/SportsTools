@@ -301,6 +301,64 @@ Synthetic League (2026): Synthetic Squad
 - The web app has the same alerts, in the same words, on its Alerts page, and the Leagues
   page counts them for each league.
 
+### On your phone, before each round of kickoffs
+
+`sportstools alerts --watch` keeps running and sends the alerts to your phone as a
+notification from the web app. It follows the week Sleeper says it is and the NFL's
+schedule from nflverse, and 60 minutes before the first kickoff of each round, such as the
+1 PM games, the late games or a night game, it checks the lineups as they are set then.
+`--lead 90` checks 90 minutes before instead. A game that kicks off within that time of a
+round's first joins that round. With made-up players:
+
+```
+Watching the lineups. Each round of kickoffs is checked 60 minutes before it, and what needs fixing is sent to each device with notifications turned on. Stop with Ctrl+C.
+Next check at Sun Dec 20, 12:00 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST.
+Checked at Sun Dec 20, 12:00 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: 3 lineup alerts before Sun 1:00 PM EST
+Synthetic League, RB: Hurt Runner is listed Out.
+Synthetic League, WR: Flex Option is listed Questionable.
+Synthetic League, FLEX: Nobody starts here.
+Sent to 1 device.
+```
+
+- Before each round it sends the alerts on starters whose games are in that round, and
+  every other alert it has not sent yet that week, such as an empty slot or a starter on a
+  bye. So the first check of a week sends everything there is, saying when a later game
+  kicks off, and a starter who is still flagged is sent again before his own game. A round
+  with nothing to send sends nothing.
+- A tap on the notification opens the Alerts page, with the bench players who could take
+  each slot. A notification has room only for the alerts that fit, and says how many more
+  the page has.
+- The lineups are read from Sleeper again at each check. The injury statuses are as old as
+  Sleeper's player list, which is fetched at most once a day, so check the latest news.
+- When Sleeper or nflverse cannot be reached, or no device could be sent to, it tries
+  again 5 minutes later, with three tries for each round at most, all before its kickoff.
+  It takes no `--week` or `--season`, and it reads the week again every 30 minutes, so it
+  moves on to the next week by itself.
+- Without a key for notifications it only prints what it would send.
+
+To turn the notifications on:
+
+1. `uv run sportstools push-key` makes the key the service signs them with (VAPID) and
+   writes it to `.env` as `SPORTSTOOLS_PUSH_KEY`. A device that turned them on with one key
+   gets nothing signed with another, so it will not replace a key without `--replace`.
+   `--print` prints a new key instead of writing it, for a server's `.env`. Set
+   `SPORTSTOOLS_PUSH_CONTACT` to a `mailto:` address as well: it goes to the push services
+   with each notification, so they can reach you about them, and Apple's may refuse
+   notifications without one. Then start the service again.
+2. On each device, open the web app's Settings and press **Turn on notifications on this
+   device**, then allow them. **Send a test** sends one at once, and **Turn off** stops
+   them on that device. The device is kept in the SQLite file described under
+   [Backtest](#backtest), so the service needs its data directory.
+
+An Android phone gets them in Chrome. An iPhone or iPad gets them only from the app added
+to the home screen, from iOS 16.4: install it as under [Installing it](#installing-it) and
+turn them on from there. That has not been tried yet.
+
+Each notification goes through the push service of the device's browser, such as Google's
+for Chrome or Apple's for Safari, which delivers it. It is encrypted for that device
+alone (RFC 8291), so the push service cannot read the league names and players in it. The
+service sends to no other address: a subscription to any other host is refused.
+
 ## Matchups
 
 `sportstools matchups` gives the chance to win this week's matchup in each league, with
@@ -2043,7 +2101,9 @@ code the command line runs, so the two cannot disagree:
   a few minutes.
 - **Settings.** Which Sleeper username the service reads, whether an Odds API key is set
   (never the key itself), the version, the sources of its data and how to install the app.
-  It is read-only: settings still live in `.env`.
+  Its settings are read-only: they still live in `.env`. Under Notifications, a device
+  turns the lineup alerts on or off for itself and sends itself a test, as
+  [Lineup alerts](#on-your-phone-before-each-round-of-kickoffs) describes.
 
 Under every page is the notice at the top of this README: a personal project, affiliated
 with nobody, not betting advice, for people aged 21 and over, with the 1-800-GAMBLER
@@ -2076,9 +2136,9 @@ the promotions file only when you add a promotion or remove one on the Promotion
 It cannot change a lineup, make a waiver claim or place a bet: those stay with Sleeper and
 you. The pages load nothing from outside the service: no fonts, scripts or logos. Besides
 the answers it caches in your user cache directory, as the command line does, the bet log
-and the promotions file, the only things it writes are the backtest runs it keeps and, on a
-network, a hash of each login's token, in the SQLite file described under
-[Backtest](#backtest).
+and the promotions file, the only things it writes are the backtest runs it keeps, the devices that turn
+notifications on and, on a network, a hash of each login's token, in the SQLite file
+described under [Backtest](#backtest).
 
 **It listens on this computer only, unless told otherwise, and there it asks for no
 password.** On any address other devices can reach, such as `--host 0.0.0.0` for a phone
@@ -2284,7 +2344,7 @@ second lock behind it. Nobody else gets as far as the login page.
 | File | What it is |
 |------|------------|
 | `Dockerfile` | The service with the built web app, run as `sportstools serve --host 0.0.0.0 --behind-proxy` by a user of its own |
-| `deploy/compose.yaml` | The `sportstools` service and its `data` volume, on the `sportstools-proxy` network that NoNews's compose file makes, with no port published; and `backup` and `backup-offsite`, which back the files up each night and copy the backups off the server; and `close-watch`, which reads closing prices near each kickoff |
+| `deploy/compose.yaml` | The `sportstools` service and its `data` volume, on the `sportstools-proxy` network that NoNews's compose file makes, with no port published; and `backup` and `backup-offsite`, which back the files up each night and copy the backups off the server; `close-watch`, which reads closing prices near each kickoff; and `alerts-watch`, which sends the lineup alerts before each round of kickoffs |
 | `deploy/offsite.env.example` | The off-server bucket's settings, which only `backup-offsite` reads |
 | `deploy/caddy/sportstools.caddy` | The site, which NoNews's Caddy imports from that folder |
 | `deploy/client-certs.sh` | Makes the CA, and a certificate for each device |
@@ -2293,9 +2353,10 @@ second lock behind it. Nobody else gets as far as the login page.
 listens without https of its own, takes the device's address and scheme from what the
 proxy forwards, and asks for the password on any `--host`, `127.0.0.1` included. The data
 volume holds the bet log, the promotions, the bankroll rules, their backups, the store of
-logins and backtest runs, and the download cache. The image sets their paths, and the
-server's `deploy/.env` holds only your Sleeper username, your Odds API key and the
-password's hash, and `deploy/offsite.env` only the bucket's settings.
+logins, backtest runs and devices with notifications on, and the download cache. The
+image sets their paths, and the server's `deploy/.env` holds only your Sleeper username,
+your Odds API key, the password's hash and the key for notifications with its contact
+address, and `deploy/offsite.env` only the bucket's settings.
 
 The image, the compose file and the site are checked in CI: the image runs behind Caddy,
 a request without a certificate, or with one from another CA, is refused, and a backup
@@ -2322,11 +2383,14 @@ reaches a stand-in for the bucket.
    ```bash
    git clone https://github.com/JustinGOrefice/SportsTools.git && cd SportsTools/deploy
    cp .env.example .env && chmod 600 .env
-   nano .env   # SLEEPER_USERNAME, ODDS_API_KEY, SPORTSTOOLS_PASSWORD_HASH
+   nano .env   # SLEEPER_USERNAME, ODDS_API_KEY, SPORTSTOOLS_PASSWORD_HASH,
+               # SPORTSTOOLS_PUSH_KEY, SPORTSTOOLS_PUSH_CONTACT
    ```
 
    For the hash, run `uv run sportstools password` on your computer and copy the
-   `SPORTSTOOLS_PASSWORD_HASH=` line it writes to `.env` there. Then copy the CA's
+   `SPORTSTOOLS_PASSWORD_HASH=` line it writes to `.env` there. For the key for
+   notifications, copy the line `uv run sportstools push-key --print` prints there, and
+   set the contact to a `mailto:` address of yours. Then copy the CA's
    certificate, and only that, from your computer:
    `scp ~/sportstools-ca/client-ca.pem <server>:SportsTools/deploy/caddy/`.
 
@@ -2355,8 +2419,8 @@ reaches a stand-in for the bucket.
    docker compose up -d
    ```
 5. **Start SportsTools**, in `SportsTools/deploy`: `docker compose up -d --build`. After a
-   minute `docker compose ps` shows the service healthy, and `backup`, `backup-offsite` and
-   `close-watch` running.
+   minute `docker compose ps` shows the service healthy, and `backup`, `backup-offsite`,
+   `close-watch` and `alerts-watch` running.
 6. **Move your files onto the server**, from your computer, so that there is one bet log:
 
    ```bash
@@ -2376,7 +2440,8 @@ reaches a stand-in for the bucket.
    - **Windows:** open the `.p12`, choose Current User, and let Windows place it.
 
    The browser asks which certificate to use the first time. Then open the subdomain, log
-   in, and install the app as under [Installing it](#installing-it).
+   in, and install the app as under [Installing it](#installing-it). Turn the lineup
+   alerts on under Settings, from the installed app on an iPhone.
 
 #### Day to day
 
@@ -2396,6 +2461,11 @@ reaches a stand-in for the bucket.
   each open bet's closing price is read near its kickoff, player props and alternate lines
   included, at the credits that Bet log describes. `docker compose logs close-watch` shows
   each read. It names your bets, and only root on the server can read it.
+- **Lineup alerts:** `alerts-watch` runs `alerts --watch` on the server and sends the
+  alerts to each device that turned notifications on. `docker compose logs alerts-watch`
+  shows each check. It names your leagues and players, and only root on the server can
+  read it. On a server set up before it came, add the key and the contact to
+  `deploy/.env` as step 3 says, then update.
 - **Backups**, as NoNews's are: each night after 03:00 UTC, `backup` puts the bet log, the
   promotions and the bankroll rules in one archive in the volume's `backups/`, and keeps 7
   days of them. Every hour `backup-offsite` copies each new one to the bucket under
@@ -2426,7 +2496,7 @@ under `/api`, described at `/api/openapi.json`:
 | Path | What it answers |
 |------|-----------------|
 | `/api/health` | That the service is up, and its version |
-| `/api/settings` | The settings page, with until when this device is logged in |
+| `/api/settings` | The settings page, with until when this device is logged in, and whether a device can turn notifications on |
 | `/api/notice` | The notice under every page, which answers without a session |
 | `/api/overview` | The Leagues page |
 | `/api/alerts` | What needs fixing in each league's lineup |
@@ -2455,7 +2525,7 @@ link to that week's review; the playoffs always look ahead from the week it is n
 reviews take `?season=2025` for another season, and the lineups' `?week=8` for one
 finished week alone. Each of them takes `?refresh=true` to skip the cache.
 
-Twelve more paths do something, and answer only a `POST` from the app itself:
+Fifteen more paths do something, and answer only a `POST` from the app itself:
 `/api/promos/prices` and `/api/smart-bets/prices` read prices, `/api/promos/same-game/log`
 logs a same-game parlay checked as worth taking, `/api/promos` adds a promotion, with its
 settings named as in `promos.toml`, `/api/promos/remove` takes one out by its name
@@ -2465,7 +2535,11 @@ as JSON, `/api/bets/{bet_id}/link` matches a bet to its game with those of `bets
 `bets leg`, `/api/bets/{bet_id}/player` names a prop's player (`{"player": "First
 Last"}`), `/api/bets/{bet_id}/settle` settles an open bet (`{"result": "won"}`, with
 `payout` for a cash-out), `/api/bets/close` reads the closing prices due, as `bets close`
-does (`{"props": true}` reads the props and alternate lines too), and `/api/backtest/run` runs the backtest. Each needs the header `X-SportsTools: 1`, which another website cannot send
+does (`{"props": true}` reads the props and alternate lines too), `/api/backtest/run` runs
+the backtest, `/api/push/devices` keeps a device's subscription so the lineup alerts go to
+it (`{"endpoint": "...", "keys": {"p256dh": "...", "auth": "..."}}`, as the browser gives
+it), `/api/push/devices/remove` stops sending to one (`{"endpoint": "..."}`) and
+`/api/push/test` sends it a test. Each needs the header `X-SportsTools: 1`, which another website cannot send
 through your browser. A value a path cannot use answers 422, saying which and why. On a
 network, two more do: `/api/login` takes the password as JSON (`{"password": "..."}`) and
 sets the session's cookie, and `/api/logout` ends the session.
@@ -2552,10 +2626,13 @@ src/sportstools/   the package
                     `password` commands
   backup/           the `backup` command: dated archives of the bet log, the promotions
                     and the bankroll rules, and the nightly loop
+  push/             web push (its encryption and signing), the lineup alerts sent before
+                    each round of kickoffs, and the `alerts --watch` and `push-key` commands
   weekly.py         one week's lineup, waiver, value, trade, alert, matchup, playoff and
                     exposure work, shared by the CLI and the service
   betting.py        the promotions and smart bets work, shared the same way
-  store.py          the SQLite file that keeps backtest runs and login sessions for the web app
+  store.py          the SQLite file that keeps backtest runs, login sessions and the devices
+                    with notifications on, for the web app
   outline.py        a report's indented lines as an outline, for the web app and the HTML
                     pages
   cli.py            the command line

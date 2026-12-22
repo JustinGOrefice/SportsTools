@@ -108,9 +108,31 @@ services:
     mem_limit: 256m
     logging: *logging
 
+  # Checks the lineups 60 minutes before each round of kickoffs and sends what needs fixing
+  # to each device that turned notifications on in the web app, as `alerts --watch` does on
+  # a computer (README.md, Lineup alerts). It needs SPORTSTOOLS_PUSH_KEY in .env, and
+  # without it only prints. What it prints names your leagues and players: `docker compose
+  # logs alerts-watch`, which only root on the server can read.
+  alerts-watch:
+    image: sportstools
+    # The image built for the service above, never one of that name from a registry.
+    pull_policy: never
+    restart: unless-stopped
+    command: ["sportstools", "alerts", "--watch"]
+    env_file: .env
+    volumes:
+      - data:/data
+    # The image's check asks the web service, which runs in its own container.
+    healthcheck:
+      disable: true
+    # Over twice the most a check was measured to use (138 MB), for a day's first read of
+    # Sleeper's player list and nflverse's schedule.
+    mem_limit: 384m
+    logging: *logging
+
 volumes:
-  # The bet log, promotions, bankroll rules, their backups, the store of backtest runs and
-  # the download cache.
+  # The bet log, promotions, bankroll rules, their backups, the store of backtest runs,
+  # logins and devices with notifications on, and the download cache.
   data:
 
 networks:

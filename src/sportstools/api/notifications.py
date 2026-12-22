@@ -1,0 +1,150 @@
+"""The web app's notifications: turning them on and off on a device, and sending a test.
+
+Each device that turns them on is kept in the store, and the alerts watch sends the lineup
+alerts to it (`push/watch.py`), so the service itself only adds, takes out and tests a
+device. Like every path under /api, these need the login when the service asks for one,
+so only the owner's own devices can be added.
+"""
+
+import time
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+
+import httpx
+
+from sportstools.api import schemas
+from sportstools.api.engine import CannotError, EngineError
+from sportstools.config import Settings
+from sportstools.push.notify import Notification, Notifier
+from sportstools.push.webpush import PushError, PushKey, subscription
+from sportstools.store import Store, StoreError, open_store
+
+NO_KEY = (
+    "This service has no key to sign notifications with, so they cannot be turned on. "
+    "`sportstools push-key` makes one, as README.md's Lineup alerts says."
+)
+NO_STORE = "No data directory is set, so no device can be kept to send notifications to."
+SENT_BY_THE_WATCH = (
+    "While `sportstools alerts --watch` runs, as the alerts-watch service does on the server, "
+    "the lineup alerts are sent before each round of kickoffs to each device that turns "
+    "notifications on here."
+)
+TURNED_ON = "Notifications are on for this device. Send a test to see one."
+TURNED_OFF = "Notifications are off for this device."
+NOT_ON = "This device does not have notifications turned on here. Turn them on first."
+
+# The test, which says what the lineup alerts will look like. A tap opens the settings.
+TEST = Notification(
+    title="SportsTools",
+    body=(
+        "Notifications work on this device. The lineup alerts come like this, before each "
+        "round of kickoffs."
+    ),
+    url="/#/settings",
+    tag="test",
+)
+# A test that has not arrived within the hour is no use.
+TEST_LIFE = timedelta(hours=1)
+
+
+class StoreDownError(EngineError):
+    """The store the devices are kept in cannot be used now."""
+
+    status = 503
+
+
+def _count(devices: int) -> str:
+    if devices == 0:
+        return "No device has them on yet."
+    return f"{devices} device{' has' if devices == 1 else 's have'} them on."
+
+
+class Devices:
+    """The devices with notifications turned on, as the web app changes them.
+
+    `http` opens the client a test goes through, for tests to stand in for.
+    """
+
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        http: Callable[[], httpx.Client] | None = None,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        self._store: Store | None = open_store(settings)
+        self._clock = clock
+        self._notifier: Notifier | None = None
+        # Why no device can turn them on. None when one can.
+        self._cannot: str | None = None
+        if not settings.push_key:
+            self._cannot = NO_KEY
+        elif self._store is None:
+            self._cannot = NO_STORE
+        else:
+            try:
+                key = PushKey.from_setting(settings.push_key)
+            except PushError as error:
+                self._cannot = str(error)
+            else:
+                self._notifier = Notifier(
+                    key, settings.push_contact, self._store, http=http, clock=clock
+                )
+
+    def notifications(self) -> schemas.NotificationsOut:
+        """Whether a device can turn them on, and what the settings page says about them.
+
+        A store that cannot be read is said in words, so the rest of the page still loads.
+        """
+        if self._store is None or self._notifier is None:
+            return schemas.NotificationsOut(key=None, text=self._cannot or NO_KEY, devices=0)
+        key = self._notifier.key.public
+        try:
+            devices = len(self._store.devices())
+        except StoreError as error:
+            said = f"The devices cannot be read now ({str(error).rstrip('.')})."
+            return schemas.NotificationsOut(key=key, text=f"{SENT_BY_THE_WATCH} {said}", devices=0)
+        return schemas.NotificationsOut(
+            key=key, text=f"{SENT_BY_THE_WATCH} {_count(devices)}", devices=devices
+        )
+
+    def _changed(self, text: str) -> schemas.NotificationsChangedOut:
+        return schemas.NotificationsChangedOut(text=text, notifications=self.notifications())
+
+    def _ready(self) -> tuple[Store, Notifier]:
+        """The store and the notifier, or a refusal that says why there are none."""
+        if self._store is None or self._notifier is None:
+            raise CannotError(self._cannot or NO_KEY)
+        return self._store, self._notifier
+
+    def add(self, device: schemas.DeviceIn) -> schemas.NotificationsChangedOut:
+        """Keep a device that turned notifications on. Raises PushError for a subscription
+        the service will not send to."""
+        store, _ = self._ready()
+        found = subscription(device.endpoint, device.keys.p256dh, device.keys.auth)
+        try:
+            store.save_device(found, datetime.fromtimestamp(self._clock(), UTC))
+        except StoreError as error:
+            raise StoreDownError(f"This device cannot be kept now: {error}") from error
+        return self._changed(TURNED_ON)
+
+    def remove(self, endpoint: str) -> schemas.NotificationsChangedOut:
+        """Stop sending to a device. One that was not kept is off already."""
+        if self._store is not None:
+            try:
+                self._store.remove_device(endpoint)
+            except StoreError as error:
+                raise StoreDownError(f"This device cannot be taken out now: {error}") from error
+        return self._changed(TURNED_OFF)
+
+    def test(self, endpoint: str) -> schemas.NotificationsChangedOut:
+        """Send the test to one device that has notifications on, and say what came of it."""
+        store, notifier = self._ready()
+        try:
+            device = next((kept for kept in store.devices() if kept.endpoint == endpoint), None)
+            if device is None:
+                raise CannotError(NOT_ON)
+            sent = notifier.send(TEST, TEST_LIFE, to=[device], urgency="normal")
+        except StoreError as error:
+            raise StoreDownError(f"The devices cannot be read now: {error}") from error
+        return self._changed(sent.text)

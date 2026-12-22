@@ -240,3 +240,24 @@ jobs:
           test "$(docker inspect --format \
             '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' \
             sportstools-close-watch-1)" = none
+      - name: The lineup alerts' watch runs beside the service, with a key the image made
+        working-directory: deploy
+        run: |
+          echo "SLEEPER_USERNAME=made_up_manager" >> .env
+          docker compose run --rm --no-deps -T alerts-watch sportstools push-key --print >> .env
+          grep -q '^SPORTSTOOLS_PUSH_KEY=[A-Za-z0-9_-]\{43\}$' .env
+          docker compose up -d alerts-watch
+          for i in $(seq 1 15); do
+            docker compose logs alerts-watch > "$RUNNER_TEMP/alerts.txt"
+            grep -q 'Watching the lineups\.' "$RUNNER_TEMP/alerts.txt" && break
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/alerts.txt"
+          grep -q 'Watching the lineups\. .*sent to each device with notifications turned on' \
+            "$RUNNER_TEMP/alerts.txt"
+          # The key was read, so what the watch finds is sent and not only printed.
+          if grep -q 'No key for notifications is set' "$RUNNER_TEMP/alerts.txt"; then exit 1; fi
+          test "$(docker inspect --format '{{.State.Status}}' sportstools-alerts-watch-1)" = running
+          test "$(docker inspect --format \
+            '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' \
+            sportstools-alerts-watch-1)" = none
