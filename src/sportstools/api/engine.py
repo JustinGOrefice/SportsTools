@@ -13,9 +13,9 @@ do, and the service calls them for a press of a button alone.
 Everything returned is real league or betting data. It is sent to the browser and stored
 nowhere. The engine keeps the result of a backtest it runs, which is made of public
 results and made-up leagues. It writes the bet log when a bet is added, matched to its
-game, given its player or settled from the app, or its closing prices are read there, as
-the command line would, and the promotions file when a promotion is added or taken out
-there.
+game, given its player, settled or removed from the app, or its closing prices are read
+there, as the command line would, with the log's history for a bet removed, and the
+promotions file when a promotion is added or taken out there.
 """
 
 import threading
@@ -46,6 +46,7 @@ from sportstools.bets.commands import (
     match_leg,
     name_player,
     read_closes,
+    remove_bet,
     settle_bet,
 )
 from sportstools.bets.log import BetLogError, read_log
@@ -963,6 +964,21 @@ class Engine:
                 payout=settled.payout,
                 on=settled.on,
                 open_only=True,
+            )
+        return reports.bet_changed(text)
+
+    def remove_bet(self, bet_id: int, removed: reports.RemoveIn) -> reports.BetChangedOut:
+        """Remove a bet from the log, as `sportstools bets remove` does, keeping its whole
+        row in the log's history, and say what was removed.
+
+        Any bet can be removed, open or settled, but only as the page showed it: a bet that
+        changed after the page loaded, such as by settling or by a closing price kept, is
+        refused and the log is left as it is.
+        """
+        now = self._now()
+        with self._logging:
+            text = remove_bet(
+                self.settings.bets_file, bet_id, removed.reason, now, shown=removed.version
             )
         return reports.bet_changed(text)
 

@@ -29,8 +29,8 @@ RUN uv sync --locked --no-dev --no-editable
 COPY pa-markets.toml ./
 COPY --from=web /web/dist ./web/dist
 
-# Run as an unprivileged user. /data, a volume, holds the bet log, the promotions, the
-# bankroll rules, the store of backtest runs and the download cache.
+# Run as an unprivileged user. /data, a volume, holds the bet log and its history, the
+# promotions, the bankroll rules, the store of backtest runs and the download cache.
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin sportstools \
     && mkdir /data && chown sportstools:sportstools /data
 USER sportstools

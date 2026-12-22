@@ -1772,6 +1772,7 @@ uv run sportstools bets close --watch                    # keep running, read ea
 uv run sportstools bets link 2 --game chiefs             # match a bet logged with --event
 uv run sportstools bets leg 3 --game lions --market h2h --pick lions   # a parlay's leg
 uv run sportstools bets settle 1 won                     # record how bet 1 ended
+uv run sportstools bets remove 3 --reason "logged twice" # take out a bet logged by mistake
 uv run sportstools bets player 2 "First Last"            # name the player of prop 2
 uv run sportstools bets report                           # return, closing-line value, bonus bets
 uv run sportstools bets summary --year 2026              # a year's winnings and losses
@@ -1782,8 +1783,9 @@ The log is `bets.csv`, a plain CSV file that opens in a spreadsheet. It holds yo
 bets, so git ignores it. [bets.example.csv](bets.example.csv) shows the columns with
 made-up bets, and a file to import needs only `placed`, `book`, `event`, `market`,
 `selection`, `odds` and `stake`. `--file` reads another log, and `SPORTSTOOLS_BETS_FILE`
-changes the default. A bet imported twice is added once. Git ignores only `bets.csv` and
-`bankroll.toml`, so keep any other file of real bets outside the repository.
+changes the default. A bet imported twice is added once. Git ignores only `bets.csv`, its
+history `bets.history.csv` and `bankroll.toml`, so keep any other file of real bets outside
+the repository.
 
 - **Adding a bet.** `--game` takes part of a team's name and looks the game up at The Odds
   API, which is free, so the bet can be given a closing price later. It finds the team's
@@ -1815,6 +1817,17 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
 - **Settling.** The result is `won`, `lost`, `push`, `void` or `cash_out`. What the bet paid
   is worked out from the odds and any profit boost unless `--payout` gives it, which a
   cash-out needs.
+- **Removing a bet.** `bets remove 3 --reason "logged twice"` takes a bet logged by
+  mistake out of the log, open or settled, and prints it as `bets list` shows it. Nothing
+  is lost: its whole row moves to the log's history, a CSV file beside the log named after
+  it, `bets.history.csv` beside `bets.csv`, with when it was removed and the reason, which
+  must be given. A settled bet removed no longer counts in the report or in its year's
+  summary, and its number is never given to another bet by `bets add` or `bets import`.
+  The history's first columns are `changed`, `change` and `reason`, and the rest are the
+  log's, so a row copied back into the log without those three puts the bet back. A new
+  bet's number depends on the history, so one that cannot be read stops `bets add`, `bets
+  import` and `bets remove`, naming the file and the line. The web app's Bets page removes
+  a bet too.
 - **Closing-line value.** `bets close` reads the price at your own book for each open bet
   whose game kicks off within the hour, or the minutes `--within` gives, and the fair
   chance across the books at that moment. It costs one credit for each kind of market,
@@ -1959,17 +1972,24 @@ that is over them. If gambling is a problem for you or someone you know, call
 
 ### Backups
 
-`sportstools backup` puts the bet log, the promotions and the bankroll rules in one archive,
-`sportstools-YYYYMMDD-HHMM.tar.gz`, named for the time in UTC it was made, and deletes the
-archives older than 7 days (`--keep DAYS`), except the newest. A file you haven't made yet
-is left out. The archives go in `backups` in the data folder, or where `--to DIR` says, and
-on Linux and macOS only you can read them. `--nightly` keeps running and backs up once a day
-after 03:00 UTC (`--hour`), which is how the hosted copy backs up (Hosting). To restore one,
-unpack the file you want over the current one, after setting that aside:
+`sportstools backup` puts the bet log and its history, the promotions and the bankroll rules
+in one archive, `sportstools-YYYYMMDD-HHMM.tar.gz`, named for the time in UTC it was made,
+and deletes the archives older than 7 days (`--keep DAYS`), except the newest. A file you
+haven't made yet, such as the history before a bet is first removed, is left out. The
+archives go in `backups` in the data folder, or where `--to DIR` says, and on Linux and
+macOS only you can read them. `--nightly` keeps running and backs up once a day after 03:00
+UTC (`--hour`), which is how the hosted copy backs up (Hosting). To restore one, unpack the
+file you want over the current one, after setting that aside:
 
 ```bash
+cp bets.csv bets.csv.before-restore
 tar -xzf sportstools-20261221-0330.tar.gz bets.csv
 ```
+
+Keep the log's history, `bets.history.csv`, as it is when you restore the log: it only
+gains rows, so an older copy would lose the bets removed since the backup, and their
+numbers could be given again. A bet removed since then is back in the restored log, to
+remove again. Restore the history only when it cannot be read, after setting it aside too.
 
 ## Backtest
 
@@ -2300,7 +2320,12 @@ code the command line runs, so the two cannot disagree:
   unless you pick college football, the NBA, college basketball, the NHL or MLB, as
   `--sport` does. Under each open bet, **Settle** records how it ended, as
   `bets settle` does, with what the book paid back for a cash-out. A bet that has settled
-  is not changed from the page; correct one with `bets settle`. Under an open bet logged in
+  is not settled again from the page; correct one with `bets settle`. Under every bet,
+  open or settled, **Remove bet** takes one logged by mistake out of the log, as `bets
+  remove` does, after asking why: the service keeps its whole row and the reason in the
+  log's history and says what it removed. A bet that changed after the page showed it,
+  such as by settling elsewhere or a closing price read, is not removed: the page shows it
+  as it is now, to remove again if it should still go. Under an open bet logged in
   your own words, **Match to its game** looks its game up by a team's name, as `bets link`
   does, so it can get a closing price, and asks for its line or its player when the bet
   was logged without one. Under a parlay, **Match leg** matches its legs one at a time, as
@@ -2360,13 +2385,14 @@ the Promotions page lists your promotions as you entered them.
 
 The service reads your leagues, your promotions, your bet log and your bankroll rules. It
 changes none of them but the bet log and the promotions file. It changes the bet log only
-when you add, match, name the player of or settle a bet or read closing prices on the Bets
-page, or press **Log this bet** on the Promotions page, as the `bets` commands would, and
-the promotions file only when you add a promotion or remove one on the Promotions page.
-It cannot change a lineup, make a waiver claim or place a bet: those stay with Sleeper and
-you. The pages load nothing from outside the service: no fonts, scripts or logos. Besides
-the answers it caches in your user cache directory, as the command line does, the bet log
-and the promotions file, the only things it writes are the backtest runs it keeps, the devices that turn
+when you add, match, name the player of, settle or remove a bet or read closing prices on
+the Bets page, or press **Log this bet** on the Promotions page, as the `bets` commands
+would, keeping a bet removed in the log's history, and the promotions file only when you
+add a promotion or remove one on the Promotions page. It cannot change a lineup, make a
+waiver claim or place a bet: those stay with Sleeper and you. The pages load nothing from
+outside the service: no fonts, scripts or logos. Besides the answers it caches in your user
+cache directory, as the command line does, the bet log with its history and the promotions
+file, the only things it writes are the backtest runs it keeps, the devices that turn
 notifications on and, on a network, a hash of each login's token, in the SQLite file
 described under [Backtest](#backtest).
 
@@ -2582,11 +2608,12 @@ second lock behind it. Nobody else gets as far as the login page.
 `--behind-proxy` is for a service that only a proxy serving https can reach. The service
 listens without https of its own, takes the device's address and scheme from what the
 proxy forwards, and asks for the password on any `--host`, `127.0.0.1` included. The data
-volume holds the bet log, the promotions, the bankroll rules, their backups, the store of
-logins, backtest runs, devices with notifications on and digests sent, and the download
-cache. The image sets their paths, and the server's `deploy/.env` holds only your Sleeper
-username, your Odds API key, the password's hash and the key for notifications with its
-contact address, and `deploy/offsite.env` only the bucket's settings.
+volume holds the bet log and its history, the promotions, the bankroll rules, their
+backups, the store of logins, backtest runs, devices with notifications on and digests
+sent, and the download cache. The image sets their paths, and the server's `deploy/.env`
+holds only your Sleeper username, your Odds API key, the password's hash and the key for
+notifications with its contact address, and `deploy/offsite.env` only the bucket's
+settings.
 
 The image, the compose file and the site are checked in CI: the image runs behind Caddy,
 a request without a certificate, or with one from another CA, is refused, and a backup
@@ -2654,7 +2681,8 @@ reaches a stand-in for the bucket.
 6. **Move your files onto the server**, from your computer, so that there is one bet log:
 
    ```bash
-   for file in bets.csv promos.toml bankroll.toml; do
+   for file in bets.csv bets.history.csv promos.toml bankroll.toml; do
+     [ -f "$file" ] || continue   # the history is there once a bet has been removed
      ssh <server> "cd SportsTools/deploy && docker compose exec -T sportstools sh -c 'cat > /data/$file'" < "$file"
    done
    ```
@@ -2714,16 +2742,21 @@ reaches a stand-in for the bucket.
   fetch, and names no league or player. It needs no settings, so on a server set up before
   it came, update. It is held to 256 MB, over twice the most it was measured to use, as it
   never reads the list into players.
-- **Backups**, as NoNews's are: each night after 03:00 UTC, `backup` puts the bet log, the
-  promotions and the bankroll rules in one archive in the volume's `backups/`, and keeps 7
-  days of them. Every hour `backup-offsite` copies each new one to the bucket under
-  `sportstools/`, where it is never written over and the lifecycle rule deletes it after 30
-  days. `docker compose logs backup backup-offsite` shows each. To make one now:
-  `docker compose exec backup sportstools backup --to /data/backups`.
+- **Backups**, as NoNews's are: each night after 03:00 UTC, `backup` puts the bet log and
+  its history, the promotions and the bankroll rules in one archive in the volume's
+  `backups/`, and keeps 7 days of them. Every hour `backup-offsite` copies each new one to
+  the bucket under `sportstools/`, where it is never written over and the lifecycle rule
+  deletes it after 30 days. `docker compose logs backup backup-offsite` shows each. To make
+  one now: `docker compose exec backup sportstools backup --to /data/backups`.
 - **Restoring a backup:** list them, set the current file aside, and unpack the one you
   want over it, with the service and `close-watch` stopped, away from a kickoff with an
-  open bet, as Changing a file by hand (below) explains. Leave out `bets.csv` to restore all
-  three files:
+  open bet, as Changing a file by hand (below) explains. Name `promos.toml` or
+  `bankroll.toml` in place of `bets.csv` to restore that file instead. Keep the bet log's
+  history, `bets.history.csv`, as it is: it only gains rows, so an older copy would lose
+  the bets removed since the backup, and their numbers could be given again. A bet removed
+  since then is back in the restored log, to remove again. Restore the history only when it
+  cannot be read, after setting it aside too, and leave out the names to restore every file
+  only when they are all lost:
 
   ```bash
   docker compose stop sportstools close-watch
@@ -2737,10 +2770,12 @@ reaches a stand-in for the bucket.
   it the same way from `/tmp/restore.tar.gz`:
   `ssh <server> "cd SportsTools/deploy && docker compose exec -T backup sh -c 'cat > /tmp/restore.tar.gz'" < sportstools-YYYYMMDD-HHMM.tar.gz`.
 - **Changing a file by hand:** the bankroll rules have no form in the app, so this is how
-  they change. It also fixes what no form or `bets` command can, such as a bet logged twice
-  or with the wrong stake. The image has no editor, so the file is copied out, edited on
-  the server, checked and swapped in whole. In `SportsTools/deploy`, with the stop, the
-  check and the start for your file:
+  they change. It also fixes what no form or `bets` command can, such as a bet with the
+  wrong stake. A bet logged twice is taken out with **Remove bet** or `bets remove`
+  instead, which keep its row in the history, where deleting the row by hand would lose it
+  and let its number be given again. The image has no editor, so the file is copied out,
+  edited on the server, checked and swapped in whole. In `SportsTools/deploy`, with the
+  stop, the check and the start for your file:
 
   ```bash
   file=bets.csv   # or promos.toml, or bankroll.toml
@@ -2802,7 +2837,7 @@ under `/api`, described at `/api/openapi.json`:
 | `/api/promos` | The promotions, from the prices last read |
 | `/api/promos/same-game` | What a price is worth for a listed same-game parlay (`?promotion=`, `number=`, `price=` and `pair=`), from the prices last read |
 | `/api/smart-bets` | The smart bets, from the prices last read |
-| `/api/bets` | The bet log's report and every bet |
+| `/api/bets` | The bet log's report and every bet, each with its `version` |
 | `/api/bets/bankroll` | The bankroll rules and where they stand |
 | `/api/bets/summary` | The year's record; `?year=2025` for another year |
 | `/api/backtest` | The last backtest run, and whether one is running |
@@ -2813,7 +2848,7 @@ link to that week's review; the playoffs always look ahead from the week it is n
 reviews take `?season=2025` for another season, and the lineups' `?week=8` for one
 finished week alone. Each of them takes `?refresh=true` to skip the cache.
 
-Fifteen more paths do something, and answer only a `POST` from the app itself:
+Sixteen more paths do something, and answer only a `POST` from the app itself:
 `/api/promos/prices` and `/api/smart-bets/prices` read prices, `/api/promos/same-game/log`
 logs a same-game parlay checked as worth taking, `/api/promos` adds a promotion, with its
 settings named as in `promos.toml`, `/api/promos/remove` takes one out by its name
@@ -2822,10 +2857,12 @@ as JSON, `/api/bets/{bet_id}/link` matches a bet to its game with those of `bets
 (`{"game": "chiefs"}`), `/api/bets/{bet_id}/leg` matches a parlay's next leg with those of
 `bets leg`, `/api/bets/{bet_id}/player` names a prop's player (`{"player": "First
 Last"}`), `/api/bets/{bet_id}/settle` settles an open bet (`{"result": "won"}`, with
-`payout` for a cash-out), `/api/bets/close` reads the closing prices due, as `bets close`
-does (`{"props": true}` reads the props and alternate lines too), `/api/backtest/run` runs
-the backtest, `/api/push/devices` keeps a device's subscription so the lineup alerts and the
-weekly digest go to it (`{"endpoint": "...", "keys": {"p256dh": "...", "auth": "..."}}`, as the browser gives
+`payout` for a cash-out), `/api/bets/{bet_id}/remove` takes a bet out of the log into its
+history (`{"version": "...", "reason": "logged twice"}`, with the `version` `/api/bets` gave
+it, answering 409 if the bet has changed since), `/api/bets/close` reads the closing
+prices due, as `bets close` does (`{"props": true}` reads the props and alternate lines
+too), `/api/backtest/run` runs the backtest, `/api/push/devices` keeps a device's
+subscription so the lineup alerts and the weekly digest go to it (`{"endpoint": "...", "keys": {"p256dh": "...", "auth": "..."}}`, as the browser gives
 it), `/api/push/devices/remove` stops sending to one (`{"endpoint": "..."}`) and
 `/api/push/test` sends it a test. Each needs the header `X-SportsTools: 1`, which another website cannot send
 through your browser. A value a path cannot use answers 422, saying which and why. On a
@@ -2913,8 +2950,8 @@ src/sportstools/   the package
                     projection source against another
   api/              the FastAPI service behind the web app, its login, and the `serve` and
                     `password` commands
-  backup/           the `backup` command: dated archives of the bet log, the promotions
-                    and the bankroll rules, and the nightly loop
+  backup/           the `backup` command: dated archives of the bet log and its history,
+                    the promotions and the bankroll rules, and the nightly loop
   push/             web push (its encryption and signing), the lineup alerts sent before
                     each round of kickoffs, the weekly digest sent before each week's first
                     game, and the `alerts --watch`, `digest` and `push-key` commands

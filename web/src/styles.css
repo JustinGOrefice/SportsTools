@@ -449,7 +449,8 @@ footer {
 .bet-form input:not([type="radio"], [type="checkbox"]),
 .bet-form select,
 .settle input,
-.settle select {
+.settle select,
+.remove input {
   font-size: 1rem;
 }
 
@@ -460,8 +461,8 @@ footer {
   width: 4.5rem;
 }
 
-/* The form under each open bet that settles it, and the button under each promotion that
-   takes it out of the promotions file. */
+/* The form under each open bet that settles it, and the button under each promotion and
+   each bet that takes it out of its file, with the reason a bet is removed. */
 .settle,
 .remove {
   border-top: 1px solid var(--line);
@@ -472,6 +473,15 @@ footer {
 
 .settle input {
   width: 6rem;
+}
+
+.remove input {
+  max-width: 100%;
+  width: 16rem;
+}
+
+.remove p {
+  margin: 0.4rem 0;
 }
 
 /* The form under an open bet that matches it, or a parlay's next leg, to its game: a line

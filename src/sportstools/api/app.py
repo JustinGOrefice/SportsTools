@@ -9,7 +9,7 @@ without one, since the login page is part of the app.
 Every GET only reads: nothing changes a league, a file or a setting, and none reads
 prices, which cost credits. The few POSTs do what a button in the web app asks for: log
 in or out, read prices, run the backtest, add a bet placed to the log, match one to its
-game, name a prop's player or settle one, read the closing prices due, add a
+game, name a prop's player, settle one or remove one, read the closing prices due, add a
 promotion to the promotions file or take one out, or turn this device's notifications on
 or off or send it a test.
 They are refused unless they come from the web app itself, so no other website can set
@@ -347,6 +347,15 @@ def _add_bet_log_routes(app: FastAPI, engine: Engine, acted: Sequence[Any]) -> N
     ) -> reports.BetChangedOut:
         """Record how an open bet ended, as `sportstools bets settle` does."""
         return engine.settle_bet(bet_id, settled)
+
+    @app.post("/api/bets/{bet_id}/remove", dependencies=acted)
+    def remove_bet(
+        bet_id: Annotated[int, PathParam(ge=1)], removed: reports.RemoveIn
+    ) -> reports.BetChangedOut:
+        """Remove a bet logged by mistake, open or settled, as `sportstools bets remove`
+        does. Its whole row is kept in the log's history. A bet changed since the page
+        showed it is not removed."""
+        return engine.remove_bet(bet_id, removed)
 
 
 def _add_promo_routes(app: FastAPI, engine: Engine, acted: Sequence[Any]) -> None:

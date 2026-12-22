@@ -1220,6 +1220,7 @@ def test_the_openapi_description_lists_the_reports(client: TestClient) -> None:
         "/api/bets/{bet_id}/player",
         "/api/bets/close",
         "/api/bets/{bet_id}/settle",
+        "/api/bets/{bet_id}/remove",
         "/api/bets/bankroll",
         "/api/bets/summary",
         "/api/backtest",

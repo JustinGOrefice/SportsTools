@@ -794,6 +794,7 @@ export const betsPage: BetsPage = {
   bets: [
     {
       id: 3,
+      version: "c3a1f0e29b7d4a65",
       open: true,
       item: item("3. Dallas Cowboys +3.5 -105 at DraftKings", "Placed Thu Dec 17. Stake $10.00. Open."),
       match: null,
@@ -801,6 +802,7 @@ export const betsPage: BetsPage = {
     },
     {
       id: 2,
+      version: "2b9e7d10a4c3f856",
       open: false,
       item: item("2. Over 44.5 -110 at FanDuel", "Placed Sun Dec 13. Stake $20.00. Lost."),
       match: null,
@@ -808,6 +810,7 @@ export const betsPage: BetsPage = {
     },
     {
       id: 1,
+      version: "10d4e8b2f7a9c635",
       open: false,
       item: item("1. Green Bay Packers moneyline +130 at FanDuel", "Placed Sun Dec 6. Stake $10.00. Won $13.00."),
       match: null,

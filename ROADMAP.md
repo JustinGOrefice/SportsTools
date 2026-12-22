@@ -115,7 +115,7 @@ primary source before the phase that depends on it.
 | No real data is committed: no league or league-mate names, no bet records and no provider responses. Test fixtures are synthetic | The repository is public, league-mates' data is theirs, and providers restrict redistribution |
 | No team, league or sportsbook logos, and nothing that implies affiliation | Trademarks |
 | No public picks, affiliate links or promotion of sportsbooks | Gambling advertising and affiliate rules, which a personal tool stays outside of |
-| The bet log records every bet in full. The tool reports totals and does not calculate tax owed | Winnings are taxable federally and in Pennsylvania, and losses offset winnings only when they can be substantiated |
+| The bet log and its history together record every bet in full: a bet removed from the log keeps its whole row in the history, with when and why. The tool reports totals and does not calculate tax owed | Winnings are taxable federally and in Pennsylvania, and losses offset winnings only when they can be substantiated, so a bet taken out of the log is kept rather than lost |
 
 ## How the confidence percentage works
 
@@ -1190,6 +1190,34 @@ before the 1 PM games reads injury statuses minutes old:
 It was tested with made-up players and a stand-in for Sleeper. Whether Sleeper's list shows
 the game-day inactives by 11:40 has not been checked: comparing the noon alert with the
 news on a Sunday would say.
+
+Removing a bet logged by mistake followed on 2026-12-21
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), from the Bets page and the
+command line:
+
+- `sportstools bets remove 3 --reason "logged twice"` takes any bet out of the log, open or
+  settled, and the Bets page offers the same under every bet, after asking why. The reason
+  is required on both. The answer repeats the bet as `bets list` shows it and says where it
+  is kept.
+- The bet's whole row moves to the log's history, `bets.history.csv` beside `bets.csv`,
+  with when it was removed and the reason. So the log and its history together keep every
+  bet in full, as the legal rule above now says. Each row of the history is one change, a
+  `change` column saying which, so a later `bets edit` or settling again can keep a bet's
+  earlier versions there the same way. The history is only added to, under the log's lock,
+  and goes back to as it was if the log cannot be written.
+- The page sends the version of the bet it showed, a short hash of its row, and the
+  service refuses with 409, changing nothing, when the bet has changed since, such as by
+  settling from the command line or a closing price read. The page then shows the bet as
+  it is now. A write from the page refuses what its form was not offered for.
+- A bet's number is never given to another: `bets add` and `bets import` count the
+  history's numbers too. The closing-price watch tells bets apart by when they were
+  placed as well as by number, so a number reused by hand is not taken for a bet already
+  read.
+- The nightly backup takes the history with the log.
+
+Left out: settling a bet again from the page, which stays with `bets settle`, and
+correcting a bet's other fields, planned as `bets edit`, which is to keep the row it
+replaces in the history. It was tested with made-up bets.
 
 ### Phase 5: Odds and promotion maximizer
 

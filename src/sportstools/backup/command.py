@@ -1,4 +1,8 @@
-"""`sportstools backup`: back up the owner's files now, or once a night until stopped."""
+"""`sportstools backup`: back up the owner's files now, or once a night until stopped.
+
+It backs up four files: the promotions, the bankroll rules, and the bet log with its
+history (`bets/history.py`), the two of which together keep every bet.
+"""
 
 import argparse
 import sys
@@ -16,6 +20,7 @@ from sportstools.backup.archive import (
     back_up,
     describe,
 )
+from sportstools.bets.history import history_path
 from sportstools.config import Settings
 
 HOURS_IN_DAY = 24
@@ -48,8 +53,8 @@ def hour_of_day(text: str) -> int:
 def add_backup_command(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     backup = commands.add_parser(
         "backup",
-        help="put the bet log, the promotions and the bankroll rules in one dated archive, "
-        "and delete the archives older than --keep days",
+        help="put the bet log and its history, the promotions and the bankroll rules in one "
+        "dated archive, and delete the archives older than --keep days",
     )
     backup.add_argument(
         "--to",
@@ -95,7 +100,12 @@ def back_up_command(
     if folder is None:
         print(NO_FOLDER, file=sys.stderr)
         return 2
-    files = [settings.bets_file, settings.promos_file, settings.bankroll_file]
+    files = [
+        settings.bets_file,
+        history_path(settings.bets_file),
+        settings.promos_file,
+        settings.bankroll_file,
+    ]
     if args.nightly:
         nightly = Nightly(
             files,
