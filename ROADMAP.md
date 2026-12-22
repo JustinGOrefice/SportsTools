@@ -450,11 +450,14 @@ nothing over the weeks left, every target tended to drop the same player:
   backup claims that name the same drop as a move above, which Sleeper would run only if
   the first fails.
 - Each move after the first looks at every free agent again, so the list costs more to
-  find. On a made-up team of 15 players with 300 free agents, over 17 weeks, the longest
-  horizon there is, five targets took 2.0 seconds where they took 0.43, 3.0 where they
-  took 0.73 when later seasons count, and 2.0 where they took 0.42 with two open spots.
-  Over three weeks, as from week 15, they took 0.09 seconds where they took 0.02, and 0.20
-  where they took 0.13 when later seasons count. A drop whose later value leaves the move
+  find. On a made-up team of 15 players with 300 free agents, over 17 weeks, as from week 1
+  in most leagues, five targets took 2.0 seconds where they took 0.43, 3.0 where they took
+  0.73 when later seasons count, and 2.0 where they took 0.42 with two open spots. Over 18
+  weeks, the longest, as from week 1 in a league whose final lasts two weeks, they took 2.4
+  seconds where they took 0.49, 3.2 where they took 0.79 when later seasons count, and 2.3
+  where they took 0.43 with two open spots. Over three weeks, as from week 15, they took
+  0.09 seconds where they took 0.02, and 0.20 where they took 0.13 when later seasons
+  count. A drop whose later value leaves the move
   short of one already found is no longer tried, which changes no result.
 
 ### Phase 4: Web app

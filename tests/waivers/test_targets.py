@@ -728,6 +728,13 @@ def test_only_the_best_few_targets_are_listed() -> None:
     assert len(advice.targets) == MAX_TARGETS
     assert targets(advice) == [(f"Receiver {rank}", f"Starter {rank}") for rank in range(5)]
     assert advice.pool == 7
+    # From three moves above on, they are named as a range.
+    assert [target.reasons[0] for target in advice.targets[1:]] == [
+        "Counted with move 1 made first.",
+        "Counted with moves 1 and 2 made first.",
+        "Counted with moves 1 to 3 made first.",
+        "Counted with moves 1 to 4 made first.",
+    ]
 
 
 def test_a_caller_can_ask_for_fewer_targets() -> None:
