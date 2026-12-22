@@ -2341,20 +2341,23 @@ code the command line runs, so the two cannot disagree:
   mistake out of the log, as `bets remove` does, after asking why: the service keeps its
   whole row and the reason in the log's history and says what it removed. A bet that changed
   after the page showed it, such as by settling elsewhere or a closing price read, is not
-  settled, changed or removed: the page shows it as it is now, with what was picked and
-  typed, to try again if it should still change. Under an open bet logged in your own words,
-  **Match to its game** looks its game up by a team's name, as `bets link` does, so it can
-  get a closing price, and asks for its line or its player when the bet was logged without
-  one. Under a parlay, **Match leg** matches its legs one at a time, as `bets leg` does, and
-  asks how many legs it has until that is known. Under a prop matched to its game without
-  its player, **Name its player** names it, as `bets player` does. None of them costs
-  credits, and each is offered only while the bet can still get a closing price, before its
-  game kicks off. Above the bets, **Closing prices** says which open bets kick off in the
-  next 60 minutes, or which is next. **Read closing prices** reads them, as `bets close`
-  does, and **Read all closing prices** reads the player props and alternate lines as well,
-  as `bets close --props` does. Each button says what its read costs before you press it.
-  What the page says about the log names these buttons and forms where the command line
-  names its commands.
+  settled, changed or removed: the page shows it as it is now, with what the service said,
+  to try again if it should still change. A change of result or a removal keeps what was
+  picked and typed, and Settle keeps the result picked while the bet is still open; one
+  settled elsewhere meanwhile shows the result it has, to pick again, and stays among the
+  open bets until you leave the page. Under an open bet logged in your own words, **Match to
+  its game** looks its game up by a team's name, as `bets link` does, so it can get a
+  closing price, and asks for its line or its player when the bet was logged without one.
+  Under a parlay, **Match leg** matches its legs one at a time, as `bets leg` does, and asks
+  how many legs it has until that is known. Under a prop matched to its game without its
+  player, **Name its player** names it, as `bets player` does. None of them costs credits,
+  and each is offered only while the bet can still get a closing price, before its game
+  kicks off. Above the bets, **Closing prices** says which open bets kick off in the next 60
+  minutes, or which is next. **Read closing prices** reads them, as `bets close` does, and
+  **Read all closing prices** reads the player props and alternate lines as well, as `bets
+  close --props` does. Each button says what its read costs before you press it. What the
+  page says about the log names these buttons and forms where the command line names its
+  commands.
 - **Review.** What `review` prints, on four tabs. Lineups has, for one league at a time,
   the lineups you set against the best there was each week and the tool's own, with the
   season in a few sentences, the table week by week and what each lineup would have

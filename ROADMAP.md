@@ -1238,7 +1238,9 @@ on a phone and a wrong result is easy to pick:
 - The settle form sends the version of the bet the page showed, for an open bet too, in
   place of settling only a bet still open. A bet changed since, such as by settling
   elsewhere or a closing price read, is refused with 409 and the page shows it as it is
-  now, keeping what was picked and what the service said.
+  now, with what the service said. A refused change keeps what was picked and typed; an
+  open bet settled elsewhere meanwhile shows the result it has, to pick again, and stays
+  among the open bets until the page is left.
 
 It was tested with made-up bets.
 

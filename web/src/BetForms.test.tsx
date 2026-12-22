@@ -28,6 +28,11 @@ const CHANGED =
   "Bet #3 changed after the page showed it, so its result was left as it was. It now shows as it is: " +
   "pick its result again if it should still change.";
 
+/** What the service says of a bet still open that changed after the page loaded. */
+const LEFT_OPEN =
+  "Bet #3 changed after the page showed it, so it was left open. It now shows as it is: " +
+  "pick its result again to settle it.";
+
 /** The log with one bet as it is now, changed after the page loaded. */
 function withBet(id: number, changes: Partial<BetItem>): BetsPage {
   return { ...betsPage, bets: betsPage.bets.map((bet) => (bet.id === id ? { ...bet, ...changes } : bet)) };
@@ -429,7 +434,7 @@ describe("settling a bet", () => {
   it("sends the bet as it is now once a bet changed since the page loaded is refused", async () => {
     const answers: Record<string, unknown> = {
       "/api/bets": betsPage,
-      "POST /api/bets/3/settle": new Refusal(409, CHANGED),
+      "POST /api/bets/3/settle": new Refusal(409, LEFT_OPEN),
     };
     const asked = await openLog(answers);
     // Bet 3's closing price was kept after the page loaded, so the log read again shows it
@@ -439,7 +444,7 @@ describe("settling a bet", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Settle bet 3" }));
 
-    expect((await within(card(COWBOYS)).findByRole("alert")).textContent).toBe(CHANGED);
+    expect((await within(card(COWBOYS)).findByRole("alert")).textContent).toBe(LEFT_OPEN);
     await waitFor(() => {
       expect(asked).toHaveLength(3);
     });
@@ -471,6 +476,57 @@ describe("settling a bet", () => {
     expect(bet.getByRole("alert").textContent).toBe(CHANGED);
     expect(bet.queryByRole("button", { name: "Settle bet 3" })).toBeNull();
     expect(bet.getByRole("button", { name: "Change result of bet 3" })).toBeTruthy();
+  });
+
+  it("keeps a bet settled elsewhere among the open bets, with the refusal under it", async () => {
+    const answers: Record<string, unknown> = {
+      "/api/bets": betsPage,
+      "POST /api/bets/3/settle": new Refusal(409, CHANGED),
+    };
+    await openLog(answers);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    // Bet 3 was settled from the command line after the page loaded.
+    answers["/api/bets"] = withBet(3, {
+      version: "9f0e1d2c3b4a5968",
+      open: false,
+      settled: { result: "lost", payout: null },
+      item: item(COWBOYS, "Placed Thu Dec 17. Stake $10.00. Lost."),
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Settle bet 3" }));
+
+    expect(await within(card(COWBOYS)).findByText("Placed Thu Dec 17. Stake $10.00. Lost.")).toBeTruthy();
+    expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([CHANGED]);
+    expect(within(card(COWBOYS)).getByRole("button", { name: "Change result of bet 3" })).toBeTruthy();
+  });
+
+  it("drops a refusal once the bet is settled here, so it is not shown should the bet go later", async () => {
+    const payoutNeeded = "The bet cannot be saved:\n  A cashed-out bet needs its payout.";
+    const answers: Record<string, unknown> = {
+      "/api/bets": betsPage,
+      "POST /api/bets/3/settle": new Refusal(422, payoutNeeded),
+    };
+    const asked = await openLog(answers);
+    const bet = within(card(COWBOYS));
+    fireEvent.change(bet.getByLabelText("Result"), { target: { value: "cash_out" } });
+    fireEvent.click(bet.getByRole("button", { name: "Settle bet 3" }));
+    expect((await bet.findByRole("alert")).textContent).toBe(payoutNeeded);
+    await waitFor(() => {
+      expect(asked).toHaveLength(3);
+    });
+    // Settled with what the book paid back, then removed elsewhere before the log is read again.
+    answers["POST /api/bets/3/settle"] = settled;
+    answers["/api/bets"] = {
+      ...betsPage,
+      heading: "Bet log: 2 bets",
+      bets: betsPage.bets.filter((one) => one.id !== 3),
+    };
+
+    fireEvent.change(bet.getByLabelText("Paid back"), { target: { value: "12.50" } });
+    fireEvent.click(bet.getByRole("button", { name: "Settle bet 3" }));
+
+    expect(await screen.findByRole("heading", { name: "Bet log: 2 bets" })).toBeTruthy();
+    expect(screen.queryAllByRole("alert")).toEqual([]);
   });
 
   it("says so above the list when the bet was removed elsewhere before it was settled", async () => {

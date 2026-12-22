@@ -362,7 +362,9 @@ interface Shown {
  * since, such as by settling elsewhere or by a closing price kept. `onSettled` gets what the
  * service said, and `onRefused` gets what it said when it would not record the result, so the
  * page can be read again and say so should the bet have gone from the log. What it said stays
- * in view here, with what was picked, even when the bet now shows as settled.
+ * in view here, even when the bet now shows as settled. A change of result refused keeps what
+ * was picked and typed. An open bet settled elsewhere meanwhile now shows Change result, which
+ * starts from the result it has, as the service's words say: pick its result again.
  */
 export function SettleBet({
   betId,
