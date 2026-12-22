@@ -328,7 +328,8 @@ def test_waivers_bid_a_dollar_over_the_most_any_other_team_has_left(
 
     # The sentence is the engine's, so the page needs nothing new to show it.
     assert first["reasons"][0] == (
-        "Suggested bid: $6 of the $63 you have left. No other team has more than $5 left."
+        "Suggested bid: $6 of the $63 you have left. No other team with players has more "
+        "than $5 left."
     )
 
 

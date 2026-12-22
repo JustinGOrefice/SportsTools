@@ -13,6 +13,7 @@ from sportstools.projections.nflverse import NflverseError
 from sportstools.projections.sources import BASELINE
 from sportstools.sleeper.cache import FileCache
 from sportstools.sleeper.lineup import LineupPlayer
+from sportstools.sleeper.models import TWO_WEEK_FINAL
 from sportstools.waivers import report as waiver_report
 from tests.fakes import (
     LEAGUE_ID,
@@ -964,9 +965,13 @@ def test_waivers_bid_a_dollar_over_the_most_any_other_team_has_left(
     lines = capsys.readouterr().out.splitlines()
     assert code == 0
     bids = [line.strip() for line in lines if "Suggested bid" in line]
+    capped = (
+        "- Suggested bid: $6 of the $63 you have left. No other team with players has more "
+        "than $5 left."
+    )
     assert bids == [
-        "- Suggested bid: $6 of the $63 you have left. No other team has more than $5 left.",
-        "- Suggested bid: $6 of the $63 you have left. No other team has more than $5 left.",
+        capped,
+        capped,
         # Less than the other team has left, so it can be outbid and says nothing of it.
         "- Suggested bid: $1 of the $63 you have left.",
     ]
@@ -994,6 +999,57 @@ def test_waivers_bid_more_than_half_the_budget_in_the_league_s_last_week(
         # Within half of it, so the last week changes nothing and goes unsaid.
         "- Suggested bid: $17 of the $63 you have left.",
     ]
+
+
+@pytest.mark.usefixtures("friday")
+@pytest.mark.parametrize(
+    ("playoffs", "week", "bids"),
+    [
+        # Four teams from week 14 play two rounds, so week 15 is the league's last: the bid
+        # can be over half of the budget left, and says why.
+        (
+            {"playoff_week_start": 14},
+            15,
+            [
+                f"- Suggested bid: $42 of the $63 you have left. {waiver_report.LAST_WEEK_BID}",
+                "- Suggested bid: $17 of the $63 you have left.",
+            ],
+        ),
+        # A final over two weeks from week 17 ends in week 18. With no games in week 18 yet,
+        # week 17 is the only week counted, but it is not the league's last, so the bid that
+        # is $36 in a league ending in week 17 stays at half of the $63 left.
+        (
+            {"playoff_week_start": 16, "playoff_round_type": TWO_WEEK_FINAL},
+            17,
+            [
+                "- Suggested bid: $32 of the $63 you have left.",
+                "- Suggested bid: $17 of the $63 you have left.",
+            ],
+        ),
+    ],
+)
+def test_waivers_bid_over_half_only_in_the_league_s_own_last_week(
+    playoffs: dict[str, int],
+    week: int,
+    bids: list[str],
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    fake = waiver_sleeper()
+    leagues = fake.routes[f"/user/{USER_ID}/leagues/nfl/2026"]
+    leagues[0]["settings"] = {**leagues[0]["settings"], "playoff_teams": 4, **playoffs}
+
+    code = main(
+        ["waivers", "--week", str(week), "--league", LEAGUE_ID],
+        settings=settings,
+        client=fake.client(),
+        dataset=waiver_dataset(),
+    )
+
+    lines = capsys.readouterr().out.splitlines()
+    assert code == 0
+    assert lines[1] == f"  Waiver targets for week {week}"
+    assert [line.strip() for line in lines if "Suggested bid" in line] == bids
 
 
 @pytest.mark.usefixtures("friday")

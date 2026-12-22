@@ -173,10 +173,12 @@ def describe_bid(target: Target, budget_left: int | None) -> str | None:
     found = [f"Suggested bid: ${bid.amount} of the ${budget_left} you have left."]
     if bid.over_half:
         found.append(LAST_WEEK_BID)
+    # Only teams with players are counted: one Sleeper shows without them, as it does a team
+    # out of a league that drops a team each week, can have more left but cannot claim.
     if bid.rival == 0:
-        found.append("No other team has any budget left.")
+        found.append("No other team with players has any budget left.")
     elif bid.rival is not None:
-        found.append(f"No other team has more than ${bid.rival} left.")
+        found.append(f"No other team with players has more than ${bid.rival} left.")
     return " ".join(found)
 
 

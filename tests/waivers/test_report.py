@@ -167,10 +167,12 @@ def test_a_bid_says_when_no_other_team_can_match_it() -> None:
     spent = advise(("Wire", 15.0), budget_left=0, rival_budget=6).targets[0]
 
     assert describe_bid(capped, 63) == (
-        "Suggested bid: $7 of the $63 you have left. No other team has more than $6 left."
+        "Suggested bid: $7 of the $63 you have left. No other team with players has more "
+        "than $6 left."
     )
     assert describe_bid(broke, 63) == (
-        "Suggested bid: $1 of the $63 you have left. No other team has any budget left."
+        "Suggested bid: $1 of the $63 you have left. No other team with players has any "
+        "budget left."
     )
     # Another team could match the bid, so what it has left goes unsaid.
     assert describe_bid(richer, 63) == "Suggested bid: $32 of the $63 you have left."
@@ -188,12 +190,13 @@ def test_a_bid_in_the_league_s_last_week_says_why_it_is_over_half() -> None:
         "held to half of what you have left."
     )
     assert describe_bid(capped, 63) == (
-        f"Suggested bid: $41 of the $63 you have left. {LAST_WEEK_BID} No other team has "
-        "more than $40 left."
+        f"Suggested bid: $41 of the $63 you have left. {LAST_WEEK_BID} No other team with "
+        "players has more than $40 left."
     )
     # A bid within half of the budget left needs no word on the last week.
     assert describe_bid(small, 63) == (
-        "Suggested bid: $7 of the $63 you have left. No other team has more than $6 left."
+        "Suggested bid: $7 of the $63 you have left. No other team with players has more "
+        "than $6 left."
     )
     section = html_section(LEAGUE, advise(("Wire", 15.0), budget_left=63, last_run=True))
     assert f"<li>{html_prose(describe_bid(whole, 63) or '')}</li>" in section

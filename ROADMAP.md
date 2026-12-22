@@ -394,11 +394,12 @@ On 2026-12-21 the bid began to count the other teams' budgets and the end of the
 ([#82](https://github.com/JustinGOrefice/SportsTools/issues/82)):
 
 - A bid is held to a dollar over the most budget any other team with players has left,
-  since no team can bid more than it has, and the bid's line says so: "No other team has
-  more than $5 left." A team out of the playoffs counts, since it can still claim. A team
-  Sleeper shows without players does not. Each team's budget left is the league's budget
-  less Sleeper's `waiver_budget_used`, from the rosters call the waiver targets already
-  made, so no new call is made.
+  since no team can bid more than it has, and the bid's line says so: "No other team with
+  players has more than $5 left." A team out of the playoffs counts, since it can still
+  claim. A team Sleeper shows without players does not, and the sentence says "with
+  players" because such a team can have more left. Each team's budget left is the
+  league's budget less Sleeper's `waiver_budget_used`, from the rosters call the waiver
+  targets already made, so no new call is made.
 - In the league's last week of playoffs, or week 17 where the settings do not say, the cap
   of half the budget left is lifted, because Sleeper resets the budget each season and
   what is left after that week is worth nothing. The owner confirmed on 2026-12-21 that
