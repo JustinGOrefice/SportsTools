@@ -236,14 +236,9 @@ class AlertWatch:
             )
             return min(moment - now, RETRY)
         if moment is None:
-            # A round is left out once checked, which is before it kicks off, or once it
-            # has kicked off, checked or not, as when the watch started late. Its games have
-            # all kicked off only after its last kickoff.
-            if any(slate.last > now for slate in rounds):
-                done = f"No round of week {games.week} is left to check."
-            else:
-                done = f"Every game of week {games.week} has kicked off."
-            self._tell(f"{done} The week is read again every {minutes(RECHECK)}.")
+            self._tell(
+                f"{_left(games, rounds, now)} The week is read again every {minutes(RECHECK)}."
+            )
             return RECHECK
         zone = now.tzinfo
         self._tell(
@@ -425,6 +420,17 @@ class AlertWatch:
             return f"Tried again in {minutes(RETRY)}."
         self._done.add(slate.first)
         return "Not tried again before this kickoff."
+
+
+def _left(games: WeekGames, rounds: Sequence[Slate], now: datetime) -> str:
+    """Why no round of the week is left to check. A round is left out once checked, which
+    is before it kicks off, or once it has kicked off, checked or not, as when the watch
+    started late. Its games have all kicked off only after its last kickoff."""
+    if not rounds:
+        return f"No game of week {games.week} has a kickoff time yet."
+    if any(slate.last > now for slate in rounds):
+        return f"No round of week {games.week} is left to check."
+    return f"Every game of week {games.week} has kicked off."
 
 
 def _joined(*parts: str) -> str:

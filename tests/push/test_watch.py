@@ -588,6 +588,17 @@ def test_without_games_it_waits_and_says_so_once() -> None:
     assert harness.sleeps == [30 * 60] * 5
 
 
+def test_a_week_whose_games_have_no_kickoff_time_yet_says_so() -> None:
+    harness = Harness(eastern(16, 12), eastern(16, 13))
+    untimed = Schedule([Game(2026, 15, "NYJ", "NE", kickoff=None)])
+    harness.week_at = lambda _: WeekGames(2026, 15, untimed)
+
+    # Not that every game has kicked off, as the digest watch says too.
+    assert harness.run()[1:] == [
+        "No game of week 15 has a kickoff time yet. The week is read again every 30 minutes."
+    ]
+
+
 def test_a_new_week_starts_afresh() -> None:
     harness = Harness(MONDAY - LEAD, eastern(24, 13))
     next_week = WeekGames(
