@@ -58,6 +58,9 @@ jobs:
   windows:
     name: Tests on Windows
     runs-on: windows-latest
+    # A required check: a test that hangs would hold every pull request for GitHub's six
+    # hours. The job takes about two minutes.
+    timeout-minutes: 15
     defaults:
       run:
         shell: bash
