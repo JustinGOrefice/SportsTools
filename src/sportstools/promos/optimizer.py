@@ -129,9 +129,9 @@ COLLEGE_LEFT_OUT = {
         "was read. Where the favourite gives more than 5 points and up to 15, a side goes "
         "with the total only as the favourite's with the under or the underdog's with the "
         "over, and where it gives more than 20 only as the favourite's with the over or the "
-        "underdog's with the under, the favourite winning by less than the points going as "
-        "the underdog's. Where it gives more than 10 and up to 15, a moneyline goes with the "
-        "total only as the favourite's, beside its own spread."
+        "underdog's with the under, and in both the favourite winning by less than the "
+        "points does not go with the total. Where it gives more than 10 and up to 15, a "
+        "moneyline goes with the total only as the favourite's, beside its own spread."
     ),
     NCAAF: (
         "In college football a moneyline goes with the total only in a game whose spread was "

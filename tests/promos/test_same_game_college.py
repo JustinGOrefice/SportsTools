@@ -267,19 +267,33 @@ def test_from_10_to_15_points_a_basketball_moneyline_goes_with_the_total_by_its_
 
 
 def test_a_narrow_win_is_listed_in_college_basketball_but_not_college_football() -> None:
+    # Up to 5 points neither sport's band leans, so the total goes with any side there.
     for sport, kept in ((NCAAB, True), (NCAAF, False)):
-        legs = Legs(game(sport, -6.5), point=-6.5, win=0.7)
+        legs = Legs(game(sport, -3.5), point=-3.5, win=0.62)
         pair = listed(sport, legs.favourite_wins, legs.underdog_covers)
         three = listed(sport, legs.favourite_wins, legs.underdog_covers, legs.over, count=3)
 
         assert bool(pair) is kept
         assert bool(three) is kept
-        # One team's moneyline with its own spread is listed in both, here with the under,
-        # which college basketball's favourite leans to at 6.5 points.
+        # One team's moneyline with its own spread is listed in both.
         assert listed(sport, legs.favourite_wins, legs.favourite_covers, legs.under, count=3)
-    legs = Legs(game(NCAAB, -6.5), point=-6.5, win=0.7)
+    legs = Legs(game(NCAAB, -3.5), point=-3.5, win=0.62)
     (found,) = listed(NCAAB, legs.favourite_wins, legs.underdog_covers, legs.over, count=3)
-    assert found.probability == pytest.approx((0.7 - 0.5) * 0.5)
+    assert found.probability == pytest.approx((0.62 - 0.5) * 0.5)
+
+
+@pytest.mark.parametrize(("point", "win"), [(-7.5, 0.75), (-24.5, 0.97)])
+def test_where_a_basketball_band_leans_a_narrow_win_goes_with_no_total(
+    point: float, win: float
+) -> None:
+    # Which way it leans turns on winning and covering each going with the total, which
+    # were not measured closely enough to say, so it is listed alone but with neither total.
+    legs = Legs(game(NCAAB, point), point=point, win=win)
+    over = listed(NCAAB, legs.favourite_wins, legs.underdog_covers, legs.over, count=3)
+    under = listed(NCAAB, legs.favourite_wins, legs.underdog_covers, legs.under, count=3)
+
+    assert (over, under) == ((), ())
+    assert listed(NCAAB, legs.favourite_wins, legs.underdog_covers)
 
 
 def test_a_band_leans_as_given_or_the_way_its_link_does() -> None:
@@ -377,8 +391,8 @@ def side_with_total(legs: Legs) -> dict[str, tuple[Leg, ...]]:
 
 
 # The parlays of a side with the total listed where the favourite's side leans to the
-# under, and where it leans to the over. The favourite winning by less than the points
-# goes as the underdog's side.
+# under, and where it leans to the over. The favourite winning by less than the points goes
+# with neither total there.
 WITH_THE_UNDER = frozenset(
     {
         "favourite covers, under",
@@ -387,7 +401,6 @@ WITH_THE_UNDER = frozenset(
         "underdog wins, over",
         "favourite wins and covers, under",
         "underdog wins and covers, over",
-        "favourite wins narrowly, over",
     }
 )
 WITH_THE_OVER = frozenset(
@@ -398,7 +411,6 @@ WITH_THE_OVER = frozenset(
         "underdog wins, under",
         "favourite wins and covers, over",
         "underdog wins and covers, under",
-        "favourite wins narrowly, under",
     }
 )
 
@@ -422,8 +434,8 @@ WITH_THE_OVER = frozenset(
         ),
         # Past 20, leaning to the over.
         (NCAAB, -24.5, 0.97, WITH_THE_OVER),
-        # Football from 14 to 21, leaning to the over, where the narrow win is never listed.
-        (NCAAF, -17.5, 0.88, WITH_THE_OVER - {"favourite wins narrowly, under"}),
+        # Football from 14 to 21, leaning to the over.
+        (NCAAF, -17.5, 0.88, WITH_THE_OVER),
     ],
 )
 def test_where_a_band_leans_only_the_pairs_it_makes_likelier_are_listed_as_unlinked(
@@ -508,14 +520,17 @@ CFB_CREDIT = (
 CBB_FOUND = (
     "    On every season, though, a favourite giving more than 5 points and up to 15 covered "
     "or won with the over a little less often than unlinked, and one giving more than 20 a "
-    "little more often, though neither held up on later seasons. So there a side goes with "
-    "the total only the way the data lean, at the unlinked chance, which may be a little "
-    "low but not high: from 5 to 15 points the favourite's side with the under or the "
-    "underdog's with the over, and past 20 the favourite's with the over or the underdog's "
-    "with the under. The favourite winning by less than the points goes as the underdog's "
-    "side. Where it gives more than 10 and up to 15, winning with the over held up on later "
-    "seasons as less likely, so a moneyline goes with the total there only as the "
-    "favourite's, beside its own spread."
+    "little more often. Neither is counted: from 5 to 15 the later seasons agreed, but the "
+    "earlier fits were within two errors of unlinked, and past 20 the later seasons did not "
+    "agree. So there a side goes with the total only the way the data lean, at the unlinked "
+    "chance, which may be a little low but not high: from 5 to 15 points the favourite's "
+    "side with the under or the underdog's with the over, and past 20 the favourite's with "
+    "the over or the underdog's with the under. The favourite winning by less than the "
+    "points does not go with the total there: which way it leans turns on how winning and "
+    "covering each go with the total, which were not measured closely enough to say. Where "
+    "it gives more than 10 and up to 15, winning with the over held up on later seasons as "
+    "less likely, so a moneyline goes with the total there only as the favourite's, beside "
+    "its own spread."
 )
 CFB_FOUND = (
     "    Where the favourite gives more than 21 points, only its spread with the over, or the "
@@ -524,9 +539,10 @@ CFB_FOUND = (
     "with a team from outside FBS, which the tool cannot tell apart, was linked more "
     "strongly, and an upset did not go with the total as the link says. A favourite giving "
     "more than 14 points and up to 21 covered with the over a little more often than "
-    "unlinked on every season too, though that did not hold up on later seasons. So there "
-    "only its side with the over, or the underdog's with the under, is listed, at the "
-    "unlinked chance, which may be a little low but not high."
+    "unlinked on every season too, and the later seasons agreed, but the earlier fit was "
+    "within two errors of unlinked, so it is not counted. So there only its side with the "
+    "over, or the underdog's with the under, is listed, at the unlinked chance, which may be "
+    "a little low but not high."
 )
 NO_NARROW_WIN = (
     "    In college football the favourite's moneyline with the underdog's spread is not "
@@ -538,7 +554,10 @@ NO_NARROW_WIN = (
 def test_a_college_basketball_parlay_names_its_sport_and_where_it_was_measured() -> None:
     lines = report_lines(boost(NCAAB, legs=3), {NCAAB: [hoops()]})
 
-    assert "    1. Home Team moneyline + Away Team +6.5 + Over 145.5" in lines
+    # At 6.5 points the favourite's side leans to the under, so the underdog's goes with
+    # the over, and the favourite winning by less than the points with neither.
+    assert "    1. Away Team moneyline + Away Team +6.5 + Over 145.5" in lines
+    assert not [line for line in lines if "Home Team moneyline + Away Team +6.5" in line]
     assert notes(lines)[:3] == [
         (
             "    In college basketball a game's margin and its total are counted as unlinked, "
@@ -770,9 +789,9 @@ CBB_LEFT_OUT = (
     "read. Where the favourite gives more than 5 points and up to 15, a side goes with the "
     "total only as the favourite's with the under or the underdog's with the over, and where "
     "it gives more than 20 only as the favourite's with the over or the underdog's with the "
-    "under, the favourite winning by less than the points going as the underdog's. Where it "
-    "gives more than 10 and up to 15, a moneyline goes with the total only as the "
-    "favourite's, beside its own spread."
+    "under, and in both the favourite winning by less than the points does not go with the "
+    "total. Where it gives more than 10 and up to 15, a moneyline goes with the total only "
+    "as the favourite's, beside its own spread."
 )
 
 

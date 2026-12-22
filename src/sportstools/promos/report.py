@@ -19,7 +19,6 @@ from sportstools.odds.the_odds_api import NCAAB, NCAAF, NFL
 from sportstools.promos.early_win import (
     GAMES_MEASURED,
     LONG_UNDERDOG,
-    NBA,
     TEAM_GAMES_UNDER_TENTH,
     TENTH,
 )
@@ -331,16 +330,15 @@ def limits(promotion: AnyPromotion) -> list[str]:
 
 
 def _sports_limit(promotion: AnyPromotion) -> str | None:
-    """The sports a promotion is for, as a limit to list, when there is more than one.
-
-    An Early Win's one sport is listed too when it is not the NBA: it decides whether the
-    promotion is valued at all.
+    """The sports a promotion is for, as a limit to list: more than one, or one other than
+    its kind's own, the NFL, or the NBA for an Early Win. So a boost for college games alone
+    says so, and an Early Win says which sport decides whether it is valued at all.
     """
     if promotion.futures:
         return None
     if len(promotion.sports) > 1:
         return f"sports: {', '.join(promotion.sports)}"
-    if isinstance(promotion, EarlyWin) and promotion.sports != (NBA,):
+    if promotion.sports != (type(promotion).model_fields["sport"].default,):
         return f"sport: {promotion.sports[0]}"
     return None
 
@@ -764,14 +762,17 @@ FOUND = {
     NCAAB: (
         "On every season, though, a favourite giving more than 5 points and up to 15 "
         "covered or won with the over a little less often than unlinked, and one giving more "
-        "than 20 a little more often, though neither held up on later seasons. So there a "
-        "side goes with the total only the way the data lean, at the unlinked chance, which "
-        "may be a little low but not high: from 5 to 15 points the favourite's side "
-        "with the under or the underdog's with the over, and past 20 the favourite's with the "
-        "over or the underdog's with the under. The favourite winning by less than the points "
-        "goes as the underdog's side. Where it gives more than 10 and up to 15, winning with "
-        "the over held up on later seasons as less likely, so a moneyline goes with the total "
-        "there only as the favourite's, beside its own spread."
+        "than 20 a little more often. Neither is counted: from 5 to 15 the later seasons "
+        "agreed, but the earlier fits were within two errors of unlinked, and past 20 the "
+        "later seasons did not agree. So there a side goes with the total only the way the "
+        "data lean, at the unlinked chance, which may be a little low but not high: from 5 to "
+        "15 points the favourite's side with the under or the underdog's with the over, and "
+        "past 20 the favourite's with the over or the underdog's with the under. The "
+        "favourite winning by less than the points does not go with the total there: which "
+        "way it leans turns on how winning and covering each go with the total, which were "
+        "not measured closely enough to say. Where it gives more than 10 and up to 15, "
+        "winning with the over held up on later seasons as less likely, so a moneyline goes "
+        "with the total there only as the favourite's, beside its own spread."
     ),
     NCAAF: (
         "Where the favourite gives more than 21 points, only its spread with the over, or the "
@@ -780,9 +781,10 @@ FOUND = {
         "game with a team from outside FBS, which the tool cannot tell apart, was linked more "
         "strongly, and an upset did not go with the total as the link says. A favourite "
         "giving more than 14 points and up to 21 covered with the over a little more often "
-        "than unlinked on every season too, though that did not hold up on later seasons. So "
-        "there only its side with the over, or the underdog's with the under, is listed, at "
-        "the unlinked chance, which may be a little low but not high."
+        "than unlinked on every season too, and the later seasons agreed, but the earlier fit "
+        "was within two errors of unlinked, so it is not counted. So there only its side with "
+        "the over, or the underdog's with the under, is listed, at the unlinked chance, which "
+        "may be a little low but not high."
     ),
 }
 

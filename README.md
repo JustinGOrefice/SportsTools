@@ -1385,6 +1385,10 @@ uv run sportstools promos --cost     # what reading the prices would cost; reads
 changes the default. Prices under 10 minutes old are reused; `--refresh` reads them again,
 which costs credits.
 
+The report and `promos --list` show each promotion's limits beside it. Its sport is among
+them when it covers more than one, or one other than its kind's own: the NFL, or the NBA for
+an Early Win. So a boost for college basketball alone says `sport: basketball_ncaab`.
+
 A promotion is over once its `expires` has passed, or once its `kickoff_to` has, since
 none of its games is left to bet on. `promos`, `promos --list` and the web app's
 Promotions page take it out of the file as they read it, with the comment lines just above
@@ -1496,8 +1500,9 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   unlinked chance, so the tool may count it a little less likely than it is but never
   likelier: from 5 to 15 points the favourite's side with the under or the underdog's with
   the over, and past 20 the favourite's with the over or the underdog's with the under.
-  The favourite winning by less than the points goes as the underdog's side. Where it
-  gives 10 to 15, the favourite winning with the over held up as less likely, so a
+  The favourite winning by less than the points does not go with the total there: which
+  way it leans turns on how winning and covering each go with the total, which were not
+  measured closely enough to say. Where it gives 10 to 15, the favourite winning with the over held up as less likely, so a
   moneyline goes with the total there only as the favourite's, beside its own spread. In
   college football, on Bovada's lines for 2019 to 2025 between two FBS teams (4,539 games),
   they are counted as unlinked where the favourite gives 21 points or fewer, though from

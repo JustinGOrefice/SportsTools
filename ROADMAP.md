@@ -2456,12 +2456,15 @@ chose for them under "Phase 0 findings":
   makes likelier are listed, each at the chance its link gives (above, and "Decided by the
   owner" below): leaning to the over, the favourite's side with the over and the
   underdog's with the under, and leaning to the under, the other two. A moneyline counts
-  as its own team's side. The favourite winning by less than the points, listed in college
-  basketball alone, wins on a part of the margin between the two sides' and goes as the
-  end it is centred towards on the normal scale: the underdog's, wherever the favourite is
-  likelier to win than the underdog to cover, as it is in practice. The tool works that
-  out from the legs' chances, as the sign of how their chance together moves as a link
-  grows from 0 (`_likelier`). A college moneyline with the total in a game whose spread
+  as its own team's side. The tool works out which legs a lean makes likelier from the
+  legs' chances, as the sign of how their chance together moves as a link grows from 0
+  (`_likelier`). The favourite winning by less than the points, listed in college
+  basketball alone, wins on a part of the margin between the two sides', so which way it
+  leans turns on how winning and covering each go with the total. From 5 to 10 points,
+  winning with the over at -0.043 ± 0.015 and covering at -0.031 ± 0.013, counted apart,
+  put it with the over, where one link for both would list it, a little less likely than
+  unlinked for a favourite of 75% or less; past 20, winning is +0.124 ± 0.128. So where a
+  band leans it is not listed with the total. A college moneyline with the total in a game whose spread
   was not read is not listed, since its band is not known, so a promotion whose same-game
   parlays could pair them reads the spreads even when it names none (`needs_spread`), for a
   credit more: otherwise it would list such a pair only when another promotion read the
@@ -2506,7 +2509,13 @@ chose for them under "Phase 0 findings":
   which link past 21 points at about +0.58, not +0.32, are not told apart; and in college
   basketball from 10 to 15 points, where winning with the over held up at -0.070, a
   moneyline goes with the total only beside its own spread, which in practice is the
-  favourite's, rather than that link being counted. None of these stays open.
+  favourite's, rather than that link being counted. In the leaning bands the favourite
+  winning by less than the points is not listed with the total ("What is used"), which
+  keeps to the owner's rule. The same day the owner said yes to two smaller choices: a
+  promotion's limits name its one sport when it is not its kind's own, the NFL, or the NBA
+  for an Early Win, so a boost for college games alone says which; and a promotion whose
+  same-game parlays could pair a college moneyline with the total reads the spreads for a
+  credit more, as above. None of these stays open.
 
 ### Phase 6: Smart bets and tracking
 

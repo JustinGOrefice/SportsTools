@@ -591,16 +591,25 @@ def _likelier(margin: Sequence[Leg], points: Sequence[Leg], lean: int) -> bool:
     margin and on the points likelier to win together than unlinked.
 
     Leaning 1, the favourite's side, won on the top of its margin, goes with the over, and
-    the underdog's with the under; leaning -1, the other way. The favourite winning by less
-    than the points is won on a part between, which goes as the end it is centred towards
-    on the normal scale: the underdog's, wherever the favourite is likelier to win than
-    the underdog to cover, as it is in practice. It is the sign of the chance's slope
-    where the link is 0 (`_slope`).
+    the underdog's with the under; leaning -1, the other way. It is the sign of the chance's
+    slope where the link is 0 (`_slope`).
+
+    The favourite winning by less than the points is won on a part between, so which way
+    it leans turns on how winning and covering each go with the points, and those were not
+    measured closely enough to say. In college basketball from 5 to 10 points, winning with
+    the over measured -0.043 ± 0.015 and covering -0.031 ± 0.013: counted apart, they put
+    it with the over, where one link for both would list it, a little less likely than
+    unlinked for a favourite of 75% or less. Past 20, winning measured +0.124 ± 0.128. So
+    where a band leans it is not listed with the points, rather than risk counting it
+    likelier.
     """
     ours = _team(margin)
     first, second = _range(margin, ours), _range(points, _over)
     if first is None or second is None:
         # They never win together.
+        return False
+    if first[0] > 0.0 and first[1] < 1.0:
+        # A part between: the favourite winning by less than the points.
         return False
     if not _favoured(margin, ours):
         lean = -lean
