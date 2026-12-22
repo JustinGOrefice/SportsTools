@@ -12,7 +12,8 @@ of use. An alert on a starter with a game is of use until the round's first kick
 then his game has kicked off, or it is in a later round, before which the alert is sent
 again. An alert with no kickoff of its own, such as an empty slot or a starter on a bye, is
 sent once a week, so it is held until the week's last kickoff. A round with alerts of both
-kinds sends those with no game as their own notification.
+kinds sends those with no game as their own notification, unless the round's first kickoff
+is the week's last, when both kinds last as long and go together.
 """
 
 from collections.abc import Collection, Iterator, Sequence

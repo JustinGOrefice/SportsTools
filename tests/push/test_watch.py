@@ -263,19 +263,54 @@ def test_a_notification_no_device_got_is_sent_again_and_counted_as_new() -> None
         ),
         "Not sent: its push service answered HTTP 503.",
     ]
+    # The third try is the round's last, so the alerts with a game go anyway.
     assert checked[2].endswith(
-        "Not sent, since the notification before it was not. Not tried again before this kickoff."
+        "Not sent: its push service answered HTTP 503.\n"
+        f"{WITH_A_GAME}"
+        "Sent to 1 device. Not tried again before this kickoff."
     )
-    # Only the first of the two was tried each time, and none reached a device on Thursday,
-    # so Sunday's check sends every alert again.
+    # The first two tries sent only the first of the two. The empty slot reached no device on
+    # Thursday, so Sunday's check sends it again, with the round's own starter.
     assert [note.title for note, _ in harness.sent] == [
         "1 lineup alert for week 15",
         "1 lineup alert for week 15",
         "1 lineup alert for week 15",
+        "2 lineup alerts before Thu 8:15 PM EST",
         "1 lineup alert for week 15",
-        "2 lineup alerts before Sun 1:00 PM EST",
+        "1 lineup alert before Sun 1:00 PM EST",
     ]
     assert checked[3].endswith("Sent to 1 device.")
+
+
+def test_on_a_rounds_last_try_the_alerts_with_a_game_go_after_a_failed_first() -> None:
+    # Started 3 minutes before the kickoff, too near it for a second try.
+    harness = Harness(SUNDAY - timedelta(minutes=3), SUNDAY)
+    out = player("Sunday Back", "RB", 20.0, team="KC", injury_status="Out")
+    harness.lineups = [("Main League", team_lineup([("RB", out), ("WR", None)]))]
+    harness.answers = [
+        Sent("Not sent: its push service answered HTTP 503.", again=True),
+        StoreError("the store at /data could not be used (OperationalError)."),
+    ]
+
+    lines = harness.run()
+
+    assert lines[1] == (
+        "Checked at Sun Dec 20, 12:57 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: the "
+        "alerts with no game go as their own notification, which a phone can get until the "
+        "week's last kickoff at Mon Dec 21, 8:15 PM EST.\n"
+        "1 lineup alert for week 15\n"
+        "Main League, WR: Nobody starts here.\n"
+        "Not sent: its push service answered HTTP 503.\n"
+        "1 lineup alert before Sun 1:00 PM EST\n"
+        "Main League, RB: Sunday Back is listed Out.\n"
+        "Not sent: the devices cannot be read (the store at /data could not be used "
+        "(OperationalError)). Not tried again before this kickoff."
+    )
+    # Both were tried, each with its own expiry.
+    assert [(note.title, until) for note, until in harness.sent] == [
+        ("1 lineup alert for week 15", MONDAY),
+        ("1 lineup alert before Sun 1:00 PM EST", SUNDAY),
+    ]
 
 
 def test_when_only_the_second_notification_fails_only_it_is_sent_again() -> None:

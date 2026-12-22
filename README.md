@@ -358,8 +358,10 @@ Sent to 1 device.
   sent once a week, at the first check that finds it. The push service holds it until the
   week's last kickoff, so a phone that sleeps through the round's kickoff still gets it
   when it wakes. When the round has alerts with a game too, those with no game go first,
-  as their own notification titled for the week, as above, and the watch says so. The
-  Alerts page lists every alert all along.
+  as their own notification titled for the week, as above, and the watch says so. In a
+  round that starts at the week's last kickoff, such as Monday night alone, both kinds
+  last as long, so they go together as one notification titled for the round. The Alerts
+  page lists every alert all along.
 - The lineups are read from Sleeper again at each check. The injury statuses are as old as
   Sleeper's player list, which is fetched at most once a day. With `refresh --watch`
   running, as on the server, it is fetched at 11:40 AM each day, so the check before the
@@ -369,8 +371,9 @@ Sent to 1 device.
   under a week old. When Sleeper cannot be reached, or no device could be sent to, it tries
   again 5 minutes later, with three tries for each round at most, all before its kickoff.
   Of a round's two notifications, the second waits for that try when the first reached no
-  device, and one that went is not sent again. It takes no `--week` or `--season`, and it
-  reads the week again every 30 minutes, so it moves on to the next week by itself.
+  device, or goes anyway if no try is left, and one that went is not sent again. It takes
+  no `--week` or `--season`, and it reads the week again every 30 minutes, so it moves on
+  to the next week by itself.
 - Without a key for notifications it only prints what it would send.
 
 To turn the notifications on:

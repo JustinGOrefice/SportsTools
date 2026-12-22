@@ -207,7 +207,7 @@ def test_one_alert_is_one_alert() -> None:
         (player("Maybe", "RB", 8.0, team="KC", injury_status="Questionable"), THURSDAY),
     ],
 )
-def test_an_alert_with_no_game_lasts_until_the_weeks_last_kickoff(
+def test_an_alert_lasts_until_the_weeks_last_kickoff_or_its_rounds_first(
     starter: PlayerOutlook | None, until: datetime
 ) -> None:
     found = report(THURSDAY - LEAD, ("Main League", team_lineup([("FLEX", starter)])))

@@ -15,7 +15,8 @@ With `refresh --watch` running (`sleeper/refresh.py`), it is fetched at 11:40 AM
 each day, 20 minutes before the check for the 1 PM games.
 When Sleeper or nflverse cannot be read, or no device could be reached, the check is tried
 again a few minutes later, while the round has yet to kick off. Of a round's two
-notifications, the second waits for that try when the first reached no device.
+notifications, the second waits for that try when the first reached no device, unless no
+try of the round is left, when it is sent anyway.
 """
 
 from collections.abc import Callable, Sequence
@@ -200,22 +201,23 @@ class AlertWatch:
             )
         else:
             heading += ": "
-        said, failed = self._send_each(batches)
+        said, failed = self._send_each(batches, last_try=self._last_try(slate, now))
         if failed:
             self._say(f"{heading}{said} {self._later(slate, now)}")
             return
         self._done.add(slate.first)
         self._say(f"{heading}{said}")
 
-    def _send_each(self, batches: Sequence[Batch]) -> tuple[str, bool]:
+    def _send_each(self, batches: Sequence[Batch], *, last_try: bool) -> tuple[str, bool]:
         """Send the notifications in turn, and keep the alerts of each that went as sent.
-        After one that no device got, the rest wait for the next try. What to print, and
-        whether one failed."""
+        After one that no device got, the rest wait for the next try, so that what is sent
+        at every try is not sent twice; on the round's last try, with no next one, they go
+        anyway. What to print, and whether one failed."""
         blocks = []
         failed = False
         for batch in batches:
             shown = f"{batch.notification.title}\n{batch.notification.body}"
-            if failed:
+            if failed and not last_try:
                 blocks.append(f"{shown}\nNot sent, since the notification before it was not.")
                 continue
             try:
@@ -229,13 +231,18 @@ class AlertWatch:
                 self._sent.update(item.key for item in batch.alerts)
         return "\n".join(blocks), failed
 
+    def _last_try(self, slate: Slate, now: datetime) -> bool:
+        """Whether a try of the round now is its last: the last of its TRIES, or too near
+        its kickoff for another."""
+        tries = self._tries.get(slate.first, 0) + 1
+        return tries >= TRIES or now + RETRY >= slate.first
+
     def _later(self, slate: Slate, now: datetime) -> str:
         """Count a failed try, and say whether the round is tried again or given up on."""
-        tries = self._tries.get(slate.first, 0) + 1
-        self._tries[slate.first] = tries
-        again = now + RETRY
-        if tries < TRIES and again < slate.first:
-            self._retry_at[slate.first] = again
+        last_try = self._last_try(slate, now)
+        self._tries[slate.first] = self._tries.get(slate.first, 0) + 1
+        if not last_try:
+            self._retry_at[slate.first] = now + RETRY
             return f"Tried again in {minutes(RETRY)}."
         self._done.add(slate.first)
         return "Not tried again before this kickoff."
