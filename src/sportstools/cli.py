@@ -1066,11 +1066,26 @@ def run_bets(args: argparse.Namespace, settings: Settings, odds: OddsSource | No
     if args.action == "close" and args.watch:
         return watch_closes(args, settings, odds)
     try:
-        print(bets.run(args, settings, now, lambda: odds_source(settings, odds, refresh)))
+        print(
+            bets.run(args, settings, now, lambda: odds_source(settings, odds, refresh), ask=answer)
+        )
     except (bets.BetsError, OddsError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     return 0
+
+
+def answer(question: str) -> str | None:
+    """What is typed in answer to the question, or None when nothing can be read from, such
+    as under `docker compose exec -T`. Ctrl+C answers nothing, so it means no."""
+    try:
+        return input(question)
+    except KeyboardInterrupt:
+        print()
+        return ""
+    except EOFError:
+        print()
+        return None
 
 
 def watch_closes(args: argparse.Namespace, settings: Settings, odds: OddsSource | None) -> int:

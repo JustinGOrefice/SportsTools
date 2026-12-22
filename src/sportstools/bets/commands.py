@@ -101,6 +101,10 @@ from sportstools.promos.report import money, when
 # Opens the odds provider. It is called only by the commands that read from it.
 OpenOdds = Callable[[], AbstractContextManager[OddsSource]]
 
+# Asks the question shown and gives the answer typed, or None when no answer can be read,
+# such as with nothing to type on.
+Ask = Callable[[str], str | None]
+
 _TOTAL_SIDES = {"over": "Over", "under": "Under"}
 
 # No game is over this soon after its kickoff. A bet logged within it of being placed
@@ -309,6 +313,12 @@ def _add_remove(
         metavar="TEXT",
         help='why it is removed, such as "logged twice", which is kept with it',
     )
+    removed.add_argument(
+        "--yes",
+        action="store_true",
+        help="remove it without showing it and asking first, such as where nothing can be "
+        "typed in answer",
+    )
 
 
 def _add_matching(
@@ -372,15 +382,18 @@ def _game_options(parser: argparse.ArgumentParser, what: str) -> None:
     )
 
 
-def run(args: argparse.Namespace, settings: Settings, now: datetime, odds: OpenOdds) -> str:
-    """Run one `bets` command and return what it has to say."""
+def run(
+    args: argparse.Namespace, settings: Settings, now: datetime, odds: OpenOdds, *, ask: Ask
+) -> str:
+    """Run one `bets` command and return what it has to say. `ask` asks before `bets remove`
+    removes a bet."""
     path: Path = args.file or settings.bets_file
     changes: dict[str, Callable[[], str]] = {
         "add": lambda: _add(args, path, settings, now, odds),
         "import": lambda: _import(args.csv, path),
         "settle": lambda: _settle(args, path, now),
         "player": lambda: name_player(path, args.id, args.name, now, fields=OPTIONS),
-        "remove": lambda: remove_bet(path, args.id, args.reason, now),
+        "remove": lambda: _remove(args, path, now, ask),
         "close": lambda: _close(args, path, now, odds),
         "link": lambda: _link(args, path, now, odds),
         "leg": lambda: _leg(args, path, now, odds),
@@ -1177,21 +1190,38 @@ def name_player(  # noqa: PLR0913 - `fields` names the caller's steps in its ans
     return text
 
 
-@changes_log
-def remove_bet(
-    path: Path, bet_id: int, reason: str, now: datetime, *, shown: str | None = None
-) -> str:
-    """Remove a bet from the log, as `bets remove` does, and say what was removed and where
-    it is kept.
+def _remove(args: argparse.Namespace, path: Path, now: datetime, ask: Ask) -> str:
+    """`bets remove`: show the bet and ask before removing it, unless `--yes` says not to.
 
-    Any bet can be removed, open or settled. Its whole row goes to the log's history first,
-    with when it was removed and `reason`, so the log and its history still keep every bet
-    in full, and its number is never given to another bet.
+    Only yes removes it. With nothing to read an answer from, such as under
+    `docker compose exec -T`, the removal is refused, saying how to make it without asking.
 
-    `shown` is the bet's version as a page showed it (`log.version`). A bet that changed
-    since, such as by settling or by a closing price kept, is refused, so a page loaded
-    before then cannot remove what it did not show.
+    The log is not held while the question waits for an answer, since the web service and
+    the watches change it too. So the bet is removed only if it is still as it was shown.
     """
+    if args.yes:
+        return remove_bet(path, args.id, args.reason, now)
+    why = _reason(args.id, args.reason)
+    bet = _find(path, read_log(path), args.id, now)
+    question = [
+        "This bet would be removed from the log:",
+        *bet_lines(bet, now, steps=None),
+        f'Remove bet #{bet.id}, because "{why}"? [y/N] ',
+    ]
+    answer = ask("\n".join(question))
+    if answer is None:
+        raise BetLogError(
+            f"no answer could be read, so bet #{bet.id} was not removed. Add --yes to remove "
+            "it without the question."
+        )
+    if answer.strip().lower() not in {"y", "yes"}:
+        return f"Nothing was removed: bet #{bet.id} is still in the log."
+    return remove_bet(path, bet.id, why, now, shown=version(bet), asked=True)
+
+
+def _reason(bet_id: int, reason: str) -> str:
+    """The reason a bet is removed, with its spaces made single: refused when blank, or when
+    it cannot be written to the history."""
     why = " ".join(reason.split())
     if not why:
         raise BetLogError(
@@ -1203,9 +1233,39 @@ def remove_bet(
             f"the reason bet #{bet_id} is removed has a character that cannot be written to "
             "the log's history, so it was not removed. Type the reason again."
         )
+    return why
+
+
+@changes_log
+def remove_bet(  # noqa: PLR0913 - `shown` and `asked` say where the bet was shown
+    path: Path,
+    bet_id: int,
+    reason: str,
+    now: datetime,
+    *,
+    shown: str | None = None,
+    asked: bool = False,
+) -> str:
+    """Remove a bet from the log, as `bets remove` does, and say what was removed and where
+    it is kept.
+
+    Any bet can be removed, open or settled. Its whole row goes to the log's history first,
+    with when it was removed and `reason`, so the log and its history still keep every bet
+    in full, and its number is never given to another bet.
+
+    `shown` is the bet's version as a page showed it (`log.version`), or as `bets remove`
+    showed it in its question when `asked`. A bet that changed since, such as by settling or
+    by a closing price kept, is refused, so what was not shown is never removed.
+    """
+    why = _reason(bet_id, reason)
     bets = read_log(path)
     bet = _find(path, bets, bet_id, now)
     if shown is not None and version(bet) != shown:
+        if asked:
+            raise BetLogError(
+                f"bet #{bet.id} changed while the question waited for an answer, so it was not "
+                "removed. Run bets remove again to see it as it is now."
+            )
         raise BetLogError(
             f"bet #{bet.id} changed after the page showed it, so it was not removed. It now "
             "shows as it is: remove it again if it should still go."

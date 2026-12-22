@@ -1856,10 +1856,15 @@ the repository.
   just as it was is left as it is, and an open bet is settled without a reason. The web
   app's Bets page changes a result too.
 - **Removing a bet.** `bets remove 3 --reason "logged twice"` takes a bet logged by
-  mistake out of the log, open or settled, and prints it as `bets list` shows it. Nothing
-  is lost: its whole row moves to the log's history, a CSV file beside the log named after
-  it, `bets.history.csv` beside `bets.csv`, with when it was removed and the reason, which
-  must be given. A settled bet removed no longer counts in the report or in its year's
+  mistake out of the log, open or settled. It first shows the bet as `bets list` does and
+  asks `Remove bet #3, because "logged twice"? [y/N]`: only `y` or `yes` removes it, and
+  any other answer, or Ctrl+C, leaves it in the log. `--yes` removes it without asking,
+  for where nothing can be typed in answer, such as `docker compose exec -T` on the
+  server; without it, a command with no answer to read removes nothing and says so. A bet
+  that changed while the question waited, such as by a closing price read, is not
+  removed. Once removed, the bet is printed again. Nothing is lost: its whole row moves to
+  the log's history, a CSV file beside the log named after it, `bets.history.csv` beside
+  `bets.csv`, with when it was removed and the reason, which must be given. A settled bet removed no longer counts in the report or in its year's
   summary, and its number is never given to another bet by `bets add` or `bets import`.
   The history's first columns are `changed`, `change` and `reason`, where `change` is
   `removed`, or `resettled` for a result changed, and the rest are the log's, so a removed
@@ -2755,7 +2760,8 @@ reaches a stand-in for the bucket.
 
 - **The bet log is on the server now**, so the `bets` commands run there:
   `docker compose exec sportstools sportstools bets list`. The web app's Bets page does
-  most of what they do.
+  most of what they do. `bets remove` asks before it removes a bet, so give it `--yes`
+  where nothing can be typed in answer, as with `exec -T` or `ssh` without a terminal.
 - **Updates:** `git pull && docker compose up -d --build` in `SportsTools/deploy`. A change
   to `deploy/caddy/` also needs `docker compose restart caddy` in NoNews's `deploy/`.
 - **A new device:** `client-certs.sh device ~/sportstools-ca <name>`, then install it.

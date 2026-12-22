@@ -1,7 +1,7 @@
 """The bets commands, run against a stand-in for The Odds API with made-up games and bets."""
 
 import threading
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -96,6 +96,28 @@ def two_bets(bets: Bets, capsys: pytest.CaptureFixture[str]) -> Bets:
     assert bets("add", *SPREAD, "--point", "-6.5", "--odds", "-105", "--stake", "20") == 0
     capsys.readouterr()
     return bets
+
+
+def answering(
+    monkeypatch: pytest.MonkeyPatch, *answers: str | type[BaseException] | Callable[[], str]
+) -> list[str]:
+    """Answer each question a command asks with the next of `answers`, and keep the
+    questions. An exception is raised in place of an answer, as Ctrl+C or a closed input
+    does, and a function is called for its answer. A question with no answer left fails."""
+    questions: list[str] = []
+    left = list(answers)
+
+    def ask(question: str = "") -> str:
+        questions.append(question)
+        answer = left.pop(0)
+        if isinstance(answer, str):
+            return answer
+        if isinstance(answer, type):
+            raise answer
+        return answer()
+
+    monkeypatch.setattr("builtins.input", ask)
+    return questions
 
 
 def test_a_bet_on_a_game_is_matched_to_the_providers_game_for_free(
@@ -859,25 +881,44 @@ def test_a_bet_logged_settled_without_its_date_keeps_none_when_its_result_change
     assert [(bet.result, bet.settled) for bet in read_log(settings.bets_file)] == [("push", None)]
 
 
+LOST_MONEYLINE = [
+    "#1 lost -$10.00: Dallas Cowboys moneyline +180 at FanDuel, $10.00",
+    (
+        "    Dallas Cowboys at Kansas City Chiefs, Sun Dec 13, 1:00 PM EST. "
+        "Placed Thu Dec 10, 4:00 PM EST."
+    ),
+]
+
+
+@pytest.mark.parametrize("answer", ["y", "yes", " YES "])
 def test_a_bet_removed_from_the_log_is_kept_in_full_in_its_history(
-    two_bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+    two_bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    answer: str,
 ) -> None:
     two_bets.at(SUNDAY.replace(hour=16, minute=20))
     settled = two_bets("settle", "1", "lost")
     (logged, _) = read_log(settings.bets_file)
     capsys.readouterr()
+    questions = answering(monkeypatch, answer)
 
     code = two_bets("remove", "1", "--reason", "  logged   twice ")
 
     assert (settled, code) == (0, 0)
+    # The bet is shown, and removed only once the question is answered yes.
+    assert [question.splitlines() for question in questions] == [
+        [
+            "This bet would be removed from the log:",
+            *LOST_MONEYLINE,
+            'Remove bet #1, because "logged twice"? [y/N] ',
+        ]
+    ]
     history = settings.bets_file.with_name("bets.history.csv")
     assert capsys.readouterr().out.splitlines() == [
         "Removed bet #1 from the log:",
-        "#1 lost -$10.00: Dallas Cowboys moneyline +180 at FanDuel, $10.00",
-        (
-            "    Dallas Cowboys at Kansas City Chiefs, Sun Dec 13, 1:00 PM EST. "
-            "Placed Thu Dec 10, 4:00 PM EST."
-        ),
+        *LOST_MONEYLINE,
         "It no longer counts in the report or in 2026's summary.",
         f'Its whole row is kept in {history}, with when it was removed and why: "logged twice".',
     ]
@@ -896,7 +937,7 @@ def test_the_summary_and_the_list_leave_out_a_bet_removed(
 ) -> None:
     two_bets.at(SUNDAY.replace(hour=16, minute=20))
     settled = [two_bets("settle", "1", "won"), two_bets("settle", "2", "lost")]
-    removed = two_bets("remove", "1", "--reason", "logged by mistake")
+    removed = two_bets("remove", "1", "--reason", "logged by mistake", "--yes")
     capsys.readouterr()
 
     shown = [two_bets("summary", "--year", "2026"), two_bets("list")]
@@ -920,7 +961,7 @@ def test_an_open_bet_is_removed_without_the_steps_it_had_left(
     matched = bets("leg", "1", "--game", "chiefs", "--market", "h2h", "--pick", "chiefs")
     capsys.readouterr()
 
-    code = bets("remove", "1", "--reason", "the wrong book")
+    code = bets("remove", "1", "--reason", "the wrong book", "--yes")
 
     out = capsys.readouterr().out.splitlines()
     assert (logged, matched, code) == (0, 0, 0)
@@ -942,11 +983,14 @@ def test_a_removed_bet_s_number_is_never_given_to_another(
         "12/9/2026,draftkings,Made-up game,h2h,Home Team,+150,5\n",
         encoding="utf-8",
     )
-    codes = [two_bets("remove", "2", "--reason", "logged twice")]
+    codes = [two_bets("remove", "2", "--reason", "logged twice", "--yes")]
 
     codes.append(two_bets("add", *MONEYLINE, "--odds", "+175", "--stake", "10"))
     added = capsys.readouterr().out.splitlines()[-3]
-    codes += [two_bets("remove", "3", "--reason", "logged twice"), two_bets("import", str(source))]
+    codes += [
+        two_bets("remove", "3", "--reason", "logged twice", "--yes"),
+        two_bets("import", str(source)),
+    ]
 
     assert codes == [0, 0, 0, 0]
     assert added == "Logged bet #3: Dallas Cowboys moneyline +175 at FanDuel, $10.00"
@@ -955,16 +999,21 @@ def test_a_removed_bet_s_number_is_never_given_to_another(
 
 
 def test_a_removal_needs_its_reason_and_its_bet(
-    two_bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+    two_bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     log = settings.bets_file.read_bytes()
+    asked = answering(monkeypatch)
 
     codes = [two_bets("remove", "1", "--reason", "  "), two_bets("remove", "9", "--reason", "x")]
     refused = capsys.readouterr().err.splitlines()
     with pytest.raises(SystemExit) as stopped:
         two_bets("remove", "1")
 
-    assert codes == [1, 1]
+    # Each is refused before the bet is shown and the question asked.
+    assert (codes, asked) == ([1, 1], [])
     assert refused == [
         (
             "error: give the reason bet #1 is removed, such as logged twice. It is kept with "
@@ -978,13 +1027,95 @@ def test_a_removal_needs_its_reason_and_its_bet(
     assert not settings.bets_file.with_name("bets.history.csv").exists()
 
 
+@pytest.mark.parametrize("answer", ["", "n", "no", "yess", KeyboardInterrupt])
+def test_any_answer_but_yes_removes_nothing(
+    two_bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    answer: str | type[BaseException],
+) -> None:
+    log = settings.bets_file.read_bytes()
+    questions = answering(monkeypatch, answer)
+
+    code = two_bets("remove", "2", "--reason", "logged twice")
+
+    assert (code, len(questions)) == (0, 1)
+    assert capsys.readouterr().out.strip() == "Nothing was removed: bet #2 is still in the log."
+    assert settings.bets_file.read_bytes() == log
+    assert not settings.bets_file.with_name("bets.history.csv").exists()
+
+
+def test_a_removal_with_no_answer_to_read_says_how_to_make_it_without_the_question(
+    two_bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    log = settings.bets_file.read_bytes()
+    answering(monkeypatch, EOFError)
+
+    code = two_bets("remove", "2", "--reason", "logged twice")
+
+    assert code == 1
+    assert capsys.readouterr().err.strip() == (
+        "error: no answer could be read, so bet #2 was not removed. Add --yes to remove it "
+        "without the question."
+    )
+    assert settings.bets_file.read_bytes() == log
+
+
+def test_yes_removes_without_showing_the_bet_or_asking(
+    two_bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    asked = answering(monkeypatch)
+
+    code = two_bets("remove", "2", "--reason", "logged twice", "--yes")
+
+    assert (code, asked) == (0, [])
+    assert capsys.readouterr().out.startswith("Removed bet #2 from the log:\n")
+    assert [bet.id for bet in read_log(settings.bets_file)] == [1]
+
+
+def test_a_bet_changed_while_the_question_waited_is_not_removed(
+    two_bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    two_bets.at(SUNDAY.replace(hour=16, minute=20))
+
+    def settled_elsewhere() -> str:
+        """The bet is settled, as from another window or the web app, before the answer."""
+        assert two_bets("settle", "1", "won") == 0
+        return "y"
+
+    answering(monkeypatch, settled_elsewhere)
+
+    code = two_bets("remove", "1", "--reason", "logged twice")
+
+    assert code == 1
+    assert capsys.readouterr().err.strip() == (
+        "error: bet #1 changed while the question waited for an answer, so it was not "
+        "removed. Run bets remove again to see it as it is now."
+    )
+    assert [(bet.id, bet.result) for bet in read_log(settings.bets_file)] == [
+        (1, "won"),
+        (2, "open"),
+    ]
+    assert not settings.bets_file.with_name("bets.history.csv").exists()
+
+
 def test_a_removal_the_log_cannot_take_keeps_nothing_in_the_history(
     two_bets: Bets,
     settings: Settings,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    first = two_bets("remove", "1", "--reason", "logged twice")
+    first = two_bets("remove", "1", "--reason", "logged twice", "--yes")
     log = settings.bets_file.read_bytes()
     history = settings.bets_file.with_name("bets.history.csv")
     kept = history.read_bytes()
@@ -994,7 +1125,7 @@ def test_a_removal_the_log_cannot_take_keeps_nothing_in_the_history(
         raise BetLogError(f"the bet log at {path} could not be written (PermissionError)")
 
     monkeypatch.setattr(commands, "write_log", fail)
-    code = two_bets("remove", "2", "--reason", "logged twice")
+    code = two_bets("remove", "2", "--reason", "logged twice", "--yes")
 
     assert (first, code) == (0, 1)
     assert "could not be written (PermissionError)" in capsys.readouterr().err
@@ -1014,7 +1145,7 @@ def test_a_removal_whose_history_cannot_be_written_leaves_the_log_as_it_was(
         raise BetLogError(f"{what} could not be written (PermissionError)")
 
     monkeypatch.setattr(history, "write_file", fail)
-    code = two_bets("remove", "1", "--reason", "logged twice")
+    code = two_bets("remove", "1", "--reason", "logged twice", "--yes")
 
     # The history is written first, so the log never loses a bet the history does not keep.
     assert code == 1
@@ -1033,7 +1164,10 @@ def test_a_bet_removed_is_not_brought_back_by_importing_it_again(
         "12/9/2026,draftkings,Made-up game,h2h,Home Team,,+150,5\n",
         encoding="utf-8",
     )
-    codes = [bets("import", str(source)), bets("remove", "2", "--reason", "logged by mistake")]
+    codes = [
+        bets("import", str(source)),
+        bets("remove", "2", "--reason", "logged by mistake", "--yes"),
+    ]
     capsys.readouterr()
 
     codes.append(bets("import", str(source)))
@@ -1048,12 +1182,16 @@ def test_a_bet_removed_is_not_brought_back_by_importing_it_again(
 
 
 def test_a_removed_bet_s_number_says_when_and_why_it_was_removed(
-    two_bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+    two_bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    removed = two_bets("remove", "1", "--reason", "logged twice")
+    removed = two_bets("remove", "1", "--reason", "logged twice", "--yes")
     history = settings.bets_file.with_name("bets.history.csv")
     kept = history.read_bytes()
     capsys.readouterr()
+    asked = answering(monkeypatch)
 
     codes = [
         two_bets("remove", "1", "--reason", "logged by mistake"),
@@ -1067,7 +1205,7 @@ def test_a_removed_bet_s_number_says_when_and_why_it_was_removed(
         'error: bet #1 was removed from the log on Thu Dec 10, 4:00 PM EST: "logged twice". '
         f"Its whole row is kept in {history}."
     )
-    assert (removed, codes) == (0, [1] * 5)
+    assert (removed, codes, asked) == (0, [1] * 5, [])
     assert capsys.readouterr().err.splitlines() == [said] * 5
     assert history.read_bytes() == kept
     assert [bet.id for bet in read_log(settings.bets_file)] == [2]

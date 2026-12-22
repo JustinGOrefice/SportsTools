@@ -1199,6 +1199,12 @@ command line:
   settled, and the Bets page offers the same under every bet, after asking why. The reason
   is required on both. The answer repeats the bet as `bets list` shows it and says where it
   is kept.
+- On 2026-12-22 the owner asked the command line to ask first, as the page does. `bets
+  remove` shows the bet and asks `[y/N]`, and only `y` or `yes` removes it. `--yes` removes
+  it without asking, for where nothing can be typed in answer, such as `docker compose
+  exec -T` on the server; with no answer to read, it removes nothing and says to add
+  `--yes`. The log is not held while the question waits, since the web service and the
+  watches change it too, so a bet that changed meanwhile is refused as the page's is.
 - The bet's whole row moves to the log's history, `bets.history.csv` beside `bets.csv`,
   with when it was removed and the reason. So the log and its history together keep every
   bet in full, as the legal rule above now says. Each row of the history is one change, a
