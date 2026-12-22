@@ -10,6 +10,8 @@ to fix sends nothing.
 Each check reads the leagues from Sleeper afresh, so a lineup changed a minute before is
 seen as it is now. The injury statuses come from Sleeper's player list, which is fetched at
 most once a day, as Sleeper asks, so a status can be up to a day old, as on the Alerts page.
+With `refresh --watch` running (`sleeper/refresh.py`), it is fetched at 11:40 AM Eastern
+each day, 20 minutes before the check for the 1 PM games.
 When Sleeper or nflverse cannot be read, or no device could be reached, the check is tried
 again a few minutes later, while the round has yet to kick off.
 """

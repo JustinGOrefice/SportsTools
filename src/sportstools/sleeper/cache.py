@@ -8,13 +8,19 @@ import contextlib
 import hashlib
 import json
 import logging
+import re
 import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Protocol
+from typing import IO, Protocol
 
 logger = logging.getLogger(__name__)
+
+# A cache file begins with its key and when it was stored, ahead of the value, so this much
+# of it says when it was stored. That matters for a value of several megabytes.
+HEAD_BYTES = 4096
+_HEAD = re.compile(rb'\{"key": ("(?:[^"\\]|\\.)*"), "stored_at": ([-+.0-9eE]+), "value": ')
 
 
 class Cache(Protocol):
@@ -26,6 +32,19 @@ class Cache(Protocol):
 
     def set(self, key: str, value: object) -> None:
         """Store a JSON-serializable value under `key`."""
+
+    def stored_at(self, key: str) -> float | None:
+        """When the value under `key` was stored, by the cache's clock, however long ago.
+
+        None when there is none. It does not read the value, which may be large.
+        """
+
+    def set_json(self, key: str, text: str, stored_at: float) -> None:
+        """Store under `key` a value given as JSON text, as it is, stored at `stored_at`.
+
+        The caller checks that the text is JSON. It is not read into values, which for a
+        large value would take many times the memory of the text.
+        """
 
 
 class MemoryCache:
@@ -47,6 +66,13 @@ class MemoryCache:
 
     def set(self, key: str, value: object) -> None:
         self._entries[key] = (self._clock(), value)
+
+    def stored_at(self, key: str) -> float | None:
+        found = self._entries.get(key)
+        return None if found is None else found[0]
+
+    def set_json(self, key: str, text: str, stored_at: float) -> None:
+        self._entries[key] = (stored_at, json.loads(text))
 
 
 class FileCache:
@@ -79,17 +105,48 @@ class FileCache:
         return None if value is None else (float(stored_at), value)
 
     def set(self, key: str, value: object) -> None:
-        entry = {"key": key, "stored_at": self._clock(), "value": value}
+        self._write(key, self._clock(), lambda file: json.dump(value, file))
+
+    def stored_at(self, key: str) -> float | None:
+        try:
+            with self._path(key).open("rb") as file:
+                head = file.read(HEAD_BYTES)
+        except OSError:
+            return None
+        found = _HEAD.match(head)
+        if found is None:
+            return None
+        try:
+            stored_key: object = json.loads(found[1])
+            stored_at = float(found[2])
+        except ValueError:
+            return None
+        return stored_at if stored_key == key else None
+
+    def set_json(self, key: str, text: str, stored_at: float) -> None:
+        self._write(key, stored_at, lambda file: file.write(text))
+
+    def _write(self, key: str, stored_at: float, value: Callable[[IO[str]], object]) -> None:
+        """Write an entry: its key and when it was stored, then what `value` writes."""
         partial: Path | None = None
         try:
             self._directory.mkdir(parents=True, exist_ok=True)
             # Write beside the target and rename, so a reader never sees half a file. The
             # name is unique, so two runs storing the same key never share a file.
             with tempfile.NamedTemporaryFile(
-                "w", encoding="utf-8", dir=self._directory, suffix=".tmp", delete=False
+                "w",
+                encoding="utf-8",
+                newline="",
+                dir=self._directory,
+                suffix=".tmp",
+                delete=False,
             ) as file:
                 partial = Path(file.name)
-                json.dump(entry, file)
+                # What json.dump writes for the whole entry, in the order `stored_at` reads it.
+                file.write(f'{{"key": {json.dumps(key)}, "stored_at": {json.dumps(stored_at)}, ')
+                file.write('"value": ')
+                value(file)
+                file.write("}")
             partial.replace(self._path(key))
         except OSError as error:
             logger.warning(
