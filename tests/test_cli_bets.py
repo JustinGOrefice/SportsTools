@@ -1205,6 +1205,24 @@ def test_a_bet_changed_while_the_question_waited_is_not_removed(
     assert not settings.bets_file.with_name("bets.history.csv").exists()
 
 
+def test_the_log_is_not_held_while_the_question_waits(
+    two_bets: Bets, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def changed_elsewhere() -> str:
+        """The web service or a watch, in another process, takes the log before the answer,
+        as it could not if `bets remove` held it while asking."""
+        with held_elsewhere(settings.bets_file):
+            pass
+        return "y"
+
+    answering(monkeypatch, changed_elsewhere)
+
+    code = two_bets("remove", "1", "--reason", "logged twice")
+
+    assert code == 0
+    assert [bet.id for bet in read_log(settings.bets_file)] == [2]
+
+
 def test_a_removal_the_log_cannot_take_keeps_nothing_in_the_history(
     two_bets: Bets,
     settings: Settings,
