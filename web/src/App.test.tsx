@@ -42,9 +42,20 @@ describe("the dashboard", () => {
     expect(screen.getByRole("link", { name: "Leagues" }).getAttribute("aria-current")).toBe("page");
   });
 
-  it("says when a lineup needs nothing and when a team has no players", async () => {
+  it("says when a lineup needs nothing, and why a team has no calls", async () => {
     const [team] = overview.teams;
     if (team === undefined) throw new Error("the fixture has a team");
+    const skipped = (leagueId: string, name: string, why: string) => ({
+      ...team,
+      league: { ...team.league, league_id: leagueId, name, record: null },
+      summary: null,
+      skipped: why,
+      recommended_points: null,
+      changes: 0,
+      coin_flips: 0,
+      alerts: 0,
+    });
+    const over = "This league's season is over: its playoffs ended in week 17.";
     serve({
       "/api/overview": {
         ...overview,
@@ -56,11 +67,9 @@ describe("the dashboard", () => {
             coin_flips: 0,
             alerts: 0,
           },
-          {
-            ...team,
-            league: { ...team.league, league_id: "8003", name: "Empty League", record: null },
-            summary: null,
-          },
+          skipped("8003", "Empty League", "This team has no players."),
+          skipped("8004", "Out League", "Sleeper lists no game for this team this week."),
+          skipped("8005", "Done League", over),
         ],
       },
     });
@@ -74,6 +83,14 @@ describe("the dashboard", () => {
     const empty = screen.getByRole("link", { name: /Empty League/ });
     expect(empty.textContent).toContain("This team has no players.");
     expect(empty.textContent).toContain("Synthetic Squad");
+    // Only the engine's reason, with nothing about the lineup under it.
+    const out = screen.getByRole("link", { name: /Out League/ });
+    expect(out.textContent).toContain("Sleeper lists no game for this team this week.");
+    expect(out.textContent).not.toContain("Lineup set");
+    expect(out.querySelector(".tags")).toBeNull();
+    const done = screen.getByRole("link", { name: /Done League/ });
+    expect(done.textContent).toContain(over);
+    expect(done.querySelector(".tags")).toBeNull();
   });
 
   it("says when there are no leagues", async () => {
@@ -235,8 +252,17 @@ describe("a league's lineup", () => {
   it("says when the user has no team, and when the team has no players", async () => {
     const league = { ...lineupPage.league, team_name: null, record: null };
     serve({
-      "/api/leagues/a/lineup": { ...lineupPage, league, lineup: null },
-      "/api/leagues/b/lineup": { ...lineupPage, lineup: null },
+      "/api/leagues/a/lineup": {
+        ...lineupPage,
+        league,
+        lineup: null,
+        skipped: "You have no team in this league.",
+      },
+      "/api/leagues/b/lineup": {
+        ...lineupPage,
+        lineup: null,
+        skipped: "This team has no players.",
+      },
     });
 
     open(links.lineup("a"));
@@ -246,6 +272,19 @@ describe("a league's lineup", () => {
     follow(links.lineup("b"));
     expect(await screen.findByText("This team has no players.")).toBeTruthy();
     expect(screen.queryByText("You have no team in this league.")).toBeNull();
+  });
+
+  it("shows only why when the team's lineup decides nothing this week", async () => {
+    const why =
+      "Sleeper lists no game for this team this week, which is in the league's playoffs, " +
+      "so its lineup decides nothing.";
+    serve({ [`/api/leagues/${LEAGUE}/lineup`]: { ...lineupPage, lineup: null, skipped: why } });
+
+    open(links.lineup(LEAGUE));
+
+    expect(await screen.findByText(why)).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Recommended lineup" })).toBeNull();
+    expect(screen.queryByText("This team has no players.")).toBeNull();
   });
 
   it("says when the league cannot be found", async () => {

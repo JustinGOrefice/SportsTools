@@ -250,6 +250,11 @@ committed or posted anywhere.
   as well only helped when nobody checks. The reasons say how much was cut.
 - A starter with no projection, such as a team defence, is left where you have him.
   Players on your reserve and taxi lists are not considered.
+- A team whose lineup decides nothing this week gets no calls, only the reason, in the
+  same words as the [lineup alerts](#lineup-alerts): Sleeper lists no game for it in a week
+  of the league's playoffs, because it has a bye or is out, or the league's last playoff
+  week is over, so its season is. A later playoff round Sleeper has not paired yet, such
+  as next week's, still gets calls.
 - The report, its HTML page and the web app's league page say when Sleeper's player list,
   which holds the injury statuses, was fetched. Past 24 hours the statuses are marked out of
   date, with a warning at the top and under each team: each confidence then assumes that
@@ -292,7 +297,11 @@ Synthetic League (2026): Synthetic Squad
 - A starter whose game has kicked off is locked, so he is not checked. Once every game of
   the week has kicked off there is nothing left to fix, and the report says so.
 - A best-ball league is skipped, because Sleeper sets its lineup. So is a team Sleeper
-  lists no game for in a week of the league's playoffs, because it has a bye or is out.
+  lists no game for in a week of the league's playoffs, because it has a bye or is out,
+  while it pairs other teams that week. A round it has not paired yet is still checked.
+  After the league's last playoff week the report says the season is over and checks
+  nothing. `start-sit`, the Lineup tab and the Leagues page skip such a team in the same
+  words.
 - `--league` checks one league, and `--week` another week, such as next week for its byes.
 - The injury statuses come from Sleeper's player list. Sleeper asks that the list is
   fetched at most once a day, so a status can be up to a day old, and `--refresh` does
@@ -2104,7 +2113,8 @@ code the command line runs, so the two cannot disagree:
 
 - **Leagues.** Every league for `SLEEPER_USERNAME`, with your team, its record, the
   lineup's summary line, how many changes it asks for, how many calls are coin flips and
-  how many lineup alerts it has.
+  how many lineup alerts it has. A team without calls, such as one Sleeper lists no game
+  for in the playoffs or one whose league's season is over, shows only why.
 - **Alerts.** What `alerts` prints: in each league, every slot in the lineup as set that
   will not score or may not, with the bench players who could take it. An empty slot or a
   starter who is out is marked apart from a questionable one. Each league's name leads to
@@ -2117,10 +2127,11 @@ code the command line runs, so the two cannot disagree:
   which are there until its game kicks off.
 - **League page.** Six tabs. Lineup has the recommended lineup with a confidence for
   each call and the reasons behind it, and the bench with the chance each player outscores
-  a starter. Matchup has what `matchups` prints: the chance to win the week's matchup, or
-  in a playoff round over two weeks the round, as set and with the changes, the riskier or
-  steadier choice, and both teams' starters with their points and spreads. Waivers has the
-  waiver targets with a drop and a bid for each.
+  a starter, or why there are no calls, in `start-sit`'s words. Matchup has what
+  `matchups` prints: the chance to win the week's matchup, or in a playoff round over two
+  weeks the round, as set and with the changes, the riskier or steadier choice, and both
+  teams' starters with their points and spreads. Waivers has the waiver targets with a
+  drop and a bid for each.
   Playoffs has what `playoffs` prints: the chance to make the playoffs while the regular
   season has games left, with each team's record, points and chances, then the chance to
   win the title and the next match on the way, and each team that can still win it with

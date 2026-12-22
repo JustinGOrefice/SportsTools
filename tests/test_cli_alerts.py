@@ -6,7 +6,7 @@ import pytest
 from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
-from tests.fakes import LEAGUE_ID, FakeSleeper, set_week, standard_dataset
+from tests.fakes import LEAGUE_ID, USER_ID, FakeSleeper, league_json, set_week, standard_dataset
 
 # Every synthetic game in week 15 kicks off at 18:00 UTC on 20 December 2026.
 FRIDAY = datetime(2026, 12, 18, 12, tzinfo=UTC)
@@ -103,6 +103,41 @@ def test_alerts_skip_a_team_with_no_game_in_the_playoffs(
         f"{NOTES}"
         f"{ATTRIBUTION}"
     )
+
+
+def test_alerts_say_when_the_league_s_season_is_over(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Four teams play two playoff rounds from week 13, so the final was in week 14.
+    over = league_json(settings={"playoff_week_start": 13, "playoff_teams": 4})
+    sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"][0] = over
+    # Sleeper still lists the week's games, which no longer count.
+
+    assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
+
+    assert capsys.readouterr().out == (
+        "Lineup alerts for week 15 of 2026: none\n"
+        "\n"
+        "Synthetic League (2026): Synthetic Squad\n"
+        "  This league's season is over: its playoffs ended in week 14.\n"
+        "\n"
+        f"{NOTES}"
+        f"{ATTRIBUTION}"
+    )
+
+
+def test_alerts_check_a_playoff_round_sleeper_has_not_paired_yet(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A round waits on the one before, so until then Sleeper pairs nobody in it.
+    for side in sleeper.routes[f"/league/{LEAGUE_ID}/matchups/15"]:
+        side["matchup_id"] = None
+
+    assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
+
+    out = capsys.readouterr().out
+    assert out.startswith("Lineup alerts for week 15 of 2026: 1 to look at\n")
+    assert "Sleeper lists no game" not in out
 
 
 def test_alerts_once_every_game_of_the_week_has_kicked_off_say_the_lineup_is_locked(

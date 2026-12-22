@@ -63,7 +63,13 @@ export interface League {
 
 export interface TeamSummary {
   league: League;
+  /** Null when there are no start/sit calls, and `skipped` says why. */
   summary: string | null;
+  /**
+   * Why there are no calls, in the engine's words: the league's season is over, Sleeper lists no
+   * game for the team in a playoff week, the user has no team or the team has no players.
+   */
+  skipped: string | null;
   recommended_points: number | null;
   changes: number;
   coin_flips: number;
@@ -89,7 +95,9 @@ export interface LineupPage {
   weeks: number[];
   current_week: number;
   generated: string;
+  /** Null when there are no start/sit calls, and `skipped` says why, as on `TeamSummary`. */
   lineup: Lineup | null;
+  skipped: string | null;
   notes: string[];
   /** How old the injury statuses and the projections' data are, in the engine's words. */
   data_age: string[];
