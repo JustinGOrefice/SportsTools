@@ -269,7 +269,7 @@ def test_a_bet_from_another_year_shows_the_year() -> None:
 def test_the_report_gives_the_return_and_the_closing_line_value() -> None:
     lines = render_report(season(), EVENING).splitlines()
 
-    assert lines[:19] == [
+    assert lines[:25] == [
         "Bet log at Sun Dec 13, 8:00 PM EST: 6 bets, 5 settled and 1 open",
         "",
         "Results",
@@ -292,6 +292,16 @@ def test_the_report_gives_the_return_and_the_closing_line_value() -> None:
         ),
         "  At the closing fair chance, those bets had an average edge of +2.0% (1 bet).",
         "  The line itself moved on 1 bet.",
+        "",
+        "Bonus bets",
+        "  1 bonus bet, $40.00 face value: 1 won, 0 lost.",
+        # +150 pays $60 on $40, at the 40% chance its price implies.
+        "  Returned: $60.00 in cash, 150% ± 144% of face value (1 bet).",
+        "  No worth at the close for 1 bet: 1 with no closing price.",
+        (
+            "  The promotions count a bonus bet at 70% of face value unless a promotion sets "
+            "its own, and these figures do not change that."
+        ),
         "",
         "Open bets: 1, with $15.00 of your own money on them.",
         "",
@@ -338,6 +348,118 @@ def test_the_report_does_not_send_you_to_read_a_closing_price_no_open_bet_can_ha
     parlay = bet(id=4, event_id=None, market="parlay", point=None, leg_count=2, legs=[leg])
     assert "Run `sportstools bets close`" in render_report([parlay], NOW)
     assert "Run `sportstools bets close`" not in render_report([parlay], KICKOFF)
+
+
+def test_the_edge_at_the_close_leaves_bonus_bets_out() -> None:
+    # A bonus bet's win pays without its stake, so the cash edge misstates it.
+    bonus = settled("lost", id=2, bonus_bet=True, **closed(odds=150, closing_fair=0.45))
+    bets = [settled("won", **closed(odds=100, closing_fair=0.51)), bonus]
+
+    result = closing_tally(bets)
+
+    assert (result.with_fair, result.bonus_left_out, result.same_line) == (1, 1, 2)
+    assert result.fair_edge == pytest.approx(0.02)
+    text = render_report(bets, EVENING)
+    assert (
+        "  At the closing fair chance, those bets had an average edge of +2.0% (1 bet).\n" in text
+    )
+    assert (
+        "  Left out of the edge: 1 bonus bet with a closing fair chance, since a bonus bet's "
+        "stake is not your money.\n"
+    ) in text
+    assert "Left out of the edge" not in render_report(bets[:1], EVENING)
+
+
+def test_with_only_bonus_bets_at_the_closing_fair_chance_there_is_no_edge_to_give() -> None:
+    # An open bonus bet whose close was read before kickoff.
+    text = render_report([bet(bonus_bet=True, **closed(odds=150, closing_fair=0.4))], NOW)
+
+    assert (
+        "  No average edge at the closing fair chance: every bet with one is a bonus bet "
+        "(1 bet), and a bonus bet's stake is not your money.\n"
+    ) in text
+    assert "Left out of the edge" not in text
+    # Bonus bets has nothing to show until one ends, and the note says so.
+    assert "\nBonus bets\n" not in text
+    assert "Bonus bets values them once they are won, lost or cashed out." in text
+
+
+def test_a_bonus_bet_on_its_game_logged_without_what_a_close_takes_says_what_it_takes() -> None:
+    first_half = settled(
+        "lost", bonus_bet=True, market="h2h_h1", selection="Dallas Cowboys", point=None
+    )
+
+    section = render_report([first_half], EVENING).split("\n\n")[3].splitlines()
+
+    assert section[3:5] == [
+        "  No worth at the close for 1 bet: 1 logged without what a closing price takes.",
+        (
+            "  A bonus bet is valued at the close from its closing price, which takes a "
+            "moneyline, a spread, a total, an alternate line or a player prop matched to its "
+            "game, with --game or `sportstools bets link`, or a parlay whose legs are matched "
+            "with `sportstools bets leg`."
+        ),
+    ]
+
+
+def test_the_report_says_what_the_bonus_bets_returned_and_were_worth_at_the_close() -> None:
+    cowboys = {"market": "h2h", "selection": "Dallas Cowboys", "point": None}
+    bets = [
+        settled(
+            "won",
+            odds=400,
+            stake=25,
+            bonus_bet=True,
+            **cowboys,
+            **closed(closing_odds=380, closing_fair=0.2),
+        ),
+        settled(
+            "lost",
+            id=2,
+            odds=300,
+            stake=10,
+            bonus_bet=True,
+            **cowboys,
+            **closed(closing_odds=280, closing_fair=0.25),
+        ),
+        settled("cash_out", id=3, payout=12, stake=15, bonus_bet=True, event_id=None),
+        settled("lost", id=4, bonus_bet=True, **closed(closing_point=-7.5)),
+        settled("push", id=5, bonus_bet=True),
+    ]
+
+    text = render_report(bets, EVENING)
+
+    section = text.split("\n\n")[3].splitlines()
+    assert section == [
+        "Bonus bets",
+        "  4 bonus bets, $70.00 face value: 1 won, 2 lost, 1 cashed out.",
+        (
+            "  Left out: 1 pushed or void. A push or a void gives a bonus bet back, to be "
+            "played again."
+        ),
+        "  Returned: $112.00 in cash, 160% ± 122% of face value (4 bets).",
+        # $20 for the +400 at 20% and $7.50 for the +300 at 25%, on $35.
+        "  Worth at the closing fair chance: 79% ± 4% of face value (2 bets).",
+        (
+            "  No worth at the close for 2 bets: 1 logged without what a closing price takes, "
+            "1 whose line moved."
+        ),
+        (
+            "  A bonus bet is valued at the close from its closing price, which takes a "
+            "moneyline, a spread, a total, an alternate line or a player prop matched to its "
+            "game, with --game or `sportstools bets link`, or a parlay whose legs are matched "
+            "with `sportstools bets leg`."
+        ),
+        (
+            "  The promotions count a bonus bet at 70% of face value unless a promotion sets "
+            "its own, and these figures do not change that."
+        ),
+    ]
+
+
+def test_the_bonus_bets_are_left_out_until_one_has_been_won_lost_or_cashed_out() -> None:
+    for bets in ([], [bet(bonus_bet=True)], [settled("void", bonus_bet=True)], [settled("won")]):
+        assert "\nBonus bets\n" not in render_report(bets, EVENING)
 
 
 def test_a_return_is_left_out_when_only_bonus_bets_have_settled() -> None:

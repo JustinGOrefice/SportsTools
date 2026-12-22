@@ -231,6 +231,7 @@ def test_on_the_same_line_the_price_is_compared_with_the_close() -> None:
     # +100 pays 2.0 and -110 pays 1.909, so the bet pays 4.8% more than the close.
     assert value.price_gain == pytest.approx(0.0476, abs=0.0001)
     assert value.fair_edge == pytest.approx(0.02)
+    assert value.fair == 0.51
     assert value.verdict == AHEAD
     assert lead_time(took_plus_100) == timedelta(minutes=32)
 
@@ -513,6 +514,7 @@ def test_a_parlay_s_close_is_its_legs_closes_multiplied() -> None:
     # +264 pays 3.64, a third more than the close.
     assert value.price_gain == pytest.approx(3.64 / 2.7227 - 1.0, abs=0.0001)
     assert value.fair_edge == pytest.approx(3.64 * 0.615 * 0.565 - 1.0)
+    assert value.fair == pytest.approx(0.615 * 0.565)
     assert value.verdict == AHEAD
     assert lead_time(two) is None
 
@@ -527,7 +529,7 @@ def test_a_parlay_without_every_fair_chance_has_no_edge_at_the_close() -> None:
     assert close is not None
     assert close.fair is None
     assert value is not None
-    assert value.fair_edge is None
+    assert (value.fair_edge, value.fair) == (None, None)
 
 
 def test_a_parlay_whose_leg_s_line_moved_has_no_closing_price() -> None:
