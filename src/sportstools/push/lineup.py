@@ -120,7 +120,7 @@ def day_and_time(moment: datetime, zone: tzinfo | None) -> str:
 
 
 def notification(
-    report: AlertReport, slate: Slate, alerts: Sequence[Due], until: datetime
+    report: AlertReport, slate: Slate, alerts: Sequence[Due], until: datetime, attempt: int = 1
 ) -> Notification:
     """The notification for alerts due before a round, which are of use until `until`: a
     line for each, under the league's name. An alert on a starter in a later round says when
@@ -128,7 +128,9 @@ def notification(
 
     One held past the round's first kickoff is titled for the week, not the round, and has
     a tag of its own, so that on a phone it does not take the place of the round's other
-    notification.
+    notification. It holds only the alerts with no game that no try of the round before
+    this one, its `attempt`, got to a device, so a later try's has a tag of its own too: in
+    place of an earlier try's, it would take alerts off the phone that are not sent again.
     """
     context = report.context
     zone = context.now.tzinfo
@@ -137,7 +139,7 @@ def notification(
     tag = f"lineup-{context.season}-{context.week}-{int(slate.first.timestamp())}"
     if until > slate.first:
         title = f"{counted} for week {context.week}"
-        tag += "-week"
+        tag += "-week" if attempt == 1 else f"-week-{attempt}"
     else:
         title = f"{counted} before {day_and_time(slate.first, zone)}"
     lines = []
@@ -160,12 +162,12 @@ class Batch:
 
 
 def notifications(
-    report: AlertReport, slate: Slate, last: datetime, alerts: Sequence[Due]
+    report: AlertReport, slate: Slate, last: datetime, alerts: Sequence[Due], attempt: int = 1
 ) -> list[Batch]:
-    """The notifications for the alerts due before a round: one for each time the alerts
-    are of use until, with `last` the week's last kickoff. So a round with alerts of both
-    kinds sends those with no game as their own notification, unless the round's first
-    kickoff is the week's last, when both kinds last as long.
+    """The notifications for the alerts due before a round, at its try `attempt`: one for
+    each time the alerts are of use until, with `last` the week's last kickoff. So a round
+    with alerts of both kinds sends those with no game as their own notification, unless
+    the round's first kickoff is the week's last, when both kinds last as long.
 
     Those with no game go first and the alerts with a game last, since the round's own
     starters are due at every try of the round, sent before or not: had they reached a
@@ -175,6 +177,10 @@ def notifications(
     for item in alerts:
         groups.setdefault(item.lasts_until(slate, last), []).append(item)
     return [
-        Batch(tuple(groups[until]), notification(report, slate, groups[until], until), until)
+        Batch(
+            tuple(groups[until]),
+            notification(report, slate, groups[until], until, attempt),
+            until,
+        )
         for until in sorted(groups, reverse=True)
     ]

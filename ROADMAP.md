@@ -1157,9 +1157,11 @@ in a round that starts at the week's last kickoff, both kinds last as long and g
 together. When the first of the two reaches no device, the second waits for the next try,
 since the round's own starters are sent at every try and would otherwise go twice. At the
 round's last try, with no next one, it goes anyway, so an alert on a starter whose game is
-about to start is not lost to a failure of the other notification. When anything is sent,
-its urgency and the once-a-week rule are unchanged, and the Alerts page lists every alert
-all along. It was tested with made-up leagues and a stand-in push service.
+about to start is not lost to a failure of the other notification. Alerts with no game
+found at a later try of the round go with a tag of that try's, so on a phone they do not
+take the place of those an earlier try sent, which are not sent again. When anything is
+sent, its urgency and the once-a-week rule are unchanged, and the Alerts page lists every
+alert all along. It was tested with made-up leagues and a stand-in push service.
 
 The player list's daily fetch followed on 2026-12-21
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), so that the alerts' check

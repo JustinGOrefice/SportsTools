@@ -249,6 +249,19 @@ def test_a_round_with_both_kinds_sends_those_with_no_game_first_on_their_own() -
     assert game.notification.tag == f"lineup-2026-15-{int(THURSDAY.timestamp())}"
 
 
+def test_a_later_try_of_the_round_tags_those_with_no_game_for_that_try() -> None:
+    found = report(THURSDAY - LEAD, ("Main League", FIRST))
+    slate = Slate((THURSDAY,))
+
+    week, game = notifications(found, slate, MONDAY, due(found, slate, sent=set()), attempt=2)
+
+    # Its alerts with no game are not those of the first try's, which on a phone it would
+    # take the place of. Those with a game are all due at every try, so it replaces those.
+    round_tag = f"lineup-2026-15-{int(THURSDAY.timestamp())}"
+    assert week.notification.tag == f"{round_tag}-week-2"
+    assert game.notification.tag == round_tag
+
+
 def test_one_kind_alone_is_one_notification() -> None:
     found = report(THURSDAY - LEAD, ("Dynasty League", SECOND))
     slate = Slate((THURSDAY,))

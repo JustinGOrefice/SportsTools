@@ -16,7 +16,8 @@ each day, 20 minutes before the check for the 1 PM games.
 When Sleeper or nflverse cannot be read, or no device could be reached, the check is tried
 again a few minutes later, while the round has yet to kick off. Of a round's two
 notifications, the second waits for that try when the first reached no device, unless no
-try of the round is left, when it is sent anyway.
+try of the round is left, when it is sent anyway. Alerts with no game that no try got to a
+device are due again before the next round.
 """
 
 from collections.abc import Callable, Sequence
@@ -141,10 +142,12 @@ class AlertWatch:
         rounds = slates(games.schedule, games.season, games.week, self._lead)
         pending = [slate for slate in rounds if slate.first > now and slate.first not in self._done]
         if not pending:
-            self._tell(
-                f"Every game of week {games.week} has kicked off. The week is read again every "
-                f"{minutes(RECHECK)}."
-            )
+            # A round is done once checked, which is before it kicks off.
+            if any(slate.first > now for slate in rounds):
+                done = f"Every round of week {games.week} has been checked."
+            else:
+                done = f"Every game of week {games.week} has kicked off."
+            self._tell(f"{done} The week is read again every {minutes(RECHECK)}.")
             return RECHECK
         slate = pending[0]
         moment = self._check_at(slate)
@@ -193,32 +196,41 @@ class AlertWatch:
             self._done.add(slate.first)
             self._say(f"{heading}: nothing to send.")
             return
-        batches = notifications(report, slate, last, found)
+        batches = notifications(report, slate, last, found, self._attempt(slate))
         if len(batches) > 1:
             heading += (
-                ": the alerts with no game go as their own notification, which a phone can get "
-                f"until the week's last kickoff at {when(last, zone)}.\n"
+                ": the alerts with no game make a notification of their own, of use until the "
+                f"week's last kickoff at {when(last, zone)}.\n"
             )
         else:
             heading += ": "
-        said, failed = self._send_each(batches, last_try=self._last_try(slate, now))
-        if failed:
-            self._say(f"{heading}{said} {self._later(slate, now)}")
+        last_try = self._last_try(slate, now)
+        said, unsent = self._send_each(batches, last_try=last_try)
+        if not unsent:
+            self._done.add(slate.first)
+            self._say(f"{heading}{said}")
             return
-        self._done.add(slate.first)
-        self._say(f"{heading}{said}")
+        later = self._later(slate, now)
+        # On the round's last try, the alerts with no game that went nowhere are due again
+        # before the next round, if the week has one.
+        if last_try and slate.last < last and any(batch.until > slate.first for batch in unsent):
+            later += " The alerts with no game are tried again before the next round."
+        # After two notifications, on a line of its own: it is about the round, not the last.
+        apart = "\n" if len(batches) > 1 else " "
+        self._say(f"{heading}{said}{apart}{later}")
 
-    def _send_each(self, batches: Sequence[Batch], *, last_try: bool) -> tuple[str, bool]:
+    def _send_each(self, batches: Sequence[Batch], *, last_try: bool) -> tuple[str, list[Batch]]:
         """Send the notifications in turn, and keep the alerts of each that went as sent.
         After one that no device got, the rest wait for the next try, so that what is sent
         at every try is not sent twice; on the round's last try, with no next one, they go
-        anyway. What to print, and whether one failed."""
+        anyway. What to print, and the notifications that did not go."""
         blocks = []
-        failed = False
+        unsent: list[Batch] = []
         for batch in batches:
             shown = f"{batch.notification.title}\n{batch.notification.body}"
-            if failed and not last_try:
+            if unsent and not last_try:
                 blocks.append(f"{shown}\nNot sent, since the notification before it was not.")
+                unsent.append(batch)
                 continue
             try:
                 sent = self._send(batch.notification, batch.until)
@@ -226,16 +238,19 @@ class AlertWatch:
                 sent = Sent(f"Not sent: the devices cannot be read ({why(error)}).", again=True)
             blocks.append(f"{shown}\n{sent.text}")
             if sent.again:
-                failed = True
+                unsent.append(batch)
             else:
                 self._sent.update(item.key for item in batch.alerts)
-        return "\n".join(blocks), failed
+        return "\n".join(blocks), unsent
+
+    def _attempt(self, slate: Slate) -> int:
+        """Which try of the round a check of it now is, from 1."""
+        return self._tries.get(slate.first, 0) + 1
 
     def _last_try(self, slate: Slate, now: datetime) -> bool:
         """Whether a try of the round now is its last: the last of its TRIES, or too near
         its kickoff for another."""
-        tries = self._tries.get(slate.first, 0) + 1
-        return tries >= TRIES or now + RETRY >= slate.first
+        return self._attempt(slate) >= TRIES or now + RETRY >= slate.first
 
     def _later(self, slate: Slate, now: datetime) -> str:
         """Count a failed try, and say whether the round is tried again or given up on."""

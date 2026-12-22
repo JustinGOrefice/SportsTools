@@ -122,6 +122,7 @@ def test_the_watch_sends_the_alerts_to_each_device_before_kickoff(
         "Next check at Sun Dec 20, 12:00 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST.\n"
         f"{CHECKED}"
         "Sent to 1 device.\n"
+        "Every round of week 15 has been checked. The week is read again every 30 minutes.\n"
         "Every game of week 15 has kicked off. The week is read again every 30 minutes.\n"
         "Stopped watching.\n"
     )
@@ -164,8 +165,8 @@ def test_an_alert_with_no_game_is_held_until_the_weeks_last_kickoff(
     out = capsys.readouterr().out
     assert (
         "Checked at Sun Dec 20, 12:00 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: the "
-        "alerts with no game go as their own notification, which a phone can get until the "
-        "week's last kickoff at Mon Dec 21, 8:15 PM EST.\n"
+        "alerts with no game make a notification of their own, of use until the week's last "
+        "kickoff at Mon Dec 21, 8:15 PM EST.\n"
         "1 lineup alert for week 15\n"
         "Synthetic League, FLEX: Nobody starts here.\n"
         "Sent to 1 device.\n"
