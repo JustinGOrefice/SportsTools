@@ -22,8 +22,8 @@ from sportstools.push import digest_watch
 from sportstools.push.digest import NOTHING, kickoffs, week_digest
 from sportstools.push.digest_watch import DigestWatch
 from sportstools.push.notify import Notification, Notifier, Sent
-from sportstools.push.watch import DEFAULT_LEAD, AlertWatch, Send, Sleep, WeekGames, expires
-from sportstools.push.webpush import PUSH_KEY, PushError, PushKey
+from sportstools.push.watch import DEFAULT_LEAD, AlertWatch, SendTo, Sleep, WeekGames, expires
+from sportstools.push.webpush import PUSH_KEY, PushError, PushKey, Subscription
 from sportstools.sleeper import SleeperClient
 from sportstools.sleeper.cache import FileCache
 from sportstools.sleeper.lineup import LeagueLineup, fetch_leagues, fetch_lineups, select_leagues
@@ -248,14 +248,16 @@ class Leagues:
             return week_digest(context, lineups)
 
 
-def sender(found: Notifier | None, clock: Callable[[], datetime]) -> Send:
-    """Sends a notification, which a push service may hold until the time given, or says
-    that no key is set to send it with."""
+def sender(found: Notifier | None, clock: Callable[[], datetime]) -> SendTo:
+    """Sends a notification, which a push service may hold until the time given, to every
+    device or to those given, or says that no key is set to send it with."""
 
-    def send(sent_as: Notification, until: datetime) -> Sent:
+    def send(
+        sent_as: Notification, until: datetime, *, to: Sequence[Subscription] | None = None
+    ) -> Sent:
         if found is None:
             return Sent(NOT_SENT)
-        return found.send(sent_as, expires(until, clock()))
+        return found.send(sent_as, expires(until, clock()), to=to)
 
     return send
 

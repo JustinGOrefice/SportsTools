@@ -21,12 +21,15 @@ from sportstools.push.lineup import (
     ALERTS_PAGE,
     Due,
     Slate,
+    catch_up,
     day_and_time,
     due,
+    earlier,
     notification,
     notifications,
     slates,
 )
+from sportstools.push.notify import Notification
 from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
 from tests.lineup.builders import player, team_lineup
 from tests.lineup.test_alerts import league
@@ -316,6 +319,49 @@ def test_a_last_round_of_kickoffs_close_together_holds_the_ones_with_no_game_to_
         (LATE, "1 lineup alert for week 15"),
         (EARLY_LATE, "1 lineup alert before Sun 4:05 PM EST"),
     ]
+
+
+def test_a_device_that_has_not_had_them_gets_the_alerts_with_no_game_still_found() -> None:
+    thursday = report(THURSDAY - LEAD, ("Main League", FIRST), ("Dynasty League", SECOND))
+    sent = {item.key for item in due(thursday, Slate((THURSDAY,)), sent=set())}
+    # By Sunday the empty RB slot is filled, and the FLEX slot is empty.
+    filled = team_lineup(
+        [
+            ("QB", player("Hurt Passer", "QB", 20.0, team="KC", injury_status="Out")),
+            ("RB", player("Spare Back", "RB", 6.0, team="DAL")),
+            ("FLEX", None),
+        ]
+    )
+    sunday = report(SUNDAY - LEAD, ("Main League", filled), ("Dynasty League", SECOND))
+
+    missed = earlier(sunday, sent)
+
+    # The bye, sent on Thursday and still found. Not the RB slot, filled since, nor the FLEX
+    # slot, which is new and goes to every device, nor the starter, who has a game.
+    assert described(missed) == [("Dynasty League", "TE", Problem.BYE)]
+    batch = catch_up(sunday, missed, MONDAY)
+    assert batch.until == MONDAY
+    assert batch.alerts == tuple(missed)
+    assert batch.notification == Notification(
+        "1 lineup alert for week 15",
+        "Dynasty League, TE: Rest End is on a bye.",
+        ALERTS_PAGE,
+        "lineup-2026-15-missed",
+    )
+
+
+def test_in_the_weeks_last_round_those_sent_before_are_still_titled_for_the_week() -> None:
+    monday = report(MONDAY - LEAD, ("Main League", team_lineup([("RB", None), ("WR", None)])))
+    sent = {item.key for item in due(monday, Slate((THURSDAY,)), sent=set())}
+
+    batch = catch_up(monday, earlier(monday, sent), MONDAY)
+
+    # Not as the round's own, whose tag on a phone it would take the place of.
+    assert batch.notification.title == "2 lineup alerts for week 15"
+    assert batch.notification.body == (
+        "Main League, RB: Nobody starts here.\nMain League, WR: Nobody starts here."
+    )
+    assert batch.notification.tag == "lineup-2026-15-missed"
 
 
 @pytest.mark.parametrize(

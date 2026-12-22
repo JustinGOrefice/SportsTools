@@ -9,7 +9,7 @@ cannot be written, at a later send that can.
 import json
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 
 import httpx
@@ -77,6 +77,10 @@ class Sent:
     again: bool = False
     # How many devices it was sent to.
     reached: int = 0
+    # The endpoints of the devices it was sent to, so the alerts watch can keep which devices
+    # had a notification. An endpoint is a capability URL, so they are left out of the repr,
+    # and the watch keeps each only as a digest.
+    endpoints: tuple[str, ...] = field(default=(), repr=False)
 
 
 def _devices(count: int) -> str:
@@ -170,7 +174,7 @@ class Notifier:
         if not devices:
             return Sent(NO_DEVICES)
         message = notification.payload()
-        sent = 0
+        reached: list[str] = []
         gone = _Gone()
         failures: list[str] = []
         with self._http() as http:
@@ -185,7 +189,7 @@ class Notifier:
                     now=self._clock(),
                 )
                 if delivery.outcome is Outcome.SENT:
-                    sent += 1
+                    reached.append(device.endpoint)
                 elif delivery.outcome is Outcome.GONE:
                     try:
                         self._store.remove_device(device.endpoint)
@@ -198,5 +202,8 @@ class Notifier:
                         gone.removed += 1
                 else:
                     failures.append(delivery.reason)
+        sent = len(reached)
         text = _sent_text(len(devices), sent, failures, gone)
-        return Sent(text, again=sent == 0 and bool(failures), reached=sent)
+        return Sent(
+            text, again=sent == 0 and bool(failures), reached=sent, endpoints=tuple(reached)
+        )

@@ -195,6 +195,91 @@ def test_an_alert_with_no_game_is_held_until_the_weeks_last_kickoff(
     assert tags == [f"lineup-2026-15-{sunday}-week-{sunday - 3600}", f"lineup-2026-15-{sunday}"]
 
 
+# After the made-up Monday night game, the week's last kickoff.
+MONDAY_NIGHT = datetime(2026, 12, 21, 21, tzinfo=PENNSYLVANIA)
+
+
+def test_a_device_turned_on_since_gets_the_alerts_with_no_game_sent_before_alone(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert settings.data_dir is not None
+    store = Store(settings.data_dir / FILE_NAME)
+    store.save_device(PHONE, KICKOFF - timedelta(days=1))
+    dataset = with_monday_night()
+    # Stopped after Sunday's check, which sends the phone the empty slot, as a deploy stops
+    # it. The tablet turns notifications on that afternoon.
+    first = watch(
+        sleeper, settings, monkeypatch, until=KICKOFF - timedelta(minutes=30), dataset=dataset
+    )
+    store.save_device(TABLET, KICKOFF + timedelta(hours=1))
+    capsys.readouterr()
+
+    again = watch(
+        sleeper,
+        settings,
+        monkeypatch,
+        start=KICKOFF + timedelta(hours=2),
+        until=MONDAY_NIGHT,
+        dataset=dataset,
+    )
+
+    assert (first, again) == (0, 0)
+    assert capsys.readouterr().out == (
+        f"{WATCHING}\n"
+        "Next check at Mon Dec 21, 7:15 PM EST, before the kickoff at Mon Dec 21, 8:15 PM EST.\n"
+        "Checked at Mon Dec 21, 7:15 PM EST, before the kickoff at Mon Dec 21, 8:15 PM EST: the "
+        "alerts with no game sent earlier this week, for 1 device that has not had them, such as "
+        "one that turned notifications on since:\n"
+        "1 lineup alert for week 15\n"
+        "Synthetic League, FLEX: Nobody starts here.\n"
+        "Sent to 1 device.\n"
+        "No round of week 15 is left to check. The week is read again every 30 minutes.\n"
+        "Every game of week 15 has kicked off. The week is read again every 30 minutes.\n"
+        "Stopped watching.\n"
+    )
+    # The phone, kept as having had it, gets it once; the tablet, alone, on Monday.
+    phone, tablet = push_service.requests
+    assert str(phone.url) == PHONE.endpoint
+    assert str(tablet.url) == TABLET.endpoint
+    # Held until the week's last kickoff, an hour after the check, with a tag for the week.
+    assert tablet.headers["TTL"] == "3600"
+    assert json.loads(decrypt(tablet.content)) == {
+        "title": "1 lineup alert for week 15",
+        "body": "Synthetic League, FLEX: Nobody starts here.",
+        "url": "/#/alerts",
+        "tag": "lineup-2026-15-missed",
+    }
+
+
+def test_without_a_key_no_device_is_sent_the_alerts_with_no_game_alone(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert settings.data_dir is not None
+    store = Store(settings.data_dir / FILE_NAME)
+    store.save_device(PHONE, KICKOFF - timedelta(days=1))
+    store.save_device(TABLET, KICKOFF + timedelta(hours=1))
+    keyless = replace(settings, push_key=None)
+
+    code = watch(sleeper, keyless, monkeypatch, until=MONDAY_NIGHT, dataset=with_monday_night())
+
+    # Monday's check finds the empty slot Sunday's printed, and, with nothing sent or kept,
+    # leaves it there.
+    assert code == 0
+    out = capsys.readouterr().out
+    assert (
+        "Checked at Mon Dec 21, 7:15 PM EST, before the kickoff at Mon Dec 21, 8:15 PM EST: "
+        "nothing to send.\n"
+    ) in out
+    assert "has not had them" not in out
+
+
 def test_a_device_gone_while_the_store_cannot_be_written_gets_each_alert_sent_once(
     sleeper: FakeSleeper,
     settings: Settings,

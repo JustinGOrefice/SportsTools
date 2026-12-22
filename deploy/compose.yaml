@@ -112,10 +112,12 @@ services:
   # Checks the lineups 60 minutes before each round of kickoffs and sends what needs fixing
   # to each device that turned notifications on in the web app, as `alerts --watch` does on
   # a computer (README.md, Lineup alerts). The store in the volume keeps which alerts and
-  # rounds reached a device, so a restart or a deploy does not send again an alert with no
-  # game, or a round, that reached one before. It needs SPORTSTOOLS_PUSH_KEY in .env, and
-  # without it only prints. What it prints names your leagues and players:
-  # `docker compose logs alerts-watch`, which only root on the server can read.
+  # rounds reached a device, and which devices had each week's alerts with no game, so a
+  # restart or a deploy does not send again an alert with no game, or a round, that reached
+  # one before, and a device turned on in the middle of a week gets them once. It needs
+  # SPORTSTOOLS_PUSH_KEY in .env, and without it only prints. What it prints names your
+  # leagues and players: `docker compose logs alerts-watch`, which only root on the server
+  # can read.
   alerts-watch:
     image: sportstools
     # The image built for the service above, never one of that name from a registry.

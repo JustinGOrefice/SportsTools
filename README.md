@@ -368,6 +368,16 @@ Sent to 1 device.
   week's last kickoff, such as Monday night alone, both kinds last as long, so they go
   together as one notification titled for the round. The Alerts page lists every alert
   all along.
+- A device that turns notifications on in the middle of a week, after its alerts with no
+  game went out, gets those still found at the next check: one notification titled for the
+  week, held until the week's last kickoff, and sent to it alone. One fixed since is left
+  out, the devices that had them get nothing more, and an alert with no game found later
+  goes to every device, as above. A device whose push service could not take them gets
+  them at the next check the same way. The check's line says so after the round's own,
+  starting "The alerts with no game sent earlier this week, for 1 device that has not had
+  them". A device turned on after the week's last check, such as during Monday night's
+  game, gets nothing more that week, since nothing more is checked: the Alerts page has
+  them, and from the next week it gets the alerts as every device does.
 - The lineups are read from Sleeper again at each check. The injury statuses are as old as
   Sleeper's player list, which is fetched at most once a day. With `refresh --watch`
   running, as on the server, it is fetched at 11:40 AM each day, so the check before the
@@ -382,18 +392,20 @@ Sent to 1 device.
   round, and one found at a later check comes as a notification of its own, so it does not
   take the place of one sent before. It takes no `--week` or `--season`, and it reads the
   week again every 30 minutes, so it moves on to the next week by itself.
-- The store keeps what reached a device: each alert, and each round once its check sent
-  something that did. So a watch started again, as a deploy does, sends no alert with no
-  game twice in a week, and no round's notification twice, unless what was sent could not
-  be kept. A starter who is still flagged is sent again before his own game all the same,
-  as above. What reached no device is not kept, as with the digest, so a round that sent
-  nothing, or nothing that reached a device, is checked again by a watch started before
-  its kickoff, which sends only what no device has got. A watch started between a round's
-  tries checks it at once, with its three tries afresh. When what was sent cannot be kept,
-  the line it prints says so, and it is kept at the next check that can. While the store
-  cannot be read, a round due then is checked and printed but not sent, since what was
-  sent before cannot be known, and tried again 5 minutes later, as when no device could be
-  reached.
+- The store keeps what reached a device: each alert, each round once its check sent
+  something that did, and, for the week, each device that had its alerts with no game, by a
+  digest of the device's address at its push service, never the address. So a watch started
+  again, as a deploy does, sends no alert with no game twice in a week, to any device, and
+  no round's notification twice, unless what was sent could not be kept. A starter who is
+  still flagged is sent again before his own game all the same, as above. What reached no
+  device is not kept, as with the digest, so a round that sent nothing, or nothing that
+  reached a device, is checked again by a watch started before its kickoff, which sends
+  only what no device has got. A watch started between a round's tries checks it at once,
+  with its three tries afresh. When what was sent cannot be kept, the line it prints says
+  so, and it is kept at the next check that can. While the store cannot be read, a round
+  due then is checked and printed but not sent, since what was sent before cannot be known,
+  and tried again 5 minutes later, as when no device could be reached. While the devices
+  cannot be read, the line says so, and one turned on since waits for the next check.
 - Without a key for notifications it only prints what it would send, and leaves the store
   alone, so one that cannot be read holds nothing back.
 
@@ -408,8 +420,9 @@ To turn the notifications on:
    notifications without one. Then start the service again.
 2. On each device, open the web app's Settings and press **Turn on notifications on this
    device**, then allow them. **Send a test** sends one at once, and **Turn off** stops
-   them on that device. The device is kept in the SQLite file described under
-   [Backtest](#backtest), so the service needs its data directory.
+   them on that device. A device turned on in the middle of a week gets that week's alerts
+   with no game at the next check, as above. The device is kept in the SQLite file
+   described under [Backtest](#backtest), so the service needs its data directory.
 
 An Android phone gets them in Chrome, as tried on 2026-12-21. An iPhone or iPad gets them
 only from the app added to the home screen, from iOS 16.4: install it as under
@@ -2896,11 +2909,12 @@ reaches a stand-in for the bucket.
   each read. It names your bets, and only root on the server can read it.
 - **Lineup alerts:** `alerts-watch` runs `alerts --watch` on the server and sends the
   alerts to each device that turned notifications on. `docker compose logs alerts-watch`
-  shows each check. It names your leagues and players, and only root on the server can
-  read it. The store in the volume keeps which alerts and rounds reached a device, so an
-  update, which starts it again, does not send again an alert with no game, or a round,
-  that reached one before. On a server set up before it came, add the key and the contact
-  to `deploy/.env` as step 3 says, then update.
+  shows each check. It names your leagues and players, and only root on the server can read
+  it. The store in the volume keeps which alerts and rounds reached a device, and which
+  devices had each week's alerts with no game, so an update, which starts it again, does
+  not send again an alert with no game, or a round, that reached one before, and a device
+  turned on in the middle of a week gets them once. On a server set up before it came, add
+  the key and the contact to `deploy/.env` as step 3 says, then update.
 - **Weekly digest:** `digest-watch` runs `digest --watch` on the server and sends each
   week's digest 3 hours before its first kickoff, with the key and to the devices the lineup
   alerts use. `docker compose logs digest-watch` shows each. It names your leagues, and only

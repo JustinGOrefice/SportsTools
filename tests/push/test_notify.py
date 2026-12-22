@@ -63,7 +63,12 @@ def test_a_notification_goes_to_every_device_in_the_store(store: Store) -> None:
 
     sent = notifier(store, services).send(NOTE, timedelta(minutes=45))
 
-    assert sent == Sent("Sent to 2 devices.", reached=2)
+    assert sent == Sent(
+        "Sent to 2 devices.", reached=2, endpoints=(PHONE.endpoint, LAPTOP.endpoint)
+    )
+    # An endpoint is a capability URL, so what it reached is left out of the repr.
+    shown = repr(sent)
+    assert "made-up" not in shown
     assert [str(request.url) for request in services.requests] == [
         PHONE.endpoint,
         LAPTOP.endpoint,
@@ -86,7 +91,7 @@ def test_a_notification_can_go_to_one_device_alone(store: Store) -> None:
 
     sent = notifier(store, services).send(NOTE, timedelta(hours=1), to=[LAPTOP])
 
-    assert sent == Sent("Sent to 1 device.", reached=1)
+    assert sent == Sent("Sent to 1 device.", reached=1, endpoints=(LAPTOP.endpoint,))
     (request,) = services.requests
     assert str(request.url) == LAPTOP.endpoint
 
@@ -100,6 +105,7 @@ def test_a_device_that_turned_notifications_off_is_taken_out(store: Store) -> No
     assert sent == Sent(
         "Sent to 1 device. 1 device had turned notifications off, so it is no longer sent to.",
         reached=1,
+        endpoints=(LAPTOP.endpoint,),
     )
     assert store.devices() == [LAPTOP]
 
@@ -138,6 +144,7 @@ def test_a_device_gone_while_the_store_cannot_be_written_hides_no_send(tmp_path:
         "now (the store at /data could not be used (OperationalError)), so the next "
         "notification tries to take it out again.",
         reached=1,
+        endpoints=(PHONE.endpoint,),
     )
     assert store.devices() == [PHONE, LAPTOP]
 
@@ -164,7 +171,9 @@ def test_a_device_that_could_not_be_reached_is_named_and_kept(store: Store) -> N
     sent = notifier(store, PushServices(laptop=500)).send(NOTE, timedelta(hours=1))
 
     assert sent == Sent(
-        "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 500.", reached=1
+        "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 500.",
+        reached=1,
+        endpoints=(PHONE.endpoint,),
     )
     assert store.devices() == [PHONE, LAPTOP]
 

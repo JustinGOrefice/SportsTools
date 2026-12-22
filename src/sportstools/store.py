@@ -2,13 +2,14 @@
 
 So far that is the results of the backtests that were run, so the web app can show the
 latest without running one, the web app's login sessions, the devices that turned its
-notifications on, and which weekly digests and lineup alerts were sent, so that a watch
-started again does not send one twice. The backtests are totals built from nflverse's
-public results. A run with `--league` names that league in its scoring line, which is why
-the file lives outside the repository, like the cache, and is never committed. A session
-is kept as a hash of its token, which cannot be turned back into the token, so the file
-never holds what would let someone in. A device's subscription is no use without the
-service's key, which is kept in `.env` and not here.
+notifications on, and which weekly digests and lineup alerts were sent, and which devices
+had a week's lineup alerts with no game, so that a watch started again does not send one
+twice. The backtests are totals built from nflverse's public results. A run with
+`--league` names that league in its scoring line, which is why the file lives outside the
+repository, like the cache, and is never committed. A session is kept as a hash of its
+token, which cannot be turned back into the token, so the file never holds what would let
+someone in. A device's subscription is no use without the service's key, which is kept in
+`.env` and not here.
 
 The store is optional. A file that cannot be opened or written is a warning and not a
 failure, so a broken store never fails a command.
@@ -70,7 +71,9 @@ _SCHEMA = (
     # A notification a watch sends once, such as a week's digest, a lineup alert or a round
     # of them, by its tag, and when it was sent, in seconds since 1970 (UTC). A tag names
     # what was sent and its week, and a lineup alert's its league's Sleeper id, its slot, its
-    # player's Sleeper id and its problem too, as `push/watch.py` makes them.
+    # player's Sleeper id and its problem too, as `push/watch.py` makes them. A device that
+    # had a week's lineup alerts with no game is kept by a digest of its endpoint, never the
+    # endpoint, which is a capability URL.
     """
     CREATE TABLE IF NOT EXISTS push_sent (
         tag TEXT PRIMARY KEY,
