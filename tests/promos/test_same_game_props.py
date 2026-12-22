@@ -279,6 +279,20 @@ def test_a_parlay_boost_in_a_sport_not_measured_says_why_once() -> None:
         ) in found.remarks
 
 
+@pytest.mark.parametrize("sport", [NFL, "basketball_nba"])
+def test_a_boost_for_parlays_across_games_says_nothing_of_pairing_its_props(sport: str) -> None:
+    # It takes no same-game parlay, so there is none to pair a prop in, with the players or
+    # without, in a sport that was measured or one that was not.
+    entry = boost(markets=["totals", "player_pass_yds"], parlay_type="across_games", sport=sport)
+    games = [replace(prop_game(), sport=sport)]
+
+    (found,) = recommend([entry], {sport: games}, NOW)
+
+    assert found.same_game == ()
+    assert not any("paired" in remark for remark in found.remarks)
+    assert not any("same-game parlays" in remark for remark in found.remarks)
+
+
 def test_a_parlay_boost_pairing_every_prop_says_nothing_of_it() -> None:
     entry = boost(markets=["totals", "player_pass_yds"])
 

@@ -1957,6 +1957,9 @@ five legs:
 - **None fits.** An NFL boost for same-game parlays alone with none to list now says that
   the tool lists two or three legs from a game's moneyline, spread and total, or up to five
   with player props among them, where it said two or three.
+- **Across games.** A boost for parlays across games alone no longer says its player props
+  are not paired in same-game parlays, in the NFL or another sport: it takes none to pair
+  them in. Its alternate lines were already left unsaid that way.
 - **Left out.** Measuring another sport, and same-game parlays across several games (SGP+
   and SGPx), which stay open in #188. Nothing new is read. It was tested on made-up prices
   only.

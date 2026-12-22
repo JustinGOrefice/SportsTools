@@ -1521,6 +1521,20 @@ def test_a_same_game_only_boost_in_another_sport_says_its_links_were_not_measure
     assert recommendation.remarks == (alone,)
 
 
+def test_the_line_for_another_sport_replaces_only_the_one_that_says_none_fits() -> None:
+    entry = promotion(
+        "parlay_boost", boost=25, min_legs=3, max_stake=25, parlay_type="same_game", sport=NBA
+    )
+    # A remark beside "none fits", as a later change might add, is kept after the new line.
+    found = Recommendation(entry, remarks=(optimizer.NO_SAME_GAME, "Another remark."))
+
+    said = optimizer._with_unmeasured(found).remarks
+
+    assert optimizer.NO_SAME_GAME not in said
+    assert said[0].startswith("It is for same-game parlays alone, and the tool lists none for")
+    assert said[1:] == ("Another remark.",)
+
+
 def test_a_boost_for_any_parlay_in_another_sport_says_why_it_lists_no_same_game_parlays() -> None:
     entry = promotion("parlay_boost", boost=50, legs=2, max_stake=25, sport=NBA)
 

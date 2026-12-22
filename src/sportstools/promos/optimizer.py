@@ -300,12 +300,13 @@ def _with_unmeasured(found: Recommendation) -> Recommendation:
         return found
     sports = _and(unmeasured)
     if alone and len(unmeasured) == len(promotion.sports):
-        # This takes the place of the line that says none fits.
+        # This takes the place of the line that says none fits, and any other is kept.
         said = (
             f"It is for same-game parlays alone, and the tool lists none for {sports}: "
             f"{UNMEASURED}."
         )
-        return replace(found, remarks=(said,))
+        others = tuple(remark for remark in found.remarks if remark != NO_SAME_GAME)
+        return replace(found, remarks=(said, *others))
     # A promotion with no play says why in place of the usual line, so it is kept.
     kept = found.remarks or (() if found.unhedged else (NO_FIT,))
     said = f"The tool lists no same-game parlays for {sports}: {UNMEASURED}."
@@ -442,12 +443,15 @@ def _props_said(
         parlay = promotion.as_parlay()
     else:
         return said
+    # What goes in a same-game parlay is said only where same-game parlays are listed. A
+    # boost for parlays across games alone takes none, and for a sport that was not
+    # measured `_with_unmeasured` says why none is listed.
+    pairs = parlay.parlay_type != "across_games" and lists_same_game(parlay)
     player_props = [market for market in props if not alternate_line(market)]
-    # In a sport whose same-game parlays are not listed, `_with_unmeasured` says why.
-    if player_props and lists_same_game(parlay) and (unpaired := _unpaired(player_props, players)):
+    if player_props and pairs and (unpaired := _unpaired(player_props, players)):
         said.append(unpaired)
     alternates = [market for market in props if alternate_line(market)]
-    if alternates and parlay.parlay_type != "across_games" and lists_same_game(parlay):
+    if alternates and pairs:
         said.append(
             "Its alternate lines are left out of same-game parlays, which are built from each "
             f"game's moneyline, main spread and main total: {', '.join(alternates)}."
