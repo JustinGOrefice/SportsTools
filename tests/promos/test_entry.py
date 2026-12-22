@@ -1,5 +1,6 @@
 """Adding a promotion to a made-up promotions file, and taking one out of it."""
 
+import os
 import tomllib
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -305,8 +306,12 @@ def test_a_new_file_is_made_where_the_link_to_it_points(tmp_path: Path) -> None:
     link = tmp_path / "promos.toml"
     try:
         link.symlink_to(real)
-    except OSError:
-        pytest.skip("this system makes no symbolic links for this user")
+    except OSError as error:
+        # Windows lets an account make a link only in Developer Mode or as an administrator
+        # (WinError 1314). Anywhere else a link that cannot be made is a fault.
+        if os.name != "nt":
+            raise
+        pytest.skip(f"this account cannot make a link on Windows: {error}")
 
     add_promotion(link, BONUS, NOW)
 

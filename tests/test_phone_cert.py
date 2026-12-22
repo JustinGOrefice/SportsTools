@@ -13,8 +13,12 @@ OPENSSL = shutil.which("openssl")
 ADDRESS = "192.168.1.20"
 FILES = {"server-key.pem", "server.pem", "sportstools-ca.crt"}
 
+# GitHub's runners, Windows' under Git Bash included, have both, so there a missing one is a
+# fault to see, not a reason to skip every test here while the check stays green.
+IN_CI = os.environ.get("CI") == "true"
+
 pytestmark = pytest.mark.skipif(
-    BASH is None or OPENSSL is None, reason="the script needs bash and openssl"
+    (BASH is None or OPENSSL is None) and not IN_CI, reason="the script needs bash and openssl"
 )
 
 
