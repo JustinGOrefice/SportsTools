@@ -97,10 +97,10 @@ def week_tag(season: int, week: int) -> str:
     return f"lineup-{season}-{week}-"
 
 
-def round_tag(season: int, week: int, first: datetime) -> str:
-    """The tag a round of the week is kept by once it is done with: its first kickoff, in
-    seconds since 1970, as in `lineup-2026-15-round-1797556500`."""
-    return f"{week_tag(season, week)}{ROUND}-{int(first.timestamp())}"
+def round_tag(season: int, week: int, kickoff: datetime) -> str:
+    """The tag each kickoff of a round of the week is kept by once the round is done with:
+    the kickoff, in seconds since 1970, as in `lineup-2026-15-round-1797556500`."""
+    return f"{week_tag(season, week)}{ROUND}-{int(kickoff.timestamp())}"
 
 
 def alert_tag(season: int, week: int, key: Key) -> str:
@@ -110,8 +110,8 @@ def alert_tag(season: int, week: int, key: Key) -> str:
     return f"{week_tag(season, week)}{ALERT}-{json.dumps(list(key), separators=(',', ':'))}"
 
 
-def _first(text: str) -> datetime | None:
-    """A round's first kickoff from its tag's seconds, or None for text that is not one."""
+def _kickoff(text: str) -> datetime | None:
+    """A kickoff from its tag's seconds, or None for text that is not one."""
     try:
         return datetime.fromtimestamp(int(text), UTC)
     except ValueError, OverflowError, OSError:
@@ -134,14 +134,14 @@ def _key(text: str) -> Key | None:
 
 
 def read_kept(tags: Iterable[str], prefix: str) -> tuple[set[datetime], set[Key]]:
-    """The rounds done with and the alerts sent, from the tags kept for a week, which begin
-    with `prefix`. A tag that reads as neither is left out."""
+    """The kickoffs whose rounds are done with and the alerts sent, from the tags kept for
+    a week, which begin with `prefix`. A tag that reads as neither is left out."""
     done: set[datetime] = set()
     sent: set[Key] = set()
     for tag in tags:
         kind, _, text = tag.removeprefix(prefix).partition("-")
-        if kind == ROUND and (first := _first(text)) is not None:
-            done.add(first)
+        if kind == ROUND and (kickoff := _kickoff(text)) is not None:
+            done.add(kickoff)
         elif kind == ALERT and (key := _key(text)) is not None:
             sent.add(key)
     return done, sent
@@ -175,8 +175,8 @@ class AlertWatch:
         self._clock = clock
         self._sleep = sleep
         self._say = say
-        # The week watched, the rounds of it done with, sent or not, and the alerts sent: of
-        # those, the store keeps only what reached a device.
+        # The week watched, the kickoffs of its rounds done with, sent or not, and the
+        # alerts sent: of those, the store keeps only what reached a device.
         self._week: tuple[int, int] | None = None
         self._done: set[datetime] = set()
         self._sent: set[Key] = set()
@@ -217,7 +217,7 @@ class AlertWatch:
             return RECHECK
         unread = self._start(games)
         rounds = slates(games.schedule, games.season, games.week, self._lead)
-        pending = [slate for slate in rounds if slate.first > now and slate.first not in self._done]
+        pending = [slate for slate in rounds if slate.first > now and not self._finished(slate)]
         moment = self._check_at(pending[0]) if pending else None
         if moment is not None and moment <= now:
             # The week's last kickoff, until which an alert with no game is of use.
@@ -282,8 +282,11 @@ class AlertWatch:
             return ""
         if reached:
             self._unkept += [(alert_tag(games.season, games.week, key), now) for key in reached]
-            if slate.first in self._done:
-                self._unkept.append((round_tag(games.season, games.week, slate.first), now))
+            if self._finished(slate):
+                self._unkept += [
+                    (round_tag(games.season, games.week, kickoff), now)
+                    for kickoff in slate.kickoffs
+                ]
         while self._unkept:
             tag, sent = self._unkept[0]
             try:
@@ -297,6 +300,12 @@ class AlertWatch:
                 )
             self._unkept.pop(0)
         return ""
+
+    def _finished(self, slate: Slate) -> bool:
+        """Whether the round is done with: each of its kickoffs is. Which kickoffs make a
+        round depends on the lead, so a watch started again with a longer one may find that
+        a round done with has taken in a later kickoff, and checks the round again for it."""
+        return self._done.issuperset(slate.kickoffs)
 
     def _check_at(self, slate: Slate) -> datetime:
         start = slate.first - self._lead
@@ -326,7 +335,7 @@ class AlertWatch:
             return
         found = due(report, slate, self._sent)
         if not found:
-            self._done.add(slate.first)
+            self._done.update(slate.kickoffs)
             self._say(_joined(f"{heading}: nothing to send.", self._keep(games, slate, [], now)))
             return
         batches = notifications(report, slate, last, found)
@@ -340,7 +349,7 @@ class AlertWatch:
         last_try = self._last_try(slate, now)
         said, unsent, reached = self._send_each(batches, last_try=last_try, unread=unread)
         if not unsent:
-            self._done.add(slate.first)
+            self._done.update(slate.kickoffs)
             after = self._keep(games, slate, reached, now)
         else:
             later = self._later(slate, now)
@@ -418,7 +427,7 @@ class AlertWatch:
         if not last_try:
             self._retry_at[slate.first] = now + RETRY
             return f"Tried again in {minutes(RETRY)}."
-        self._done.add(slate.first)
+        self._done.update(slate.kickoffs)
         return "Not tried again before this kickoff."
 
 

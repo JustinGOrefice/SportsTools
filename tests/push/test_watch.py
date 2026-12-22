@@ -752,6 +752,38 @@ def test_a_watch_started_again_between_tries_sends_only_what_no_device_got(store
     assert done == restarted
 
 
+def test_a_watch_started_again_with_a_longer_lead_checks_a_round_that_grew(
+    store: Store,
+) -> None:
+    # Checked 30 minutes before each, the two Monday games are rounds of their own, and the
+    # first is checked at 7:00 and kept.
+    first = Harness(MONDAY_EARLY - timedelta(minutes=30), MONDAY_EARLY - timedelta(minutes=10))
+    first.week_at = lambda _: DOUBLEHEADER
+    first.store = store
+    healthy = player("Night Wideout", "WR", 9.0, team="ARI")
+    first.lineups = [("Main League", team_lineup([("RB", None), ("WR", healthy)]))]
+    first.run(lead=timedelta(minutes=30))
+    # Started again at 7:05 with an hour's lead, the later game, whose starter has since
+    # been ruled out, joins the first's round.
+    again = Harness(MONDAY_EARLY - timedelta(minutes=25), MONDAY_EARLY)
+    again.week_at = lambda _: DOUBLEHEADER
+    again.store = store
+    out = player("Night Wideout", "WR", 9.0, team="ARI", injury_status="Out")
+    again.lineups = [("Main League", team_lineup([("RB", None), ("WR", out)]))]
+
+    again.run()
+
+    # So the round is checked again, for the later game: the empty slot is not sent twice.
+    assert [note.title for note, _ in first.sent + again.sent] == [
+        "1 lineup alert for week 15",
+        "1 lineup alert before Mon 7:30 PM EST",
+    ]
+    assert again.sent[0][0].body.startswith("Main League, WR: Night Wideout is listed Out.")
+    kept = store.sent_tags(week_tag(2026, 15))
+    assert round_tag(2026, 15, MONDAY_EARLY) in kept
+    assert round_tag(2026, 15, MONDAY) in kept
+
+
 def test_a_restart_in_a_new_week_sends_that_weeks_alerts(store: Store) -> None:
     watched(THURSDAY - LEAD, THURSDAY, store)
     harness = Harness(eastern(24, 11), eastern(24, 13))
