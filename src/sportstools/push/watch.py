@@ -272,8 +272,9 @@ class AlertWatch:
         # The devices, by name, that have had every alert with no game of the week that a
         # check found. Any other gets those sent before at the next check.
         self._had: set[str] = set()
-        # The alerts sent that reached no device, as when none had notifications on, which
-        # the store does not keep: one that the catch-up gets to a device is kept then.
+        # The alerts with no game sent that reached no device, as when none had notifications
+        # on, which the store does not keep: one that the catch-up gets to a device is kept
+        # then.
         self._unreached: set[Key] = set()
         # Whether what the store kept of the week is still to be read, and the tags that
         # reached a device but could not be kept yet, with when they were sent.
@@ -524,9 +525,10 @@ class AlertWatch:
             self._sent.update(keys)
             if sent.reached:
                 sends.reached.extend(keys)
-                self._unreached.difference_update(keys)
             else:
-                self._unreached.update(keys)
+                # Sent once, an alert with no game is not sent again by a round that week,
+                # so it stays here until a catch-up gets it to a device.
+                self._unreached.update(gameless)
             if gameless:
                 sends.devices.update(device_name(endpoint) for endpoint in sent.endpoints)
         return sends

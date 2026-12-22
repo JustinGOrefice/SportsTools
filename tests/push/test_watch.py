@@ -1610,6 +1610,95 @@ def test_alerts_with_no_game_that_reached_no_device_are_kept_once_a_new_one_gets
     ]
 
 
+# The empty RB slot, as the watch keeps it.
+EMPTY_RB = (LEAGUE_ID, "RB", None, Problem.EMPTY)
+
+
+def test_an_alert_that_reached_no_device_is_kept_from_when_a_catch_up_first_got_it(
+    store: Store,
+) -> None:
+    harness = Harness(THURSDAY - LEAD, SUNDAY_NIGHT)
+    harness.store = store
+    # No device has notifications on at Thursday's check. The phone turns them on on Friday,
+    # the laptop after Sunday's 1 PM kickoff and the tablet after the late games'.
+    harness.answers = [Sent(NO_DEVICES), Sent(NO_DEVICES), delivered([PHONE]), FAILED]
+    harness.turned_on = [
+        (FRIDAY, PHONE),
+        (SUNDAY + timedelta(minutes=30), LAPTOP),
+        (EARLY_LATE + timedelta(hours=1), TABLET),
+    ]
+
+    harness.run()
+
+    # The phone's catch-up fails at noon, so the empty slot has reached no device yet. At the
+    # late games' check it reaches the phone and the laptop, and is kept from then, not
+    # again when the tablet gets it.
+    assert [to for to in harness.sent_to if to is not None] == [
+        (PHONE.endpoint,),
+        (PHONE.endpoint, LAPTOP.endpoint),
+        (TABLET.endpoint,),
+    ]
+    assert store.sent_at(alert_tag(2026, 15, EMPTY_RB)) == EARLY_LATE - LEAD
+
+
+class DevicesUnkept(Store):
+    """A store that keeps alerts and rounds but cannot keep a device, as one that fails
+    after the first of what a check keeps would."""
+
+    def save_sent(self, tag: str, now: datetime) -> None:
+        if "-device-" in tag:
+            raise StoreError(UNUSABLE)
+        super().save_sent(tag, now)
+
+
+def test_a_store_that_cannot_keep_the_device_keeps_the_alert_it_got_first(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / FILE_NAME
+    harness = Harness(THURSDAY - LEAD, SUNDAY)
+    harness.store = DevicesUnkept(path)
+    # No device has notifications on at Thursday's check, and the phone turns them on on
+    # Friday.
+    harness.answers = [Sent(NO_DEVICES), Sent(NO_DEVICES)]
+    harness.turned_on = [(FRIDAY, PHONE)]
+
+    lines = harness.run()
+
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert checked[1].endswith(f"{SINCE}\n{EMPTY_SLOT}\nSent to 1 device.\n{UNKEPT}")
+    # The empty slot was kept as it reached the phone at noon, the phone was not. So the
+    # watch started again sends it to the phone alone, as a device that has not had it, not
+    # to every device as new. The starter whose game is Sunday night, which no device got
+    # on Thursday, goes to every device, as what reached no device does after a restart.
+    again = watched(SUNDAY, MONDAY + timedelta(hours=1), Store(path))
+    assert again.went() == [
+        ("1 lineup alert before Sun 4:05 PM EST", EARLY_LATE, None),
+        ("1 lineup alert for week 15", MONDAY, (PHONE.endpoint,)),
+        ("1 lineup alert before Sun 8:20 PM EST", SUNDAY_NIGHT, None),
+    ]
+
+
+def test_a_new_week_forgets_the_alerts_that_reached_no_device(store: Store) -> None:
+    harness = Harness(MONDAY - LEAD, eastern(25, 13))
+    harness.store = store
+    next_week = WeekGames(
+        2026, 16, Schedule([*SCHEDULE.games, Game(2026, 16, "NYG", "SEA", kickoff=eastern(24, 13))])
+    )
+    this_week = WeekGames(2026, 15, SCHEDULE)
+    harness.week_at = lambda now: this_week if now < eastern(22, 12) else next_week
+    # Week 15's empty slot reaches no device. In week 16 it reaches the phone at the first
+    # check, and the laptop, turned on after it, at the second.
+    harness.answers = [Sent(NO_DEVICES)]
+    harness.turned_on = [(eastern(23, 12), PHONE), (eastern(24, 14), LAPTOP)]
+
+    harness.run()
+
+    assert harness.went()[-1] == ("1 lineup alert for week 16", eastern(25, 13), (LAPTOP.endpoint,))
+    # Kept from when it first reached a device in week 16, not again at the catch-up, as an
+    # alert that reached no device that week would be.
+    assert store.sent_at(alert_tag(2026, 16, EMPTY_RB)) == eastern(24, 12)
+
+
 def test_a_catch_up_that_failed_at_the_weeks_last_check_says_none_is_left(store: Store) -> None:
     store.save_device(PHONE, THURSDAY - timedelta(days=1))
     watched(THURSDAY - LEAD, THURSDAY, store)
