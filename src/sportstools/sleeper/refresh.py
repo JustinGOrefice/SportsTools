@@ -18,6 +18,11 @@ no games most weeks, the watch waits for the set time the next day instead: one 
 than 24 hours moves the fetch back to its time. While Sleeper says it is the offseason, the
 watch fetches nothing.
 
+The watch keeps the time of its next fetch in the cache (`plan_players_fetch`). Until then
+every other command reads the cache's copy, even when it is over a day old, as it is in that
+longer gap, rather than fetch the list itself and move the time of day the watch keeps. When
+the watch is stopped, its plan runs out, and they fetch the list as they did before.
+
 The list is kept in the cache as Sleeper sent it, checked as JSON but not read into players,
 so the watch takes little memory.
 """
@@ -28,7 +33,6 @@ from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from typing import Literal, Protocol
 
 from sportstools.promos.report import when
-from sportstools.push.watch import why
 from sportstools.sleeper.client import Refreshed, SleeperError
 from sportstools.sleeper.models import NflState
 
@@ -46,9 +50,10 @@ MOVE_BACK_DAYS = frozenset({1, 2})
 # or a clock that jumped, is seen.
 RECHECK = timedelta(minutes=30)
 # How long after a fetch that failed it is tried again, for the first tries in a row. After
-# them it is tried every RECHECK.
+# them it is tried every RECHECK. At the default time the last of them is at 11:55, so after
+# a short outage that day's fetch, and so the next day's, is still before the alerts' check.
 RETRY = timedelta(minutes=5)
-TRIES = 3
+TRIES = 4
 # Sleeper's season type between seasons, when there are no NFL games.
 OFFSEASON = "off"
 
@@ -70,6 +75,9 @@ class PlayerList(Protocol):
 
     def refresh_players(self) -> Refreshed:
         """Fetch the player list again once the cache's copy is a day old."""
+
+    def plan_players_fetch(self, at: datetime) -> None:
+        """Say when the list is fetched next, so other commands wait for it."""
 
 
 @dataclass(frozen=True)
@@ -140,6 +148,8 @@ class PlayersWatch:
         self._not_before: datetime | None = None
         self._failures = 0
         self._announced: str | None = None
+        # The next fetch other commands were told of last.
+        self._planned: datetime | None = None
 
     def run(self) -> None:
         """Watch until stopped, which Ctrl+C or stopping the container does."""
@@ -166,6 +176,7 @@ class PlayersWatch:
             if planned.at > now:
                 # Whatever failed before, the list is not due now.
                 self._failures = 0
+                self._plan(planned.at)
                 self._tell(self._waiting(last, planned, zone))
                 return min(planned.at - now, RECHECK)
         return self._fetch(now, zone)
@@ -206,9 +217,11 @@ class PlayersWatch:
         self._failures += 1
         wait = RETRY if self._failures < TRIES else RECHECK
         self._not_before = now + wait
+        # The error's words, within the sentence.
+        reason = str(error).rstrip(".")
         self._say(
-            f"Sleeper's player list cannot be fetched now ({why(error)}), so it is tried "
-            f"again at {when(self._not_before, zone)}."
+            f"Sleeper's player list cannot be fetched now ({reason}), so it is tried again at "
+            f"{when(self._not_before, zone)}."
         )
         self._announced = None
         return wait
@@ -230,6 +243,12 @@ class PlayersWatch:
                 f"{set_time}, to move it back to {set_time}."
             )
         return f"{line}."
+
+    def _plan(self, at: datetime) -> None:
+        """Tell other commands when the list is fetched next, once for each new time."""
+        if at != self._planned:
+            self._sleeper.plan_players_fetch(at)
+            self._planned = at
 
     def _tell(self, line: str) -> None:
         """Say a waiting line once, not on every look at the cache."""

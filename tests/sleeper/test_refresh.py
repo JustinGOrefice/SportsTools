@@ -13,7 +13,13 @@ import pytest
 
 from sportstools.promos.models import PENNSYLVANIA
 from sportstools.sleeper.cache import Cache, FileCache, MemoryCache
-from sportstools.sleeper.client import BASE_URL, Refreshed, SleeperClient
+from sportstools.sleeper.client import (
+    BASE_URL,
+    PLAYERS_FALLBACK_MAX_AGE,
+    PLAYERS_PLAN_KEY,
+    Refreshed,
+    SleeperClient,
+)
 from sportstools.sleeper.models import NflState
 from sportstools.sleeper.refresh import (
     DAY,
@@ -56,6 +62,8 @@ class Harness:
         # How many of the next requests for the list Sleeper answers with an error.
         self.failures = 0
         self.events: list[tuple[datetime, Callable[[], object]]] = []
+        # When the list each other command read was fetched.
+        self.reads: list[datetime | None] = []
 
     def timestamp(self) -> float:
         return self.now.timestamp()
@@ -88,10 +96,19 @@ class Harness:
             http=http, cache=self.cache, clock=self.timestamp, sleep=lambda _: None, max_retries=1
         )
 
-    def fetched_by_another_command(self) -> None:
-        """Another command, such as the alerts, fetches the list as it is due."""
-        other = self.sleeper.client(cache=self.cache, clock=self.timestamp)
+    def other(self) -> SleeperClient:
+        """The client of another command, on the same cache."""
+        return self.sleeper.client(cache=self.cache, clock=self.timestamp)
+
+    def read_by_another_command(self) -> None:
+        """Another command, such as the web app or the alerts, reads the list."""
+        other = self.other()
         other.players()
+        self.reads.append(other.players_as_of)
+
+    def refreshed_by_another_command(self) -> None:
+        """`sportstools refresh` fetches the list, as it is a day old."""
+        self.other().refresh_players()
 
     def stored(self, moment: datetime) -> None:
         """The cache holds a list fetched at `moment`."""
@@ -237,12 +254,70 @@ def test_a_later_fetch_is_followed_a_day_on_and_moved_back_on_a_tuesday() -> Non
     assert min(gaps(harness.fetches)) == DAY
 
 
-def test_the_watch_never_fetches_within_a_day_of_another_command_s_fetch() -> None:
+def test_another_command_reads_the_copy_until_the_watch_s_fetch() -> None:
     # The list was fetched early on Sunday, so the next fetch waits for 11:40 on Monday. On
-    # Monday morning, the list a day old, another command fetches it first.
+    # Monday morning, the list a day old, another command reads it.
     harness = Harness(eastern(20, 9, 30), eastern(22, 12))
     harness.stored(eastern(20, 9))
-    harness.events = [(eastern(21, 10), harness.fetched_by_another_command)]
+    harness.events = [(eastern(21, 10), harness.read_by_another_command)]
+
+    harness.run()
+
+    # It read the copy, and left the fetch to the watch at 11:40.
+    assert harness.reads == [eastern(20, 9)]
+    assert harness.fetches == [eastern(21, 11, 40), eastern(22, 11, 40)]
+    assert harness.sleeper.requests.count("/players/nfl") == len(harness.fetches)
+
+
+def test_other_commands_never_undo_the_move_back() -> None:
+    # The list was last fetched for Monday night's game, at 7:15 PM, and the watch starts on
+    # Tuesday morning. The web app is opened on Tuesday and Wednesday evenings.
+    harness = Harness(eastern(22, 10), eastern(27, 12))
+    harness.stored(eastern(21, 19, 15))
+    harness.events = [
+        (eastern(22, 21), harness.read_by_another_command),
+        (eastern(23, 22), harness.read_by_another_command),
+    ]
+
+    lines = harness.run()
+
+    assert lines[1] == (
+        "Sleeper's player list was fetched at Mon Dec 21, 7:15 PM EST. Next fetch at Wed Dec "
+        "23, 11:40 AM EST, more than 24 hours after the last, which was later than 11:40 AM, "
+        "to move it back to 11:40 AM."
+    )
+    # On Tuesday it read Monday's copy, over a day old, rather than fetch it and move the
+    # watch's time. From Wednesday on the list is fetched at 11:40, Sunday's included.
+    assert harness.reads == [eastern(21, 19, 15), eastern(23, 11, 40)]
+    assert harness.fetches == [eastern(day, 11, 40) for day in range(23, 28)]
+    assert harness.sleeper.requests.count("/players/nfl") == len(harness.fetches)
+
+
+def test_a_stopped_watch_s_plan_runs_out(tmp_path: Path) -> None:
+    harness = Harness(eastern(22, 10), eastern(22, 12))
+    harness.cache = FileCache(tmp_path, clock=harness.timestamp)
+    harness.stored(eastern(21, 19, 15))
+
+    harness.run()
+
+    # The watch was stopped on Tuesday, with its fetch planned for 11:40 on Wednesday.
+    plan = harness.cache.get(PLAYERS_PLAN_KEY, PLAYERS_FALLBACK_MAX_AGE)
+    assert plan == eastern(23, 11, 40).timestamp()
+    # Until a few minutes after that, other commands read the copy.
+    harness.now = eastern(23, 11, 44, 59)
+    harness.read_by_another_command()
+    assert harness.sleeper.requests.count("/players/nfl") == 0
+    # Then they fetch the list, as before the watch.
+    harness.now = eastern(23, 11, 45)
+    harness.read_by_another_command()
+    assert harness.reads == [eastern(21, 19, 15), eastern(23, 11, 45)]
+
+
+def test_the_watch_never_fetches_within_a_day_of_another_command_s_fetch() -> None:
+    # As above, but on Monday morning `sportstools refresh` fetches the list, a day old.
+    harness = Harness(eastern(20, 9, 30), eastern(22, 12))
+    harness.stored(eastern(20, 9))
+    harness.events = [(eastern(21, 10), harness.refreshed_by_another_command)]
 
     lines = harness.run()
 
@@ -268,19 +343,38 @@ def test_a_fetch_that_fails_is_tried_again() -> None:
     assert lines[2:7] == [
         f"{failed}11:45 AM EST.",
         f"{failed}11:50 AM EST.",
-        f"{failed}12:20 PM EST.",
-        f"{failed}12:50 PM EST.",
-        "Fetched Sleeper's player list at Sun Dec 20, 12:50 PM EST.",
+        f"{failed}11:55 AM EST.",
+        f"{failed}12:25 PM EST.",
+        "Fetched Sleeper's player list at Sun Dec 20, 12:25 PM EST.",
     ]
-    # Three tries 5 minutes apart, then every 30 minutes.
+    # Four tries 5 minutes apart, the last before noon, then every 30 minutes.
     assert list(dict.fromkeys(harness.fetches)) == [
         eastern(20, 11, 40),
         eastern(20, 11, 45),
         eastern(20, 11, 50),
-        eastern(20, 12, 20),
-        eastern(20, 12, 50),
+        eastern(20, 11, 55),
+        eastern(20, 12, 25),
         # A day after the fetch that worked, as Monday has a game.
-        eastern(21, 12, 50),
+        eastern(21, 12, 25),
+    ]
+
+
+def test_a_short_outage_on_saturday_leaves_sunday_s_fetch_before_noon() -> None:
+    # Sleeper cannot be reached from 11:40 until a few minutes before noon on Saturday.
+    harness = Harness(eastern(26, 11), eastern(27, 12, 30))
+    harness.stored(eastern(25, 11, 40))
+    # Three tries fail, with two requests each.
+    harness.failures = 6
+
+    harness.run()
+
+    assert list(dict.fromkeys(harness.fetches)) == [
+        eastern(26, 11, 40),
+        eastern(26, 11, 45),
+        eastern(26, 11, 50),
+        eastern(26, 11, 55),
+        # Before the alerts' check for the 1 PM games.
+        eastern(27, 11, 55),
     ]
 
 
@@ -337,6 +431,7 @@ class Racing:
 
     def __init__(self) -> None:
         self.asked = 0
+        self.plans: list[datetime] = []
 
     def state(self) -> NflState:
         return NflState(season="2026", season_type="regular", week=15)
@@ -350,6 +445,9 @@ class Racing:
         self.asked += 1
         return Refreshed(eastern(20, 11, 40, 1), fetched=False)
 
+    def plan_players_fetch(self, at: datetime) -> None:
+        self.plans.append(at)
+
 
 def test_a_fetch_another_command_made_first_is_not_made_again() -> None:
     harness = Harness(eastern(20, 11, 30), eastern(20, 12))
@@ -360,6 +458,8 @@ def test_a_fetch_another_command_made_first_is_not_made_again() -> None:
         watch.run()
 
     assert racing.asked == 1
+    # Other commands are told of each next fetch once, however often the watch looks.
+    assert racing.plans == [eastern(20, 11, 40), eastern(21, 11, 40, 1)]
     assert harness.lines[1:] == [
         "Sleeper's player list was fetched at Sat Dec 19, 11:40 AM EST. Next fetch at Sun Dec "
         "20, 11:40 AM EST.",

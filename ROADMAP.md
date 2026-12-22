@@ -1147,11 +1147,19 @@ before the 1 PM games reads injury statuses minutes old:
   later in the day than the set time, by a retry or by another command, is followed by one
   24 hours after it, so that a day of games always has a list under a day old. The owner
   chose on 2026-12-21 to move the time back with one gap longer than 24 hours, which the
-  watch takes on a Tuesday or a Wednesday, the days without games most weeks. In that gap
-  the web app or a command may fetch the list itself, as it is over a day old, and the move
-  then waits a week.
-- A failed fetch is tried again 5 minutes later, twice, then every 30 minutes. While Sleeper
-  says it is the offseason, nothing is fetched.
+  watch takes on a Tuesday or a Wednesday, the days without games most weeks.
+- The watch keeps the time of its next fetch in the cache, and until then every other
+  command reads the cache's copy, even one over a day old, rather than fetch the list itself.
+  Without that, the review found, opening the web app on a Tuesday evening and again on the
+  Wednesday, in the longer gap, left the watch fetching in the evenings through Sunday, and
+  the noon check reading the list from the night before. Five minutes after a fetch the
+  watch planned and has not made, as when it is stopped, the others fetch the list as
+  before. In a week with a game on a Tuesday or a Wednesday, such as on Christmas when it
+  falls on a Wednesday, as in 2024, a move back that day leaves that game's check with a
+  list over a day old, which its report says.
+- A failed fetch is tried again 5 minutes later, three times, the last at 11:55, before the
+  noon check, then every 30 minutes. While Sleeper says it is the offseason, nothing is
+  fetched.
 - The list is kept in the cache as Sleeper sent it, checked as JSON but not read into
   players. The cache gained a write for such text, and a read of when an entry was stored
   from the start of its file alone. On a made-up list of 13.5 MB, over twice Sleeper's, the

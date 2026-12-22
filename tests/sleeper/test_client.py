@@ -1,6 +1,6 @@
 import json
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -9,6 +9,7 @@ import pytest
 from sportstools.sleeper.cache import FileCache, MemoryCache
 from sportstools.sleeper.client import (
     MAX_RETRY_AFTER,
+    PLAYERS_PLAN_KEY,
     Refreshed,
     SleeperClient,
     SleeperError,
@@ -726,3 +727,95 @@ def test_refresh_players_leaves_the_last_list_when_sleeper_cannot_give_one(
     fetched_at = client.players_fetched_at()
     assert fetched_at == SECOND_DAY
     assert sleeper.sleeps == [0.5]
+
+
+# When the list fetched on the second day is due to be fetched again, and 40 hours after it,
+# when the refresh watch plans to, to move its time of day back.
+THIRD_DAY = datetime(1970, 1, 3, tzinfo=UTC)
+PLANNED = datetime(1970, 1, 3, 16, tzinfo=UTC)
+
+
+def test_players_waits_for_the_refresh_watch_s_planned_fetch(sleeper: FakeSleeper) -> None:
+    now = [SECOND_DAY.timestamp()]
+    cache = MemoryCache(clock=lambda: now[0])
+    watch = sleeper.client(cache=cache, clock=lambda: now[0])
+    watch.refresh_players()
+    watch.plan_players_fetch(PLANNED)
+
+    # 30 hours on, the list over a day old, the web app reads the copy the watch keeps.
+    now[0] = (SECOND_DAY + timedelta(hours=30)).timestamp()
+    reader = sleeper.client(cache=cache, clock=lambda: now[0])
+    players = reader.players()
+
+    assert players["101"].name == "Quinn Backer"
+    assert reader.players_as_of == SECOND_DAY
+    assert not reader.players_refresh_failed
+    assert sleeper.requests == ["/players/nfl"]
+
+    # A few minutes after the planned time, while the watch fetches it, it is still read.
+    now[0] = (PLANNED + timedelta(minutes=4, seconds=59)).timestamp()
+    sleeper.client(cache=cache, clock=lambda: now[0]).players()
+    assert sleeper.requests == ["/players/nfl"]
+
+    # Five minutes after it, the watch is taken to be stopped, and it is fetched as before.
+    now[0] = (PLANNED + timedelta(minutes=5)).timestamp()
+    late = sleeper.client(cache=cache, clock=lambda: now[0])
+    late.players()
+    assert late.players_as_of == PLANNED + timedelta(minutes=5)
+    assert sleeper.requests == ["/players/nfl", "/players/nfl"]
+
+
+@pytest.mark.parametrize(
+    "plan",
+    [
+        # No watch.
+        None,
+        # Not a time.
+        "soon",
+        # Two days after the list's fetch, further on than the watch plans one.
+        (SECOND_DAY + timedelta(days=2)).timestamp(),
+    ],
+)
+def test_players_fetches_a_list_a_day_old_without_a_plan_to_wait_for(
+    sleeper: FakeSleeper, plan: object
+) -> None:
+    now = [SECOND_DAY.timestamp()]
+    cache = MemoryCache(clock=lambda: now[0])
+    sleeper.client(cache=cache, clock=lambda: now[0]).refresh_players()
+    if plan is not None:
+        cache.set(PLAYERS_PLAN_KEY, plan)
+
+    now[0] = THIRD_DAY.timestamp()
+    reader = sleeper.client(cache=cache, clock=lambda: now[0])
+    reader.players()
+
+    assert reader.players_as_of == THIRD_DAY
+    assert sleeper.requests == ["/players/nfl", "/players/nfl"]
+
+
+def test_players_fetches_the_list_when_the_cache_has_none_to_wait_with(
+    sleeper: FakeSleeper,
+) -> None:
+    clock = SECOND_DAY.timestamp
+    client = sleeper.client(cache=MemoryCache(clock=clock), clock=clock)
+    client.plan_players_fetch(PLANNED)
+
+    client.players()
+
+    assert client.players_as_of == SECOND_DAY
+    assert sleeper.requests == ["/players/nfl"]
+
+
+def test_players_reads_a_list_under_a_day_old_as_always_with_a_plan(sleeper: FakeSleeper) -> None:
+    now = [SECOND_DAY.timestamp()]
+    cache = MemoryCache(clock=lambda: now[0])
+    watch = sleeper.client(cache=cache, clock=lambda: now[0])
+    watch.refresh_players()
+    watch.plan_players_fetch(THIRD_DAY)
+
+    now[0] = (SECOND_DAY + timedelta(hours=1)).timestamp()
+    reader = sleeper.client(cache=cache, clock=lambda: now[0])
+    reader.players()
+
+    assert reader.players_as_of == SECOND_DAY
+    assert sleeper.requests == ["/players/nfl"]

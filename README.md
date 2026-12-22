@@ -81,7 +81,8 @@ drafts for up to an hour, and the player list for a day, as Sleeper asks. `--ref
 fetches everything again except the player list. If the player list is due to be fetched
 again and Sleeper cannot give it, a copy up to a week old is used instead, and `start-sit`
 says so. `sportstools refresh` fetches the player list again once the last fetch is a day
-old, and `refresh --watch` does so each day at a set time, as
+old. `refresh --watch` does so each day at a set time, while the other commands leave the
+fetch to it, as
 [The player list, before the 1 PM games](#the-player-list-before-the-1-pm-games) describes.
 Set `SPORTSTOOLS_CACHE_DIR` to keep the cache somewhere else. The old `SPORTS_TOOLS_*`
 setting names are still accepted during the rename. If only the old `sports-tools` cache or
@@ -411,17 +412,21 @@ Sleeper's player list was fetched at Sun Dec 20, 11:40 AM EST. Next fetch at Mon
   another command while the watch was stopped, is followed by one 24 hours after it, so
   that every day of games has a list under a day old. On a Tuesday or a Wednesday, which
   have no games most weeks, it waits for 11:40 the next day instead: that one gap longer
-  than 24 hours moves the fetch back to its time. While the list is over a day old in that
-  gap, the web app or a command that needs it fetches it itself, and the move then waits
-  for the next Tuesday or Wednesday.
-- When Sleeper cannot give the list, it tries again 5 minutes later, twice, and then every
-  30 minutes. While Sleeper says it is the offseason, it fetches nothing, and asks again
-  each day at 11:40.
+  than 24 hours moves the fetch back to its time.
+- It keeps the time of its next fetch in the cache. Until then the web app and every other
+  command read the copy in the cache, even one over a day old, as in that longer gap, rather
+  than fetch the list themselves and move its time. Their reports say how old the list is.
+  Five minutes after a fetch the watch planned and has not made, as when it is stopped, they
+  fetch the list as they did before.
+- When Sleeper cannot give the list, it tries again 5 minutes later, three times, the last at
+  11:55, before the alerts' check, and then every 30 minutes. While Sleeper says it is the
+  offseason, it fetches nothing, and asks again each day at 11:40.
 - It keeps the list as Sleeper sent it, checked but not read into players, so it takes
   little memory.
 - Whether Sleeper's list shows the inactives by 11:40 has not been checked yet.
 - `sportstools refresh` without `--watch` fetches the list once, now, if the last fetch is
-  a day old, and otherwise says when it can be.
+  a day old, and otherwise says when it can be. It does so even while the watch waits, and
+  the watch then counts its 24 hours from that fetch.
 
 ## Weekly digest
 
@@ -2693,11 +2698,11 @@ reaches a stand-in for the bucket.
 - **Player list:** `refresh-watch` runs `refresh --watch` on the server and fetches
   Sleeper's player list each day at 11:40 AM Eastern, before the lineup alerts' check for
   the 1 PM games, as [The player list](#the-player-list-before-the-1-pm-games) says. The
-  other containers read it from the cache in the volume, so the alerts and the digest go
-  out with it. `docker compose logs refresh-watch` shows each fetch, and names no league or
-  player. It needs no settings, so on a server set up before it came, update. It is held to
-  256 MB, over twice the most it was measured to use, as it never reads the list into
-  players.
+  other containers read it from the cache in the volume, and leave the fetch to it, so the
+  alerts and the digest go out with it. `docker compose logs refresh-watch` shows each
+  fetch, and names no league or player. It needs no settings, so on a server set up before
+  it came, update. It is held to 256 MB, over twice the most it was measured to use, as it
+  never reads the list into players.
 - **Backups**, as NoNews's are: each night after 03:00 UTC, `backup` puts the bet log, the
   promotions and the bankroll rules in one archive in the volume's `backups/`, and keeps 7
   days of them. Every hour `backup-offsite` copies each new one to the bucket under

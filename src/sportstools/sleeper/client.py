@@ -69,6 +69,15 @@ PLAYERS_MAX_AGE = DAY
 # copy up to this old is used in its place, and the client says so, rather than the run
 # stopping. The injury statuses in it are then out of date, which the reports show.
 PLAYERS_FALLBACK_MAX_AGE = 7 * DAY
+# Where `refresh --watch` keeps the time of its next fetch of the player list, in the cache
+# every command shares. Until then the others read the cache's copy, even when it is over a
+# day old, rather than fetch it themselves and move the time of day the watch keeps.
+PLAYERS_PLAN_KEY = f"{PLAYERS_PATH}#next-fetch"
+# How long after its time a planned fetch is still waited for, as the watch makes it.
+PLAYERS_PLAN_GRACE = 5 * MINUTE
+# The watch plans each fetch under two days after the last, so a plan further on than this
+# is not one of its own, and is not waited for.
+PLAYERS_PLAN_MAX_GAP = 2 * DAY
 
 RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 MAX_RETRY_AFTER = 60.0
@@ -238,7 +247,9 @@ class SleeperClient:
 
         The response is about 5 MB. It is cached for a day, whatever `refresh` says. When
         it is due again and Sleeper cannot give it, an older copy from the cache is used,
-        and `players_refresh_failed` says so.
+        and `players_refresh_failed` says so. While `refresh --watch` has a fetch planned
+        (`plan_players_fetch`), the cache's copy is used until then, even when it is over a
+        day old.
         """
         if self._players is None:
             stored_at, data = self._players_entry()
@@ -288,8 +299,19 @@ class SleeperClient:
         self._cache.set_json(PLAYERS_PATH, text, now)
         return Refreshed(datetime.fromtimestamp(now, UTC), fetched=True)
 
+    def plan_players_fetch(self, at: datetime) -> None:
+        """Say that `refresh --watch` fetches the player list next at `at`.
+
+        Until a few minutes after it, `players` in any command sharing the cache reads the
+        cache's copy rather than fetch the list, even when the copy is over a day old.
+        """
+        self._cache.set(PLAYERS_PLAN_KEY, at.timestamp())
+
     def _players_entry(self) -> tuple[float, object]:
         path = PLAYERS_PATH
+        held = self._held_players()
+        if held is not None:
+            return held
         try:
             return self._get_entry(path, max_age=PLAYERS_MAX_AGE, ignore_refresh=True)
         except SleeperError as error:
@@ -303,6 +325,23 @@ class SleeperClient:
             )
             self._players_refresh_failed = True
             return older
+
+    def _held_players(self) -> tuple[float, object] | None:
+        """The cache's copy of the player list, over a day old, when `refresh --watch` plans
+        to fetch it soon. None otherwise, and the list is read or fetched as it always is."""
+        stored_at = self._cache.stored_at(PLAYERS_PATH)
+        # The plan's own age matters little: the time in it does.
+        planned = self._cache.get(PLAYERS_PLAN_KEY, PLAYERS_FALLBACK_MAX_AGE)
+        now = self._clock()
+        if (
+            stored_at is None
+            or now - stored_at < PLAYERS_MAX_AGE
+            or not isinstance(planned, int | float)
+            or now >= planned + PLAYERS_PLAN_GRACE
+            or planned - stored_at >= PLAYERS_PLAN_MAX_GAP
+        ):
+            return None
+        return self._cache.entry(PLAYERS_PATH, PLAYERS_FALLBACK_MAX_AGE)
 
     def trending(
         self, kind: Literal["add", "drop"], *, lookback_hours: int = 24, limit: int = 25
