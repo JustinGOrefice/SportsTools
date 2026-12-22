@@ -12,7 +12,7 @@ from sportstools import cli
 from sportstools.bets.log import read_log
 from sportstools.cli import main
 from sportstools.config import Settings
-from tests.markets import write_markets
+from tests.markets import BOOKS, entry, write_markets
 from tests.odds.fakes import (
     API_KEY,
     EVENTS_PATH,
@@ -345,3 +345,61 @@ def test_a_profit_boost_that_takes_parlays_checks_a_same_game_price_against_its_
     assert ("bets add" in out) is worth
     if not worth:
         assert "+150 is outside this promotion's odds limits, so the boost would not apply." in out
+
+
+# FanDuel's kind of college basketball boost: 30% on a same-game parlay of three legs or more.
+COLLEGE = "basketball_ncaab"
+COLLEGE_BOOST = f"""
+[[promotion]]
+name = "College boost"
+book = "fanduel"
+kind = "parlay_boost"
+boost = 30
+min_legs = 3
+max_stake = 25
+parlay_type = "same_game"
+sport = "{COLLEGE}"
+expires = 2026-12-20
+"""
+
+
+def test_a_college_basketball_parlay_is_listed_checked_and_logged_under_its_sport(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings.promos_file.write_text(COLLEGE_BOOST, encoding="utf-8")
+    write_markets(settings.markets_file, entry(BOOKS, COLLEGE, ("h2h", "spreads", "totals")))
+    fanduel = [moneylines(1.4, 3.1), spreads(1.95, 1.87), totals(1.91, 2.0)]
+    draftkings = [moneylines(1.38, 3.2), spreads(1.91, 1.91), totals(1.91, 1.91)]
+    teams = {"sport_key": COLLEGE, "sport_title": "NCAAB"}
+    game = event_json(
+        bookmakers=[
+            book_json("fanduel", "FanDuel", fanduel),
+            book_json("draftkings", "DraftKings", draftkings),
+        ],
+        **teams,
+    )
+    odds_api.routes = {
+        f"/sports/{COLLEGE}/events": [event_json(**teams)],
+        f"/sports/{COLLEGE}/odds": [game],
+    }
+
+    assert run(settings, odds_api) == 0
+    out = capsys.readouterr().out
+    assert "    1. Kansas City Chiefs moneyline + Dallas Cowboys +6.5 + Under 47.5" in out
+    assert (
+        "    College basketball was measured on CollegeBasketballData's betting lines, which "
+        "are of unknown timing: they may not be the closing lines. Data provided by "
+        "CollegeBasketballData.com."
+    ) in out
+
+    args = ["--promotion", "College boost", "--same-game", "1", "--price", "+2000"]
+    assert run(settings, odds_api, *args) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert "  Stake: $25.00, with the 30% boost" in lines
+    words = shlex.split(lines[-1])[3:]
+    assert words[words.index("--sport") + 1] == COLLEGE
+    assert main(words, settings=settings, odds=odds_api.client()) == 0
+
+    (bet,) = read_log(settings.bets_file)
+    assert bet.sport == COLLEGE
+    assert bet.leg_count == 3

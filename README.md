@@ -23,9 +23,10 @@ and the backtest. It can also send the lineup alerts to your phone before each r
 kickoffs, and a weekly digest before each week's first game. [ROADMAP.md](ROADMAP.md) has
 the plan, the phases and the legal and compliance rules that all work here follows.
 
-This is a personal project. It is not affiliated with Sleeper, FanDuel, DraftKings, the NFL
-or nflverse, and nothing in it is betting advice. Sports betting is for people aged 21 and over. If
-gambling is a problem for you or someone you know, call 1-800-GAMBLER.
+This is a personal project. It is not affiliated with Sleeper, FanDuel, DraftKings, the NFL,
+nflverse, CollegeFootballData or CollegeBasketballData, and nothing in it is betting advice.
+Sports betting is for people aged 21 and over. If gambling is a problem for you or someone
+you know, call 1-800-GAMBLER.
 
 ## Quick start
 
@@ -1437,7 +1438,7 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   ([#139](https://github.com/JustinGOrefice/SportsTools/issues/139))
 - **Same-game parlays to look up.** The tool cannot see a book's own price for several
   legs from one game, so it does not pick one. For a parlay boost that gives a boost on
-  two legs, it lists up to three NFL games' best pair, from the prices it already reads:
+  two legs, it lists up to three games' best pair, from the prices it already reads:
   a side (moneyline or spread) with the total, a team's moneyline with a half-point
   spread from the same game, or, when the promotion's `markets` name player props beside
   the total or a side, a prop with its game's total or a side. For one that gives a boost
@@ -1473,11 +1474,45 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   ([#127](https://github.com/JustinGOrefice/SportsTools/issues/127)). `ROADMAP.md` has the
   figures. A book may refuse to combine a moneyline with a spread; if the app refuses a
   parlay, try the next. Four or five legs need a prop among them, and six or more are not
-  listed. Only NFL games are listed, because the links between a same-game parlay's legs
-  were measured only for the NFL. A promotion for another sport, such as an NBA same-game
-  boost, says so: a boost for same-game parlays alone says it in place of "none fits", and
-  one that takes any parlay says it beside the parlay across games it recommends
+  listed. Only NFL, college basketball and college football games are listed, because the
+  links between a same-game parlay's legs were measured only for those: see below for the
+  college games. A promotion for another sport, such as an NBA same-game boost, says so: a
+  boost for same-game parlays alone says it in place of "none fits", and one that takes
+  any parlay says it beside the parlay across games it recommends
   ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)).
+- **College basketball and college football.** Their same-game parlays are a game's
+  moneyline, spread and total, two or three legs as above, with no player props: how a
+  prop goes with its game was measured only for the NFL. `scripts/college_same_game.py`
+  measured the rest on CollegeBasketballData's and CollegeFootballData's betting lines and
+  final scores, each sport on its own, fitting on earlier seasons and checking on later
+  ones. Those lines are of unknown timing: neither site says they are the closing lines,
+  so the figures rest on lines that may have been taken before the close. In college
+  basketball, on teamrankings' lines for 2013 to 2023 (45,439 games), a game's side and
+  its total were measured as unlinked, as in the NFL. In college football, on Bovada's
+  lines for 2019 to 2025 (4,924 games), they are unlinked where the favourite gives 21
+  points or fewer. Past that, the favourite covering went with the over: a link of +0.40,
+  fitted on 2019 to 2022 and checked on 2023 to 2025, which the fair chance counts. There
+  a moneyline goes with the total only as the favourite's, beside its spread, since an
+  upset did not go with the total as the link says. The favourite's moneyline with the
+  underdog's spread is not listed in college football: the favourite won by less than the
+  points in 22.6% of 1,754 games, where the legs' chances gave 24.8%. In college basketball
+  it is listed, as in the NFL. Bowl games and the basketball tournaments count like any
+  other game. The report says where each sport was measured and credits that site, as
+  their terms suggest. Data provided by CollegeFootballData.com and
+  CollegeBasketballData.com. `ROADMAP.md` has the figures. To measure them again, set your
+  own free key as `CFBD_API_KEY` in `.env`, which only the script reads, and fetch once:
+
+  ```bash
+  uv run python scripts/college_same_game.py --sport ncaab --fetch --env-file .env
+  uv run python scripts/college_same_game.py --sport ncaaf --fetch --env-file .env
+  uv run python scripts/college_same_game.py --sport ncaaf --provider "ESPN Bet" --first 2023 --split 2024
+  ```
+
+  The free tier allows 1,000 calls a month for both sites together, and fetching both
+  sports takes about 100. A run makes at most 150 calls and stops when fewer than 450
+  are left this month. Every answer is kept in the tool's cache, outside the repository,
+  and a run without `--fetch` reads only the cache, for nothing. Nothing fetched is ever
+  committed, as the sites' terms require: only the figures fitted on it.
 - **Props in a same-game parlay.** A player prop goes with its game: a quarterback's
   passing yards with the over, a running back's rushing yards with their team's side. On
   nflverse's player stats for 2006 to 2025, `scripts/prop_link.py` measured that link for

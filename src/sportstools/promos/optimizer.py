@@ -37,7 +37,7 @@ from sportstools.odds.consensus import (
 from sportstools.odds.maths import Hedge, MarginMethod, american_from_decimal
 from sportstools.odds.models import BOOK_NAMES, Event, Market, Outcome
 from sportstools.odds.pa_markets import LIST_NAME, PaMarkets
-from sportstools.odds.the_odds_api import NFL
+from sportstools.odds.the_odds_api import NCAAB, NCAAF, NFL
 from sportstools.promos import early_win, valuation
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import (
@@ -56,9 +56,11 @@ from sportstools.promos.players import Players
 from sportstools.promos.same_game import (
     MEASURED_SPORTS,
     PROP_LINKS,
+    PROP_SPORTS,
     SameGameParlay,
     candidates,
     lists_same_game,
+    pairs_props,
 )
 from sportstools.promos.valuation import Position
 
@@ -114,19 +116,25 @@ SAME_GAME_ONLY = (
 )
 NO_SAME_GAME = (
     "It is for same-game parlays alone, and none fits it: the tool lists same-game parlays "
-    "from NFL games for you to look up, of two or three legs from a game's moneyline, spread "
-    "and total, or up to five with player props among them."
+    "from NFL, college football and college basketball games for you to look up, of two or "
+    "three legs from a game's moneyline, spread and total, or in the NFL up to five with "
+    "player props among them."
 )
 # Why none is listed for a sport other than those in `MEASURED_SPORTS`.
-UNMEASURED = "the links between a same-game parlay's legs were measured only for the NFL"
+UNMEASURED = (
+    "the links between a same-game parlay's legs were measured only for the NFL, college "
+    "football and college basketball"
+)
+# Why no player prop is paired in a sport in `MEASURED_SPORTS` but not in `PROP_SPORTS`.
+PROPS_UNMEASURED = "how a player prop goes with its game was measured only for the NFL"
 
 # How the reports name a sport, by The Odds API's key for it, as in "for the NBA". A sport
 # missing here is named by its key.
 SPORT_NAMES: dict[str, str] = {
     NFL: "the NFL",
-    "americanfootball_ncaaf": "college football",
+    NCAAF: "college football",
     "basketball_nba": "the NBA",
-    "basketball_ncaab": "college basketball",
+    NCAAB: "college basketball",
     "icehockey_nhl": "the NHL",
     "baseball_mlb": "MLB",
 }
@@ -492,8 +500,18 @@ def _props_said(
     # measured `_with_unmeasured` says why none is listed.
     pairs = parlay.parlay_type != "across_games" and lists_same_game(parlay)
     player_props = [market for market in props if not alternate_line(market)]
-    if player_props and pairs and (unpaired := _unpaired(player_props, players)):
-        said.append(unpaired)
+    if player_props and pairs:
+        if pairs_props(parlay) and (unpaired := _unpaired(player_props, players)):
+            said.append(unpaired)
+        if unpropped := [
+            SPORT_NAMES.get(sport, sport)
+            for sport in parlay.sports
+            if sport in MEASURED_SPORTS and sport not in PROP_SPORTS
+        ]:
+            said.append(
+                "The tool pairs no player props in same-game parlays for "
+                f"{_and(unpropped)}: {PROPS_UNMEASURED}."
+            )
     alternates = [market for market in props if alternate_line(market)]
     if alternates and pairs:
         said.append(
