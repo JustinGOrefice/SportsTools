@@ -378,7 +378,8 @@ Sent to 1 device.
   check the same way, and the line says so, or that no check is left this week. A new
   device counts as having had them only once it has had every one still found: one that a
   check's new alert with no game reached, but not the earlier ones, or the other way round,
-  gets them all at the next check, so it may show one of them twice. A device turned on
+  as when that new alert reached no device and waits for the round's next try, gets them
+  all at the next check, so it may show one of them twice. A device turned on
   after the week's last check, such as during Monday night's game, gets nothing more that
   week, since nothing more is checked: the Alerts page has them, and from the next week it
   gets the alerts as every device does.

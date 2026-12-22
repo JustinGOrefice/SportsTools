@@ -1498,6 +1498,56 @@ def test_a_new_device_that_had_only_some_of_them_gets_them_all_at_the_next_check
     )
 
 
+@pytest.mark.parametrize(
+    "new_at_noon",
+    [
+        pytest.param(FAILED, id="no push service could take the new one"),
+        pytest.param(StoreError(UNUSABLE), id="the devices could not be read for the new one"),
+    ],
+)
+def test_a_new_device_is_not_kept_while_the_new_one_waits_for_the_next_try(
+    store: Store, new_at_noon: Sent | Exception
+) -> None:
+    store.save_device(PHONE, THURSDAY - timedelta(days=1))
+    harness = Harness(THURSDAY - LEAD, SUNDAY + timedelta(hours=3))
+    harness.store = store
+    harness.turned_on = [(FRIDAY, LAPTOP)]
+    harness.lineups_at = lambda now: [("Main League", EMPTIER if now < FRIDAY else REFILLED)]
+    # At noon the new TE slot reaches no device, so the round's own notification waits too,
+    # while the catch-up of the RB slot reaches the laptop. At 12:05 the TE slot reaches the
+    # phone alone.
+    harness.answers = [
+        delivered([PHONE]),
+        delivered([PHONE]),
+        new_at_noon,
+        delivered([LAPTOP]),
+        TE_MISSED_THE_LAPTOP,
+        delivered([PHONE, LAPTOP]),
+    ]
+
+    lines = harness.run()
+
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert checked[1].endswith(
+        f"Not sent, since the notification before it was not.\n{SINCE}\n{EMPTY_SLOT}\n"
+        "Sent to 1 device.\nTried again in 5 minutes."
+    )
+    # Kept at noon, the laptop would never have had the TE slot. It is sent the RB slot again
+    # at 12:05, and both at the late games' check, under the same tag, and is kept from then.
+    assert checked[3] == (
+        "Checked at Sun Dec 20, 3:05 PM EST, before the kickoff at Sun Dec 20, 4:05 PM EST: "
+        f"the {FOR_ONE}\n"
+        "2 lineup alerts for week 15\n"
+        "Main League, RB: Nobody starts here.\n"
+        "Main League, TE: Nobody starts here.\n"
+        "Sent to 1 device."
+    )
+    assert [to for to in harness.sent_to if to is not None] == [(LAPTOP.endpoint,)] * 3
+    assert kept_devices(store)[device_tag(2026, 15, device_name(LAPTOP.endpoint))] == (
+        EARLY_LATE - LEAD
+    )
+
+
 def test_a_device_whose_push_service_could_not_take_them_at_first_gets_them_next(
     store: Store,
 ) -> None:

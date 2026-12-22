@@ -35,7 +35,8 @@ added. One that has gets nothing more, and an alert with no game found later goe
 every device, as before. One that did not get them, as when its push service failed, gets
 them at the next check too, and so does one turned on while the devices cannot be read. A
 new device that a check's new alert with no game reached, but not the earlier ones, or the
-other way round, gets them all at the next check, so it may be shown one of them twice. An
+other way round, as when that new alert reached no device and waits for the round's next
+try, gets them all at the next check, so it may be shown one of them twice. An
 alert with no game that reached no device, as when none had notifications on, is kept once
 a device gets it this way. A device added after the week's last check gets nothing more
 that week.
@@ -223,8 +224,8 @@ class _Sends:
     shown: list[str] = field(default_factory=list)
     unsent: list[Batch] = field(default_factory=list)
     reached: list[Key] = field(default_factory=list)
-    # Whether the round's notification of new alerts with no game went, and the devices, by
-    # name, it reached.
+    # Whether the round has new alerts with no game, gone or waiting for the next try, and
+    # the devices, by name, their notification reached: none while it waits.
     new: bool = False
     devices: set[str] = field(default_factory=set)
     # The devices, by name, that the catch-up of the alerts with no game found earlier this
@@ -506,6 +507,10 @@ class AlertWatch:
         sends = _Sends()
         for batch in batches:
             shown = f"{batch.notification.title}\n{batch.notification.body}"
+            # Set before it goes: one that waits for the next try reached no device, so no
+            # device has had every alert with no game of the check.
+            gameless = [item.key for item in batch.alerts if item.kickoff is None]
+            sends.new = sends.new or bool(gameless)
             if sends.unsent and not last_try:
                 sends.shown.append(f"{shown}\nNot sent, since the notification before it was not.")
                 sends.unsent.append(batch)
@@ -522,8 +527,7 @@ class AlertWatch:
                 self._unreached.difference_update(keys)
             else:
                 self._unreached.update(keys)
-            if any(item.kickoff is None for item in batch.alerts):
-                sends.new = True
+            if gameless:
                 sends.devices.update(device_name(endpoint) for endpoint in sent.endpoints)
         return sends
 
@@ -573,7 +577,8 @@ class AlertWatch:
         week that it still finds, and had not before. One that the round's new alert with no
         game reached has had those found earlier only if the catch-up reached it too, and
         one that the catch-up reached has had the new one only if the round's reached it
-        too: one that missed either gets them all at the next check."""
+        too, which it did not while that waits for the next try: one that missed either gets
+        them all at the next check."""
         names = sends.devices | sends.caught
         if missed:
             names &= sends.caught

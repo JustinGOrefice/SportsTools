@@ -1214,9 +1214,9 @@ whenever it was added, so one whose push service could not take them gets them a
 check too, while one that had notifications on when they first went out gets them with
 every device, as before, and not again. A device is kept only once it has had every one
 the check still finds: a new device that a check's new alert with no game reached while its
-catch-up failed, or that the catch-up reached while the new alert missed it, gets them all
-at the next check, so it may show one of them twice; kept on either, it would never have got
-the other. When a catch-up fails, the line says the device gets them at the next check, or
+catch-up failed, or that the catch-up reached while the new alert missed it, or reached no
+device and waited for the round's next try, gets them all at the next check, so it may show
+one of them twice; kept on either, it would never have got the other. When a catch-up fails, the line says the device gets them at the next check, or
 that no check is left this week. An alert with no game that reached no device, as when none
 had notifications on or every subscription had ended, is in the watch's memory alone, as
 before; once the catch-up gets it to a device turned on since, it is kept, so a watch
