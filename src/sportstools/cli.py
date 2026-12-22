@@ -1084,6 +1084,7 @@ def run_bets(args: argparse.Namespace, settings: Settings, odds: OddsSource | No
     refresh = getattr(args, "refresh", False)
     if args.action == "close" and args.watch:
         return watch_closes(args, settings, odds)
+    warnings: list[str] = []
     try:
         print(
             bets.run(
@@ -1092,11 +1093,14 @@ def run_bets(args: argparse.Namespace, settings: Settings, odds: OddsSource | No
                 pennsylvania_now,
                 lambda: odds_source(settings, odds, refresh),
                 ask=answer,
+                warn=warnings.append,
             )
         )
     except (bets.BetsError, OddsError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
+    for warning in warnings:
+        print(f"warning: {warning}", file=sys.stderr)
     return 0
 
 
@@ -1114,44 +1118,48 @@ END_TYPED_WITH_ENTER = sys.platform == "win32"
 TYPED_MOST = 4096
 
 
-def answer(question: str) -> str | None:
-    """What is typed in answer to the question, or None when no answer can be read.
-    `docker compose exec -T` and `ssh` pass on what is typed.
+def answer(question: str) -> str | bets.NoAnswer:
+    """What is typed in answer to the question, or why there is none. `docker compose exec -T`
+    and `ssh` pass on what is typed.
 
     Ctrl+C answers nothing, so it means no. So does the input's end at a terminal, Ctrl+D or,
     on Windows, Ctrl+Z then Enter, and an answer ended by the input's end rather than Enter,
     wherever it is read: at a terminal, Ctrl+D after it; from a pipe or a file, a last line
-    with no line end, which is how `y` then Ctrl+D twice arrives through `exec -T`. Elsewhere
-    than a terminal the input's end with nothing before it cannot be told from no input at
-    all: Ctrl+D typed through `exec -T`, or `ssh` without `-t`, arrives just as
-    `< /dev/null` or `ssh -n` gives it. So it gives None there, as an input closed or opened
-    only for writing does, such as with `<&-` or under nohup.
+    with no line end, which is how `y` then Ctrl+D twice arrives through `exec -T`. So does
+    what was read but is not text in the input's encoding, which cannot be yes.
+
+    Elsewhere than a terminal, the input's end with nothing before it cannot be told from no
+    input at all: Ctrl+D typed through `exec -T`, or `ssh` without `-t`, arrives just as
+    `< /dev/null` or `ssh -n` gives it. That is `NoAnswer.ENDED`. An input that cannot be
+    read at all is `NoAnswer.UNREADABLE`: one opened only for writing, as nohup leaves it,
+    one closed since the command started, or none, as `<&-` leaves Python. With none, the
+    question is not shown, since nothing could answer it.
 
     The answer is read as `read_line` reads it, not with `input()`, which would print the
     question on stderr at a terminal and take an answer ended with Ctrl+D as if its last
     letter were the Enter. The question goes to stdout, as everything after it does, and its
-    line is ended before anything else is printed, a refusal on stderr included. At a
-    terminal, the Enter typed ends it, and on Windows so does the Enter after Ctrl+Z. An
-    answer read from a pipe or a file shows nowhere, and Ctrl+C and Ctrl+D end no line, so it
-    is ended here.
+    line is ended before anything else is printed, an error or a warning on stderr included.
+    At a terminal, the Enter typed ends it, and on Windows so does the Enter after Ctrl+Z. An
+    answer read from a pipe or a file shows nowhere, and Ctrl+C, Ctrl+D and a read that fails
+    end no line, so it is ended here.
     """
     if sys.stdin is None:  # Python has no input when the command starts with it closed
-        return None
+        return bets.NoAnswer.UNREADABLE
     print(question, end="", flush=True)
     try:
         line = read_line()
-    except KeyboardInterrupt:
+    except KeyboardInterrupt, UnicodeDecodeError:  # Ctrl+C, or bytes that are not text
         print(flush=True)
         return ""
     except OSError, ValueError:  # an input that cannot be read, or one closed
         print(flush=True)
-        return None
+        return bets.NoAnswer.UNREADABLE
     terminal = at_terminal()
     entered = line.endswith("\n")
     if not (terminal and (entered or (not line and END_TYPED_WITH_ENTER))):
         print(flush=True)
     if not line:
-        return "" if terminal else None
+        return "" if terminal else bets.NoAnswer.ENDED
     if not entered:  # an answer ended by Ctrl+D or the input's end, not by Enter
         return ""
     return line.removesuffix("\n")

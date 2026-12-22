@@ -1960,14 +1960,17 @@ history `bets.history.csv`, names that start with either followed by a dot, and
   `docker compose exec -T` and `ssh` included, and from a pipe or a file only `y` or `yes`
   then a line end removes it: `echo y |` does, `printf y |` does not. Through `exec -T`, or
   `ssh` without `-t`, Ctrl+D after a `y` only passes the `y` on, so the command waits: a
-  second Ctrl+D leaves the bet, but an Enter still removes it. With no input to read, as
-  with `< /dev/null` or `ssh -n`, it removes nothing too and says to add `--yes`, which
-  removes the bet without asking. Ctrl+D alone typed through `exec -T`, or `ssh` without
-  `-t`, cannot be told from no input, so it says the same. None of these is an error. A bet that changed while the
-  question waited, such as by a closing price read, is not removed. Once removed, the bet
-  is printed again. Nothing is lost: its whole row moves to the log's history, a CSV file
-  beside the log named after it,
-  `bets.history.csv` beside `bets.csv`, with when it was removed and the reason, which
+  second Ctrl+D leaves the bet, but an Enter still removes it. Where the input is not a
+  terminal and ends before any answer, as with `< /dev/null` (`< NUL` on Windows), `ssh -n`
+  or an empty pipe, nothing is removed and the command exits 0, but it was not run as it
+  should be, so a warning on stderr says to add `--yes`, which removes the bet without
+  asking. Ctrl+D alone typed through `exec -T`, or `ssh` without `-t`, cannot be told from
+  that, so it warns too. An input that cannot be read at all, closed with `<&-` or opened
+  only for writing as nohup leaves it, is an error, exit code 1: the bet is not removed,
+  and the error says to add `--yes`. A bet that changed while the question waited, such as
+  by a closing price read, is not removed. Once removed, the bet is printed again. Nothing
+  is lost: its whole row moves to the log's history, a CSV file beside the log named after
+  it, `bets.history.csv` beside `bets.csv`, with when it was removed and the reason, which
   must be given. A settled bet removed no longer counts in the report or in its year's
   summary, and its number is never given to another bet by `bets add` or `bets import`.
   The history's first columns are `changed`, `change` and `reason`, where `change` is
@@ -2867,10 +2870,12 @@ reaches a stand-in for the bucket.
   most of what they do. `bets remove` asks before it removes a bet, and reads the answer
   typed through `exec -T` or `ssh` too. Only `y` or `yes` then Enter removes it: Ctrl+D,
   like any other answer, removes nothing. Without a terminal there (`exec -T`, or `ssh`
-  without `-t`), Ctrl+D after a `y` takes a second Ctrl+D to leave the bet, since the
-  first only passes the `y` on, and an Enter typed instead removes it. Give it `--yes`
-  where there is no input to answer from, as with `ssh -n` or `< /dev/null`; without it,
-  nothing is removed there, and it says so.
+  without `-t`), Ctrl+D alone also warns that the input ended with no answer, since it
+  cannot be told from no input at all, and Ctrl+D after a `y` takes a second Ctrl+D to
+  leave the bet, since the first only passes the `y` on, and an Enter typed instead
+  removes it. Give it `--yes` where there is no input to answer from, as with `ssh -n` or
+  `< /dev/null`; without it, nothing is removed there, with a warning, and an input that
+  cannot be read at all, as under nohup, is an error.
 - **Updates:** `git pull && docker compose up -d --build` in `SportsTools/deploy`. A change
   to `deploy/caddy/` also needs `docker compose restart caddy` in NoNews's `deploy/`.
 - **A new device:** `client-certs.sh device ~/sportstools-ca <name>`, then install it.
