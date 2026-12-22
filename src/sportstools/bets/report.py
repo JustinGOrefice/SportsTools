@@ -349,7 +349,8 @@ def bet_lines(bet: Bet, now: datetime, *, steps: Steps | None) -> list[str]:
 
     A log runs over more than one year, so a time in another year than now's shows it. A
     step still to take is named as `steps` names it: a command, or the web app's form.
-    None names none, for a bet no longer in the log, which has no step left.
+    None names none: for a bet no longer in the log, which has no step left, or one that
+    `bets remove` asks to take out of it.
     """
     zone = now.tzinfo
     game = bet.event if bet.kickoff is None else f"{bet.event}, {when(bet.kickoff, zone, now)}"

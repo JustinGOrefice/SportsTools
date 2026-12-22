@@ -1061,16 +1061,53 @@ def odds_source(
 
 def run_bets(args: argparse.Namespace, settings: Settings, odds: OddsSource | None) -> int:
     """The bets commands. They need no Sleeper account, and a key only to read prices."""
-    now = current_time().astimezone(PENNSYLVANIA)
     refresh = getattr(args, "refresh", False)
     if args.action == "close" and args.watch:
         return watch_closes(args, settings, odds)
     try:
-        print(bets.run(args, settings, now, lambda: odds_source(settings, odds, refresh)))
+        print(
+            bets.run(
+                args,
+                settings,
+                pennsylvania_now,
+                lambda: odds_source(settings, odds, refresh),
+                ask=answer,
+            )
+        )
     except (bets.BetsError, OddsError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     return 0
+
+
+def pennsylvania_now() -> datetime:
+    """The time now, in Pennsylvania's zone, as the bets commands show and keep it."""
+    return current_time().astimezone(PENNSYLVANIA)
+
+
+def answer(question: str) -> str | None:
+    """What is typed in answer to the question, or None when there is no input to read it
+    from: one at its end, as with `< /dev/null` or `ssh -n`, or one closed or opened only for
+    writing, as with `<&-` or under nohup. `docker compose exec -T` passes on what is typed.
+    Ctrl+C answers nothing, so it means no.
+
+    The question's line is ended before anything else is printed, a refusal on stderr
+    included. At a terminal, the Enter typed ends it. An answer read from a pipe or a file
+    shows nowhere, so it is ended here.
+    """
+    if sys.stdin is None:  # Python has no input when the command starts with it closed
+        return None
+    try:
+        typed = input(question)
+    except KeyboardInterrupt:
+        print(flush=True)
+        return ""
+    except EOFError, OSError:
+        print(flush=True)
+        return None
+    if not sys.stdin.isatty():
+        print(flush=True)
+    return typed
 
 
 def watch_closes(args: argparse.Namespace, settings: Settings, odds: OddsSource | None) -> int:
@@ -1084,7 +1121,7 @@ def watch_closes(args: argparse.Namespace, settings: Settings, odds: OddsSource 
             lambda: odds_source(settings, odds, refresh=True),
             lead=timedelta(minutes=args.lead),
             props=args.props,
-            clock=lambda: current_time().astimezone(PENNSYLVANIA),
+            clock=pennsylvania_now,
             sleep=pause,
             say=lambda line: print(line, flush=True),
         )
@@ -1131,7 +1168,7 @@ def main(  # noqa: PLR0913 - every argument after `argv` is a stand-in for tests
             args,
             settings,
             client=client,
-            clock=lambda: current_time().astimezone(PENNSYLVANIA),
+            clock=pennsylvania_now,
             sleep=pause,
         )
     betting: dict[str, Callable[[argparse.Namespace, Settings, OddsSource | None], int]] = {
@@ -1161,7 +1198,7 @@ def run_leagues(
             settings,
             client=client,
             dataset=dataset,
-            clock=lambda: current_time().astimezone(PENNSYLVANIA),
+            clock=pennsylvania_now,
             sleep=pause,
         )
     owns_client = client is None

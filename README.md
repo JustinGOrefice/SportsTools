@@ -1856,9 +1856,15 @@ the repository.
   just as it was is left as it is, and an open bet is settled without a reason. The web
   app's Bets page changes a result too.
 - **Removing a bet.** `bets remove 3 --reason "logged twice"` takes a bet logged by
-  mistake out of the log, open or settled, and prints it as `bets list` shows it. Nothing
-  is lost: its whole row moves to the log's history, a CSV file beside the log named after
-  it, `bets.history.csv` beside `bets.csv`, with when it was removed and the reason, which
+  mistake out of the log, open or settled. It first shows the bet and asks
+  `Remove bet #3, because "logged twice"? [y/N]`: only `y` or `yes` removes it, and any
+  other answer, or Ctrl+C, leaves it in the log. The answer is read wherever the command
+  has an input, `docker compose exec -T` and `ssh` included. With none to read, as with
+  `< /dev/null` or `ssh -n`, it removes nothing and says to add `--yes`, which removes the
+  bet without asking. A bet that changed while the question waited, such as by a closing
+  price read, is not removed. Once removed, the bet is printed again. Nothing is lost: its
+  whole row moves to the log's history, a CSV file beside the log named after it,
+  `bets.history.csv` beside `bets.csv`, with when it was removed and the reason, which
   must be given. A settled bet removed no longer counts in the report or in its year's
   summary, and its number is never given to another bet by `bets add` or `bets import`.
   The history's first columns are `changed`, `change` and `reason`, where `change` is
@@ -1866,8 +1872,8 @@ the repository.
   row copied back into the log without those three puts the bet back. A command given the
   number of a bet removed says when it was removed and why. A new bet's number depends on
   the history, so one that cannot be read stops `bets add`, `bets import`, `bets remove`
-  and a change of result, naming the file and the line. The web app's Bets page removes a
-  bet too.
+  and a change of result, naming the file and the line, and `bets remove` says so before
+  it asks. The web app's Bets page removes a bet too.
 - **Closing-line value.** `bets close` reads the price at your own book for each open bet
   whose game kicks off within the hour, or the minutes `--within` gives, and the fair
   chance across the books at that moment. It costs one credit for each kind of market,
@@ -2755,7 +2761,9 @@ reaches a stand-in for the bucket.
 
 - **The bet log is on the server now**, so the `bets` commands run there:
   `docker compose exec sportstools sportstools bets list`. The web app's Bets page does
-  most of what they do.
+  most of what they do. `bets remove` asks before it removes a bet, and reads the answer
+  typed through `exec -T` or `ssh` too. Give it `--yes` where there is no input to answer
+  from, as with `ssh -n` or `< /dev/null`.
 - **Updates:** `git pull && docker compose up -d --build` in `SportsTools/deploy`. A change
   to `deploy/caddy/` also needs `docker compose restart caddy` in NoNews's `deploy/`.
 - **A new device:** `client-certs.sh device ~/sportstools-ca <name>`, then install it.

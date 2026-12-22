@@ -169,7 +169,7 @@ def test_removing_a_bet_says_what_the_command_line_says_and_keeps_it(
     # The command line says the same of the same bet, removed from the same log.
     history.unlink()
     write_log(settings.bets_file, logged)
-    printed = command_line("remove", "1", "--reason", "logged twice")
+    printed = command_line("remove", "1", "--reason", "logged twice", "--yes")
     assert printed == (0, lines)
 
 
