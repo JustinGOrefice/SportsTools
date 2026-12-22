@@ -248,13 +248,13 @@ class Leagues:
             return week_digest(context, lineups)
 
 
-def sender(found: Notifier | None, clock: Callable[[], datetime], urgency: str = "high") -> Send:
+def sender(found: Notifier | None, clock: Callable[[], datetime]) -> Send:
     """Sends a notification until its kickoff, or says that no key is set to send it with."""
 
     def send(sent_as: Notification, kickoff: datetime) -> Sent:
         if found is None:
             return Sent(NOT_SENT)
-        return found.send(sent_as, expires(kickoff, clock()), urgency=urgency)
+        return found.send(sent_as, expires(kickoff, clock()))
 
     return send
 
@@ -286,7 +286,7 @@ def show_digest(
     schedule = context.projector.dataset.schedule
     last = max(kickoffs(schedule, context.season, context.week), default=context.now)
     try:
-        sent = found.send(built, expires(last, context.now), urgency="normal")
+        sent = found.send(built, expires(last, context.now))
     except StoreError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
@@ -372,8 +372,7 @@ def watch_digest(  # noqa: PLR0913 - the arguments after `settings` are stand-in
     watch = DigestWatch(
         leagues.week,
         leagues.digest,
-        # A digest is read at leisure, so a phone saving its battery may hold it a while.
-        sender(found, clock, urgency="normal"),
+        sender(found, clock),
         open_store(settings),
         lead=timedelta(minutes=args.lead),
         clock=clock,

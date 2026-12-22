@@ -146,7 +146,7 @@ class Devices:
             device = next((kept for kept in store.devices() if kept.endpoint == endpoint), None)
             if device is None:
                 raise CannotError(NOT_ON)
-            sent = notifier.send(TEST, TEST_LIFE, to=[device], urgency="normal")
+            sent = notifier.send(TEST, TEST_LIFE, to=[device])
         except StoreError as error:
             raise StoreDownError(f"The devices cannot be read now: {error}") from error
         return self._changed(sent.text)

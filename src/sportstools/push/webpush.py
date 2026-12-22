@@ -52,6 +52,13 @@ PUSH_HOSTS = (
 # How long the signature on a request lasts. RFC 8292 allows up to a day.
 TOKEN_LIFE = timedelta(hours=12)
 
+# How soon a phone saving its battery should wake for a notification (RFC 8030). Every
+# notification goes at normal, the lineup alerts included, as the owner chose on 2026-12-21.
+# A phone in Android's Doze may show one late, or never if it has not woken before the
+# notification's TTL runs out; for a lineup alert, that is the round's first kickoff, which
+# the watch's lead (60 minutes by default) is meant to leave room before.
+URGENCY = "normal"
+
 # The sizes RFC 8291 and RFC 8188 set, in octets.
 _PRIVATE = 32
 _POINT = 65  # a public key on P-256, as an uncompressed point
@@ -271,13 +278,11 @@ def send(  # noqa: PLR0913 - what one request needs, each named
     *,
     contact: str | None,
     ttl: timedelta,
-    urgency: str,
     now: float,
 ) -> Delivery:
-    """Send a message to one device.
+    """Send a message to one device, at normal urgency.
 
-    `ttl` is how long the push service may hold it for a device that is switched off, and
-    `urgency` how soon a phone saving its battery should wake for it ("high", "normal").
+    `ttl` is how long the push service may hold it for a device that is switched off.
     The request is not redirected, so it goes only to the push service.
     """
     body = encrypt(message, decode(to.p256dh), decode(to.auth))
@@ -286,7 +291,7 @@ def send(  # noqa: PLR0913 - what one request needs, each named
         "Content-Encoding": "aes128gcm",
         "Content-Type": "application/octet-stream",
         "TTL": str(max(0, int(ttl.total_seconds()))),
-        "Urgency": urgency,
+        "Urgency": URGENCY,
     }
     try:
         response = http.post(to.endpoint, content=body, headers=headers, follow_redirects=False)

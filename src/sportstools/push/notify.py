@@ -136,7 +136,6 @@ class Notifier:
         ttl: timedelta,
         *,
         to: Sequence[Subscription] | None = None,
-        urgency: str = "high",
     ) -> Sent:
         """Send to every device in the store, or to those in `to`. Raises StoreError.
 
@@ -159,7 +158,6 @@ class Notifier:
                     self.key,
                     contact=self._contact,
                     ttl=ttl,
-                    urgency=urgency,
                     now=self._clock(),
                 )
                 if delivery.outcome is Outcome.SENT:
