@@ -19,6 +19,8 @@ MARKETS = (
     "h2h",
     "spreads",
     "totals",
+    "alternate_spreads",
+    "alternate_totals",
     "player_pass_yds",
     "player_pass_yds_alternate",
     "player_rush_yds",

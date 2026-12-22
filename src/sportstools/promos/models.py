@@ -280,12 +280,14 @@ class BonusBet(Promotion):
 
 
 class _TakesProps(Promotion):
-    """A kind that can name player prop markets as well as a game's main markets.
+    """A kind that can name player prop markets and a game's alternate lines as well as
+    its main markets.
 
-    Props are named by The Odds API's keys, such as `player_pass_yds` and its alternate
-    lines, `player_pass_yds_alternate`. The main markets are read for every game at once.
-    A prop market is read one game at a time, at a credit for each market in each game the
-    promotion covers, so `games` and the kickoff window keep the cost down.
+    They are named by The Odds API's keys: a prop such as `player_pass_yds` and its
+    alternate lines, `player_pass_yds_alternate`, and a game's alternate lines as
+    `alternate_spreads` and `alternate_totals`. The main markets are read for every game at
+    once. The others are read one game at a time, at a credit for each market in each game
+    the promotion covers, so `games` and the kickoff window keep the cost down.
     """
 
     @field_validator("markets")
@@ -304,7 +306,8 @@ class _TakesProps(Promotion):
 
     @property
     def prop_markets(self) -> tuple[str, ...]:
-        """The markets it names that are read one game at a time: its player props."""
+        """The markets it names that are read one game at a time: its player props and
+        alternate lines."""
         return tuple(market for market in self.markets if market not in PROMO_MARKETS)
 
     @property

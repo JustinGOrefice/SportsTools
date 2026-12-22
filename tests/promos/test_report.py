@@ -154,6 +154,19 @@ def test_pick_shows_a_line() -> None:
     assert pick(yes) == "Yes +150 at FanDuel"
 
 
+def test_pick_signs_an_alternate_spread_as_it_does_a_spread() -> None:
+    chance = leg("h2h", Outcome("Home Team", 4.1)).chance
+    getting = Leg(
+        event(), "draftkings", "alternate_spreads", Outcome("Away Team", 1.4, 10.5), UPDATED, chance
+    )
+    total_bet = Leg(
+        event(), "fanduel", "alternate_totals", Outcome("Under", 1.4, 40.5), UPDATED, chance
+    )
+
+    assert pick(getting) == "Away Team +10.5 -250 at DraftKings"
+    assert pick(total_bet) == "Under 40.5 -250 at FanDuel"
+
+
 def test_game_names_the_teams_and_the_kickoff() -> None:
     known = leg("h2h", Outcome("Home Team", 4.1))
     unknown = Leg(

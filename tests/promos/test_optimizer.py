@@ -17,6 +17,8 @@ from tests.promos.builders import (
     KICKOFF,
     NOW,
     UPDATED,
+    alternate_spreads,
+    alternate_totals,
     book,
     event,
     moneyline,
@@ -1406,6 +1408,169 @@ def test_a_profit_boost_on_props_with_no_play_still_says_nothing_fits() -> None:
         optimizer.NO_FIT,
         "Its player props (player_points) were priced in 1 of 1 game it covers.",
     )
+
+
+def alternate_boost(**settings: object) -> AnyPromotion:
+    values: dict[str, object] = {
+        "boost": 50,
+        "max_stake": 25,
+        "markets": ["totals", "alternate_totals"],
+    }
+    return promotion("profit_boost", **(values | settings))
+
+
+def totals_game() -> Event:
+    """One game whose totals FanDuel and DraftKings each show some lines of as their main
+    one and the rest among their alternates."""
+    return event(
+        book(
+            "fanduel",
+            total(-110, -110, 44.5),
+            alternate_totals((40.5, -220, 170), (48.5, 190, -240)),
+        ),
+        book(
+            "draftkings",
+            total(165, -205, 48.5),
+            alternate_totals((40.5, -205, 165), (44.5, -105, -115)),
+        ),
+    )
+
+
+def test_a_profit_boost_on_alternate_totals_takes_the_line_worth_the_most() -> None:
+    found = one(alternate_boost(), [totals_game()])
+
+    # Under the boost the long side's extra winnings count for most: the over at 48.5.
+    leg = only_leg(found)
+    assert (leg.book, leg.market) == ("fanduel", "alternate_totals")
+    assert (leg.outcome.name, leg.outcome.point) == ("Over", 48.5)
+    # Its fair chance is from both books: FanDuel's alternate and DraftKings's main line.
+    chance = fair([(190, -240), (165, -205)], 0)
+    assert (leg.probability, leg.chance.books) == (pytest.approx(chance), 2)
+    assert found.unhedged is not None
+    assert found.unhedged.expected_value == pytest.approx(
+        25 * (chance * (price(190) - 1) * 1.5 - (1 - chance))
+    )
+    assert found.remarks == (
+        "Its alternate lines (alternate_totals) were priced in 1 of 1 game it covers.",
+    )
+
+
+def test_an_alternate_line_is_hedged_in_the_market_the_other_book_shows_it_in() -> None:
+    found = one(alternate_boost(), [totals_game()])
+
+    # DraftKings shows 48.5 as its main total, so the hedge is there.
+    assert found.hedged is not None
+    assert found.hedged.legs == (only_leg(found),)
+    hedge_leg = found.hedged.hedge_leg
+    assert hedge_leg is not None
+    assert (hedge_leg.book, hedge_leg.market) == ("draftkings", "totals")
+    assert (hedge_leg.outcome.name, hedge_leg.outcome.point) == ("Under", 48.5)
+    assert hedge_leg.price == price(-205)
+
+
+def test_a_hedge_takes_the_longer_price_where_the_other_book_shows_the_line_twice() -> None:
+    game = event(
+        book("fanduel", alternate_totals((48.5, 190, -240))),
+        book("draftkings", total(165, -205, 48.5), alternate_totals((48.5, 160, -195))),
+    )
+
+    found = one(alternate_boost(markets=["alternate_totals"]), [game])
+
+    assert found.hedged is not None
+    hedge_leg = found.hedged.hedge_leg
+    assert hedge_leg is not None
+    assert (hedge_leg.market, hedge_leg.outcome.name) == ("alternate_totals", "Under")
+    assert hedge_leg.price == price(-195)
+
+
+def test_a_main_line_is_valued_with_the_books_that_show_it_among_their_alternates() -> None:
+    # The odds limit leaves out the long alternates, so the 44.5 line is the play.
+    with_alternates = only_leg(one(alternate_boost(max_odds=-105), [totals_game()]))
+    main_alone = only_leg(one(alternate_boost(markets=["totals"], max_odds=-105), [totals_game()]))
+
+    assert (with_alternates.market, with_alternates.outcome.point) == ("totals", 44.5)
+    assert with_alternates.outcome.name == "Under"
+    # DraftKings shows 44.5 only among its alternates, which count once they are named.
+    assert with_alternates.chance.books == 2
+    assert with_alternates.probability == pytest.approx(fair([(-110, -110), (-105, -115)], 1))
+    assert main_alone.chance.books == 1
+
+
+def test_an_alternate_line_is_hedged_only_in_a_market_on_the_list_at_the_other_book() -> None:
+    game = event(
+        book("fanduel", alternate_totals((48.5, 190, -240))),
+        book("draftkings", total(165, -205, 48.5)),
+    )
+    entry = alternate_boost(markets=["alternate_totals"])
+    alternates = [
+        ("fanduel", NFL, "alternate_totals"),
+        ("draftkings", NFL, "alternate_totals"),
+    ]
+
+    unlisted = checked(entry, listed(*alternates), [game])
+    main_listed = checked(entry, listed(*alternates, ("draftkings", NFL, "totals")), [game])
+
+    assert unlisted.unhedged is not None
+    assert unlisted.hedged is None
+    assert main_listed.hedged is not None
+    assert main_listed.hedged.hedge_leg is not None
+    assert main_listed.hedged.hedge_leg.market == "totals"
+
+
+def test_a_profit_boost_on_alternate_spreads_is_hedged_with_the_other_team_s_handicap() -> None:
+    game = event(
+        book("fanduel", alternate_spreads((-10.5, 250, -320), (7.5, -400, 290))),
+        book("draftkings", spread(240, -300, -10.5)),
+    )
+
+    found = one(alternate_boost(markets=["alternate_spreads"]), [game])
+
+    leg = only_leg(found)
+    assert (leg.market, leg.outcome.name, leg.outcome.point) == (
+        "alternate_spreads",
+        "Home Team",
+        -10.5,
+    )
+    assert (leg.probability, leg.chance.books) == (
+        pytest.approx(fair([(250, -320), (240, -300)], 0)),
+        2,
+    )
+    assert found.hedged is not None
+    hedge_leg = found.hedged.hedge_leg
+    assert hedge_leg is not None
+    assert (hedge_leg.book, hedge_leg.market) == ("draftkings", "spreads")
+    assert (hedge_leg.outcome.name, hedge_leg.outcome.point) == ("Away Team", 10.5)
+
+
+def test_a_boost_on_props_and_alternate_lines_names_both() -> None:
+    found = one(alternate_boost(markets=["h2h", "alternate_totals", "player_points"]))
+
+    assert found.remarks[-1] == (
+        "No book read prices its player props and alternate lines "
+        "(alternate_totals, player_points) in the games it covers."
+    )
+
+
+def test_a_parlay_boost_says_its_alternate_lines_are_not_in_same_game_parlays() -> None:
+    lines = promotion(
+        "parlay_boost", boost=25, legs=2, max_stake=10, markets=["totals", "alternate_totals"]
+    )
+    both = promotion(
+        "parlay_boost",
+        boost=25,
+        legs=2,
+        max_stake=10,
+        markets=["totals", "alternate_totals", "player_pass_yds"],
+    )
+
+    alone = one(lines).remarks
+    with_props = one(both).remarks
+
+    assert optimizer.ALTERNATES_NOT_PAIRED in alone
+    # Pairing needs Sleeper's player list only for player props, which these leave out.
+    assert not any("Sleeper" in remark for remark in alone)
+    assert optimizer.ALTERNATES_NOT_PAIRED in with_props
+    assert any("Sleeper" in remark for remark in with_props)
 
 
 def test_a_parlay_s_shortest_odds_are_its_whole_price() -> None:

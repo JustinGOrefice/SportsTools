@@ -69,8 +69,14 @@ class BookChance:
 
 
 # A book's alternate lines are in a market of their own, named after the market they are
-# alternatives to: "player_points_alternate" beside "player_points".
+# alternatives to. A player's are named with this after it: "player_points_alternate"
+# beside "player_points".
 ALTERNATE = "_alternate"
+
+# A game's alternate lines are named with this before the market: "alternate_spreads"
+# beside "spreads", "alternate_totals" beside "totals", "alternate_totals_h1" beside
+# "totals_h1".
+GAME_ALTERNATE = "alternate_"
 
 # How far an estimate for a line with one side was from the answer, in percentage points,
 # on average. Measured on 2026-12-11 with `one_sided_chance` on one game's player points:
@@ -134,8 +140,19 @@ def opposite(market: Market, outcome: Outcome) -> Outcome | None:
 
 
 def family(market_key: str) -> str:
-    """The market an alternate market's lines are alternatives to, or the market itself."""
-    return market_key.removesuffix(ALTERNATE)
+    """The market an alternate market's lines are alternatives to, or the market itself.
+
+    A line one book shows as its main line another can show among its alternates, so the
+    lines of a family are one set: a fair chance is the consensus of every book that
+    prices the line in either market.
+    """
+    return market_key.removeprefix(GAME_ALTERNATE).removesuffix(ALTERNATE)
+
+
+def game_alternates(market_key: str) -> bool:
+    """Whether a market holds a game's alternate lines, such as alternate spreads or
+    totals, rather than a player's props."""
+    return market_key.startswith(GAME_ALTERNATE)
 
 
 @dataclass(frozen=True)

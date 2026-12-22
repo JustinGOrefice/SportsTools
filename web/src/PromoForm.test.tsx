@@ -133,6 +133,29 @@ describe("adding a promotion", () => {
     });
   });
 
+  it("sends the alternate lines ticked for a kind that takes them, and not for another", async () => {
+    await openPage({ "POST /api/promos": added });
+    pick("Kind", "bonus_bet");
+    expect(screen.queryByLabelText("Alternate totals")).toBeNull();
+    pick("Kind", "profit_boost");
+    type("Name", "Alternate boost");
+    type("Boost, in percent", "30");
+    type("Stake up to, in dollars", "25");
+    fireEvent.click(screen.getByLabelText("Alternate spreads"));
+    fireEvent.click(screen.getByLabelText("Alternate totals"));
+    add();
+    await screen.findByText("Added to the promotions file:");
+
+    expect(sent(1)).toEqual({
+      name: "Alternate boost",
+      book: "fanduel",
+      kind: "profit_boost",
+      boost: 30,
+      max_stake: 25,
+      markets: ["h2h", "spreads", "totals", "alternate_spreads", "alternate_totals"],
+    });
+  });
+
   it("sends a futures bet's competition and outcomes, with no games to kick off", async () => {
     await openPage({ "POST /api/promos": added });
     pick("Kind", "profit_boost");

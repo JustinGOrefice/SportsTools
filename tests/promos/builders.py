@@ -40,6 +40,31 @@ def total(over: float, under: float, point: float = 44.5) -> Market:
     )
 
 
+def alternate_totals(*lines: tuple[float, float, float]) -> Market:
+    """A book's alternate totals: each line's points, then its over and its under in
+    American odds."""
+    sides = (
+        side
+        for point, over, under in lines
+        for side in (Outcome("Over", price(over), point), Outcome("Under", price(under), point))
+    )
+    return Market("alternate_totals", UPDATED, tuple(sides))
+
+
+def alternate_spreads(*lines: tuple[float, float, float]) -> Market:
+    """A book's alternate spreads: each line's handicap for the home team, then the home
+    team's price and the away team's in American odds."""
+    sides = (
+        side
+        for point, home, away in lines
+        for side in (
+            Outcome("Home Team", price(home), point),
+            Outcome("Away Team", price(away), -point),
+        )
+    )
+    return Market("alternate_spreads", UPDATED, tuple(sides))
+
+
 def book(key: str, *markets: Market) -> BookOdds:
     return BookOdds(key, key.title(), markets)
 

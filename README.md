@@ -1343,13 +1343,26 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   Pennsylvania markets list has it at the promotion's book, so add it there first (see
   [Odds](#odds)). A parlay boost's `markets` can name player props the same way, read
   the same way; each prop is then a leg the parlay can use.
+- **A profit boost on alternate spreads and totals.** A boost that allows alternate lines
+  names them beside the main ones, as in `markets = ["spreads", "totals",
+  "alternate_spreads", "alternate_totals"]`. The Odds API gives alternate lines only one
+  game at a time, so they are read as props are, at a credit a market for each game the
+  promotion covers, and `games`, `kickoff_from` and `kickoff_to` keep the cost down. A
+  line is one bet whether a book shows it as its main line or among its alternates, so
+  its fair chance is the consensus of every book that prices it in either market, each
+  counted once, and a line a book shows with one side is estimated from that book's main
+  line. The hedge is looked for in the other book's main and alternate markets alike, at
+  the longer price where it is in both. A parlay boost can name them too, as legs of a
+  parlay across games; same-game parlays are built from the main lines alone, and the
+  report says so. A line on a whole number can push, and the value does not count that
+  chance, for a main line or an alternate.
 - **What a read costs.** `promos --cost` says what reading the prices would cost and stops:
   it lists the games, which is free, and reads no prices. `promos` reads no game one at a
-  time when those reads, for player props and boosted prices, could cost more than
-  `--max-credits` (20 by default); it says what they would cost instead. Prices read in the
-  last ten minutes are reused at no cost, so neither counts them, unless `--refresh` is
-  given. Both `promos` and
-  the web app's Promotions page say what credits a read used. The page reads nothing until
+  time when those reads, for player props, alternate lines and boosted prices, could cost
+  more than `--max-credits` (20 by default); it says what they would cost instead. Prices
+  read in the last ten minutes are reused at no cost, so neither counts them, unless
+  `--refresh` is given. Both `promos` and the web app's Promotions page say what credits a
+  read used. The page reads nothing until
   you press its button, so until the list of games has been read it gives the cost of each
   game whose props are read beside the rest.
 - Other kinds search only moneylines, spreads, totals and futures for a promotion's best
@@ -1959,9 +1972,10 @@ code the command line runs, so the two cannot disagree:
   check gives, with its legs matched to the game. It checks the price again first, so a
   price not worth taking is not logged.
   **Add a promotion** adds one to `promos.toml`, with a box for each setting its kind
-  takes, and makes the file when there is none yet. It goes at the end of the file as a
-  `[[promotion]]` table, as you would type it, and every line already there stays as it
-  was. A promotion that is over already, or whose name another one has, is not added, and
+  takes, and makes the file when there is none yet. A profit boost or a parlay boost can
+  tick alternate spreads and totals beside the main markets. It goes at the end of the
+  file as a `[[promotion]]` table, as you would type it, and every line already there
+  stays as it was. A promotion that is over already, or whose name another one has, is not added, and
   a value that cannot be used is named by its box, such as "Fill in Amount, in dollars."
   Under each promotion, **Remove** takes it out of the file once you have used it, with
   the comment lines just above it, after asking. Neither reads prices.

@@ -206,6 +206,35 @@ def test_only_a_parlay_boost_on_listed_props_pairs_them() -> None:
     assert not pairs_props([plain, unlisted, prop_boost(markets=PROPS)], EVERYTHING)
 
 
+def test_a_boost_on_alternate_lines_reads_each_game_it_covers() -> None:
+    lines = ["alternate_spreads", "alternate_totals"]
+    boost = prop_boost(markets=["spreads", "totals", *lines])
+
+    assert game_reads([boost], SCHEDULE, NOW, EVERYTHING) == [
+        GameRead(NFL, "game-1", tuple(lines)),
+        GameRead(NFL, "game-2", tuple(lines)),
+    ]
+    assert read_cost([boost], SCHEDULE, NOW, EVERYTHING).one_game == 2 * credit_cost(
+        lines, CONSENSUS_BOOKS
+    )
+
+
+def test_a_parlay_boost_on_alternate_lines_alone_pairs_no_props() -> None:
+    lines = promotion(
+        "parlay_boost", boost=50, legs=2, max_stake=25, markets=["totals", "alternate_totals"]
+    )
+    with_props = promotion(
+        "parlay_boost",
+        boost=50,
+        legs=2,
+        max_stake=25,
+        markets=["totals", "alternate_totals", *PROPS],
+    )
+
+    assert not pairs_props([lines], EVERYTHING)
+    assert pairs_props([with_props], EVERYTHING)
+
+
 def test_each_players_team_comes_from_sleepers_player_list() -> None:
     with standard_sleeper().client() as client:
         players = players_from(client)

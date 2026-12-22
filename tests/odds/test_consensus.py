@@ -15,6 +15,7 @@ from sportstools.odds.consensus import (
     family,
     family_chances,
     futures_field,
+    game_alternates,
     line,
     one_sided_chance,
     one_sided_estimate,
@@ -182,6 +183,66 @@ def test_an_alternate_market_belongs_to_the_market_it_is_named_after() -> None:
     assert family("player_points_alternate") == "player_points"
     assert family("player_points") == "player_points"
     assert family("h2h") == "h2h"
+
+
+def test_a_game_s_alternate_market_belongs_to_the_market_it_is_named_after() -> None:
+    assert family("alternate_spreads") == "spreads"
+    assert family("alternate_totals") == "totals"
+    assert family("alternate_totals_h1") == "totals_h1"
+    assert family("alternate_team_totals") == "team_totals"
+    assert game_alternates("alternate_totals")
+    assert not game_alternates("totals")
+    assert not game_alternates("player_points_alternate")
+
+
+def total_line(point: float, over: float, under: float) -> tuple[Outcome, ...]:
+    return (Outcome("Over", over, point), Outcome("Under", under, point))
+
+
+def test_a_total_s_fair_chance_counts_a_line_shown_as_one_book_s_main_and_another_s_alternate() -> (
+    None
+):
+    fanduel = BookOdds("fanduel", "FanDuel", (market("totals", *total_line(44.5, 1.91, 1.91)),))
+    # DraftKings's main total is a point higher, and its 44.5 is among its alternates.
+    draftkings = BookOdds(
+        "draftkings",
+        "DraftKings",
+        (
+            market("totals", *total_line(45.5, 1.95, 1.87)),
+            market(
+                "alternate_totals",
+                *total_line(44.5, 1.87, 1.95),
+                *total_line(48.5, 2.6, 1.5),
+            ),
+        ),
+    )
+    game = event(fanduel, draftkings)
+
+    chances = family_chances([game], ["totals", "alternate_totals"])
+
+    over = Selection("game-1", "totals", "Over", 44.5)
+    both = (
+        fair_probabilities([1.91, 1.91], "power")[0],
+        fair_probabilities([1.87, 1.95], "power")[0],
+    )
+    assert chances[over] == FairChance(pytest.approx(sum(both) / 2), 2, 0)
+    assert chances[Selection("game-1", "totals", "Under", 48.5)].books == 1
+    # Keyed by each market's own name, the two books' 44.5 lines are apart.
+    assert fair_chances([game])[over].books == 1
+
+
+def test_an_alternate_spread_with_one_side_takes_the_margin_of_the_book_s_main_spread() -> None:
+    main = market("spreads", Outcome("Home Team", 1.91, -6.5), Outcome("Away Team", 1.91, 6.5))
+    alone = Outcome("Home Team", 2.5, -10.5)
+    alternate = market("alternate_spreads", alone)
+    fanduel = BookOdds("fanduel", "FanDuel", (main, alternate))
+
+    found = one_sided_estimate(fanduel, alternate, alone)
+
+    assert found is not None
+    fair = fair_probabilities([1.91, 1.91], "power")[0]
+    assert found.probability == pytest.approx((1 / 2.5) ** (math.log(fair) / math.log(1 / 1.91)))
+    assert found.gap == pytest.approx((1 / 1.91 - 1 / 2.5) * 100)
 
 
 def test_a_line_with_one_side_takes_the_margin_of_the_book_s_nearest_full_line() -> None:

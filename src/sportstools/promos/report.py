@@ -130,7 +130,7 @@ def pick(leg: Leg) -> str:
     elif leg.market == OUTRIGHTS:
         side += " to win"
     elif outcome.point is not None:
-        side += f" {outcome.point:+g}" if leg.market == SPREADS else f" {outcome.point:g}"
+        side += f" {outcome.point:+g}" if family(leg.market) == SPREADS else f" {outcome.point:g}"
     return f"{side} {american(leg.price)} at {BOOK_NAMES.get(leg.book, leg.book)}"
 
 
@@ -839,8 +839,8 @@ def render_cost(sport_wide: int, games: int, one_game: int) -> str:
     lines.append(f"  {_credits(sport_wide)} for the main markets of every game at once")
     count = "1 game" if games == 1 else f"{games} games"
     lines.append(
-        f"  {_credits(one_game)} for {count} read one at a time, for player props or a "
-        "boosted price"
+        f"  {_credits(one_game)} for {count} read one at a time, for player props, "
+        "alternate lines or a boosted price"
     )
     lines.append(
         "Prices read in the last ten minutes are reused at no cost and are not counted here, "

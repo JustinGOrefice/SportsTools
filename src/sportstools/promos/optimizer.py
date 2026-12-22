@@ -30,6 +30,7 @@ from sportstools.odds.consensus import (
     fair_chances,
     family,
     family_chances,
+    game_alternates,
     opposite,
     selection,
 )
@@ -94,6 +95,12 @@ NO_SAME_GAME = (
 )
 
 # Why a futures bet has no hedge, as a parlay has none.
+# What a promotion that lists same-game parlays is told when it names alternate lines.
+ALTERNATES_NOT_PAIRED = (
+    "Its alternate lines are not put in same-game parlays, which are built from each "
+    "game's main lines."
+)
+
 FUTURES_NO_HEDGE = (
     "No hedge is worked out for a futures bet: its market has many outcomes, so no one bet "
     "at the other book covers every way it can lose."
@@ -199,8 +206,9 @@ def recommend(  # noqa: PLR0913 - the list and the player teams are optional, by
         props = promotion.prop_markets if isinstance(promotion, ProfitBoost | ParlayBoost) else ()
         chances = fair_chances(games, method)
         if props:
-            # A prop is valued across its market and the alternate lines beside it.
-            chances |= family_chances(games, props, method)
+            # A prop or an alternate line is valued across its market family: the main
+            # market and the alternate lines beside it.
+            chances |= family_chances(games, _families(props), method)
         legs = _legs(promotion, games, chances, offered, props)
         if isinstance(promotion, ParlayBoost | ParlayInsurance):
             found = _parlay_recommendation(promotion, legs, players)
@@ -218,6 +226,15 @@ def recommend(  # noqa: PLR0913 - the list and the player teams are optional, by
             found = replace(found, remarks=(*said, _partly_listed(promotion, left_out)))
         recommendations.append(found)
     return recommendations
+
+
+def _families(markets: Collection[str]) -> set[str]:
+    """The markets named, with the main market of each alternate one among them.
+
+    The main market is read anyway for a game's alternate lines, as one of the featured
+    markets, and a line it shows is the same bet as the line in the alternate market.
+    """
+    return {*markets, *(family(market) for market in markets)}
 
 
 def _single_recommendation(  # noqa: PLR0913 - what a single bet's search needs
@@ -288,8 +305,17 @@ def position(
     )
 
 
+def _read_alone(props: Collection[str]) -> str:
+    """What the markets a promotion reads one game at a time are, in the report's words."""
+    lines = any(game_alternates(market) for market in props)
+    if lines and all(game_alternates(market) for market in props):
+        return "alternate lines"
+    return "player props and alternate lines" if lines else "player props"
+
+
 def _props_read(games: Sequence[Event], props: Collection[str]) -> str:
-    """How many games the promotion's player props were found in, and which markets.
+    """How many games the promotion's player props or alternate lines were found in, and
+    which markets.
 
     Only a market the Pennsylvania markets list has at its book is read, but a remark
     elsewhere names the ones it left out, so all are counted here.
@@ -299,12 +325,12 @@ def _props_read(games: Sequence[Event], props: Collection[str]) -> str:
         for event in games
         if any(market.key in props for book in event.books for market in book.markets)
     )
-    markets = ", ".join(props)
+    named = f"{_read_alone(props)} ({', '.join(props)})"
     if not priced:
-        return f"No book read prices its player props ({markets}) in the games it covers."
+        return f"No book read prices its {named} in the games it covers."
     covered = len(games)
     return (
-        f"Its player props ({markets}) were priced in {priced} of {covered} "
+        f"Its {named} were priced in {priced} of {covered} "
         f"game{'' if covered == 1 else 's'} it covers."
     )
 
@@ -316,7 +342,8 @@ def _props_said(
     left_out: Sequence[tuple[str, str]],
     players: Players | None,
 ) -> list[str]:
-    """What to say of the player props a promotion names, once any of them was read."""
+    """What to say of the player props and alternate lines a promotion names, once any of
+    them was read."""
     props_left_out = [market for _, market in left_out if market in props]
     if not props or len(props_left_out) >= len(promotion.sports) * len(props):
         return []
@@ -324,8 +351,13 @@ def _props_said(
     parlays = isinstance(promotion, ParlayBoost) or (
         isinstance(promotion, ProfitBoost) and promotion.parlays
     )
-    if parlays and (unpaired := _unpaired(props, players)):
+    if not parlays:
+        return said
+    player_props = [market for market in props if not game_alternates(market)]
+    if player_props and (unpaired := _unpaired(player_props, players)):
         said.append(unpaired)
+    if len(player_props) < len(props):
+        said.append(ALTERNATES_NOT_PAIRED)
     return said
 
 
@@ -354,8 +386,9 @@ def _legs(
 ) -> list[Leg]:
     """Every outcome the promotion's book offers that has a fair chance, in a fixed order.
 
-    A player prop's fair chance is looked up by its market family, as `family_chances`
-    keys it, so a line in the alternate market finds the consensus of the main one.
+    A player prop's or an alternate line's fair chance is looked up by its market family,
+    as `family_chances` keys it, so a line in the alternate market finds the consensus of
+    the main one.
     """
     legs = []
     for event in games:
@@ -706,29 +739,35 @@ def _boosted_hedge(
 
 
 def _hedge_leg(promotion: AnyPromotion, leg: Leg, offered: PaMarkets | None = None) -> Leg | None:
-    """The opposite side of `leg` at the owner's other book, if it offers the same line."""
+    """The opposite side of `leg` at the owner's other book, if it offers the same line.
+
+    The line is looked for in each market of the leg's family that the other book has on
+    the list, since a line one book shows among its alternates another can show as its
+    main line. Where it is in two, the longer price is taken.
+    """
     event = leg.event
-    if offered is not None and not offered.offers(promotion.other_book, event.sport, leg.market):
-        return None
     own_market = _market(event, promotion.book, leg.market)
-    other_market = _market(event, promotion.other_book, leg.market)
-    if own_market is None or other_market is None:
+    other_book = event.book(promotion.other_book)
+    if own_market is None or other_book is None:
         return None
     wanted = opposite(own_market, leg.outcome)
     if wanted is None:
         return None
-    for outcome in other_market.outcomes:
-        if (outcome.name, outcome.point, outcome.description) == (
-            wanted.name,
-            wanted.point,
-            wanted.description,
-        ):
-            # The two sides cover every result, so the hedge wins when the bet loses.
-            chance = FairChance(1.0 - leg.probability, leg.chance.books, leg.chance.estimated)
-            return Leg(
-                event, promotion.other_book, leg.market, outcome, other_market.updated, chance
-            )
-    return None
+    found = [
+        (market, outcome)
+        for market in other_book.markets
+        if family(market.key) == family(leg.market)
+        and (offered is None or offered.offers(promotion.other_book, event.sport, market.key))
+        for outcome in market.outcomes
+        if (outcome.name, outcome.point, outcome.description)
+        == (wanted.name, wanted.point, wanted.description)
+    ]
+    if not found:
+        return None
+    market, outcome = max(found, key=lambda pair: pair[1].price)
+    # The two sides cover every result, so the hedge wins when the bet loses.
+    chance = FairChance(1.0 - leg.probability, leg.chance.books, leg.chance.estimated)
+    return Leg(event, promotion.other_book, market.key, outcome, market.updated, chance)
 
 
 def _market(event: Event, book_key: str, market_key: str) -> Market | None:

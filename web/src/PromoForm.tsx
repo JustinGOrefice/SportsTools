@@ -47,6 +47,15 @@ const MAIN_MARKETS: [string, string][] = [
   ["totals", "Total"],
 ];
 
+/**
+ * A game's alternate lines, which the kinds that take props can be used on as well. Like
+ * a prop, each is read one game at a time.
+ */
+const ALTERNATE_MARKETS: [string, string][] = [
+  ["alternate_spreads", "Alternate spreads"],
+  ["alternate_totals", "Alternate totals"],
+];
+
 /** The markets a boosted price can be in: a main one, or a player prop typed by its key. */
 const BOOSTED_MARKETS: [string, string][] = [...MAIN_MARKETS, ["prop", "Player prop"]];
 
@@ -196,16 +205,23 @@ function sportOf(draft: Draft): string | string[] | undefined {
 }
 
 /**
- * The markets a promotion on a game can be used on. All three main ones, and no prop, is
- * the file's default, which is left to it.
+ * The markets a promotion on a game can be used on. All three main ones, and no alternate
+ * line or prop, is the file's default, which is left to it.
  */
 function marketsOf(draft: Draft): string[] | undefined {
-  const props = TAKE_PROPS.has(draft.kind) ? (list(draft.props) ?? []) : [];
-  const main = MAIN_MARKETS.map(([market]) => market).filter((market) =>
-    draft.markets.includes(market),
-  );
-  if (main.length === MAIN_MARKETS.length && props.length === 0) return undefined;
-  return [...main, ...props];
+  const ticked = (markets: [string, string][]) =>
+    markets.map(([market]) => market).filter((market) => draft.markets.includes(market));
+  const main = ticked(MAIN_MARKETS);
+  const more = TAKE_PROPS.has(draft.kind)
+    ? [...ticked(ALTERNATE_MARKETS), ...(list(draft.props) ?? [])]
+    : [];
+  if (main.length === MAIN_MARKETS.length && more.length === 0) return undefined;
+  return [...main, ...more];
+}
+
+/** The markets a kind can tick: the main ones, and the alternate lines for one that takes props. */
+function marketChoices(kind: Kind): [string, string][] {
+  return TAKE_PROPS.has(kind) ? [...MAIN_MARKETS, ...ALTERNATE_MARKETS] : MAIN_MARKETS;
 }
 
 /** Where and when a promotion can be used, and the odds it allows. */
@@ -774,7 +790,7 @@ export function AddPromotion({ onAdded }: { onAdded: () => void }) {
               {sport}
               <fieldset className="choice">
                 <legend>Markets</legend>
-                {MAIN_MARKETS.map(([market, shown]) => (
+                {marketChoices(kind).map(([market, shown]) => (
                   <label key={market}>
                     <input
                       type="checkbox"
@@ -797,7 +813,7 @@ export function AddPromotion({ onAdded }: { onAdded: () => void }) {
                 <Field
                   id="promo-props"
                   label="Prop markets"
-                  hint="The odds provider's keys, with commas between, such as player_pass_yds. Each costs a credit for each game read."
+                  hint="The odds provider's keys, with commas between, such as player_pass_yds. Each, like an alternate line, costs a credit for each game read."
                 >
                   {text("props", "promo-props", { hinted: true })}
                 </Field>

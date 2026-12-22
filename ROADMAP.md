@@ -1259,6 +1259,31 @@ the owner chose to keep a list. Built that day:
   header and `odds/pa_markets.py` say the same: a market may be listed before it is
   confirmed, and comes out if the app does not offer it.
 
+Profit boosts on alternate spreads and totals
+([#187](https://github.com/JustinGOrefice/SportsTools/issues/187)) were built on
+2026-12-22. The owner bets alternate lines under boosts at both books, and the list had
+them, but nothing priced them as one set with the main lines:
+
+- A promotion names them beside the main markets, as in `markets = ["spreads", "totals",
+  "alternate_spreads", "alternate_totals"]`. The Odds API gives alternate lines only one
+  game at a time, so they are read the way props are, at a credit a market for each game
+  the promotion covers. No new cap was added: `promos --cost` says what the read would
+  cost first, and `--max-credits` (20 by default) stops a read past it, as for props.
+- `alternate_spreads` and `alternate_totals` are of the same family as `spreads` and
+  `totals`, as `player_points_alternate` is of `player_points`. A line's fair chance is
+  the consensus of every book that prices it in either market, each counted once, since
+  one book's main line is often among another's alternates. A line a book shows with one
+  side is estimated from its main line, as a prop's is.
+- The hedge is looked for in each market of the family at the other book that the
+  Pennsylvania markets list has, at the longer price where the line is in two. Props gain
+  the same: a bet among one book's alternates can be hedged at the other's main line.
+- The report names them as alternate lines, apart from player props, and writes an
+  alternate spread's sign. Same-game parlays are still built from the main lines alone,
+  and the report says so for a promotion that takes them. The web app's form for adding a
+  promotion has a box to tick for each. A whole-number line can push, and the value does
+  not count that chance, for main lines as for alternates.
+- It was tested on made-up prices only.
+
 The parlay boost that grows with each leg
 ([#98](https://github.com/JustinGOrefice/SportsTools/issues/98)) was built on 2026-12-17:
 

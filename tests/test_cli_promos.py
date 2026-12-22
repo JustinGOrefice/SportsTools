@@ -775,6 +775,63 @@ def test_a_profit_boost_on_props_reads_its_game_and_says_what_the_read_used(
     assert "This read used 1 credit of The Odds API." in out
 
 
+ALTERNATE_BOOST = """
+[[promotion]]
+name = "Alternate total boost"
+book = "fanduel"
+kind = "profit_boost"
+boost = 50
+max_stake = 25
+markets = ["alternate_totals"]
+games = ["Chiefs"]
+expires = 2026-12-27
+"""
+
+
+def alternate_totals_json(*lines: tuple[float, float, float]) -> dict[str, Any]:
+    """Alternate totals: each line's points, then its over and its under in decimal odds."""
+    return market_json(
+        "alternate_totals",
+        [
+            {"name": name, "price": price, "point": point}
+            for point, over, under in lines
+            for name, price in (("Over", over), ("Under", under))
+        ],
+    )
+
+
+def test_a_profit_boost_on_alternate_totals_reads_its_game_and_hedges_at_the_other_book(
+    odds_api: FakeOddsApi, settings: Settings, promos: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    promos.write_text(ALTERNATE_BOOST, encoding="utf-8")
+    odds_api.routes[EVENT_ODDS_PATH] = event_json(
+        bookmakers=[
+            book_json("fanduel", "FanDuel", [alternate_totals_json((48.5, 2.9, 1.42))]),
+            book_json(
+                "draftkings",
+                "DraftKings",
+                [alternate_totals_json((44.5, 1.95, 1.87), (48.5, 2.65, 1.5))],
+            ),
+        ]
+    )
+
+    assert main(["promos"], settings=settings, odds=odds_api.client()) == 0
+
+    # Alternate lines are read one game at a time, as a prop is: only the game it names.
+    assert [request.partition("?")[0] for request in odds_api.requests] == [
+        EVENTS_PATH,
+        EVENT_ODDS_PATH,
+    ]
+    assert query(odds_api.requests[1])["markets"] == "alternate_totals"
+    out = capsys.readouterr().out.splitlines()
+    assert "    Over 48.5 +190 at FanDuel" in out
+    assert any(
+        line.startswith("    Hedge: ") and "Under 48.5 -200 at DraftKings" in line for line in out
+    )
+    assert "    Its alternate lines (alternate_totals) were priced in 1 of 1 game it covers." in out
+    assert "This read used 1 credit of The Odds API." in out
+
+
 def test_promos_cost_says_what_a_read_would_cost_and_reads_no_prices(
     odds_api: FakeOddsApi, settings: Settings, promos: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -788,7 +845,8 @@ def test_promos_cost_says_what_a_read_would_cost_and_reads_no_prices(
     assert capsys.readouterr().out.splitlines() == [
         "Reading the prices these promotions need costs at most 5 credits of The Odds API:",
         "  3 credits for the main markets of every game at once",
-        "  2 credits for 2 games read one at a time, for player props or a boosted price",
+        "  2 credits for 2 games read one at a time, for player props, alternate lines or a "
+        "boosted price",
         (
             "Prices read in the last ten minutes are reused at no cost and are not counted "
             "here, unless --refresh is given."
