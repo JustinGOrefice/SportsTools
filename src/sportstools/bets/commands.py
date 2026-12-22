@@ -105,6 +105,9 @@ OpenOdds = Callable[[], AbstractContextManager[OddsSource]]
 # such as with nothing to type on.
 Ask = Callable[[str], str | None]
 
+# The time now, read when a command starts and again when a question is answered.
+Clock = Callable[[], datetime]
+
 _TOTAL_SIDES = {"over": "Over", "under": "Under"}
 
 # No game is over this soon after its kickoff. A bet logged within it of being placed
@@ -383,17 +386,18 @@ def _game_options(parser: argparse.ArgumentParser, what: str) -> None:
 
 
 def run(
-    args: argparse.Namespace, settings: Settings, now: datetime, odds: OpenOdds, *, ask: Ask
+    args: argparse.Namespace, settings: Settings, clock: Clock, odds: OpenOdds, *, ask: Ask
 ) -> str:
     """Run one `bets` command and return what it has to say. `ask` asks before `bets remove`
-    removes a bet."""
+    removes a bet, and the clock is read again once it is answered."""
     path: Path = args.file or settings.bets_file
+    now = clock()
     changes: dict[str, Callable[[], str]] = {
         "add": lambda: _add(args, path, settings, now, odds),
         "import": lambda: _import(args.csv, path),
         "settle": lambda: _settle(args, path, now),
         "player": lambda: name_player(path, args.id, args.name, now, fields=OPTIONS),
-        "remove": lambda: _remove(args, path, now, ask),
+        "remove": lambda: _remove(args, path, clock, ask),
         "close": lambda: _close(args, path, now, odds),
         "link": lambda: _link(args, path, now, odds),
         "leg": lambda: _leg(args, path, now, odds),
@@ -1190,15 +1194,17 @@ def name_player(  # noqa: PLR0913 - `fields` names the caller's steps in its ans
     return text
 
 
-def _remove(args: argparse.Namespace, path: Path, now: datetime, ask: Ask) -> str:
+def _remove(args: argparse.Namespace, path: Path, clock: Clock, ask: Ask) -> str:
     """`bets remove`: show the bet and ask before removing it, unless `--yes` says not to.
 
     Only yes removes it. With nothing to read an answer from, such as under
     `docker compose exec -T`, the removal is refused, saying how to make it without asking.
 
     The log is not held while the question waits for an answer, since the web service and
-    the watches change it too. So the bet is removed only if it is still as it was shown.
+    the watches change it too. So the bet is removed only if it is still as it was shown, and
+    its history keeps when the answer came, not when the question was asked.
     """
+    now = clock()
     if args.yes:
         return remove_bet(path, args.id, args.reason, now)
     why = _reason(args.id, args.reason)
@@ -1216,7 +1222,7 @@ def _remove(args: argparse.Namespace, path: Path, now: datetime, ask: Ask) -> st
         )
     if answer.strip().lower() not in {"y", "yes"}:
         return f"Nothing was removed: bet #{bet.id} is still in the log."
-    return remove_bet(path, bet.id, why, now, shown=version(bet), asked=True)
+    return remove_bet(path, bet.id, why, clock(), shown=version(bet), asked=True)
 
 
 def _reason(bet_id: int, reason: str) -> str:

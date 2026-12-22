@@ -1061,18 +1061,28 @@ def odds_source(
 
 def run_bets(args: argparse.Namespace, settings: Settings, odds: OddsSource | None) -> int:
     """The bets commands. They need no Sleeper account, and a key only to read prices."""
-    now = current_time().astimezone(PENNSYLVANIA)
     refresh = getattr(args, "refresh", False)
     if args.action == "close" and args.watch:
         return watch_closes(args, settings, odds)
     try:
         print(
-            bets.run(args, settings, now, lambda: odds_source(settings, odds, refresh), ask=answer)
+            bets.run(
+                args,
+                settings,
+                pennsylvania_now,
+                lambda: odds_source(settings, odds, refresh),
+                ask=answer,
+            )
         )
     except (bets.BetsError, OddsError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
     return 0
+
+
+def pennsylvania_now() -> datetime:
+    """The time now, in Pennsylvania's zone, as the bets commands show and keep it."""
+    return current_time().astimezone(PENNSYLVANIA)
 
 
 def answer(question: str) -> str | None:
@@ -1099,7 +1109,7 @@ def watch_closes(args: argparse.Namespace, settings: Settings, odds: OddsSource 
             lambda: odds_source(settings, odds, refresh=True),
             lead=timedelta(minutes=args.lead),
             props=args.props,
-            clock=lambda: current_time().astimezone(PENNSYLVANIA),
+            clock=pennsylvania_now,
             sleep=pause,
             say=lambda line: print(line, flush=True),
         )
@@ -1146,7 +1156,7 @@ def main(  # noqa: PLR0913 - every argument after `argv` is a stand-in for tests
             args,
             settings,
             client=client,
-            clock=lambda: current_time().astimezone(PENNSYLVANIA),
+            clock=pennsylvania_now,
             sleep=pause,
         )
     betting: dict[str, Callable[[argparse.Namespace, Settings, OddsSource | None], int]] = {
@@ -1176,7 +1186,7 @@ def run_leagues(
             settings,
             client=client,
             dataset=dataset,
-            clock=lambda: current_time().astimezone(PENNSYLVANIA),
+            clock=pennsylvania_now,
             sleep=pause,
         )
     owns_client = client is None

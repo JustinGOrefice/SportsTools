@@ -1046,6 +1046,32 @@ def test_any_answer_but_yes_removes_nothing(
     assert not settings.bets_file.with_name("bets.history.csv").exists()
 
 
+def test_a_removal_keeps_when_the_answer_came_not_when_the_question_was_asked(
+    two_bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    answered = THURSDAY + timedelta(hours=3)
+
+    def hours_later() -> str:
+        """The question waits three hours for its answer."""
+        two_bets.at(answered)
+        return "y"
+
+    answering(monkeypatch, hours_later)
+
+    code = two_bets("remove", "1", "--reason", "logged twice")
+    capsys.readouterr()
+    refused = two_bets("settle", "1", "won")
+
+    assert (code, refused) == (0, 1)
+    assert [change.changed for change in read_history(settings.bets_file)] == [answered]
+    assert capsys.readouterr().err.startswith(
+        "error: bet #1 was removed from the log on Thu Dec 10, 7:00 PM EST"
+    )
+
+
 def test_a_removal_with_no_answer_to_read_says_how_to_make_it_without_the_question(
     two_bets: Bets,
     settings: Settings,
