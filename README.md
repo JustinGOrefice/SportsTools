@@ -340,8 +340,15 @@ Sent to 1 device.
   each slot. A notification has room only for the alerts that fit, and says how many more
   the page has.
 - It goes at normal urgency, as every notification here does, so a phone saving its
-  battery may show it a little late. The check 60 minutes before each round leaves room
-  for that.
+  battery may show it a little late. The check before each round, 60 minutes by default
+  or what `--lead` sets, leaves room for a short wait, not a long one: the push service
+  holds the notification only until the round's first kickoff and drops it if the phone
+  has not woken for it by then, while the watch still prints that it was sent. A phone
+  left still with its screen off for hours, in Android's Doze, wakes less and less often,
+  so this can happen.
+- An alert with no game, such as an empty slot or a starter on a bye, is sent once a week,
+  at the first check that finds it. A phone that misses it does not get it again that
+  week, but the Alerts page still lists it.
 - The lineups are read from Sleeper again at each check. The injury statuses are as old as
   Sleeper's player list, which is fetched at most once a day, so check the latest news.
 - When nflverse cannot be reached, the schedule it downloaded last stands in, if it is

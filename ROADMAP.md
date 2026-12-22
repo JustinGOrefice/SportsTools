@@ -1086,9 +1086,13 @@ It was tested with made-up leagues and a stand-in push service.
 Every notification has gone at normal urgency since 2026-12-21, when the owner chose it for
 all of them: the lineup alerts, which had gone at high, as well as the digest and the test.
 A phone saving its battery, as Android's Doze does, may show one a little late, and the
-alerts' check 60 minutes before each round of kickoffs leaves room for that.
-`push/webpush.py` sets it in one place, and nothing that sends chooses another. When each
-is sent is unchanged.
+alerts' check before each round of kickoffs, 60 minutes by default, leaves room for a short
+wait. Not for a long one: a phone left still for hours wakes less and less often, and the
+push service drops an alert it has not delivered by the round's first kickoff. An alert
+with no game, such as an empty slot, is sent once a week, so a phone that misses it does
+not get it again that week; the Alerts page still lists it. `push/webpush.py` sets the
+urgency in one place, and nothing that sends chooses another. When each notification is
+sent, and how long a push service holds it, is unchanged.
 
 ### Phase 5: Odds and promotion maximizer
 
