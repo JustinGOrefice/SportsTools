@@ -743,6 +743,40 @@ def test_the_log_page_says_what_the_command_line_says(
     assert page["notes"][-1] == BANKROLL_HELPLINE
 
 
+def test_the_log_page_says_what_the_bonus_bets_returned_as_the_command_line_does(
+    client: TestClient, settings: Settings, command_line: Any
+) -> None:
+    sunday = datetime(2026, 12, 6, 13, 0, tzinfo=EASTERN)
+    ended = {"placed": sunday, "kickoff": sunday, "settled": sunday.replace(hour=16)}
+    write_log(
+        settings.bets_file,
+        [
+            # A made-up bonus bet in the owner's own words, which gets no closing price.
+            settled("won", id=1, odds=150, stake=10, bonus_bet=True, event_id=None, **ended),
+            bet(id=2, stake=15),
+        ],
+    )
+
+    page = client.get("/api/bets").json()
+
+    report = [page["heading"], *flat(page["sections"]), page["open"], *page["notes"]]
+    assert report == [on_the_page(line) for line in command_line("bets", "report")]
+    found = [item for item in page["sections"] if item["text"] == "Bonus bets"]
+    assert len(found) == 1
+    assert [item["text"] for item in found[0]["items"]] == [
+        "1 bonus bet, $10.00 face value: 1 won, 0 lost.",
+        "Returned: $15.00 in cash, 150% ± 144% of face value (1 bet).",
+        "No worth at the close for 1 bet: 1 not matched to a game.",
+        # Named by the page's own forms, where the command line names its commands.
+        f"A bonus bet is valued at the close from its closing price, which takes "
+        f"{BETS_PAGE.needs}.",
+        (
+            "The promotions count a bonus bet at 70% of face value unless a promotion sets "
+            "its own, and these figures do not change that."
+        ),
+    ]
+
+
 def test_a_log_that_cannot_be_read_is_an_error_in_the_engines_words(
     client: TestClient, settings: Settings
 ) -> None:

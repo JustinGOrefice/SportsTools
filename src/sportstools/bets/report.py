@@ -1,4 +1,5 @@
-"""The bet log as text for the terminal: the list, the results and the closing-line value.
+"""The bet log as text for the terminal: the list, the results, the closing-line value and
+what the bonus bets returned.
 
 It shows the owner's real bets, so it is printed and never committed.
 """
@@ -8,6 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, tzinfo
 
 from sportstools.bets.bankroll import BUDGET, HELPLINE, LOSS_LIMIT, MAX_STAKE, Standing
+from sportstools.bets.bonus import BonusTally, Share, bonus_tally
 from sportstools.bets.closing import (
     AHEAD,
     BEHIND,
@@ -34,6 +36,7 @@ from sportstools.odds.models import (
     TOTALS,
     Usage,
 )
+from sportstools.promos.models import DEFAULT_BONUS_BET_VALUE
 from sportstools.promos.report import age, money, when
 
 RESULT_NAMES = {
@@ -52,9 +55,15 @@ NOTES = (
     "of bets says little: it takes hundreds for a win-loss record to mean anything.",
     "Closing-line value compares the price you took with the last price read at the same "
     "book before kickoff. A bet whose line moved is counted by the line alone. A boosted "
-    "bet is compared at the price before its boost, and the boost is shown apart.",
+    "bet is compared at the price before its boost, and the boost is shown apart. The "
+    "average edge is on a stake of your own money, so it leaves bonus bets out: a bonus "
+    "bet's win pays without its stake, and Bonus bets values them.",
     "The fair chance at the close is the average across the books read, with each book's "
     "margin removed. It is an estimate.",
+    "A bonus bet's worth at the close is what a win pays times the fair chance at the "
+    "close. It settles in a few dozen bets, where what bonus bets return in cash takes "
+    "hundreds: one at +400 returns nothing or four times its face value. Each ± is about "
+    "two standard errors, which covers about 95% of what chance alone does.",
     "Every bet is placed by you, by hand, in your own account, while in Pennsylvania.",
 )
 
@@ -93,7 +102,8 @@ class ClosingTally:
     # The bets whose line did not move, which are the ones a price can be compared on.
     same_line: int = 0
     price_gain: float = 0.0
-    # The bets among those with a fair chance at the close, and their summed edge.
+    # The bets among those with a fair chance at the close, and their summed edge. The
+    # edge is on a stake of the owner's own money, so a bonus bet is left out of it.
     with_fair: int = 0
     fair_edge: float = 0.0
     line_moved: int = 0
@@ -102,6 +112,8 @@ class ClosingTally:
     # The boosted bets among them, and how much more their boosts paid, summed.
     boosted: int = 0
     boost_gain: float = 0.0
+    # The bonus bets with a fair chance at the close, left out of the edge.
+    bonus_left_out: int = 0
 
 
 def tally(bets: Iterable[Bet]) -> Tally:
@@ -133,7 +145,7 @@ def tally(bets: Iterable[Bet]) -> Tally:
 def closing_tally(bets: Iterable[Bet]) -> ClosingTally:
     """Compare every bet that has a closing price with it."""
     verdicts = {AHEAD: 0, LEVEL: 0, BEHIND: 0}
-    same_line = with_fair = moved = timed = 0
+    same_line = with_fair = moved = timed = left_out = 0
     price_gain = fair_edge = boost_gain = 0.0
     boosted = 0
     lead = timedelta(0)
@@ -150,7 +162,9 @@ def closing_tally(bets: Iterable[Bet]) -> ClosingTally:
         else:
             same_line += 1
             price_gain += value.price_gain
-        if value.fair_edge is not None:
+        if value.fair_edge is not None and bet.bonus_bet:
+            left_out += 1
+        elif value.fair_edge is not None:
             with_fair += 1
             fair_edge += value.fair_edge
         before = lead_time(bet)
@@ -171,6 +185,7 @@ def closing_tally(bets: Iterable[Bet]) -> ClosingTally:
         timed,
         boosted,
         boost_gain,
+        left_out,
     )
 
 
@@ -437,6 +452,11 @@ def _closing(bets: Sequence[Bet], now: datetime | None, steps: Steps) -> list[st
             f"  At the closing fair chance, those bets had an average edge of "
             f"{total.fair_edge / total.with_fair:+.1%} ({count(total.with_fair, 'bet')})."
         )
+    if total.bonus_left_out:
+        lines.append(
+            f"  Left out of the edge: {count(total.bonus_left_out, 'bonus bet')} with a "
+            "closing fair chance, since a bonus bet's stake is not your money."
+        )
     if total.line_moved:
         lines.append(f"  The line itself moved on {count(total.line_moved, 'bet')}.")
     if total.boosted:
@@ -445,6 +465,67 @@ def _closing(bets: Sequence[Bet], now: datetime | None, steps: Steps) -> list[st
             f"before it. The boosts paid {total.boost_gain / total.boosted:+.1%} more on "
             "average."
         )
+    return lines
+
+
+def _share(figure: Share) -> str:
+    """A share of face value, with its margin when there is one: 64% ± 9%."""
+    text = f"{figure.share:.0%}"
+    return text if figure.margin is None else f"{text} ± {figure.margin:.0%}"
+
+
+def _without_close(total: BonusTally) -> str:
+    """The bonus bets with no worth at the close, by why, in words."""
+    reasons = [
+        (total.unmatched, "not matched to a game"),
+        (total.no_close, "with no closing price"),
+        (total.line_moved, "whose line moved"),
+        (total.no_fair, "with no fair chance read"),
+    ]
+    named = ", ".join(f"{number} {why}" for number, why in reasons if number)
+    return f"  No worth at the close for {count(total.without_close, 'bet')}: {named}."
+
+
+def _bonus(bets: Sequence[Bet], steps: Steps) -> list[str]:
+    """What the bonus bets returned and were worth at the close. Empty until one has been
+    won, lost or cashed out."""
+    total = bonus_tally(bets)
+    returned = total.returned
+    if returned is None:
+        return []
+    record = [f"{total.won} won", f"{total.lost} lost"]
+    if total.cashed_out:
+        record.append(f"{total.cashed_out} cashed out")
+    lines = [
+        "Bonus bets",
+        f"  {count(total.bets, 'bonus bet')}, {money(returned.face)} face value: "
+        f"{', '.join(record)}.",
+    ]
+    if total.returned_stake:
+        lines.append(
+            f"  Left out: {total.returned_stake} pushed or void. A push or a void gives a "
+            "bonus bet back, to be played again."
+        )
+    lines.append(
+        f"  Returned: {money(returned.amount)} in cash, {_share(returned)} of face value "
+        f"({count(returned.bets, 'bet')})."
+    )
+    if total.at_close is not None:
+        lines.append(
+            f"  Worth at the closing fair chance: {_share(total.at_close)} of face value "
+            f"({count(total.at_close.bets, 'bet')})."
+        )
+    if total.without_close:
+        lines.append(_without_close(total))
+    if total.unmatched:
+        lines.append(
+            f"  A bonus bet is valued at the close from its closing price, which takes "
+            f"{steps.needs}."
+        )
+    lines.append(
+        f"  The promotions count a bonus bet at {DEFAULT_BONUS_BET_VALUE:g}% of face value "
+        "unless a promotion sets its own, and these figures do not change that."
+    )
     return lines
 
 
@@ -457,12 +538,16 @@ def report_title(bets: Sequence[Bet], now: datetime) -> str:
 
 
 def report_sections(bets: Sequence[Bet], now: datetime | None = None, *, steps: Steps) -> list[str]:
-    """The results and the closing-line value, each as the lines the terminal shows.
+    """The results, the closing-line value and, once a bonus bet has ended, what the bonus
+    bets returned, each as the lines the terminal shows.
 
     With `now`, a parlay that can no longer get a closing price is not counted as one
     waiting for it. A step still to take is named as `steps` names it.
     """
-    return ["\n".join(_results(bets)), "\n".join(_closing(bets, now, steps))]
+    sections = ["\n".join(_results(bets)), "\n".join(_closing(bets, now, steps))]
+    if bonus := _bonus(bets, steps):
+        sections.append("\n".join(bonus))
+    return sections
 
 
 def open_line(bets: Sequence[Bet]) -> str | None:
@@ -479,7 +564,8 @@ REPORT_NOTES = (*NOTES, HELPLINE)
 
 
 def render_report(bets: Sequence[Bet], now: datetime) -> str:
-    """How the logged bets have done: return on the money staked, and closing-line value."""
+    """How the logged bets have done: return on the money staked, closing-line value and
+    what the bonus bets returned."""
     sections = [report_title(bets, now), *report_sections(bets, now, steps=COMMANDS)]
     if (waiting := open_line(bets)) is not None:
         sections.append(waiting)

@@ -117,6 +117,9 @@ class ClosingValue:
     # The edge at the closing fair chance once the boost is counted. None as `fair_edge`
     # is, and for a bet without a boost.
     boosted_edge: float | None = None
+    # The consensus fair chance of the closing line, a parlay's from its legs. None as
+    # `fair_edge` is.
+    fair: float | None = None
 
     @property
     def verdict(self) -> str:
@@ -638,7 +641,7 @@ def closing_value(bet: Bet) -> ClosingValue | None:
         fair_edge = edge(bet.price, closing_fair)
         if bet.boost is not None:
             boosted_edge = edge(bet.boosted_price, closing_fair)
-    return ClosingValue(0.0, price_gain, fair_edge, boost_gain, boosted_edge)
+    return ClosingValue(0.0, price_gain, fair_edge, boost_gain, boosted_edge, closing_fair)
 
 
 def lead_time(pick: Pick) -> timedelta | None:
