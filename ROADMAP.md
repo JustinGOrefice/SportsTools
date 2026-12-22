@@ -2116,6 +2116,81 @@ five legs:
   and SGPx), which stay open in #188. Nothing new is read. It was tested on made-up prices
   only.
 
+FanDuel's Early Win was measured for the NBA on 2026-12-21
+([#189](https://github.com/JustinGOrefice/SportsTools/issues/189)). It pays a moneyline as
+a win once the team leads by a margin at any point in the game, as in "10 up to win", so it
+is worth the chance the team gets that far ahead and still loses, on top of the
+moneyline's own chance:
+
+- **The data.** `scripts/early_win.py` joins two sources the owner allowed on 2026-12-21
+  (see "Data for other sports and Early Win"), each read from its documented download into
+  the tool's cache directory. Nothing fetched is committed: only the figures below are.
+  SportsDataverse's ESPN NBA play-by-play (Data: SportsDataverse (sportsdataverse.org),
+  CC BY 4.0) gives the score after each play. Its main release, `espn_nba_pbp`, has since
+  2026-12-11 ordered the plays within each second of the clock by stats.nba.com's order,
+  which makes it partly built on NBA.com, so the script reads
+  `espn_nba_pbp_pre_order_2026-12`, SportsDataverse's copy of the release taken on
+  2026-12-05, built from ESPN alone. Its betting lines are not read. Bet Better's set
+  (Bet Better (betbetter.world), [10.17632/5mygfmbjsj.1](https://doi.org/10.17632/5mygfmbjsj.1),
+  CC BY 4.0) gives each regular-season game's home win chance about 30 minutes before
+  tip-off, with the books' margins taken out, and the final score.
+- **The join.** By the day and the two teams, with ESPN's "LA Clippers" named "Los Angeles
+  Clippers", as Bet Better names them. Of Bet Better's 5,897 games from 2021-22 to
+  2026-03-13, 5,879 were kept (99.7%). One had no play-by-play for its day and teams, 6
+  ended the play-by-play on a score other than the final one, and 11 had a score that fell
+  at some point, all among the 20 games whose play-by-play keeps ESPN's own running score
+  rather than one rebuilt from the scoring plays. The play-by-play's other 266
+  regular-season games were 10 All-Star games, 233 played after Bet Better's file ends and
+  23 that Bet Better does not have.
+- **The model.** A game's margin is taken as a Brownian path from 0 at tip-off, drifting
+  so that the team ends ahead with its fair chance of winning, p, and wandering by a swing
+  of s points over the game. The reflection principle then gives the chance it leads by m
+  points at some point and still loses: exp(2zm/s) times the normal chance below
+  −2m/s − z, with z the normal quantile of p. A real margin moves in baskets and swings
+  more than its final spread suggests, so s is fitted on what happened, as a straight line
+  in the margin over margins of 5 to 20 points at once (`promos/early_win.py`). Each team
+  in each game counts once, and the errors come from whole games.
+- **Fitted and checked.** Fitted on 2021-22 to 2023-24 (3,663 games), the swing is
+  19.00 ± 0.26 points at a margin of 10, and 0.09 ± 0.03 less for each point more. On
+  2024-25 and 2025-26 to mid-March (2,216 games the fit did not see), it beats a constant
+  rate at every margin, by 3.4 to 126.5 in log-likelihood (43.6 at 10 points), and the
+  first three seasons' own rate in each band of p, by 1.3 to 7.5 (7.5 at 10). It runs a
+  little low at small margins: up by 10, 630 teams led and lost where it gives 589, 1.8
+  standard errors; up by 5, 1,328 against 1,270, 2.0. From 13 points up it is within 0.9
+  standard errors at every margin (up by 20, 46 against 52). Up by 10, by band of p:
+
+  | Team's closing chance | Team-games | Led by 10 and lost | Model |
+  | --- | --- | --- | --- |
+  | Under 20% | 440 | 15.7% | 16.4% ± 1.8 |
+  | 20% to 35% | 843 | 18.1% | 17.2% ± 1.3 |
+  | 35% to 50% | 933 | 19.2% | 15.9% ± 1.2 |
+  | 50% to 65% | 933 | 13.3% | 13.0% ± 1.1 |
+  | 65% to 80% | 843 | 10.4% | 9.4% ± 1.0 |
+  | 80% and up | 440 | 3.9% | 5.4% ± 1.1 |
+
+  One band, 35% to 50%, is 2.8 standard errors off. Up by 5, 15 and 20, no band is past
+  1.5.
+- **What is used.** The same line fitted on all five seasons (5,879 games), as the prop
+  links keep their whole-sample figures where the held-out seasons agree: a swing of
+  19.20 ± 0.21 points at a margin of 10, and 0.124 ± 0.026 less for each point more, from
+  19.8 at 5 points to 18.0 at 20. Up by 10, that gives 14.9% for an even game, 17.5% for a
+  team with a 20% chance and 7.2% for one with 80%. Margins of 5 to 20 points are taken.
+  Past 20 too few games went that way to check: over five seasons, 23 teams led by 25 and
+  lost. Fair chances from 6% to 94% are taken, the range of the closing chances measured
+  (5.7% to 94.3%, 87 team-games under 10%).
+- **What it does not show.** Over all five seasons, teams with a 10% to 20% chance led by
+  10 and lost 128 times where the figure used gives 160, 2.8 standard errors, and a little
+  less often than it gives at the other margins too, though in the two seasons held out
+  the band under 20% was within half a standard error. A third figure, letting the drift
+  differ from what p implies, fitted the first three seasons better but did worse on the
+  two held out (log-likelihood −14.1 over the margins), so it is not used. The figure for
+  a long underdog may be a little high. A lead counts at any point, overtime included:
+  of the teams that led by 5 and lost, 3 first led by 5 in overtime, and at 10 points or
+  more none did, so whether the promotion counts overtime changes nothing that was
+  measured from 10 up. The closing chance is Bet Better's, taken about 30 minutes before
+  tip-off. The tool uses the books' consensus when it reads the prices, which can be
+  earlier.
+
 ### Phase 6: Smart bets and tracking
 
 - The fair price for a market is the consensus across books with the margin removed. FanDuel
@@ -3859,6 +3934,16 @@ both on 2026-12-21 and allowed the files, on these conditions:
 Apart from those conditions, the research found games whose play-by-play ends on a score
 other than the final, so each game's last play-by-play score is to be checked against its
 final score before the game is used.
+
+Measuring Early Win found one more thing on 2026-12-21. Since 2026-12-11 the NBA's
+play-by-play release, `espn_nba_pbp`, places the plays within each second of the clock by
+stats.nba.com's order and rebuilds the running score in that order: its `order_source` says
+`v3_placement`, and it carries NBA.com's game and action numbers. That makes it partly
+built on NBA.com, which is ruled out below. SportsDataverse kept a copy of the release
+from before the change, `espn_nba_pbp_pre_order_2026-12`, built from ESPN alone, whose
+running score is ESPN's or rebuilt from ESPN's own scoring plays in ESPN's order, and
+`scripts/early_win.py` reads that. Its notes call it a copy for rolling back that no
+loader reads, so it may not stay.
 
 #### FiveThirtyEight and Neil Paine: not decided
 
