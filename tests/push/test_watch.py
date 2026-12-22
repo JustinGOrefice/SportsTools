@@ -359,6 +359,34 @@ def test_on_a_rounds_last_try_the_alerts_with_a_game_go_after_a_failed_first() -
     ]
 
 
+def test_a_last_try_whose_alerts_with_no_game_went_says_nothing_of_them() -> None:
+    # Too near the kickoff for a second try. The empty slot reaches the phone, and only the
+    # round's own notification does not.
+    harness = Harness(SUNDAY - timedelta(minutes=3), SUNDAY)
+    out = player("Sunday Back", "RB", 20.0, team="KC", injury_status="Out")
+    harness.lineups = [("Main League", team_lineup([("RB", out), ("WR", None)]))]
+    harness.answers = [SENT, FAILED]
+
+    lines = harness.run()
+
+    assert lines[1].endswith(
+        "1 lineup alert for week 15\n"
+        "Main League, WR: Nobody starts here.\n"
+        "Sent to 1 device.\n"
+        "1 lineup alert before Sun 1:00 PM EST\n"
+        "Main League, RB: Sunday Back is listed Out.\n"
+        "Not sent: its push service answered HTTP 503.\n"
+        "Not tried again before this kickoff."
+    )
+    # Nor when the round has no alerts with no game at all.
+    alone = Harness(SUNDAY - timedelta(minutes=3), SUNDAY)
+    alone.lineups = [("Main League", team_lineup([("RB", out)]))]
+    alone.answers = [FAILED]
+    assert alone.run()[1].endswith(
+        "Not sent: its push service answered HTTP 503. Not tried again before this kickoff."
+    )
+
+
 def test_when_only_the_second_notification_fails_only_it_is_sent_again() -> None:
     harness = Harness(THURSDAY - LEAD, THURSDAY)
     harness.answers = [SENT, Sent("Not sent: its push service answered HTTP 503.", again=True)]
