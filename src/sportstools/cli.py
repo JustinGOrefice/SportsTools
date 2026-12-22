@@ -1117,6 +1117,10 @@ END_TYPED_WITH_ENTER = sys.platform == "win32"
 # this long.
 TYPED_MOST = 4096
 
+# What Windows PowerShell puts before what it pipes when its $OutputEncoding is UTF-8 with
+# one, as `[Text.Encoding]::UTF8` is: no part of the answer.
+BYTE_ORDER_MARK = "\ufeff"
+
 
 def answer(question: str) -> str | bets.NoAnswer:
     """What is typed in answer to the question, or why there is none. `docker compose exec -T`
@@ -1133,7 +1137,9 @@ def answer(question: str) -> str | bets.NoAnswer:
     `< /dev/null` or `ssh -n` gives it. That is `NoAnswer.ENDED`. An input that cannot be
     read at all is `NoAnswer.UNREADABLE`: one opened only for writing, as nohup leaves it,
     one closed since the command started, or none, as `<&-` leaves Python. With none, the
-    question is not shown, since nothing could answer it.
+    question is not shown, since nothing could answer it. The byte order mark Windows
+    PowerShell can put before what it pipes is left out, so `'y' |` is y and `@() |` ends
+    the input with nothing before it, as they are without one.
 
     The answer is read as `read_line` reads it, not with `input()`, which would print the
     question on stderr at a terminal and take an answer ended with Ctrl+D as if its last
@@ -1147,7 +1153,7 @@ def answer(question: str) -> str | bets.NoAnswer:
         return bets.NoAnswer.UNREADABLE
     print(question, end="", flush=True)
     try:
-        line = read_line()
+        line = read_line().removeprefix(BYTE_ORDER_MARK)
     except KeyboardInterrupt, UnicodeDecodeError:  # Ctrl+C, or bytes that are not text
         print(flush=True)
         return ""

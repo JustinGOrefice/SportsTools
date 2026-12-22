@@ -1280,6 +1280,16 @@ def empty_pipe(folder: Path) -> Iterator[TextIO]:
 
 
 @contextmanager
+def byte_order_mark(folder: Path) -> Iterator[TextIO]:
+    """What Windows PowerShell's `@() |` sends when its $OutputEncoding is UTF-8 with a byte
+    order mark: the mark alone, which is no answer."""
+    answers = folder / "answers"
+    answers.write_bytes(b"\xef\xbb\xbf")
+    with answers.open(encoding="utf-8") as stdin:
+        yield stdin
+
+
+@contextmanager
 def not_text(folder: Path) -> Iterator[TextIO]:
     """An answer read that is not text in the input's encoding, as from `printf '\\xff\\n' |`."""
     answers = folder / "answers"
@@ -1318,6 +1328,7 @@ def closed_file(folder: Path) -> Iterator[TextIO]:
 REAL_INPUTS: list[tuple[Callable[[Path], AbstractContextManager[TextIO]], int, str, list[str]]] = [
     (null_device, 0, ENDED, [NOT_REMOVED]),
     (empty_pipe, 0, ENDED, [NOT_REMOVED]),
+    (byte_order_mark, 0, ENDED, [NOT_REMOVED]),
     (not_text, 0, "", [NOT_REMOVED]),
     (write_only, 1, UNREADABLE, []),
     (closed_descriptor, 1, UNREADABLE, []),
@@ -1334,10 +1345,10 @@ def test_a_real_input_with_no_yes_to_read_removes_nothing(
     real: tuple[Callable[[Path], AbstractContextManager[TextIO]], int, str, list[str]],
 ) -> None:
     """Read from a real file or pipe, not a stand-in, as the command reads it. The input's
-    end with nothing before it warns. Windows says its null device is a terminal, yet
-    `< NUL` gives no answer there, as `< /dev/null` does elsewhere. What is read but is not
-    text is no, as any answer but yes is. An input that cannot be read at all is an error.
-    The log and its history are left as they were."""
+    end with nothing before it warns, as does a byte order mark alone. Windows says its null
+    device is a terminal, yet `< NUL` gives no answer there, as `< /dev/null` does elsewhere.
+    What is read but is not text is no, as any answer but yes is. An input that cannot be
+    read at all is an error. The log and its history are left as they were."""
     (opened, exit_code, said, after) = real
     kept = on_disk(settings)
     with opened(settings.bets_file.parent) as stdin:
@@ -1447,12 +1458,15 @@ def test_the_question_s_line_is_ended_when_its_answer_is_not_typed_at_a_terminal
 
 # What a file or a pipe holds in answer, and the bets left in the log: y or yes with no line
 # end after it, as `printf y |` gives and as y then Ctrl+D twice arrives through
-# `docker compose exec -T` or `ssh` without `-t`; and y or yes with one, as `echo y |` gives.
+# `docker compose exec -T` or `ssh` without `-t`; y or yes with one, as `echo y |` gives;
+# and y with one after a byte order mark, as Windows PowerShell's `'y' |` gives when its
+# $OutputEncoding is UTF-8 with one.
 READ_TO_THE_END = [
     (b"y", [1, 2]),
     (b"yes", [1, 2]),
     (b"y\n", [1]),
     (b"yes\r\n", [1]),
+    (b"\xef\xbb\xbfy\r\n", [1]),
 ]
 
 
