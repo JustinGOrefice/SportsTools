@@ -120,8 +120,12 @@ class LeagueOut(Schema):
 
 class TeamSummary(Schema):
     league: LeagueOut
-    # None when the user has no team in the league, or the team has no players.
+    # None when there are no start/sit calls, and `skipped` says why.
     summary: str | None
+    # Why there are no calls: the league's season is over, Sleeper lists no game for the
+    # team in a playoff week, the user has no team in the league or the team has no
+    # players. None when there are calls.
+    skipped: str | None
     recommended_points: float | None
     changes: int
     coin_flips: int
@@ -148,8 +152,9 @@ class LineupPage(Schema):
     weeks: list[int]
     current_week: int
     generated: datetime
-    # None when the user has no team in the league, or the team has no players.
+    # None when there are no start/sit calls, and `skipped` says why, as `TeamSummary` does.
     lineup: LineupOut | None
+    skipped: str | None
     notes: list[str]
     # How old the injury statuses and the projections' data are, in the report's words.
     data_age: list[str]
@@ -591,6 +596,7 @@ def team_summary(team: TeamAdvice, alerts: int = 0) -> TeamSummary:
     return TeamSummary(
         league=league_out(team.entry),
         summary=lineup.summary if lineup else None,
+        skipped=lineup_report.remark(team),
         recommended_points=lineup.recommended_points if lineup else None,
         changes=len(lineup.changes) if lineup else 0,
         coin_flips=sum(call.coin_flip for call in lineup.calls) if lineup else 0,
@@ -739,6 +745,7 @@ def alerts_page(report: AlertReport, weeks: Weeks) -> AlertsPage:
 def lineup_page(report: Report, weeks: Weeks) -> LineupPage:
     """The page for the one league in the report."""
     team = report.teams[0]
+    lineup = lineup_out(team.advice)
     return LineupPage(
         league=league_out(team.entry),
         season=report.season,
@@ -746,9 +753,14 @@ def lineup_page(report: Report, weeks: Weeks) -> LineupPage:
         weeks=list(weeks.choices),
         current_week=weeks.current,
         generated=report.generated,
-        lineup=lineup_out(team.advice),
+        lineup=lineup,
+        skipped=lineup_report.remark(team),
         notes=[*report.notes, ATTRIBUTION],
-        data_age=[*report.freshness, *([freshness.TEAM_WARNING] if report.stale else [])],
+        # The warning under a team is about its calls, so a team without them has none.
+        data_age=[
+            *report.freshness,
+            *([freshness.TEAM_WARNING] if report.stale and lineup is not None else []),
+        ],
         stale=report.stale,
         statuses_as_of=report.data_age.statuses_as_of if report.data_age else None,
         projections_as_of=report.data_age.projections_as_of if report.data_age else None,

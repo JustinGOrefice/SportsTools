@@ -316,6 +316,27 @@ two things:
 It was run again that day once the changes were marked, and the two that were coin flips
 said so, on the command line and in the service's answer.
 
+From 2026-12-21 a team whose lineup decides nothing gets no calls, only the reason, on the
+command line, the Lineup tab and the leagues page
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). Until then such a team was
+still told of changes to make:
+
+- In a week of the league's playoffs, a team Sleeper lists no game for, while it pairs
+  other teams, has a bye or is out. The rule and its words are the lineup alerts', in
+  `lineup/alerts.py`, and both read them from there. A later round Sleeper has not paired
+  yet pairs nobody, so it still gets calls, and the alerts now check it too.
+- After the league's last playoff week, from its settings, its season is over, and the
+  calls and the alerts say so with the week its playoffs ended. The waiver targets still
+  look at such a week, which is left for later.
+- The web app's own "This team has no players." gave way to the engine's words, which the
+  service now sends with the reason for any team without calls.
+- The weekly digest takes the reason from the calls, so a team without a game keeps its
+  line, and a league whose season is over gets a line that says so. The rule for a team
+  with no players is the alerts' too: one with only reserve or taxi players has nobody to
+  start, so it is told that before anything is said of its game.
+
+It was tested with made-up leagues only. No result is recorded here.
+
 Still to do: look at the page on a phone.
 
 ### Phase 3: Waiver wire
@@ -2889,7 +2910,10 @@ rough order of value for the effort:
    - Each alert names the bench players who could take the slot. Which to start is left
      to `start-sit`.
    - A best-ball league is skipped, and so is a team Sleeper lists no game for in the
-     league's playoffs, by the reading of the matchups the performance review uses.
+     league's playoffs, by the reading of the matchups the performance review uses. Since
+     2026-12-21 a round Sleeper has not paired yet is checked, every league is skipped once
+     its last playoff week is over, and the start/sit calls skip both cases in the same
+     words, as Phase 2 records.
    - The injury statuses are as old as Sleeper's player list, which Sleeper asks to be
      fetched at most once a day. The client now says when it fetched the list, and the
      report shows it.

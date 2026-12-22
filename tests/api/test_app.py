@@ -14,6 +14,7 @@ from sportstools.bets.log import write_log
 from sportstools.config import Settings
 from sportstools.exposure import report as exposure_report
 from sportstools.lineup import alerts, matchup_report, playoffs_report
+from sportstools.lineup import report as lineup_report
 from sportstools.places import WEB_APP
 from sportstools.projections.models import Dataset
 from sportstools.projections.nflverse import ATTRIBUTION, NflverseError
@@ -100,7 +101,10 @@ def test_overview_lists_every_league(client: TestClient) -> None:
         "team_name": "Synthetic Squad",
         "record": "8-5-1",
     }
-    assert team["summary"] == "Projected points: 65.3. No changes to make."
+    assert (team["summary"], team["skipped"]) == (
+        "Projected points: 65.3. No changes to make.",
+        None,
+    )
     assert team["recommended_points"] == pytest.approx(65.34, abs=0.01)
     # The starter at FLEX is listed questionable, and the cut for it leaves his call close.
     assert (team["changes"], team["coin_flips"]) == (0, 1)
@@ -114,6 +118,7 @@ def test_overview_lists_every_league(client: TestClient) -> None:
             "record": None,
         },
         "summary": None,
+        "skipped": "You have no team in this league.",
         "recommended_points": None,
         "changes": 0,
         "coin_flips": 0,
@@ -272,7 +277,7 @@ def test_lineup_for_a_league_without_a_team(client: TestClient) -> None:
     body = client.get(f"/api/leagues/{OTHER_LEAGUE_ID}/lineup").json()
 
     assert body["league"]["team_name"] is None
-    assert body["lineup"] is None
+    assert (body["lineup"], body["skipped"]) == (None, lineup_report.NO_TEAM)
 
 
 def test_lineup_for_a_team_without_players(recorder: Recorder, client: TestClient) -> None:
@@ -283,9 +288,86 @@ def test_lineup_for_a_team_without_players(recorder: Recorder, client: TestClien
     ]
 
     body = client.get(LINEUP).json()
+    team = client.get("/api/overview").json()["teams"][0]
 
     assert body["league"]["team_name"] == "Synthetic Squad"
-    assert body["lineup"] is None
+    assert (body["lineup"], body["skipped"]) == (None, lineup_report.NO_PLAYERS)
+    assert (team["summary"], team["skipped"]) == (None, lineup_report.NO_PLAYERS)
+
+
+def out_of_the_playoffs(recorder: Recorder) -> None:
+    """Sleeper pairs two other teams in week 15, the league's first playoff week, and not
+    yours: it is out, or has a bye."""
+    recorder.sleeper.routes[f"/league/{LEAGUE_ID}/matchups/15"] = [
+        {"roster_id": 1, "matchup_id": None},
+        {"roster_id": 2, "matchup_id": 1},
+        {"roster_id": 3, "matchup_id": 1},
+    ]
+
+
+def test_a_team_without_a_game_in_the_playoffs_gets_only_the_reason(
+    recorder: Recorder, client: TestClient
+) -> None:
+    out_of_the_playoffs(recorder)
+
+    team = client.get("/api/overview").json()["teams"][0]
+    body = client.get(LINEUP).json()
+
+    # The same reason, in the same words, as the alerts give.
+    assert (team["summary"], team["skipped"]) == (None, alerts.NO_GAME)
+    assert (team["changes"], team["coin_flips"], team["alerts"]) == (0, 0, 0)
+    assert (body["lineup"], body["skipped"]) == (None, alerts.NO_GAME)
+    assert client.get(ALERTS).json()["teams"][0]["remark"] == alerts.NO_GAME
+
+
+def test_a_team_without_calls_is_not_warned_about_their_confidence(
+    recorder: Recorder, tmp_path: Path
+) -> None:
+    out_of_the_playoffs(recorder)
+    recorder.fetched = NOW - timedelta(hours=3)
+    settings = make_settings(tmp_path, status_max_age=timedelta(hours=2))
+
+    body = make_client(make_engine(recorder, settings)).get(LINEUP).json()
+
+    assert body["stale"] is True
+    (only,) = body["data_age"]
+    assert only.startswith("Injury statuses are out of date:")
+
+
+def after_the_final(recorder: Recorder) -> None:
+    """The made-up league with four teams in its playoffs, over weeks 13 and 14."""
+    routes = recorder.sleeper.routes
+    over = league_json(settings={"playoff_week_start": 13, "playoff_teams": 4})
+    routes[f"/user/{USER_ID}/leagues/nfl/2026"] = [over]
+    routes[f"/league/{LEAGUE_ID}"] = over
+
+
+def test_after_the_league_s_final_its_season_is_over(
+    recorder: Recorder, client: TestClient
+) -> None:
+    after_the_final(recorder)
+
+    team = client.get("/api/overview").json()["teams"][0]
+    body = client.get(LINEUP).json()
+
+    over = "This league's season is over: its playoffs ended in week 14."
+    assert alerts.season_over(14) == over
+    assert (team["summary"], team["skipped"], team["alerts"]) == (None, over, 0)
+    assert (body["lineup"], body["skipped"]) == (None, over)
+    assert client.get(ALERTS).json()["teams"][0]["remark"] == over
+
+
+def test_a_playoff_round_sleeper_has_not_paired_yet_still_gets_calls(
+    recorder: Recorder, client: TestClient
+) -> None:
+    # Next week's round waits on this week's games, so Sleeper pairs nobody in it yet.
+    without_games(recorder, 16)
+
+    body = client.get(LINEUP, params={"week": 16}).json()
+
+    assert body["skipped"] is None
+    assert body["lineup"]["summary"].startswith("Projected points: ")
+    assert client.get(ALERTS, params={"week": 16}).json()["teams"][0]["remark"] is None
 
 
 def test_waivers_rank_the_targets_with_a_drop_and_a_bid(client: TestClient) -> None:

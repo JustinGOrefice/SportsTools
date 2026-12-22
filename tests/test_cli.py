@@ -717,6 +717,100 @@ def test_start_sit_for_a_team_without_players(
     )
 
 
+@pytest.mark.usefixtures("friday")
+def test_start_sit_for_a_team_with_no_game_in_the_playoffs(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Week 15 is the league's first playoff week. Sleeper pairs the rival and not you.
+    sleeper.routes[f"/league/{LEAGUE_ID}/matchups/15"][0]["matchup_id"] = None
+
+    code = main(
+        ["start-sit", "--league", LEAGUE_ID],
+        settings=settings,
+        client=sleeper.client(clock=clock_at(FETCHED)),
+        dataset=standard_dataset(),
+    )
+
+    assert code == 0
+    # The alerts' words, with no calls under them.
+    assert capsys.readouterr().out == (
+        f"{CURRENT_STATUSES}"
+        "Synthetic League (2026), week 15: Synthetic Squad\n"
+        "  Sleeper lists no game for this team this week, which is in the league's playoffs, "
+        "so its lineup decides nothing.\n"
+        f"{START_SIT_FOOTER}"
+    )
+
+
+@pytest.mark.usefixtures("friday")
+def test_start_sit_for_a_team_of_only_reserve_players_without_a_playoff_game(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Nobody to start, as the alerts count players, so start/sit says that before the game.
+    roster = sleeper.routes[f"/league/{LEAGUE_ID}/rosters"][0]
+    roster.update(starters=None, players=["107"], reserve=["107"])
+    sleeper.routes[f"/league/{LEAGUE_ID}/matchups/15"][0]["matchup_id"] = None
+
+    code = main(
+        ["start-sit", "--league", LEAGUE_ID],
+        settings=settings,
+        client=sleeper.client(clock=clock_at(FETCHED)),
+        dataset=standard_dataset(),
+    )
+
+    assert code == 0
+    assert capsys.readouterr().out == (
+        f"{CURRENT_STATUSES}"
+        "Synthetic League (2026), week 15: Synthetic Squad\n"
+        "  This team has no players.\n"
+        f"{START_SIT_FOOTER}"
+    )
+    assert not any("/matchups/" in request for request in sleeper.requests)
+
+
+@pytest.mark.usefixtures("friday")
+def test_start_sit_once_the_league_s_season_is_over(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Four teams play two playoff rounds from week 13, so the final was in week 14.
+    over = league_json(settings={"playoff_week_start": 13, "playoff_teams": 4})
+    sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"][0] = over
+
+    code = main(
+        ["start-sit", "--league", LEAGUE_ID],
+        settings=settings,
+        client=sleeper.client(clock=clock_at(FETCHED)),
+        dataset=standard_dataset(),
+    )
+
+    assert code == 0
+    assert capsys.readouterr().out == (
+        f"{CURRENT_STATUSES}"
+        "Synthetic League (2026), week 15: Synthetic Squad\n"
+        "  This league's season is over: its playoffs ended in week 14.\n"
+        f"{START_SIT_FOOTER}"
+    )
+
+
+@pytest.mark.usefixtures("friday")
+def test_start_sit_reads_no_games_before_the_playoffs(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    later = league_json(settings={"playoff_week_start": 16})
+    sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"][0] = later
+
+    code = main(
+        ["start-sit", "--league", LEAGUE_ID],
+        settings=settings,
+        client=sleeper.client(clock=clock_at(FETCHED)),
+        dataset=standard_dataset(),
+    )
+
+    assert code == 0
+    assert "Recommended lineup" in capsys.readouterr().out
+    assert not any("/matchups/" in request for request in sleeper.requests)
+
+
 def test_start_sit_needs_a_week_with_games(
     sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:

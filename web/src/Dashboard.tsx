@@ -7,6 +7,8 @@ import { useReport } from "./useReport";
 
 function TeamCard({ team, week }: { team: TeamSummary; week: number | undefined }) {
   const { league } = team;
+  // A team without calls shows only why, with no tags under it.
+  const line = team.summary ?? team.skipped;
   return (
     <li className="card">
       <a className="league" href={links.lineup(league.league_id, week)}>
@@ -19,9 +21,9 @@ function TeamCard({ team, week }: { team: TeamSummary; week: number | undefined 
             {league.record && ` · ${league.record}`}
           </span>
         )}
-        {league.team_name !== null && (
+        {league.team_name !== null && line !== null && (
           <span>
-            <Prose text={team.summary ?? "This team has no players."} />
+            <Prose text={line} />
           </span>
         )}
         {team.summary !== null && (

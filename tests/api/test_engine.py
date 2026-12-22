@@ -26,7 +26,10 @@ def test_overview_covers_every_league(engine: Engine) -> None:
     ]
 
 
-def test_lineup_and_waivers_cover_one_league(engine: Engine) -> None:
+def test_lineup_and_waivers_cover_one_league(recorder: Recorder, engine: Engine) -> None:
+    # Week 16 is in the playoffs, whose next round Sleeper has not paired yet.
+    recorder.sleeper.routes[f"/league/{LEAGUE_ID}/matchups/16"] = []
+
     lineup = engine.lineup(LEAGUE_ID, 16)
     waivers = engine.waivers(LEAGUE_ID)
 

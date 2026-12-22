@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -15,13 +16,17 @@ from sportstools.lineup.alerts import (
     Problem,
     TeamAlerts,
     find_alerts,
+    has_lineup_players,
+    in_playoffs,
+    no_game,
     remark,
     render_text,
+    season_over,
     team_alerts,
 )
 from sportstools.projections.models import Game, Schedule
-from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
-from sportstools.sleeper.models import League, Matchup
+from sportstools.sleeper.lineup import LeagueLineup, LineupSlot, TeamLineup
+from sportstools.sleeper.models import TWO_WEEK_FINAL, League, Matchup
 from tests.fakes import league_json
 from tests.lineup.builders import BEFORE, KICKOFF, player, team_lineup
 
@@ -188,6 +193,36 @@ def test_a_team_without_players_is_skipped() -> None:
     assert team_alerts(entry(nobody), SIDE, WEEK).skipped == NO_PLAYERS
 
 
+def test_a_team_of_only_reserve_and_taxi_players_has_nobody_to_start() -> None:
+    listed = team_lineup([("RB", player("Hurt", "RB", 9.0))], bench=[player("Rookie", "WR", 4.0)])
+    hurt, rookie = listed.starters[0].player, listed.bench[0]
+    assert hurt is not None
+    nobody = replace(
+        listed, starters=(LineupSlot("RB", None),), bench=(), reserve=(hurt,), taxi=(rookie,)
+    )
+
+    found = has_lineup_players(nobody)
+    # It says so before it looks for a game, as start/sit does.
+    team = team_alerts(entry(nobody, playoff_week_start=15), None, WEEK)
+
+    assert found is False
+    assert team.skipped == NO_PLAYERS
+
+
+@pytest.mark.parametrize(
+    "lineup",
+    [
+        team_lineup([("RB", player("Rush", "RB", 9.0))]),
+        # A bench player is someone to start, with every slot empty.
+        EMPTY_SLOT_LINEUP,
+    ],
+)
+def test_a_starter_or_a_bench_player_is_someone_to_start(lineup: TeamLineup) -> None:
+    found = has_lineup_players(lineup)
+
+    assert found is True
+
+
 @pytest.mark.parametrize("matchup", [None, Matchup(roster_id=1)])
 def test_a_team_without_a_game_in_the_playoffs_is_skipped(matchup: Matchup | None) -> None:
     team = team_alerts(entry(EMPTY_SLOT_LINEUP, playoff_week_start=15), matchup, WEEK)
@@ -201,6 +236,73 @@ def test_a_regular_season_week_is_checked_with_or_without_a_game(start: int | No
 
     assert team.skipped is None
     assert [alert.problem for alert in team.alerts] == [Problem.EMPTY]
+
+
+@pytest.mark.parametrize("matchup", [None, Matchup(roster_id=1)])
+def test_a_playoff_round_sleeper_has_not_paired_yet_is_checked(matchup: Matchup | None) -> None:
+    """A later round waits on the one before, so Sleeper pairs nobody in it until then."""
+    league = entry(EMPTY_SLOT_LINEUP, playoff_week_start=15)
+
+    team = team_alerts(league, matchup, WEEK, paired=False)
+
+    assert team.skipped is None
+    assert [alert.problem for alert in team.alerts] == [Problem.EMPTY]
+
+
+@pytest.mark.parametrize(
+    ("settings", "week", "expected"),
+    [
+        # Four teams play two rounds, so the playoffs of weeks 13 and 14 end in week 14.
+        ({"playoff_week_start": 13, "playoff_teams": 4}, 15, "its playoffs ended in week 14."),
+        ({"playoff_week_start": 13, "playoff_teams": 4}, 18, "its playoffs ended in week 14."),
+        # A final over two weeks ends a week later.
+        (
+            {"playoff_week_start": 14, "playoff_teams": 4, "playoff_round_type": TWO_WEEK_FINAL},
+            17,
+            "its playoffs ended in week 16.",
+        ),
+    ],
+)
+def test_after_the_league_s_last_playoff_week_its_season_is_over(
+    settings: dict[str, int], week: int, expected: str
+) -> None:
+    over = no_game(league(**settings), week, None, paired=False)
+
+    assert over == f"This league's season is over: {expected}"
+    # Sleeper may still list the team in a game, and it is over all the same.
+    assert no_game(league(**settings), week, SIDE, paired=True) == over
+
+
+@pytest.mark.parametrize(
+    ("settings", "week"),
+    [
+        # The last playoff week itself is still played.
+        ({"playoff_week_start": 13, "playoff_teams": 4}, 14),
+        # Without the number of playoff teams the last week is not known.
+        ({"playoff_week_start": 13}, 18),
+        ({"playoff_week_start": 0, "playoff_teams": 4}, 18),
+    ],
+)
+def test_a_season_is_not_over_until_its_last_playoff_week_is_known_and_past(
+    settings: dict[str, int], week: int
+) -> None:
+    assert no_game(league(**settings), week, SIDE, paired=True) is None
+
+
+def test_a_league_whose_season_is_over_is_skipped() -> None:
+    over = entry(EMPTY_SLOT_LINEUP, playoff_week_start=13, playoff_teams=4)
+
+    assert team_alerts(over, SIDE, WEEK).skipped == season_over(14)
+
+
+@pytest.mark.parametrize(
+    ("start", "week", "expected"),
+    [(15, 15, True), (15, 18, True), (15, 14, False), (0, 15, False), (None, 15, False)],
+)
+def test_the_playoffs_run_from_their_first_week(
+    start: int | None, week: int, expected: bool
+) -> None:
+    assert in_playoffs(league(playoff_week_start=start), week) is expected
 
 
 def test_the_remark_is_why_a_team_was_skipped_or_that_nothing_needs_fixing() -> None:

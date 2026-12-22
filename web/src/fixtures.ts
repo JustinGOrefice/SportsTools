@@ -76,6 +76,7 @@ export const overview: Overview = {
     {
       league,
       summary: "Projected points: 61.0 now, 66.6 with these changes (+5.6).",
+      skipped: null,
       recommended_points: 66.6,
       changes: 1,
       coin_flips: 2,
@@ -84,6 +85,7 @@ export const overview: Overview = {
     {
       league: noTeam,
       summary: null,
+      skipped: "You have no team in this league.",
       recommended_points: null,
       changes: 0,
       coin_flips: 0,
@@ -182,6 +184,7 @@ export const lineupPage: LineupPage = {
       },
     ],
   },
+  skipped: null,
   notes: [
     "A call within 5 percentage points of 50% is a coin flip.",
     "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). Player ids: DynastyProcess.",

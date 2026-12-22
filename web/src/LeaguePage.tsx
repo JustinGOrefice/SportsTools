@@ -378,8 +378,11 @@ function LineupTab({ leagueId, week }: TabProps) {
           />
           <DataAge lines={page.data_age} stale={page.stale} />
           {page.lineup !== null && <LineupSection lineup={page.lineup} />}
-          {page.lineup === null && page.league.team_name !== null && (
-            <p>This team has no players.</p>
+          {/* Without a team, the line under the heading has said so already. */}
+          {page.lineup === null && page.league.team_name !== null && page.skipped !== null && (
+            <p>
+              <Prose text={page.skipped} />
+            </p>
           )}
           <Notes notes={page.notes} />
         </>

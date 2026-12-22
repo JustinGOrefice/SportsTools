@@ -23,13 +23,14 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
+from sportstools.lineup.playoffs import last_playoff_week
 from sportstools.places import COMMANDS, Places, capital
 from sportstools.projections.models import Schedule
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.projections.outlook import RULED_OUT
 from sportstools.promos.report import when
 from sportstools.sleeper.lineup import LeagueLineup, LineupPlayer, TeamLineup
-from sportstools.sleeper.models import Matchup, RosterSlots
+from sportstools.sleeper.models import League, Matchup, RosterSlots
 
 SLOT_WIDTH = 12
 
@@ -44,6 +45,11 @@ LOCKED = "Every game this week has kicked off, so the lineup is locked."
 NOTHING_TO_FIX = (
     "Nothing to fix: every starter whose game is still to come has a game and no injury listed."
 )
+
+
+def season_over(last: int) -> str:
+    """Why no lineup is looked at after a league's playoffs, which ended in week `last`."""
+    return f"This league's season is over: its playoffs ended in week {last}."
 
 
 def _free_agents(places: Places) -> str:
@@ -217,19 +223,56 @@ def _this_week(player: LineupPlayer, context: GameWeek) -> tuple[Problem, str] |
     return None
 
 
-def team_alerts(entry: LeagueLineup, matchup: Matchup | None, context: GameWeek) -> TeamAlerts:
-    """The alerts for one team. `matchup` is its side of the week, if Sleeper lists one."""
+def has_lineup_players(lineup: TeamLineup) -> bool:
+    """Whether a team has anyone to set in its lineup: a starter, or a player on its bench.
+
+    A player on its reserve or taxi list cannot start, so a team of only those has no
+    players to the alerts, and to the start/sit calls.
+    """
+    return any(item.player for item in lineup.starters) or bool(lineup.bench)
+
+
+def in_playoffs(league: League, week: int) -> bool:
+    """Whether `week` is one of the league's playoff weeks, or comes after them."""
+    # Sleeper gives 0 to a league without playoffs.
+    start = league.settings.playoff_week_start or 0
+    return 0 < start <= week
+
+
+def no_game(league: League, week: int, matchup: Matchup | None, paired: bool) -> str | None:
+    """Why a team's lineup decides nothing in `week`. None when it may decide a game.
+
+    After the league's last playoff week its season is over. In a week of its playoffs, a
+    team Sleeper pairs with nobody has a bye or is out. `matchup` is the team's side of the
+    week, if Sleeper lists one, and `paired` whether Sleeper pairs any team in the week. A
+    round it has not paired yet, such as next week's, pairs nobody, so it is not read as a
+    week without a game.
+
+    The start/sit calls skip such a team too, with the same words.
+    """
+    last = last_playoff_week(league.settings)
+    if last is not None and week > last:
+        return season_over(last)
+    if in_playoffs(league, week) and paired and (matchup is None or matchup.matchup_id is None):
+        return NO_GAME
+    return None
+
+
+def team_alerts(
+    entry: LeagueLineup, matchup: Matchup | None, context: GameWeek, *, paired: bool = True
+) -> TeamAlerts:
+    """The alerts for one team. `matchup` is its side of the week, if Sleeper lists one, and
+    `paired` whether Sleeper pairs any team in the week, as `no_game` reads them."""
     league, lineup = entry.league, entry.lineup
     if lineup is None:
         return TeamAlerts(entry, skipped=NO_TEAM)
     if league.settings.best_ball:
         return TeamAlerts(entry, skipped=BEST_BALL)
-    if not any(item.player for item in lineup.starters) and not lineup.bench:
+    if not has_lineup_players(lineup):
         return TeamAlerts(entry, skipped=NO_PLAYERS)
-    # Sleeper gives 0 to a league without playoffs.
-    start = league.settings.playoff_week_start or 0
-    if 0 < start <= context.week and (matchup is None or matchup.matchup_id is None):
-        return TeamAlerts(entry, skipped=NO_GAME)
+    idle = no_game(league, context.week, matchup, paired)
+    if idle is not None:
+        return TeamAlerts(entry, skipped=idle)
     if not context.games_to_come():
         return TeamAlerts(entry, skipped=LOCKED)
     return TeamAlerts(entry, find_alerts(lineup, context))

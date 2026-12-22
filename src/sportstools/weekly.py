@@ -13,7 +13,14 @@ from sportstools.bets.models import Bet
 from sportstools.exposure.tally import Exposure, tally
 from sportstools.lineup import matchup_report, playoffs_report
 from sportstools.lineup.advice import advise
-from sportstools.lineup.alerts import AlertReport, GameWeek, team_alerts
+from sportstools.lineup.alerts import (
+    AlertReport,
+    GameWeek,
+    has_lineup_players,
+    in_playoffs,
+    no_game,
+    team_alerts,
+)
 from sportstools.lineup.freshness import DEFAULT_STATUS_MAX_AGE, DataAge
 from sportstools.lineup.matchup import GAME_LENGTH, Counted, OtherWeek, Side, assess, gap, side
 from sportstools.lineup.matchup_report import MatchupReport, TeamMatchup
@@ -494,23 +501,47 @@ def data_age(context: Week) -> DataAge:
     )
 
 
+def _my_side(
+    client: SleeperClient, user: User, league: League, week: int
+) -> tuple[Matchup | None, bool]:
+    """The user's side of a week's matchups, if Sleeper lists one, and whether Sleeper pairs
+    any team in the week."""
+    roster = find_roster(client.rosters(league.league_id), user.user_id)
+    mine = roster.roster_id if roster else None
+    sides = client.matchups(league.league_id, week)
+    found = next((side for side in sides if side.roster_id == mine), None)
+    return found, any(side.matchup_id is not None for side in sides)
+
+
+def team_advice(context: Week, entry: LeagueLineup, stale_statuses: bool) -> TeamAdvice:
+    """A team's start/sit calls, or why it has none.
+
+    A team whose lineup decides nothing this week gets the lineup alerts' reason in place
+    of calls: the league's season is over, or Sleeper lists no game for it in a playoff week.
+    A team with nobody to start, as the alerts count players, is not asked about: the report
+    says it has no players, as the alerts say first.
+    """
+    league, lineup = entry.league, entry.lineup
+    if lineup is None:
+        return TeamAdvice(entry, None)
+    if has_lineup_players(lineup):
+        # The matchups only count in the playoffs, so they are not read before them.
+        matchup, paired = (
+            _my_side(context.client, context.user, league, context.week)
+            if in_playoffs(league, context.week)
+            else (None, False)
+        )
+        skipped = no_game(league, context.week, matchup, paired)
+        if skipped is not None:
+            return TeamAdvice(entry, None, skipped=skipped)
+    outlooks = {outlook.player_id: outlook for outlook in roster_outlooks(context, entry)}
+    return TeamAdvice(entry, advise(lineup, outlooks, context.now, stale_statuses=stale_statuses))
+
+
 def start_sit(context: Week, lineups: Sequence[LeagueLineup], places: Places) -> Report:
     """The start/sit calls of each team, with notes that name the backtest as `places` does."""
     ages = data_age(context)
-    teams = [
-        TeamAdvice(
-            entry,
-            advise(
-                entry.lineup,
-                {outlook.player_id: outlook for outlook in roster_outlooks(context, entry)},
-                context.now,
-                stale_statuses=ages.statuses_uncertain,
-            )
-            if entry.lineup
-            else None,
-        )
-        for entry in lineups
-    ]
+    teams = [team_advice(context, entry, ages.statuses_uncertain) for entry in lineups]
     notes = notes_for(context.projector.source, places)
     return Report(context.season, context.week, context.now, teams, notes=notes, data_age=ages)
 
@@ -521,19 +552,10 @@ def lineup_alerts(
     """What needs fixing in each lineup as it is set now. It needs no projections."""
     teams = []
     for entry in lineups:
-        matchup = None
+        matchup, paired = None, False
         if entry.lineup is not None:
-            roster = find_roster(client.rosters(entry.league.league_id), user.user_id)
-            mine = roster.roster_id if roster else None
-            matchup = next(
-                (
-                    side
-                    for side in client.matchups(entry.league.league_id, context.week)
-                    if side.roster_id == mine
-                ),
-                None,
-            )
-        teams.append(team_alerts(entry, matchup, context))
+            matchup, paired = _my_side(client, user, entry.league, context.week)
+        teams.append(team_alerts(entry, matchup, context, paired=paired))
     return AlertReport(context, teams, client.players_as_of)
 
 

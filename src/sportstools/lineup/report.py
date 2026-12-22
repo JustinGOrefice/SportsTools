@@ -25,6 +25,7 @@ from sportstools.sleeper.lineup import LeagueLineup
 SLOT_WIDTH = 12
 NAME_WIDTH = 44
 
+NO_TEAM = "You have no team in this league."
 NO_PLAYERS = "This team has no players."
 
 # Beyond these a probability is shown as a bound, because the model is not that precise.
@@ -74,10 +75,15 @@ def notes_for(source: ProjectionSource, places: Places) -> tuple[str, ...]:
 @dataclass(frozen=True)
 class TeamAdvice:
     entry: LeagueLineup
-    # None when the user has no team in the league.
+    # None when the user has no team in the league, or when `skipped` says why there are
+    # no calls.
     advice: Advice | None
     # More of the team's section of the HTML page, already rendered: the waiver targets.
     extra_html: str = ""
+    # Why a team's lineup decides nothing this week, in the lineup alerts' words: the
+    # league's season is over, or Sleeper lists no game for it in a playoff week. None when
+    # it may decide a game.
+    skipped: str | None = None
 
 
 @dataclass(frozen=True)
@@ -201,6 +207,19 @@ def has_players(advice: Advice) -> bool:
     return bool(advice.bench) or any(call.player or call.was for call in advice.calls)
 
 
+def remark(team: TeamAdvice) -> str | None:
+    """What to say in place of a team's calls. None when it has them.
+
+    That is why it has none: its lineup decides nothing this week, the user has no team in
+    the league, or the team has no players.
+    """
+    if team.skipped is not None:
+        return team.skipped
+    if team.advice is None:
+        return NO_TEAM
+    return None if has_players(team.advice) else NO_PLAYERS
+
+
 def team_title(entry: LeagueLineup, week: int) -> str:
     team = f": {entry.lineup.team_name}" if entry.lineup else ""
     return f"{entry.league.name} ({entry.league.season}), week {week}{team}"
@@ -235,11 +254,9 @@ def _text_bench(call: BenchCall) -> list[str]:
 
 def _text_team(team: TeamAdvice, week: int) -> str:
     lines = [team_title(team.entry, week)]
-    advice = team.advice
-    if advice is None:
-        return "\n".join([*lines, "  You have no team in this league."])
-    if not has_players(advice):
-        return "\n".join([*lines, f"  {NO_PLAYERS}"])
+    advice, instead = team.advice, remark(team)
+    if advice is None or instead is not None:
+        return "\n".join([*lines, f"  {instead or NO_TEAM}"])
     lines.append(f"  {summary(advice)}")
     if advice.stale_statuses:
         lines.append(f"  WARNING: {freshness.TEAM_WARNING}")
@@ -386,14 +403,15 @@ def _html_change(change: Change) -> str:
 
 
 def _html_team(team: TeamAdvice, week: int) -> str:
-    entry, advice = team.entry, team.advice
+    entry, advice, instead = team.entry, team.advice, remark(team)
     parts = [f"<section><h2>{escape(entry.league.name)}</h2>"]
-    if entry.lineup is None or advice is None:
-        return "\n".join([*parts, "<p>You have no team in this league.</p></section>"])
+    if entry.lineup is None:
+        return "\n".join([*parts, f"<p>{escape(NO_TEAM)}</p></section>"])
     parts.append(f'<p class="soft">{escape(entry.lineup.team_name)} · week {week}</p>')
     extra = [team.extra_html] if team.extra_html else []
-    if not has_players(advice):
-        return "\n".join([*parts, f"<p>{NO_PLAYERS}</p>", *extra, "</section>"])
+    if advice is None or instead is not None:
+        reason = html_prose(instead or NO_TEAM)
+        return "\n".join([*parts, f"<p>{reason}</p>", *extra, "</section>"])
     parts.append(f"<p><strong>{html_prose(summary(advice))}</strong></p>")
     if advice.stale_statuses:
         parts.append(f'<p class="stale">{html_prose(freshness.TEAM_WARNING)}</p>')

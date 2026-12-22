@@ -9,6 +9,8 @@ from sportstools.lineup.advice import Change, Move
 from sportstools.lineup.freshness import DataAge
 from sportstools.lineup.report import (
     MODEL_NOTE,
+    NO_PLAYERS,
+    NO_TEAM,
     NOTES,
     Report,
     TeamAdvice,
@@ -17,6 +19,7 @@ from sportstools.lineup.report import (
     html_prose,
     notes_for,
     percent,
+    remark,
     render_html,
     render_text,
 )
@@ -232,6 +235,27 @@ def test_teams_with_nothing_to_recommend() -> None:
     )
     assert "<p>This team has no players.</p>" in render_html(nobody)
     assert "<p>You have no team in this league.</p>" in render_html(no_team)
+    assert [remark(page.teams[0]) for page in (nobody, no_team)] == [NO_PLAYERS, NO_TEAM]
+    assert remark(report([("QB", player("Passer", "QB", 20.0))]).teams[0]) is None
+
+
+def test_a_team_whose_lineup_decides_nothing_shows_only_why() -> None:
+    entry = LeagueLineup(LEAGUE, team_lineup([("QB", player("Passer", "QB", 20.0))]))
+    why = "Sleeper lists no game for this team this week, with `code` & more."
+    page = Report(2026, 16, BEFORE, [TeamAdvice(entry, None, "<p>Waivers</p>", skipped=why)])
+
+    assert remark(page.teams[0]) == why
+    assert render_text(page).split("\n\n")[0] == (
+        f"Synthetic League (2026), week 16: Synthetic Squad\n  {why}"
+    )
+    html = render_html(page)
+    section = html[html.index("<section>") : html.index("</section>")]
+    assert section.endswith(
+        '<p class="soft">Synthetic Squad · week 16</p>\n'
+        "<p>Sleeper lists no game for this team this week, with <code>code</code> &amp; more.</p>\n"
+        "<p>Waivers</p>\n"
+    )
+    assert "Passer" not in html
 
 
 class Outline(HTMLParser):
