@@ -2025,6 +2025,15 @@ not kept only in the watch, because the log's kickoff is what everything else go
 before kickoff, and the watch after a restart. While the list can't be read, the log's
 kickoffs stand.
 
+A game moved later that the watch did not see before its old kickoff, because it was
+stopped or asleep or the list could not be read, would otherwise wait on a kickoff already
+past: never read, and a parlay with that leg would look as if a leg had started without a
+close. So for a day after a kickoff in the log passes with no price read near it, the
+watch still looks for the game in the list, and moves it only when that brings it back to
+be read: not a leg of a parlay whose other game did start without a close. A day covers a
+game moved later the same day or to the next, and the list is free. A game delayed after
+its price was read near the old kickoff keeps that read.
+
 A profit boost has been
 recorded when a bet is logged since [#72](https://github.com/JustinGOrefice/SportsTools/issues/72):
 `bets add --boost` and `--boost-cap` keep it beside the listed odds, the to-win counts it,

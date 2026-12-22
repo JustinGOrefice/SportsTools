@@ -1644,9 +1644,12 @@ changes the default. A bet imported twice is added once. Git ignores only `bets.
   only after week 17, and late-season games can move to another day. So each time the
   watch looks at the log while a bet waits for its read, it also reads The Odds API's
   list of games, which is free. A game listed at another time gets its new kickoff in
-  the log, and the watch says so and reads it before the new time. A game moved earlier
-  that has already kicked off when the watch sees it gets no closing price. If the list
-  can't be read, the watch says so once and goes by the kickoffs in the log.
+  the log, and the watch says so and reads it before the new time. For a day after a
+  kickoff in the log has passed with no closing price read, the watch still looks for that
+  game in the list, so a game moved later while the watch was stopped, asleep or unable to
+  read the list is still read at its new time. A game moved earlier that has already
+  kicked off when the watch sees it gets no closing price. If the list can't be read, the
+  watch says so once and goes by the kickoffs in the log.
 
   The watch runs where the log is. For the hosted copy that is the server, where it runs
   on its own with `--props` (Hosting). On a computer, leave it running in a

@@ -16,7 +16,7 @@ from sportstools.bets import lock
 from sportstools.bets.bankroll import HELPLINE
 from sportstools.bets.closing import moved, targets
 from sportstools.bets.log import read_log
-from sportstools.bets.watch import Watch, keep_kickoffs
+from sportstools.bets.watch import LOOK_BACK, RECHECK, Watch, keep_kickoffs
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.odds.consensus import CONSENSUS_BOOKS
@@ -2130,6 +2130,139 @@ def test_a_move_is_written_only_on_a_bet_still_waiting_on_its_game(
     # The spread settled after the move was found, so only the moneyline moves, and once.
     assert (made, again) == ([found[0]], [])
     assert (moneyline.kickoff, spread.kickoff) == (MOVED_LATER, LOGGED_KICKOFF)
+
+
+def test_a_game_moved_later_while_the_watch_was_not_looking_is_read_at_its_new_kickoff(
+    two_bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # The watch starts after the kickoff in the log, which the game no longer has.
+    two_bets.at(LOGGED_KICKOFF + timedelta(minutes=5))
+    move_game(two_bets, MOVED_LATER)
+
+    watch_closes(two_bets, monkeypatch, MOVED_LATER)
+
+    out = capsys.readouterr().out
+    assert out.splitlines()[1:3] == [
+        f"{WAS}Sun Dec 13, 4:25 PM EST. Read before the new kickoff: bet #1 and bet #2.",
+        "The log now has the new kickoff.",
+    ]
+    assert out.count("seen 10 min before kickoff") == 2
+    kept = {(bet.kickoff, bet.closing_seen) for bet in read_log(settings.bets_file)}
+    assert kept == {(MOVED_LATER, MOVED_LATER - timedelta(minutes=10))}
+
+
+def test_a_game_that_kicked_off_as_logged_is_left_and_a_day_on_is_not_looked_for(
+    two_bets: Bets, settings: Settings
+) -> None:
+    two_bets.at(LOGGED_KICKOFF + timedelta(minutes=5))
+    said: list[str] = []
+    watcher = a_watch(two_bets, settings, two_bets.odds_api.client(), said)
+    asked = len(two_bets.odds_api.requests)
+    waits = [watcher.step()]
+    looked = two_bets.odds_api.requests[asked:]
+    # A day after the kickoff in the log the game is no longer looked for, even if moved.
+    two_bets.at(LOGGED_KICKOFF + LOOK_BACK)
+    move_game(two_bets, LOGGED_KICKOFF + LOOK_BACK + timedelta(hours=1))
+    asked = len(two_bets.odds_api.requests)
+    waits.append(watcher.step())
+
+    assert waits == [RECHECK, RECHECK]
+    assert [request.partition("?")[0] for request in looked] == [EVENTS_PATH]
+    assert two_bets.odds_api.requests[asked:] == []
+    assert said == [
+        "No open bet is waiting for a closing price. The log is read again every 5 minutes."
+    ]
+    assert {bet.kickoff for bet in read_log(settings.bets_file)} == {LOGGED_KICKOFF}
+
+
+def a_parlay_on_both_games(runner: Bets) -> list[int]:
+    """A two-leg parlay: the Chiefs on the first fake game, and the Lions on the second."""
+    return [
+        runner("add", *PARLAY, "--legs", "2"),
+        runner("leg", "1", *CHIEFS_LEG),
+        runner("leg", "1", "--game", "lions", "--market", "h2h", "--pick", "lions"),
+    ]
+
+
+def test_a_parlay_whose_games_moved_later_unseen_is_read_at_their_new_kickoffs(
+    bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    codes = a_parlay_on_both_games(bets)
+    capsys.readouterr()
+    bets.at(LOGGED_KICKOFF + timedelta(minutes=5))
+    move_game(bets, MOVED_LATER)
+    move_game(bets, MOVED_LATER, OTHER_EVENT_ID)
+
+    watch_closes(bets, monkeypatch, LOGGED_KICKOFF + timedelta(minutes=5))
+
+    lines = capsys.readouterr().out.splitlines()
+    assert codes == [0, 0, 0]
+    assert lines[1:5] == [
+        f"{WAS}Sun Dec 13, 4:25 PM EST. Read before the new kickoff: leg 1 of bet #1.",
+        (
+            "Green Bay Packers at Detroit Lions moved from Sun Dec 13, 1:00 PM EST to Sun Dec 13, "
+            "4:25 PM EST. Read before the new kickoff: leg 2 of bet #1."
+        ),
+        "The log now has the new kickoffs.",
+        "Next read at Sun Dec 13, 4:15 PM EST, for leg 1 of bet #1 and leg 2 of bet #1.",
+    ]
+    (parlay,) = read_log(settings.bets_file)
+    assert [leg.kickoff for leg in parlay.legs] == [MOVED_LATER, MOVED_LATER]
+
+
+def test_a_parlay_leg_moved_later_unseen_is_left_once_another_leg_kicked_off_without_a_close(
+    bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    codes = a_parlay_on_both_games(bets)
+    capsys.readouterr()
+    bets.at(LOGGED_KICKOFF + timedelta(minutes=5))
+    move_game(bets, MOVED_LATER)
+
+    watch_closes(bets, monkeypatch, LOGGED_KICKOFF + timedelta(minutes=5))
+
+    lines = capsys.readouterr().out.splitlines()
+    assert codes == [0, 0, 0]
+    # The Lions' game kicked off with no close read, so the parlay gets no closing price.
+    assert lines[1:] == [
+        "No open bet is waiting for a closing price. The log is read again every 5 minutes.",
+        "Stopped watching.",
+    ]
+    (parlay,) = read_log(settings.bets_file)
+    assert [leg.kickoff for leg in parlay.legs] == [LOGGED_KICKOFF, LOGGED_KICKOFF]
+
+
+@pytest.mark.parametrize(
+    ("arguments", "read"),
+    [
+        ((), "Read before the new kickoff: bet #1. Not read without --props: bet #2."),
+        (("--props",), "Read before the new kickoff: bet #1 and bet #2."),
+    ],
+)
+def test_a_moved_game_s_player_prop_is_said_to_be_read_only_with_props(
+    bets: Bets,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    arguments: tuple[str, ...],
+    read: str,
+) -> None:
+    codes = [bets("add", *MONEYLINE, "--odds", "+180", "--stake", "10"), bets("add", *PROP)]
+    capsys.readouterr()
+    bets.at(SUNDAY)
+    move_game(bets, MOVED_LATER)
+
+    watch_closes(bets, monkeypatch, SUNDAY, *arguments)
+
+    assert codes == [0, 0]
+    assert capsys.readouterr().out.splitlines()[1] == f"{WAS}Sun Dec 13, 4:25 PM EST. {read}"
 
 
 class Meanwhile(OddsSource):
