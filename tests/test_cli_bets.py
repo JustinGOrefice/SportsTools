@@ -1141,6 +1141,26 @@ def test_the_question_s_line_is_ended_when_its_answer_is_not_typed_at_a_terminal
     assert out[asked + 1 : asked + 2] == then
 
 
+def test_a_history_that_cannot_be_read_is_said_before_the_question(
+    two_bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    history = settings.bets_file.with_name("bets.history.csv")
+    history.write_text("not a history\n", encoding="utf-8")
+    log = settings.bets_file.read_bytes()
+    asked = answering(monkeypatch)
+
+    code = two_bets("remove", "2", "--reason", "logged twice")
+
+    assert (code, asked) == (1, [])
+    assert capsys.readouterr().err.startswith(
+        f"error: the bet log's history at {history} has problems:"
+    )
+    assert settings.bets_file.read_bytes() == log
+
+
 def test_yes_removes_without_showing_the_bet_or_asking(
     two_bets: Bets,
     settings: Settings,

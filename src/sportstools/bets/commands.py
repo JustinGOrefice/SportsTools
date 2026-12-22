@@ -101,8 +101,8 @@ from sportstools.promos.report import money, when
 # Opens the odds provider. It is called only by the commands that read from it.
 OpenOdds = Callable[[], AbstractContextManager[OddsSource]]
 
-# Asks the question shown and gives the answer typed, or None when no answer can be read,
-# such as with nothing to type on.
+# Asks the question shown and gives the answer typed, or None when there is no input to read
+# an answer from, such as one at its end.
 Ask = Callable[[str], str | None]
 
 # The time now, read when a command starts and again when a question is answered.
@@ -319,8 +319,8 @@ def _add_remove(
     removed.add_argument(
         "--yes",
         action="store_true",
-        help="remove it without showing it and asking first, such as where nothing can be "
-        "typed in answer",
+        help="remove it without showing it and asking first, such as where there is no input "
+        "to answer from",
     )
 
 
@@ -1197,8 +1197,10 @@ def name_player(  # noqa: PLR0913 - `fields` names the caller's steps in its ans
 def _remove(args: argparse.Namespace, path: Path, clock: Clock, ask: Ask) -> str:
     """`bets remove`: show the bet and ask before removing it, unless `--yes` says not to.
 
-    Only yes removes it. With nothing to read an answer from, such as under
-    `docker compose exec -T`, the removal is refused, saying how to make it without asking.
+    Only yes removes it. With no input to read an answer from, such as with `< /dev/null` or
+    `ssh -n`, the removal is refused, saying how to make it without asking. A blank reason, a
+    number the log does not hold and a history that cannot be read are each refused before
+    the question, rather than once it is answered.
 
     The log is not held while the question waits for an answer, since the web service and
     the watches change it too. So the bet is removed only if it is still as it was shown, and
@@ -1209,6 +1211,7 @@ def _remove(args: argparse.Namespace, path: Path, clock: Clock, ask: Ask) -> str
         return remove_bet(path, args.id, args.reason, now)
     why = _reason(args.id, args.reason)
     bet = _find(path, read_log(path), args.id, now)
+    read_history(path)
     question = [
         "This bet would be removed from the log:",
         *bet_lines(bet, now, steps=None),
