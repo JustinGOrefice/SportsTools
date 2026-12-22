@@ -10,7 +10,7 @@ from sportstools.odds.maths import fair_probabilities
 from sportstools.odds.models import Event, Market, Outcome
 from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.the_odds_api import NFL
-from sportstools.promos import optimizer, same_game, valuation
+from sportstools.promos import early_win, optimizer, same_game, valuation
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import AnyPromotion
 from sportstools.promos.optimizer import PARLAY_POOL, Recommendation, position, recommend
@@ -1670,3 +1670,213 @@ def test_a_profit_boost_with_parlays_holds_the_whole_parlay_to_its_odds() -> Non
     assert recommendation.unhedged is not None
     whole = valuation.parlay_price([leg.price for leg in recommendation.unhedged.legs])
     assert whole <= price(150)
+
+
+NOT_VALUED_FOR_THE_NFL = (
+    "The tool values no Early Win for the NFL: how often a team that goes up by a margin still "
+    "loses was measured only for the NBA."
+)
+
+
+def early_win_value(leg: Leg, margin: int, stake: float) -> float:
+    """What an Early Win bet on `leg` is worth, worked out here from the measured figure."""
+    extra = early_win.lead_and_lose(leg.probability, margin)
+    paid = leg.probability + extra
+    return stake * (paid * (leg.price - 1.0) - (1.0 - paid))
+
+
+def nba_legs() -> list[Leg]:
+    """Every moneyline FanDuel prices on the slate, played as NBA games."""
+    games = [replace(game, sport=NBA) for game in slate()]
+    entry = promotion("early_win", margin=10, max_stake=25)
+    return optimizer._legs(entry, games, fair_chances(games, "power"))
+
+
+def test_an_early_win_goes_on_the_nba_moneyline_its_lead_is_worth_most_on() -> None:
+    entry = promotion("early_win", margin=10, max_stake=25)
+
+    recommendation = in_sport(NBA, entry)
+
+    best = max(nba_legs(), key=lambda leg: early_win_value(leg, 10, 25.0))
+    unhedged = recommendation.unhedged
+    assert unhedged is not None
+    (leg,) = unhedged.legs
+    assert (leg.event.event_id, leg.outcome.name, leg.book) == (
+        best.event.event_id,
+        best.outcome.name,
+        "fanduel",
+    )
+    assert unhedged.stake == 25.0
+    assert unhedged.expected_value == pytest.approx(early_win_value(leg, 10, 25.0))
+    # Leading and losing adds to the moneyline's own value.
+    plain = 25.0 * (leg.probability * leg.price - 1.0)
+    assert unhedged.expected_value > plain
+    assert optimizer.lead_and_lose(entry, leg) == early_win.lead_and_lose(leg.probability, 10)
+    assert recommendation.remarks == ()
+
+
+def test_a_smaller_lead_is_worth_more() -> None:
+    ten = in_sport(NBA, promotion("early_win", margin=10, max_stake=25)).unhedged
+    five = in_sport(NBA, promotion("early_win", margin=5, max_stake=25)).unhedged
+    twenty = in_sport(NBA, promotion("early_win", margin=20, max_stake=25)).unhedged
+
+    assert ten is not None
+    assert five is not None
+    assert twenty is not None
+    assert five.expected_value > ten.expected_value > twenty.expected_value
+
+
+def test_an_early_win_is_hedged_on_the_other_team_at_the_other_book() -> None:
+    entry = promotion("early_win", margin=10, max_stake=25)
+
+    hedged = in_sport(NBA, entry).hedged
+
+    assert hedged is not None
+    assert hedged.hedge is not None
+    assert hedged.hedge_leg is not None
+    (leg,) = hedged.legs
+    assert hedged.hedge_leg.book == "draftkings"
+    assert hedged.hedge_leg.event.event_id == leg.event.event_id
+    assert hedged.hedge_leg.outcome.name != leg.outcome.name
+    assert hedged.hedge == valuation.early_win(25.0, leg.price).hedge(hedged.hedge_leg.price)
+    extra = early_win.lead_and_lose(leg.probability, 10)
+    assert hedged.expected_value == pytest.approx(
+        valuation.early_win_hedged(hedged.hedge, hedged.hedge_leg.price, leg.probability, extra)
+    )
+    # Ranked by what it is worth, since every hedge locks in about the same: a little less
+    # than nothing.
+    others = []
+    for each in nba_legs():
+        hedge_leg = optimizer._hedge_leg(entry, each)
+        assert hedge_leg is not None
+        hedge = valuation.early_win(25.0, each.price).hedge(hedge_leg.price)
+        chance = early_win.lead_and_lose(each.probability, 10)
+        others.append(valuation.early_win_hedged(hedge, hedge_leg.price, each.probability, chance))
+    assert hedged.expected_value == pytest.approx(max(others))
+
+
+def test_an_early_win_keeps_its_odds_limits() -> None:
+    entry = promotion("early_win", margin=10, max_stake=25, min_odds=-200, max_odds=150)
+
+    leg = only_leg(in_sport(NBA, entry))
+
+    assert price(-200) <= leg.price <= price(150)
+
+
+def test_a_moneyline_outside_the_chances_measured_is_left_out() -> None:
+    # A long shot's fair chance is under 6%, and the favourite's over 94%.
+    lopsided = event(
+        book("fanduel", moneyline(-5000, 2000)),
+        book("draftkings", moneyline(-4500, 1800)),
+        sport=NBA,
+    )
+    entry = promotion("early_win", margin=10, max_stake=25)
+
+    (alone,) = recommend([entry], {NBA: [lopsided]}, NOW)
+    games = [replace(game, sport=NBA) for game in slate()]
+    (beside,) = recommend([entry], {NBA: [*games, replace(lopsided, event_id="game-4")]}, NOW)
+
+    assert alone.unhedged is None
+    assert alone.hedged is None
+    assert alone.remarks == (optimizer.NO_FIT, optimizer.EARLY_WIN_OUT_OF_RANGE)
+    assert "under 6% or over 94%" in optimizer.EARLY_WIN_OUT_OF_RANGE
+    assert beside.unhedged is not None
+    assert beside.unhedged.legs[0].event.event_id != "game-4"
+    assert beside.remarks == (optimizer.EARLY_WIN_OUT_OF_RANGE,)
+
+
+def test_an_early_win_on_a_long_underdog_leaves_its_warning_to_the_play() -> None:
+    long_shot = event(
+        book("fanduel", moneyline(-650, 480)),
+        book("draftkings", moneyline(-600, 450)),
+        sport=NBA,
+    )
+    entry = promotion("early_win", margin=10, max_stake=25, min_odds=300)
+
+    (recommendation,) = recommend([entry], {NBA: [long_shot]}, NOW)
+
+    # The report says beside each play on a long underdog that its figure may be high, as
+    # the hedge can be on another bet than the best play: a remark would sit under the best.
+    leg = only_leg(recommendation)
+    assert leg.probability < early_win.LONG_UNDERDOG
+    assert recommendation.remarks == ()
+
+
+def test_an_early_win_in_a_sport_not_measured_says_so_and_reads_nothing() -> None:
+    entry = promotion("early_win", margin=10, max_stake=25, sport=NFL)
+
+    # Even with the NFL's prices at hand, and its markets on the list, none is valued.
+    listed = PaMarkets(frozenset({("fanduel", NFL, "h2h"), ("draftkings", NFL, "h2h")}))
+    (recommendation,) = recommend([entry], {NFL: slate()}, NOW, offered=listed)
+
+    assert recommendation.unhedged is None
+    assert recommendation.hedged is None
+    assert recommendation.remarks == (NOT_VALUED_FOR_THE_NFL,)
+
+
+def test_an_early_win_for_the_nba_and_another_sport_names_the_other() -> None:
+    entry = promotion("early_win", margin=10, max_stake=25, sport=[NBA, NFL, "icehockey_nhl"])
+    games = [replace(game, sport=NBA, event_id=f"nba-{game.event_id}") for game in slate()]
+
+    (recommendation,) = recommend([entry], {NFL: slate(), NBA: games}, NOW)
+    (no_games,) = recommend([entry], {NFL: slate()}, NOW)
+
+    assert recommendation.unhedged is not None
+    assert recommendation.unhedged.legs[0].event.sport == NBA
+    said = (
+        "The tool values no Early Win for the NFL and the NHL: how often a team that goes up "
+        "by a margin still loses was measured only for the NBA."
+    )
+    assert recommendation.remarks == (said,)
+    # With no NBA game, none fits, and the line follows.
+    assert no_games.unhedged is None
+    assert no_games.remarks == (optimizer.NO_FIT, said)
+
+
+def test_an_early_win_whose_moneylines_are_not_on_the_list() -> None:
+    nba_only = promotion("early_win", margin=10, max_stake=25)
+    with_football = promotion("early_win", margin=10, max_stake=25, sport=[NBA, NFL])
+    games = [replace(game, sport=NBA) for game in slate()]
+    # The NFL's are listed, but they are not what it is valued on.
+    listed = PaMarkets(frozenset({("fanduel", NFL, "h2h")}))
+
+    alone, beside = recommend([nba_only, with_football], {NBA: games}, NOW, offered=listed)
+
+    none_listed = (
+        "None of its markets is on your Pennsylvania markets list at FanDuel for "
+        "basketball_nba: h2h. Add one to pa-markets.toml once you have seen it offered there "
+        "in Pennsylvania."
+    )
+    assert alone.remarks == (none_listed,)
+    assert beside.remarks == (none_listed, NOT_VALUED_FOR_THE_NFL)
+
+
+def test_an_early_win_with_no_hedge_on_the_list_says_why() -> None:
+    entry = promotion("early_win", margin=10, max_stake=25)
+    games = [replace(game, sport=NBA) for game in slate()]
+    listed = PaMarkets(frozenset({("fanduel", NBA, "h2h")}))
+
+    (recommendation,) = recommend([entry], {NBA: games}, NOW, offered=listed)
+
+    assert recommendation.unhedged is not None
+    assert recommendation.hedged is None
+    assert recommendation.no_hedge is not None
+    assert recommendation.no_hedge.startswith("No hedge:")
+
+
+def test_why_an_early_win_has_no_hedge_counts_only_the_sports_it_is_valued_in() -> None:
+    entry = promotion("early_win", margin=10, max_stake=25, sport=[NBA, NFL])
+    games = [replace(game, sport=NBA) for game in slate()]
+    # DraftKings has the NFL's moneylines on the list, but not the NBA's, the only ones
+    # an Early Win is played on.
+    listed = PaMarkets(
+        frozenset({("fanduel", NBA, "h2h"), ("fanduel", NFL, "h2h"), ("draftkings", NFL, "h2h")})
+    )
+
+    (recommendation,) = recommend([entry], {NBA: games, NFL: slate()}, NOW, offered=listed)
+
+    assert recommendation.unhedged is not None
+    assert recommendation.hedged is None
+    assert recommendation.no_hedge == (
+        "No hedge: your Pennsylvania markets list has none of these markets at DraftKings."
+    )

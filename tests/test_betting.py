@@ -10,6 +10,7 @@ from sportstools.betting import (
     game_reads,
     pairs_props,
     players_from,
+    promo_markets,
     read_cost,
     smart_bet_report,
     smart_prop_reads,
@@ -368,3 +369,16 @@ def test_a_profit_boost_that_takes_parlays_pairs_its_props() -> None:
 
     assert pairs_props([either], EVERYTHING)
     assert not pairs_props([prop_boost(markets=["totals", *PROPS])], EVERYTHING)
+
+
+def test_an_early_win_reads_only_the_sports_it_is_valued_in() -> None:
+    nba = promotion("early_win", margin=10, max_stake=25)
+    football = promotion("early_win", margin=10, max_stake=25, sport=NFL)
+    both = promotion("early_win", margin=10, max_stake=25, sport=[NFL, "basketball_nba"])
+
+    # The NBA's moneylines alone: the NFL's would cost a credit and be valued nowhere.
+    assert promo_markets([nba], EVERYTHING) == {"basketball_nba": ["h2h"]}
+    assert promo_markets([football], EVERYTHING) == {}
+    assert promo_markets([both], EVERYTHING) == {"basketball_nba": ["h2h"]}
+    # And nothing one game at a time.
+    assert game_reads([nba, football], SCHEDULE, NOW, EVERYTHING) == []

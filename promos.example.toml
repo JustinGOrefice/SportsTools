@@ -18,13 +18,15 @@
 #             as in "total bet odds must be +300 or longer": min_odds = 300
 #   markets   which of "h2h" (moneyline), "spreads" and "totals" it can be used on.
 #             The default is all three, and each one costs a credit when prices are read.
-#             A futures promotion gives ["outrights"] alone: see the example below
+#             A futures promotion gives ["outrights"] alone: see the example below. An
+#             Early Win is on moneylines alone: ["h2h"], its default
 #   games     parts of team names, when it is only for certain games: ["Chiefs"]
 #   kickoff_from, kickoff_to
 #             the first and the last day, or moment, a game may kick off, when it is only
 #             for the games of certain days: kickoff_to = 2026-12-12. This is not expires,
 #             which is when the bet has to be placed by
-#   sport     The Odds API's name for the sport. The default is "americanfootball_nfl".
+#   sport     The Odds API's name for the sport. The default is "americanfootball_nfl",
+#             or "basketball_nba" for an Early Win: see its example.
 #             A promotion that covers several takes a list, and each one costs a credit
 #             for each market: ["mma_mixed_martial_arts", "boxing_boxing"]
 #
@@ -233,3 +235,17 @@ kind = "parlay_insurance"
 legs = 4
 min_leg_odds = -200
 max_stake = 25
+
+# A moneyline paid as a win once its team leads by margin points at any point in the game,
+# overtime included, or wins at the end. FanDuel and DraftKings both run it: FanDuel's
+# "10 up to win" is margin = 10, and DraftKings' margin may differ. It is valued for NBA
+# moneylines alone, the only ones where how often a team goes up by the margin and still
+# loses was measured, for margins of 5 to 20 points, so the sport is the NBA unless another
+# is named. For another sport, the report says why it values none.
+[[promotion]]
+name = "Example Early Win"
+book = "fanduel"
+kind = "early_win"
+margin = 10
+max_stake = 25
+max_odds = 400

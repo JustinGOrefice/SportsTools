@@ -140,6 +140,53 @@ def deposit_match(bonus: float, wagering: float, price: float) -> Position:
     return Position(wagering, wagering * (price - 1.0) + bonus, bonus - wagering)
 
 
+def early_win(stake: float, price: float) -> Position:
+    """A cash moneyline that is paid as a win once its team leads by a margin.
+
+    The bet is an ordinary one. What the promotion changes is how often it is paid: the
+    team's chance of winning and its chance of leading by the margin and losing, added, as
+    `paid_chance` gives it.
+    """
+    _check_amount(stake)
+    _check_price(price)
+    return Position(stake, stake * (price - 1.0), -stake)
+
+
+def paid_chance(probability: float, lead_and_lose: float) -> float:
+    """How often an Early Win bet is paid: the team wins, or it leads by the margin and loses."""
+    _check_probability(probability)
+    _check_probability(lead_and_lose)
+    if probability + lead_and_lose > 1.0:
+        raise ValueError("a team that wins cannot also lead and lose")
+    return probability + lead_and_lose
+
+
+def early_win_hedged(
+    hedge: Hedge, hedge_price: float, probability: float, lead_and_lose: float
+) -> float:
+    """The expected profit of an Early Win bet with the other team's moneyline as a hedge.
+
+    `hedge` evens out the team winning and the team losing without the lead. When the team
+    leads by the margin and loses, both bets are paid: the first as a win, and the hedge as
+    the winner it is, for the stake times its price more than the first bet winning alone.
+    """
+    paid_chance(probability, lead_and_lose)
+    both = both_paid(hedge, hedge_price)
+    neither_lead = 1.0 - probability - lead_and_lose
+    return (
+        probability * hedge.profit_if_bet_wins
+        + lead_and_lose * both
+        + neither_lead * hedge.profit_if_hedge_wins
+    )
+
+
+def both_paid(hedge: Hedge, hedge_price: float) -> float:
+    """The profit when an Early Win bet and its hedge are both paid: the team led by the
+    margin and lost."""
+    _check_price(hedge_price)
+    return hedge.profit_if_bet_wins + hedge.stake * hedge_price
+
+
 def parlay_price(prices: Sequence[float]) -> float:
     """The price of a parlay: the product of its legs' prices."""
     if not prices:

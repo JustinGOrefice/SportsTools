@@ -29,8 +29,22 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from sportstools.odds.maths import decimal_from_american
-from sportstools.odds.models import DRAFTKINGS, FANDUEL, FEATURED_MARKETS, OUTRIGHTS, Event
+from sportstools.odds.models import (
+    DRAFTKINGS,
+    FANDUEL,
+    FEATURED_MARKETS,
+    MONEYLINE,
+    OUTRIGHTS,
+    Event,
+)
 from sportstools.odds.the_odds_api import NFL
+from sportstools.promos.early_win import (
+    FEWEST_POINTS,
+    MEASURED_SPORTS,
+    MOST_POINTS,
+    NBA,
+    measured,
+)
 
 # The owner bets in Pennsylvania, so a date or a time without a zone is Eastern time.
 PENNSYLVANIA = ZoneInfo("America/New_York")
@@ -219,6 +233,12 @@ class Promotion(BaseModel):
     def sports(self) -> tuple[str, ...]:
         """Every sport the promotion covers. Most cover one."""
         return (self.sport,) if isinstance(self.sport, str) else self.sport
+
+    @property
+    def valued_sports(self) -> tuple[str, ...]:
+        """The sports the tool values the promotion in, and so reads its main markets for:
+        every sport it covers, but for a kind measured in some sports alone."""
+        return self.sports
 
     def covers(self, kickoff: datetime) -> bool:
         """Whether a game that kicks off then is one of the promotion's games."""
@@ -725,6 +745,50 @@ class BoostedPrice(Promotion):
         return (self.market,) if isinstance(self.market, str) else self.market
 
 
+class EarlyWin(Promotion):
+    """A moneyline paid as a win once its team leads by `margin` points at any point in the
+    game, overtime included, or wins at the end: Early Win, which FanDuel and DraftKings
+    both run. FanDuel's is "10 up to win"; DraftKings' margin may differ.
+
+    It is worth the chance the team gets that far ahead and still loses, on top of the
+    moneyline's own chance. That was measured for the NBA alone, for margins of 5 to 20
+    points (`promos/early_win.py`), so those are the margins it takes and the NBA is its
+    sport unless another is named. A promotion for another sport is kept, and the report
+    says the tool does not value it there.
+    """
+
+    kind: Literal["early_win"]
+    # The lead, in points, that settles the bet as a win.
+    margin: int
+    max_stake: Dollars
+    sport: str | tuple[str, ...] = NBA
+    markets: tuple[str, ...] = (MONEYLINE,)
+
+    @field_validator("margin")
+    @classmethod
+    def _measured_margin(cls, value: int) -> int:
+        if not measured(value):
+            raise ValueError(
+                f"Early Win was measured for leads of {FEWEST_POINTS} to {MOST_POINTS} points, "
+                f"not {value}"
+            )
+        return value
+
+    @field_validator("markets")
+    @classmethod
+    def _priced_markets(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        # The same name as the check every other kind keeps, so this one takes its place.
+        if set(value) != {MONEYLINE}:
+            raise ValueError(f'Early Win is on moneylines alone: markets = ["{MONEYLINE}"]')
+        return (MONEYLINE,)
+
+    @property
+    def valued_sports(self) -> tuple[str, ...]:
+        """The sports it covers that Early Win was measured for, the only ones it is valued
+        in, and so the only ones whose prices are read for it."""
+        return tuple(sport for sport in self.sports if sport in MEASURED_SPORTS)
+
+
 type AnyPromotion = (
     BonusBet
     | ProfitBoost
@@ -734,6 +798,7 @@ type AnyPromotion = (
     | ParlayBoost
     | ParlayInsurance
     | BoostedPrice
+    | EarlyWin
 )
 
 
