@@ -601,12 +601,16 @@ def _opponent_starters(league: League, theirs: Matchup) -> list[tuple[str, str |
 
 
 def _no_matchup(entry: LeagueLineup) -> str | None:
-    """Why a team's matchup is not worth judging, before anything is read for it."""
+    """Why a team's matchup is not worth judging, before anything is read for it.
+
+    A team with nobody to start, as start/sit and the alerts count players, has no players
+    to it either: a player on the reserve or taxi list cannot score this week.
+    """
     if entry.lineup is None:
         return matchup_report.NO_TEAM
     if entry.league.settings.best_ball:
         return matchup_report.BEST_BALL
-    if not has_players(entry.lineup):
+    if not has_lineup_players(entry.lineup):
         return matchup_report.NO_PLAYERS
     return None
 

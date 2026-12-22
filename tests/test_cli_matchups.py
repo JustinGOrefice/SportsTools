@@ -305,6 +305,28 @@ def test_matchups_skip_a_team_with_no_players(
     assert skipped(capsys.readouterr().out, "This team has no players.")
 
 
+# With a game, and with none in week 15, the league's first playoff week.
+@pytest.mark.parametrize("game", [1, None])
+def test_matchups_skip_a_team_of_only_reserve_and_taxi_players_as_start_sit_does(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    game: int | None,
+) -> None:
+    # Nobody to start, as start/sit and the alerts count players, so that is said first.
+    with_rival(sleeper)
+    roster = sleeper.routes[f"/league/{LEAGUE_ID}/rosters"][0]
+    roster.update(starters=None, players=["107", "108"], reserve=["107"], taxi=["108"])
+    sleeper.routes[f"/league/{LEAGUE_ID}/matchups/15"][0]["matchup_id"] = game
+
+    assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
+
+    out = capsys.readouterr().out
+    assert skipped(out, "This team has no players.")
+    assert NO_GAME not in out
+    assert not any("/matchups/" in request for request in sleeper.requests)
+
+
 def skipped(out: str, reason: str) -> bool:
     return f"Synthetic League (2026), week 15: Synthetic Squad\n  {reason}\n" in out
 

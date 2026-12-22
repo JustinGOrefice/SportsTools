@@ -3172,6 +3172,9 @@ rough order of value for the effort:
      or a playoff round Sleeper has not paired yet, which start/sit still gives calls for.
    - `exposure` leaves such a league out with the same words, since it reads the matchups
      the same way.
+   - A team of only reserve and taxi players has nobody to start, so the matchup says it has
+     no players, as start/sit and the alerts say before they look for a game. Until then
+     the matchup counted those lists as players.
 
    The Matchup tab shows it with no change of its own. It was tested with made-up leagues
    only. No result is recorded here.
