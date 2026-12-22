@@ -300,8 +300,8 @@ Synthetic League (2026): Synthetic Squad
   lists no game for in a week of the league's playoffs, because it has a bye or is out,
   while it pairs other teams that week. A round it has not paired yet is still checked.
   After the league's last playoff week the report says the season is over and checks
-  nothing. `start-sit`, the Lineup tab and the Leagues page skip such a team in the same
-  words.
+  nothing. `start-sit`, `matchups`, the Lineup and Matchup tabs and the Leagues page skip
+  such a team in the same words.
 - `--league` checks one league, and `--week` another week, such as next week for its byes.
 - The injury statuses come from Sleeper's player list. Sleeper asks that the list is
   fetched at most once a day, so a status can be up to a day old, and `--refresh` does
@@ -533,12 +533,16 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
     A riskier or steadier choice
       Every game this week has kicked off, so the lineup is locked. Week 16's lineup is still to set.
   ```
-- A best-ball league is skipped, and so is a team with no opponent this week: a bye or an
-  exit in the league's playoffs, or a league without head-to-head games. So is everything
-  once the week's last game has kicked off, since Sleeper has the score, except in a
-  playoff round over two weeks whose other week Sleeper pairs the same two teams in, as
-  above. A league that also plays each team against the median score says that game is
-  left out.
+- A best-ball league is skipped. So is a team whose lineup decides nothing this week, in
+  the same words as `start-sit`: Sleeper lists no game for it in a week of the league's
+  playoffs, because it has a bye or is out, or the league's last playoff week is over, so
+  its season is. That holds once the week's games have kicked off too. Any other week
+  without an opponent says only that Sleeper lists none: one outside the playoffs, as in a
+  league without head-to-head games, or a playoff round Sleeper has not paired yet, such
+  as next week's. Everything else is skipped once the week's last game has kicked off,
+  since Sleeper has the score, except in a playoff round over two weeks whose other week
+  Sleeper pairs the same two teams in, as above. A league that also plays each team
+  against the median score says that game is left out.
 - `--league` looks at one league, `--week` at another week and `--source baseline` uses the
   baseline's projections in place of the usage model's.
 - The backtest checks the start/sit calls against past seasons, not this chance to win.

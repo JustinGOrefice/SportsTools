@@ -3157,7 +3157,26 @@ rough order of value for the effort:
    The Matchup tab shows it with no change of its own. It has not been run against the
    owner's leagues yet.
 
-   The chance to win the title followed the same day, in
+   `matchups` still said "Sleeper lists no opponent for this team this week." for a team
+   whose lineup decides nothing, where start/sit gives its reason, so on 2026-12-21 (#76)
+   the owner chose start/sit's words for it:
+
+   - In a week of the league's playoffs, a team Sleeper lists no game for, while it pairs
+     other teams, has a bye or is out, and after the league's last playoff week its season
+     is over. The rule and its words are the lineup alerts', in `lineup/alerts.py`, which
+     start/sit reads too.
+   - Both are said before the week is left to Sleeper, so they hold once every game of the
+     week has kicked off. In the playoffs the week's matchups are now read then too, which
+     is one more call to Sleeper. Before the playoffs nothing more is read, as before.
+   - The old words stay for any other week without an opponent: one outside the playoffs,
+     or a playoff round Sleeper has not paired yet, which start/sit still gives calls for.
+   - `exposure` leaves such a league out with the same words, since it reads the matchups
+     the same way.
+
+   The Matchup tab shows it with no change of its own. It was tested with made-up leagues
+   only. No result is recorded here.
+
+   The chance to win the title followed on 2026-12-11, in
    `src/sportstools/lineup/playoffs.py`, with `sportstools playoffs` to show it:
 
    - It follows each team through the winners bracket Sleeper documents at

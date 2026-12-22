@@ -9,6 +9,7 @@ import pytest
 from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
+from sportstools.lineup.alerts import NO_GAME
 from sportstools.lineup.matchup import Counted
 from sportstools.lineup.matchup_report import BEST_ALREADY, LOCKED, ROUND, WEEK_LOCKED
 from sportstools.projections.outlook import Projector
@@ -377,7 +378,28 @@ def test_a_round_of_one_week_is_left_to_sleeper_once_its_every_game_has_kicked_o
     run(sleeper, settings)
 
     assert f"Synthetic Squad\n  {LOCKED}\n" in capsys.readouterr().out
-    assert f"{MATCHUPS}/15" not in sleeper.requests
+    # This week's matchups are read, for whether the team has a game in the playoffs, and
+    # nothing is read of another week.
+    assert f"{MATCHUPS}/16" not in sleeper.requests
+
+
+def test_a_team_without_a_game_in_a_round_s_week_is_told_so_before_the_round_is_read(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Once every game of week 15 has kicked off, with the rival paired with another team.
+    monkeypatch.setattr(cli, "current_time", lambda: SUNDAY_NIGHT)
+    week_15 = sleeper.routes[f"{MATCHUPS}/15"]
+    week_15[0]["matchup_id"] = None
+    week_15.append({"roster_id": 3, "matchup_id": 1})
+
+    run(sleeper, settings)
+
+    assert f"Synthetic Squad\n  {NO_GAME}\n" in capsys.readouterr().out
+    assert BRACKET not in sleeper.requests
+    assert f"{MATCHUPS}/16" not in sleeper.requests
 
 
 # Sleeper lists no matchups for the other week, or pairs you with another team in it.

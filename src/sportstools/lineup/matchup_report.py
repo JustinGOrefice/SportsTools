@@ -37,6 +37,10 @@ BEST_BALL = (
     "Sleeper sets the lineup itself in a best-ball league, so the chance to win is left out."
 )
 LOCKED = "Every game this week has kicked off, so nothing is left to choose. Sleeper has the score."
+# A team with no game in a week of the league's playoffs, or once its season is over, is
+# skipped in start/sit's words (`alerts.NO_GAME` and `alerts.season_over`). This is for a
+# week without an opponent that neither covers: one outside the playoffs, or a playoff round
+# Sleeper has not paired yet.
 NO_OPPONENT = "Sleeper lists no opponent for this team this week."
 NO_STARTERS = "Sleeper lists no starters for your opponent this week."
 MEDIAN = (

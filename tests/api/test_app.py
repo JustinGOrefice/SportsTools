@@ -313,11 +313,14 @@ def test_a_team_without_a_game_in_the_playoffs_gets_only_the_reason(
     team = client.get("/api/overview").json()["teams"][0]
     body = client.get(LINEUP).json()
 
+    matchup = client.get(MATCHUP).json()
+
     # The same reason, in the same words, as the alerts give.
     assert (team["summary"], team["skipped"]) == (None, alerts.NO_GAME)
     assert (team["changes"], team["coin_flips"], team["alerts"]) == (0, 0, 0)
     assert (body["lineup"], body["skipped"]) == (None, alerts.NO_GAME)
     assert client.get(ALERTS).json()["teams"][0]["remark"] == alerts.NO_GAME
+    assert (matchup["matchup"], matchup["skipped"]) == (None, alerts.NO_GAME)
 
 
 def test_a_team_without_calls_is_not_warned_about_their_confidence(
@@ -350,11 +353,14 @@ def test_after_the_league_s_final_its_season_is_over(
     team = client.get("/api/overview").json()["teams"][0]
     body = client.get(LINEUP).json()
 
+    matchup = client.get(MATCHUP).json()
+
     over = "This league's season is over: its playoffs ended in week 14."
     assert alerts.season_over(14) == over
     assert (team["summary"], team["skipped"], team["alerts"]) == (None, over, 0)
     assert (body["lineup"], body["skipped"]) == (None, over)
     assert client.get(ALERTS).json()["teams"][0]["remark"] == over
+    assert (matchup["matchup"], matchup["skipped"]) == (None, over)
 
 
 def test_a_playoff_round_sleeper_has_not_paired_yet_still_gets_calls(
@@ -364,10 +370,13 @@ def test_a_playoff_round_sleeper_has_not_paired_yet_still_gets_calls(
     without_games(recorder, 16)
 
     body = client.get(LINEUP, params={"week": 16}).json()
+    matchup = client.get(MATCHUP, params={"week": 16}).json()
 
     assert body["skipped"] is None
     assert body["lineup"]["summary"].startswith("Projected points: ")
     assert client.get(ALERTS, params={"week": 16}).json()["teams"][0]["remark"] is None
+    # Nor is the matchup said to have no game: Sleeper lists no opponent yet.
+    assert (matchup["matchup"], matchup["skipped"]) == (None, matchup_report.NO_OPPONENT)
 
 
 def test_waivers_rank_the_targets_with_a_drop_and_a_bid(client: TestClient) -> None:
