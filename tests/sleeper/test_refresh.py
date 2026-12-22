@@ -185,14 +185,20 @@ def test_the_watch_fetches_the_list_each_day_at_the_set_time() -> None:
 
     assert lines == [
         WATCHING,
-        "Sleeper's player list was fetched at Sat Dec 19, 11:40 AM EST. Next fetch at Sun Dec "
-        "20, 11:40 AM EST.",
+        (
+            "Sleeper's player list was fetched at Sat Dec 19, 11:40 AM EST. Next fetch at Sun Dec "
+            "20, 11:40 AM EST."
+        ),
         "Fetched Sleeper's player list at Sun Dec 20, 11:40 AM EST.",
-        "Sleeper's player list was fetched at Sun Dec 20, 11:40 AM EST. Next fetch at Mon Dec "
-        "21, 11:40 AM EST.",
+        (
+            "Sleeper's player list was fetched at Sun Dec 20, 11:40 AM EST. Next fetch at Mon Dec "
+            "21, 11:40 AM EST."
+        ),
         "Fetched Sleeper's player list at Mon Dec 21, 11:40 AM EST.",
-        "Sleeper's player list was fetched at Mon Dec 21, 11:40 AM EST. Next fetch at Tue Dec "
-        "22, 11:40 AM EST.",
+        (
+            "Sleeper's player list was fetched at Mon Dec 21, 11:40 AM EST. Next fetch at Tue Dec "
+            "22, 11:40 AM EST."
+        ),
     ]
     assert harness.fetches == [eastern(20, 11, 40), eastern(21, 11, 40)]
     # Sleeper is asked whether it is the season before each fetch, as the cache allows.
@@ -221,8 +227,10 @@ def test_without_a_list_the_watch_fetches_one_at_once() -> None:
 
     assert lines[1:3] == [
         "Fetched Sleeper's player list at Sat Dec 19, 9:00 AM EST.",
-        "Sleeper's player list was fetched at Sat Dec 19, 9:00 AM EST. Next fetch at Sun Dec "
-        "20, 11:40 AM EST.",
+        (
+            "Sleeper's player list was fetched at Sat Dec 19, 9:00 AM EST. Next fetch at Sun Dec "
+            "20, 11:40 AM EST."
+        ),
     ]
     assert harness.fetches == [eastern(19, 9), eastern(20, 11, 40)]
 
@@ -461,8 +469,12 @@ def test_a_fetch_another_command_made_first_is_not_made_again() -> None:
     # Other commands are told of each next fetch once, however often the watch looks.
     assert racing.plans == [eastern(20, 11, 40), eastern(21, 11, 40, 1)]
     assert harness.lines[1:] == [
-        "Sleeper's player list was fetched at Sat Dec 19, 11:40 AM EST. Next fetch at Sun Dec "
-        "20, 11:40 AM EST.",
-        "Sleeper's player list was fetched at Sun Dec 20, 11:40 AM EST. Next fetch at Mon Dec "
-        "21, 11:40 AM EST.",
+        (
+            "Sleeper's player list was fetched at Sat Dec 19, 11:40 AM EST. Next fetch at Sun Dec "
+            "20, 11:40 AM EST."
+        ),
+        (
+            "Sleeper's player list was fetched at Sun Dec 20, 11:40 AM EST. Next fetch at Mon Dec "
+            "21, 11:40 AM EST."
+        ),
     ]
