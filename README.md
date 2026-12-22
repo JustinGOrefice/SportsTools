@@ -846,7 +846,8 @@ Synthetic League (2026), week 15: Synthetic Squad
   worked out the same way from your whole budget, as if no bid above it were placed, so
   together the bids can come to more than you have, since not every claim wins. Sleeper's
   help pages say it settles the claimed players from the highest bid down, and that a
-  claim is invalid when you do not have enough budget for it. In the league's last week
+  claim is invalid when you do not have enough budget for it. So a move lower in the
+  list that bids more than one above it is settled first. In the league's last week
   of playoffs a bid can be all of it, in a dynasty league too, because Sleeper resets the
   budget each season and what is left after that week is worth nothing. A bid over half
   says why. A bid is never more than a dollar over the most any other team with players

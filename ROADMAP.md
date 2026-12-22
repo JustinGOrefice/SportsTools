@@ -492,6 +492,8 @@ allow bidding more than the budget because not all bids will hit."
   ([Why was my waiver claim invalid?](https://support.sleeper.com/en/articles/3978623-why-was-my-waiver-claim-invalid)).
   The notes and the README say so. The pages do not say whether Sleeper takes claims
   whose bids come to more than the budget, so nothing is said about that.
+- On 2026-12-22 the owner asked the notes to say what that order means for the list: a
+  move lower in it that bids more than one above it is settled first.
 
 The owner also said on 2026-12-21 that a team nobody manages, an orphan, cannot bid, so it
 is no longer counted as a rival
