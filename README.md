@@ -1783,7 +1783,8 @@ The log is `bets.csv`, a plain CSV file that opens in a spreadsheet. It holds yo
 bets, so git ignores it. [bets.example.csv](bets.example.csv) shows the columns with
 made-up bets, and a file to import needs only `placed`, `book`, `event`, `market`,
 `selection`, `odds` and `stake`. `--file` reads another log, and `SPORTSTOOLS_BETS_FILE`
-changes the default. A bet imported twice is added once. Git ignores only `bets.csv`, its
+changes the default. A bet imported twice is added once, and a bet removed from the log is
+not added again by importing a file that has it. Git ignores only `bets.csv`, its
 history `bets.history.csv` and `bankroll.toml`, so keep any other file of real bets outside
 the repository.
 
@@ -1824,8 +1825,9 @@ the repository.
   must be given. A settled bet removed no longer counts in the report or in its year's
   summary, and its number is never given to another bet by `bets add` or `bets import`.
   The history's first columns are `changed`, `change` and `reason`, and the rest are the
-  log's, so a row copied back into the log without those three puts the bet back. A new
-  bet's number depends on the history, so one that cannot be read stops `bets add`, `bets
+  log's, so a row copied back into the log without those three puts the bet back. A
+  command given the number of a bet removed says when it was removed and why. A new bet's
+  number depends on the history, so one that cannot be read stops `bets add`, `bets
   import` and `bets remove`, naming the file and the line. The web app's Bets page removes
   a bet too.
 - **Closing-line value.** `bets close` reads the price at your own book for each open bet

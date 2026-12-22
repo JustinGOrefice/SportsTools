@@ -100,6 +100,8 @@ def back_up_command(
     if folder is None:
         print(NO_FOLDER, file=sys.stderr)
         return 2
+    # The log is read before its history, and a removal writes the history before the log,
+    # so a bet removed while the backup reads them is in one or the other.
     files = [
         settings.bets_file,
         history_path(settings.bets_file),

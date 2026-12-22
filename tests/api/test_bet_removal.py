@@ -233,11 +233,42 @@ def test_a_bet_removed_already_is_not_removed_again(client: TestClient, settings
     first = removal(client, 1, version=versions[1], reason="logged twice")
     kept = history_path(settings.bets_file).read_bytes()
 
-    second = removal(client, 1, version=versions[1], reason="logged twice")
+    second = removal(client, 1, version=versions[1], reason="placed at the other book")
 
+    # Removed elsewhere, such as from the command line, the page is told when and why.
     assert (first.status_code, second.status_code) == (200, 409)
-    assert second.json() == {"detail": "The log has no bet 1"}
+    assert second.json() == {
+        "detail": (
+            'Bet #1 was removed from the log on Thu Dec 10, 4:00 PM EST: "logged twice". '
+            f"Its whole row is kept in {history_path(settings.bets_file)}."
+        )
+    }
     assert history_path(settings.bets_file).read_bytes() == kept
+
+
+def test_a_reason_that_cannot_be_written_is_refused_and_changes_nothing(
+    client: TestClient, settings: Settings
+) -> None:
+    versions = shown(client)
+    log = settings.bets_file.read_bytes()
+    # Half of a pair of characters, which only a request made by hand can send.
+    body = f'{{"version": "{versions[1]}", "reason": "logged \\ud800 twice"}}'
+
+    response = client.post(
+        f"{BETS}/1/remove",
+        content=body,
+        headers=FROM_APP | {"Content-Type": "application/json"},
+    )
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "detail": (
+            "The reason bet #1 is removed has a character that cannot be written to the log's "
+            "history, so it was not removed. Type the reason again."
+        )
+    }
+    assert settings.bets_file.read_bytes() == log
+    assert not history_path(settings.bets_file).exists()
 
 
 def test_a_removal_with_a_blank_reason_says_to_give_one_and_changes_nothing(

@@ -12,9 +12,10 @@ from sportstools.bets.history import (
     parse_history,
     read_history,
     removal,
+    removed_bets,
     render_history,
 )
-from sportstools.bets.log import COLUMNS, BetLogError, render_csv, write_log
+from sportstools.bets.log import COLUMNS, BetLogError, read_log, render_csv, write_log
 from tests.bets.builders import NOW, bet, settled
 
 
@@ -22,6 +23,11 @@ def refuse() -> None:
     """What a log that refuses a change does. Raised from here, not in a `with` block, as
     CodeQL would read the lines after the block as never run."""
     raise BetLogError("made-up failure")
+
+
+def interrupt() -> None:
+    """Ctrl+C, pressed while a change is made."""
+    raise KeyboardInterrupt
 
 
 def test_the_history_is_beside_the_log_and_named_for_it(tmp_path: Path) -> None:
@@ -112,6 +118,68 @@ def test_a_change_the_log_did_not_take_leaves_the_history_as_it_was(
 
     now = history_path(log).read_bytes() if history_path(log).exists() else None
     assert now == was
+
+
+def test_a_change_stopped_before_the_log_is_written_leaves_the_history_as_it_was(
+    tmp_path: Path,
+) -> None:
+    log = tmp_path / "bets.csv"
+    write_log(log, [bet(id=1), bet(id=2)])
+    with kept(log, removal(bet(id=1), "logged twice", NOW)):
+        write_log(log, [bet(id=2)])
+    was = history_path(log).read_bytes()
+
+    with (
+        pytest.raises(KeyboardInterrupt),
+        kept(log, removal(bet(id=2), "logged twice", NOW)),
+    ):
+        interrupt()
+
+    assert history_path(log).read_bytes() == was
+    assert read_log(log) == [bet(id=2)]
+
+
+def test_a_change_stopped_after_the_log_is_written_keeps_its_row(tmp_path: Path) -> None:
+    log = tmp_path / "bets.csv"
+    write_log(log, [bet(id=1), bet(id=2)])
+
+    def written_then_stopped() -> None:
+        write_log(log, [bet(id=1)])
+        interrupt()
+
+    with (
+        pytest.raises(KeyboardInterrupt),
+        kept(log, removal(bet(id=2), "logged twice", NOW)),
+    ):
+        written_then_stopped()
+
+    # The bet is out of the log, so the history is all that keeps it.
+    assert read_log(log) == [bet(id=1)]
+    assert [change.bet for change in read_history(log)] == [bet(id=2)]
+
+
+def test_a_change_stopped_when_the_log_cannot_be_read_keeps_its_row(tmp_path: Path) -> None:
+    log = tmp_path / "bets.csv"
+
+    with (
+        pytest.raises(KeyboardInterrupt),
+        kept(log, removal(bet(id=2), "logged twice", NOW)),
+    ):
+        interrupt()
+
+    # With no log to say the change was not made, the row stays, which loses nothing.
+    assert [change.bet for change in read_history(log)] == [bet(id=2)]
+
+
+def test_the_bets_removed_are_each_named_once_as_last_removed(tmp_path: Path) -> None:
+    log = tmp_path / "bets.csv"
+    for removed in (bet(id=3), bet(id=1), bet(id=3, notes="put back by hand, then removed")):
+        with kept(log, removal(removed, "logged twice", NOW)):
+            pass
+
+    found = removed_bets(read_history(log))
+
+    assert found == [bet(id=3, notes="put back by hand, then removed"), bet(id=1)]
 
 
 def test_a_history_that_cannot_be_written_stops_the_change_to_the_log(

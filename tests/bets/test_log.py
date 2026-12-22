@@ -231,6 +231,36 @@ def test_two_rows_alike_in_one_file_are_two_bets() -> None:
     assert ([added.id for added in third.added], third.duplicates) == ([3], 2)
 
 
+def test_an_import_leaves_out_a_bet_removed_from_the_log() -> None:
+    held = [bet(id=1)]
+    removed = bet(id=2, selection="Dallas Cowboys", point=6.5)
+    imported = [bet(id=1), removed.model_copy(update={"id": 2}), bet(id=3, point=7.5)]
+
+    result = merge(held, imported, retired=[2], removed=[removed])
+
+    assert [(added.id, added.point) for added in result.added] == [(3, 7.5)]
+    assert (result.duplicates, result.removed) == (1, 1)
+
+
+def test_a_removed_bet_put_back_in_the_log_by_hand_counts_once() -> None:
+    # Two rows alike are two bets of one day. One was removed and put back by hand.
+    twice = [bet(id=1), bet(id=2)]
+
+    result = merge([bet(id=1)], twice, retired=[1], removed=[bet(id=1)])
+
+    assert [added.id for added in result.added] == [2]
+    assert (result.duplicates, result.removed) == (1, 0)
+
+
+def test_two_rows_alike_one_of_them_removed_are_left_out_once_each() -> None:
+    twice = [bet(id=1), bet(id=2)]
+
+    result = merge([bet(id=1)], [*twice, bet(id=3)], retired=[2], removed=[bet(id=2)])
+
+    assert [added.id for added in result.added] == [3]
+    assert (result.duplicates, result.removed) == (1, 1)
+
+
 def test_a_bet_is_the_same_whatever_case_it_was_typed_in() -> None:
     result = merge([bet()], [bet(selection="kansas city chiefs", event=bet().event.upper())])
 

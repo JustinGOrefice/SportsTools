@@ -15,11 +15,13 @@ than one row.
 
 The history is only added to. It is changed under the log's lock (`bets/lock.py`), with the
 log, and written whole and swapped into place as the log is, so a failed write leaves it as
-it was.
+it was. It is written before the log (`kept`), so a change stopped between the two keeps the
+bet in the history rather than losing it, and the nightly backup, which reads the log before
+its history without the lock, never misses a bet removed meanwhile.
 """
 
 import contextlib
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
@@ -32,6 +34,7 @@ from sportstools.bets.log import (
     BetLogError,
     cells,
     moment_text,
+    read_log,
     read_rows,
     render_rows,
     report,
@@ -87,6 +90,12 @@ def history_ids(log: Path) -> set[int]:
     return {change.bet.id for change in read_history(log)}
 
 
+def removed_bets(changes: Iterable[Change]) -> list[Bet]:
+    """The bets the changes took out of the log, each once, as it was when last taken out."""
+    last = {change.bet.id: change.bet for change in changes if change.change == "removed"}
+    return list(last.values())
+
+
 def render_history(changes: Sequence[Change]) -> str:
     """The changes as the text of the history."""
     return render_rows(
@@ -106,8 +115,11 @@ def render_history(changes: Sequence[Change]) -> str:
 @contextmanager
 def kept(log: Path, change: Change) -> Iterator[None]:
     """Keep `change` in the history beside the log at `log` for the change to the log made
-    within, and take it out again if that fails, so the history holds only changes the log
-    took. The caller holds the log's lock.
+    within, and take it out again if the log did not take that, so the history holds only
+    changes the log took. The caller holds the log's lock.
+
+    The history is written first: should the change stop between the two writes, the
+    bet's row is kept, never lost.
     """
     path = history_path(log)
     before = _text(path)
@@ -115,14 +127,18 @@ def kept(log: Path, change: Change) -> Iterator[None]:
     write_file(path, render_history([*changes, change]), what=_name(path))
     try:
         yield
-    except BetsError:
-        # The history goes back to as it was. Should that fail too, it keeps a row for a
-        # bet still in the log, which loses nothing.
-        with contextlib.suppress(BetsError, OSError):
-            if before is None:
-                path.unlink()
-            else:
-                write_file(path, before, what=_name(path))
+    except BaseException as error:
+        # The log refused the change, or still holds the bet as it was, as when Ctrl+C stops
+        # the change before the log is written: the history goes back to as it was. Stopped
+        # after, the log no longer holds the bet as it was, and its row stays. Should taking
+        # it out fail, the history keeps a row for a bet still in the log, which loses
+        # nothing.
+        if isinstance(error, BetsError) or _holds(log, change.bet):
+            with contextlib.suppress(BetsError, OSError):
+                if before is None:
+                    path.unlink()
+                else:
+                    write_file(path, before, what=_name(path))
         raise
 
 
@@ -136,6 +152,15 @@ def _change(values: dict[str, str], _before: int) -> Change:
     first, and then the change's."""
     own = {name: values.pop(name) for name in OWN_COLUMNS if name in values}
     return Change.model_validate(own | {"bet": Bet.model_validate(values)})
+
+
+def _holds(log: Path, bet: Bet) -> bool:
+    """Whether the log at `log` still holds `bet` exactly as it was: not when it cannot
+    be read."""
+    try:
+        return bet in read_log(log)
+    except BetsError:
+        return False
 
 
 def _name(path: Path) -> str:

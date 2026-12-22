@@ -49,11 +49,13 @@ class BetLogError(BetsError):
 
 @dataclass(frozen=True)
 class Imported:
-    """The log after an import, with what was added and what was already there."""
+    """The log after an import, with what was added, what was already there, and what was
+    removed from it before."""
 
     bets: list[Bet]
     added: list[Bet]
     duplicates: int
+    removed: int = 0
 
 
 def read_rows(  # noqa: UP047 - CodeQL misreads PEP 695 type parameters
@@ -205,30 +207,45 @@ def version(bet: Bet) -> str:
     return hashlib.sha256(out.getvalue().encode("utf-8")).hexdigest()[:_VERSION_DIGITS]
 
 
-def merge(log: Sequence[Bet], incoming: Sequence[Bet], retired: Iterable[int] = ()) -> Imported:
-    """Add imported bets to the log, leaving out any bet the log already holds.
+def merge(
+    log: Sequence[Bet],
+    incoming: Sequence[Bet],
+    retired: Iterable[int] = (),
+    removed: Iterable[Bet] = (),
+) -> Imported:
+    """Add imported bets to the log, leaving out any bet the log already holds, or held
+    before it was removed.
 
     Two bets are the same when they were placed at the same moment at the same book, on
     the same side at the same odds for the same stake. Each bet in the log accounts for
     one such row, so importing a file twice adds nothing the second time, and two rows
-    alike in one file are both kept: they can be two bets placed on the same day. Each
-    bet added is numbered after the log's and `retired`, the numbers of bets taken out.
+    alike in one file are both kept: they can be two bets placed on the same day. Each bet
+    in `removed`, those taken out of the log as its history keeps them, accounts for one
+    too, so a bet removed as logged by mistake is not brought back by importing a file that
+    has it; one put back in the log by hand counts once. Each bet added is numbered after
+    the log's and `retired`, the numbers of bets taken out.
     """
     taken = list(retired)
     held = Counter(_identity(bet) for bet in log)
+    numbers = {bet.id for bet in log}
+    gone = Counter(_identity(bet) for bet in removed if bet.id not in numbers)
     bets = list(log)
     added: list[Bet] = []
     duplicates = 0
+    left_out = 0
     for bet in incoming:
         key = _identity(bet)
         if held[key] > 0:
             held[key] -= 1
             duplicates += 1
-            continue
-        new = bet.model_copy(update={"id": next_id(bets, taken)})
-        bets.append(new)
-        added.append(new)
-    return Imported(bets, added, duplicates)
+        elif gone[key] > 0:
+            gone[key] -= 1
+            left_out += 1
+        else:
+            new = bet.model_copy(update={"id": next_id(bets, taken)})
+            bets.append(new)
+            added.append(new)
+    return Imported(bets, added, duplicates, left_out)
 
 
 def find(bets: Sequence[Bet], bet_id: int) -> Bet:

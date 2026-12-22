@@ -37,7 +37,15 @@ from sportstools.bets.closing import (
     same_game,
     targets,
 )
-from sportstools.bets.history import history_ids, history_path, kept, removal
+from sportstools.bets.history import (
+    Change,
+    history_ids,
+    history_path,
+    kept,
+    read_history,
+    removal,
+    removed_bets,
+)
 from sportstools.bets.lock import changes_log, log_lock
 from sportstools.bets.log import (
     BetLogError,
@@ -940,12 +948,23 @@ def _side_to_correct(bet: Bet) -> str:
 
 def _import(source: Path, path: Path) -> str:
     with log_lock(path):
-        result = merge(read_log(path, missing_ok=True), read_import(source), history_ids(path))
+        changes = read_history(path)
+        result = merge(
+            read_log(path, missing_ok=True),
+            read_import(source),
+            retired=[change.bet.id for change in changes],
+            removed=removed_bets(changes),
+        )
         if result.added:
             write_log(path, result.bets)
     text = f"Added {count(len(result.added), 'bet')} from {source} to {path}."
     if result.duplicates:
         text += f" Left out {count(result.duplicates, 'bet')} already in the log."
+    if result.removed:
+        text += (
+            f" Left out {count(result.removed, 'bet')} removed from the log before, kept in "
+            f"{history_path(path)}."
+        )
     return text
 
 
@@ -971,7 +990,7 @@ def settle_bet(  # noqa: PLR0913 - each is one of `bets settle`'s options, by na
     loaded before the bet settled.
     """
     bets = read_log(path)
-    bet = find(bets, bet_id)
+    bet = _find(path, bets, bet_id, now)
     if open_only and not bet.is_open:
         results = f"{', '.join(_SETTLED[:-1])} or {_SETTLED[-1]}"
         raise BetLogError(
@@ -1010,7 +1029,7 @@ def name_player(  # noqa: PLR0913 - `fields` names the caller's steps in its ans
     player was named.
     """
     bets = read_log(path)
-    bet = _open_bet(bets, bet_id) if unnamed_only else find(bets, bet_id)
+    bet = _open_bet(path, bets, bet_id, now) if unnamed_only else _find(path, bets, bet_id, now)
     if unnamed_only and bet.player is not None:
         raise BetLogError(
             f"bet #{bet.id} names its player already: {bet.player}. To change it, run "
@@ -1050,13 +1069,20 @@ def remove_bet(
             f"give the reason bet #{bet_id} is removed, such as logged twice. It is kept with "
             "the bet's row."
         )
+    if not _writable(why):
+        raise BetLogError(
+            f"the reason bet #{bet_id} is removed has a character that cannot be written to "
+            "the log's history, so it was not removed. Type the reason again."
+        )
     bets = read_log(path)
-    bet = find(bets, bet_id)
+    bet = _find(path, bets, bet_id, now)
     if shown is not None and version(bet) != shown:
         raise BetLogError(
             f"bet #{bet.id} changed after the page showed it, so it was not removed. It now "
             "shows as it is: remove it again if it should still go."
         )
+    # `kept` writes the history before the log, so a removal stopped between the two keeps
+    # the bet's row rather than losing it.
     with kept(path, removal(bet, why, now)):
         write_log(path, [each for each in bets if each.id != bet.id])
     lines = [f"Removed bet #{bet.id} from the log:", *bet_lines(bet, now, steps=None)]
@@ -1066,6 +1092,43 @@ def remove_bet(
         f'Its whole row is kept in {history_path(path)}, with when it was removed and why: "{why}".'
     )
     return "\n".join(lines)
+
+
+def _writable(text: str) -> bool:
+    """Whether the text can be written to a file, as UTF-8: not with half of a pair of
+    characters, which a hand-made request can send."""
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def _find(path: Path, bets: Sequence[Bet], bet_id: int, now: datetime) -> Bet:
+    """The bet numbered `bet_id` in the log at `path`. A number the log does not hold is
+    refused, saying when and why the bet was removed when its history keeps it."""
+    try:
+        return find(bets, bet_id)
+    except BetLogError:
+        gone = _last_removal(path, bet_id)
+        if gone is None:
+            raise
+        why = f': "{gone.reason}"' if gone.reason else ""
+        raise BetLogError(
+            f"bet #{bet_id} was removed from the log on {when(gone.changed, now.tzinfo, now)}"
+            f"{why}. Its whole row is kept in {history_path(path)}."
+        ) from None
+
+
+def _last_removal(path: Path, bet_id: int) -> Change | None:
+    """When and why the bet numbered `bet_id` was last removed from the log at `path`: None
+    if it never was, or the history cannot be read."""
+    try:
+        changes = read_history(path)
+    except BetsError:
+        return None
+    removed = [c for c in changes if c.change == "removed" and c.bet.id == bet_id]
+    return removed[-1] if removed else None
 
 
 def player_to_name(bet: Bet, now: datetime) -> bool:
@@ -1341,8 +1404,8 @@ def _game_day(kickoff: str | None, fields: Fields, known: datetime | None = None
     return _day(moment) if moment else None
 
 
-def _open_bet(bets: list[Bet], bet_id: int) -> Bet:
-    bet = find(bets, bet_id)
+def _open_bet(path: Path, bets: list[Bet], bet_id: int, now: datetime) -> Bet:
+    bet = _find(path, bets, bet_id, now)
     if not bet.is_open:
         raise BetLogError(f"bet #{bet.id} has settled, so it needs no closing price")
     return bet
@@ -1428,7 +1491,7 @@ def link_bet(  # noqa: PLR0913 - `fields` names the caller's fields in a refusal
     options, or a form's boxes.
     """
     bets = read_log(path)
-    bet = _open_bet(bets, bet_id)
+    bet = _open_bet(path, bets, bet_id, now)
     if bet.is_parlay:
         raise BetLogError(
             f"bet #{bet.id} is a parlay. Match each of its legs to its game with "
@@ -1532,7 +1595,7 @@ def match_leg(  # noqa: PLR0913 - `fields` names the caller's fields in a refusa
     options, or a form's boxes.
     """
     bets = read_log(path)
-    bet = _open_bet(bets, bet_id)
+    bet = _open_bet(path, bets, bet_id, now)
     if not bet.is_parlay:
         raise BetLogError(
             f"bet #{bet.id} is not a parlay. A bet of its own is matched to its game with "
