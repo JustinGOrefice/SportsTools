@@ -19,7 +19,6 @@ from sportstools.odds.the_odds_api import NFL, ODDS_MAX_AGE, KeptPrices, credit_
 from sportstools.promos.models import (
     AnyPromotion,
     BoostedPrice,
-    EarlyWin,
     ParlayBoost,
     ProfitBoost,
     PromoFileError,
@@ -66,7 +65,7 @@ def promo_markets(active: Sequence[AnyPromotion], offered: PaMarkets) -> dict[st
     searching = [promotion for promotion in active if not isinstance(promotion, BoostedPrice)]
     wanted: dict[str, set[str]] = {}
     for promotion in searching:
-        for sport in _sports_read(promotion):
+        for sport in promotion.valued_sports:
             listed = {
                 market
                 for market in main_markets(promotion)
@@ -75,11 +74,6 @@ def promo_markets(active: Sequence[AnyPromotion], offered: PaMarkets) -> dict[st
             if listed:
                 wanted.setdefault(sport, set()).update(listed)
     return {sport: sorted(markets) for sport, markets in sorted(wanted.items())}
-
-
-def _sports_read(promotion: AnyPromotion) -> tuple[str, ...]:
-    """The sports whose main markets a promotion reads."""
-    return promotion.valued_sports if isinstance(promotion, EarlyWin) else promotion.sports
 
 
 def boosted_listed(promotion: BoostedPrice, offered: PaMarkets) -> bool:

@@ -714,6 +714,9 @@ def test_an_early_win_is_valued_only_in_the_sports_it_was_measured_for() -> None
     assert football.sports == (NFL,)
     assert football.valued_sports == ()
     assert both.valued_sports == ("basketball_nba",)
+    # Every other kind is valued in every sport it covers.
+    boost = promotion("profit_boost", boost=50, max_stake=25, sport=[NFL, "basketball_nba"])
+    assert boost.valued_sports == boost.sports == (NFL, "basketball_nba")
 
 
 def test_an_early_win_takes_the_limits_every_kind_takes() -> None:

@@ -1862,3 +1862,21 @@ def test_an_early_win_with_no_hedge_on_the_list_says_why() -> None:
     assert recommendation.hedged is None
     assert recommendation.no_hedge is not None
     assert recommendation.no_hedge.startswith("No hedge:")
+
+
+def test_why_an_early_win_has_no_hedge_counts_only_the_sports_it_is_valued_in() -> None:
+    entry = promotion("early_win", margin=10, max_stake=25, sport=[NBA, NFL])
+    games = [replace(game, sport=NBA) for game in slate()]
+    # DraftKings has the NFL's moneylines on the list, but not the NBA's, the only ones
+    # an Early Win is played on.
+    listed = PaMarkets(
+        frozenset({("fanduel", NBA, "h2h"), ("fanduel", NFL, "h2h"), ("draftkings", NFL, "h2h")})
+    )
+
+    (recommendation,) = recommend([entry], {NBA: games, NFL: slate()}, NOW, offered=listed)
+
+    assert recommendation.unhedged is not None
+    assert recommendation.hedged is None
+    assert recommendation.no_hedge == (
+        "No hedge: your Pennsylvania markets list has none of these markets at DraftKings."
+    )

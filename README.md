@@ -1526,14 +1526,15 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   team's fair chance plus the chance it leads by the margin and still loses, which the
   report shows beside the play. That chance was measured on 5,879 NBA regular-season games
   from 2021-22 to mid-March 2026, by `scripts/early_win.py`, for whole margins of 5 to 20
-  points; any other margin is refused. Up by 10, it is about 15% for an even game, 17.5%
-  for a team with a 20% chance and 7% for one with 80%. A team whose fair chance is under
-  6% or over 94% is left out, and for one under 20% the report says the figure may be a
-  little high. The hedge is the other team's moneyline at your other book: when the team
-  leads and loses, both are paid. A promotion for another sport says why it is not valued
-  there, and its prices are not read. The play-by-play is from SportsDataverse's ESPN
-  release (Data: SportsDataverse (sportsdataverse.org), CC BY 4.0) and the closing win
-  chances from Bet Better (betbetter.world),
+  points; any other margin is refused. Playoff games were not measured, so a playoff
+  moneyline is valued with the regular season's figure. Up by 10, it is about 15% for an
+  even game, 17.5% for a team with a 20% chance and 7% for one with 80%. A team whose fair
+  chance is under 6% or over 94% is left out, and for one under 20% the report says the
+  figure may be a little high. The hedge is the other team's moneyline at your other book:
+  when the team leads and loses, both are paid. A promotion for another sport says why it
+  is not valued there, and its prices are not read. The play-by-play is from
+  SportsDataverse's ESPN release (Data: SportsDataverse (sportsdataverse.org), CC BY 4.0)
+  and the closing win chances from Bet Better (betbetter.world),
   [10.17632/5mygfmbjsj.1](https://doi.org/10.17632/5mygfmbjsj.1), CC BY 4.0. Neither is
   kept in the repository; `ROADMAP.md` has the figures and the check on seasons the fit
   did not see ([#189](https://github.com/JustinGOrefice/SportsTools/issues/189)).

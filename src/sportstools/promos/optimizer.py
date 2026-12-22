@@ -246,7 +246,7 @@ def recommend(  # noqa: PLR0913 - the list and the player teams are optional, by
                 _with_pushes(_boosted_game(promotion, events, now, method, offered))
             )
             continue
-        sports = _sports_valued(promotion)
+        sports = promotion.valued_sports
         left_out = offered.unlisted(promotion.book, sports, promotion.markets) if offered else []
         if len(left_out) == len(sports) * len(promotion.markets):
             recommendations.append(_nothing_to_read(promotion, left_out))
@@ -383,12 +383,6 @@ def _single_recommendation(  # noqa: PLR0913 - what a single bet's search needs
     return found
 
 
-def _sports_valued(promotion: AnyPromotion) -> tuple[str, ...]:
-    """The sports a promotion is valued in: for an Early Win, those it was measured for,
-    and for every other kind, every sport it covers."""
-    return promotion.valued_sports if isinstance(promotion, EarlyWin) else promotion.sports
-
-
 def _nothing_to_read(
     promotion: AnyPromotion, left_out: Sequence[tuple[str, str]]
 ) -> Recommendation:
@@ -402,7 +396,7 @@ def _nothing_to_read(
 
 def _markets_named(promotion: AnyPromotion, left_out: Sequence[tuple[str, str]]) -> str:
     """The markets left out, with their sport when the promotion covers more than one."""
-    if len(_sports_valued(promotion)) == 1:
+    if len(promotion.valued_sports) == 1:
         return ", ".join(market for _, market in left_out)
     return ", ".join(f"{market} for {sport}" for sport, market in left_out)
 
@@ -410,7 +404,7 @@ def _markets_named(promotion: AnyPromotion, left_out: Sequence[tuple[str, str]])
 def _none_listed(promotion: AnyPromotion, left_out: Sequence[tuple[str, str]]) -> str:
     """What a promotion is told when the list has none of its markets at its book."""
     book = BOOK_NAMES.get(promotion.book, promotion.book)
-    sports = ", ".join(_sports_valued(promotion))
+    sports = ", ".join(promotion.valued_sports)
     return (
         f"None of its markets is on {LIST_NAME} at {book} for {sports}: "
         f"{_markets_named(promotion, left_out)}. Add one to pa-markets.toml once you have "
@@ -696,12 +690,13 @@ def _hedge_unlisted(
     """Why there is no hedge, when the list is the reason, in the words of the report.
 
     Only the markets the list has at the promotion's own book count: a bet is made in
-    no other, so no other needs a hedge.
+    no other, so no other needs a hedge. So do only the sports it is valued in: an Early
+    Win makes no bet in a sport it was not measured for.
     """
     other = promotion.other_book
     used = [
         (sport, market)
-        for sport in promotion.sports
+        for sport in promotion.valued_sports
         for market in markets
         if offered.offers(promotion.book, sport, market)
     ]

@@ -13,21 +13,23 @@ tenths of the closing chance. It prints only totals, never a game.
     uv run python scripts/early_win.py
     uv run python scripts/early_win.py --data DIR --split 2024-25
 
-It reads two sources, each from its documented download, into --data, by default the
-tool's cache directory. Neither is ever committed.
+It reads two sources, each from the public download its page gives, into --data, by
+default the tool's cache directory. Neither is ever committed.
 
 - SportsDataverse's ESPN NBA play-by-play (CC BY 4.0, "Data: SportsDataverse
   (sportsdataverse.org)"): the running score after each play. Its main release,
   `espn_nba_pbp`, has since 2026-12-11 ordered the plays within each second of the clock
   by stats.nba.com's order, so it is partly built on NBA.com, which ROADMAP.md rules out.
   This reads `espn_nba_pbp_pre_order_2026-12`, SportsDataverse's copy of the release taken
-  on 2026-12-05 before that change, built from ESPN alone. Its betting lines are never
-  read.
+  on 2026-12-05 before that change, built from ESPN alone. Its notes call it a copy for
+  rolling back that no loader reads, so it may not stay: if it is gone, this says so and
+  stops. Its betting lines are never read.
 - Bet Better's "Closing odds vs results across 14 sports leagues, 2021-2026" (CC BY 4.0,
   "Bet Better (betbetter.world)", https://doi.org/10.17632/5mygfmbjsj.1): each
   regular-season game's home win chance about 30 minutes before tip-off, with each book's
-  margin removed and three books or more averaged, the result and the final score. Only
-  its NBA file is kept from the zip.
+  margin removed and three books or more averaged, the result and the final score. It is
+  read from the dataset page's "Download All" link, and only its NBA file is kept from the
+  zip.
 
 The two are joined by the day and the two teams. A game is left out when the play-by-play
 has none for the day, when its last score is not the final score, or when its running
@@ -55,6 +57,13 @@ PLAYS_URL = (
 )
 # ESPN's seasons, by the year each ends.
 SEASONS = (2022, 2023, 2024, 2025, 2026)
+# Why the play-by-play cannot be read when its release is gone.
+PLAYS_GONE = (
+    "SportsDataverse's notes call this release a copy for rolling back, so it may have been "
+    "deleted. Its main release, espn_nba_pbp, is partly built on NBA.com, which ROADMAP.md "
+    "rules out, so it is not read in its place: that is for the owner to decide."
+)
+# The dataset page's "Download All" link, at Mendeley Data.
 CLOSES_URL = "https://data.mendeley.com/public-api/zip/5mygfmbjsj/download/1"
 CLOSES_FILE = "nba_2021_2026_closing_prices_vs_results.csv"
 SPLIT = "2024-25"
@@ -133,13 +142,16 @@ def team_name(location: str, mascot: str) -> str:
     return TEAM_NAMES.get(name, name)
 
 
-def download(url: str, path: Path) -> None:
+def download(url: str, path: Path, gone: str = "") -> None:
+    """Download a file. `gone` says why, if the file is not there any more."""
     import httpx  # noqa: PLC0415 - only when a file is missing
 
     print(f"Downloading {url}")
-    path.parent.mkdir(parents=True, exist_ok=True)
     response = httpx.get(url, follow_redirects=True, timeout=120.0)
+    if gone and response.status_code == httpx.codes.NOT_FOUND:
+        raise SystemExit(f"{url} is not there any more. {gone}")
     response.raise_for_status()
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(response.content)
 
 
@@ -149,7 +161,7 @@ def fetch(data: Path) -> tuple[list[Path], Path]:
     for season in SEASONS:
         path = data / PLAYS_RELEASE / f"play_by_play_{season}.parquet"
         if not path.exists():
-            download(PLAYS_URL.format(release=PLAYS_RELEASE, season=season), path)
+            download(PLAYS_URL.format(release=PLAYS_RELEASE, season=season), path, PLAYS_GONE)
         plays.append(path)
     closes = data / "bet_better" / CLOSES_FILE
     if not closes.exists():
@@ -259,11 +271,15 @@ def join(games: Sequence[Game], closes: Sequence[Close]) -> Joined:
     for number, close in enumerate(closes):
         key = (close.day, close.home, close.away)
         found = by_key.get(key, [])
-        if len(found) != 1:
-            left_out["no play-by-play for the day and teams" if not found else "twice"] += 1
+        if not found:
+            left_out["no play-by-play for the day and teams"] += 1
+            continue
+        # Bet Better has it, so its play-by-play is not counted below as a game it lacks.
+        used.add(key)
+        if len(found) > 1:
+            left_out["twice"] += 1
             continue
         (game,) = found
-        used.add(key)
         if (game.home_score, game.away_score) != (close.home_score, close.away_score):
             left_out["last play-by-play score is not the final score"] += 1
             continue
@@ -289,17 +305,24 @@ def join(games: Sequence[Game], closes: Sequence[Close]) -> Joined:
                 not home_won,
             ),
         ]
-    unmatched: Counter[str] = Counter()
+    return Joined(sides, left_out, unmatched(games, used, last_day))
+
+
+def unmatched(
+    games: Sequence[Game], used: set[tuple[date, str, str]], last_day: date
+) -> Counter[str]:
+    """The play-by-play's games that Bet Better's file does not have, counted by why."""
+    counted: Counter[str] = Counter()
     for game in games:
         if (game.day, game.home, game.away) in used:
             continue
         if game.home.startswith(ALL_STARS) or game.away.startswith(ALL_STARS):
-            unmatched["All-Star games"] += 1
+            counted["All-Star games"] += 1
         elif game.day > last_day:
-            unmatched["after Bet Better's last day"] += 1
+            counted["after Bet Better's last day"] += 1
         else:
-            unmatched["not in Bet Better's file"] += 1
-    return Joined(sides, left_out, unmatched)
+            counted["not in Bet Better's file"] += 1
+    return counted
 
 
 # The swing for each margin is a line, `at_centre + per_point * (margin - CENTRE)`.

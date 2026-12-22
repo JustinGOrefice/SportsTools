@@ -48,10 +48,11 @@ NOTES = (
 
 # The sources Early Win's figures were measured on, credited as their licences ask.
 EARLY_WIN_NOTE = (
-    "Early Win's chances of leading and losing were measured on NBA play-by-play from "
-    "SportsDataverse's ESPN release (Data: SportsDataverse (sportsdataverse.org), CC BY 4.0) "
-    "and closing win chances from Bet Better (betbetter.world), "
-    "https://doi.org/10.17632/5mygfmbjsj.1 (CC BY 4.0)."
+    "Early Win's chances of leading and losing were measured on regular-season NBA games, and "
+    "a playoff game is valued with the same figure, from play-by-play in SportsDataverse's "
+    "ESPN release (Data: SportsDataverse (sportsdataverse.org), CC BY 4.0) and closing win "
+    "chances from Bet Better (betbetter.world), https://doi.org/10.17632/5mygfmbjsj.1 "
+    "(CC BY 4.0)."
 )
 
 # The most the games read one at a time may cost in one run of `promos`, in credits.
@@ -392,8 +393,8 @@ def _early_win_lines(promotion: AnyPromotion, leg: Leg) -> list[str]:
     extra = lead_and_lose(promotion, leg)
     return [
         f"      Up by {promotion.margin} and still lost: {extra:.1%} at this chance, as "
-        f"measured on {GAMES_MEASURED:,} NBA games. Paid as a win {leg.probability + extra:.1%} "
-        "of the time."
+        f"measured on {GAMES_MEASURED:,} NBA regular-season games. Paid as a win "
+        f"{leg.probability + extra:.1%} of the time."
     ]
 
 

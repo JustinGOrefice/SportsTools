@@ -922,8 +922,8 @@ def test_an_early_win_shows_the_measured_chance_of_leading_and_losing() -> None:
         "      Fair chance 21.9% from 2 books. Price seen 12 min ago.",
         "      Only 2 books price this line, so its fair chance is a rough estimate, and so is "
         "the value worked out from it.",
-        "      Up by 10 and still lost: 17.6% at this chance, as measured on 5,879 NBA games. "
-        "Paid as a win 39.6% of the time.",
+        "      Up by 10 and still lost: 17.6% at this chance, as measured on 5,879 NBA "
+        "regular-season games. Paid as a win 39.6% of the time.",
         "    Stake: $25.00",
         "    Expected value: $15.54",
     ]
@@ -940,6 +940,8 @@ def test_an_early_win_shows_the_measured_chance_of_leading_and_losing() -> None:
         EARLY_WIN_NOTE
     )
     assert "Data: SportsDataverse (sportsdataverse.org), CC BY 4.0" in EARLY_WIN_NOTE
+    # Playoff games were not measured, and the note says their figure is the regular season's.
+    assert "a playoff game is valued with the same figure" in EARLY_WIN_NOTE
 
 
 def test_an_early_win_hedged_on_a_different_bet_shows_that_bet_s_chance_too() -> None:

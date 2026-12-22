@@ -234,6 +234,12 @@ class Promotion(BaseModel):
         """Every sport the promotion covers. Most cover one."""
         return (self.sport,) if isinstance(self.sport, str) else self.sport
 
+    @property
+    def valued_sports(self) -> tuple[str, ...]:
+        """The sports the tool values the promotion in, and so reads its main markets for:
+        every sport it covers, but for a kind measured in some sports alone."""
+        return self.sports
+
     def covers(self, kickoff: datetime) -> bool:
         """Whether a game that kicks off then is one of the promotion's games."""
         first, last = self.kickoff_from, self.kickoff_to

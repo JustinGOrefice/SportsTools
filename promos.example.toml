@@ -18,13 +18,15 @@
 #             as in "total bet odds must be +300 or longer": min_odds = 300
 #   markets   which of "h2h" (moneyline), "spreads" and "totals" it can be used on.
 #             The default is all three, and each one costs a credit when prices are read.
-#             A futures promotion gives ["outrights"] alone: see the example below
+#             A futures promotion gives ["outrights"] alone: see the example below. An
+#             Early Win is on moneylines alone: ["h2h"], its default
 #   games     parts of team names, when it is only for certain games: ["Chiefs"]
 #   kickoff_from, kickoff_to
 #             the first and the last day, or moment, a game may kick off, when it is only
 #             for the games of certain days: kickoff_to = 2026-12-12. This is not expires,
 #             which is when the bet has to be placed by
-#   sport     The Odds API's name for the sport. The default is "americanfootball_nfl".
+#   sport     The Odds API's name for the sport. The default is "americanfootball_nfl",
+#             or "basketball_nba" for an Early Win: see its example.
 #             A promotion that covers several takes a list, and each one costs a credit
 #             for each market: ["mma_mixed_martial_arts", "boxing_boxing"]
 #

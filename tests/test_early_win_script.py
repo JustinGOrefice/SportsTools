@@ -7,6 +7,7 @@ from datetime import date
 from pathlib import Path
 from types import ModuleType
 
+import httpx
 import pytest
 
 SCRIPT = Path(__file__).parents[1] / "scripts" / "early_win.py"
@@ -266,11 +267,44 @@ def test_games_that_do_not_agree_are_left_out_and_counted(script: ModuleType) ->
         "twice": 1,
         "no play-by-play for the day and teams": 2,
     }
+    # The game the play-by-play has twice is in Bet Better's file, so neither copy is
+    # counted as one it lacks.
     assert joined.unmatched == {
         "All-Star games": 1,
         "after Bet Better's last day": 1,
-        "not in Bet Better's file": 3,
+        "not in Bet Better's file": 1,
     }
+
+
+def test_a_release_that_is_gone_says_why_and_stops(
+    script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def answer(url: str, **_: object) -> httpx.Response:
+        return httpx.Response(404, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx, "get", answer)
+
+    with pytest.raises(SystemExit) as stopped:
+        script.fetch(tmp_path)
+
+    url = script.PLAYS_URL.format(release=script.PLAYS_RELEASE, season=2022)
+    assert str(stopped.value) == f"{url} is not there any more. {script.PLAYS_GONE}"
+    assert "NBA.com" in script.PLAYS_GONE
+    assert not any(tmp_path.iterdir())
+
+
+def test_a_download_is_kept_where_it_is_asked_for(
+    script: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def answer(url: str, **_: object) -> httpx.Response:
+        return httpx.Response(200, content=b"made up", request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(httpx, "get", answer)
+    path = tmp_path / "release" / "file.parquet"
+
+    script.download("https://example.invalid/file.parquet", path, "gone")
+
+    assert path.read_bytes() == b"made up"
 
 
 def test_bet_better_s_file_is_read_by_its_columns(script: ModuleType, tmp_path: Path) -> None:
