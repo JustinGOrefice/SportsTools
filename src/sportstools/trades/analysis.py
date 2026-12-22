@@ -557,6 +557,9 @@ class _Found:
             open_spots=1,
             later=self.later_given,
             returns=self.returns,
+            # The first target is the best move for the roster as it is: the rest are not
+            # needed.
+            most=1,
         )
         return advice.targets[0] if advice.targets else None
 

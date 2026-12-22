@@ -390,8 +390,9 @@ What the waiver engine leaves out:
   a pickup who would only sit on the bench.
 - The day a player on injured reserve will be back. No documented source gives it, so
   only the first week he may play and the chance that he does are counted.
-- Two moves together. Each target is judged alone against the roster as it is, so two
-  targets can share a drop.
+- The best set of moves taken together. The moves are chosen one at a time, each the
+  best with the ones above it made (below), so two moves that are not the best alone can
+  sometimes add more together than the list's first two.
 - Whether a free agent is on waivers or free to add at once. Sleeper's API does not say.
 - How the league bids, beyond the most each other team has left, and what a waiver priority
   is worth in leagues without a budget.
@@ -427,6 +428,37 @@ On 2026-12-21 the bid began to count the other teams' budgets and the end of the
   it resets in his dynasty league too, so the rule holds in every league. A bid over half
   of the budget left says why.
 - Both are said in the bid's own sentence, so the web app shows them with nothing new.
+
+On 2026-12-21 the targets became moves that can all be made together
+([#82](https://github.com/JustinGOrefice/SportsTools/issues/82)). Before, each was judged
+alone against the roster as it was, so in the playoffs, where many bench players cost
+nothing over the weeks left, every target tended to drop the same player:
+
+- The first target is still the move that adds most to the roster as it is, so the
+  trade analysis, which takes it for a roster spot a trade frees, is unchanged, and asks
+  for that one alone.
+- Each target after it is the move that adds most with the moves above it made: their
+  pickups are on the bench, their drops are gone and their open roster spots are used, and
+  its reasons start "Counted with move 1 made first." So no two drop the same player or
+  fill the same open spot, a player picked up above is never the drop, and a move that no
+  longer clearly adds points once those are made is left out. A drop above can also leave
+  room that a later move fills, and the later move's points count it.
+- Each bid comes from what the bids above it leave of the budget, so all of them can be
+  placed, and its sentence says "of the $36 you have left after the bid above". Each is
+  still held to a dollar over the richest other team, which could bid on any of them.
+- The owner chose on 2026-12-21 to list only moves that can all be made together, not
+  backup claims that name the same drop as a move above, which Sleeper would run only if
+  the first fails.
+- Each move after the first looks at every free agent again, so the list costs more to
+  find. On a made-up team of 15 players with 300 free agents, over 17 weeks, as from week 1
+  in most leagues, five targets took 2.0 seconds where they took 0.43, 3.0 where they took
+  0.73 when later seasons count, and 2.0 where they took 0.42 with two open spots. Over 18
+  weeks, the longest, as from week 1 in a league whose final lasts two weeks, they took 2.4
+  seconds where they took 0.49, 3.2 where they took 0.79 when later seasons count, and 2.3
+  where they took 0.43 with two open spots. Over three weeks, as from week 15, they took
+  0.09 seconds where they took 0.02, and 0.20 where they took 0.13 when later seasons
+  count. A drop whose later value leaves the move
+  short of one already found is no longer tried, which changes no result.
 
 ### Phase 4: Web app
 

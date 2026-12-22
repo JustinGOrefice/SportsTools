@@ -62,17 +62,20 @@ ROLE_NOTE = (
 # Sleeper asks for the credit in the last line wherever its trending data is shown.
 NOTES = (
     "A target's points are the expected points the move adds to your best lineup over the "
-    "weeks shown. Each target is judged alone, against your roster as it is now.",
+    "weeks shown. The moves can all be made together: each is counted with the moves above "
+    "it made first, so no two drop the same player or fill the same open roster spot, and a "
+    "move that no longer adds points once they are made is left out.",
     "The percentage is the probability that the move adds points. A move within 5 percentage "
     "points of 50% is left out, except a stash in a dynasty league, so no move is a normal "
     "result.",
     "A dropped player's worth as cover for an injury is not counted, so look at the drop "
     "before you make it.",
-    "A bid is a rule of thumb from the size of the gain this season: at most half of the "
-    "budget you have left, or all of it in the league's last week, since Sleeper resets the "
-    "budget each season. It is at most a dollar over the most any other team with players "
-    "has left, from Sleeper's own figure for what each team has used. It knows nothing else "
-    "about how your league bids, or about the seasons after this one.",
+    "A bid is a rule of thumb from the size of the gain this season, taken from what the bids "
+    "above it leave of your budget so that all of them can be placed: at most half of that, "
+    "or all of it in the league's last week, since Sleeper resets the budget each season. It "
+    "is at most a dollar over the most any other team with players has left, from Sleeper's "
+    "own figure for what each team has used. It knows nothing else about how your league "
+    "bids, or about the seasons after this one.",
     ROLE_NOTE,
     "Trending adds: Sleeper.",
 )
@@ -170,7 +173,14 @@ def describe_bid(target: Target, budget_left: int | None) -> str | None:
         return None
     if budget_left == 0:
         return "Suggested bid: $0, because your budget is spent."
-    found = [f"Suggested bid: ${bid.amount} of the ${budget_left} you have left."]
+    # A move below another bids from what the bids above leave.
+    left = budget_left - bid.above
+    above = "bid above" if target.made == 1 else "bids above"
+    if left <= 0:
+        uses = "uses" if target.made == 1 else "use"
+        return f"Suggested bid: $0, because the {above} {uses} the rest of your budget."
+    after = f" after the {above}" if target.made else ""
+    found = [f"Suggested bid: ${bid.amount} of the ${left} you have left{after}."]
     if bid.over_half:
         found.append(LAST_WEEK_BID)
     # Only teams with players are counted: one Sleeper shows without them, as it does a team
@@ -196,10 +206,14 @@ def _target_reasons(target: Target, budget_left: int | None) -> list[str]:
 
 
 # What the targets are, above them.
-INTRO = "The points each move adds to your best lineup, and the probability that it adds any."
+INTRO = (
+    "The points each move adds to your best lineup with the moves above it made, and the "
+    "probability that it adds any."
+)
 DYNASTY_INTRO = (
-    "The points each move adds to your best lineup this season and the probability that it "
-    "adds any, what it adds after this season, and the stashes for later seasons."
+    "The points each move adds to your best lineup this season with the moves above it made "
+    "and the probability that it adds any, what it adds after this season, and the stashes "
+    "for later seasons."
 )
 
 

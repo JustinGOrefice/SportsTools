@@ -4,7 +4,7 @@ from sportstools.lineup.report import html_prose
 from sportstools.places import COMMANDS, WEB_APP
 from sportstools.projections.baseline import Baseline
 from sportstools.projections.model import UsageModel
-from sportstools.sleeper.lineup import LeagueLineup
+from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
 from sportstools.sleeper.models import League
 from sportstools.waivers.report import (
     CHECKS,
@@ -29,7 +29,7 @@ from sportstools.waivers.report import (
     verdict,
     weeks_label,
 )
-from sportstools.waivers.targets import WaiverAdvice, WeekOutlooks, find_targets
+from sportstools.waivers.targets import Bid, WaiverAdvice, WeekOutlooks, find_targets
 from tests.fakes import league_json, standard_dataset
 from tests.lineup.builders import BEFORE, player, team_lineup
 
@@ -38,7 +38,9 @@ DYNASTY = League.model_validate(league_json(settings={"type": 2}))
 
 FOOTER = (
     "A target's points are the expected points the move adds to your best lineup over the "
-    "weeks shown. Each target is judged alone, against your roster as it is now.\n"
+    "weeks shown. The moves can all be made together: each is counted with the moves above "
+    "it made first, so no two drop the same player or fill the same open roster spot, and a "
+    "move that no longer adds points once they are made is left out.\n"
     "The percentage is the probability that the move adds points. A move within 5 percentage "
     "points of 50% is left out, except a stash in a dynasty league, so no move is a normal "
     "result.\n"
@@ -46,11 +48,12 @@ FOOTER = (
     "against past seasons, but not the waiver percentages or the bids.\n"
     "A dropped player's worth as cover for an injury is not counted, so look at the drop "
     "before you make it.\n"
-    "A bid is a rule of thumb from the size of the gain this season: at most half of the "
-    "budget you have left, or all of it in the league's last week, since Sleeper resets the "
-    "budget each season. It is at most a dollar over the most any other team with players "
-    "has left, from Sleeper's own figure for what each team has used. It knows nothing else "
-    "about how your league bids, or about the seasons after this one.\n"
+    "A bid is a rule of thumb from the size of the gain this season, taken from what the bids "
+    "above it leave of your budget so that all of them can be placed: at most half of that, "
+    "or all of it in the league's last week, since Sleeper resets the budget each season. It "
+    "is at most a dollar over the most any other team with players has left, from Sleeper's "
+    "own figure for what each team has used. It knows nothing else about how your league "
+    "bids, or about the seasons after this one.\n"
     "The projections are slow to notice a change in a player's role, which is often why a "
     "player is being added. Check the news on the most-added players.\n"
     "Trending adds: Sleeper.\n"
@@ -60,6 +63,11 @@ FOOTER = (
 
 STARTER, SCRUB = player("Starter", "WR", 8.0), player("Scrub", "WR", 1.0)
 LINEUP = team_lineup([("QB", player("Passer", "QB", 27.0)), ("WR", STARTER)], [SCRUB])
+SECOND, SPARE = player("Second", "WR", 7.0), player("Spare", "WR", 1.5)
+# Two receiver slots, so that two moves can both add points.
+TWO_RECEIVERS = team_lineup(
+    [("QB", player("Passer", "QB", 27.0)), ("WR", STARTER), ("WR", SECOND)], [SCRUB, SPARE]
+)
 
 
 def advise(  # noqa: PLR0913 - the options are find_targets', named
@@ -70,12 +78,14 @@ def advise(  # noqa: PLR0913 - the options are find_targets', named
     rival_budget: int | None = None,
     last_run: bool = False,
     later: dict[str, float] | None = None,
+    lineup: TeamLineup = LINEUP,
 ) -> WaiverAdvice:
-    """The advice for a team with one receiver slot, given free-agent receivers by name."""
-    outlooks = [player("Passer", "QB", 27.0), STARTER, SCRUB]
+    """The advice for `lineup`, a team with one receiver slot unless another is given, with
+    free-agent receivers named."""
+    outlooks = [player("Passer", "QB", 27.0), STARTER, SCRUB, SECOND, SPARE]
     outlooks += [player(name, "WR", points, team="MIA") for name, points in free]
     return find_targets(
-        LINEUP,
+        lineup,
         [name for name, _ in free],
         [WeekOutlooks(15, {item.player_id: item for item in outlooks})],
         BEFORE,
@@ -158,6 +168,31 @@ def test_a_bid_is_described_against_the_budget_left() -> None:
     assert describe_bid(target, 63) == "Suggested bid: $32 of the $63 you have left."
     assert describe_bid(spent, 0) == "Suggested bid: $0, because your budget is spent."
     assert describe_bid(no_budget, None) is None
+
+
+def test_a_bid_below_another_is_described_against_what_the_bids_above_leave() -> None:
+    target = advise(("Wire", 15.0), budget_left=63).targets[0]
+    second = replace(target, made=1, bid=Bid(12, above=32))
+    third = replace(target, made=2, bid=Bid(5, 4, above=44))
+
+    assert describe_bid(second, 63) == (
+        "Suggested bid: $12 of the $31 you have left after the bid above."
+    )
+    assert describe_bid(third, 63) == (
+        "Suggested bid: $5 of the $19 you have left after the bids above. No other team with "
+        "players has more than $4 left."
+    )
+    # Bids above that take the whole budget leave none for this one.
+    assert describe_bid(replace(second, bid=Bid(0, above=63)), 63) == (
+        "Suggested bid: $0, because the bid above uses the rest of your budget."
+    )
+    assert describe_bid(replace(third, bid=Bid(0, above=63)), 63) == (
+        "Suggested bid: $0, because the bids above use the rest of your budget."
+    )
+    # A budget spent before this week says so, whatever the moves above.
+    assert describe_bid(replace(second, bid=Bid(0)), 0) == (
+        "Suggested bid: $0, because your budget is spent."
+    )
 
 
 def test_a_bid_says_when_no_other_team_can_match_it() -> None:
@@ -260,18 +295,23 @@ def test_the_html_section_shows_each_target_as_a_card() -> None:
         ("Depth", 6.0),
         budget_left=63,
         trending={"Wire": 2600, "Depth": 900},
+        lineup=TWO_RECEIVERS,
     )
 
     section = html_section(LEAGUE, advice)
 
     assert section.startswith("<h3>Waiver targets for week 15</h3>\n")
     assert '<span class="slot">Add 1</span><span class="name">Wire ' in section
-    assert '<span class="figures">+7.0 points, 84% to add points</span>' in section
+    assert '<span class="figures">+8.0 points, 87% to add points</span>' in section
     assert f'<p class="soft">{INTRO}</p>' in section
     assert "<li>Drop Scrub (WR, KC).</li>" in section
     assert "<li>Suggested bid: $32 of the $63 you have left.</li>" in section
-    # Names are escaped, and a target who is not trending carries no tag.
+    # Names are escaped, and a target who is not trending carries no tag. The second move is
+    # counted with the first made, and bids from what its bid leaves.
     assert '<span class="slot">Add 2</span><span class="name">Tom &amp; Jerry ' in section
+    assert "<li>Drop Spare (WR, KC).</li>" in section
+    assert "<li>Suggested bid: $12 of the $31 you have left after the bid above.</li>" in section
+    assert "<li>Counted with move 1 made first.</li>" in section
     assert section.count('<span class="tag new">Trending</span>') == 1
     assert "<h3>Most added on Sleeper and free in this league</h3>" in section
     assert '<span class="slot">Trending</span><span class="name">Depth ' in section

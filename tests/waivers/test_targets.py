@@ -573,7 +573,7 @@ def test_a_target_projected_from_few_games_is_called_out(games: int, reason: str
     assert advice.targets[0].reasons[-1] == reason
 
 
-def test_targets_are_ranked_by_the_points_they_add() -> None:
+def test_targets_are_moves_that_can_all_be_made_together() -> None:
     passer, starter = player("Passer", "QB", 18.0), player("Starter", "WR", 8.0)
     scrub = player("Scrub", "WR", 1.0)
     free = [player("Good", "WR", 12.0), player("Best", "QB", 30.0), player("Better", "WR", 15.0)]
@@ -586,25 +586,125 @@ def test_targets_are_ranked_by_the_points_they_add() -> None:
         BEFORE,
     )
 
-    # Each is judged alone against the roster as it is, so they share a drop.
-    assert targets(advice) == [("Best", "Scrub"), ("Better", "Scrub"), ("Good", "Scrub")]
-    assert [target.gain for target in advice.targets] == [
-        pytest.approx(12.0),
-        pytest.approx(7.0),
-        pytest.approx(4.0),
-    ]
+    # Alone, each would drop Scrub. With Best on the team and Scrub gone, Better drops
+    # Starter, and Good would only sit behind Better, so he is left out.
+    assert targets(advice) == [("Best", "Scrub"), ("Better", "Starter")]
+    first, second = advice.targets
+    assert (first.gain, second.gain) == (pytest.approx(12.0), pytest.approx(7.0))
+    assert (first.made, second.made) == (0, 1)
+    assert second.reasons == (
+        "Counted with move 1 made first.",
+        "Week 15: starts at WR for a projected 15.0 points, in place of Starter (+7.0).",
+        "Dropping Starter costs your lineup nothing in these weeks.",
+    )
+    assert not any(reason.startswith("Counted with") for reason in first.reasons)
+
+
+def test_the_first_target_is_the_best_move_for_the_roster_as_it_is() -> None:
+    passer, starter = player("Passer", "QB", 18.0), player("Starter", "WR", 8.0)
+    scrub = player("Scrub", "WR", 1.0)
+    free = [player("Good", "WR", 12.0), player("Best", "QB", 30.0), player("Better", "WR", 15.0)]
+    lineup = team_lineup([("QB", passer), ("WR", starter)], [scrub])
+    outlooks = weeks([passer, starter, scrub, *free])
+
+    each = [find_targets(lineup, [item.player_id], outlooks, BEFORE) for item in free]
+    together = find_targets(lineup, [item.player_id for item in free], outlooks, BEFORE)
+
+    # The first move is the one that adds most when each is judged alone.
+    best = max((advice.targets[0] for advice in each), key=lambda target: target.gain)
+    assert together.targets[0] == best
+
+
+def test_a_player_picked_up_by_a_move_above_is_never_its_drop() -> None:
+    able = player("Able", "WR", 2.0)
+    spare, cover = player("Spare", "WR", 11.0), player("Cover", "WR", 2.0)
+    wire = player("Wire", "WR", 17.5)
+
+    advice = find_targets(
+        one_receiver_team(able),
+        ["Spare", "Cover", "Wire"],
+        weeks(
+            [able, spare, cover, wire],
+            [next_week(able), next_week(spare, 10.0), next_week(cover, 17.0), next_week(wire, 3.0)],
+        ),
+        BEFORE,
+        open_spots=1,
+    )
+
+    # Spare takes the open spot and Cover drops Able. Wire would then add 6.5 points this
+    # week in place of Spare, but Spare is picked up above, so Wire has nobody to drop.
+    assert targets(advice) == [("Spare", None), ("Cover", "Able")]
+
+
+def test_a_move_that_adds_nothing_once_the_ones_above_are_made_is_left_out() -> None:
+    starter, scrub = player("Starter", "WR", 8.0), player("Scrub", "WR", 1.0)
+    able, baker = player("Able", "WR", 15.0), player("Baker", "WR", 14.0)
+
+    advice = find_targets(
+        one_receiver_team(starter, [scrub]),
+        ["Able", "Baker"],
+        weeks([starter, scrub, able, baker]),
+        BEFORE,
+    )
+
+    # Alone, Baker would add 6 points, but with Able on the team he would only sit.
+    assert targets(advice) == [("Able", "Scrub")]
+
+
+def test_the_open_roster_spots_go_to_the_first_moves() -> None:
+    starters = [("WR", player(f"Starter {rank}", "WR", 5.0 + rank)) for rank in range(3)]
+    bench = [player("Scrub", "WR", 1.0)]
+    free = [player(f"Wire {rank}", "WR", 20.0 - rank) for rank in range(3)]
+
+    advice = find_targets(
+        team_lineup(starters, bench),
+        [item.player_id for item in free],
+        weeks([*(item for _, item in starters), *bench, *free]),
+        BEFORE,
+        open_spots=2,
+    )
+
+    # Two moves fill the open spots, and the third needs a drop, the one who costs least.
+    assert targets(advice) == [("Wire 0", None), ("Wire 1", None), ("Wire 2", "Scrub")]
+    assert advice.targets[2].reasons[0] == "Counted with moves 1 and 2 made first."
+
+
+def test_a_move_fills_the_room_a_drop_above_leaves() -> None:
+    # Two receiver slots. Spare covers Able's bye next week, and is still the cheapest drop
+    # for Wire, who has a bye then too. With Spare gone, Cover fills that slot.
+    able, baker = player("Able", "WR", 12.0), player("Baker", "WR", 9.0)
+    spare = player("Spare", "WR", 2.0)
+    wire, cover = player("Wire", "WR", 25.0), player("Cover", "WR", 13.0)
+
+    advice = find_targets(
+        team_lineup([("WR", able), ("WR", baker)], [spare]),
+        ["Wire", "Cover"],
+        weeks(
+            [able, baker, spare, wire, cover],
+            [bye(able), next_week(baker), next_week(spare), bye(wire), next_week(cover, 6.0)],
+        ),
+        BEFORE,
+    )
+
+    assert targets(advice) == [("Wire", "Spare"), ("Cover", "Able")]
+    assert advice.targets[1].reasons[1:3] == (
+        "Week 15: starts at WR for a projected 13.0 points, in place of Able (+1.0).",
+        "Week 16: starts at WR for a projected 6.0 points, in a slot that would be empty (+6.0).",
+    )
 
 
 def test_trending_adds_settle_a_tie_and_are_given_as_a_reason() -> None:
-    starter, scrub = player("Starter", "WR", 8.0), player("Scrub", "WR", 1.0)
+    starters = [("WR", player("Starter", "WR", 8.0)), ("WR", player("Other", "WR", 8.0))]
+    bench = [player("Scrub", "WR", 1.0), player("Spare", "WR", 1.5)]
     able, baker = player("Able", "WR", 15.0), player("Baker", "WR", 15.0)
-    lineup, outlooks = one_receiver_team(starter, [scrub]), weeks([starter, scrub, able, baker])
+    lineup = team_lineup(starters, bench)
+    outlooks = weeks([*(item for _, item in starters), *bench, able, baker])
 
     plain = find_targets(lineup, ["Baker", "Able"], outlooks, BEFORE)
     trending = find_targets(lineup, ["Baker", "Able"], outlooks, BEFORE, trending={"Baker": 2600})
 
-    assert [name for name, _ in targets(plain)] == ["Able", "Baker"]
-    assert [name for name, _ in targets(trending)] == ["Baker", "Able"]
+    assert targets(plain) == [("Able", "Scrub"), ("Baker", "Spare")]
+    assert targets(trending) == [("Baker", "Scrub"), ("Able", "Spare")]
     assert [target.adds for target in trending.targets] == [2600, None]
     assert trending.targets[0].reasons[-1] == (
         "Trending on Sleeper: added 2,600 times in the last 24 hours."
@@ -614,29 +714,41 @@ def test_trending_adds_settle_a_tie_and_are_given_as_a_reason() -> None:
 
 
 def test_only_the_best_few_targets_are_listed() -> None:
-    passer, starter = player("Passer", "QB", 18.0), player("Starter", "WR", 8.0)
-    scrub = player("Scrub", "WR", 1.0)
+    starters = [("WR", player(f"Starter {rank}", "WR", 1.0 + rank / 10)) for rank in range(7)]
     receivers = [player(f"Receiver {rank}", "WR", 20.0 - rank) for rank in range(7)]
-    passers = [player(f"Passer {rank}", "QB", 26.5 - rank) for rank in range(3)]
-    free = [*receivers, *passers]
-    lineup = team_lineup([("QB", passer), ("WR", starter)], [scrub])
 
     advice = find_targets(
-        lineup,
-        [item.player_id for item in free],
-        weeks([passer, starter, scrub, *free]),
+        team_lineup(starters),
+        [item.player_id for item in receivers],
+        weeks([*(item for _, item in starters), *receivers]),
         BEFORE,
     )
 
+    # Each replaces the weakest starter left, so each drops a different one.
     assert len(advice.targets) == MAX_TARGETS
-    assert [target.player.name for target in advice.targets] == [
-        "Receiver 0",
-        "Receiver 1",
-        "Receiver 2",
-        "Receiver 3",
-        "Passer 0",
+    assert targets(advice) == [(f"Receiver {rank}", f"Starter {rank}") for rank in range(5)]
+    assert advice.pool == 7
+    # From three moves above on, they are named as a range.
+    assert [target.reasons[0] for target in advice.targets[1:]] == [
+        "Counted with move 1 made first.",
+        "Counted with moves 1 and 2 made first.",
+        "Counted with moves 1 to 3 made first.",
+        "Counted with moves 1 to 4 made first.",
     ]
-    assert advice.pool == 10
+
+
+def test_a_caller_can_ask_for_fewer_targets() -> None:
+    starters = [("WR", player(f"Starter {rank}", "WR", 1.0 + rank / 10)) for rank in range(3)]
+    receivers = [player(f"Receiver {rank}", "WR", 20.0 - rank) for rank in range(3)]
+    lineup = team_lineup(starters)
+    outlooks = weeks([*(item for _, item in starters), *receivers])
+    pool = [item.player_id for item in receivers]
+
+    one = find_targets(lineup, pool, outlooks, BEFORE, most=1)
+    many = find_targets(lineup, pool, outlooks, BEFORE, most=MAX_TARGETS + 3)
+
+    assert one.targets == find_targets(lineup, pool, outlooks, BEFORE).targets[:1]
+    assert len(many.targets) == 3
 
 
 def test_a_bid_is_suggested_where_the_league_has_a_budget() -> None:
@@ -678,6 +790,37 @@ def test_a_bid_counts_the_rival_budget_and_the_league_s_last_week() -> None:
     # In the league's last week a fifth of the lineup is worth the whole budget left.
     assert bid(last_run=True) == Bid(63, over_half=True)
     assert bid(40, last_run=True) == Bid(41, 40, over_half=True)
+
+
+def test_each_bid_comes_from_what_the_bids_above_leave() -> None:
+    passer = player("Passer", "QB", 27.0)
+    starters = [("QB", passer), ("WR", player("Starter", "WR", 8.0))]
+    starters.append(("WR", player("Other", "WR", 8.0)))
+    bench = [player("Scrub", "WR", 1.0), player("Spare", "WR", 1.5)]
+    free = [player("Wire", "WR", 15.0), player("Cover", "WR", 14.0)]
+    lineup = team_lineup(starters, bench)
+    outlooks = weeks([*(item for _, item in starters), *bench, *free])
+
+    def bids(rival: int | None = None, *, last_run: bool = False) -> list[Bid | None]:
+        advice = find_targets(
+            lineup,
+            ["Wire", "Cover"],
+            outlooks,
+            BEFORE,
+            budget_left=63,
+            rival_budget=rival,
+            last_run=last_run,
+        )
+        assert targets(advice) == [("Wire", "Scrub"), ("Cover", "Spare")]
+        return [target.bid for target in advice.targets]
+
+    # Both are held to half of what is left: of $63, then of the $31 the first leaves.
+    assert bids() == [Bid(32), Bid(16, above=32)]
+    assert suggested_bid(6.0, 50.0, 31) == Bid(16)
+    # In the league's last week neither is held to half.
+    assert bids(last_run=True) == [Bid(51, over_half=True), Bid(7, over_half=True, above=51)]
+    # Each is held to a dollar over the richest rival, who could bid on either.
+    assert bids(10) == [Bid(11, 10), Bid(11, 10, above=11)]
 
 
 def test_trending_free_agents_who_are_not_targets_are_listed_with_the_reason() -> None:
@@ -797,7 +940,9 @@ def test_in_a_dynasty_league_targets_are_ranked_by_both_seasons() -> None:
         later={"Young": 50.0},
     )
 
-    assert targets(advice) == [("Young", None), ("Now", None)]
+    # Young takes the open spot, so Now needs a drop, and with Young on the team he adds 3.
+    assert targets(advice) == [("Young", None), ("Now", "Starter")]
+    assert advice.targets[1].gain == pytest.approx(3.0)
     assert advice.targets[0].reasons[-1] == (
         "After this season: Young is worth 50.0 points over a replacement player (+50.0)."
     )
