@@ -19,7 +19,7 @@ from sportstools.push.digest import NOTHING
 from sportstools.push.watch import WeekGames
 from sportstools.push.webpush import PushKey
 from sportstools.store import FILE_NAME, Store
-from tests.fakes import FakeSleeper, set_week, standard_sleeper
+from tests.fakes import LEAGUE_ID, FakeSleeper, set_week, standard_sleeper
 from tests.push.test_webpush import decrypt
 from tests.test_cli_alerts_watch import KICKOFF, PHONE, Clock, PushService
 from tests.test_cli_matchups import ATTRIBUTION, FRIDAY, RIVAL_STARTERS, with_rival
@@ -181,6 +181,25 @@ def test_with_no_team_in_any_league_there_is_no_digest(
     code = run(sleeper, settings, "--league", "Commissioner", "--send")
     assert code == 0
 
+    assert capsys.readouterr().out == f"{NOTHING}\n"
+    assert push_service.requests == []
+
+
+def test_with_no_game_for_your_team_in_the_playoffs_there_is_no_digest(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Sleeper lists no game this week for either team, as once the league's playoffs are over.
+    for side in sleeper.routes[f"/league/{LEAGUE_ID}/matchups/15"]:
+        side["matchup_id"] = None
+    store(settings).save_device(PHONE, FRIDAY)
+
+    code = run(sleeper, settings, "--send")
+
+    # Start/sit still finds the change to make, but the lineup decides nothing.
+    assert code == 0
     assert capsys.readouterr().out == f"{NOTHING}\n"
     assert push_service.requests == []
 

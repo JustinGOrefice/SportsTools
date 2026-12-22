@@ -189,7 +189,10 @@ class DigestWatch:
             return
         if built is None:
             self._done.add(name)
-            self._say(f"{heading}: you have no team in any league, so there is nothing to send.")
+            self._say(
+                f"{heading}: you have no team whose lineup decides anything this week, so "
+                "there is nothing to send."
+            )
             return
         try:
             # It is of use until the week's last kickoff, to a phone that was off till then.

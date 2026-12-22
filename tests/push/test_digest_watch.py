@@ -269,12 +269,13 @@ def test_a_digest_without_a_device_to_go_to_is_not_kept_as_sent(store: Store) ->
     assert store.sent_at("digest-2026-15") is None
 
 
-def test_with_no_team_in_any_league_there_is_nothing_to_send(store: Store) -> None:
+def test_with_no_lineup_that_decides_anything_there_is_nothing_to_send(store: Store) -> None:
     harness = Harness(DUE, THURSDAY, store)
     harness.anything = False
 
     assert harness.run()[1:] == [
-        f"{HEADING}: you have no team in any league, so there is nothing to send.",
+        f"{HEADING}: you have no team whose lineup decides anything this week, so there is "
+        "nothing to send.",
         f"Nothing more is sent for week 15. {WAITING}",
     ]
     assert harness.sent == []

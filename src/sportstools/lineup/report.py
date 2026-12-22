@@ -25,6 +25,8 @@ from sportstools.sleeper.lineup import LeagueLineup
 SLOT_WIDTH = 12
 NAME_WIDTH = 44
 
+NO_PLAYERS = "This team has no players."
+
 # Beyond these a probability is shown as a bound, because the model is not that precise.
 NEAR_CERTAIN = 0.995
 
@@ -237,7 +239,7 @@ def _text_team(team: TeamAdvice, week: int) -> str:
     if advice is None:
         return "\n".join([*lines, "  You have no team in this league."])
     if not has_players(advice):
-        return "\n".join([*lines, "  This team has no players."])
+        return "\n".join([*lines, f"  {NO_PLAYERS}"])
     lines.append(f"  {summary(advice)}")
     if advice.stale_statuses:
         lines.append(f"  WARNING: {freshness.TEAM_WARNING}")
@@ -391,7 +393,7 @@ def _html_team(team: TeamAdvice, week: int) -> str:
     parts.append(f'<p class="soft">{escape(entry.lineup.team_name)} · week {week}</p>')
     extra = [team.extra_html] if team.extra_html else []
     if not has_players(advice):
-        return "\n".join([*parts, "<p>This team has no players.</p>", *extra, "</section>"])
+        return "\n".join([*parts, f"<p>{NO_PLAYERS}</p>", *extra, "</section>"])
     parts.append(f"<p><strong>{html_prose(summary(advice))}</strong></p>")
     if advice.stale_statuses:
         parts.append(f'<p class="stale">{html_prose(freshness.TEAM_WARNING)}</p>')

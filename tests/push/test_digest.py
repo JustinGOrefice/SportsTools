@@ -1,9 +1,20 @@
 """The weekly digest, from made-up reports. Every league, team and player here is made up."""
 
 from collections.abc import Sequence
+from dataclasses import replace
 
 from sportstools.lineup.advice import Advice, Change
-from sportstools.lineup.alerts import Alert, AlertReport, GameWeek, Problem, TeamAlerts
+from sportstools.lineup.alerts import (
+    BEST_BALL,
+    LOCKED,
+    NO_GAME,
+    Alert,
+    AlertReport,
+    GameWeek,
+    Problem,
+    TeamAlerts,
+)
+from sportstools.lineup.freshness import TEAM_WARNING, DataAge
 from sportstools.lineup.matchup import MatchupOutlook, Side
 from sportstools.lineup.matchup_report import NO_OPPONENT, MatchupReport, TeamMatchup
 from sportstools.lineup.playoffs_report import NOT_IN, OUT, PlayoffsReport, TeamPlayoffs
@@ -68,10 +79,12 @@ def reports(
     matchups: Sequence[TeamMatchup] = (),
     titles: Sequence[TeamPlayoffs] = (),
     alerts: Sequence[TeamAlerts] = (),
+    data_age: DataAge | None = None,
 ) -> Notification | None:
     """The digest of week 15 from the start/sit calls, chances and alerts given."""
+    calls = [TeamAdvice(found, advice) for found, advice in teams]
     return digest(
-        Report(2026, 15, NOW, [TeamAdvice(found, advice) for found, advice in teams]),
+        Report(2026, 15, NOW, calls, data_age=data_age),
         MatchupReport(2026, 15, NOW, matchups),
         PlayoffsReport(2026, 15, NOW, titles),
         AlertReport(GameWeek(SCHEDULE, 2026, 15, NOW), alerts, None),
@@ -108,6 +121,74 @@ def test_each_league_gets_a_line_from_the_reports_own_words() -> None:
 
 def test_a_league_without_your_team_is_left_out_and_with_none_there_is_no_digest() -> None:
     assert reports([(league("Nobody's"), None)]) is None
+
+
+def test_a_lineup_that_decides_nothing_gets_the_alerts_reason_in_place_of_its_changes() -> None:
+    main, bye, best = league("Main League"), league("Bye League"), league("Best League")
+
+    found = reports(
+        [(main, CHANGED), (bye, CHANGED), (best, CHANGED)],
+        matchups=[TeamMatchup(bye, skipped=NO_OPPONENT)],
+        titles=[TeamPlayoffs(bye, outlook())],
+        alerts=[
+            TeamAlerts(main, flagged(1)),
+            TeamAlerts(bye, skipped=NO_GAME),
+            TeamAlerts(best, skipped=BEST_BALL),
+        ],
+    )
+
+    assert found == Notification(
+        # Start/sit finds a change in each, but only the lineup that decides something counts.
+        "Week 15: 1 change to make, 1 lineup alert",
+        "Main League: 1 change to make (+6.0 points). 1 lineup alert.\n"
+        # A team on a bye still has its chance at the title to tell.
+        f"Bye League: {NO_GAME} Chance to win the title: 7%. Chance to reach the final: 19%.\n"
+        f"Best League: {BEST_BALL}",
+        LEAGUES_PAGE,
+        "digest-2026-15",
+    )
+
+
+def test_with_no_lineup_that_decides_anything_there_is_no_digest() -> None:
+    over, best = league("Over League"), league("Best League")
+
+    # As in week 18, once every league's playoffs are over.
+    found = reports(
+        [(over, CHANGED), (best, SET)],
+        titles=[TeamPlayoffs(over, outlook())],
+        alerts=[TeamAlerts(over, skipped=NO_GAME), TeamAlerts(best, skipped=BEST_BALL)],
+    )
+
+    assert found is None
+
+
+def test_a_lineup_the_alerts_skip_for_another_reason_keeps_its_changes() -> None:
+    main = league("Main League")
+
+    found = reports([(main, CHANGED)], alerts=[TeamAlerts(main, skipped=LOCKED)])
+
+    assert found is not None
+    assert found.title == "Week 15: 1 change to make"
+    assert found.body == "Main League: 1 change to make (+6.0 points)."
+
+
+def test_with_statuses_that_may_be_out_of_date_the_digest_starts_with_the_warning() -> None:
+    main = league("Main League")
+    warning = f"WARNING: {TEAM_WARNING}"
+
+    # When the player list was fetched is not known.
+    unknown = reports([(main, SET)], data_age=DataAge(NOW, statuses_as_of=None))
+    # Start/sit's calls say their statuses are out of date.
+    flagged_calls = reports([(main, replace(SET, stale_statuses=True))])
+    # The player list was fetched within the limit.
+    current = reports([(main, SET)], data_age=DataAge(NOW, statuses_as_of=NOW))
+
+    assert unknown is not None
+    assert unknown.body == f"{warning}\nMain League: No changes to make."
+    assert flagged_calls is not None
+    assert flagged_calls.body == unknown.body
+    assert current is not None
+    assert current.body == "Main League: No changes to make."
 
 
 def test_the_title_counts_every_league_s_changes_and_alerts() -> None:

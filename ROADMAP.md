@@ -997,6 +997,10 @@ playoffs ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)):
   start/sit's changes and the points they gain, the chance to win the matchup as set and
   with the changes, the chance to win the title, and how many lineup alerts there are.
   Waivers, exposure and bets are left out. `--send` sends it once.
+- A lineup that decides nothing this week, with no game in the league's playoffs or in a
+  best-ball league, gets the lineup alerts' reason in place of its changes, and its changes
+  are not counted. With no lineup that decides anything, as in week 18, nothing is sent.
+  When the injury statuses may be out of date, the digest starts with start/sit's warning.
 - `digest --watch` sends it 3 hours before the week's first kickoff (`--lead` changes it),
   to every device with notifications on, as the alerts go, and a tap opens the Leagues page.
   The owner chose the week's first game over Sunday morning on 2026-12-21, because week 16

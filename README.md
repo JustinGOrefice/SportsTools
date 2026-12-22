@@ -64,8 +64,9 @@ setting. `--week 15` on `projections`, `start-sit`, `waivers`, `values`, `trade`
 `matchups` and `exposure` looks at a later week, and on `review` at that week alone. Those eight
 read each lineup as it is set now, so they refuse a week that is over, and an earlier season, and
 point to `review`, which grades the lineups you set then. `playoffs` and `digest` look from
-the week it is now, and refuse an earlier season the same way. `--season 2025` looks at another season with `leagues`, `lineup` and
-`review`. `uv run sportstools --help` lists everything.
+the week it is now, and refuse an earlier season the same way. `--season 2025` looks at
+another season with `leagues`, `lineup` and `review`. `uv run sportstools --help` lists
+everything.
 
 ## Sleeper
 
@@ -376,6 +377,13 @@ Synthetic League: 1 change to make (+9.9 points). Chance to win: 7% with your li
 
 - A league without a team of yours is left out, and so is a chance a command leaves out,
   such as for a team with no game this week. Those commands say why.
+- A lineup that decides nothing this week gets the reason `alerts` gives in place of its
+  changes, and the title leaves its changes out: a team Sleeper lists no game for in the
+  league's playoffs, such as one on a bye, and a team in a best-ball league, where Sleeper
+  sets the lineup. When no lineup of yours decides anything, as in week 18 once every
+  league's playoffs are over, there is no digest and nothing is sent.
+- When the injury statuses may be out of date, it starts with the warning `start-sit`
+  gives.
 - It looks from the week it is now, as `playoffs` does, so it takes no `--week`. `--league`
   and `--source` work as on the other commands.
 - `--send` also sends it, once, to each device with notifications turned on. A tap opens
@@ -2420,10 +2428,9 @@ listens without https of its own, takes the device's address and scheme from wha
 proxy forwards, and asks for the password on any `--host`, `127.0.0.1` included. The data
 volume holds the bet log, the promotions, the bankroll rules, their backups, the store of
 logins, backtest runs, devices with notifications on and digests sent, and the download
-cache. The
-image sets their paths, and the server's `deploy/.env` holds only your Sleeper username,
-your Odds API key, the password's hash and the key for notifications with its contact
-address, and `deploy/offsite.env` only the bucket's settings.
+cache. The image sets their paths, and the server's `deploy/.env` holds only your Sleeper
+username, your Odds API key, the password's hash and the key for notifications with its
+contact address, and `deploy/offsite.env` only the bucket's settings.
 
 The image, the compose file and the site are checked in CI: the image runs behind Caddy,
 a request without a certificate, or with one from another CA, is refused, and a backup

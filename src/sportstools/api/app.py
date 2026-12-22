@@ -543,7 +543,8 @@ def _add_push_routes(app: FastAPI, devices: Devices) -> None:
 
     @app.post("/api/push/devices", dependencies=acted)
     def turn_on(device: schemas.DeviceIn) -> schemas.NotificationsChangedOut:
-        """Keep this device, as its browser subscribed, so the lineup alerts go to it."""
+        """Keep this device, as its browser subscribed, so the lineup alerts and the weekly
+        digest go to it."""
         return devices.add(device)
 
     @app.post("/api/push/devices/remove", dependencies=acted)
