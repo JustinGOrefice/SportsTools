@@ -2,7 +2,8 @@
 
 The devices are kept in the store, so the web service, which adds and removes them, and
 the watch, which sends to them, can run apart, as they do on the server. A device whose
-push service says its subscription has ended is taken out of the store.
+push service says its subscription has ended is taken out of the store, or, while the store
+cannot be written, at a later send that can.
 """
 
 import json
@@ -21,7 +22,7 @@ from sportstools.push.webpush import (
     Subscription,
     send,
 )
-from sportstools.store import Store
+from sportstools.store import Store, StoreError
 
 # How long a push service is given to answer.
 TIMEOUT = 10.0
@@ -82,7 +83,33 @@ def _devices(count: int) -> str:
     return f"{count} device{'' if count == 1 else 's'}"
 
 
-def _sent_text(total: int, sent: int, failures: Sequence[str], gone: int) -> str:
+@dataclass
+class _Gone:
+    """The devices whose subscription had ended: how many were taken out of the store, and
+    how many could not be, with why."""
+
+    removed: int = 0
+    left: int = 0
+    why: str = ""
+
+    def text(self) -> list[str]:
+        lines: list[str] = []
+        if self.removed:
+            lines.append(
+                f"{_devices(self.removed)} had turned notifications off, so "
+                f"{'it is' if self.removed == 1 else 'they are'} no longer sent to."
+            )
+        if self.left:
+            lines.append(
+                f"{_devices(self.left)} had turned notifications off, but "
+                f"{'it' if self.left == 1 else 'they'} cannot be taken out now ({self.why}), "
+                f"so the next notification tries to take {'it' if self.left == 1 else 'them'} "
+                "out again."
+            )
+        return lines
+
+
+def _sent_text(total: int, sent: int, failures: Sequence[str], gone: _Gone) -> str:
     """What sending to `total` devices came to, in a sentence or three."""
     reasons = "; ".join(failures)
     if not failures:
@@ -91,12 +118,7 @@ def _sent_text(total: int, sent: int, failures: Sequence[str], gone: int) -> str
         lines = [f"Not sent: {reasons}."]
     else:
         lines = [f"Sent to {sent} of {_devices(total)}. Not sent to {len(failures)}: {reasons}."]
-    if gone:
-        lines.append(
-            f"{_devices(gone)} had turned notifications off, so "
-            f"{'it is' if gone == 1 else 'they are'} no longer sent to."
-        )
-    return " ".join(lines)
+    return " ".join([*lines, *gone.text()])
 
 
 def open_http() -> httpx.Client:
@@ -137,7 +159,8 @@ class Notifier:
         *,
         to: Sequence[Subscription] | None = None,
     ) -> Sent:
-        """Send to every device in the store, or to those in `to`. Raises StoreError.
+        """Send to every device in the store, or to those in `to`. Raises StoreError when
+        the devices cannot be read, before anything is sent.
 
         `ttl` is how long a push service may hold it for a device that is switched off.
         """
@@ -147,7 +170,8 @@ class Notifier:
         if not devices:
             return Sent(NO_DEVICES)
         message = notification.payload()
-        sent, gone = 0, 0
+        sent = 0
+        gone = _Gone()
         failures: list[str] = []
         with self._http() as http:
             for device in devices:
@@ -163,8 +187,15 @@ class Notifier:
                 if delivery.outcome is Outcome.SENT:
                     sent += 1
                 elif delivery.outcome is Outcome.GONE:
-                    gone += 1
-                    self._store.remove_device(device.endpoint)
+                    try:
+                        self._store.remove_device(device.endpoint)
+                    except StoreError as error:
+                        # Not raised: the devices before it may have got the notification,
+                        # and a caller told it went nowhere would send it again.
+                        gone.left += 1
+                        gone.why = str(error).rstrip(".")
+                    else:
+                        gone.removed += 1
                 else:
                     failures.append(delivery.reason)
         text = _sent_text(len(devices), sent, failures, gone)

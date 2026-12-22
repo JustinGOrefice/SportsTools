@@ -234,8 +234,10 @@ def test_a_round_with_both_kinds_sends_those_with_no_game_first_on_their_own() -
     assert week.notification.body == (
         "Main League, RB: Nobody starts here.\nDynasty League, TE: Rest End is on a bye."
     )
-    # A tag of its own, so that on a phone neither takes the other's place.
-    assert week.notification.tag == f"lineup-2026-15-{int(THURSDAY.timestamp())}-week"
+    # A tag of its own, so that on a phone neither takes the other's place, with the time of
+    # the check.
+    checked = int((THURSDAY - LEAD).timestamp())
+    assert week.notification.tag == f"lineup-2026-15-{int(THURSDAY.timestamp())}-week-{checked}"
     assert described(game.alerts) == [
         ("Main League", "QB", Problem.OUT),
         ("Main League", "WR", Problem.QUESTIONABLE),
@@ -247,6 +249,21 @@ def test_a_round_with_both_kinds_sends_those_with_no_game_first_on_their_own() -
         "EST."
     )
     assert game.notification.tag == f"lineup-2026-15-{int(THURSDAY.timestamp())}"
+
+
+def test_a_later_check_of_the_round_tags_those_with_no_game_for_that_check() -> None:
+    later = THURSDAY - LEAD + timedelta(minutes=5)
+    found = report(later, ("Main League", FIRST))
+    slate = Slate((THURSDAY,))
+
+    batches = notifications(found, slate, MONDAY, due(found, slate, sent=set()))
+
+    # Its alerts with no game are not those of an earlier check's, by this watch or one
+    # started again, which on a phone it would take the place of. Those with a game are all
+    # due at every check of the round, so it replaces those.
+    round_tag = f"lineup-2026-15-{int(THURSDAY.timestamp())}"
+    tags = [batch.notification.tag for batch in batches]
+    assert tags == [f"{round_tag}-week-{int(later.timestamp())}", round_tag]
 
 
 def test_one_kind_alone_is_one_notification() -> None:

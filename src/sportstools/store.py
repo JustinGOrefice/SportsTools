@@ -2,13 +2,13 @@
 
 So far that is the results of the backtests that were run, so the web app can show the
 latest without running one, the web app's login sessions, the devices that turned its
-notifications on, and which weekly digests were sent, so that the watch started again does
-not send one twice. The backtests are totals built from nflverse's public results. A run
-with `--league` names that league in its scoring line, which is why the file lives outside
-the repository, like the cache, and is never committed. A session is kept as a hash of its
-token, which cannot be turned back into the token, so the file never holds what would let
-someone in. A device's subscription is no use without the service's key, which is kept in
-`.env` and not here.
+notifications on, and which weekly digests and lineup alerts were sent, so that a watch
+started again does not send one twice. The backtests are totals built from nflverse's
+public results. A run with `--league` names that league in its scoring line, which is why
+the file lives outside the repository, like the cache, and is never committed. A session
+is kept as a hash of its token, which cannot be turned back into the token, so the file
+never holds what would let someone in. A device's subscription is no use without the
+service's key, which is kept in `.env` and not here.
 
 The store is optional. A file that cannot be opened or written is a warning and not a
 failure, so a broken store never fails a command.
@@ -67,8 +67,10 @@ _SCHEMA = (
         added INTEGER NOT NULL
     )
     """,
-    # A notification a watch sends once, such as a week's digest, by its tag, which names
-    # only what it is and its week, and when it was sent, in seconds since 1970 (UTC).
+    # A notification a watch sends once, such as a week's digest, a lineup alert or a round
+    # of them, by its tag, and when it was sent, in seconds since 1970 (UTC). A tag names
+    # what was sent and its week, and a lineup alert's its league's Sleeper id, its slot, its
+    # player's Sleeper id and its problem too, as `push/watch.py` makes them.
     """
     CREATE TABLE IF NOT EXISTS push_sent (
         tag TEXT PRIMARY KEY,
@@ -184,6 +186,19 @@ class Store:
         with self._open() as connection:
             row = connection.execute("SELECT sent FROM push_sent WHERE tag = ?", (tag,)).fetchone()
         return None if row is None else datetime.fromtimestamp(int(row[0]), UTC)
+
+    def sent_tags(self, prefix: str) -> list[str]:
+        """The tags of the notifications kept as sent that begin with `prefix`, in order,
+        such as every one a watch kept for a week."""
+        if not self.path.exists():
+            return []
+        with self._open() as connection:
+            rows = connection.execute(
+                # A prefix, letter for letter: LIKE would read its `_` and `%` as wildcards.
+                "SELECT tag FROM push_sent WHERE substr(tag, 1, ?) = ? ORDER BY tag",
+                (len(prefix), prefix),
+            ).fetchall()
+        return [str(row[0]) for row in rows]
 
     @contextmanager
     def _open(self) -> Iterator[sqlite3.Connection]:
