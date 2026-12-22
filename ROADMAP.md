@@ -6,9 +6,9 @@ confidence figure. It also works out the best use of FanDuel and DraftKings prom
 finds bets priced better than the market. It runs from the command line and as one web app
 that installs on a phone.
 
-**Status on 2026-12-12:** Phases 0 and 1 are done. Phases 2 to 7 each have a first version
+**Status on 2026-12-21:** Phases 0 and 1 are done. Phases 2 to 7 each have a first version
 built and merged: the projections and the start/sit engine, the waiver targets, the web
-app, served from the owner's computer and installed on a phone over https, the odds client
+app, installed on a phone over https, the odds client
 and the promotion maximizer, the smart bets and the bet log, and the backtest with a second
 projection source beside the baseline. The performance review, which is outside the
 numbered phases, grades the owner's lineups, draft picks, trades and waiver moves, on the
@@ -20,20 +20,25 @@ review have been run on real data. On 2026-12-11 so were `start-sit`, `waivers`,
 rules and a first real bet, settled that night; the web app, in Chrome on a computer and
 installed on an Android phone; and `promos`, with the example promotions and then with the
 owner's own. Still to come are a look at the start/sit page and a league's own page on a
-phone, the app on an iPhone, and a closing price. Three of the extras are built: lineup
+phone, the app on an iPhone, and a closing price. Four of the extras are built: lineup
 alerts, the chance to win a week's matchup, which since 2026-12-12 covers a playoff round
-of two weeks as a whole, and the exposure view, all three in the web app as well. The
-chances to make each league's playoffs and to win its title follow the second, on the
-command line and in the web app. The web app has a login since 2026-12-19
-([#68](https://github.com/JustinGOrefice/SportsTools/issues/68)), which it asks for
-whenever it listens beyond the owner's computer. Hosting on NoNews's server, where only the
-owner's devices can reach it, is deployed since 2026-12-20
+of two weeks as a whole, the exposure view and, since 2026-12-19, the trade analyzer, all
+four in the web app as well. The chances to make each league's playoffs and to win its
+title follow the second, on the command line and in the web app. The web app has a login
+since 2026-12-19 ([#68](https://github.com/JustinGOrefice/SportsTools/issues/68)), which
+it asks for whenever it listens beyond the owner's computer. Hosting on NoNews's server,
+where only the owner's devices can reach it, is deployed since 2026-12-20
 ([#172](https://github.com/JustinGOrefice/SportsTools/issues/172)), with nightly backups
 copied off the server ([#182](https://github.com/JustinGOrefice/SportsTools/issues/182)).
-Not built yet are the scheduled jobs and notifications that wait for it, and the other
-extras. Closing prices are the
-exception: since 2026-12-18 `bets close --watch` reads them near each kickoff, on the
-server since 2026-12-21 ([#183](https://github.com/JustinGOrefice/SportsTools/issues/183)).
+The jobs that waited for the server were built on 2026-12-21, as services beside the web
+app's. `bets close --watch` reads closing prices near each kickoff there, as it has on the
+owner's computer since 2026-12-18
+([#183](https://github.com/JustinGOrefice/SportsTools/issues/183)). The lineup alerts go
+by web push before each round of kickoffs to each device with notifications on, and that
+evening a test reached the owner's Android phone. The weekly digest goes the same way
+before each week's first game, and has so far been tried only with made-up leagues and a
+stand-in push service ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). Not
+built yet are a job that refreshes players and projections, and the other extras.
 
 On 2026-12-10 the template was initialized as `sportstools`, and the facts the first draft
 could not check were read from the providers' own pages. The owner chose the projection
@@ -657,10 +662,10 @@ it asks for one:
   the service are kept.
 
 Left out so far: settings that can be changed in the app, and adding, settling and closing
-bets in the app and the promotions form of Phase 5, which the login was waiting on but which
-are not built; the bet log and the promotions in SQLite, which stay in their files while the
-command line writes them; and scheduled jobs that refresh players and projections, the
-weekly digest and the pre-kickoff alert
+bets in the app and the promotions form of Phase 5, which the login was waiting on and which
+followed on 2026-12-19 and 2026-12-20 (below); the bet log and the promotions in SQLite,
+which stay in their files while the command line writes them; and scheduled jobs that
+refresh players and projections, the weekly digest and the pre-kickoff alert
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). One job runs on its own
 since 2026-12-18: `bets close --watch` reads closing prices near each kickoff, on the server
 since 2026-12-21, as Phase 6 records. The pre-kickoff alert followed on 2026-12-21, and the
@@ -681,8 +686,8 @@ writes the login was waiting on:
 - A value the service cannot use, such as odds typed in words, is refused in words that
   say which and why, on every path, where FastAPI's list of errors used to go back.
 
-Left out: matching a bet or a parlay's leg to its game later (`bets link`, `bets leg`),
-which followed (see below), reading closing prices with a press (`bets close`), and the
+Left out: matching a bet or a parlay's leg to its game later (`bets link`, `bets leg`) and
+reading closing prices with a press (`bets close`), which both followed (see below), and the
 other writes of [#6](https://github.com/JustinGOrefice/SportsTools/issues/6). The forms were tested over
 made-up bets, and have not yet been used against the owner's log.
 
@@ -957,6 +962,16 @@ such a write again a minute later. No change holds the lock while it asks The Od
 props are read a game at a time: prices are mapped onto the log as it is once read, and a
 link or a leg is refused if its bet changed while its game was looked up.
 
+A change by hand to a file in the volume takes no lock, so since 2026-12-21 README.md's
+Hosting gives the steps for one: stop what writes the file (the service and the watch for
+the bet log, the service for the promotions, nothing for the bankroll rules), make a
+backup, copy the file out and edit it, send it in beside the file, check that the copy
+reads, rename it over the file, and start them again. The watch reads no game that kicks
+off while it is stopped, so the bet log is changed away from a kickoff with an open bet.
+The owner chose that day to keep the bankroll rules read-only in the app, so these steps
+are how they change. The checks were run on made-up files, and the steps have not yet been
+tried on the server.
+
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, his bet log and his bankroll rules. Every path under `/api` answered, and each
 answer said what the command line had just printed: the lineup's changes with their
@@ -1125,10 +1140,9 @@ over at each line and no under.
 
 Built on 2026-12-10 in `src/sportstools/promos/`, with `sportstools promos` to show it:
 
-- Promotions are entered in `promos.toml`, which git ignores, in place of a form. The
-  form waited for the web app's login, which Phase 4 records was built on 2026-12-19; the
-  form itself is not built yet. `promos.example.toml` shows
-  every kind with made-up offers.
+- Promotions are entered in `promos.toml`, which git ignores. A form waited for the web
+  app's login, built on 2026-12-19, and followed on 2026-12-20: Phase 4 records it, and it
+  writes the same file. `promos.example.toml` shows every kind with made-up offers.
 - Each kind in the table above is valued, with parlay boosts and parlay insurance as two
   kinds. The fair chance of a bet is the consensus of up to ten books in one region,
   which costs the same credits as two, with each book's margin removed by the power
@@ -1317,8 +1331,9 @@ stays at 2.8. By distance: under 5 points 2.0 (72 lines), 5 to 10 points 6.5 (10
 10 to 20 points 2.1 (31 lines), 20 or more 4.0 (19 lines); taking nothing out of the price
 missed by 4.2. So `MAX_ESTIMATE_GAP` went from 10 to 20 points.
 
-Still open on #83: the bonus bet's 70%. The smart bets still count a line only when books
-price both of its sides.
+Still open on #83: the bonus bet's 70%. The smart bets count a prop's line with one side by
+the same estimate since [#80](https://github.com/JustinGOrefice/SportsTools/issues/80), as
+Phase 6 records.
 
 On 2026-12-17 a profit boost could name player prop markets
 ([#49](https://github.com/JustinGOrefice/SportsTools/issues/49)). `markets` takes any of The
@@ -2451,7 +2466,8 @@ league's own scoring, so only the spread settings and `SAME_GAME_LINK` needed th
 
 On 2026-12-17 the owner asked for the next issues to be picked up, and
 [#79](https://github.com/JustinGOrefice/SportsTools/issues/79) was one. Its first three
-steps were built that day; the last three are still open.
+steps were built that day, and the last three were settled by 2026-12-18, when the issue
+closed, as the three sections after this one record.
 
 - The terms were read first. nflverse publishes its injury reports, through `nflreadpy`'s
   `load_injuries`, from the 2009 season. The licence of the nflverse-data repository,
@@ -2934,15 +2950,19 @@ is built:
   sportsbook promotions. The key for The Odds API exists. `promos` has been run against
   real prices with the example promotions and with the owner's own, as have `smart-bets`
   and the bet log, where a first bet was logged and settled on 2026-12-11. This is the time
-  to read closing prices, which Phase 6 still lists, and to log enough bonus bets to
-  replace the 70% assumption
+  for a first closing price on a moneyline, a spread or a total, which Phase 6 still lists
+  and the server's watch reads near each kickoff since 2026-12-21, and to log enough bonus
+  bets to replace the 70% assumption
   ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)).
-- **March to July 2027.** The offseason work. The scheduled jobs and notifications that
+- **March to July 2027.** The offseason work. Of the scheduled jobs and notifications that
   waited for hosting, which came early, on 2026-12-20
-  ([#172](https://github.com/JustinGOrefice/SportsTools/issues/172)). What is left of the
-  player values of [#1](https://github.com/JustinGOrefice/SportsTools/issues/1): a value for
-  a draft pick, which the trade analyzer leaves out, and "draft day against today". Week 1
-  of a season, which the baseline cannot project yet
+  ([#172](https://github.com/JustinGOrefice/SportsTools/issues/172)), a job that refreshes
+  players and projections is left: the closing-price watch went to the server on
+  2026-12-21, and the lineup alerts and the weekly digest were built for it the same day.
+  What is left of the player values of
+  [#1](https://github.com/JustinGOrefice/SportsTools/issues/1): a value for a draft pick,
+  which the trade analyzer leaves out, and "draft day against today". Week 1 of a season,
+  which the baseline cannot project yet
   ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)), and which the trade
   analyzer needs in the offseason.
 - **August 2027.** Draft tools from the extras list.
@@ -3199,6 +3219,16 @@ rough order of value for the effort:
    ([#77](https://github.com/JustinGOrefice/SportsTools/issues/77)), which leaves out the
    title chance in a re-seeding league with divisions too.
 
+   Sleeper's API documentation, read again on 2026-12-21 for #77, documents neither. The
+   page names no tiebreaker, division, seed or standing anywhere. A league's `settings` is
+   shown only as a placeholder, `{ settings object }`, with no field described, so
+   `divisions`, `playoff_seed_type` and `playoff_round_type` are read from what Sleeper
+   sends. A roster's `settings` shows wins, losses, ties, points for and against, the waiver
+   position, the waiver budget used and the moves made, none of them described, and no
+   division. The users, the matchups and the bracket carry none either. Under #77's rule
+   of documented fields only, neither can go further: points stay the only tiebreaker, and
+   a league with divisions stays left out, each with its reason.
+
    It was run against the owner's leagues on 2026-12-11, the Friday of week 14, the last
    week of one league's regular season. The chances added up to the number of playoff
    places and of byes, the bracket Sleeper had filled matched the standings as ranked, the
@@ -3387,6 +3417,7 @@ own words. Nothing here is legal advice.
 | Player list | The call is "intended only to be used once per day at most". The response is about 5 MB and is meant to be stored |
 | Attribution | Asked for only where the trending data is used |
 | Projections | Not documented |
+| League settings, tiebreakers and divisions | Not documented. A league's `settings` is a placeholder with no field described, and the page names no tiebreaker or division anywhere (read again on 2026-12-21, for [#77](https://github.com/JustinGOrefice/SportsTools/issues/77)). The page carries no date of its own |
 
 Sleeper's General Terms of Use, last updated 2026-11-17, are stricter than the documentation
 and do not mention the API. They prohibit crawling or scraping the Services, and getting data
