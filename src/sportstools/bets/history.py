@@ -1,17 +1,20 @@
-"""The bet log's history: the rows of bets taken out of the log, kept in full beside it.
+"""The bet log's history: the rows of bets taken out of the log, or of results changed in
+it, kept in full beside it.
 
 The log is the record a tax return may rest on, since losses offset winnings only when they
 can be substantiated. So a bet taken out of it, such as one logged by mistake, is not lost:
 its whole row moves to the history, a CSV file beside the log (`bets.history.csv` beside
-`bets.csv`), with when it was taken out and the reason given. Together the log and its
-history keep every bet in full, the nightly backup takes both, and a bet's number is never
-given to another bet (`log.next_id`).
+`bets.csv`), with when it was taken out and the reason given. Nor is a settled bet's result
+when it is changed: its row as it was goes there the same way. Together the log and its
+history keep every bet and every result in full, the nightly backup takes both, and a bet's
+number is never given to another bet (`log.next_id`).
 
 Each row of the history is one change to the log: the bet's row as it was before the
 change, after `changed`, `change` and `reason`, which say when, what and why. A bet taken
-out is `removed`. A change that replaces a bet's row, such as correcting it, can keep the
-row it replaces the same way, under a `change` of its own, so the same bet can have more
-than one row.
+out is `removed`, and a settled bet settled again, such as with another result, is
+`resettled`. A change that replaces a bet's row, such as correcting another of its fields,
+can keep the row it replaces the same way, under a `change` of its own, so the same bet can
+have more than one row.
 
 The history is only added to. It is changed under the log's lock (`bets/lock.py`), with the
 log, and written whole and swapped into place as the log is, so a failed write leaves it as
@@ -47,8 +50,9 @@ from sportstools.bets.models import Bet, BetsError, Moment
 OWN_COLUMNS = ("changed", "change", "reason")
 HISTORY_COLUMNS = (*OWN_COLUMNS, *COLUMNS)
 
-# What became of the bet whose row is kept. `removed` is a bet taken out of the log.
-ChangeKind = Literal["removed"]
+# What became of the bet whose row is kept. `removed` is a bet taken out of the log, and
+# `resettled` a settled bet settled again, which the log keeps with its new result.
+ChangeKind = Literal["removed", "resettled"]
 
 
 class Change(BaseModel):
@@ -145,6 +149,12 @@ def kept(log: Path, change: Change) -> Iterator[None]:
 def removal(bet: Bet, reason: str, now: datetime) -> Change:
     """The change that takes `bet` out of the log now, for `reason`."""
     return Change(changed=now.replace(microsecond=0), change="removed", reason=reason, bet=bet)
+
+
+def resettlement(bet: Bet, reason: str, now: datetime) -> Change:
+    """The change that settles `bet`, settled already, again now, such as with another
+    result, for `reason`: `bet` is its row as it was."""
+    return Change(changed=now.replace(microsecond=0), change="resettled", reason=reason, bet=bet)
 
 
 def _change(values: dict[str, str], _before: int) -> Change:

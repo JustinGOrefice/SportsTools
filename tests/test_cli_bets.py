@@ -24,6 +24,7 @@ from sportstools.config import Settings
 from sportstools.odds.consensus import CONSENSUS_BOOKS
 from sportstools.odds.models import Event, OddsSource, Usage
 from sportstools.promos.models import PENNSYLVANIA
+from tests.bets.builders import settled as settled_bet
 from tests.bets.holder import held_elsewhere
 from tests.odds.fakes import (
     API_KEY,
@@ -703,6 +704,113 @@ def test_a_push_breaks_even_and_a_wrong_settlement_changes_nothing(
     assert two_bets("settle", "1", "won", "--on", "later") == 1
     assert "--on: later is not a date or a time" in capsys.readouterr().err
     assert [bet.result for bet in read_log(settings.bets_file)] == ["open", "push"]
+
+
+def test_a_settled_bet_s_result_is_changed_with_a_reason_and_its_earlier_row_kept(
+    two_bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    evening = SUNDAY.replace(hour=16, minute=20)
+    two_bets.at(evening)
+    assert two_bets("settle", "1", "lost") == 0
+    log = settings.bets_file.read_bytes()
+    (lost, _) = read_log(settings.bets_file)
+    capsys.readouterr()
+    two_bets.at(evening + timedelta(days=1))
+
+    refused = two_bets("settle", "1", "won")
+    refusal = capsys.readouterr().err.strip()
+    unchanged = settings.bets_file.read_bytes()
+    changed = two_bets("settle", "1", "won", "--reason", "picked the wrong result")
+
+    assert (refused, changed) == (1, 0)
+    assert refusal == (
+        "error: bet #1 has settled already, as lost. To change its result, run the command "
+        'again with --reason, saying why, such as "picked the wrong result". Its earlier row '
+        "is kept in the log's history with the reason."
+    )
+    assert unchanged == log
+    history = settings.bets_file.with_name("bets.history.csv")
+    assert capsys.readouterr().out.splitlines() == [
+        (
+            "Settled bet #1 again as won, in place of lost: Dallas Cowboys moneyline +180 at "
+            "FanDuel, $10.00"
+        ),
+        "    It won $18.00. Before, it lost $10.00.",
+        (
+            f"Its earlier row is kept in {history}, with when it was changed and why: "
+            '"picked the wrong result".'
+        ),
+    ]
+    (won, _) = read_log(settings.bets_file)
+    # It still counts from when it settled, so in the same year as the result it replaced.
+    assert (won.result, won.settled) == ("won", evening)
+    assert [
+        (change.changed, change.change, change.reason, change.bet)
+        for change in read_history(settings.bets_file)
+    ] == [(two_bets.now, "resettled", "picked the wrong result", lost)]
+
+
+def test_each_result_a_bet_had_is_kept_and_on_can_move_when_it_settled(
+    two_bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    two_bets.at(SUNDAY.replace(hour=16, minute=20))
+    first = two_bets("settle", "2", "cash_out", "--payout", "12.50")
+    second = two_bets("settle", "2", "cash_out", "--payout", "15", "--reason", "typed it wrong")
+    capsys.readouterr()
+
+    third = two_bets("settle", "2", "void", "--reason", "game called off", "--on", "2026-12-14")
+
+    assert (first, second, third) == (0, 0, 0)
+    assert capsys.readouterr().out.splitlines()[:2] == [
+        "Settled bet #2 again as void, in place of cash_out: Kansas City Chiefs -6.5 -105 at "
+        "DraftKings, $20.00",
+        "    It broke even. Before, it lost $5.00.",
+    ]
+    (_, void) = read_log(settings.bets_file)
+    assert (void.result, void.payout) == ("void", None)
+    assert void.settled == datetime(2026, 12, 14, tzinfo=PENNSYLVANIA)
+    assert [
+        (change.change, change.reason, change.bet.result, change.bet.payout)
+        for change in read_history(settings.bets_file)
+    ] == [
+        ("resettled", "typed it wrong", "cash_out", 12.5),
+        ("resettled", "game called off", "cash_out", 15),
+    ]
+
+
+def test_a_bet_settled_again_as_it_was_or_open_with_a_reason_changes_nothing(
+    two_bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    two_bets.at(SUNDAY.replace(hour=16, minute=20))
+    assert two_bets("settle", "1", "lost") == 0
+    log = settings.bets_file.read_bytes()
+    capsys.readouterr()
+
+    again = two_bets("settle", "1", "lost")
+    out = capsys.readouterr().out
+    reasoned = two_bets("settle", "2", "won", "--reason", "it won")
+    err = capsys.readouterr().err
+
+    assert (again, reasoned) == (0, 1)
+    assert out.splitlines() == [
+        "Bet #1 has settled as lost already: Dallas Cowboys moneyline +180 at FanDuel, $10.00"
+    ]
+    assert err.strip() == (
+        "error: bet #2 is still open, so it has no result to change: settle it without a reason."
+    )
+    assert settings.bets_file.read_bytes() == log
+    assert not settings.bets_file.with_name("bets.history.csv").exists()
+
+
+def test_a_bet_logged_settled_without_its_date_keeps_none_when_its_result_changes(
+    bets: Bets, settings: Settings
+) -> None:
+    write_log(settings.bets_file, [settled_bet("lost", settled=None)])
+
+    code = bets("settle", "1", "push", "--reason", "it was a push")
+
+    assert code == 0
+    assert [(bet.result, bet.settled) for bet in read_log(settings.bets_file)] == [("push", None)]
 
 
 def test_a_bet_removed_from_the_log_is_kept_in_full_in_its_history(

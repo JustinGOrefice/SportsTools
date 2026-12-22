@@ -14,6 +14,7 @@ from sportstools.bets.history import (
     removal,
     removed_bets,
     render_history,
+    resettlement,
 )
 from sportstools.bets.log import COLUMNS, BetLogError, read_log, render_csv, write_log
 from tests.bets.builders import NOW, bet, settled
@@ -78,6 +79,26 @@ def test_a_bet_s_whole_row_is_kept_and_read_back_unchanged(tmp_path: Path) -> No
     # The bet's own cells are written as the log writes them, after when, what and why.
     assert lines[1] == f"2026-12-13T12:30:00-05:00,removed,logged twice,{row}"
     assert HISTORY_COLUMNS[3:] == COLUMNS
+
+
+def test_a_settled_bet_s_earlier_row_is_kept_beside_its_removals(tmp_path: Path) -> None:
+    log = tmp_path / "bets.csv"
+    lost = settled("lost")
+    changes = [
+        resettlement(lost, "picked the wrong result", NOW),
+        removal(settled("won"), "logged twice", NOW),
+    ]
+
+    for change in changes:
+        with kept(log, change):
+            pass
+
+    lines = history_path(log).read_text(encoding="utf-8").splitlines()
+    row = render_csv([lost]).splitlines()[1]
+    assert read_history(log) == changes
+    assert lines[1] == f"2026-12-13T12:30:00-05:00,resettled,picked the wrong result,{row}"
+    # The same bet has a row for each change, and its number is taken once.
+    assert history_ids(log) == {1}
 
 
 def test_there_is_no_history_before_the_first_bet_is_removed(tmp_path: Path) -> None:
@@ -221,7 +242,7 @@ def test_every_problem_in_a_history_is_reported_with_its_line() -> None:
     assert str(caught.value).splitlines() == [
         "the made-up history has problems:",
         "  line 3: changed: Input should be a valid datetime or date, input is too short",
-        "  line 4: change: Input should be 'removed'",
+        "  line 4: change: Input should be 'removed' or 'resettled'",
         "  line 5: book: Input should be 'fanduel' or 'draftkings'",
     ]
 

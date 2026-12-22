@@ -520,6 +520,16 @@ export interface Match {
   legs: number | null;
 }
 
+/** How a settled bet ended, as the log has it, which the form that changes its result starts from. */
+export interface Settled {
+  result: "won" | "lost" | "push" | "void" | "cash_out";
+  /**
+   * What the book paid back, stake included, when it was given, as a cash-out's always is.
+   * null when it is worked out from the odds.
+   */
+  payout: number | null;
+}
+
 export interface BetItem {
   id: number;
   /**
@@ -529,6 +539,8 @@ export interface BetItem {
   version: string;
   /** Whether the bet is still to be settled. */
   open: boolean;
+  /** How it ended, or null while it is open. */
+  settled: Settled | null;
   item: Item;
   /** What matching it to its game asks for, or null when there is nothing to match. */
   match: Match | null;

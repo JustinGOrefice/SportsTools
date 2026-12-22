@@ -115,7 +115,7 @@ primary source before the phase that depends on it.
 | No real data is committed: no league or league-mate names, no bet records and no provider responses. Test fixtures are synthetic | The repository is public, league-mates' data is theirs, and providers restrict redistribution |
 | No team, league or sportsbook logos, and nothing that implies affiliation | Trademarks |
 | No public picks, affiliate links or promotion of sportsbooks | Gambling advertising and affiliate rules, which a personal tool stays outside of |
-| The bet log and its history together record every bet in full: a bet removed from the log keeps its whole row in the history, with when and why. The tool reports totals and does not calculate tax owed | Winnings are taxable federally and in Pennsylvania, and losses offset winnings only when they can be substantiated, so a bet taken out of the log is kept rather than lost |
+| The bet log and its history together record every bet in full: a bet removed from the log keeps its whole row in the history, with when and why, and so does a settled bet's earlier row when its result is changed. The tool reports totals and does not calculate tax owed | Winnings are taxable federally and in Pennsylvania, and losses offset winnings only when they can be substantiated, so a bet taken out of the log, or a result changed, is kept rather than lost |
 
 ## How the confidence percentage works
 
@@ -1218,6 +1218,27 @@ command line:
 Left out: settling a bet again from the page, which stays with `bets settle`, and
 correcting a bet's other fields, planned as `bets edit`, which is to keep the row it
 replaces in the history. It was tested with made-up bets.
+
+Changing a settled bet's result followed on 2026-12-22
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), since settling is two taps
+on a phone and a wrong result is easy to pick:
+
+- Under each settled bet on the Bets page, **Change result** opens the settle form at the
+  bet's result, and a cash-out's payout, with a box for the reason. On the command line,
+  `bets settle` on a settled bet does the same and needs `--reason`. The reason is
+  required on both, and an open bet is settled without one.
+- The bet's row as it was goes to the log's history first, as `resettled`, with when it
+  was changed and the reason, so the log and its history keep every result a bet had. The
+  answer says what it won or lost before and now.
+- The bet still counts from when it first settled, so a result changed in January stays in
+  the year it settled, unless `--on` says otherwise. A bet settled again just as it was is
+  left as it is, with nothing kept.
+- The settle form sends the version of the bet the page showed, for an open bet too, in
+  place of settling only a bet still open. A bet changed since, such as by settling
+  elsewhere or a closing price read, is refused with 409 and the page shows it as it is
+  now, keeping what was picked and what the service said.
+
+It was tested with made-up bets.
 
 ### Phase 5: Odds and promotion maximizer
 

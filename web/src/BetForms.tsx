@@ -4,14 +4,15 @@ import type { SubmitEvent } from "react";
 import { paths, post } from "./api";
 import { Outline, Prose } from "./components";
 import { failure, Field, figure, moment, SPORTS, words } from "./forms";
-import type { BetChanged } from "./types";
+import type { BetChanged, Settled } from "./types";
 
-// The forms that add a bet to the log and settle one, as `bets add` and `bets settle` do.
-// The service checks every value and says, in the command line's words, what was logged
-// or why it was not: these forms only gather what was typed. Where the command line would
-// name one of its options, a refusal or the line on a bet's closing price names one of this
-// form's boxes by its label, from BET_FORM in src/sportstools/api/reports.py. A label
-// renamed here is renamed there too: tests/api/test_bet_log.py fails until it is.
+// The forms that add a bet to the log and settle one, or change a settled bet's result, as
+// `bets add` and `bets settle` do. The service checks every value and says, in the command
+// line's words, what was logged or why it was not: these forms only gather what was typed.
+// Where the command line would name one of its options, a refusal or the line on a bet's
+// closing price names one of this form's boxes by its label, from BET_FORM in
+// src/sportstools/api/reports.py. A label renamed here is renamed there too:
+// tests/api/test_bet_log.py fails until it is.
 
 type Sending =
   | { status: "idle" }
@@ -342,34 +343,103 @@ const RESULTS: [string, string][] = [
   ["cash_out", "Cash out"],
 ];
 
+/** Where the form under a bet stands. A refusal stays in view until it is sent again. */
+type Settling = { status: "idle" } | { status: "sending" } | { status: "error"; message: string };
 /**
- * The form under an open bet that records how it ended, as `sportstools bets settle` does.
- * A cash-out needs what the book paid back. `onSettled` gets what the service said.
+ * The form under a bet that records how it ended, as `sportstools bets settle` does. Under an
+ * open bet it settles it. Under a settled bet, Change result opens it to change the result,
+ * starting from how the bet ended, with a box for the reason: the service keeps the bet's
+ * earlier row with it in the log's history. A cash-out needs what the book paid back.
+ *
+ * It sends the version of the bet the page showed, so the service refuses a bet that changed
+ * since, such as by settling elsewhere or by a closing price kept. `onSettled` gets what the
+ * service said, and `onRefused` gets what it said when it would not record the result, so the
+ * page can be read again and say so should the bet have gone from the log. What it said stays
+ * in view here, with what was picked, even when the bet now shows as settled.
  */
 export function SettleBet({
   betId,
+  version,
+  settled,
   onSettled,
+  onRefused,
 }: {
   betId: number;
+  version: string;
+  settled: Settled | null;
   onSettled: (changed: BetChanged) => void;
+  onRefused: (message: string) => void;
 }) {
   const [result, setResult] = useState("won");
   const [payout, setPayout] = useState("");
-  const [sending, setSending] = useState<Sending>({ status: "idle" });
+  const [reason, setReason] = useState("");
+  // Whether the form that changes a settled bet's result is open.
+  const [changing, setChanging] = useState(false);
+  // The version of the bet a result was recorded for here. Nothing more is offered under the
+  // bet until the page shows it as it is now, even when reading the log again fails.
+  const [doneFor, setDoneFor] = useState<string | null>(null);
+  const [sending, setSending] = useState<Settling>({ status: "idle" });
   const id = `settle-${String(betId)}`;
+
+  if (doneFor === version) return null;
+
+  /**
+   * What the book paid back, as sent: a cash-out's, from its box. A settled bet left with the
+   * result it has keeps what it was paid, so changing nothing changes nothing.
+   */
+  function paid(): number | string | undefined {
+    if (result === "cash_out") return figure(payout);
+    if (settled !== null && result === settled.result) return settled.payout ?? undefined;
+    return undefined;
+  }
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setSending({ status: "sending" });
-    const body = { result, payout: result === "cash_out" ? figure(payout) : undefined };
-    post<BetChanged>(paths.settle(betId), body).then(onSettled, (error: unknown) => {
-      setSending({ status: "error", message: failure(error) });
-    });
+    const body = { version, result, payout: paid(), reason: settled === null ? undefined : reason };
+    post<BetChanged>(paths.settle(betId), body).then(
+      (changed) => {
+        setDoneFor(version);
+        setChanging(false);
+        setSending({ status: "idle" });
+        onSettled(changed);
+      },
+      (error: unknown) => {
+        const message = failure(error);
+        setSending({ status: "error", message });
+        onRefused(message);
+      },
+    );
   }
 
+  const refused = sending.status === "error" && (
+    <p className="error" role="alert">
+      <Prose text={sending.message} />
+    </p>
+  );
+  if (settled !== null && !changing) {
+    return (
+      <div className="settle">
+        <button
+          type="button"
+          onClick={() => {
+            setResult(settled.result);
+            setPayout(settled.payout === null ? "" : String(settled.payout));
+            setReason("");
+            setSending({ status: "idle" });
+            setChanging(true);
+          }}
+        >
+          Change result of bet {betId}
+        </button>
+        {refused}
+      </div>
+    );
+  }
   const busy = sending.status === "sending";
   return (
     <form className="settle" onSubmit={submit}>
+      {settled !== null && <p>Change the result of bet {betId}?</p>}
       <label htmlFor={id}>Result</label>{" "}
       <select
         id={id}
@@ -398,14 +468,47 @@ export function SettleBet({
           />{" "}
         </>
       )}
-      <button type="submit" disabled={busy} aria-busy={busy}>
-        {busy ? "Settling…" : `Settle bet ${String(betId)}`}
-      </button>
-      {sending.status === "error" && (
-        <p className="error" role="alert">
-          <Prose text={sending.message} />
-        </p>
+      {settled === null ? (
+        <button type="submit" disabled={busy} aria-busy={busy}>
+          {busy ? "Settling…" : `Settle bet ${String(betId)}`}
+        </button>
+      ) : (
+        <>
+          <p>
+            <label htmlFor={`${id}-reason`}>Reason</label>{" "}
+            <input
+              id={`${id}-reason`}
+              className="reason"
+              type="text"
+              aria-describedby={`${id}-hint`}
+              autoComplete="off"
+              value={reason}
+              onChange={(event) => {
+                setReason(event.target.value);
+              }}
+            />{" "}
+            <span className="soft" id={`${id}-hint`}>
+              Such as picked the wrong result.
+            </span>
+          </p>
+          <p>
+            <button type="submit" disabled={busy} aria-busy={busy}>
+              {busy ? "Changing…" : "Change it"}
+            </button>{" "}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setChanging(false);
+                setSending({ status: "idle" });
+              }}
+            >
+              Keep it
+            </button>
+          </p>
+        </>
       )}
+      {refused}
     </form>
   );
 }

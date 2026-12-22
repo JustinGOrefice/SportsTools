@@ -45,6 +45,7 @@ from sportstools.bets.history import (
     read_history,
     removal,
     removed_bets,
+    resettlement,
 )
 from sportstools.bets.lock import changes_log, log_lock
 from sportstools.bets.log import (
@@ -194,7 +195,11 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     listing = actions.add_parser("list", parents=[shared], help="list the bets in the log")
     listing.add_argument("--open", action="store_true", help="only the bets still open")
 
-    settle = actions.add_parser("settle", parents=[shared], help="record how a bet ended")
+    settle = actions.add_parser(
+        "settle",
+        parents=[shared],
+        help="record how a bet ended, or change the result of a bet settled already",
+    )
     settle.add_argument("id", type=int, help="the bet's number, from `bets list`")
     settle.add_argument("result", choices=_SETTLED)
     settle.add_argument(
@@ -204,7 +209,17 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         help="what the book paid back, stake included. A cash-out needs it; otherwise it "
         "is worked out from the odds and any profit boost",
     )
-    settle.add_argument("--on", metavar="WHEN", help="when it settled (default: now)")
+    settle.add_argument(
+        "--on",
+        metavar="WHEN",
+        help="when it settled (default: now, or for a bet settled already, when it settled before)",
+    )
+    settle.add_argument(
+        "--reason",
+        metavar="TEXT",
+        help='why the result of a bet settled already is changed, such as "picked the wrong '
+        "result\", which it needs. Its earlier row is kept in the log's history with it",
+    )
 
     named = actions.add_parser(
         "player",
@@ -969,7 +984,9 @@ def _import(source: Path, path: Path) -> str:
 
 
 def _settle(args: argparse.Namespace, path: Path, now: datetime) -> str:
-    return settle_bet(path, args.id, args.result, now, payout=args.payout, on=args.on)
+    return settle_bet(
+        path, args.id, args.result, now, payout=args.payout, on=args.on, reason=args.reason
+    )
 
 
 @changes_log
@@ -981,30 +998,85 @@ def settle_bet(  # noqa: PLR0913 - each is one of `bets settle`'s options, by na
     *,
     payout: float | None = None,
     on: str | None = None,
-    open_only: bool = False,
+    reason: str | None = None,
+    shown: str | None = None,
 ) -> str:
     """Record how a bet ended, and say what it won or lost, as `bets settle` does.
 
-    `on` is when it settled, as typed: now if left out. The command line can settle a
-    bet again to correct it. `open_only` refuses that, for a page that may have been
-    loaded before the bet settled.
+    `on` is when it settled, as typed. Left out, it is now for an open bet, and for a bet
+    settled already when it settled before, so a result changed later counts in the same
+    year as the one it replaces.
+
+    A settled bet is settled again to change its result, which needs `reason`, and an open
+    bet is refused one. The settled bet's row as it was goes to the log's history first,
+    with when it was changed and the reason, so the log and its history still keep every
+    result it had. A bet settled again just as it was is left as it is.
+
+    `shown` is the bet's version as a page showed it (`log.version`). A bet that changed
+    since, such as by settling elsewhere or by a closing price kept, is refused, so a page
+    loaded before then cannot settle what it did not show.
     """
     bets = read_log(path)
     bet = _find(path, bets, bet_id, now)
-    if open_only and not bet.is_open:
-        results = f"{', '.join(_SETTLED[:-1])} or {_SETTLED[-1]}"
+    if shown is not None and version(bet) != shown:
         raise BetLogError(
-            f"bet #{bet.id} has settled already, as {bet.result}. To change it, run "
-            f"`sportstools bets settle {bet.id} RESULT`, with RESULT one of {results}."
+            f"bet #{bet.id} changed after the page showed it, so its result was left as it "
+            "was. It now shows as it is: pick its result again if it should still change."
         )
-    settled = _moment(on, When("--on")) if on else now.replace(microsecond=0)
+    why = None if reason is None else " ".join(reason.split())
+    if bet.is_open and why:
+        raise BetLogError(
+            f"bet #{bet.id} is still open, so it has no result to change: settle it without "
+            "a reason."
+        )
+    settled: datetime | None
+    if on:
+        settled = _moment(on, When("--on"))
+    else:
+        settled = now.replace(microsecond=0) if bet.is_open else bet.settled
     values = bet.model_dump() | {"result": result, "payout": payout, "settled": settled}
     changed = _new_bet(values)
-    write_log(path, replace(bets, changed))
-    profit = changed.profit or 0.0
-    words = "broke even" if profit == 0 else ("won" if profit > 0 else "lost")
-    amount = "" if profit == 0 else f" {money(abs(profit))}"
-    return f"Settled bet #{changed.id} as {result}: {pick(changed)}\n    It {words}{amount}."
+    if bet.is_open:
+        write_log(path, replace(bets, changed))
+        return f"Settled bet #{changed.id} as {result}: {pick(changed)}\n    It {_ended(changed)}."
+    if changed == bet:
+        return f"Bet #{bet.id} has settled as {bet.result} already: {pick(bet)}"
+    if not why:
+        raise BetLogError(_no_reason(bet, why))
+    with kept(path, resettlement(bet, why, now)):
+        write_log(path, replace(bets, changed))
+    instead = "" if changed.result == bet.result else f", in place of {bet.result}"
+    return "\n".join(
+        [
+            f"Settled bet #{changed.id} again as {result}{instead}: {pick(changed)}",
+            f"    It {_ended(changed)}. Before, it {_ended(bet)}.",
+            f"Its earlier row is kept in {history_path(path)}, with when it was changed and "
+            f'why: "{why}".',
+        ]
+    )
+
+
+def _ended(bet: Bet) -> str:
+    """What a settled bet won or lost: "won $18.00", "lost $10.00" or "broke even"."""
+    profit = bet.profit or 0.0
+    if profit == 0:
+        return "broke even"
+    return f"{'won' if profit > 0 else 'lost'} {money(abs(profit))}"
+
+
+def _no_reason(bet: Bet, why: str | None) -> str:
+    """Why a settled bet is not settled again: the reason, which its earlier row is kept
+    with, was not given, or was blank."""
+    if why is None:
+        return (
+            f"bet #{bet.id} has settled already, as {bet.result}. To change its result, run "
+            'the command again with --reason, saying why, such as "picked the wrong result". '
+            "Its earlier row is kept in the log's history with the reason."
+        )
+    return (
+        f"give the reason bet #{bet.id}'s result is changed, such as picked the wrong result. "
+        "It is kept with the bet's earlier row."
+    )
 
 
 @changes_log

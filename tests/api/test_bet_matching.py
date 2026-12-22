@@ -20,7 +20,7 @@ from sportstools import cli
 from sportstools.api.engine import Engine, sentence
 from sportstools.api.login import NOT_LOGGED_IN
 from sportstools.api.reports import LEG_FORM, LINK_FORM
-from sportstools.bets.log import read_log
+from sportstools.bets.log import read_log, version
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.promos.models import PENNSYLVANIA
@@ -472,7 +472,8 @@ def test_what_has_nothing_left_to_match_says_why_and_changes_nothing(
     link(client, 1, game="chiefs")
     add(client, **PARLAY, legs=2)
     add(client, **(SPREAD | {"pick": "chiefs"}))
-    client.post(f"{BETS}/3/settle", json={"result": "void"}, headers=FROM_APP)
+    third = version(read_log(settings.bets_file)[2])
+    client.post(f"{BETS}/3/settle", json={"version": third, "result": "void"}, headers=FROM_APP)
     logged = read_log(settings.bets_file)
 
     answers = [

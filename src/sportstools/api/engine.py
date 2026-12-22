@@ -14,8 +14,8 @@ Everything returned is real league or betting data. It is sent to the browser an
 nowhere. The engine keeps the result of a backtest it runs, which is made of public
 results and made-up leagues. It writes the bet log when a bet is added, matched to its
 game, given its player, settled or removed from the app, or its closing prices are read
-there, as the command line would, with the log's history for a bet removed, and the
-promotions file when a promotion is added or taken out there.
+there, as the command line would, with the log's history for a bet removed or a result
+changed, and the promotions file when a promotion is added or taken out there.
 """
 
 import threading
@@ -949,10 +949,13 @@ class Engine:
         return reports.bet_changed(text)
 
     def settle_bet(self, bet_id: int, settled: reports.SettleIn) -> reports.BetChangedOut:
-        """Record how an open bet ended, as `sportstools bets settle` does.
+        """Record how a bet ended, as `sportstools bets settle` does: an open bet's result,
+        or a settled bet's result changed, with the reason, keeping its earlier row in the
+        log's history.
 
-        Only an open bet is settled here: a page loaded before it settled could otherwise
-        change it again. The command line can still correct one.
+        Only a bet as the page showed it is settled: a bet that changed after the page
+        loaded, such as by settling elsewhere or by a closing price kept, is refused and the
+        log is left as it is.
         """
         now = self._now()
         with self._logging:
@@ -963,7 +966,8 @@ class Engine:
                 now,
                 payout=settled.payout,
                 on=settled.on,
-                open_only=True,
+                reason=settled.reason,
+                shown=settled.version,
             )
         return reports.bet_changed(text)
 

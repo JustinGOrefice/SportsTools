@@ -202,6 +202,7 @@ describe("removing a bet", () => {
           ...cowboys,
           version: "9f0e1d2c3b4a5968",
           open: false,
+          settled: { result: "lost", payout: null },
           item: item(COWBOYS, "Placed Thu Dec 17. Stake $10.00. Lost."),
         },
         ...rest,

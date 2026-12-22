@@ -1,10 +1,10 @@
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { betsPage, item, noBetsPage } from "./fixtures";
 import { links } from "./router";
 import { bodiesSent, headersSent, open, Refusal, serve } from "./testing";
-import type { BetChanged } from "./types";
+import type { BetChanged, BetItem, BetsPage } from "./types";
 
 const logged: BetChanged = {
   lines: [
@@ -20,6 +20,19 @@ const settled: BetChanged = {
   lines: [item("Settled bet #3 as won: Dallas Cowboys +3.5 -105 at DraftKings, $10.00", "It won $9.52.")],
 };
 
+const COWBOYS = "3. Dallas Cowboys +3.5 -105 at DraftKings";
+const OVER = "2. Over 44.5 -110 at FanDuel";
+const PACKERS = "1. Green Bay Packers moneyline +130 at FanDuel";
+
+const CHANGED =
+  "Bet #3 changed after the page showed it, so its result was left as it was. It now shows as it is: " +
+  "pick its result again if it should still change.";
+
+/** The log with one bet as it is now, changed after the page loaded. */
+function withBet(id: number, changes: Partial<BetItem>): BetsPage {
+  return { ...betsPage, bets: betsPage.bets.map((bet) => (bet.id === id ? { ...bet, ...changes } : bet)) };
+}
+
 function type(label: string, value: string) {
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 }
@@ -28,8 +41,13 @@ function sent(index: number): unknown {
   return JSON.parse(bodiesSent()[index] as string);
 }
 
+/**
+ * Open the Bets page, served from `answers`, with the made-up log unless they give another.
+ * A test can change `answers` afterwards, for what the service says next.
+ */
 async function openLog(answers: Record<string, unknown> = {}) {
-  const asked = serve({ "/api/bets": betsPage, ...answers });
+  answers["/api/bets"] ??= betsPage;
+  const asked = serve(answers);
   open(links.bets);
   await screen.findByRole("heading", { name: "Bet log: 3 bets" });
   return asked;
@@ -279,6 +297,7 @@ describe("settling a bet", () => {
     expect(screen.queryByRole("button", { name: "Settle bet 2" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Settle bet 1" })).toBeNull();
     expect(within(card("3. Dallas Cowboys +3.5 -105 at DraftKings")).getByLabelText("Result")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Change result of bet 3" })).toBeNull();
   });
 
   it("records the result, says what the service said in the bet's place and reloads the log", async () => {
@@ -290,9 +309,30 @@ describe("settling a bet", () => {
     expect(await screen.findByText("Settled bet #3 as won: Dallas Cowboys +3.5 -105 at DraftKings, $10.00")).toBeTruthy();
     expect(screen.getByText("It won $9.52.")).toBeTruthy();
     expect(asked).toEqual(["/api/bets", "POST /api/bets/3/settle", "/api/bets"]);
-    expect(sent(1)).toEqual({ result: "won" });
-    // The form goes once the bet is settled, so it cannot be settled twice.
+    // The bet goes as the page showed it, so one changed since is not settled.
+    expect(sent(1)).toEqual({ version: "c3a1f0e29b7d4a65", result: "won" });
+    // The form goes once the bet is settled, so it cannot be settled twice from what the page
+    // showed before. The log read again here still shows it open.
     expect(screen.queryByRole("button", { name: "Settle bet 3" })).toBeNull();
+  });
+
+  it("keeps a bet settled here among the open bets, where its result can be changed", async () => {
+    const answers: Record<string, unknown> = { "/api/bets": betsPage, "POST /api/bets/3/settle": settled };
+    await openLog(answers);
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+    answers["/api/bets"] = withBet(3, {
+      version: "4d5c6b7a8f9e0d1c",
+      open: false,
+      settled: { result: "won", payout: null },
+      item: item(COWBOYS, "Placed Thu Dec 17. Stake $10.00. Won $9.52."),
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Settle bet 3" }));
+
+    const bet = within(card(COWBOYS));
+    expect(await bet.findByText("Placed Thu Dec 17. Stake $10.00. Won $9.52.")).toBeTruthy();
+    expect(bet.getByText("It won $9.52.")).toBeTruthy();
+    expect(bet.getByRole("button", { name: "Change result of bet 3" })).toBeTruthy();
   });
 
   it("keeps a result picked under a bet with that bet when a new bet goes in above it", async () => {
@@ -313,6 +353,7 @@ describe("settling a bet", () => {
           id: 4,
           version: "v4",
           open: true,
+          settled: null,
           item: item(fourth, "Placed Sat Dec 19. Stake $10.00. Open."),
           match: null,
           name_player: false,
@@ -336,7 +377,7 @@ describe("settling a bet", () => {
     serve({
       "/api/bets": {
         ...betsPage,
-        bets: betsPage.bets.map((bet) => (bet.id === 1 ? { ...bet, open: true } : bet)),
+        bets: betsPage.bets.map((bet) => (bet.id === 1 ? { ...bet, open: true, settled: null } : bet)),
       },
     });
     open(links.bets);
@@ -362,26 +403,238 @@ describe("settling a bet", () => {
     fireEvent.click(bet.getByRole("button", { name: "Settle bet 3" }));
 
     await screen.findByText("It won $9.52.");
-    expect(sent(1)).toEqual({ result: "cash_out", payout: 12.5 });
+    expect(sent(1)).toEqual({ version: "c3a1f0e29b7d4a65", result: "cash_out", payout: 12.5 });
   });
 
   it("says why in the service's words when a bet cannot be settled, and keeps the form", async () => {
-    await openLog({
-      "POST /api/bets/3/settle": new Refusal(
-        409,
-        "Bet #3 has settled already, as lost. To change it, run `sportstools bets settle 3 RESULT`, " +
-          "with RESULT one of won, lost, push, void or cash_out.",
-      ),
+    const answers: Record<string, unknown> = {
+      "/api/bets": betsPage,
+      "POST /api/bets/3/settle": new Refusal(409, "The bet cannot be saved:\n  A cashed-out bet needs its payout."),
+    };
+    const asked = await openLog(answers);
+    const bet = within(card(COWBOYS));
+    fireEvent.change(bet.getByLabelText("Result"), { target: { value: "cash_out" } });
+
+    fireEvent.click(bet.getByRole("button", { name: "Settle bet 3" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toBe("The bet cannot be saved:\n  A cashed-out bet needs its payout.");
+    await waitFor(() => {
+      expect(asked).toEqual(["/api/bets", "POST /api/bets/3/settle", "/api/bets"]);
+    });
+    expect(bet.getByLabelText("Result")).toHaveProperty("value", "cash_out");
+    expect(bet.getByRole("button", { name: "Settle bet 3" })).toHaveProperty("disabled", false);
+  });
+
+  it("sends the bet as it is now once a bet changed since the page loaded is refused", async () => {
+    const answers: Record<string, unknown> = {
+      "/api/bets": betsPage,
+      "POST /api/bets/3/settle": new Refusal(409, CHANGED),
+    };
+    const asked = await openLog(answers);
+    // Bet 3's closing price was kept after the page loaded, so the log read again shows it
+    // still open, with another version.
+    answers["/api/bets"] = withBet(3, { version: "5e6f7a8b9c0d1e2f" });
+    fireEvent.change(within(card(COWBOYS)).getByLabelText("Result"), { target: { value: "lost" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Settle bet 3" }));
+
+    expect((await within(card(COWBOYS)).findByRole("alert")).textContent).toBe(CHANGED);
+    await waitFor(() => {
+      expect(asked).toHaveLength(3);
+    });
+    expect(within(card(COWBOYS)).getByLabelText("Result")).toHaveProperty("value", "lost");
+    answers["POST /api/bets/3/settle"] = settled;
+    fireEvent.click(screen.getByRole("button", { name: "Settle bet 3" }));
+    await screen.findByText("It won $9.52.");
+    expect(sent(3)).toEqual({ version: "5e6f7a8b9c0d1e2f", result: "lost" });
+  });
+
+  it("keeps the refusal in view when the bet now shows as settled, under Change result", async () => {
+    const answers: Record<string, unknown> = {
+      "/api/bets": betsPage,
+      "POST /api/bets/3/settle": new Refusal(409, CHANGED),
+    };
+    await openLog(answers);
+    // Bet 3 was settled from the command line after the page loaded.
+    answers["/api/bets"] = withBet(3, {
+      version: "9f0e1d2c3b4a5968",
+      open: false,
+      settled: { result: "lost", payout: null },
+      item: item(COWBOYS, "Placed Thu Dec 17. Stake $10.00. Lost."),
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Settle bet 3" }));
 
-    const alert = await screen.findByRole("alert");
-    expect(alert.textContent).toBe(
-      "Bet #3 has settled already, as lost. To change it, run sportstools bets settle 3 RESULT, " +
-        "with RESULT one of won, lost, push, void or cash_out.",
-    );
-    expect(alert.querySelector("code")?.textContent).toBe("sportstools bets settle 3 RESULT");
-    expect(screen.getByRole("button", { name: "Settle bet 3" })).toHaveProperty("disabled", false);
+    expect(await within(card(COWBOYS)).findByText("Placed Thu Dec 17. Stake $10.00. Lost.")).toBeTruthy();
+    const bet = within(card(COWBOYS));
+    expect(bet.getByRole("alert").textContent).toBe(CHANGED);
+    expect(bet.queryByRole("button", { name: "Settle bet 3" })).toBeNull();
+    expect(bet.getByRole("button", { name: "Change result of bet 3" })).toBeTruthy();
+  });
+});
+
+describe("changing a settled bet's result", () => {
+  function card(title: string) {
+    const found = screen.getByRole("heading", { name: title }).closest("section");
+    if (found === null) throw new Error("each bet has a card");
+    return within(found);
+  }
+
+  const resettled: BetChanged = {
+    lines: [
+      item("Settled bet #2 again as won, in place of lost: Over 44.5 -110 at FanDuel, $20.00", "It won $18.18. Before, it lost $20.00."),
+      item('Its earlier row is kept in bets.history.csv, with when it was changed and why: "picked the wrong result".'),
+    ],
+  };
+
+  it("is offered under each settled bet, starting from how it ended, and asks nothing until opened", async () => {
+    const asked = await openLog();
+
+    expect(card(OVER).queryByLabelText("Result")).toBeNull();
+    fireEvent.click(card(OVER).getByRole("button", { name: "Change result of bet 2" }));
+    fireEvent.click(card(PACKERS).getByRole("button", { name: "Change result of bet 1" }));
+
+    expect(card(OVER).getByText("Change the result of bet 2?")).toBeTruthy();
+    expect(card(OVER).getByLabelText("Result")).toHaveProperty("value", "lost");
+    expect(card(PACKERS).getByLabelText("Result")).toHaveProperty("value", "won");
+    expect(card(OVER).getByLabelText("Reason")).toHaveProperty("value", "");
+    expect(card(OVER).queryByLabelText("Paid back")).toBeNull();
+    fireEvent.click(card(OVER).getByRole("button", { name: "Keep it" }));
+    expect(card(OVER).queryByLabelText("Result")).toBeNull();
+    expect(asked).toEqual(["/api/bets"]);
+  });
+
+  it("sends the bet as the page showed it with the reason, says what the service said and reloads", async () => {
+    const answers: Record<string, unknown> = { "/api/bets": betsPage, "POST /api/bets/2/settle": resettled };
+    const asked = await openLog(answers);
+    answers["/api/bets"] = withBet(2, {
+      version: "77aa88bb99cc00dd",
+      settled: { result: "won", payout: null },
+      item: item(OVER, "Placed Sun Dec 13. Stake $20.00. Won $18.18."),
+    });
+
+    fireEvent.click(card(OVER).getByRole("button", { name: "Change result of bet 2" }));
+    fireEvent.change(card(OVER).getByLabelText("Result"), { target: { value: "won" } });
+    fireEvent.change(card(OVER).getByLabelText("Reason"), { target: { value: "picked the wrong result" } });
+    fireEvent.click(card(OVER).getByRole("button", { name: "Change it" }));
+
+    const said = await screen.findByText("Settled bet #2 again as won, in place of lost: Over 44.5 -110 at FanDuel, $20.00");
+    expect(said.closest("[role=status]")?.textContent).toContain("It won $18.18. Before, it lost $20.00.");
+    expect(asked).toEqual(["/api/bets", "POST /api/bets/2/settle", "/api/bets"]);
+    expect(sent(1)).toEqual({ version: "2b9e7d10a4c3f856", result: "won", reason: "picked the wrong result" });
+    // Once the page shows the bet as it is now, its result can be changed again, from there.
+    fireEvent.click(await card(OVER).findByRole("button", { name: "Change result of bet 2" }));
+    expect(card(OVER).getByLabelText("Result")).toHaveProperty("value", "won");
+    expect(card(OVER).getByLabelText("Reason")).toHaveProperty("value", "");
+  });
+
+  it("leaves a bet whose result was changed here out of the open bets", async () => {
+    const answers: Record<string, unknown> = { "/api/bets": betsPage, "POST /api/bets/2/settle": resettled };
+    await openLog(answers);
+
+    fireEvent.click(card(OVER).getByRole("button", { name: "Change result of bet 2" }));
+    fireEvent.change(card(OVER).getByLabelText("Reason"), { target: { value: "picked the wrong result" } });
+    fireEvent.click(card(OVER).getByRole("button", { name: "Change it" }));
+    await screen.findByText("It won $18.18. Before, it lost $20.00.");
+    fireEvent.click(screen.getByRole("button", { name: "Open" }));
+
+    expect(screen.queryByRole("heading", { name: OVER })).toBeNull();
+    expect(screen.getByRole("heading", { name: COWBOYS })).toBeTruthy();
+  });
+
+  it("starts a cash-out from what the book paid back, and keeps what a result left alone was paid", async () => {
+    const answers: Record<string, unknown> = {
+      "/api/bets": {
+        ...betsPage,
+        bets: betsPage.bets.map((bet): BetItem => {
+          if (bet.id === 2) return { ...bet, settled: { result: "cash_out", payout: 12.5 } };
+          if (bet.id === 1) return { ...bet, settled: { result: "won", payout: 4 } };
+          return bet;
+        }),
+      },
+      "POST /api/bets/2/settle": resettled,
+      "POST /api/bets/1/settle": resettled,
+    };
+    await openLog(answers);
+
+    fireEvent.click(card(OVER).getByRole("button", { name: "Change result of bet 2" }));
+    expect(card(OVER).getByLabelText("Paid back")).toHaveProperty("value", "12.5");
+    fireEvent.change(card(OVER).getByLabelText("Paid back"), { target: { value: "15" } });
+    fireEvent.change(card(OVER).getByLabelText("Reason"), { target: { value: "typed it wrong" } });
+    fireEvent.click(card(OVER).getByRole("button", { name: "Change it" }));
+    await waitFor(() => {
+      expect(bodiesSent()).toHaveLength(3);
+    });
+    // A won bet paid less than its odds, as in a dead heat, keeps that while it stays won.
+    fireEvent.click(card(PACKERS).getByRole("button", { name: "Change result of bet 1" }));
+    fireEvent.change(card(PACKERS).getByLabelText("Reason"), { target: { value: "checked it" } });
+    fireEvent.click(card(PACKERS).getByRole("button", { name: "Change it" }));
+    await waitFor(() => {
+      expect(bodiesSent()).toHaveLength(5);
+    });
+
+    expect(sent(1)).toEqual({ version: "2b9e7d10a4c3f856", result: "cash_out", payout: 15, reason: "typed it wrong" });
+    expect(sent(3)).toEqual({ version: "10d4e8b2f7a9c635", result: "won", payout: 4, reason: "checked it" });
+  });
+
+  it("leaves out what a won bet was paid once it is changed to another result", async () => {
+    const answers: Record<string, unknown> = {
+      "/api/bets": withBet(1, { settled: { result: "won", payout: 4 } }),
+      "POST /api/bets/1/settle": resettled,
+    };
+    await openLog(answers);
+
+    fireEvent.click(card(PACKERS).getByRole("button", { name: "Change result of bet 1" }));
+    fireEvent.change(card(PACKERS).getByLabelText("Result"), { target: { value: "lost" } });
+    fireEvent.change(card(PACKERS).getByLabelText("Reason"), { target: { value: "it lost" } });
+    fireEvent.click(card(PACKERS).getByRole("button", { name: "Change it" }));
+    await screen.findByText("It won $18.18. Before, it lost $20.00.");
+
+    expect(sent(1)).toEqual({ version: "10d4e8b2f7a9c635", result: "lost", reason: "it lost" });
+  });
+
+  it("says why in the service's words when it is refused, and keeps what was picked and typed", async () => {
+    const blank = "Give the reason bet #2's result is changed, such as picked the wrong result. It is kept with the bet's earlier row.";
+    const answers: Record<string, unknown> = {
+      "/api/bets": betsPage,
+      "POST /api/bets/2/settle": new Refusal(409, blank),
+    };
+    const asked = await openLog(answers);
+
+    fireEvent.click(card(OVER).getByRole("button", { name: "Change result of bet 2" }));
+    fireEvent.change(card(OVER).getByLabelText("Result"), { target: { value: "push" } });
+    fireEvent.change(card(OVER).getByLabelText("Reason"), { target: { value: "   " } });
+    fireEvent.click(card(OVER).getByRole("button", { name: "Change it" }));
+
+    expect((await card(OVER).findByRole("alert")).textContent).toBe(blank);
+    await waitFor(() => {
+      expect(asked).toEqual(["/api/bets", "POST /api/bets/2/settle", "/api/bets"]);
+    });
+    expect(card(OVER).getByLabelText("Result")).toHaveProperty("value", "push");
+    expect(card(OVER).getByLabelText("Reason")).toHaveProperty("value", "   ");
+    expect(card(OVER).getByRole("button", { name: "Change it" })).toHaveProperty("disabled", false);
+    // Keep it closes the form and what the service said with it.
+    fireEvent.click(card(OVER).getByRole("button", { name: "Keep it" }));
+    expect(card(OVER).queryByRole("alert")).toBeNull();
+  });
+
+  it("offers nothing more under the bet when the log cannot be read again", async () => {
+    const answers: Record<string, unknown> = { "/api/bets": betsPage, "POST /api/bets/2/settle": resettled };
+    const asked = await openLog(answers);
+    answers["/api/bets"] = new Refusal(503, "The service is not answering.");
+
+    fireEvent.click(card(OVER).getByRole("button", { name: "Change result of bet 2" }));
+    fireEvent.change(card(OVER).getByLabelText("Reason"), { target: { value: "picked the wrong result" } });
+    fireEvent.click(card(OVER).getByRole("button", { name: "Change it" }));
+
+    expect(await screen.findByText("It won $18.18. Before, it lost $20.00.")).toBeTruthy();
+    await waitFor(() => {
+      expect(asked).toEqual(["/api/bets", "POST /api/bets/2/settle", "/api/bets"]);
+    });
+    // The page still shows bet 2 as it was last read, but no longer offers to change it.
+    expect(card(OVER).queryByRole("button", { name: "Change result of bet 2" })).toBeNull();
+    expect(card(OVER).queryByLabelText("Result")).toBeNull();
+    expect(card(PACKERS).getByRole("button", { name: "Change result of bet 1" })).toBeTruthy();
   });
 });
