@@ -11,6 +11,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
+from sportstools.lineup import alerts
 from sportstools.lineup.confidence import SAME_GAME_LINK
 from sportstools.lineup.matchup import (
     MIN_GAIN,
@@ -46,6 +47,10 @@ BEST_ALREADY = (
     f"No bench player raises the chance to win by {MIN_GAIN * 100:g} percentage points or "
     "more, so the lineup with the most expected points also gives the best chance."
 )
+# In place of the riskier or steadier choice, once there is nothing left to choose. A
+# locked week reads as it does on the Alerts page.
+WEEK_LOCKED = alerts.LOCKED
+STARTERS_LOCKED = "Every starter's game has kicked off, so the lineup is locked."
 ROUND = (
     "This playoff round goes to the team that scores more over both of its weeks, so the "
     "chance to win is for the round. The two weeks are taken as independent of each other."
@@ -266,8 +271,32 @@ def describe_swap(swap: Swap, chance: float) -> str:
     )
 
 
+def locked(outlook: MatchupOutlook) -> str | None:
+    """Why the lineup can no longer change, or None while it can.
+
+    In the first week of a playoff round over two weeks, it adds that the next week's lineup
+    is still to set.
+    """
+    if outlook.locked:
+        line = WEEK_LOCKED
+    elif outlook.mine.locked:
+        line = STARTERS_LOCKED
+    else:
+        return None
+    other = outlook.other
+    if other is not None and other.week > other.this_week:
+        line += f" Week {other.week}'s lineup is still to set."
+    return line
+
+
 def risk(outlook: MatchupOutlook) -> list[str]:
-    """Whether a riskier or a steadier choice than the most expected points helps."""
+    """Whether a riskier or a steadier choice than the most expected points helps.
+
+    Once the lineup is locked, it says so instead, since nothing is left to choose.
+    """
+    why = locked(outlook)
+    if why is not None:
+        return [why]
     if not outlook.swaps:
         return [BEST_ALREADY]
     lead = UNDERDOG if outlook.best_chance < 0.5 else FAVOURITE  # noqa: PLR2004 - an even game

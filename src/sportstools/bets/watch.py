@@ -13,6 +13,16 @@ open bet on it. Player props and alternate lines are read one game at a time, an
 when the watch is told to. A price read with `bets close` an hour out is read again nearer
 kickoff, and the later one stands. When the month's credits are used up, The Odds API
 refuses the read at no cost, and the watch says so and does not try that game again.
+
+A kickoff in the log is the one the game had when its bet was matched, and the NFL moves
+games: it sets week 18's times only after week 17, and can move a late-season game to
+another day. So before it sleeps toward a read, the watch reads the odds provider's list of
+games again, which is free. A game listed at another time gets its new kickoff in the log,
+held as any change to the log is, and is read before it. A game moved earlier that has
+kicked off by then is not read. For a day after a kickoff in the log passes with no price
+read near it, the watch still looks for the game in the list, so one moved later while the
+watch was not looking is read at its new time too. While the list cannot be read, the
+log's kickoffs stand.
 """
 
 from collections.abc import Callable, Iterable, Sequence
@@ -23,9 +33,12 @@ from sportstools.bets.closing import (
     WATCH_LEAD,
     Capture,
     Missed,
+    Move,
     Pick,
     Target,
+    moved,
     prop_reads,
+    rescheduled,
     targets,
 )
 from sportstools.bets.commands import (
@@ -36,7 +49,8 @@ from sportstools.bets.commands import (
     names,
     read_prices,
 )
-from sportstools.bets.log import read_log
+from sportstools.bets.lock import log_lock
+from sportstools.bets.log import read_log, write_log
 from sportstools.bets.models import Bet, BetsError
 from sportstools.bets.report import by_game_count, count, render_capture
 from sportstools.bets.steps import COMMANDS
@@ -51,12 +65,17 @@ RECHECK = timedelta(minutes=5)
 # How long after a failed read it is tried again, and how many tries a game gets.
 RETRY = timedelta(minutes=1)
 TRIES = 2
+# How long after a kickoff in the log has passed with no price read near it the watch
+# still looks for its game in the list of games, in case the game moved later while the
+# watch was stopped, asleep or unable to read the list.
+LOOK_BACK = timedelta(days=1)
 
 Clock = Callable[[], datetime]
 Sleep = Callable[[float], None]
 Say = Callable[[str], None]
 
-# A bet or a leg, and the kickoff it is read before. A leg moved to another game is new.
+# A bet or a leg, and the kickoff it is read before. A leg moved to another game is new,
+# and so is a game moved to another time.
 Key = tuple[int, int | None, datetime | None]
 
 
@@ -84,6 +103,45 @@ def waiting(bets: Iterable[Bet], now: datetime, lead: timedelta) -> list[Target]
         and kickoff > now
         and not read_near_kickoff(target.pick, lead)
     ]
+
+
+def overdue(bets: Iterable[Bet], now: datetime, lead: timedelta) -> list[Target]:
+    """The open bets and legs whose kickoff in the log passed within `LOOK_BACK` with no
+    price read within the lead before it. Each game has started, or moved later while the
+    watch was not looking. Every leg of a parlay is here, though once one has started
+    without a close `waiting` gives none of them."""
+    return [
+        target
+        for bet in bets
+        for target in targets(bet)
+        if (kickoff := target.pick.kickoff) is not None
+        and now - LOOK_BACK < kickoff <= now
+        and not read_near_kickoff(target.pick, lead)
+    ]
+
+
+def keep_kickoffs(path: Path, moves: Sequence[Move]) -> list[Move]:
+    """Write the moves' new kickoffs into the log as it is now, held from its read to its
+    write, and give the moves made.
+
+    The list of games is read with the log let go, so each move is found again on the log
+    as it is: as `keep_closes` keeps prices, a bet settled meanwhile is kept as the owner
+    left it, and so is a bet or a leg matched to another game.
+    """
+    kickoffs = {move.target.pick.event_id or "": move.kickoff for move in moves}
+    chosen = {(move.target.bet.id, move.target.leg) for move in moves}
+    with log_lock(path):
+        bets = read_log(path, missing_ok=True)
+        current = [
+            target
+            for bet in bets
+            for target in targets(bet)
+            if (target.bet.id, target.leg) in chosen
+        ]
+        made = moved(current, kickoffs)
+        if made:
+            write_log(path, rescheduled(bets, made))
+    return made
 
 
 class Watch:
@@ -119,6 +177,10 @@ class Watch:
         self._tries: dict[Key, int] = {}
         self._retry_at: dict[Key, datetime] = {}
         self._announced: str | None = None
+        # The moves said while the log could not take them, so each is said once.
+        self._unkept: set[Key] = set()
+        # Why the list of games could not be read, as last said, so it is said once.
+        self._unlisted: str | None = None
 
     def run(self) -> None:
         """Watch until stopped, which Ctrl+C does."""
@@ -145,15 +207,87 @@ class Watch:
             # The owner may be part way through editing the log. Look again shortly.
             self._tell(f"The bet log cannot be read now, so it is read again shortly. {error}")
             return RECHECK
-        pending = [
-            target for target in waiting(bets, now, self._lead) if key(target) not in self._done
-        ]
+        pending = self._pending(bets, now)
+        moves = self._moves(bets, pending, now)
+        if moves:
+            bets = self._reschedule(bets, moves, now)
+            pending = self._pending(bets, now)
         due = [target for target in pending if self._read_at(target) <= now]
         if due:
             self._read(due, now)
             self._announced = None
             return timedelta(0)
         return self._wait(pending, now)
+
+    def _pending(self, bets: Iterable[Bet], now: datetime) -> list[Target]:
+        """The bets and legs waiting for a read that this watch is not done with."""
+        return [
+            target for target in waiting(bets, now, self._lead) if key(target) not in self._done
+        ]
+
+    def _moves(self, bets: list[Bet], pending: Sequence[Target], now: datetime) -> list[Move]:
+        """The pending bets and legs whose games the odds provider lists at another time
+        than the log has, and the overdue ones whose games it lists later.
+
+        An overdue one is moved only if that brings it back to be read: not a leg of a
+        parlay that another leg's game, started with no close, has left without a closing
+        price.
+        """
+        late = overdue(bets, now, self._lead)
+        if not pending and not late:
+            return []
+        listed = self._kickoffs([*pending, *late])
+        moves = moved(pending, listed)
+        later = moved(late, listed)
+        if later:
+            back = self._pending(rescheduled(bets, [*moves, *later]), now)
+            read = {(target.bet.id, target.leg) for target in back}
+            moves += [move for move in later if (move.target.bet.id, move.target.leg) in read]
+        return moves
+
+    def _kickoffs(self, wanted: Sequence[Target]) -> dict[str, datetime]:
+        """The kickoff of each game the odds provider lists, by its id, for every sport the
+        wanted bets and legs are on. The list of games is free. Empty when it cannot be
+        read, and the log's kickoffs stand."""
+        sports = sorted({target.bet.sport for target in wanted})
+        try:
+            with self._odds() as source:
+                listed = [event for sport in sports for event in source.events(sport)]
+        except OddsError as error:
+            line = (
+                "The kickoffs in the log could not be checked against The Odds API's list of "
+                f"games ({str(error).rstrip('.')}), so each game is read at the kickoff in "
+                "the log."
+            )
+            if line != self._unlisted:
+                self._say(line)
+                self._unlisted = line
+                self._announced = None
+            return {}
+        self._unlisted = None
+        return {event.event_id: event.kickoff for event in listed}
+
+    def _reschedule(self, bets: list[Bet], moves: Sequence[Move], now: datetime) -> list[Bet]:
+        """Keep the moved kickoffs in the log, say so, and give the bets as they are to be
+        read: at their new kickoffs, whether or not the log could take them yet."""
+        problem: BetsError | None = None
+        try:
+            made = keep_kickoffs(self._path, moves)
+        except BetsError as error:
+            # The owner may be part way through editing the log. The next look finds the
+            # moves again, and writes them then.
+            problem, made = error, list(moves)
+        # A move said while the log could not take it is not said again.
+        news = [move for move in made if _mark(move) not in self._unkept]
+        marks = {_mark(move) for move in moves}
+        if problem is None:
+            self._unkept -= marks
+        else:
+            self._unkept |= marks
+        if news:
+            self._say(_moved_text(news, now, problem, props=self._props))
+            self._announced = None
+        return rescheduled(bets, moves)
 
     def _read_at(self, target: Target) -> datetime:
         # `waiting` keeps only picks with a kickoff.
@@ -265,6 +399,51 @@ class Watch:
                 self._retry_at[key(target)] = now + RETRY
                 again.append(target)
         return again, given_up
+
+
+def _mark(move: Move) -> Key:
+    """A move by its bet or leg and its new kickoff."""
+    return (move.target.bet.id, move.target.leg, move.kickoff)
+
+
+def _moved_text(
+    moves: Sequence[Move], now: datetime, problem: BetsError | None, *, props: bool
+) -> str:
+    """The games that moved, a line each, and whether the log has their new kickoffs.
+    Player props and alternate lines are read only with `props`."""
+    games: dict[tuple[str | None, datetime, datetime], list[Target]] = {}
+    for move in moves:
+        game = (move.target.pick.event_id, move.was, move.kickoff)
+        games.setdefault(game, []).append(move.target)
+    lines = []
+    for (_, was, kickoff), chosen in games.items():
+        line = (
+            f"{chosen[0].pick.event} moved from {when(was, now.tzinfo)} to "
+            f"{when(kickoff, now.tzinfo)}"
+        )
+        if kickoff <= now:
+            lines.append(f"{line}, and has kicked off. Not read: {names(chosen)}.")
+            continue
+        read = [target for target in chosen if props or not target.by_game]
+        left = [target for target in chosen if target not in read]
+        lines.append(
+            " ".join(
+                [
+                    f"{line}.",
+                    *([f"Read before the new kickoff: {names(read)}."] if read else []),
+                    *([f"Not read without --props: {names(left)}."] if left else []),
+                ]
+            )
+        )
+    one = len(games) == 1
+    if problem is None:
+        lines.append(f"The log now has the new {'kickoff' if one else 'kickoffs'}.")
+    else:
+        lines.append(
+            f"The bet log cannot be changed now, so the new "
+            f"{'kickoff is' if one else 'kickoffs are'} written to it at the next look. {problem}"
+        )
+    return "\n".join(lines)
 
 
 def _final(error: OddsError) -> bool:

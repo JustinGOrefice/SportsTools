@@ -254,6 +254,45 @@ def targets(bet: Bet, now: datetime | None = None) -> list[Target]:
     return [Target(bet)] if matched(bet) else []
 
 
+@dataclass(frozen=True)
+class Move:
+    """A bet or a leg whose game the odds provider lists at another kickoff than the log
+    has, as when the NFL moves a game to another time."""
+
+    target: Target
+    # The kickoff the log has, and the one the provider lists now.
+    was: datetime
+    kickoff: datetime
+
+
+def moved(wanted: Iterable[Target], kickoffs: Mapping[str, datetime]) -> list[Move]:
+    """The wanted bets and legs whose games `kickoffs`, by the provider's id for each game,
+    lists at another time than the log has. A game it does not list keeps the log's."""
+    return [
+        Move(target, was, kickoff)
+        for target in wanted
+        if (was := target.pick.kickoff) is not None
+        and (kickoff := kickoffs.get(target.pick.event_id or "")) is not None
+        and kickoff != was
+    ]
+
+
+def rescheduled(bets: Sequence[Bet], moves: Iterable[Move]) -> list[Bet]:
+    """The bets with each move's new kickoff, on the bet or on its leg. The moves are ones
+    `moved` found on these bets."""
+    changed = {bet.id: bet for bet in bets}
+    for move in moves:
+        bet, leg = changed[move.target.bet.id], move.target.leg
+        if leg is None:
+            bet = bet.model_copy(update={"kickoff": move.kickoff})
+        else:
+            legs = list(bet.legs)
+            legs[leg] = legs[leg].model_copy(update={"kickoff": move.kickoff})
+            bet = bet.model_copy(update={"legs": tuple(legs)})
+        changed[bet.id] = bet
+    return [changed[bet.id] for bet in bets]
+
+
 def due(bets: Iterable[Bet], now: datetime, window: timedelta = CLOSING_WINDOW) -> list[Target]:
     """The bets and legs whose games kick off within the window, and have not started."""
     return [
