@@ -188,8 +188,8 @@ def test_a_device_taken_out_is_no_longer_sent_to(store: Store) -> None:
     assert store.devices() == [LAPTOP]
 
 
-# What the digest and alerts watches keep they have sent, by tag. A tag names only what was
-# sent and its week.
+# What the digest and alerts watches keep they have sent, by tag. A tag names what was sent
+# and its week, and a lineup alert's its league, slot, player and problem too.
 
 
 def test_an_empty_store_has_sent_nothing_and_makes_no_file(store: Store) -> None:

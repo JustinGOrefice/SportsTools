@@ -123,7 +123,7 @@ def test_the_watch_sends_the_alerts_to_each_device_before_kickoff(
         "Next check at Sun Dec 20, 12:00 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST.\n"
         f"{CHECKED}"
         "Sent to 1 device.\n"
-        "Every round of week 15 has been checked. The week is read again every 30 minutes.\n"
+        "No round of week 15 is left to check. The week is read again every 30 minutes.\n"
         "Every game of week 15 has kicked off. The week is read again every 30 minutes.\n"
         "Stopped watching.\n"
     )
@@ -204,7 +204,7 @@ def test_a_watch_started_again_before_the_kickoff_does_not_send_the_round_again(
     assert (first, again) == (0, 0)
     assert capsys.readouterr().out == (
         f"{WATCHING}\n"
-        "Every round of week 15 has been checked. The week is read again every 30 minutes.\n"
+        "No round of week 15 is left to check. The week is read again every 30 minutes.\n"
         "Every game of week 15 has kicked off. The week is read again every 30 minutes.\n"
         "Stopped watching.\n"
     )

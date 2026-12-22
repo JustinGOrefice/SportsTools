@@ -68,8 +68,9 @@ _SCHEMA = (
     )
     """,
     # A notification a watch sends once, such as a week's digest, a lineup alert or a round
-    # of them, by its tag, which names only what it is and its week, and when it was sent,
-    # in seconds since 1970 (UTC).
+    # of them, by its tag, and when it was sent, in seconds since 1970 (UTC). A tag names
+    # what was sent and its week, and a lineup alert's its league's Sleeper id, its slot, its
+    # player's Sleeper id and its problem too, as `push/watch.py` makes them.
     """
     CREATE TABLE IF NOT EXISTS push_sent (
         tag TEXT PRIMARY KEY,

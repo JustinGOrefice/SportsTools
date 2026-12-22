@@ -195,7 +195,7 @@ def test_each_round_is_checked_an_hour_before_and_only_what_is_due_is_sent() -> 
             "nothing to send."
         ),
         # Checked an hour before it kicks off, so the week's last round is not yet under way.
-        "Every round of week 15 has been checked. The week is read again every 30 minutes.",
+        "No round of week 15 is left to check. The week is read again every 30 minutes.",
         "Every game of week 15 has kicked off. The week is read again every 30 minutes.",
     ]
     # The empty slot is of use until the week's last kickoff, and the alerts with a game only
@@ -472,16 +472,31 @@ def test_a_week_has_kicked_off_only_once_its_last_game_has() -> None:
     lines = harness.run()
 
     said = zip(harness.said_at, lines, strict=True)
-    assert [(at, line) for at, line in said if line.startswith("Every")] == [
+    assert [(at, line) for at, line in said if line.startswith(("No round", "Every"))] == [
         (
             MONDAY_EARLY - timedelta(minutes=3),
-            "Every round of week 15 has been checked. The week is read again every 30 minutes.",
+            "No round of week 15 is left to check. The week is read again every 30 minutes.",
         ),
         (
             MONDAY + timedelta(minutes=12),
             "Every game of week 15 has kicked off. The week is read again every 30 minutes.",
         ),
     ]
+
+
+def test_a_watch_started_after_the_last_rounds_first_kickoff_checks_nothing() -> None:
+    # Started at 7:35, between the two Monday games, so no round is left to check, though
+    # none was checked by this watch.
+    harness = Harness(MONDAY_EARLY + timedelta(minutes=5), MONDAY + timedelta(minutes=30))
+    harness.week_at = lambda _: DOUBLEHEADER
+
+    lines = harness.run()
+
+    assert lines[1:] == [
+        "No round of week 15 is left to check. The week is read again every 30 minutes.",
+        "Every game of week 15 has kicked off. The week is read again every 30 minutes.",
+    ]
+    assert harness.sent == []
 
 
 def test_with_no_round_after_it_a_last_try_says_nothing_of_a_next_one() -> None:
@@ -581,8 +596,9 @@ class FlakyStore(Store):
     """A store whose reads or writes of what was sent fail, as a full disk or a broken file
     would make them."""
 
-    def __init__(self, path: Path, *, reads: int = 0, writes: bool = False) -> None:
+    def __init__(self, path: Path, *, reads: int = 0, writes: int = 0) -> None:
         super().__init__(path)
+        # How many reads, and writes, fail in turn before the rest work.
         self.reads = reads
         self.writes = writes
 
@@ -594,6 +610,7 @@ class FlakyStore(Store):
 
     def save_sent(self, tag: str, now: datetime) -> None:
         if self.writes:
+            self.writes -= 1
             raise StoreError(UNUSABLE)
         super().save_sent(tag, now)
 
@@ -725,22 +742,45 @@ def test_what_reached_no_device_is_not_kept(store: Store) -> None:
     assert len(harness.sent) == 2
 
 
+def test_a_round_given_up_on_is_kept_when_its_last_try_reached_a_device(store: Store) -> None:
+    # The empty slot reaches no device at any of the three tries. At the last, the round's
+    # own notification goes anyway, and reaches one.
+    first = Harness(SUNDAY - LEAD, SUNDAY - LEAD + timedelta(minutes=11))
+    first.store = store
+    first.answers = [FAILED, FAILED, FAILED, SENT]
+    first.run()
+
+    again = watched(SUNDAY - timedelta(minutes=30), SUNDAY, store)
+
+    # So the watch started again does not check the round again and send it twice.
+    checked = [line for line in first.lines if line.startswith("Checked")]
+    assert checked[-1].endswith(
+        "Sent to 1 device.\nNot tried again before this kickoff. The alerts with no game are "
+        "tried again before the next round."
+    )
+    done = store.sent_at(round_tag(2026, 15, SUNDAY))
+    assert done == SUNDAY - LEAD + timedelta(minutes=10)
+    assert again.sent == []
+
+
+UNKEPT = (
+    "What was sent cannot be kept (the store at /data could not be used "
+    "(OperationalError)), so the watch started again may send it again."
+)
+
+
 def test_what_cannot_be_kept_as_sent_is_said_and_the_watch_goes_on(tmp_path: Path) -> None:
     harness = Harness(THURSDAY - LEAD, SUNDAY)
-    harness.store = FlakyStore(tmp_path / FILE_NAME, writes=True)
+    harness.store = FlakyStore(tmp_path / FILE_NAME, writes=99)
     harness.answers = [SENT, FAILED]
 
     lines = harness.run()
 
-    unkept = (
-        "What was sent cannot be kept (the store at /data could not be used "
-        "(OperationalError)), so the watch started again may send it again."
-    )
     checked = [line for line in lines if line.startswith("Checked")]
     assert checked[0].endswith(
-        f"Not sent: its push service answered HTTP 503.\nTried again in 5 minutes. {unkept}"
+        f"Not sent: its push service answered HTTP 503.\nTried again in 5 minutes. {UNKEPT}"
     )
-    assert checked[1].endswith(f"Sent to 1 device. {unkept}")
+    assert checked[1].endswith(f"Sent to 1 device. {UNKEPT}")
     # This run still knows what it sent, so the empty slot is not sent again on Sunday.
     assert [note.title for note, _ in harness.sent] == [
         "1 lineup alert for week 15",
@@ -750,8 +790,55 @@ def test_what_cannot_be_kept_as_sent_is_said_and_the_watch_goes_on(tmp_path: Pat
     ]
 
 
+def test_what_could_not_be_kept_is_kept_at_the_next_check_that_can(tmp_path: Path) -> None:
+    store = FlakyStore(tmp_path / FILE_NAME, writes=1)
+    harness = Harness(THURSDAY - LEAD, SUNDAY)
+    harness.store = store
+
+    lines = harness.run()
+
+    # After two notifications, on a line of its own, as it is about both.
+    assert lines[1].endswith(f"Sent to 1 device.\n{UNKEPT}")
+    # Sunday's check keeps Thursday's, as they were sent, with its own.
+    kept = store.sent_tags(week_tag(2026, 15))
+    times = {tag: store.sent_at(tag) for tag in kept}
+    assert times == {
+        f'lineup-2026-15-alert-["{LEAGUE_ID}","QB","Hurt Passer","out"]': SUNDAY - LEAD,
+        f'lineup-2026-15-alert-["{LEAGUE_ID}","RB",null,"empty"]': THURSDAY - LEAD,
+        f'lineup-2026-15-alert-["{LEAGUE_ID}","WR","Maybe Wideout","questionable"]': (
+            THURSDAY - LEAD
+        ),
+        round_tag(2026, 15, THURSDAY): THURSDAY - LEAD,
+        round_tag(2026, 15, SUNDAY): SUNDAY - LEAD,
+    }
+    # So a watch started again does not send the empty slot again.
+    again = watched(SUNDAY + timedelta(hours=2), SUNDAY_NIGHT, store)
+    assert [note.title for note, _ in again.sent] == ["1 lineup alert before Sun 8:20 PM EST"]
+
+
+def test_a_check_with_nothing_to_send_keeps_what_could_not_be_kept(tmp_path: Path) -> None:
+    store = FlakyStore(tmp_path / FILE_NAME, writes=1)
+    harness = Harness(THURSDAY - LEAD, SUNDAY)
+    harness.store = store
+    harness.lineups = [("Main League", team_lineup([("RB", None)]))]
+
+    lines = harness.run()
+
+    assert lines[1].endswith(f"Sent to 1 device. {UNKEPT}")
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert checked[-1] == (
+        "Checked at Sun Dec 20, 12:00 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+        "nothing to send."
+    )
+    kept = store.sent_tags(week_tag(2026, 15))
+    assert kept == [
+        f'lineup-2026-15-alert-["{LEAGUE_ID}","RB",null,"empty"]',
+        round_tag(2026, 15, THURSDAY),
+    ]
+
+
 def test_a_store_that_cannot_be_read_is_read_again_shortly(tmp_path: Path) -> None:
-    harness = Harness(THURSDAY - LEAD, THURSDAY)
+    harness = Harness(THURSDAY - LEAD - timedelta(minutes=3), THURSDAY)
     harness.store = FlakyStore(tmp_path / FILE_NAME, reads=1)
 
     lines = harness.run()
@@ -760,8 +847,43 @@ def test_a_store_that_cannot_be_read_is_read_again_shortly(tmp_path: Path) -> No
         "What was sent cannot be read now (the store at /data could not be used "
         "(OperationalError)), so it is read again in 5 minutes."
     )
-    assert harness.sleeps[0] == 5 * 60
-    assert lines[2].startswith("Checked at Thu Dec 17, 7:20 PM EST")
+    # Or by the check, if that is sooner.
+    assert harness.sleeps[0] == 3 * 60
+    assert lines[2].startswith("Checked at Thu Dec 17, 7:15 PM EST")
+    assert len(harness.sent) == 2
+
+
+def test_a_round_due_while_the_store_cannot_be_read_is_checked_but_not_sent(
+    tmp_path: Path,
+) -> None:
+    harness = Harness(THURSDAY - LEAD, THURSDAY)
+    harness.store = FlakyStore(tmp_path / FILE_NAME, reads=2)
+
+    lines = harness.run()
+
+    # What was sent before cannot be known, so nothing is sent until it can, as when no
+    # device can be reached.
+    assert lines[1:3] == [
+        (
+            f"{ON_THEIR_OWN}"
+            "1 lineup alert for week 15\n"
+            "Main League, RB: Nobody starts here.\n"
+            "Not sent: what was sent before cannot be read now (the store at /data could not be "
+            "used (OperationalError)).\n"
+            f"{WITH_A_GAME}"
+            "Not sent, since the notification before it was not.\n"
+            "Tried again in 5 minutes."
+        ),
+        (
+            "What was sent cannot be read now (the store at /data could not be used "
+            "(OperationalError)), so it is read again in 5 minutes."
+        ),
+    ]
+    assert lines[3].startswith("Checked at Thu Dec 17, 7:20 PM EST")
+    assert [note.title for note, _ in harness.sent] == [
+        "1 lineup alert for week 15",
+        "2 lineup alerts before Thu 8:15 PM EST",
+    ]
 
 
 def test_without_a_store_a_watch_started_again_sends_its_alerts_again() -> None:
