@@ -279,7 +279,9 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     )
 
     actions.add_parser(
-        "report", parents=[shared], help="the return on your bets and their closing-line value"
+        "report",
+        parents=[shared],
+        help="the return on your bets, their closing-line value and what your bonus bets returned",
     )
     summary = actions.add_parser(
         "summary",

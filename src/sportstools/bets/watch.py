@@ -4,8 +4,8 @@ The Odds API sells past prices on paid plans only, so a closing price has to be 
 before the game starts. `bets close` reads it when the owner runs it. The watch keeps
 running instead: it reads the log every few minutes, sleeps until a little before the
 next game an open bet is on, reads that game's price and keeps it, and waits for the
-next one. The log stays on the owner's computer, so this runs there and not on a hosted
-service.
+next one. The watch runs where the log is: on the hosted copy as the close-watch service
+(deploy/compose.yaml), and on a computer as long as it is left running there.
 
 Each game is read once, at the lead before its kickoff, and every game kicking off then
 is read in the same call, so a week costs a credit or so for each kickoff time with an

@@ -4,21 +4,24 @@ A personal fantasy football and sports betting assistant: start/sit and waiver c
 
 So far it reads your Sleeper leagues, projects each of your players' points under each
 league's scoring, recommends who to start, with a confidence for each call, and ranks the
-free agents worth picking up, with a drop for each. It flags what a change before kickoff
-can still fix in the lineups you have set: a starter on a bye, ruled out or questionable,
-and an empty slot. It gives the chance to win each week's matchup, as you have set the
-lineup and with the start/sit changes, the chance to make each league's playoffs and to win
-its title through its playoff bracket, and what rides on each game across your lineups,
-your opponents' and your open bets. It looks back as well, and grades the lineups you set,
-the picks you drafted, the trades you made and the players you picked up and dropped. It
-also values the sportsbook promotions you enter and picks the best play for each, lists the
-prices at your books that beat the fair price, and keeps a log of your bets with their
-return and closing-line value. A backtest replays past seasons to check the projections and
-the confidence figures. A web app shows most of it in a browser on your own computer: the
-lineup and waiver calls, the lineup alerts, the chance to win each matchup and each
-league's title, what rides on each game, the review of your season, the promotions, the
-smart bets, the bet log and the backtest. [ROADMAP.md](ROADMAP.md) has the plan, the phases
-and the legal and compliance rules that all work here follows.
+free agents worth picking up, with the player to drop where the roster is full. It flags
+what a change before kickoff can still fix in the lineups you have set: a starter on a bye,
+ruled out or questionable, and an empty slot. It gives the chance to win each week's
+matchup, as you have set the lineup and with the start/sit changes, the chance to make each
+league's playoffs and to win its title through its playoff bracket, and what rides on each
+game across your lineups, your opponents' and your open bets. It values each player in each
+league, and weighs a trade you name for both teams in it. It looks back as well, and grades
+the lineups you set, the picks you drafted, the trades you made and the players you picked
+up and dropped. It also values the sportsbook promotions you enter and picks the best play
+for each, lists the prices at your books that beat the fair price, and keeps a log of your
+bets with their return and closing-line value. A backtest replays past seasons to check the
+projections and the confidence figures. A web app shows most of it in a browser on your own
+computer or, hosted, on your phone: the lineup and waiver calls, the lineup alerts, the
+chance to win each matchup and each league's title, the player values and trades, what
+rides on each game, the review of your season, the promotions, the smart bets, the bet log
+and the backtest. It can also send the lineup alerts to your phone before each round of
+kickoffs, and a weekly digest before each week's first game. [ROADMAP.md](ROADMAP.md) has
+the plan, the phases and the legal and compliance rules that all work here follows.
 
 This is a personal project. It is not affiliated with Sleeper, FanDuel, DraftKings, the NFL
 or nflverse, and nothing in it is betting advice. Sports betting is for people aged 21 and over. If
@@ -308,7 +311,7 @@ Synthetic League (2026): Synthetic Squad
   such a team in the same words.
 - `--league` checks one league, and `--week` another week, such as next week for its byes.
 - The injury statuses come from Sleeper's player list. Sleeper asks that the list is
-  fetched at most once a day, so a status can be up to a day old, and `--refresh` does
+  fetched at most once a day, so a status is usually up to a day old, and `--refresh` does
   not fetch it again. The report says when the list was fetched. `refresh --watch` fetches
   it at a set time each day, as [below](#the-player-list-before-the-1-pm-games). Check the
   latest news before kickoff.
@@ -420,9 +423,10 @@ Sleeper's player list was fetched at Sun Dec 20, 11:40 AM EST. Next fetch at Mon
   command's, as Sleeper asks.
 - A fetch later in the day than 11:40, by the watch trying again after a failure or by
   another command while the watch was stopped, is followed by one 24 hours after it, so
-  that every day of games has a list under a day old. On a Tuesday or a Wednesday, which
-  have no games most weeks, it waits for 11:40 the next day instead: that one gap longer
-  than 24 hours moves the fetch back to its time.
+  that a day of games almost always has a list under a day old. On a Tuesday or a
+  Wednesday, which have no games most weeks, it waits for 11:40 the next day instead: that
+  one gap longer than 24 hours moves the fetch back to its time. A game on a Tuesday or a
+  Wednesday after such a gap is checked with an older list, which its report says.
 - It keeps the time of its next fetch in the cache. Until then the web app and every other
   command read the copy in the cache, even one over a day old, as in that longer gap, rather
   than fetch the list themselves and move its time. Their reports say how old the list is.
@@ -499,8 +503,8 @@ The week 15 digest was sent at Sun Dec 20, 10:00 AM EST. The week is read again 
   watch started again, as a deploy does, never sends one twice. A digest sent with
   `digest --send` is not kept, so the watch still sends its own.
 - When Sleeper or nflverse cannot be read, or no device could be sent to, it tries again 5
-  minutes later, three times at most, all before the first kickoff. A watch started after a
-  week's first kickoff leaves that week's digest out.
+  minutes later, with three tries at most, all before the first kickoff. A watch started
+  after a week's first kickoff leaves that week's digest out.
 - A phone that is off when it is sent gets it when it is back on, until the week's last
   kickoff. It goes at normal urgency, as the lineup alerts do, so a phone saving its battery
   may show it a little later.
@@ -810,7 +814,8 @@ Leagues left out
 ## Waivers
 
 `sportstools waivers` ranks the free agents worth picking up in each league, each with the
-player to drop for him, as moves you can make together. With made-up players:
+player to drop for him where the roster is full, as moves you can make together. With
+made-up players:
 
 ```
 Synthetic League (2026), week 15: Synthetic Squad
@@ -1617,7 +1622,8 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
     the start of the event that decides it. Until then the stake is held back under your
     [bankroll rules](#bankroll-rules).
   - A competition is read only once your [Pennsylvania markets list](#pennsylvania-markets-list)
-    has `outrights` for it at the promotion's book, which it does not at first.
+    has `outrights` for it at the promotion's book. The list comes with the title futures
+    of the NFL, college football, the NBA and college basketball.
     `sportstools futures` lists the competitions with futures for free, and
     `sportstools futures KEY` reads one, for a credit, and says which books price its
     whole field (see [Odds](#odds)).
@@ -1750,11 +1756,11 @@ confidential.
 
 ## Pennsylvania markets list
 
-`pa-markets.toml` lists the markets you have seen offered in Pennsylvania at FanDuel and
-DraftKings. `promos`, `smart-bets` and the web app recommend a bet or a hedge only in a
-market on the list, at that book and for that sport, and say which markets they left out.
-The fair chance still uses every book's prices. The list comes with the repository and
-holds no personal data, so edit it in place:
+`pa-markets.toml` lists the markets offered in Pennsylvania at FanDuel and DraftKings, as
+confirmed in the apps or listed ahead of that. `promos`, `smart-bets` and the web app
+recommend a bet or a hedge only in a market on the list, at that book and for that sport,
+and say which markets they left out. The fair chance still uses every book's prices. The
+list comes with the repository and holds no personal data, so edit it in place:
 
 ```toml
 [[market]]
@@ -1812,8 +1818,8 @@ made-up bets, and a file to import needs only `placed`, `book`, `event`, `market
 `selection`, `odds` and `stake`. `--file` reads another log, and `SPORTSTOOLS_BETS_FILE`
 changes the default. A bet imported twice is added once, and a bet removed from the log is
 not added again by importing a file that has it. Git ignores only `bets.csv`, its
-history `bets.history.csv` and `bankroll.toml`, so keep any other file of real bets outside
-the repository.
+history `bets.history.csv`, names that start with either followed by a dot, and
+`bankroll.toml`, so keep any other file of real bets outside the repository.
 
 - **Adding a bet.** `--game` takes part of a team's name and looks the game up at The Odds
   API, which is free, so the bet can be given a closing price later. It finds the team's
@@ -2309,10 +2315,9 @@ code the command line runs, so the two cannot disagree:
   its lineup.
 - **Exposure.** What `exposure` prints: each game still to finish with your starters,
   your opponents' starters and your open bets on it, the players in more than one lineup
-  or bet, and the bets on no one game. When the betting pages are off, the bets are left out and
-  the page says so. Its notes name a league's Lineup and Matchup tabs where the command line
-  names `start-sit` and `matchups`, and the Bets page's forms for naming a prop's player,
-  which are there until its game kicks off.
+  or bet, and the bets on no one game. Its notes name a league's Lineup and Matchup tabs
+  where the command line names `start-sit` and `matchups`, and the Bets page's forms for
+  naming a prop's player, which are there until its game kicks off.
 - **League page.** Six tabs. Lineup has the recommended lineup with a confidence for
   each call and the reasons behind it, and the bench with the chance each player outscores
   a starter, or why there are no calls, in `start-sit`'s words. Matchup has what
@@ -2488,8 +2493,9 @@ already, and the page then says so.
   trusts, and the service asks for its password there, so it takes the steps under
   [On a phone](#on-a-phone).
 
-The installed app still needs the service running on your computer to show anything new.
-It keeps its own pages, so it opens without the service, but it never keeps an answer.
+The installed app still needs the service running, on your computer or the server, to
+show anything new. It keeps its own pages, so it opens without the service, but it never
+keeps an answer.
 
 #### On a phone
 
@@ -2863,8 +2869,9 @@ reaches a stand-in for the bucket.
   copy, as the app does when it reads the file. The backup made at the start is the undo,
   as under Restoring a backup. The copy in `~` holds your real bets or promotions, so it is
   deleted at the end.
-- **Memory:** the container is held to 768 MB, twice the most it was measured to use, so
-  it cannot take what NoNews needs.
+- **Memory:** the service's container is held to 768 MB, twice the most it was measured
+  to use, and each other container has its own limit, with the reason beside it in
+  `deploy/compose.yaml`.
 
 ### The service
 
@@ -2898,11 +2905,11 @@ under `/api`, described at `/api/openapi.json`:
 | `/api/bets/summary` | The year's record; `?year=2025` for another year |
 | `/api/backtest` | The last backtest run, and whether one is running |
 
-The Leagues page, the alerts, the exposure and a league's lineup, matchup and waivers
-take `?week=15` for a later week, and answer 404 for a week that is over, with a `review`
-link to that week's review; the playoffs always look ahead from the week it is now. The
-reviews take `?season=2025` for another season, and the lineups' `?week=8` for one
-finished week alone. Each of them takes `?refresh=true` to skip the cache.
+The Leagues page, the alerts, the exposure and a league's lineup, matchup, waivers, trade
+and values take `?week=15` for a later week, and answer 404 for a week that is over, with
+a `review` link to that week's review; the playoffs always look ahead from the week it is
+now. The reviews take `?season=2025` for another season, and the lineups' `?week=8` for
+one finished week alone. Each of them takes `?refresh=true` to skip the cache.
 
 Sixteen more paths do something, and answer only a `POST` from the app itself:
 `/api/promos/prices` and `/api/smart-bets/prices` read prices, `/api/promos/same-game/log`
@@ -3022,6 +3029,8 @@ src/sportstools/   the package
                     watches
   outline.py        a report's indented lines as an outline, for the web app and the HTML
                     pages
+  places.py         where each league tool's notes send you next, on the command line or
+                    in the web app
   cli.py            the command line
   config.py         the settings, read from the environment and `.env`
 web/                the web app: React and TypeScript, built by Vite
@@ -3029,8 +3038,11 @@ deploy/             the hosted copy's compose file, its Caddy site and the clien
                     certificate script (Hosting); `Dockerfile` builds its image
 tests/              pytest tests
 scripts/            `serve.sh`, which builds and runs the web app, `phone-cert.sh`, which
-                    makes the certificate a phone needs to install it, and
-                    `github-setup.sh`, which applies the repository's settings and rulesets
+                    makes the certificate a phone needs to install it, `github-setup.sh`,
+                    which applies the repository's settings and rulesets, and the Python
+                    scripts that measured the figures README and ROADMAP cite
+                    (`backtest_stash.py`, `same_game_*.py`, `prop_*.py`,
+                    `narrow_win_prop.py`, `early_win.py`, `check_reseeding.py`)
 .github/            CI workflows, Dependabot, issue and PR templates, rulesets
 ```
 

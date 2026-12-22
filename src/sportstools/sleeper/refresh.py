@@ -12,11 +12,11 @@ before the alerts' check at noon. Every command after it finds a copy under a da
 reads that. It never fetches the list within 24 hours of the last fetch, whoever made it.
 
 A fetch later in the day than the set time, by the watch trying again after a failure or by
-another command while the watch was stopped, is followed by one 24 hours after it, so that
-no day of games goes without a list under a day old. On a Tuesday or a Wednesday, which have
-no games most weeks, the watch waits for the set time the next day instead: one gap longer
-than 24 hours moves the fetch back to its time. While Sleeper says it is the offseason, the
-watch fetches nothing.
+another command while the watch was stopped, is followed by one 24 hours after it, so that a
+day of games almost always has a list under a day old. On a Tuesday or a Wednesday, which
+have no games most weeks, the watch waits for the set time the next day instead: one gap
+longer than 24 hours moves the fetch back to its time. While Sleeper says it is the
+offseason, the watch fetches nothing.
 
 The watch keeps the time of its next fetch in the cache (`plan_players_fetch`). Until then
 every other command reads the cache's copy, even when it is over a day old, as it is in that
