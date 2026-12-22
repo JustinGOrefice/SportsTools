@@ -142,8 +142,9 @@ class AlertWatch:
         rounds = slates(games.schedule, games.season, games.week, self._lead)
         pending = [slate for slate in rounds if slate.first > now and slate.first not in self._done]
         if not pending:
-            # A round is done once checked, which is before it kicks off.
-            if any(slate.first > now for slate in rounds):
+            # A round is done once checked, which is before it kicks off, and its games
+            # have all kicked off only after its last kickoff.
+            if any(slate.last > now for slate in rounds):
                 done = f"Every round of week {games.week} has been checked."
             else:
                 done = f"Every game of week {games.week} has kicked off."

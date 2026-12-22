@@ -57,6 +57,8 @@ class Harness:
         self.now = start
         self.until = until
         self.lines: list[str] = []
+        # When each line was said.
+        self.said_at: list[datetime] = []
         self.sleeps: list[float] = []
         self.sent: list[tuple[Notification, datetime]] = []
         # The week it is at a time: week 15 unless a test says otherwise.
@@ -106,6 +108,10 @@ class Harness:
             raise answer
         return answer
 
+    def say(self, line: str) -> None:
+        self.lines.append(line)
+        self.said_at.append(self.now)
+
     def run(self, lead: timedelta = LEAD) -> list[str]:
         watch = AlertWatch(
             self.read_week,
@@ -114,7 +120,7 @@ class Harness:
             lead=lead,
             clock=self.clock,
             sleep=self.sleep,
-            say=self.lines.append,
+            say=self.say,
         )
         with pytest.raises(KeyboardInterrupt):
             watch.run()
@@ -430,6 +436,27 @@ def test_the_weeks_last_kickoff_is_the_last_of_its_last_round() -> None:
     # The empty slot is of use until the later Monday game, not the round's first.
     assert [(note.title, until) for note, until in harness.sent] == [
         ("1 lineup alert for week 15", MONDAY)
+    ]
+
+
+def test_a_week_has_kicked_off_only_once_its_last_game_has() -> None:
+    # The last round is checked at 7:27, then the week is read at 7:57, between the two
+    # Monday games, and at 8:27, after the second.
+    harness = Harness(MONDAY_EARLY - timedelta(minutes=3), MONDAY + timedelta(minutes=15))
+    harness.week_at = lambda _: DOUBLEHEADER
+
+    lines = harness.run()
+
+    said = zip(harness.said_at, lines, strict=True)
+    assert [(at, line) for at, line in said if line.startswith("Every")] == [
+        (
+            MONDAY_EARLY - timedelta(minutes=3),
+            "Every round of week 15 has been checked. The week is read again every 30 minutes.",
+        ),
+        (
+            MONDAY + timedelta(minutes=12),
+            "Every game of week 15 has kicked off. The week is read again every 30 minutes.",
+        ),
     ]
 
 
