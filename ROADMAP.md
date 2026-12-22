@@ -8,7 +8,7 @@ that installs on a phone.
 
 **Status on 2026-12-21:** Phases 0 and 1 are done. Phases 2 to 7 each have a first version
 built and merged: the projections and the start/sit engine, the waiver targets, the web
-app, served from the owner's computer and installed on a phone over https, the odds client
+app, installed on a phone over https, the odds client
 and the promotion maximizer, the smart bets and the bet log, and the backtest with a second
 projection source beside the baseline. The performance review, which is outside the
 numbered phases, grades the owner's lineups, draft picks, trades and waiver moves, on the
@@ -30,13 +30,15 @@ it asks for whenever it listens beyond the owner's computer. Hosting on NoNews's
 where only the owner's devices can reach it, is deployed since 2026-12-20
 ([#172](https://github.com/JustinGOrefice/SportsTools/issues/172)), with nightly backups
 copied off the server ([#182](https://github.com/JustinGOrefice/SportsTools/issues/182)).
-The jobs that waited for the server followed on 2026-12-21, as services beside the web
-app's: `bets close --watch` reads closing prices near each kickoff, as it has on the
+The jobs that waited for the server were built on 2026-12-21, as services beside the web
+app's. `bets close --watch` reads closing prices near each kickoff there, as it has on the
 owner's computer since 2026-12-18
-([#183](https://github.com/JustinGOrefice/SportsTools/issues/183)), and the lineup alerts
-before each round of kickoffs and the weekly digest go to the owner's phone by web push
-([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). Not built yet are a job
-that refreshes players and projections, and the other extras.
+([#183](https://github.com/JustinGOrefice/SportsTools/issues/183)). The lineup alerts go
+by web push before each round of kickoffs to each device with notifications on, and that
+evening a test reached the owner's Android phone. The weekly digest goes the same way
+before each week's first game, and has so far been tried only with made-up leagues and a
+stand-in push service ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). Not
+built yet are a job that refreshes players and projections, and the other extras.
 
 On 2026-12-10 the template was initialized as `sportstools`, and the facts the first draft
 could not check were read from the providers' own pages. The owner chose the projection
@@ -961,11 +963,14 @@ props are read a game at a time: prices are mapped onto the log as it is once re
 link or a leg is refused if its bet changed while its game was looked up.
 
 A change by hand to a file in the volume takes no lock, so since 2026-12-21 README.md's
-Hosting gives the steps for one: stop the service and the watch, make a backup, copy the
-file out and edit it, check the copy reads, send it in beside the file and rename it over
-it, and start them again. The owner chose that day to keep the bankroll rules read-only in
-the app, so these steps are how they change. The checks were run on made-up files, and
-the steps have not yet been tried on the server.
+Hosting gives the steps for one: stop what writes the file (the service and the watch for
+the bet log, the service for the promotions, nothing for the bankroll rules), make a
+backup, copy the file out and edit it, send it in beside the file, check that the copy
+reads, rename it over the file, and start them again. The watch reads no game that kicks
+off while it is stopped, so the bet log is changed away from a kickoff with an open bet.
+The owner chose that day to keep the bankroll rules read-only in the app, so these steps
+are how they change. The checks were run on made-up files, and the steps have not yet been
+tried on the server.
 
 On 2026-12-11 the service was built and run against the owner's leagues, the example
 promotions, his bet log and his bankroll rules. Every path under `/api` answered, and each

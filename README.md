@@ -2608,8 +2608,9 @@ reaches a stand-in for the bucket.
   days. `docker compose logs backup backup-offsite` shows each. To make one now:
   `docker compose exec backup sportstools backup --to /data/backups`.
 - **Restoring a backup:** list them, set the current file aside, and unpack the one you
-  want over it, with the service and `close-watch` stopped for the reason under Changing a
-  file by hand (below). Leave out `bets.csv` to restore all three files:
+  want over it, with the service and `close-watch` stopped, away from a kickoff with an
+  open bet, as Changing a file by hand (below) explains. Leave out `bets.csv` to restore all
+  three files:
 
   ```bash
   docker compose stop sportstools close-watch
@@ -2625,32 +2626,38 @@ reaches a stand-in for the bucket.
 - **Changing a file by hand:** the bankroll rules have no form in the app, so this is how
   they change. It also fixes what no form or `bets` command can, such as a bet logged twice
   or with the wrong stake. The image has no editor, so the file is copied out, edited on
-  the server and swapped in whole. In `SportsTools/deploy`:
+  the server, checked and swapped in whole. In `SportsTools/deploy`, with the stop, the
+  check and the start for your file:
 
   ```bash
   file=bets.csv   # or promos.toml, or bankroll.toml
-  docker compose stop sportstools close-watch
+  docker compose stop sportstools close-watch   # promos.toml: sportstools; bankroll.toml: none
   docker compose exec backup sportstools backup --to /data/backups
   (umask 077; docker compose exec -T backup cat /data/$file > ~/$file)
   nano ~/$file
   docker compose exec -T backup sh -c "cat > /data/$file.new" < ~/$file
+  docker compose exec backup sportstools bets list --file /data/$file.new       # bets.csv
+  docker compose exec backup sportstools promos --list --file /data/$file.new   # promos.toml
+  docker compose exec backup sportstools bets bankroll --rules /data/$file.new  # bankroll.toml
   docker compose exec backup mv /data/$file.new /data/$file
-  docker compose start sportstools close-watch
+  docker compose start sportstools close-watch  # the ones stopped
   rm ~/$file
   ```
 
-  The service writes the bet log and the promotions, and `close-watch` the bet log. Their
-  changes take turns through a lock that a change from outside does not take, so both are
-  stopped first, or a change of theirs in between would be lost. The app is away until
-  they start again. Nothing writes the bankroll rules, so for them alone the stop and the
-  start can be left out. The file's commands run in `backup`, which has the service's
-  image, volume and user. `cat` leaves the new file the service's own, where `docker
-  compose cp` would leave it root's, and `mv` swaps it in at once, so nothing reads it half
-  written. Before the `mv`, `docker compose exec backup sportstools bets list --file
-  /data/bets.csv.new` checks that an edited log still reads, `promos --list --file
-  /data/promos.toml.new` the promotions and `bets bankroll --rules /data/bankroll.toml.new`
-  the rules: each says what it cannot read. The backup made at the start is the undo, as
-  under Restoring a backup. The copy in `~` holds your real bets or promotions, so it is
+  What writes the file is stopped first: the service writes the bet log and the
+  promotions, `close-watch` the bet log, and nothing the bankroll rules. Their changes take
+  turns through a lock that a change from outside does not take, so a change of theirs
+  between the copy out and the `mv` would be lost. The app is away until the service starts
+  again. `close-watch` reads each game's closing price shortly before its kickoff, so an
+  open bet whose game kicks off while the watch is stopped never gets one: change the bet
+  log away from such a kickoff, which the Bets page's **Closing prices** names as the next.
+  The file's commands run in `backup`, which has the service's image, volume and user.
+  `cat` leaves the new file the service's own, where `docker compose cp` would leave it
+  root's, and `mv` swaps it in at once, so nothing reads it half written. The check says
+  what it cannot read in the copy; edit it again and send it in again until it reads, and
+  only then `mv`. `promos --list` also takes a promotion whose time has passed out of the
+  copy, as the app does when it reads the file. The backup made at the start is the undo,
+  as under Restoring a backup. The copy in `~` holds your real bets or promotions, so it is
   deleted at the end.
 - **Memory:** the container is held to 768 MB, twice the most it was measured to use, so
   it cannot take what NoNews needs.
