@@ -713,6 +713,38 @@ def test_a_parlay_where_a_band_leans_is_priced_unlinked_and_the_notes_say_why() 
     ]
 
 
+def test_a_parlay_with_a_leg_on_a_whole_number_says_it_can_push() -> None:
+    def game_at(number: int, point: float, points: float) -> Event:
+        return event(
+            book("fanduel", spread(100, -120, point), total(100, -120, points)),
+            book("draftkings", spread(-110, -110, point), total(-110, -110, points)),
+            sport=NCAAB,
+            event_id=f"game-{number}",
+            kickoff=KICKOFF + timedelta(hours=number),
+        )
+
+    # A spread on 3 points, one on 2.5 with a total on 141, and neither on a whole number.
+    games = [game_at(1, -3.0, 140.5), game_at(2, -2.5, 141.0), game_at(3, -3.5, 139.5)]
+    entry = boost(NCAAB, parlay_type="same_game")
+
+    (found,) = recommend([entry], {NCAAB: games}, LOCAL_NOW)
+    lines = render_text(PromoReport(LOCAL_NOW, [found])).splitlines()
+
+    numbers = {parlay.event.event_id: n for n, parlay in enumerate(found.same_game, start=1)}
+    assert len(numbers) == len(games)
+    first, second = sorted([numbers["game-1"], numbers["game-2"]])
+    assert notes(lines)[-1] == (
+        f"    A leg on a whole number, as in parlays {first} and {second}, can push, which "
+        "takes it out of the parlay and shortens its price. The fair chance and the price "
+        "worth taking leave that out."
+    )
+    # Its price check says so too, and one with no such leg does not.
+    for event_id, pushes in (("game-1", True), ("game-3", False)):
+        parlay = found.same_game[numbers[event_id] - 1]
+        checked = check_lines(check(entry, parlay, price(300)), entry, LOCAL_NOW)
+        assert (f"    {optimizer.PARLAY_PUSH}" in checked) is pushes
+
+
 def test_spreads_the_list_leaves_out_are_said_to_be_read_only_where_a_band_needs_them() -> None:
     # The list has each sport's moneyline and total at both books, but no spread.
     offered = PaMarkets(

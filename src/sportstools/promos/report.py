@@ -40,6 +40,7 @@ from sportstools.promos.models import (
 )
 from sportstools.promos.optimizer import (
     NO_FIT,
+    PARLAY_PUSH,
     SPORT_NAMES,
     Option,
     Recommendation,
@@ -708,6 +709,18 @@ def _same_game(recommendation: Recommendation, now: datetime) -> list[str]:
         lines.append(f"    {number}. {pair_name(parlay)}")
         lines += _parlay_lines(parlay, now)
     lines += _link_notes(recommendation.same_game)
+    if pushing := [
+        number
+        for number, parlay in enumerate(recommendation.same_game, start=1)
+        if _can_push(parlay)
+    ]:
+        numbers = ", ".join(str(number) for number in pushing[:-1])
+        which = f"parlays {numbers} and {pushing[-1]}" if numbers else f"parlay {pushing[0]}"
+        lines.append(
+            f"    A leg on a whole number, as in {which}, can push, which takes it out of the "
+            "parlay and shortens its price. The fair chance and the price worth taking leave "
+            "that out."
+        )
     if any(parlay.linked for parlay in recommendation.same_game):
         lines += [
             (
@@ -874,6 +887,15 @@ PROP_NAMES = {
 }
 
 
+def _can_push(parlay: SameGameParlay) -> bool:
+    """Whether a leg of the parlay is on a whole number, which the result can land on. A
+    moneyline with a spread on one is never listed, but a spread or a total on one with the
+    other is."""
+    return any(
+        leg.outcome.point is not None and leg.outcome.point.is_integer() for leg in parlay.legs
+    )
+
+
 def pair_name(parlay: SameGameParlay) -> str:
     """The parlay as it would be read out: Chiefs -3.5 + Over 47.5, or Over 47.5 + Pat Passer
     passing yards: Over 265.5."""
@@ -933,6 +955,8 @@ def check_lines(found: SameGameCheck, promotion: ParlayBoost, now: datetime) -> 
         f"  {pair_name(parlay)}, offered at {american(found.price)}",
         *_parlay_lines(parlay, now, "    "),
     ]
+    if _can_push(parlay):
+        lines.append(f"    {PARLAY_PUSH}")
     if parlay.event.sport in MEASURED_ON:
         # The fair chance rests on that sport's lines, so this says so, as the list does.
         lines.append(f"    {MEASURED_ON[parlay.event.sport]}")

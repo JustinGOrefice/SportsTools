@@ -1473,10 +1473,12 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   The underdog's moneyline with the favourite's spread never wins and is not listed, and
   neither is a spread on a whole number, where a push changes what the parlay pays.
   `scripts/same_game_sides.py` checks these chances on past games
-  ([#128](https://github.com/JustinGOrefice/SportsTools/issues/128)). Three legs put the
-  two together: the chance on the margin, from the moneyline and the spread, times the
-  total's, since on 2006 to 2025 the margin and the total were again measured as
-  unlinked, and `scripts/same_game_three_legs.py` measures it again
+  ([#128](https://github.com/JustinGOrefice/SportsTools/issues/128)). A spread or a total
+  on a whole number is still listed beside the total or a side, and the list and the price
+  check say that such a leg can push, which takes it out of the parlay and shortens its
+  price. Three legs put the two together: the chance on the margin, from the moneyline and
+  the spread, times the total's, since on 2006 to 2025 the margin and the total were again
+  measured as unlinked, and `scripts/same_game_three_legs.py` measures it again
   ([#127](https://github.com/JustinGOrefice/SportsTools/issues/127)). `ROADMAP.md` has the
   figures. A book may refuse to combine a moneyline with a spread; if the app refuses a
   parlay, try the next. Four or five legs need a prop among them, and six or more are not
