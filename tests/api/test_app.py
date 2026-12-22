@@ -503,6 +503,25 @@ def test_matchup_in_a_two_week_round_is_for_the_round(
     assert matchup_report.ROUND in matchup["cautions"]
 
 
+def test_matchup_keeps_a_two_week_round_in_view_once_its_week_has_kicked_off(
+    recorder: Recorder, client: TestClient
+) -> None:
+    with_rival(recorder)
+    in_a_two_week_final(recorder, recorder.sleeper.routes[f"/league/{LEAGUE_ID}/matchups/15"])
+    # Sunday night of week 15, five hours after its every game kicked off.
+    recorder.now = recorder.now.replace(day=20, hour=23)
+
+    body = client.get(MATCHUP).json()
+
+    assert body["skipped"] is None
+    matchup = body["matchup"]
+    assert matchup["headline"][0].startswith("Chance to win the round of weeks 15 and 16: ")
+    assert matchup["headline"][3].startswith("Round score so far, from week 15: ")
+    assert matchup["headline"][4].startswith("Projected round total: ")
+    assert matchup["changes"] == []
+    assert matchup["risk"] == [f"{matchup_report.WEEK_LOCKED} Week 16's lineup is still to set."]
+
+
 def test_matchup_in_a_round_sleeper_does_not_pair_says_so(
     recorder: Recorder, client: TestClient
 ) -> None:

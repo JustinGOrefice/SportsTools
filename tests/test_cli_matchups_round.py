@@ -10,7 +10,7 @@ from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.lineup.matchup import Counted
-from sportstools.lineup.matchup_report import ROUND
+from sportstools.lineup.matchup_report import BEST_ALREADY, LOCKED, ROUND, WEEK_LOCKED
 from sportstools.projections.outlook import Projector
 from sportstools.projections.sources import BASELINE
 from sportstools.sleeper.lineup import LeagueLineup, fetch_leagues, fetch_lineups
@@ -23,6 +23,12 @@ from tests.test_cli_playoffs import BRACKET, FINAL, TWO_ROUNDS, later_weeks, lea
 MATCHUPS = f"/league/{LEAGUE_ID}/matchups"
 # The Friday of week 16, once week 15's games are over.
 NEXT_FRIDAY = datetime(2026, 12, 25, 12, tzinfo=UTC)
+# Sunday night of week 15, five hours after its every game kicked off, so they are over.
+SUNDAY_NIGHT = datetime(2026, 12, 20, 23, tzinfo=UTC)
+# Sunday evening of week 16, two hours after its every game kicked off, so they are on.
+NEXT_SUNDAY = datetime(2026, 12, 27, 20, tzinfo=UTC)
+# What the rival's starters scored in week 15: 110.0 in all.
+RIVAL_POINTS = {"201": 30.0, "202": 20.0, "203": 25.0, "206": 15.0, "205": 20.0}
 # What the made-up teams count for in week 15 as set, as `matchups` has it for that week
 # alone: 55.3 as set and 66.2 with the empty flex filled, against 57.6.
 AS_SET = "55.3 ± 1.0 as set and 65.1 ± 1.2 with the changes, against 57.6 ± 1.2"
@@ -267,6 +273,125 @@ def test_a_round_against_another_team_in_its_other_week_is_for_this_week_alone(
     run(sleeper, settings)
 
     assert headline(capsys.readouterr().out)[0].startswith("  Chance to win: 7%")
+
+
+def locked_view(out: str) -> list[str]:
+    """The lines under the matchup's title, up to the starters, when nothing is left to set."""
+    lines = out.splitlines()
+    start = next(index for index, line in enumerate(lines) if " against " in line) + 1
+    return lines[start : lines.index("  Your starters as set")]
+
+
+def test_a_round_s_first_week_stays_in_view_once_its_every_game_has_kicked_off(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(cli, "current_time", lambda: SUNDAY_NIGHT)
+    sleeper.routes[f"{MATCHUPS}/15"][1]["players_points"] = RIVAL_POINTS
+
+    run(sleeper, settings)
+
+    out = capsys.readouterr().out
+    # 8.5 behind after week 15, at Sleeper's points, and about 8.6 ahead in week 16 as each
+    # team would be set: about level over both weeks, with a spread of about 1.8.
+    assert locked_view(out) == [
+        "  Chance to win the round of weeks 15 and 16: 51% with your lineup as set.",
+        "  Projected score in week 15: 101.5 ± 0.0 against 110.0 ± 0.0.",
+        (
+            "  Projected score in week 16, with the lineup the start/sit engine would set for each "
+            "team: 66.2 ± 1.4 against 57.6 ± 1.2."
+        ),
+        "  Round score so far, from week 15: 101.50 against 110.00. Week 16 is still to play.",
+        "  Projected round total: 167.7 ± 1.4 against 167.6 ± 1.2.",
+        "  A riskier or steadier choice",
+        f"    {WEEK_LOCKED} Week 16's lineup is still to set.",
+    ]
+    assert BEST_ALREADY not in out
+    assert cautions(out) == [ROUND, ADVISED]
+    chance, title = both(sleeper, 15, SUNDAY_NIGHT)
+    assert chance == pytest.approx(title)
+
+
+def test_a_round_s_last_week_stays_in_view_while_its_games_decide_it(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    set_week(sleeper, 16)
+    monkeypatch.setattr(cli, "current_time", lambda: NEXT_SUNDAY)
+    week_15, week_16 = sleeper.routes[f"{MATCHUPS}/15"], sleeper.routes[f"{MATCHUPS}/16"]
+    week_15[0]["points"], week_15[1]["points"] = 100.0, 98.0
+    week_16[0]["players_points"] = {"101": 12.0, "102": 6.0, "103": 9.0, "105": 11.0}
+    week_16[1]["players_points"] = {"201": 10.0, "202": 8.0, "203": 7.0, "206": 3.0, "205": 9.0}
+
+    run(sleeper, settings)
+
+    out = capsys.readouterr().out
+    lines = locked_view(out)
+    assert lines[0].startswith("  Chance to win the round of weeks 15 and 16: ")
+    assert lines[0].endswith(" with your lineup as set.")
+    assert lines[1:3] == [
+        "  Final score in week 15: 100.00 against 98.00, so you start week 16 2.00 points ahead.",
+        lines[2],
+    ]
+    assert lines[2].startswith("  Projected score in week 16: ")
+    # Sleeper's points for both weeks so far: 100 and 38 against 98 and 37.
+    assert lines[3:] == [
+        "  Round score so far, from weeks 15 and 16: 138.00 against 135.00.",
+        lines[4],
+        "  A riskier or steadier choice",
+        f"    {WEEK_LOCKED}",
+    ]
+    assert lines[4].startswith("  Projected round total: ")
+    assert " with the changes" not in "\n".join(lines)
+    assert cautions(out)[0].startswith("Games on now, counted at the points so far")
+    assert cautions(out)[1:] == [ROUND]
+    chance, title = both(sleeper, 16, NEXT_SUNDAY)
+    assert chance == pytest.approx(title)
+
+
+@pytest.mark.parametrize(
+    ("kind", "bracket"),
+    [
+        # Each round lasts one week.
+        (None, FINAL),
+        # Only the final lasts two weeks, and week 15 is the round before it.
+        (TWO_WEEK_FINAL, TWO_ROUNDS),
+    ],
+)
+def test_a_round_of_one_week_is_left_to_sleeper_once_its_every_game_has_kicked_off(  # noqa: PLR0913, PLR0917 - the fixtures and the cases' parts
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    kind: int | None,
+    bracket: list[dict[str, Any]],
+) -> None:
+    monkeypatch.setattr(cli, "current_time", lambda: SUNDAY_NIGHT)
+    league_settings(sleeper, playoff_round_type=kind)
+    sleeper.routes[BRACKET] = bracket
+
+    run(sleeper, settings)
+
+    assert f"Synthetic Squad\n  {LOCKED}\n" in capsys.readouterr().out
+    assert f"{MATCHUPS}/15" not in sleeper.requests
+
+
+def test_a_locked_week_of_a_round_sleeper_does_not_pair_is_left_to_sleeper(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(cli, "current_time", lambda: SUNDAY_NIGHT)
+    sleeper.routes[f"{MATCHUPS}/16"] = []
+
+    run(sleeper, settings)
+
+    assert f"Synthetic Squad\n  {LOCKED}\n" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

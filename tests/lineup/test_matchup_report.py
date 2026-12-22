@@ -9,7 +9,9 @@ from sportstools.lineup.matchup_report import (
     NO_OPPONENT,
     NOTES,
     ROUND,
+    STARTERS_LOCKED,
     UNDERDOG,
+    WEEK_LOCKED,
     MatchupReport,
     TeamMatchup,
     cautions,
@@ -106,6 +108,65 @@ def other(week: int, counted: Counted, mine: Side = MINE, theirs: Side = RIVAL) 
 
 def scored(team_name: str, points: float) -> Side:
     return Side(team_name, (Entry("", None, Basis.SCORED, points, so_far=points),))
+
+
+# Each starter's game has kicked off: one is over and the other is on.
+KICKED_OFF = Side(
+    "Synthetic Squad",
+    (
+        entry("QB", "Passer", 24.5, basis=Basis.SCORED, so_far=24.5),
+        entry("WR", "Catcher", 14.0, 2.0, basis=Basis.LIVE, so_far=9.0),
+    ),
+)
+
+
+def test_once_every_game_of_the_week_has_kicked_off_the_lineup_is_locked() -> None:
+    # The empty slot has nobody who could still play to fill it.
+    empty = Side(MINE.team_name, (*KICKED_OFF.entries, Entry("FLEX", None, Basis.EMPTY, 0.0)))
+
+    assert risk(MatchupOutlook(empty, RIVAL, 0.7, locked=True)) == [WEEK_LOCKED]
+    assert WEEK_LOCKED == "Every game this week has kicked off, so the lineup is locked."
+
+
+def test_once_every_starter_s_game_has_kicked_off_the_lineup_is_locked() -> None:
+    # A game still to come leaves only bench players, who have no starter to replace.
+    assert risk(MatchupOutlook(KICKED_OFF, RIVAL, 0.7)) == [STARTERS_LOCKED]
+    assert STARTERS_LOCKED == "Every starter's game has kicked off, so the lineup is locked."
+
+
+def test_a_locked_first_week_of_a_round_leaves_the_next_week_to_set() -> None:
+    first = MatchupOutlook(KICKED_OFF, RIVAL, 0.7, other=other(16, Counted.ADVISED), locked=True)
+    last = MatchupOutlook(KICKED_OFF, RIVAL, 0.7, other=other(15, Counted.PLAYED), locked=True)
+    starters_only = MatchupOutlook(KICKED_OFF, RIVAL, 0.7, other=other(16, Counted.SET))
+
+    assert risk(first) == [f"{WEEK_LOCKED} Week 16's lineup is still to set."]
+    assert risk(last) == [WEEK_LOCKED]
+    assert risk(starters_only) == [f"{STARTERS_LOCKED} Week 16's lineup is still to set."]
+
+
+def test_a_locked_round_keeps_its_score_and_says_the_lineup_is_locked() -> None:
+    league = League.model_validate(league_json())
+    lineup = team_lineup([("QB", KICKED_OFF.entries[0].player)])
+    theirs = Side("Rival Squad", (entry("QB", "Other", 21.0, basis=Basis.SCORED, so_far=21.0),))
+    next_week = other(16, Counted.ADVISED, MINE, RIVAL)
+    outlook = MatchupOutlook(KICKED_OFF, theirs, 0.81, other=next_week, locked=True)
+    report = MatchupReport(2026, 15, BEFORE, [TeamMatchup(LeagueLineup(league, lineup), outlook)])
+
+    text = render_text(report)
+
+    assert (
+        "Synthetic League (2026), week 15: Synthetic Squad against Rival Squad\n"
+        "  Chance to win the round of weeks 15 and 16: 81% with your lineup as set.\n"
+        "  Projected score in week 15: 38.5 ± 2.0 against 21.0 ± 0.0.\n"
+        "  Projected score in week 16, with the lineup the start/sit engine would set for each "
+        "team: 32.0 ± 5.0 against 29.0 ± 5.0.\n"
+        "  Round score so far, from week 15: 33.50 against 21.00. Week 16 is still to play.\n"
+        "  Projected round total: 70.5 ± 5.4 against 50.0 ± 5.0.\n"
+        "  A riskier or steadier choice\n"
+        "    Every game this week has kicked off, so the lineup is locked. Week 16's lineup is "
+        "still to set.\n"
+    ) in text
+    assert BEST_ALREADY not in text
 
 
 def test_the_headline_of_a_round_s_first_week_follows_with_the_next() -> None:

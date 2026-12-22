@@ -2927,6 +2927,25 @@ rough order of value for the effort:
    The Matchup and Playoffs tabs show the same lines. Neither has been run against the
    owner's leagues yet.
 
+   Once every game of a week had kicked off, `matchups` left the week to Sleeper. In the
+   first week of a round over two weeks that hid the round's score so far, its projected
+   total and the chance to win it, though the second week was still to set, so on
+   2026-12-21 (#76):
+
+   - In either week of a round over two weeks, `matchups` keeps the round in view once
+     every game of the week has kicked off. The owner chose to keep it in the round's last
+     week too, where the games under way decide the round, rather than leave the live score
+     to the Playoffs tab.
+   - In place of the riskier or steadier choice it says the lineup is locked, and in the
+     first week that the next week's lineup is still to set. It says the lineup is locked
+     whenever every starter's game has kicked off, too, where it used to say that no bench
+     player raised the chance to win.
+   - A round of one week, and a week whose other week Sleeper pairs other teams in, are
+     still left to Sleeper once every game of the week has kicked off.
+
+   The Matchup tab shows it with no change of its own. It has not been run against the
+   owner's leagues yet.
+
    The chance to win the title followed the same day, in
    `src/sportstools/lineup/playoffs.py`, with `sportstools playoffs` to show it:
 

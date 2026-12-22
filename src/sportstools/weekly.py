@@ -561,22 +561,21 @@ def _opponent_starters(league: League, theirs: Matchup) -> list[tuple[str, str |
     return starters
 
 
-def _no_matchup(context: Week, entry: LeagueLineup, *, locked: bool) -> str | None:
-    """Why a team's matchup is not worth judging, before anything is read for it.
-
-    With `locked`, a week whose every game has kicked off is judged all the same.
-    """
+def _no_matchup(entry: LeagueLineup) -> str | None:
+    """Why a team's matchup is not worth judging, before anything is read for it."""
     if entry.lineup is None:
         return matchup_report.NO_TEAM
     if entry.league.settings.best_ball:
         return matchup_report.BEST_BALL
     if not has_players(entry.lineup):
         return matchup_report.NO_PLAYERS
-    schedule = context.projector.dataset.schedule
-    week = GameWeek(schedule, context.season, context.week, context.now)
-    if not locked and not week.games_to_come():
-        return matchup_report.LOCKED
     return None
+
+
+def _all_kicked_off(context: Week) -> bool:
+    """Whether every game of the week has kicked off, so no lineup can change."""
+    schedule = context.projector.dataset.schedule
+    return not GameWeek(schedule, context.season, context.week, context.now).games_to_come()
 
 
 def _round_partner(context: Week, league: League) -> tuple[tuple[int, ...], int] | None:
@@ -627,14 +626,21 @@ def team_matchup(
 ) -> TeamMatchup:
     """The chance to win a team's matchup this week, or why there is none.
 
-    Once every game of the week has kicked off, nothing is left to choose, so the matchup
-    is skipped unless `locked` asks for it all the same. In a playoff round over two weeks
-    the chance is for the round, unless `whole_round` is False.
+    In a playoff round over two weeks the chance is for the round, unless `whole_round` is
+    False. Once every game of the week has kicked off, nothing is left to choose and Sleeper
+    has the week's score, so the matchup is skipped unless `locked` asks for it all the same.
+    A week of a round over two weeks is still judged then, for the round's score.
     """
     league, lineup = entry.league, entry.lineup
-    skipped = _no_matchup(context, entry, locked=locked)
+    skipped = _no_matchup(entry)
     if skipped is not None or lineup is None:
         return TeamMatchup(entry, skipped=skipped)
+    kicked_off = _all_kicked_off(context)
+    # A week whose every game has kicked off is left to Sleeper, unless a round needs it.
+    to_skip = kicked_off and not locked
+    weeks = _round_partner(context, league) if whole_round else None
+    if to_skip and weeks is None:
+        return TeamMatchup(entry, skipped=matchup_report.LOCKED)
     rosters = context.client.rosters(league.league_id)
     roster = find_roster(rosters, context.user.user_id)
     sides = context.client.matchups(league.league_id, context.week)
@@ -646,6 +652,15 @@ def team_matchup(
     their_ids = [player_id for _, player_id in starters if player_id is not None]
     if not their_ids:
         return TeamMatchup(entry, skipped=matchup_report.NO_STARTERS)
+    their_name = team_name(context.client, league, rosters, theirs.roster_id)
+    other = unpaired = None
+    if weeks is not None:
+        names = {mine.roster_id: lineup.team_name, theirs.roster_id: their_name}
+        other = _other_week(context, league, rosters, weeks, names)
+        unpaired = weeks[1] if other is None else None
+    if to_skip and other is None:
+        # Sleeper pairs other teams in the round's other week, so the week stands alone.
+        return TeamMatchup(entry, skipped=matchup_report.LOCKED)
     # One run of the projections for both teams, because each run projects every player.
     outlooks = {
         outlook.player_id: outlook
@@ -665,19 +680,14 @@ def team_matchup(
         scored,
     )
     rival = side(
-        team_name(context.client, league, rosters, theirs.roster_id),
+        their_name,
         [(slot, outlooks[player_id] if player_id else None) for slot, player_id in starters],
         now,
         scored,
     )
-    weeks = _round_partner(context, league) if whole_round else None
-    other = unpaired = None
-    if weeks is not None:
-        names = {mine.roster_id: ours.team_name, theirs.roster_id: rival.team_name}
-        other = _other_week(context, league, rosters, weeks, names)
-        unpaired = weeks[1] if other is None else None
     mine_only = {player_id: outlooks[player_id] for player_id in places(entry)}
-    outlook = assess(ours, advise(lineup, mine_only, now), rival, now, scored, other)
+    advice = advise(lineup, mine_only, now)
+    outlook = assess(ours, advice, rival, now, scored, other, locked=kicked_off)
     median = bool(league.settings.league_average_match)
     return TeamMatchup(entry, outlook, median=median, unpaired=unpaired)
 

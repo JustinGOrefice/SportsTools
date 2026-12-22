@@ -413,7 +413,8 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
   that raises the chance to win by half a percentage point or more. The spreads depend
   only on a player's position and projection size, so two players seldom differ enough in
   risk to make up for fewer points, and most weeks the report says the recommended lineup
-  is also the best chance.
+  is also the best chance. Once every starter's game has kicked off, or every game of the
+  week, nothing is left to choose, and the report says the lineup is locked instead.
 - **A playoff round over two weeks.** When the league's playoff rounds, or its final, last
   two weeks and Sleeper pairs the same two teams in both, the chance to win is for the
   round: the team that scores more over both weeks wins it. The other week's gap is added
@@ -437,9 +438,20 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
   `start-sit` would set for each team, with today's injury statuses. When Sleeper pairs
   other teams in the round's other week, the chance is for this week alone, and the report
   says so.
+
+  Once every game of either week has kicked off, the round stays in view: its score so far,
+  its projected total and the chance to win it. In place of the riskier or steadier choice
+  the report says the lineup is locked, and in the first week that the next week's lineup
+  is still to set:
+
+  ```
+    A riskier or steadier choice
+      Every game this week has kicked off, so the lineup is locked. Week 16's lineup is still to set.
+  ```
 - A best-ball league is skipped, and so is a team with no opponent this week: a bye or an
   exit in the league's playoffs, or a league without head-to-head games. So is everything
-  once the week's last game has kicked off. A league that also plays each team against the
+  once the week's last game has kicked off, since Sleeper has the score, except in a
+  playoff round over two weeks, as above. A league that also plays each team against the
   median score says that game is left out.
 - `--league` looks at one league, `--week` at another week and `--source baseline` uses the
   baseline's projections in place of the usage model's.
