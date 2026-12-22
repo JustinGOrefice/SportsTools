@@ -1240,7 +1240,7 @@ replaces in the history. It was tested with made-up bets.
 | Deposit match with playthrough | Bonus amount minus the expected cost of the required wagering |
 | Bet-and-get | Bonus value minus the expected loss on the qualifying bet |
 | Parlay boosts and insurance | Estimated margin on the parlay against the size of the boost; often not worth using |
-| Early Win (paid as a win once the team leads by a margin) | Normal expected value at the team's chance of winning plus the measured chance it leads by the margin and loses; NBA moneylines only |
+| Early Win (paid as a win once the team leads by a margin) | Normal expected value at the team's chance of winning plus the fitted chance it leads by the margin and loses; NBA moneylines only |
 
 Having accounts at both books is what makes hedging possible. Sportsbooks can limit accounts
 that only ever play promotions, so the tool shows the unhedged option as well. The owner read
@@ -2128,8 +2128,11 @@ moneyline's own chance:
   overtime counts, so the measure takes each team's largest lead over the whole game,
   overtime included. The owner also confirmed that day that FanDuel and DraftKings both run
   Early Win: FanDuel's is "10 up to win", and DraftKings' margin may differ, so the margin
-  is a setting of the promotion and either book can be given. The two sources are the ones
-  the owner allowed on 2026-12-21 (see "Data for other sports and Early Win").
+  is a setting of the promotion and either book can be given. The owner decided that day
+  too that a play on a team under 20% is warned of, not refused, and that an NBA playoff
+  game is not treated differently: the regular season's figure applies. The two sources
+  are the ones the owner allowed on 2026-12-21 (see "Data for other sports and Early
+  Win").
 - **The data.** `scripts/early_win.py` joins the two sources, each read from the public
   download its page gives into the tool's cache directory. Nothing fetched is committed:
   only the figures below are. SportsDataverse's ESPN NBA play-by-play (Data: SportsDataverse
@@ -2214,14 +2217,18 @@ moneyline's own chance:
   either book. It is on moneylines alone, and its sport is the NBA unless another is named.
   `promos` reads the NBA's moneylines for it, with every other promotion's markets, and
   ranks every NBA moneyline it can price within the limits by expected value: the stake
-  times the chance it is paid, p plus the measured chance of leading and losing, times the
-  price, less the stake. The report gives that measured chance and how often the bet is
-  paid beside the play, and credits both sources in its notes. A team whose fair chance is
-  under 6% or over 94% is left out, and the report says so; a play on a team under 20%
-  says its figure may be a little high. The hedge is the other team's
+  times the chance it is paid, p plus the fitted chance of leading and losing, times the
+  price, less the stake. The report gives that chance, from the model fitted on 5,879
+  games, and how often the bet is paid beside the play, and credits both sources in its
+  notes, with links to Bet Better's DOI and to the licence. A team whose fair chance is
+  under 6% or over 94% is left out, and the report says so. Beside each play on a team
+  under 20%, the best one or the one with a hedge, it says the figure may be a little high,
+  and under 10% that only 87 team-games were measured there. The hedge is the other team's
   moneyline at the other book, staked to even out the team winning and losing without the
   lead. When the team leads and loses both are paid, so the hedged bets are ranked by
-  expected value too, and the report says what both pay and how often.
+  expected value too. The report says what both pay and how often, gives what the hedge
+  locks in as the least it ends with, and says when the best play with a hedge loses money
+  on average. `promos --list` shows its sport when it is not the NBA.
 - **Another sport.** A promotion for another sport is kept, its prices are not read, and
   the report says "The tool values no Early Win for the NFL: how often a team that goes up
   by a margin still loses was measured only for the NBA." in place of "none fits", or

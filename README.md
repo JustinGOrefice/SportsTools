@@ -1524,20 +1524,24 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   NBA moneylines alone, so the NBA is its sport unless another is named. The tool ranks
   each NBA moneyline it can price by expected value: the bet is paid as a win with the
   team's fair chance plus the chance it leads by the margin and still loses, which the
-  report shows beside the play. That chance was measured on 5,879 NBA regular-season games
-  from 2021-22 to mid-March 2026, by `scripts/early_win.py`, for whole margins of 5 to 20
-  points; any other margin is refused. Playoff games were not measured, so a playoff
-  moneyline is valued with the regular season's figure. Up by 10, it is about 15% for an
-  even game, 17.5% for a team with a 20% chance and 7% for one with 80%. A team whose fair
-  chance is under 6% or over 94% is left out, and for one under 20% the report says the
-  figure may be a little high. The hedge is the other team's moneyline at your other book:
-  when the team leads and loses, both are paid. A promotion for another sport says why it
-  is not valued there, and its prices are not read. The play-by-play is from
-  SportsDataverse's ESPN release (Data: SportsDataverse (sportsdataverse.org), CC BY 4.0)
-  and the closing win chances from Bet Better (betbetter.world),
-  [10.17632/5mygfmbjsj.1](https://doi.org/10.17632/5mygfmbjsj.1), CC BY 4.0. Neither is
-  kept in the repository; `ROADMAP.md` has the figures and the check on seasons the fit
-  did not see ([#189](https://github.com/JustinGOrefice/SportsTools/issues/189)).
+  report shows beside the play. That chance comes from a model fitted, by
+  `scripts/early_win.py`, on 5,879 NBA regular-season games from 2021-22 to mid-March
+  2026, for whole margins of 5 to 20 points; any other margin is refused. Playoff games
+  were not measured, so a playoff moneyline is valued with the regular season's figure. Up
+  by 10, it is about 15% for an even game, 17.5% for a team with a 20% chance and 7% for
+  one with 80%. A team whose fair chance is under 6% or over 94% is left out. Beside a play
+  on a team under 20%, with or without a hedge, the report says the figure may be a little
+  high, and under 10% that only 87 team-games were measured there. The hedge is the other
+  team's moneyline at your other book: when the team leads and loses, both are paid, so
+  what the hedge locks in is the least it ends with, and the report says when the best play
+  with a hedge loses money on average. A promotion for another sport says why it is not
+  valued there, and its prices are not read; `promos --list` shows its sport. The
+  play-by-play is from SportsDataverse's ESPN release (Data: SportsDataverse
+  (sportsdataverse.org), CC BY 4.0) and the closing win chances from Bet Better
+  (betbetter.world), [10.17632/5mygfmbjsj.1](https://doi.org/10.17632/5mygfmbjsj.1),
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Neither is kept in the
+  repository; `ROADMAP.md` has the figures and the check on seasons the fit did not see
+  ([#189](https://github.com/JustinGOrefice/SportsTools/issues/189)).
 - **A line with one side.** Books show a player's main line with an over and an under,
   and his other lines, such as "25 points or more", with the over alone. A margin cannot
   be taken out of one price. So a book that shows a boosted price's line that way counts
