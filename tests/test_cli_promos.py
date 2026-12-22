@@ -502,6 +502,54 @@ def test_promos_read_every_sport_a_promotion_covers(
     assert "  Limits: markets: h2h; sports: mma_mixed_martial_arts, boxing_boxing" in out
 
 
+EARLY_WINS = """
+[[promotion]]
+name = "Ten up"
+book = "fanduel"
+kind = "early_win"
+margin = 10
+max_stake = 25
+
+[[promotion]]
+name = "Football ten up"
+book = "draftkings"
+kind = "early_win"
+margin = 10
+max_stake = 25
+sport = "americanfootball_nfl"
+"""
+
+
+def test_promos_value_an_early_win_on_the_nba_s_moneylines_alone(
+    odds_api: FakeOddsApi, settings: Settings, promos: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    promos.write_text(EARLY_WINS, encoding="utf-8")
+    nba = "/sports/basketball_nba/odds"
+    odds_api.routes[nba] = [
+        event_json(
+            sport_key="basketball_nba",
+            home_team="Boston Celtics",
+            away_team="Utah Jazz",
+            bookmakers=[
+                book_json("fanduel", "FanDuel", [moneyline_json(1.3, 3.9)]),
+                book_json("draftkings", "DraftKings", [moneyline_json(1.32, 3.7)]),
+            ],
+        )
+    ]
+
+    assert main(["promos"], settings=settings, odds=odds_api.client()) == 0
+
+    # The NBA's moneylines are read, and the NFL's are not: none would be valued.
+    assert [request.partition("?")[0] for request in odds_api.requests] == [nba]
+    assert query(odds_api.requests[0])["markets"] == "h2h"
+    out = capsys.readouterr().out.splitlines()
+    assert "      Up by 10 and still lost: " in "\n".join(out)
+    assert (
+        "  The tool values no Early Win for the NFL: how often a team that goes up by a margin "
+        "still loses was measured only for the NBA."
+    ) in out
+
+
 def test_promos_file_can_be_named(
     odds_api: FakeOddsApi, settings: Settings, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

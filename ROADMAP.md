@@ -1240,6 +1240,7 @@ replaces in the history. It was tested with made-up bets.
 | Deposit match with playthrough | Bonus amount minus the expected cost of the required wagering |
 | Bet-and-get | Bonus value minus the expected loss on the qualifying bet |
 | Parlay boosts and insurance | Estimated margin on the parlay against the size of the boost; often not worth using |
+| Early Win (paid as a win once the team leads by a margin) | Normal expected value at the team's chance of winning plus the fitted chance it leads by the margin and loses; NBA moneylines only |
 
 Having accounts at both books is what makes hedging possible. Sportsbooks can limit accounts
 that only ever play promotions, so the tool shows the unhedged option as well. The owner read
@@ -2115,6 +2116,127 @@ five legs:
 - **Left out.** Measuring another sport, and same-game parlays across several games (SGP+
   and SGPx), which stay open in #188. Nothing new is read. It was tested on made-up prices
   only.
+
+Early Win, which FanDuel and DraftKings both run, was measured for the NBA on 2026-12-21
+and built as a kind of promotion, `early_win`, on 2026-12-22
+([#189](https://github.com/JustinGOrefice/SportsTools/issues/189)). It pays a moneyline as
+a win once the team leads by a margin at any point in the game, as in FanDuel's "10 up to
+win", so it is worth the chance the team gets that far ahead and still loses, on top of the
+moneyline's own chance:
+
+- **Decisions it rests on.** The owner confirmed on 2026-12-22 that a lead reached in
+  overtime counts, so the measure takes each team's largest lead over the whole game,
+  overtime included. The owner also confirmed that day that FanDuel and DraftKings both run
+  Early Win: FanDuel's is "10 up to win", and DraftKings' margin may differ, so the margin
+  is a setting of the promotion and either book can be given. The owner decided that day
+  too that a play on a team under 20% is warned of, not refused, and that an NBA playoff
+  game is not treated differently: the regular season's figure applies. The two sources
+  are the ones the owner allowed on 2026-12-21 (see "Data for other sports and Early
+  Win").
+- **The data.** `scripts/early_win.py` joins the two sources, each read from the public
+  download its page gives into the tool's cache directory. Nothing fetched is committed:
+  only the figures below are. SportsDataverse's ESPN NBA play-by-play (Data: SportsDataverse
+  (sportsdataverse.org), CC BY 4.0) gives the score after each play, from its release
+  files. Its main release, `espn_nba_pbp`, has since 2026-12-11 ordered the plays within
+  each second of the clock by stats.nba.com's order, which makes it partly built on NBA.com,
+  so the script reads `espn_nba_pbp_pre_order_2026-12`, SportsDataverse's copy of the
+  release taken on 2026-12-05, built from ESPN alone. That copy may not stay (see "Data for
+  other sports and Early Win"); if it is gone, the script says so and stops, and measuring
+  again would wait on the owner's decision. Its betting lines are not read. Bet Better's
+  set (Bet Better (betbetter.world),
+  [10.17632/5mygfmbjsj.1](https://doi.org/10.17632/5mygfmbjsj.1), CC BY 4.0) gives each
+  regular-season game's home win chance about 30 minutes before tip-off, with the books'
+  margins taken out, and the final score. It is read from the "Download All" link on its
+  Mendeley Data page.
+- **The join.** By the day and the two teams, with ESPN's "LA Clippers" named "Los Angeles
+  Clippers", as Bet Better names them; every other team has the same name in both. Of Bet
+  Better's 5,897 games from 2021-22 to 2026-03-13, 5,879 were kept (99.7%): 1,224, 1,218,
+  1,221, 1,225 and 991 by season. One had no play-by-play for its day and teams, 6 ended the
+  play-by-play on a score other than the final one, and 11 had a running score that fell at
+  some point, which a score never does. The play-by-play's other 266 regular-season games
+  were 10 All-Star games, 233 played after Bet Better's file ends and 23 that Bet Better
+  does not have.
+- **The model.** A game's margin is taken as a Brownian path from 0 at tip-off, drifting
+  so that the team ends ahead with its fair chance of winning, p, and wandering by a swing
+  of s points over the game. The reflection principle then gives the chance it leads by m
+  points at some point and still loses: exp(2zm/s) times the normal chance below
+  −2m/s − z, with z the normal quantile of p. A real margin moves in baskets and swings
+  more than its final spread suggests, so s is fitted on what happened, as a straight line
+  in the margin over margins of 5 to 20 points at once (`promos/early_win.py`). Each team
+  in each game counts once, and the errors come from whole games.
+- **Fitted and checked.** Fitted on 2021-22 to 2023-24 (3,663 games), the swing is
+  19.00 ± 0.26 points at a margin of 10, and 0.09 ± 0.03 less for each point more. On
+  2024-25 and 2025-26 to mid-March (2,216 games the fit did not see), it beats a constant
+  rate at every margin, by 3.4 to 126.5 in log-likelihood (43.6 at 10 points), and the
+  first three seasons' own rate in each band of p, by 1.3 to 7.5 (7.5 at 10). Those two
+  seasons were not wholly unseen, though. The figures were fitted on the first three
+  seasons alone, but the form was picked after others had been scored on the two, in
+  scratch scripts that are not kept, so their scores are not given here: a swing fitted
+  for each margin apart, one swing for every margin, a drift with a scale of its own beside
+  the swing, and a curve in the log-odds of the chance. So the gains may flatter the form
+  kept a little. It runs a little low at small margins: up by 10, 630 teams led and lost
+  where it gives 589, 1.8 standard errors; up by 5, 1,328 against 1,270, 2.0. From 13
+  points up it is within 0.9 standard errors at every margin (up by 20, 46 against 52). Up
+  by 10, by band of p:
+
+  | Team's closing chance | Team-games | Led by 10 and lost | Model |
+  | --- | --- | --- | --- |
+  | Under 20% | 440 | 15.7% | 16.4% ± 1.8 |
+  | 20% to 35% | 843 | 18.1% | 17.2% ± 1.3 |
+  | 35% to 50% | 933 | 19.2% | 15.9% ± 1.2 |
+  | 50% to 65% | 933 | 13.3% | 13.0% ± 1.1 |
+  | 65% to 80% | 843 | 10.4% | 9.4% ± 1.0 |
+  | 80% and up | 440 | 3.9% | 5.4% ± 1.1 |
+
+  One band, 35% to 50%, is 2.8 standard errors off, running low. Up by 5, 15 and 20, no
+  band is past 1.5. Running low in total does not mean the tool can only value the
+  promotion under what it is worth. At both ends of the table it ran a little high, and the
+  plays it ranks first are often long underdogs, whose chance of leading and losing is
+  large beside their chance of winning: about 1.1 times it at a 15% chance, against 0.3
+  times at 50%. "What it does not show" has more.
+- **What is used.** The same line fitted on all five seasons (5,879 games), as the prop
+  links keep their whole-sample figures where the held-out seasons agree: a swing of
+  19.20 ± 0.21 points at a margin of 10, and 0.124 ± 0.026 less for each point more, from
+  19.8 at 5 points to 18.0 at 20. Up by 10, that gives 14.9% for an even game, 17.5% for a
+  team with a 20% chance and 7.2% for one with 80%; up by 5, 30.7% for an even game, and
+  up by 20, 1.3%. Whole margins of 5 to 20 points are taken, and any other is refused.
+  Past 20 the line was not fitted, and few games went that way: over five seasons, 106
+  teams led by 21 and lost, 23 by 25 and 2 by 30. Fair chances from 6% to 94% are taken,
+  the range of the closing chances measured (5.7% to 94.3%, 87 team-games under 10%).
+- **What it does not show.** Over all five seasons, teams with a 10% to 20% chance led by
+  10 and lost 128 times where the figure used gives 160, 2.8 standard errors, and a little
+  less often than it gives at 5, 15 and 20 points too, though in the two seasons held out
+  the band under 20% was within half a standard error. So the figure for a long underdog
+  may be a little high, and the report says so. Of the teams that led by 5 and lost, 3
+  first led by 5 in overtime, and at 10 points or more none did, so counting overtime, as
+  the owner confirmed, changes nothing that was measured from 10 up. The closing chance is
+  Bet Better's, taken about 30 minutes before tip-off. The tool uses the books' consensus
+  when it reads the prices, which can be earlier.
+- **The promotion.** `kind = "early_win"` takes `margin`, the lead in whole points,
+  `max_stake` and the limits every kind takes: odds, teams, kickoff days and expiry, at
+  either book. It is on moneylines alone, and its sport is the NBA unless another is named.
+  `promos` reads the NBA's moneylines for it, with every other promotion's markets, and
+  ranks every NBA moneyline it can price within the limits by expected value: the stake
+  times the chance it is paid, p plus the fitted chance of leading and losing, times the
+  price, less the stake. The report gives that chance, from the model fitted on 5,879
+  games, and how often the bet is paid beside the play, and credits both sources in its
+  notes, with links to Bet Better's DOI and to the licence. A team whose fair chance is
+  under 6% or over 94% is left out, and the report says so. Beside each play on a team
+  under 20%, the best one or the one with a hedge, it says the figure may be a little high,
+  and under 10% that only 87 team-games were measured there. The hedge is the other team's
+  moneyline at the other book, staked to even out the team winning and losing without the
+  lead. When the team leads and loses both are paid, so the hedged bets are ranked by
+  expected value too. The report says what both pay and how often, gives what the hedge
+  locks in as the least it ends with, and says when the best play with a hedge loses money
+  on average. `promos --list` shows its sport when it is not the NBA.
+- **Another sport.** A promotion for another sport is kept, its prices are not read, and
+  the report says "The tool values no Early Win for the NFL: how often a team that goes up
+  by a margin still loses was measured only for the NBA." in place of "none fits", or
+  beside the NBA play for one that covers the NBA too.
+- **Left out.** Other sports, and margins under 5 or over 20. Playoff games were not
+  measured, as Bet Better's set has none, and an NBA playoff moneyline is valued with the
+  regular season's figure: the report's line says the figure is the regular season's, and
+  its note says a playoff game is valued with it. It was tested on made-up prices only.
 
 ### Phase 6: Smart bets and tracking
 
@@ -3734,9 +3856,9 @@ not have buttons, links or web views that send the user to place a bet.
 
 These were read on 2026-12-21, eleven days after the rest of these findings, for same-game
 parlays beyond the NFL ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188))
-and FanDuel's Early Win ([#189](https://github.com/JustinGOrefice/SportsTools/issues/189)).
-The owner decided on them the same day. Nothing was signed up for, no API was called and no
-data was downloaded.
+and Early Win ([#189](https://github.com/JustinGOrefice/SportsTools/issues/189)), which
+FanDuel and DraftKings both run. The owner decided on them the same day. Nothing was signed
+up for, no API was called and no data was downloaded.
 
 #188 needs several past seasons of the NBA, college basketball and college football: each
 game's result with its closing spread, total and moneyline, and players' box scores for the
@@ -3860,6 +3982,16 @@ Apart from those conditions, the research found games whose play-by-play ends on
 other than the final, so each game's last play-by-play score is to be checked against its
 final score before the game is used.
 
+Measuring Early Win found one more thing on 2026-12-21. Since 2026-12-11 the NBA's
+play-by-play release, `espn_nba_pbp`, places the plays within each second of the clock by
+stats.nba.com's order and rebuilds the running score in that order: its `order_source` says
+`v3_placement`, and it carries NBA.com's game and action numbers. That makes it partly
+built on NBA.com, which is ruled out below. SportsDataverse kept a copy of the release
+from before the change, `espn_nba_pbp_pre_order_2026-12`, built from ESPN alone, whose
+running score is ESPN's or rebuilt from ESPN's own scoring plays in ESPN's order, and
+`scripts/early_win.py` reads that. Its notes call it a copy for rolling back that no
+loader reads, so it may not stay.
+
 #### FiveThirtyEight and Neil Paine: not decided
 
 FiveThirtyEight's data repository says "Unless otherwise noted, our data sets are available
@@ -3977,9 +4109,9 @@ box scores are not needed.
 
 From the sources accepted or allowed, without paid data:
 
-- Early Win (#189) can be measured on the NBA's regular seasons from 2021-22 to mid-March
+- Early Win (#189) was measured on the NBA's regular seasons from 2021-22 to mid-March
   2026, with the score through each game from SportsDataverse and the pre-game win chance
-  from Bet Better's set.
+  from Bet Better's set, and built on 2026-12-22: see its entry under Phase 5.
 - College sides and totals (#188) can be measured on CollegeBasketballData's and
   CollegeFootballData's results and lines, as lines taken at an unknown time.
 - NBA same-game parlays (#188) have box scores from SportsDataverse but no documented

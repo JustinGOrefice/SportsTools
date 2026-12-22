@@ -74,6 +74,7 @@ BOXES = {
     "pick": Box("Pick"),
     "point": Box("Line", "a number, such as 29.5"),
     "player": Box("Player"),
+    "margin": Box("Lead it needs, in points", "a whole number of points, such as 10"),
 }
 
 # Where one kind's box for a setting has a label of its own.
@@ -82,6 +83,10 @@ KIND_BOXES = {
     ("boosted_price", "games"): Box("Team"),
     ("boosted_price", "kickoff_to"): Box("Day of the game", DAY),
 }
+
+# Settings one kind's form has no box for, though others have: an Early Win is on moneylines
+# alone, so its form has no markets to tick.
+KIND_NO_BOX = frozenset({("early_win", "markets")})
 
 # Where a promotion on a futures bet has a box of its own: the competition is its sport,
 # and the outcomes it may be used on its games.
@@ -148,6 +153,8 @@ def box(setting: str, kind: str | None, *, futures: bool = False) -> Box | None:
     form has no box for."""
     if futures and setting in FUTURES_BOXES:
         return FUTURES_BOXES[setting]
+    if (kind or "", setting) in KIND_NO_BOX:
+        return None
     return KIND_BOXES.get((kind or "", setting)) or BOXES.get(setting)
 
 

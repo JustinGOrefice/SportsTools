@@ -13,6 +13,7 @@ from sportstools.promos.models import (
     BonusBet,
     BoostedPrice,
     DepositMatch,
+    EarlyWin,
     NoSweat,
     ParlayBoost,
     ParlayInsurance,
@@ -47,6 +48,7 @@ def test_the_example_file_shows_every_kind() -> None:
         ParlayBoost,
         ParlayBoost,
         ParlayInsurance,
+        EarlyWin,
     ]
     # The examples are made up, and none of them lapses while the file is being read.
     assert all(entry.name.startswith("Example") for entry in promotions)
@@ -686,6 +688,75 @@ def test_a_boosted_price_s_problem_names_the_setting_not_the_kind(
         parse_promotions(BOOSTED.replace(*change))
 
     assert str(error.value).splitlines()[1].startswith(problem)
+
+
+def test_an_early_win_is_an_nba_moneyline_unless_another_sport_is_named() -> None:
+    entry = promotion("early_win", margin=10, max_stake=25)
+
+    assert isinstance(entry, EarlyWin)
+    assert entry.margin == 10
+    assert entry.max_stake == 25.0
+    assert entry.sport == "basketball_nba"
+    assert entry.markets == ("h2h",)
+    assert entry.valued_sports == ("basketball_nba",)
+    # Its one market can be named, as the file names it.
+    named = promotion("early_win", margin=10, max_stake=25, markets=["h2h", "h2h"])
+    assert named.markets == ("h2h",)
+    # FanDuel and DraftKings both run it.
+    assert promotion("early_win", margin=20, max_stake=25, book="draftkings").book == "draftkings"
+
+
+def test_an_early_win_is_valued_only_in_the_sports_it_was_measured_for() -> None:
+    football = promotion("early_win", margin=10, max_stake=25, sport=NFL)
+    both = promotion("early_win", margin=10, max_stake=25, sport=[NFL, "basketball_nba"])
+
+    # Kept, so the report can say why it values none there.
+    assert football.sports == (NFL,)
+    assert football.valued_sports == ()
+    assert both.valued_sports == ("basketball_nba",)
+    # Every other kind is valued in every sport it covers.
+    boost = promotion("profit_boost", boost=50, max_stake=25, sport=[NFL, "basketball_nba"])
+    assert boost.valued_sports == boost.sports == (NFL, "basketball_nba")
+
+
+def test_an_early_win_takes_the_limits_every_kind_takes() -> None:
+    entry = promotion(
+        "early_win",
+        margin=15,
+        max_stake=50,
+        min_odds=-300,
+        max_odds=400,
+        games=["Celtics"],
+        expires=datetime(2030, 1, 6, 19, 0, tzinfo=EASTERN),
+    )
+
+    assert (entry.min_odds, entry.max_odds, entry.games) == (-300, 400, ("Celtics",))
+    assert entry.accepts(entry.max_price or 0.0)
+
+
+@pytest.mark.parametrize(
+    ("settings", "problem"),
+    [
+        ({"margin": 4}, "margin: Early Win was measured for leads of 5 to 20 points, not 4"),
+        ({"margin": 21}, "not 21"),
+        ({"margin": 10.5}, "margin: Input should be a valid integer"),
+        ({"markets": ["spreads"]}, 'Early Win is on moneylines alone: markets = ["h2h"]'),
+        ({"markets": ["h2h", "totals"]}, "Early Win is on moneylines alone"),
+        ({"markets": ["outrights"]}, "Early Win is on moneylines alone"),
+        ({"max_stake": None}, "max_stake: Field required"),
+        ({"margin": None}, "margin: Field required"),
+    ],
+)
+def test_an_early_win_that_was_not_measured_or_is_not_a_moneyline_is_refused(
+    settings: dict[str, object], problem: str
+) -> None:
+    values = {"margin": 10, "max_stake": 25} | settings
+    given = {key: value for key, value in values.items() if value is not None}
+
+    with pytest.raises(PromoFileError) as error:
+        promotion("early_win", **given)
+
+    assert problem in str(error.value)
 
 
 def test_every_kind_is_known_by_its_name_in_the_file() -> None:

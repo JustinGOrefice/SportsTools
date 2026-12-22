@@ -169,10 +169,101 @@ describe("adding a promotion", () => {
       pick("Kind", kind);
       expect(screen.getByLabelText("A futures bet")).toBeTruthy();
     }
-    for (const kind of ["deposit_match", "bet_and_get", "parlay_boost", "parlay_insurance", "boosted_price"]) {
+    for (const kind of [
+      "deposit_match",
+      "bet_and_get",
+      "parlay_boost",
+      "parlay_insurance",
+      "boosted_price",
+      "early_win",
+    ]) {
       pick("Kind", kind);
       expect(screen.queryByLabelText("A futures bet")).toBeNull();
     }
+  });
+
+  it("sends an Early Win's lead and stake, for the NBA unless another sport is picked", async () => {
+    await openPage({ "POST /api/promos": added });
+    pick("Kind", "early_win");
+    // It is for moneylines alone, and for the NBA unless another sport is picked.
+    expect(screen.getByLabelText("Sport")).toHaveProperty("value", "basketball_nba");
+    expect(screen.queryByLabelText("Moneyline")).toBeNull();
+    type("Name", "Ten up");
+    type("Lead it needs, in points", "10");
+    type("Stake up to, in dollars", "25");
+    type("Teams", "Celtics");
+    type("Longest odds", "+400");
+    add();
+    await screen.findByText("Added to the promotions file:");
+
+    expect(sent(1)).toEqual({
+      name: "Ten up",
+      book: "fanduel",
+      kind: "early_win",
+      margin: 10,
+      max_stake: 25,
+      games: ["Celtics"],
+      max_odds: 400,
+    });
+    // The next one starts with the NBA as well.
+    expect(screen.getByLabelText("Sport")).toHaveProperty("value", "basketball_nba");
+
+    type("Name", "Ten up in football");
+    type("Lead it needs, in points", "10");
+    type("Stake up to, in dollars", "25");
+    pick("Sport", "americanfootball_nfl");
+    add();
+    await screen.findAllByText("Added to the promotions file:");
+
+    expect(sent(3)).toEqual({
+      name: "Ten up in football",
+      book: "fanduel",
+      kind: "early_win",
+      margin: 10,
+      max_stake: 25,
+      sport: "americanfootball_nfl",
+    });
+  });
+
+  it("goes back to the sport before an Early Win when another kind follows it", async () => {
+    await openPage({ "POST /api/promos": added });
+    pick("Kind", "early_win");
+    pick("Kind", "bonus_bet");
+    // The NBA was the Early Win's, so the NFL, every other kind's default, is back.
+    expect(screen.getByLabelText("Sport")).toHaveProperty("value", "americanfootball_nfl");
+    type("Name", "Football bonus");
+    type("Amount, in dollars", "10");
+    add();
+    await screen.findByText("Added to the promotions file:");
+
+    expect(sent(1)).toEqual({ name: "Football bonus", book: "fanduel", kind: "bonus_bet", amount: 10 });
+
+    // A sport picked before the Early Win comes back after it.
+    pick("Sport", "basketball_ncaab");
+    pick("Kind", "early_win");
+    expect(screen.getByLabelText("Sport")).toHaveProperty("value", "basketball_nba");
+    pick("Kind", "profit_boost");
+    expect(screen.getByLabelText("Sport")).toHaveProperty("value", "basketball_ncaab");
+
+    // One picked while it was an Early Win is kept.
+    pick("Kind", "early_win");
+    pick("Sport", "icehockey_nhl");
+    pick("Kind", "no_sweat");
+    expect(screen.getByLabelText("Sport")).toHaveProperty("value", "icehockey_nhl");
+  });
+
+  it("goes back to the NFL for the next kind after an Early Win is added", async () => {
+    await openPage({ "POST /api/promos": added });
+    pick("Kind", "early_win");
+    type("Name", "Ten up");
+    type("Lead it needs, in points", "10");
+    type("Stake up to, in dollars", "25");
+    add();
+    await screen.findByText("Added to the promotions file:");
+    expect(screen.getByLabelText("Sport")).toHaveProperty("value", "basketball_nba");
+
+    pick("Kind", "profit_boost");
+    expect(screen.getByLabelText("Sport")).toHaveProperty("value", "americanfootball_nfl");
   });
 
   it("sends the sports typed in when the sport is not one listed", async () => {

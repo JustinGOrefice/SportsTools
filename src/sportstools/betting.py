@@ -59,12 +59,13 @@ def promo_markets(active: Sequence[AnyPromotion], offered: PaMarkets) -> dict[st
     market the Pennsylvania markets list does not have at the promotion's book, for that
     sport, is not. A boosted price is left out, and so are the player props and alternate
     lines of a profit boost or a parlay boost: they are read one game at a time, by
-    `game_reads`.
+    `game_reads`. An Early Win reads only the sports it was measured for, the only ones it
+    is valued in.
     """
     searching = [promotion for promotion in active if not isinstance(promotion, BoostedPrice)]
     wanted: dict[str, set[str]] = {}
     for promotion in searching:
-        for sport in promotion.sports:
+        for sport in promotion.valued_sports:
             listed = {
                 market
                 for market in main_markets(promotion)
