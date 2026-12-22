@@ -20,26 +20,26 @@ try of the round is left, when it is sent anyway. Alerts with no game that no tr
 device are due again before the next round.
 
 The store keeps the alerts that reached a device, and the rounds done with once something
-of theirs did, so the watch started again, as every deploy does, sends no alert with no
-game twice in a week, and no round's notification twice, unless what was sent could not be
-kept. What could not be kept is kept at the next check that can. A watch started between a
-round's tries checks it at once, with its tries afresh. While the store cannot be read, a
-round due is checked and printed but not sent, since what was sent before cannot be known,
-and tried again as when no device could be reached.
+of theirs did, so the watch started again, as every deploy does, sends no device an alert
+with no game it was kept as having had, and no round's notification twice, unless what was
+sent could not be kept. What could not be kept is kept at the next check that can. A watch
+started between a round's tries checks it at once, with its tries afresh. While the store
+cannot be read, a round due is checked and printed but not sent, since what was sent
+before cannot be known, and tried again as when no device could be reached.
 
 A device that turns notifications on after the week's alerts with no game went out gets
 those still found at the next check, to it alone, as the owner chose on 2026-12-22. So the
-store keeps, for the week, each device that has had every alert with no game still found,
-by a digest of its endpoint, and a device with none kept has not had them, whenever it was
-added. One that has gets nothing more, and an alert with no game found later goes to
-every device, as before. One that did not get them, as when its push service failed, gets
-them at the next check too, and so does one turned on while the devices cannot be read. A
-new device that a check's new alert with no game reached, but not the earlier ones, or the
-other way round, as when that new alert reached no device and waits for the round's next
-try, gets them all at the next check, so it may be shown one of them twice. An
-alert with no game that reached no device, as when none had notifications on, is kept once
-a device gets it this way. A device added after the week's last check gets nothing more
-that week.
+store keeps, for the week, each device that has had every alert with no game that a check
+had found, by a digest of its endpoint, and a device with none kept has not had them,
+whenever it was added. One kept gets nothing more: an alert with no game found later goes
+to every device, as before, and one whose push service alone could not take it does not
+get it again. One that did not get them, as when its push service failed, gets them at the
+next check too, and so does one turned on while the devices cannot be read. A new device
+that a check's new alert with no game reached, but not the earlier ones, or the other way
+round, as when that new alert reached no device and waits for the round's next try, gets
+them all at the next check, so it may be shown one of them twice. An alert with no game
+that reached no device, as when none had notifications on, is kept once a device gets it
+this way. A device added after the week's last check gets nothing more that week.
 """
 
 import hashlib
@@ -169,8 +169,8 @@ def device_name(endpoint: str) -> str:
 
 
 def device_tag(season: int, week: int, name: str) -> str:
-    """The tag a device is kept by once a notification of the week's alerts with no game
-    reached it: its name, as in `lineup-2026-15-device-3f2a9c41d07e5b68`."""
+    """The tag a device is kept by once it has had every alert with no game of the week that
+    a check found: its name, as in `lineup-2026-15-device-3f2a9c41d07e5b68`."""
     return f"{week_tag(season, week)}{DEVICE}-{name}"
 
 

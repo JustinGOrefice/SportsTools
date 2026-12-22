@@ -208,9 +208,10 @@ def catch_up(report: AlertReport, alerts: Sequence[Due], last: datetime) -> Batc
     found, titled for the week, even in a round that starts at the week's last kickoff, and
     held until `last`, that kickoff, as when they were first sent.
 
-    A device gets it once a week at most, so its tag names the week alone. On a phone it
-    takes the place of none of the week's other notifications, and a copy sent again, as by
-    a watch started again that could not keep that the device had it, takes the first's.
+    Its tag names the week alone, so on a phone it takes the place of none of the week's
+    other notifications, and a copy sent again takes the first's: as to a device that missed
+    part of what a check found, or by a watch started again that could not keep that the
+    device had them.
     """
     context = report.context
     title = f"{_counted(alerts)} for week {context.week}"

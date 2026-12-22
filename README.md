@@ -372,17 +372,19 @@ Sent to 1 device.
   game went out, gets those still found at the next check: one notification titled for the
   week, held until the week's last kickoff, and sent to it alone. One fixed since is left
   out, the devices that had them get nothing more, and an alert with no game found later
-  goes to every device, as above. The check's line shows that notification after the
-  round's own, starting "The alerts with no game found earlier this week, for 1 device that
-  has not had them". A device whose push service could not take them gets them at the next
-  check the same way, and the line says so, or that no check is left this week. A new
-  device counts as having had them only once it has had every one still found: one that a
-  check's new alert with no game reached, but not the earlier ones, or the other way round,
-  as when that new alert reached no device and waits for the round's next try, gets them
-  all at the next check, so it may show one of them twice. A device turned on
-  after the week's last check, such as during Monday night's game, gets nothing more that
-  week, since nothing more is checked: the Alerts page has them, and from the next week it
-  gets the alerts as every device does.
+  goes to every device, as above. A device that had them, whose push service alone cannot
+  take a later one, does not get that one again, and the line for it reads as for any
+  device. The check's line shows that notification after the round's own, if any, as "the
+  alerts with no game found earlier this week, for 1 device that has not had them". A
+  device whose push service could not take them gets them at the next check the same way,
+  and the line says so, or that no check is left this week. A new device counts as having
+  had them only once it has had every one still found: one that a check's new alert with
+  no game reached, but not the earlier ones, or the other way round, as when that new alert
+  reached no device and waits for the round's next try, gets them all at the next check,
+  so it may show one of them twice. A device turned on after the week's last check, such
+  as during Monday night's game, gets nothing more that week, since nothing more is
+  checked: the Alerts page has them, and from the next week it gets the alerts as every
+  device does.
 - The lineups are read from Sleeper again at each check. The injury statuses are as old as
   Sleeper's player list, which is fetched at most once a day. With `refresh --watch`
   running, as on the server, it is fetched at 11:40 AM each day, so the check before the
@@ -400,9 +402,9 @@ Sent to 1 device.
 - The store keeps what reached a device: each alert, each round once its check sent
   something that did, and, for the week, each device that had its alerts with no game, by a
   digest of the device's address at its push service, never the address. So a watch started
-  again, as a deploy does, sends no alert with no game twice in a week, to any device, and
-  no round's notification twice, unless what was sent could not be kept. A starter who is
-  still flagged is sent again before his own game all the same, as above. What reached no
+  again, as a deploy does, sends no device an alert with no game it was kept as having had,
+  and no round's notification twice, unless what was sent could not be kept. A starter who
+  is still flagged is sent again before his own game all the same, as above. What reached no
   device is not kept, as with the digest, so a round that sent nothing, or nothing that
   reached a device, is checked again by a watch started before its kickoff, which sends
   only what no device has got. An alert with no game that reached no device, as when none
@@ -2920,8 +2922,9 @@ reaches a stand-in for the bucket.
   it. The store in the volume keeps which alerts and rounds reached a device, and which
   devices had each week's alerts with no game, so an update, which starts it again, does
   not send again an alert with no game, or a round, that reached one before, and a device
-  turned on in the middle of a week gets them once. On a server set up before it came, add
-  the key and the contact to `deploy/.env` as step 3 says, then update.
+  turned on in the middle of a week gets them at the next check, not at every update. On a
+  server set up before it came, add the key and the contact to `deploy/.env` as step 3
+  says, then update.
 - **Weekly digest:** `digest-watch` runs `digest --watch` on the server and sends each
   week's digest 3 hours before its first kickoff, with the key and to the devices the lineup
   alerts use. `docker compose logs digest-watch` shows each. It names your leagues, and only
