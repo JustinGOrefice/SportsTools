@@ -1,3 +1,4 @@
+import json
 import logging
 from pathlib import Path
 
@@ -128,3 +129,96 @@ def test_an_entry_carries_when_it_was_stored(cache: Cache, clock: FakeClock) -> 
     clock.now += 30
     assert cache.entry("/players/nfl", max_age=60) is None
     assert cache.entry("/state/nfl", max_age=60) is None
+
+
+def test_stored_at_is_when_a_value_was_stored_however_long_ago(
+    cache: Cache, clock: FakeClock
+) -> None:
+    assert cache.stored_at("/players/nfl") is None
+
+    cache.set("/players/nfl", {"101": {}})
+    clock.now += 10 * 86_400
+
+    stored_at = cache.stored_at("/players/nfl")
+    assert stored_at == 1_000.0
+    assert cache.stored_at("/state/nfl") is None
+
+
+def test_json_text_is_kept_with_the_time_it_is_given(cache: Cache, clock: FakeClock) -> None:
+    cache.set_json("/players/nfl", '{"101": {"team": "KC"}}', 900.0)
+
+    found = cache.entry("/players/nfl", max_age=200)
+    assert found == (900.0, {"101": {"team": "KC"}})
+    stored_at = cache.stored_at("/players/nfl")
+    assert stored_at == 900.0
+
+
+def test_file_cache_keeps_json_text_as_it_was_given(tmp_path: Path, clock: FakeClock) -> None:
+    text = '{\n  "101": {"name": "Synthetic \\u00e9"},\r\n  "102": {}\n}'
+
+    FileCache(tmp_path, clock=clock).set_json("/players/nfl", text, 900.0)
+
+    (stored,) = tmp_path.glob("*.json")
+    written = stored.read_bytes().decode()
+    assert written == f'{{"key": "/players/nfl", "stored_at": 900.0, "value": {text}}}'
+
+
+def test_file_cache_writes_an_entry_as_json_dump_writes_it(
+    tmp_path: Path, clock: FakeClock
+) -> None:
+    FileCache(tmp_path, clock=clock).set("/state/nfl", {"week": 15, "name": "Ä"})
+
+    (stored,) = tmp_path.glob("*.json")
+    entry = {"key": "/state/nfl", "stored_at": 1_000.0, "value": {"week": 15, "name": "Ä"}}
+    assert stored.read_text(encoding="utf-8") == json.dumps(entry)
+
+
+def test_file_cache_reads_when_a_value_was_stored_from_the_start_of_its_file(
+    tmp_path: Path, clock: FakeClock
+) -> None:
+    cache = FileCache(tmp_path, clock=clock)
+    cache.set("/players/nfl", {"101": {"team": "KC"}})
+    (stored,) = tmp_path.glob("*.json")
+    # Cut short past its start, the file cannot be read whole, but its start still says
+    # when the value was stored.
+    stored.write_bytes(stored.read_bytes()[:-2])
+
+    assert cache.get("/players/nfl", max_age=60) is None
+    stored_at = cache.stored_at("/players/nfl")
+    assert stored_at == 1_000.0
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "not json",
+        '{"key": "/another/key", "stored_at": 1000, "value": 1}',
+        '{"key": "/state/nfl", "stored_at": "yesterday", "value": 1}',
+        '{"key": "/state/nfl", "stored_at": 1.0.0, "value": 1}',
+        '{"key": "/state/\\xfl", "stored_at": 1000, "value": 1}',
+        '{"value": 1, "key": "/state/nfl", "stored_at": 1000}',
+    ],
+)
+def test_file_cache_says_nothing_was_stored_for_a_damaged_file(
+    tmp_path: Path, clock: FakeClock, content: str
+) -> None:
+    cache = FileCache(tmp_path, clock=clock)
+    cache.set("/state/nfl", {"week": 15})
+    (stored,) = tmp_path.glob("*.json")
+    stored.write_text(content, encoding="utf-8")
+
+    assert cache.stored_at("/state/nfl") is None
+
+
+def test_file_cache_that_cannot_be_written_skips_json_text(
+    tmp_path: Path, clock: FakeClock, caplog: pytest.LogCaptureFixture
+) -> None:
+    blocked = tmp_path / "cache"
+    blocked.write_text("not a directory", encoding="utf-8")
+    cache = FileCache(blocked, clock=clock)
+
+    with caplog.at_level(logging.WARNING):
+        cache.set_json("/players/nfl", "{}", 900.0)
+
+    assert cache.stored_at("/players/nfl") is None
+    assert "Could not write to the cache" in caplog.text

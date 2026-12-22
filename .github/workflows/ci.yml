@@ -279,3 +279,26 @@ jobs:
           test "$(docker inspect --format \
             '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' \
             sportstools-digest-watch-1)" = none
+      # A made-up list in the cache, fetched now, so the watch waits for its next fetch and
+      # asks Sleeper for nothing.
+      - name: The player list's daily fetch runs beside the service, and waits for its time
+        working-directory: deploy
+        run: |
+          docker compose run --rm --no-deps -T refresh-watch python -c \
+            "from pathlib import Path; from sportstools.sleeper.cache import FileCache as C; C(Path('/data/cache')).set('/players/nfl', {})"
+          docker compose up -d refresh-watch
+          for i in $(seq 1 15); do
+            docker compose logs refresh-watch > "$RUNNER_TEMP/refresh.txt"
+            grep -q 'Next fetch at' "$RUNNER_TEMP/refresh.txt" && break
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/refresh.txt"
+          grep -q "Fetching Sleeper's player list once a day at 11:40 AM E[SD]T, never within 24 hours" \
+            "$RUNNER_TEMP/refresh.txt"
+          grep -q "Sleeper's player list was fetched at .*\. Next fetch at " "$RUNNER_TEMP/refresh.txt"
+          # It fetched nothing: the list in the cache is under a day old.
+          if grep -q "Fetched Sleeper's player list" "$RUNNER_TEMP/refresh.txt"; then exit 1; fi
+          test "$(docker inspect --format '{{.State.Status}}' sportstools-refresh-watch-1)" = running
+          test "$(docker inspect --format \
+            '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' \
+            sportstools-refresh-watch-1)" = none

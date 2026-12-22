@@ -5,9 +5,12 @@ Sleeper allows non-commercial use of this API without a login, asks callers to s
 only documented endpoints. ROADMAP.md, "Phase 0 findings", has the terms it works within.
 """
 
+import json
 import logging
+import re
 import time
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from types import TracebackType
 from typing import Literal, Self
@@ -60,11 +63,21 @@ DRAFTS_MAX_AGE = HOUR
 DRAFT_PICKS_MAX_AGE = HOUR
 TRANSACTIONS_MAX_AGE = 15 * MINUTE
 # Sleeper: the player list "is intended only to be used once per day at most".
+PLAYERS_PATH = f"/players/{SPORT}"
 PLAYERS_MAX_AGE = DAY
 # When the player list is due to be fetched again and Sleeper cannot be reached, a cached
 # copy up to this old is used in its place, and the client says so, rather than the run
 # stopping. The injury statuses in it are then out of date, which the reports show.
 PLAYERS_FALLBACK_MAX_AGE = 7 * DAY
+# Where `refresh --watch` keeps the time of its next fetch of the player list, in the cache
+# every command shares. Until then the others read the cache's copy, even when it is over a
+# day old, rather than fetch it themselves and move the time of day the watch keeps.
+PLAYERS_PLAN_KEY = f"{PLAYERS_PATH}#next-fetch"
+# How long after its time a planned fetch is still waited for, as the watch makes it.
+PLAYERS_PLAN_GRACE = 5 * MINUTE
+# The watch plans each fetch under two days after the last, so a plan further on than this
+# is not one of its own, and is not waited for.
+PLAYERS_PLAN_MAX_GAP = 2 * DAY
 
 RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
 MAX_RETRY_AFTER = 60.0
@@ -84,6 +97,9 @@ _DRAFTS = TypeAdapter(list[Draft])
 _DRAFT_PICKS = TypeAdapter(list[DraftPick])
 _TRANSACTIONS = TypeAdapter(list[Transaction])
 
+# JSON text that holds an object begins with "{", after any whitespace.
+_AN_OBJECT = re.compile(r"\s*\{")
+
 
 class SleeperError(Exception):
     """Sleeper could not be reached, or answered with something unusable."""
@@ -91,6 +107,16 @@ class SleeperError(Exception):
 
 class SleeperNotFoundError(SleeperError):
     """Sleeper has no such user or league."""
+
+
+@dataclass(frozen=True)
+class Refreshed:
+    """What `SleeperClient.refresh_players` did."""
+
+    # When the player list in the cache was fetched from Sleeper.
+    at: datetime
+    # Whether it was fetched just now. When the cache's copy is under a day old it is not.
+    fetched: bool
 
 
 class SleeperClient:
@@ -221,7 +247,9 @@ class SleeperClient:
 
         The response is about 5 MB. It is cached for a day, whatever `refresh` says. When
         it is due again and Sleeper cannot give it, an older copy from the cache is used,
-        and `players_refresh_failed` says so.
+        and `players_refresh_failed` says so. While `refresh --watch` has a fetch planned
+        (`plan_players_fetch`), the cache's copy is used until then, even when it is over a
+        day old.
         """
         if self._players is None:
             stored_at, data = self._players_entry()
@@ -244,8 +272,46 @@ class SleeperClient:
         """Whether an older copy of the player list was used, as Sleeper could not give it."""
         return self._players_refresh_failed
 
+    def players_fetched_at(self) -> datetime | None:
+        """When the player list in the cache was fetched from Sleeper, however long ago.
+
+        It is read without reading the list. None when the cache holds none.
+        """
+        stored_at = self._cache.stored_at(PLAYERS_PATH)
+        return None if stored_at is None else datetime.fromtimestamp(stored_at, UTC)
+
+    def refresh_players(self) -> Refreshed:
+        """Fetch the player list again once the cache's copy is a day old, and keep it there.
+
+        The cache keeps it as Sleeper sent it, with the time it was asked for, so the next
+        fetch, a day on, is a day after this one. It is checked to be a JSON object, but not
+        read into players, so it takes a small part of the memory that `players` does. When
+        the cache's copy is under a day old, nothing is fetched. Raises SleeperError when
+        Sleeper cannot give it, and the cache's copy stays as it was.
+        """
+        now = self._clock()
+        stored_at = self._cache.stored_at(PLAYERS_PATH)
+        if stored_at is not None and now - stored_at < PLAYERS_MAX_AGE:
+            return Refreshed(datetime.fromtimestamp(stored_at, UTC), fetched=False)
+        response = _answered(self._respond(PLAYERS_PATH, None), PLAYERS_PATH)
+        text = response.text
+        _check_object(text, PLAYERS_PATH, "player list")
+        self._cache.set_json(PLAYERS_PATH, text, now)
+        return Refreshed(datetime.fromtimestamp(now, UTC), fetched=True)
+
+    def plan_players_fetch(self, at: datetime) -> None:
+        """Say that `refresh --watch` fetches the player list next at `at`.
+
+        Until a few minutes after it, `players` in any command sharing the cache reads the
+        cache's copy rather than fetch the list, even when the copy is over a day old.
+        """
+        self._cache.set(PLAYERS_PLAN_KEY, at.timestamp())
+
     def _players_entry(self) -> tuple[float, object]:
-        path = f"/players/{SPORT}"
+        path = PLAYERS_PATH
+        held = self._held_players()
+        if held is not None:
+            return held
         try:
             return self._get_entry(path, max_age=PLAYERS_MAX_AGE, ignore_refresh=True)
         except SleeperError as error:
@@ -259,6 +325,23 @@ class SleeperClient:
             )
             self._players_refresh_failed = True
             return older
+
+    def _held_players(self) -> tuple[float, object] | None:
+        """The cache's copy of the player list, over a day old, when `refresh --watch` plans
+        to fetch it soon. None otherwise, and the list is read or fetched as it always is."""
+        stored_at = self._cache.stored_at(PLAYERS_PATH)
+        # The plan's own age matters little: the time in it does.
+        planned = self._cache.get(PLAYERS_PLAN_KEY, PLAYERS_FALLBACK_MAX_AGE)
+        now = self._clock()
+        if (
+            stored_at is None
+            or now - stored_at < PLAYERS_MAX_AGE
+            or not isinstance(planned, int | float)
+            or now >= planned + PLAYERS_PLAN_GRACE
+            or planned - stored_at >= PLAYERS_PLAN_MAX_GAP
+        ):
+            return None
+        return self._cache.entry(PLAYERS_PATH, PLAYERS_FALLBACK_MAX_AGE)
 
     def trending(
         self, kind: Literal["add", "drop"], *, lookback_hours: int = 24, limit: int = 25
@@ -311,6 +394,11 @@ class SleeperClient:
         return fetched_at, data
 
     def _fetch(self, path: str, params: Mapping[str, int] | None) -> object:
+        return _decode(self._respond(path, params), path)
+
+    def _respond(self, path: str, params: Mapping[str, int] | None) -> httpx.Response:
+        """Sleeper's answer, once it is one not worth asking again for. Raises SleeperError
+        when every attempt failed."""
         failure = ""
         for attempt in range(self._max_retries + 1):
             self._limiter.acquire()
@@ -321,7 +409,7 @@ class SleeperClient:
                 failure = type(error).__name__
             else:
                 if response.status_code not in RETRY_STATUSES:
-                    return _decode(response, path)
+                    return response
                 failure = f"HTTP {response.status_code}"
                 delay = _retry_after(response)
             if attempt < self._max_retries:
@@ -332,16 +420,37 @@ class SleeperClient:
         raise SleeperError(f"Sleeper did not answer {path} after {attempts} attempts ({failure})")
 
 
-def _decode(response: httpx.Response, path: str) -> object:
+def _answered(response: httpx.Response, path: str) -> httpx.Response:
+    """The response, when it is not an error."""
     if response.status_code == httpx.codes.NOT_FOUND:
         raise SleeperNotFoundError(f"Sleeper has nothing at {path}")
     if response.is_error:
         raise SleeperError(f"Sleeper answered HTTP {response.status_code} for {path}")
+    return response
+
+
+def _decode(response: httpx.Response, path: str) -> object:
     try:
-        data: object = response.json()
+        data: object = _answered(response, path).json()
     except ValueError as error:
         raise SleeperError(f"Sleeper's answer for {path} was not JSON") from error
     return data
+
+
+def _check_object(text: str, path: str, what: str) -> None:
+    """Check that `text` is JSON that holds an object, without keeping what is in it."""
+    try:
+        # Each object read is dropped as soon as it is read, so the check holds little at
+        # once, where reading the player list into values takes many times its size.
+        json.loads(text, object_pairs_hook=_drop)
+    except ValueError as error:
+        raise SleeperError(f"Sleeper's answer for {path} was not JSON") from error
+    if _AN_OBJECT.match(text) is None:
+        raise SleeperError(f"Sleeper's {what} was not in the expected format")
+
+
+def _drop(pairs: list[tuple[str, object]]) -> None:
+    """What an object in JSON text is read as, to check the text: nothing."""
 
 
 def _retry_after(response: httpx.Response) -> float | None:

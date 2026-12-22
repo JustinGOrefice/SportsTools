@@ -89,6 +89,7 @@ from sportstools.review.command import add_review_command, run_review
 from sportstools.review.season import past_weeks
 from sportstools.sleeper import SleeperClient, SleeperError
 from sportstools.sleeper.cache import FileCache
+from sportstools.sleeper.command import add_refresh_command, run_refresh
 from sportstools.sleeper.lineup import (
     LeagueLineup,
     LineupPlayer,
@@ -354,14 +355,18 @@ def build_parser() -> argparse.ArgumentParser:
         f"without it every game is. Past it nothing is read (default: {DEFAULT_MAX_GAME_CREDITS})",
     )
     add_review_command(commands, [shared, one_league])
-    add_smart_bets_command(commands)
-    estimate_check.add_check_command(commands)
-    futures_check.add_futures_command(commands)
-    bets.add_parser(commands)
-    add_backtest_command(commands)
-    add_serve_command(commands)
-    add_password_command(commands)
-    add_backup_command(commands)
+    for add_command in (
+        add_smart_bets_command,
+        estimate_check.add_check_command,
+        futures_check.add_futures_command,
+        bets.add_parser,
+        add_backtest_command,
+        add_serve_command,
+        add_password_command,
+        add_backup_command,
+        add_refresh_command,
+    ):
+        add_command(commands)
     return parser
 
 
@@ -1120,6 +1125,15 @@ def main(  # noqa: PLR0913 - every argument after `argv` is a stand-in for tests
     }
     if args.command in alone:
         return alone[args.command](args, settings)
+    if args.command == "refresh":
+        # Sleeper's player list, which needs no account.
+        return run_refresh(
+            args,
+            settings,
+            client=client,
+            clock=lambda: current_time().astimezone(PENNSYLVANIA),
+            sleep=pause,
+        )
     betting: dict[str, Callable[[argparse.Namespace, Settings, OddsSource | None], int]] = {
         "promos": run_promos,
         "smart-bets": lambda args, settings, odds: run_smart_bets(args, settings, odds, pushes),
