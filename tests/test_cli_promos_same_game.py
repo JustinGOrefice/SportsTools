@@ -12,6 +12,7 @@ from sportstools import cli
 from sportstools.bets.log import read_log
 from sportstools.cli import main
 from sportstools.config import Settings
+from sportstools.sleeper.cache import MemoryCache
 from tests.markets import BOOKS, entry, write_markets
 from tests.odds.fakes import (
     API_KEY,
@@ -528,3 +529,53 @@ def test_college_spreads_the_list_leaves_out_are_read_for_the_band_and_the_repor
         "game's spread is known, which tells its band."
     )
     assert out.index(left_out) < out.index(still_read)
+
+
+# A two-leg boost on the spread and the total alone: the report reads the moneylines too,
+# for the boost beside it.
+SIDES_AND_TOTALS = """
+[[promotion]]
+name = "Sides and totals"
+book = "fanduel"
+kind = "parlay_boost"
+boost = 50
+legs = 2
+max_stake = 25
+markets = ["spreads", "totals"]
+expires = 2026-12-20
+"""
+
+
+def first_parlay(out: str, name: str) -> str:
+    """The first same-game parlay the report lists for the promotion `name`."""
+    lines = out.splitlines()
+    start = next(index for index, line in enumerate(lines) if line.startswith(f"{name}:"))
+    return next(line for line in lines[start:] if line.startswith("    1. "))[7:]
+
+
+def test_a_check_reuses_the_prices_its_report_read_for_every_promotion(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings.promos_file.write_text(BOOST + SIDES_AND_TOTALS, encoding="utf-8")
+    cache = MemoryCache(clock=odds_api.clock)
+    assert main(["promos"], settings=settings, odds=odds_api.client(cache=cache)) == 0
+    shown = first_parlay(capsys.readouterr().out, "Sides and totals")
+    (read,) = [request for request in odds_api.requests if "/odds?" in request]
+    assert "markets=h2h%2Cspreads%2Ctotals" in read
+    asked = len(odds_api.requests)
+    check = ["promos", "--promotion", "Sides and totals", "--same-game", "1", "--price", "+300"]
+
+    # Within ten minutes the check reuses that read, at no cost, so it checks the parlay
+    # the report numbered, at the prices it showed.
+    odds_api.now += 60
+    assert main(check, settings=settings, odds=odds_api.client(cache=cache)) == 0
+
+    assert len(odds_api.requests) == asked
+    assert capsys.readouterr().out.splitlines()[1] == f"  {shown}, offered at +300"
+
+    # Past them, it reads only the markets its promotion names.
+    odds_api.now += 600
+    assert main(check, settings=settings, odds=odds_api.client(cache=cache)) == 0
+
+    (again,) = [request for request in odds_api.requests[asked:] if "/odds?" in request]
+    assert "markets=spreads%2Ctotals" in again

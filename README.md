@@ -1459,7 +1459,9 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   ```
 
   That says what the price is worth with the boost for that many legs and, when it is
-  worth taking, prints the `bets add` command that logs it once you place it.
+  worth taking, prints the `bets add` command that logs it once you place it. Within ten
+  minutes of the report it uses the prices the report read, at no cost, so it checks the
+  parlay the report numbered, even for a promotion that names fewer markets than another.
   `--promotion` alone reports one promotion. The web app's Promotions page has a box
   under each parlay for the same check. For a side with the total, the fair chance is
   the two legs' chances multiplied: on nflverse's schedules for 1999 to 2025, a game's

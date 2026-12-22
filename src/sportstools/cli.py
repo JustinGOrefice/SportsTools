@@ -756,6 +756,7 @@ def run_promos(args: argparse.Namespace, settings: Settings, odds: OddsSource | 
             print(render_list(pruned.promotions, now, pruned.removed))
             return 0
         active, expired = split_promotions(pruned.promotions, now)
+        every = active
         if args.promotion is not None:
             active = named(active, args.promotion)
         if not active:
@@ -769,13 +770,23 @@ def run_promos(args: argparse.Namespace, settings: Settings, odds: OddsSource | 
             # out of the cost and the cap.
             kept = source.kept() if isinstance(source, KeepsPrices) else None
             cost = read_cost(active, source, now, offered, kept)
+            read_for = None
+            if args.same_game is not None and kept is not None and cost.total:
+                # The report that printed this check's command read for every promotion, and
+                # one that names fewer markets reads apart. Where that report's prices are
+                # kept, the check reuses them at no cost, and numbers the parlays it did.
+                every_cost = read_cost(every, source, now, offered, kept)
+                if not every_cost.total:
+                    read_for, cost = every, every_cost
             if (stop := stop_at_cost(args, cost)) is not None:
                 return stop
             metered = MeteredSource(source)
             players = (
                 promo_players(settings, args.refresh) if pairs_props(active, offered) else None
             )
-            report = promo_report(active, expired, metered, now, offered, rules, players)
+            report = promo_report(
+                active, expired, metered, now, offered, rules, players, read_for=read_for
+            )
         if args.same_game is not None:
             text = check_same_game(report, args.same_game, args.price)
         else:
