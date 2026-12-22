@@ -17,13 +17,18 @@ from sportstools.promos.models import PENNSYLVANIA
 from sportstools.push import command, notify
 from sportstools.push.command import Leagues
 from sportstools.push.webpush import PUSH_KEY, PushKey, Subscription, decode
-from sportstools.store import FILE_NAME, Store
+from sportstools.store import FILE_NAME, Store, StoreError
 from tests.fakes import LEAGUE_ID, FakeSleeper, game, set_week, standard_dataset
 from tests.push.test_webpush import RFC_RECEIVER, RFC_SECRET, decrypt
 
 # Every synthetic game in week 15 kicks off at 1:00 PM in Pennsylvania on 20 December 2026.
 KICKOFF = datetime(2026, 12, 20, 13, tzinfo=PENNSYLVANIA)
 PHONE = Subscription("https://fcm.googleapis.com/fcm/send/made-up-phone", RFC_RECEIVER, RFC_SECRET)
+TABLET = Subscription(
+    "https://updates.push.services.mozilla.com/wpush/v2/made-up", RFC_RECEIVER, RFC_SECRET
+)
+# What a store that cannot be used says.
+UNUSABLE = "the store at /data could not be used (OperationalError)."
 
 WATCHING = (
     "Watching the lineups. Each round of kickoffs is checked 60 minutes before it, and what "
@@ -145,6 +150,14 @@ def test_the_watch_sends_the_alerts_to_each_device_before_kickoff(
     assert f"/league/{LEAGUE_ID}/rosters" in sleeper.requests
 
 
+def with_monday_night() -> Dataset:
+    """The synthetic games, with a made-up Monday night game as the week's last kickoff."""
+    monday = datetime(2026, 12, 21, 20, 15, tzinfo=PENNSYLVANIA)
+    standard = standard_dataset()
+    games = Schedule([*standard.schedule.games, game(15, "ARI", "SF", kickoff=monday)])
+    return replace(standard, schedule=games)
+
+
 def test_an_alert_with_no_game_is_held_until_the_weeks_last_kickoff(
     sleeper: FakeSleeper,
     settings: Settings,
@@ -155,12 +168,8 @@ def test_an_alert_with_no_game_is_held_until_the_weeks_last_kickoff(
     assert settings.data_dir is not None
     Store(settings.data_dir / FILE_NAME).save_device(PHONE, KICKOFF - timedelta(days=1))
     sleeper.routes["/players/nfl"]["101"]["injury_status"] = "Out"
-    # A made-up Monday night game, the week's last kickoff.
-    monday = datetime(2026, 12, 21, 20, 15, tzinfo=PENNSYLVANIA)
-    standard = standard_dataset()
-    games = Schedule([*standard.schedule.games, game(15, "ARI", "SF", kickoff=monday)])
 
-    code = watch(sleeper, settings, monkeypatch, dataset=replace(standard, schedule=games))
+    code = watch(sleeper, settings, monkeypatch, dataset=with_monday_night())
 
     assert code == 0
     out = capsys.readouterr().out
@@ -184,6 +193,59 @@ def test_an_alert_with_no_game_is_held_until_the_weeks_last_kickoff(
     # The first names the time of the check too, an hour before the kickoff.
     sunday = int(KICKOFF.timestamp())
     assert tags == [f"lineup-2026-15-{sunday}-week-{sunday - 3600}", f"lineup-2026-15-{sunday}"]
+
+
+def test_a_device_gone_while_the_store_cannot_be_written_gets_each_alert_sent_once(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert settings.data_dir is not None
+    store = Store(settings.data_dir / FILE_NAME)
+    store.save_device(PHONE, KICKOFF - timedelta(days=1))
+    store.save_device(TABLET, KICKOFF - timedelta(days=1, minutes=-1))
+    # The tablet's subscription has ended, and the store cannot be written, as on a full
+    # disk, so the tablet cannot be taken out of it.
+    requests: list[httpx.Request] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(410 if str(request.url) == TABLET.endpoint else 201)
+
+    def client() -> httpx.Client:
+        return httpx.Client(transport=httpx.MockTransport(answer))
+
+    def unwritable(*_: object) -> None:
+        raise StoreError(UNUSABLE)
+
+    monkeypatch.setattr(notify, "open_http", client)
+    monkeypatch.setattr(Store, "remove_device", unwritable)
+    monkeypatch.setattr(Store, "save_sent", unwritable)
+    sleeper.routes["/players/nfl"]["101"]["injury_status"] = "Out"
+
+    assert watch(sleeper, settings, monkeypatch, dataset=with_monday_night()) == 0
+
+    out = capsys.readouterr().out
+    gone = (
+        "1 device had turned notifications off, but it cannot be taken out now (the store at "
+        "/data could not be used (OperationalError)), so the next notification tries to take "
+        "it out again."
+    )
+    # The phone got both, so neither is tried again: each try's alerts with no game would
+    # have a tag of their own, and stay on the phone beside the last.
+    assert (
+        "1 lineup alert for week 15\n"
+        "Synthetic League, FLEX: Nobody starts here.\n"
+        f"Sent to 1 device. {gone}\n"
+        "1 lineup alert before Sun 1:00 PM EST\n"
+        "Synthetic League, QB: Quinn Backer is listed Out.\n"
+        f"Sent to 1 device. {gone}\n"
+        "What was sent cannot be kept (the store at /data could not be used "
+        "(OperationalError)), so the watch started again may send it again.\n"
+    ) in out
+    assert "Tried again" not in out
+    assert [str(request.url) for request in requests] == [PHONE.endpoint, TABLET.endpoint] * 2
 
 
 def test_a_watch_started_again_before_the_kickoff_does_not_send_the_round_again(
