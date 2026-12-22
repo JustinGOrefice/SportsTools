@@ -115,7 +115,9 @@ class FakeOddsApi:
         self.requests: list[str] = []
         self.keys: list[str | None] = []
         self.sleeps: list[float] = []
-        # Responses or errors to give before the routes are consulted.
+        # Responses or errors to give before the routes are consulted: for one path, by the
+        # path, and for any.
+        self.failing: dict[str, list[httpx.Response | Exception]] = {}
         self.failures: list[httpx.Response | Exception] = []
         # The quota headers of the next answers.
         self.remaining = 500
@@ -126,8 +128,9 @@ class FakeOddsApi:
         path = request.url.path.removeprefix("/v4")
         self.requests.append(request.url.raw_path.decode().removeprefix("/v4"))
         self.keys.append(request.headers.get("x-api-key"))
-        if self.failures:
-            failure = self.failures.pop(0)
+        failures = self.failing.get(path) or self.failures
+        if failures:
+            failure = failures.pop(0)
             if isinstance(failure, Exception):
                 raise failure
             return failure

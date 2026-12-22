@@ -2030,8 +2030,30 @@ up to a credit with `--props`.
 The ten minutes are a judgment, not a fit: nearer kickoff is nearer the true close, but
 leaves less time to try a failed read again, and games can start a minute or two early.
 Measuring how much prices move in the last hour needs past prices, which The Odds API sells
-on paid plans only, so `--lead` changes it. A game moved to another time after its bet was
-logged keeps the old kickoff in the log, and is read at the wrong time.
+on paid plans only, so `--lead` changes it.
+
+A game moved to another time after its bet was logged used to keep its old kickoff in the
+log, and be read at the wrong time: hours early and then never again for a game moved
+later, and not at all for one moved earlier, since a game that has kicked off is not read.
+The NFL sets week 18's times only after week 17 and can move late-season games, so now each
+time the watch looks at the log while a bet or leg waits for its read, it reads The Odds
+API's list of games too, which is free. A game listed at another time gets its new kickoff
+in the log, written under the lock with the log read again as `keep_closes` does, so a bet
+settled meanwhile is left alone; then the watch reads it before the new time. One moved
+earlier that has kicked off by then is not read. The new kickoff is written to the log,
+not kept only in the watch, because the log's kickoff is what everything else goes by:
+`bets close`'s hour, a parlay's leg that started without a close, the report's minutes
+before kickoff, and the watch after a restart. While the list can't be read, the log's
+kickoffs stand.
+
+A game moved later that the watch did not see before its old kickoff, because it was
+stopped or asleep or the list could not be read, would otherwise wait on a kickoff already
+past: never read, and a parlay with that leg would look as if a leg had started without a
+close. So for a day after a kickoff in the log passes with no price read near it, the
+watch still looks for the game in the list, and moves it only when that brings it back to
+be read: not a leg of a parlay whose other game did start without a close. A day covers a
+game moved later the same day or to the next, and the list is free. A game delayed after
+its price was read near the old kickoff keeps that read.
 
 A profit boost has been
 recorded when a bet is logged since [#72](https://github.com/JustinGOrefice/SportsTools/issues/72):

@@ -9,6 +9,7 @@ from sportstools.bets.closing import (
     BEHIND,
     LEVEL,
     ClosingValue,
+    Move,
     PropRead,
     Target,
     by_game_kind,
@@ -19,10 +20,12 @@ from sportstools.bets.closing import (
     is_prop,
     lead_time,
     line_gain,
+    moved,
     next_due,
     parlay_close,
     parlay_waiting,
     prop_reads,
+    rescheduled,
     targets,
 )
 from sportstools.bets.models import Bet
@@ -602,6 +605,35 @@ def test_no_leg_is_read_for_a_parlay_whose_started_leg_closed_on_a_moved_line() 
     # A line that did not move is no reason to stop.
     level = parlay(leg(market="spreads", point=-6.5, **(moved | {"closing_point": -6.5})), lions())
     assert due([level], LATER - timedelta(minutes=30)) == [Target(level, 1)]
+
+
+# Games moved to another time after their bets were matched, as the NFL moves late-season
+# games. The times are made up.
+
+EARLIER = KICKOFF - timedelta(days=1)
+
+
+def test_a_game_listed_at_another_time_is_moved_and_one_listed_as_logged_or_not_is_not() -> None:
+    chiefs_bet, lions_bet, other = bet(), bet(id=2, event_id=OTHER_GAME), bet(id=3, event_id="x")
+    picks = [Target(chiefs_bet), Target(lions_bet), Target(other)]
+
+    found = moved(picks, {EVENT_ID: LATER, OTHER_GAME: KICKOFF})
+
+    assert found == [Move(Target(chiefs_bet), KICKOFF, LATER)]
+    assert moved(picks, {}) == []
+
+
+def test_a_move_changes_the_kickoff_of_its_bet_or_its_leg_and_nothing_else() -> None:
+    single, two, other = bet(), parlay(leg(), lions(), id=2), bet(id=3, event_id=OTHER_GAME)
+    moves = moved(targets(single) + targets(two), {EVENT_ID: EARLIER, OTHER_GAME: KICKOFF})
+
+    changed = rescheduled([single, two, other], moves)
+
+    assert changed == [
+        single.model_copy(update={"kickoff": EARLIER}),
+        parlay(leg(kickoff=EARLIER), lions(kickoff=KICKOFF), id=2),
+        other,
+    ]
 
 
 # Alternate spreads and totals: a game's lines at other numbers than the main one. The
