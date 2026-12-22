@@ -390,10 +390,10 @@ def test_waivers_rank_the_targets_with_a_drop_and_a_bid(client: TestClient) -> N
     assert second["player"]["name"] == "Spare Back"
     assert second["trending"]
     # The moves can be made together: the second drops someone else, is counted with the
-    # first made, and bids from what the first bid leaves, all in the engine's own words.
+    # first made, and bids from the whole budget left, all in the engine's own words.
     assert second["drop"]["name"] == "Flex Option"
     assert second["reasons"][:2] == [
-        "Suggested bid: $6 of the $36 you have left after the bid above.",
+        "Suggested bid: $11 of the $63 you have left.",
         "Counted with move 1 made first.",
     ]
     watched = {item["player"]["name"]: item["note"] for item in waivers["watched"]}

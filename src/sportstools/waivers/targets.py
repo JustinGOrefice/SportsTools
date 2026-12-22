@@ -26,7 +26,8 @@ the roster as it is. Each after it is the move that adds most with the moves abo
 their pickups are on the bench, their drops are gone and their open roster spots are used.
 So no two moves drop the same player or fill the same open spot, a player picked up above is
 never the drop, and a move that no longer clearly adds points once those are made is left
-out. Each bid comes from the budget the bids above it leave, so they can all be placed.
+out. Each bid is worked out from the whole budget left, as if no bid above it were placed,
+since not every claim wins, so the bids together can come to more than the budget.
 
 In a dynasty league each player's value in the seasons after this one can be given (from
 `values/worth.py`). A move then also counts what it adds beyond this season: the target's
@@ -138,9 +139,6 @@ class Bid:
     # Whether the bid is over the half of the budget left that a bid is held to outside the
     # league's last week.
     over_half: bool = False
-    # What the bids for the moves above this one take. The bid comes from what they leave,
-    # so that all of them can be placed together.
-    above: int = 0
 
 
 @dataclass(frozen=True)
@@ -379,23 +377,13 @@ class _Budget:
     rival: int | None
     # Whether the week looked at is the league's last.
     last_run: bool
-    # What the bids above take of what is left.
-    above: int = 0
 
     def bid(self, gain: float, lineup_points: float) -> Bid:
-        """A bid from what the bids above leave of the budget."""
-        found = suggested_bid(
-            gain,
-            lineup_points,
-            self.left - self.above,
-            rival=self.rival,
-            last_run=self.last_run,
+        """A bid from the whole budget left, whatever the moves above bid: not every claim
+        wins, so the bids together can come to more than the budget."""
+        return suggested_bid(
+            gain, lineup_points, self.left, rival=self.rival, last_run=self.last_run
         )
-        return replace(found, above=self.above)
-
-    def after(self, bid: Bid | None) -> _Budget:
-        """The budget for the move below one that bids `bid`."""
-        return replace(self, above=self.above + (bid.amount if bid else 0))
 
 
 @dataclass(frozen=True)
@@ -654,7 +642,7 @@ class _Roster:
 
         The first is the move that adds most to the roster as it is. Each after it is the
         move that adds most to the roster with the moves above it made, which use the open
-        spots first. Its bid comes from what their bids leave of the budget.
+        spots first. Its bid comes from the whole budget, as the first move's does.
         """
         pool = list(pool)
         shortlist = self._shortlist(pool)
@@ -678,7 +666,6 @@ class _Roster:
                 target = replace(target, made=made, reasons=(_made_first(made), *target.reasons))
             found.append(target)
             roster = roster.made(_Move.of(target))
-            budget = budget.after(target.bid) if budget is not None else None
         return tuple(found)
 
     def best(self, search: _Search, open_spots: int, budget: _Budget | None) -> Target | None:

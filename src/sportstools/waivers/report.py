@@ -70,12 +70,14 @@ NOTES = (
     "result.",
     "A dropped player's worth as cover for an injury is not counted, so look at the drop "
     "before you make it.",
-    "A bid is a rule of thumb from the size of the gain this season, taken from what the bids "
-    "above it leave of your budget so that all of them can be placed: at most half of that, "
-    "or all of it in the league's last week, since Sleeper resets the budget each season. It "
-    "is at most a dollar over the most any other team with players has left, from Sleeper's "
-    "own figure for what each team has used. It knows nothing else about how your league "
-    "bids, or about the seasons after this one.",
+    "A bid is a rule of thumb from the size of the gain this season: at most half of the "
+    "budget you have left, or all of it in the league's last week, since Sleeper resets the "
+    "budget each season. Each move's bid is from your whole budget, so together they can "
+    "come to more than you have, since not every claim wins. Sleeper's help pages say it "
+    "settles the claimed players from the highest bid down, and that a claim is invalid when "
+    "you do not have enough budget for it. A bid is at most a dollar over the most any other "
+    "team with players has left, from Sleeper's own figure for what each team has used. It "
+    "knows nothing else about how your league bids, or about the seasons after this one.",
     ROLE_NOTE,
     "Trending adds: Sleeper.",
 )
@@ -173,14 +175,9 @@ def describe_bid(target: Target, budget_left: int | None) -> str | None:
         return None
     if budget_left == 0:
         return "Suggested bid: $0, because your budget is spent."
-    # A move below another bids from what the bids above leave.
-    left = budget_left - bid.above
-    above = "bid above" if target.made == 1 else "bids above"
-    if left <= 0:
-        uses = "uses" if target.made == 1 else "use"
-        return f"Suggested bid: $0, because the {above} {uses} the rest of your budget."
-    after = f" after the {above}" if target.made else ""
-    found = [f"Suggested bid: ${bid.amount} of the ${left} you have left{after}."]
+    # Every move bids from the whole budget left, the moves below the first too: not every
+    # claim wins, and the notes say once that the bids can come to more than it.
+    found = [f"Suggested bid: ${bid.amount} of the ${budget_left} you have left."]
     if bid.over_half:
         found.append(LAST_WEEK_BID)
     # Only teams with players are counted: one Sleeper shows without them, as it does a team

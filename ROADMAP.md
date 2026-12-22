@@ -378,7 +378,8 @@ Built on 2026-12-10, in `src/sportstools/waivers/`:
   Otherwise the result is "No move this week".
 - The bid is a rule of thumb: the pickup's share of the lineup's expected points over
   those weeks, times five, capped at half of the budget left, and at least $1. Since
-  2026-12-21 it also counts the other teams' budgets and the league's last week (below).
+  2026-12-21 it also counts the other teams' budgets and the league's last week, and each
+  target's bid is worked out from the whole budget left (below).
 - Sleeper's trending adds are not points, so they are not mixed into the value. They
   settle a tie, they are given as a reason, and the most-added free agents who are not
   targets are listed apart with why: listed as out, no projection, or not rated. Sleeper
@@ -448,9 +449,10 @@ nothing over the weeks left, every target tended to drop the same player:
   fill the same open spot, a player picked up above is never the drop, and a move that no
   longer clearly adds points once those are made is left out. A drop above can also leave
   room that a later move fills, and the later move's points count it.
-- Each bid comes from what the bids above it leave of the budget, so all of them can be
-  placed, and its sentence says "of the $36 you have left after the bid above". Each is
-  still held to a dollar over the richest other team, which could bid on any of them.
+- Each bid came from what the bids above it left of the budget, so all of them could be
+  placed, and its sentence said "of the $36 you have left after the bid above". Each was
+  still held to a dollar over the richest other team, which could bid on any of them. The
+  owner changed that the same day, so that each bid is from the whole budget (below).
 - The owner chose on 2026-12-21 to list only moves that can all be made together, not
   backup claims that name the same drop as a move above, which Sleeper would run only if
   the first fails.
@@ -463,7 +465,30 @@ nothing over the weeks left, every target tended to drop the same player:
   where they took 0.43 with two open spots. Over three weeks, as from week 15, they took
   0.09 seconds where they took 0.02, and 0.20 where they took 0.13 when later seasons
   count. A drop whose later value leaves the move
-  short of one already found is no longer tried, which changes no result.
+  short of one already found is no longer tried, which changes no result. The owner said
+  on 2026-12-21 that the time it takes is fine.
+
+Later on 2026-12-21 the owner chose that each target's bid be worked out from the whole
+budget left ([#82](https://github.com/JustinGOrefice/SportsTools/issues/82)): "We should
+allow bidding more than the budget because not all bids will hit."
+
+- Each bid follows the first move's rules from the whole budget left, as if no bid above
+  it were placed: at most half of it, or all of it in the league's last week, and never
+  more than a dollar over the richest other team. So the bids together can come to more
+  than the budget. Each move's points are still counted with the moves above it made
+  first.
+- The bid's sentence is "of the $63 you have left" on every move. "Suggested bid: $0,
+  because the bid above uses the rest of your budget." and the words "after the bid above"
+  are gone. A budget spent before the week still gets "Suggested bid: $0, because your
+  budget is spent." The notes say once, not on each bid, that the bids are each from the
+  whole budget and can come to more than it, since not every claim wins.
+- Sleeper's help pages, read on 2026-12-21, say that claims are settled from the player
+  with the highest bid down
+  ([How do FAAB and waivers work?](https://support.sleeper.com/en/articles/4678615-how-do-faab-and-waivers-work)),
+  and list "You did not have enough FAAB" among the reasons a claim is invalid
+  ([Why was my waiver claim invalid?](https://support.sleeper.com/en/articles/3978623-why-was-my-waiver-claim-invalid)).
+  The notes and the README say so. The pages do not say whether Sleeper takes claims
+  whose bids come to more than the budget, so nothing is said about that.
 
 ### Phase 4: Web app
 

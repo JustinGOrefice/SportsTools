@@ -29,7 +29,7 @@ from sportstools.waivers.report import (
     verdict,
     weeks_label,
 )
-from sportstools.waivers.targets import Bid, WaiverAdvice, WeekOutlooks, find_targets
+from sportstools.waivers.targets import WaiverAdvice, WeekOutlooks, find_targets
 from tests.fakes import league_json, standard_dataset
 from tests.lineup.builders import BEFORE, player, team_lineup
 
@@ -48,12 +48,14 @@ FOOTER = (
     "against past seasons, but not the waiver percentages or the bids.\n"
     "A dropped player's worth as cover for an injury is not counted, so look at the drop "
     "before you make it.\n"
-    "A bid is a rule of thumb from the size of the gain this season, taken from what the bids "
-    "above it leave of your budget so that all of them can be placed: at most half of that, "
-    "or all of it in the league's last week, since Sleeper resets the budget each season. It "
-    "is at most a dollar over the most any other team with players has left, from Sleeper's "
-    "own figure for what each team has used. It knows nothing else about how your league "
-    "bids, or about the seasons after this one.\n"
+    "A bid is a rule of thumb from the size of the gain this season: at most half of the "
+    "budget you have left, or all of it in the league's last week, since Sleeper resets the "
+    "budget each season. Each move's bid is from your whole budget, so together they can "
+    "come to more than you have, since not every claim wins. Sleeper's help pages say it "
+    "settles the claimed players from the highest bid down, and that a claim is invalid when "
+    "you do not have enough budget for it. A bid is at most a dollar over the most any other "
+    "team with players has left, from Sleeper's own figure for what each team has used. It "
+    "knows nothing else about how your league bids, or about the seasons after this one.\n"
     "The projections are slow to notice a change in a player's role, which is often why a "
     "player is being added. Check the news on the most-added players.\n"
     "Trending adds: Sleeper.\n"
@@ -170,29 +172,31 @@ def test_a_bid_is_described_against_the_budget_left() -> None:
     assert describe_bid(no_budget, None) is None
 
 
-def test_a_bid_below_another_is_described_against_what_the_bids_above_leave() -> None:
-    target = advise(("Wire", 15.0), budget_left=63).targets[0]
-    second = replace(target, made=1, bid=Bid(12, above=32))
-    third = replace(target, made=2, bid=Bid(5, 4, above=44))
+def test_a_bid_below_another_is_described_against_the_whole_budget() -> None:
+    def bids(budget_left: int, *, last_run: bool = False) -> list[str | None]:
+        advice = advise(
+            ("Wire", 15.0),
+            ("Tom", 12.0),
+            budget_left=budget_left,
+            last_run=last_run,
+            lineup=TWO_RECEIVERS,
+        )
+        assert [target.made for target in advice.targets] == [0, 1]
+        return [describe_bid(target, budget_left) for target in advice.targets]
 
-    assert describe_bid(second, 63) == (
-        "Suggested bid: $12 of the $31 you have left after the bid above."
-    )
-    assert describe_bid(third, 63) == (
-        "Suggested bid: $5 of the $19 you have left after the bids above. No other team with "
-        "players has more than $4 left."
-    )
-    # Bids above that take the whole budget leave none for this one.
-    assert describe_bid(replace(second, bid=Bid(0, above=63)), 63) == (
-        "Suggested bid: $0, because the bid above uses the rest of your budget."
-    )
-    assert describe_bid(replace(third, bid=Bid(0, above=63)), 63) == (
-        "Suggested bid: $0, because the bids above use the rest of your budget."
-    )
-    # A budget spent before this week says so, whatever the moves above.
-    assert describe_bid(replace(second, bid=Bid(0)), 0) == (
-        "Suggested bid: $0, because your budget is spent."
-    )
+    # Not every claim wins, so the second move bids from the whole $63 as the first does,
+    # and its sentence says nothing of the bid above it.
+    assert bids(63) == [
+        "Suggested bid: $32 of the $63 you have left.",
+        "Suggested bid: $25 of the $63 you have left.",
+    ]
+    # Together they can come to more than the budget: $60 and $25 of $63.
+    assert bids(63, last_run=True) == [
+        f"Suggested bid: $60 of the $63 you have left. {LAST_WEEK_BID}",
+        "Suggested bid: $25 of the $63 you have left.",
+    ]
+    # A budget spent before this week says so on every move.
+    assert bids(0) == ["Suggested bid: $0, because your budget is spent."] * 2
 
 
 def test_a_bid_says_when_no_other_team_can_match_it() -> None:
@@ -307,10 +311,10 @@ def test_the_html_section_shows_each_target_as_a_card() -> None:
     assert "<li>Drop Scrub (WR, KC).</li>" in section
     assert "<li>Suggested bid: $32 of the $63 you have left.</li>" in section
     # Names are escaped, and a target who is not trending carries no tag. The second move is
-    # counted with the first made, and bids from what its bid leaves.
+    # counted with the first made, and bids from the whole budget, as the first does.
     assert '<span class="slot">Add 2</span><span class="name">Tom &amp; Jerry ' in section
     assert "<li>Drop Spare (WR, KC).</li>" in section
-    assert "<li>Suggested bid: $12 of the $31 you have left after the bid above.</li>" in section
+    assert "<li>Suggested bid: $25 of the $63 you have left.</li>" in section
     assert "<li>Counted with move 1 made first.</li>" in section
     assert section.count('<span class="tag new">Trending</span>') == 1
     assert "<h3>Most added on Sleeper and free in this league</h3>" in section

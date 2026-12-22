@@ -792,35 +792,50 @@ def test_a_bid_counts_the_rival_budget_and_the_league_s_last_week() -> None:
     assert bid(40, last_run=True) == Bid(41, 40, over_half=True)
 
 
-def test_each_bid_comes_from_what_the_bids_above_leave() -> None:
+def test_each_bid_comes_from_the_whole_budget_left() -> None:
     passer = player("Passer", "QB", 27.0)
     starters = [("QB", passer), ("WR", player("Starter", "WR", 8.0))]
     starters.append(("WR", player("Other", "WR", 8.0)))
     bench = [player("Scrub", "WR", 1.0), player("Spare", "WR", 1.5)]
-    free = [player("Wire", "WR", 15.0), player("Cover", "WR", 14.0)]
     lineup = team_lineup(starters, bench)
-    outlooks = weeks([*(item for _, item in starters), *bench, *free])
 
-    def bids(rival: int | None = None, *, last_run: bool = False) -> list[Bid | None]:
+    def bids(
+        cover: float,
+        budget_left: int = 63,
+        rival: int | None = None,
+        *,
+        last_run: bool = False,
+    ) -> list[Bid | None]:
+        free = [player("Wire", "WR", 15.0), player("Cover", "WR", cover)]
         advice = find_targets(
             lineup,
             ["Wire", "Cover"],
-            outlooks,
+            weeks([*(item for _, item in starters), *bench, *free]),
             BEFORE,
-            budget_left=63,
+            budget_left=budget_left,
             rival_budget=rival,
             last_run=last_run,
         )
         assert targets(advice) == [("Wire", "Scrub"), ("Cover", "Spare")]
+        assert advice.targets[1].made == 1
         return [target.bid for target in advice.targets]
 
-    # Both are held to half of what is left: of $63, then of the $31 the first leaves.
-    assert bids() == [Bid(32), Bid(16, above=32)]
-    assert suggested_bid(6.0, 50.0, 31) == Bid(16)
-    # In the league's last week neither is held to half.
-    assert bids(last_run=True) == [Bid(51, over_half=True), Bid(7, over_half=True, above=51)]
+    # The second move's points are counted with the first made, on a lineup worth 50, but
+    # its bid is from the whole $63, as if the first bid were not placed: a gain of 2 is a
+    # fifth of $63, not of the $31 the first bid leaves.
+    assert bids(10.0) == [Bid(32), Bid(13)]
+    assert suggested_bid(7.0, 43.0, 63) == Bid(32)
+    assert suggested_bid(2.0, 50.0, 63) == Bid(13)
+    # Not every claim wins, so the bids together can come to more than the budget: each is
+    # held to half of the whole $63, not of what the bid above leaves.
+    assert bids(14.0) == [Bid(32), Bid(32)]
+    # In the league's last week neither is held to half, and together they pass it further.
+    assert bids(14.0, last_run=True) == [Bid(51, over_half=True), Bid(38, over_half=True)]
     # Each is held to a dollar over the richest rival, who could bid on either.
-    assert bids(10) == [Bid(11, 10), Bid(11, 10, above=11)]
+    assert bids(14.0, rival=10) == [Bid(11, 10), Bid(11, 10)]
+    # A spent budget bids nothing on every move, even in the last week.
+    assert bids(14.0, 0) == [Bid(0), Bid(0)]
+    assert bids(14.0, 0, last_run=True) == [Bid(0), Bid(0)]
 
 
 def test_trending_free_agents_who_are_not_targets_are_listed_with_the_reason() -> None:
