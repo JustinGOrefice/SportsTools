@@ -22,7 +22,7 @@ from sportstools.sleeper.models import RESEEDED, TWO_WEEK_FINAL
 from sportstools.waivers import report as waiver_report
 from tests.api.builders import NOW, Recorder, make_client, make_engine, make_settings
 from tests.bets.builders import bet
-from tests.fakes import LEAGUE_ID, OTHER_LEAGUE_ID, USER_ID, league_json
+from tests.fakes import LEAGUE_ID, OTHER_LEAGUE_ID, USER_ID, league_json, roster_json
 
 # The repository, where the README is.
 ROOT = Path(__file__).parents[2]
@@ -398,11 +398,11 @@ def test_waivers_rank_the_targets_with_a_drop_and_a_bid(client: TestClient) -> N
     assert first["reasons"][0] == "Suggested bid: $27 of the $63 you have left."
     assert second["player"]["name"] == "Spare Back"
     assert second["trending"]
-    # The moves can be made together: the second drops someone else, is counted with the
-    # first made, and bids from what the first bid leaves, all in the engine's own words.
+    # The moves fit on the roster together: the second drops someone else, is counted with the
+    # first made, and bids from the whole budget left, all in the engine's own words.
     assert second["drop"]["name"] == "Flex Option"
     assert second["reasons"][:2] == [
-        "Suggested bid: $6 of the $36 you have left after the bid above.",
+        "Suggested bid: $11 of the $63 you have left.",
         "Counted with move 1 made first.",
     ]
     watched = {item["player"]["name"]: item["note"] for item in waivers["watched"]}
@@ -419,15 +419,18 @@ def test_waivers_rank_the_targets_with_a_drop_and_a_bid(client: TestClient) -> N
 def test_waivers_bid_a_dollar_over_the_most_any_other_team_has_left(
     recorder: Recorder, client: TestClient
 ) -> None:
-    rival = recorder.sleeper.routes[f"/league/{LEAGUE_ID}/rosters"][1]
-    rival.update(players=["301"], settings={"waiver_budget_used": 95})
+    rosters = recorder.sleeper.routes[f"/league/{LEAGUE_ID}/rosters"]
+    rosters[1].update(players=["301"], settings={"waiver_budget_used": 95})
+    # A team nobody manages has players and all of its budget left, but cannot bid.
+    orphan = {"owner_id": None, "settings": {"waiver_budget_used": 0}}
+    rosters.append(roster_json(roster_id=3, starters=["302"], players=["302"], **orphan))
 
     first = client.get(WAIVERS).json()["waivers"]["targets"][0]
 
     # The sentence is the engine's, so the page needs nothing new to show it.
     assert first["reasons"][0] == (
-        "Suggested bid: $6 of the $63 you have left. No other team with players has more "
-        "than $5 left."
+        "Suggested bid: $6 of the $63 you have left. No other team with players and a manager "
+        "has more than $5 left."
     )
 
 

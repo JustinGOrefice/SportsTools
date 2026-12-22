@@ -104,7 +104,7 @@ def test_there_is_no_budget_in_a_league_that_does_not_bid() -> None:
     assert budget_left(LEAGUE, None) is None
 
 
-def test_the_rival_budget_is_the_most_another_team_with_players_has_left() -> None:
+def test_the_rival_budget_is_the_most_another_team_with_players_and_a_manager_has_left() -> None:
     mine = roster(settings={"waiver_budget_used": 99})
     rosters = [
         mine,
@@ -127,20 +127,36 @@ def test_the_rival_budget_is_the_most_another_team_with_players_has_left() -> No
             taxi=["301"],
             settings={"waiver_budget_used": 60},
         ),
+        # Nobody manages it, so it cannot bid, though it has players and the most left.
+        roster(roster_id=6, owner_id=None, settings={"waiver_budget_used": 0}),
+        # Run by its co-owners alone, it is managed.
+        roster(
+            roster_id=7, owner_id=None, co_owners=["co-owner"], settings={"waiver_budget_used": 65}
+        ),
     ]
 
     # The team's own budget is not a rival's, however little it has left.
     assert rival_budget(LEAGUE, rosters, mine) == 40
     assert rival_budget(LEAGUE, rosters[:3], mine) == 30
     assert rival_budget(LEAGUE, rosters[:3], rosters[2]) == 10
+    assert rival_budget(LEAGUE, [mine, rosters[5]], mine) is None
+    assert rival_budget(LEAGUE, [mine, *rosters[5:]], mine) == 35
 
 
-def test_there_is_no_rival_budget_without_a_budget_a_team_or_a_rival_with_players() -> None:
+def test_there_is_no_rival_budget_without_a_budget_a_team_or_a_rival_who_can_bid() -> None:
     priority = League.model_validate(league_json(settings={"waiver_type": 0, "waiver_budget": 100}))
     mine, rival = roster(), roster(roster_id=2)
     empty = roster(roster_id=2, starters=None, players=None, reserve=None)
+    orphans = [
+        roster(roster_id=roster_id, owner_id=None, settings={"waiver_budget_used": 0})
+        for roster_id in (3, 4, 5)
+    ]
 
     assert rival_budget(priority, [mine, rival], mine) is None
     assert rival_budget(LEAGUE, [mine, rival], None) is None
     assert rival_budget(LEAGUE, [mine, empty], mine) is None
     assert rival_budget(LEAGUE, [mine], mine) is None
+    # Every other team is one nobody manages: none of them can bid.
+    assert rival_budget(LEAGUE, [mine, *orphans], mine) is None
+    # One team someone manages among them is the only rival, with less left than any orphan.
+    assert rival_budget(LEAGUE, [mine, *orphans, rival], mine) == 63
