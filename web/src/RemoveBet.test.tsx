@@ -110,6 +110,68 @@ describe("removing a bet", () => {
     expect(card(COWBOYS).getByRole("button", { name: "Remove bet 3" })).toBeTruthy();
   });
 
+  it("offers no form under an open bet removed when the log cannot be read again", async () => {
+    const answers: Record<string, unknown> = {
+      "/api/bets": betsPage,
+      "POST /api/bets/3/remove": { lines: [item("Removed bet #3 from the log:")] },
+    };
+    const asked = await openLog(answers);
+    answers["/api/bets"] = new Refusal(503, "The service is not answering.");
+    expect(card(COWBOYS).getByRole("button", { name: "Settle bet 3" })).toBeTruthy();
+
+    fireEvent.click(card(COWBOYS).getByRole("button", { name: "Remove bet 3" }));
+    fireEvent.change(card(COWBOYS).getByLabelText("Reason"), { target: { value: "logged twice" } });
+    fireEvent.click(card(COWBOYS).getByRole("button", { name: "Remove it" }));
+
+    expect(await screen.findByText("Removed bet #3 from the log:")).toBeTruthy();
+    await waitFor(() => {
+      expect(asked).toEqual(["/api/bets", "POST /api/bets/3/remove", "/api/bets"]);
+    });
+    expect(card(COWBOYS).queryByRole("button", { name: "Settle bet 3" })).toBeNull();
+    expect(card(COWBOYS).queryByRole("button", { name: "Remove bet 3" })).toBeNull();
+  });
+
+  it("says so above the list when the bet was removed elsewhere before the button was pressed", async () => {
+    const elsewhere =
+      'Bet #2 was removed from the log on Sun Dec 13, 4:20 PM EST: "from the command line". ' +
+      "Its whole row is kept in bets.history.csv.";
+    const answers: Record<string, unknown> = {
+      "/api/bets": betsPage,
+      "POST /api/bets/2/remove": new Refusal(409, elsewhere),
+    };
+    const asked = await openLog(answers);
+    answers["/api/bets"] = withoutTheOver;
+
+    fireEvent.click(card(OVER).getByRole("button", { name: "Remove bet 2" }));
+    fireEvent.change(card(OVER).getByLabelText("Reason"), { target: { value: "logged twice" } });
+    fireEvent.click(card(OVER).getByRole("button", { name: "Remove it" }));
+
+    expect(await screen.findByRole("heading", { name: "Bet log: 2 bets" })).toBeTruthy();
+    expect(asked).toEqual(["/api/bets", "POST /api/bets/2/remove", "/api/bets"]);
+    expect(screen.queryByRole("heading", { name: OVER })).toBeNull();
+    const alerts = screen.getAllByRole("alert");
+    expect(alerts.map((alert) => alert.textContent)).toEqual([elsewhere]);
+  });
+
+  it("says a refusal once, under the bet, while the log still holds it", async () => {
+    const busy = "The bet log is being changed elsewhere, and was still busy after 10 seconds.";
+    const answers: Record<string, unknown> = {
+      "/api/bets": betsPage,
+      "POST /api/bets/2/remove": new Refusal(409, busy),
+    };
+    const asked = await openLog(answers);
+
+    fireEvent.click(card(OVER).getByRole("button", { name: "Remove bet 2" }));
+    fireEvent.change(card(OVER).getByLabelText("Reason"), { target: { value: "logged twice" } });
+    fireEvent.click(card(OVER).getByRole("button", { name: "Remove it" }));
+
+    expect((await card(OVER).findByRole("alert")).textContent).toBe(busy);
+    await waitFor(() => {
+      expect(asked).toEqual(["/api/bets", "POST /api/bets/2/remove", "/api/bets"]);
+    });
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+  });
+
   it("keeps it when asked to", async () => {
     const asked = await openLog({ "/api/bets": betsPage });
 

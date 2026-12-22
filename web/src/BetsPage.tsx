@@ -27,14 +27,22 @@ function Said({ changed }: { changed: BetChanged }) {
   );
 }
 
+/** A removal the service refused: the bet it was for, and what the service said. */
+interface Refused {
+  betId: number;
+  message: string;
+}
+
 function BetList({
   bets,
   changed,
   removed,
+  refused,
 }: {
   bets: BetItem[];
   changed: () => void;
   removed: (said: BetChanged) => void;
+  refused: (refusal: Refused) => void;
 }) {
   const [openOnly, setOpenOnly] = useState(false);
   // What settling each bet here said, by its number. A bet settled here stays in view with
@@ -43,16 +51,30 @@ function BetList({
   // What matching each bet, or a parlay's latest leg, to its game, or naming its player,
   // said, by its number, kept in view above its forms until the page is left.
   const [matched, setMatched] = useState<Map<number, BetChanged>>(new Map());
+  // The bets removed here. Nothing more is offered under one, even when reading the log
+  // again fails and its card stays until the page is next read.
+  const [gone, setGone] = useState<Set<number>>(new Set());
   const shown = openOnly ? bets.filter((bet) => bet.open || settled.has(bet.id)) : bets;
 
   // Under every bet, open or settled: what it still needs, then the button that removes it.
   function after(index: number) {
     const bet = shown[index];
-    if (bet === undefined) return null;
+    if (bet === undefined || gone.has(bet.id)) return null;
+    const { id } = bet;
     return (
       <>
         {forms(bet)}
-        <RemoveBet betId={bet.id} version={bet.version} onRemoved={removed} onRefused={changed} />
+        <RemoveBet
+          betId={id}
+          version={bet.version}
+          onRemoved={(said) => {
+            setGone((now) => new Set(now).add(id));
+            removed(said);
+          }}
+          onRefused={(message) => {
+            refused({ betId: id, message });
+          }}
+        />
       </>
     );
   }
@@ -127,6 +149,9 @@ function LogTab() {
   const { report, again } = useReport<Bets>(paths.bets);
   // What removing a bet said, shown once its card has gone, even when it was the last.
   const [removed, setRemoved] = useState<BetChanged | null>(null);
+  // A removal refused. It shows under the bet's card, and here once the card has gone, as
+  // when the bet was removed elsewhere before the button was pressed.
+  const [refused, setRefused] = useState<Refused | null>(null);
   return (
     <Loaded report={report} loading="Loading.">
       {(page) => (
@@ -140,6 +165,7 @@ function LogTab() {
           <AddBet
             onAdded={() => {
               setRemoved(null);
+              setRefused(null);
               again();
             }}
           />
@@ -151,12 +177,22 @@ function LogTab() {
           )}
           {page.closing !== null && <ClosingPrices closing={page.closing} onRead={again} />}
           {removed !== null && <Said changed={removed} />}
+          {refused !== null && !page.bets.some((bet) => bet.id === refused.betId) && (
+            <p className="error" role="alert">
+              <Prose text={refused.message} />
+            </p>
+          )}
           {page.bets.length > 0 && (
             <BetList
               bets={page.bets}
               changed={again}
               removed={(said) => {
                 setRemoved(said);
+                setRefused(null);
+                again();
+              }}
+              refused={(refusal) => {
+                setRefused(refusal);
                 again();
               }}
             />
