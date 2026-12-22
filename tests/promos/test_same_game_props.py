@@ -481,7 +481,7 @@ def test_a_side_a_total_and_a_prop_make_three_legs() -> None:
     assert [leg.market for leg in found.legs] == ["spreads", "totals", "player_rush_yds"]
     # The home team giving points is the favourite, so its margin goes with the over by
     # the side's link with the total, and the runner's yards with both by theirs.
-    side_total = SIDE_TOTAL_LINKS[NFL][0][1]
+    side_total = SIDE_TOTAL_LINKS[NFL][0].link
     links = [[1.0, side_total, 0.323], [side_total, 1.0, 0.060], [0.323, 0.060, 1.0]]
     assert found.probability == pytest.approx(below_all([0.5, 0.5, 0.4], links))
     assert found.probability > 0.5 * 0.5 * 0.4

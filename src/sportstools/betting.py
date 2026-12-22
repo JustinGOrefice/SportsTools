@@ -26,7 +26,7 @@ from sportstools.promos.models import (
 from sportstools.promos.optimizer import recommend
 from sportstools.promos.players import Players, from_sleeper
 from sportstools.promos.report import PromoReport
-from sportstools.promos.same_game import SameGameCheck
+from sportstools.promos.same_game import PROP_SPORTS, SameGameCheck
 from sportstools.promos.same_game import check as check_price
 from sportstools.sleeper import SleeperClient, SleeperError
 from sportstools.smart_bets.finder import (
@@ -104,11 +104,12 @@ def prop_markets(promotion: AnyPromotion, sport: str, offered: PaMarkets) -> tup
 
 
 def pairs_props(active: Sequence[AnyPromotion], offered: PaMarkets) -> bool:
-    """Whether a parlay boost among the active promotions reads player props, which its
-    same-game parlays pair with their games once each player's team is known. A game's
-    alternate lines are read one game at a time too, but have no player."""
+    """Whether a parlay boost among the active promotions reads player props in a sport
+    whose same-game parlays pair them (`PROP_SPORTS`), once each player's team is known. A
+    game's alternate lines are read one game at a time too, but have no player."""
     return any(
         takes_parlays(promotion)
+        and sport in PROP_SPORTS
         and any(not alternate_line(market) for market in prop_markets(promotion, sport, offered))
         for promotion in active
         for sport in promotion.sports

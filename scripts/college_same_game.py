@@ -11,7 +11,8 @@ each on its own. It prints only totals, never a game.
 
     uv run python scripts/college_same_game.py --sport ncaab --fetch --env-file .env
     uv run python scripts/college_same_game.py --sport ncaab
-    uv run python scripts/college_same_game.py --sport ncaaf --provider consensus
+    uv run python scripts/college_same_game.py --sport ncaaf --teams other
+    uv run python scripts/college_same_game.py --sport ncaab --provider consensus --split 2020
 
 Each site's `/lines` operation gives every game's final score with each provider's spread,
 total and moneylines. The lines are of unknown timing: neither site documents them as
@@ -25,19 +26,23 @@ the tool does.
 
 The data is fetched only with `--fetch`, with the owner's own key, `CFBD_API_KEY`, read
 from the environment or from `--env-file` and never printed. Both sites draw on one
-allowance of calls a month, so a run makes at most `--most-calls` calls, stops once an
-answer says fewer than `--keep` are left, and keeps every answer in the tool's cache
-directory, outside the repository, where later runs read it for nothing. Without
-`--fetch` a run reads the cache alone. The sites' terms let a user keep what was fetched
-privately and forbid publishing it, so nothing fetched is committed: only figures fitted
-on it.
+allowance of calls a month. Before its first call a run asks the site's `/info`, which
+costs none, how many are left, and it stops once fewer than `--keep` are left or it has
+made `--most-calls` calls. It keeps every answer in the tool's cache directory, outside
+the repository, where later runs read it for nothing, so a season not yet over is refused:
+its answers would be kept as if complete. Without `--fetch` a run reads the cache alone.
+The sites' terms let a user keep what was fetched privately and forbid publishing it, so
+nothing fetched is committed: only figures fitted on it.
 
-Postseason games, bowls and tournaments among them, count like any other game. A game is
-left out with no score (or 0-0, a game not played), no line from the provider, no spread
-or total, a spread of 0, or a push on a leg being measured. Its moneylines are left out,
-and the game kept for the side with the total, where they are missing or make the other
-team the favourite, a sign that they and the spread were taken at different times. Each
-count is printed.
+Postseason games, bowls and tournaments among them, count like any other game. In college
+football only games between two FBS teams are read, unless `--teams` says otherwise: a
+game with a team from outside FBS, mostly an FCS team visiting early in the season, links
+its margin and points more strongly, so it is read apart (`--teams other`). A game is left
+out with no score (or 0-0, a game not played), no line from the provider, no spread or
+total, a spread of 0, or a push on a leg being measured. Its moneylines are left out, and
+the game kept for the side with the total, where they are missing or make the other team
+the favourite, a sign that they and the spread were taken at different times. Each count
+is printed.
 
 A game's margin and its points are linked differently by how far apart the teams are, so
 the link is measured in bands of the spread, fixed for each sport beforehand: 5 points
@@ -50,13 +55,20 @@ wide in basketball and a touchdown wide in football. For each band it prints:
   `--split` and checked on the seasons after, which the fit did not see. A link within two
   standard errors of 0, or that the unseen seasons agree with less than with 0, is 0, as
   the NFL's measurements had it. A band that holds is fitted again on every season.
+- The moneyline with the total: the same link fitted and checked the same way on the
+  favourite winning with the over, from each game's moneyline. The tool counts a moneyline
+  with the total at the link fitted on the spread, so where this one holds at another
+  figure, or the spread's holds and this one does not follow it, a moneyline goes with the
+  total only beside its own spread (`Band.moneyline` in `same_game.py`).
 - The moneyline with the spread, as `same_game_sides.py` does: how often both won against
   the chance `sides_chance` works out and the chances multiplied, on half-point spreads.
   The favourite's moneyline with the underdog's spread, a narrow win, has a chance of the
   two legs' added less 1, so a small error in either moves it most: it is listed in a sport
   (`NARROW_WIN_SPORTS`) only where, on every game, it came in within two standard errors.
 - Three legs, as `same_game_three_legs.py` does: the six moneyline, spread and total
-  parlays of each unseen game, at the links fitted before the split and at 0.
+  parlays of each game after the split, at the links fitted before it and kept, and at 0.
+  Those seasons also chose which bands keep a link, so this is no check apart from the
+  link's own: it shows how the six parlays land.
 """
 
 import argparse
@@ -67,7 +79,7 @@ import sys
 from collections import Counter
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, date, datetime
 from functools import partial
 from itertools import pairwise
 from pathlib import Path
@@ -109,6 +121,11 @@ class Sport:
     edges: tuple[float, ...]
     # The queries, one call each, that fetch a season.
     queries: Callable[[int], list[dict[str, str]]]
+    # The day after a season's last game.
+    ends: Callable[[int], date]
+    # Which games are read by default, by the teams' division: see `TEAMS`. None where the
+    # site gives no division.
+    teams: str | None = None
 
 
 def _basketball_queries(season: int) -> list[dict[str, str]]:
@@ -132,12 +149,28 @@ def _basketball_queries(season: int) -> list[dict[str, str]]:
     ]
 
 
+def _basketball_end(season: int) -> date:
+    """A basketball season ends with its tournaments, before May."""
+    return date(season, 5, 1)
+
+
 def _football_queries(season: int) -> list[dict[str, str]]:
     """A football season, its bowls apart. A season is named for the year it starts in."""
     return [
         {"year": str(season), "seasonType": "regular"},
         {"year": str(season), "seasonType": "postseason"},
     ]
+
+
+def _football_end(season: int) -> date:
+    """A football season ends with its bowls, before February."""
+    return date(season + 1, 2, 1)
+
+
+# The games read by the teams' division, as CollegeFootballData gives it: between two FBS
+# teams, with a team from outside FBS, or every game.
+FBS = "fbs"
+TEAMS = (FBS, "other", "all")
 
 
 SPORTS = {
@@ -153,6 +186,7 @@ SPORTS = {
         "teamrankings",
         (5.0, 10.0, 15.0, 20.0, math.inf),
         _basketball_queries,
+        _basketball_end,
     ),
     # Bovada has moneylines from 2021 and spreads and totals from 2019, the most seasons
     # of any provider with moneylines. consensus and teamrankings have only spreads and
@@ -167,6 +201,8 @@ SPORTS = {
         "Bovada",
         (7.0, 14.0, 21.0, math.inf),
         _football_queries,
+        _football_end,
+        FBS,
     ),
 }
 
@@ -198,15 +234,17 @@ class Fetcher:
             return None
         if self.calls >= self.most_calls:
             raise OutOfCallsError(f"stopped at {self.calls} calls, the most for one run")
-        if self.remaining is not None and self.remaining < self.keep:
-            raise OutOfCallsError(f"stopped with {self.remaining} calls left this month")
         if self.client is None:
             self.client = httpx.Client(
                 headers={"Authorization": f"Bearer {self.key}", "Accept": "application/json"},
                 timeout=TIMEOUT,
             )
-        response = self.client.get(f"https://{self.sport.host}/lines", params=dict(query))
+            self.remaining = self._balance(self.client)
+        if self.remaining is not None and self.remaining < self.keep:
+            raise OutOfCallsError(f"stopped with {self.remaining} calls left this month")
+        # Counted before it is sent, so a call that fails on the way counts too.
         self.calls += 1
+        response = self.client.get(f"https://{self.sport.host}/lines", params=dict(query))
         left = response.headers.get("X-CallLimit-Remaining", "")
         if left.isdigit():
             self.remaining = int(left)
@@ -220,6 +258,18 @@ class Fetcher:
         partial.write_bytes(response.content)
         partial.replace(path)
         return found
+
+    def _balance(self, client: httpx.Client) -> int:
+        """The calls left this month, from `/info`, which the sites document as costing
+        none."""
+        response = client.get(f"https://{self.sport.host}/info")
+        if response.status_code != httpx.codes.OK:
+            raise OutOfCallsError(f"/info answered {response.status_code}")
+        found = response.json()
+        left = found.get("remainingCalls") if isinstance(found, dict) else None
+        if not isinstance(left, int | float):
+            raise OutOfCallsError("/info did not say how many calls are left this month")
+        return int(left)
 
     def close(self) -> None:
         if self.client is not None:
@@ -299,9 +349,12 @@ class Dropped:
         self.reasons[reason] += 1
 
 
-def games(raw: Sequence[Mapping[str, Any]], provider: str, dropped: Dropped) -> list[Game]:
+def games(
+    raw: Sequence[Mapping[str, Any]], provider: str, dropped: Dropped, teams: str | None = None
+) -> list[Game]:
     """The games with a score and the provider's spread and total, from the favourite's
-    side, with its moneyline's fair chance where both moneylines agree with the spread."""
+    side, with its moneyline's fair chance where both moneylines agree with the spread.
+    Only those `teams` names, from `TEAMS`, where it is given."""
     found = []
     for row in raw:
         home, away = row.get("homeScore"), row.get("awayScore")
@@ -322,6 +375,8 @@ def games(raw: Sequence[Mapping[str, Any]], provider: str, dropped: Dropped) -> 
         if home == away:
             dropped("a tie")
             continue
+        if teams is not None and not _teams_kept(row, teams, dropped):
+            continue
         # The spread is the home team's, so the home team is the favourite below 0.
         side = 1.0 if spread < 0 else -1.0
         found.append(
@@ -336,6 +391,19 @@ def games(raw: Sequence[Mapping[str, Any]], provider: str, dropped: Dropped) -> 
             )
         )
     return found
+
+
+def _teams_kept(row: Mapping[str, Any], teams: str, dropped: Dropped) -> bool:
+    """Whether the game is one of those `teams` names, counting it where it is not."""
+    fbs = row.get("homeClassification") == FBS and row.get("awayClassification") == FBS
+    if teams == "all" or fbs == (teams == FBS):
+        return True
+    dropped(
+        "a team from outside FBS (read with --teams other)"
+        if not fbs
+        else "two FBS teams (read with --teams fbs)"
+    )
+    return False
 
 
 def _win(line: Mapping[str, Any], *, home_favoured: bool, dropped: Dropped) -> float | None:
@@ -485,6 +553,49 @@ def pair_log_likelihood(counts: Mapping[tuple[bool, bool], int], value: float) -
     )
 
 
+def win_counts(games: Sequence[Game]) -> Counter[tuple[float, bool, bool]]:
+    """How many games with the favourite's moneyline landed each way on who won and on the
+    total, by the moneyline's chance to a thousandth, leaving out a push on the total."""
+    return Counter(
+        (round(game.win, 3), game.margin > 0, game.points > game.line)
+        for game in games
+        if game.win is not None and game.points != game.line
+    )
+
+
+def win_log_likelihood(counts: Mapping[tuple[float, bool, bool], int], value: float) -> float:
+    """On the scale of chances, the favourite wins on the top `win` of the margin's, and the
+    over on the top half of the points'."""
+    return sum(
+        count
+        * math.log(
+            max(
+                rectangle(
+                    (1.0 - win, 1.0) if won else (0.0, 1.0 - win),
+                    (EVEN, 1.0) if over else (0.0, EVEN),
+                    value,
+                ),
+                1e-12,
+            )
+        )
+        for (win, won, over), count in counts.items()
+    )
+
+
+@dataclass(frozen=True)
+class Fitted:
+    """What a link is fitted on: the games counted by how they landed, and the
+    log-likelihood of those counts at a link."""
+
+    name: str
+    counts: Callable[[Sequence[Game]], Counter[Any]]
+    likelihood: Callable[[Mapping[Any, int], float], float]
+
+
+COVER = Fitted("the favourite covering with the over", pair_counts, pair_log_likelihood)
+WIN = Fitted("the favourite winning with the over", win_counts, win_log_likelihood)
+
+
 def fit(likelihood: Callable[[float], float]) -> tuple[float, float]:
     """The link that makes the games likeliest, with its standard error."""
     low, high = -LIMIT, LIMIT
@@ -519,20 +630,22 @@ class BandLink:
     games_after: int
 
 
-def links(games: Sequence[Game], edges: Sequence[float], split: int) -> list[BandLink]:
-    """Each band's link, fitted before the split and checked after it."""
+def links(
+    games: Sequence[Game], edges: Sequence[float], split: int, on: Fitted = COVER
+) -> list[BandLink]:
+    """Each band's link, fitted on `on` before the split and checked after it."""
     found = []
     for index, (name, part) in enumerate(_bands(games, edges)):
-        before = pair_counts([game for game in part if game.season <= split])
-        after = pair_counts([game for game in part if game.season > split])
+        before = on.counts([game for game in part if game.season <= split])
+        after = on.counts([game for game in part if game.season > split])
         if not before or not after:
             found.append(BandLink(band_name(index, edges), 0, math.inf, 0, 0, 0, math.inf, 0, 0, 0))
             continue
-        value, error = fit(partial(pair_log_likelihood, before))
-        gain = pair_log_likelihood(after, value) - pair_log_likelihood(after, 0.0)
+        value, error = fit(partial(on.likelihood, before))
+        gain = on.likelihood(after, value) - on.likelihood(after, 0.0)
         held = abs(value) >= 2.0 * error and gain > 0.0
         every = before + after
-        again, again_error = fit(partial(pair_log_likelihood, every))
+        again, again_error = fit(partial(on.likelihood, every))
         found.append(
             BandLink(
                 name,
@@ -550,11 +663,13 @@ def links(games: Sequence[Game], edges: Sequence[float], split: int) -> list[Ban
     return found
 
 
-def print_links(found: Sequence[BandLink], games: Sequence[Game], split: int) -> None:
+def print_links(
+    found: Sequence[BandLink], games: Sequence[Game], split: int, on: Fitted = COVER
+) -> None:
     seasons = sorted({game.season for game in games})
     print(
-        f"The link of the favourite's margin with the points, fitted on {seasons[0]}-{split} "
-        f"and checked on {split + 1}-{seasons[-1]}:"
+        f"The link of the favourite's margin with the points, from {on.name}, fitted on "
+        f"{seasons[0]}-{split} and checked on {split + 1}-{seasons[-1]}:"
     )
     for item in found:
         verdict = "holds" if item.before else "0"
@@ -766,8 +881,9 @@ def three_legs(
     before = [item.before for item in found]
     gain = three_log_likelihood(held, before) - three_log_likelihood(held, unlinked)
     print(
-        f"  On {split + 1}-{seasons[-1]} ({len(held):,} games, not seen in the fit), the links "
-        f"fitted before change the log-likelihood by {gain:+.2f} against 0."
+        f"  On {split + 1}-{seasons[-1]} ({len(held):,} games), the links fitted before and kept "
+        f"change the log-likelihood by {gain:+.2f} against 0. Those seasons chose which bands "
+        "keep a link, so this is no check apart from the link's own."
     )
     print("  The six parlays of those games, unlinked:")
     cells(held, unlinked)
@@ -818,17 +934,33 @@ def upsets(games: Sequence[Game], edges: Sequence[float], found: Sequence[BandLi
                 )
 
 
-def report(sport: Sport, raw: Sequence[Mapping[str, Any]], provider: str, split: int) -> None:
+# How the report names the games each of `TEAMS` reads.
+TEAMS_READ = {
+    FBS: ", games between two FBS teams",
+    "other": ", games with a team from outside FBS",
+    "all": "",
+}
+
+
+def report(
+    sport: Sport,
+    raw: Sequence[Mapping[str, Any]],
+    provider: str,
+    split: int,
+    teams: str | None = None,
+) -> None:
     dropped = Dropped()
-    found = games(raw, provider, dropped)
+    found = games(raw, provider, dropped, teams)
     if not found:
         print(f"No games with {provider}'s spread and total.")
         return
     seasons = sorted({game.season for game in found})
     post = sum(game.postseason for game in found)
+    which = "" if teams is None else TEAMS_READ[teams]
     print(
-        f"{sport.name.capitalize()}, {provider}'s lines, of unknown timing: {len(found):,} "
-        f"games from {seasons[0]} to {seasons[-1]}, {post:,} of them in the postseason."
+        f"{sport.name.capitalize()}, {provider}'s lines, of unknown timing{which}: "
+        f"{len(found):,} games from {seasons[0]} to {seasons[-1]}, {post:,} of them in the "
+        "postseason."
     )
     for reason, count in dropped.reasons.most_common():
         print(f"  Left out, {reason}: {count:,}")
@@ -837,6 +969,12 @@ def report(sport: Sport, raw: Sequence[Mapping[str, Any]], provider: str, split:
     print()
     fitted = links(found, sport.edges, split)
     print_links(fitted, found, split)
+    print()
+    print_links(links(found, sport.edges, split, WIN), found, split, WIN)
+    print(
+        "  The tool counts a moneyline with the total at the link fitted on the spread, and "
+        "where the two differ, only beside its own spread (Band.moneyline)."
+    )
     print()
     moneyline_with_spread(found, sport.edges)
     print()
@@ -866,6 +1004,9 @@ def main() -> None:
     parser.add_argument("--last", type=int)
     parser.add_argument("--split", type=int)
     parser.add_argument("--provider")
+    parser.add_argument(
+        "--teams", choices=TEAMS, help="college football's games, by the teams' division"
+    )
     parser.add_argument("--fetch", action="store_true", help="fetch what is not cached")
     parser.add_argument("--env-file", type=Path, help=f"a .env file with {KEY}")
     parser.add_argument("--most-calls", type=int, default=MOST_CALLS)
@@ -875,6 +1016,14 @@ def main() -> None:
     sport = SPORTS[args.sport]
     first = args.first or sport.first
     last = args.last or sport.last
+    if args.teams is not None and sport.teams is None:
+        sys.exit(f"{sport.name.capitalize()} gives no division to read games by.")
+    today = datetime.now(UTC).date()
+    if sport.ends(last) > today:
+        sys.exit(
+            f"The {last} season is not over until {sport.ends(last).isoformat()}: its answers "
+            "would be kept as if complete."
+        )
     folder = load_settings(env_file=args.env_file).cache_dir / sport.folder
     key = _key(os.environ, args.env_file) if args.fetch else None
     if args.fetch and key is None:
@@ -894,7 +1043,13 @@ def main() -> None:
     if args.providers:
         providers(raw)
         return
-    report(sport, raw, args.provider or sport.provider, args.split or sport.split)
+    report(
+        sport,
+        raw,
+        args.provider or sport.provider,
+        args.split or sport.split,
+        args.teams or sport.teams,
+    )
 
 
 if __name__ == "__main__":

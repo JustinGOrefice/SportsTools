@@ -15,7 +15,13 @@ from sportstools.promos.legs import Leg
 from sportstools.promos.models import ParlayBoost
 from sportstools.promos.optimizer import recommend
 from sportstools.promos.players import Players
-from sportstools.promos.report import PromoReport, log_command, log_values, render_text
+from sportstools.promos.report import (
+    PromoReport,
+    check_lines,
+    log_command,
+    log_values,
+    render_text,
+)
 from sportstools.promos.same_game import (
     NARROW_WIN_SPORTS,
     PROP_SPORTS,
@@ -26,7 +32,7 @@ from sportstools.promos.same_game import (
     check,
     game_spread,
     link_for,
-    side_total_link,
+    side_total_band,
 )
 from tests.promos.builders import (
     KICKOFF,
@@ -45,7 +51,7 @@ NBA = "basketball_nba"
 LOCAL_NOW = NOW.astimezone(ZoneInfo("America/New_York"))
 # How far a college football favourite's margin goes with the points once it gives more
 # than 21 points, from the favourite covering with the over.
-BLOWOUT = SIDE_TOTAL_LINKS[NCAAF][1][1]
+BLOWOUT = SIDE_TOTAL_LINKS[NCAAF][1].link
 
 
 # A game's moneyline, spread and total, which a boost that names player props names too.
@@ -92,16 +98,40 @@ def test_college_games_are_measured_for_sides_and_totals_but_not_props() -> None
     assert {NFL, NCAAB} == NARROW_WIN_SPORTS
 
 
+def link(sport: str, spread: float | None) -> float | None:
+    band = side_total_band(game(sport), spread)
+    return None if band is None else band.link
+
+
+def moneyline_counted(sport: str, spread: float) -> bool:
+    band = side_total_band(game(sport), spread)
+    assert band is not None
+    return band.moneyline
+
+
 def test_the_link_of_the_margin_with_the_points_is_the_sports_and_the_spreads() -> None:
-    assert side_total_link(game(NFL), None) == 0.0
-    assert side_total_link(game(NCAAB), 30.5) == 0.0
+    assert link(NFL, None) == 0.0
+    assert link(NCAAB, 30.5) == 0.0
     # College football's is 0 up to 21 points and linked past them, from either side.
-    assert side_total_link(game(NCAAF), 21.0) == 0.0
-    assert side_total_link(game(NCAAF), -21.5) == BLOWOUT
+    assert link(NCAAF, 21.0) == 0.0
+    assert link(NCAAF, -21.5) == BLOWOUT
     assert BLOWOUT > 0.0
-    # Without a spread, college football's band is not known.
-    assert side_total_link(game(NCAAF), None) is None
-    assert side_total_link(game(NBA), 3.5) is None
+    # Without a spread, a college sport's band is not known.
+    assert link(NCAAF, None) is None
+    assert link(NCAAB, None) is None
+    assert link(NBA, 3.5) is None
+
+
+def test_a_moneyline_goes_with_the_total_only_in_the_bands_it_was_measured_for() -> None:
+    assert moneyline_counted(NFL, 30.5)
+    # College basketball's favourite winning went with the under from 10 to 15 points.
+    assert moneyline_counted(NCAAB, 10.0)
+    assert not moneyline_counted(NCAAB, -10.5)
+    assert not moneyline_counted(NCAAB, 15.0)
+    assert moneyline_counted(NCAAB, 15.5)
+    # College football's, where the link is counted, did not go with it as the link says.
+    assert moneyline_counted(NCAAF, 21.0)
+    assert not moneyline_counted(NCAAF, 21.5)
 
 
 def test_the_games_spread_is_a_spread_legs_or_the_middle_of_its_books() -> None:
@@ -167,14 +197,21 @@ def test_a_blowouts_spread_and_total_are_listed_with_their_link() -> None:
     assert found.likely_price < found.separate_price
 
 
-def test_a_link_that_makes_the_legs_less_likely_does_not_lengthen_their_price() -> None:
+def test_in_a_blowout_only_the_legs_the_link_makes_likelier_are_listed() -> None:
+    # A game with a team from outside FBS, which the tool cannot tell apart, was linked
+    # more strongly, so the others' chance would be too high there.
     legs = Legs(game(NCAAF))
 
-    (found,) = listed(NCAAF, legs.favourite_covers, legs.under)
-
-    assert found.probability < 0.25
-    fair = legs.favourite_covers.fair_return * legs.under.fair_return
-    assert found.likely_price == pytest.approx(fair / 0.25)
+    assert listed(NCAAF, legs.favourite_covers, legs.under) == ()
+    assert listed(NCAAF, legs.underdog_covers, legs.over) == ()
+    assert listed(NCAAF, legs.favourite_wins, legs.favourite_covers, legs.under, count=3) == ()
+    (found,) = listed(NCAAF, legs.underdog_covers, legs.under)
+    assert found.link == BLOWOUT
+    assert found.probability == pytest.approx(copula.rectangle((0.0, 0.5), (0.0, 0.5), BLOWOUT))
+    # Unlinked, up to 21 points, either way is listed.
+    close = Legs(game(NCAAF, -6.5), point=-6.5)
+    (unlinked,) = listed(NCAAF, close.favourite_covers, close.under)
+    assert unlinked.probability == pytest.approx(0.25)
 
 
 def test_in_a_blowout_a_moneyline_goes_with_the_total_only_beside_the_favourites_spread() -> None:
@@ -196,14 +233,32 @@ def test_in_a_blowout_a_moneyline_goes_with_the_total_only_beside_the_favourites
     assert unlinked.probability == pytest.approx(0.3 * 0.5)
 
 
-def test_without_a_spread_read_a_college_football_moneyline_is_not_paired_with_the_total() -> None:
-    # Its link depends on the spread, so it is not known.
-    football = Legs(game(NCAAF, None))
-    basketball = Legs(game(NCAAB, None))
-
-    assert listed(NCAAF, football.favourite_wins, football.over) == ()
-    (found,) = listed(NCAAB, basketball.favourite_wins, basketball.over)
+def test_without_a_spread_read_a_college_moneyline_is_not_paired_with_the_total() -> None:
+    # Its band of the spread, and so how it goes with the total, is not known.
+    for sport in (NCAAF, NCAAB):
+        legs = Legs(game(sport, None))
+        assert listed(sport, legs.favourite_wins, legs.over) == ()
+    # The NFL has one band for every spread.
+    nfl = Legs(game(NFL, None))
+    (found,) = listed(NFL, nfl.favourite_wins, nfl.over)
     assert found.probability == pytest.approx(0.97 * 0.5)
+
+
+def test_from_10_to_15_points_a_basketball_moneyline_goes_with_the_total_by_its_spread() -> None:
+    legs = Legs(game(NCAAB, -12.5), point=-12.5, win=0.85)
+
+    assert listed(NCAAB, legs.favourite_wins, legs.over) == ()
+    assert listed(NCAAB, legs.underdog_wins, legs.under) == ()
+    # The favourite winning by less than the points is a moneyline its spread narrows.
+    assert listed(NCAAB, legs.favourite_wins, legs.underdog_covers, legs.over, count=3) == ()
+    (three,) = listed(NCAAB, legs.favourite_wins, legs.favourite_covers, legs.over, count=3)
+    assert three.probability == pytest.approx(0.25)
+    (pair,) = listed(NCAAB, legs.favourite_covers, legs.under)
+    assert pair.probability == pytest.approx(0.25)
+    # Outside those points, a moneyline goes with the total, unlinked.
+    close = Legs(game(NCAAB, -6.5), point=-6.5, win=0.7)
+    (found,) = listed(NCAAB, close.favourite_wins, close.over)
+    assert found.probability == pytest.approx(0.7 * 0.5)
 
 
 def test_a_narrow_win_is_listed_in_college_basketball_but_not_college_football() -> None:
@@ -276,6 +331,20 @@ CFB_CREDIT = (
     "unknown timing: they may not be the closing lines. Data provided by "
     "CollegeFootballData.com."
 )
+CBB_FOUND = (
+    "    On every season, though, a favourite giving 5 to 15 points covered or won with the "
+    "over a little less often than unlinked. Where it gives 10 to 15, winning with the over "
+    "held up on later seasons as less likely, so a moneyline goes with the total there only "
+    "beside its own spread."
+)
+CFB_FOUND = (
+    "    Where the favourite gives more than 21 points, only its spread with the over, or the "
+    "underdog's with the under, is listed, and a moneyline only beside its own spread: the "
+    "link was measured on games between two FBS teams, a game with a team from outside FBS, "
+    "which the tool cannot tell apart, was linked more strongly, and an upset did not go "
+    "with the total as the link says. A favourite giving 14 to 21 points covered with the "
+    "over a little more often than unlinked on every season too."
+)
 NO_NARROW_WIN = (
     "    In college football the favourite's moneyline with the underdog's spread is not "
     "listed: on past games the favourite won by less than the points less often than the "
@@ -287,13 +356,30 @@ def test_a_college_basketball_parlay_names_its_sport_and_where_it_was_measured()
     lines = report_lines(boost(NCAAB, legs=3), {NCAAB: [hoops()]})
 
     assert "    1. Home Team moneyline + Away Team +6.5 + Over 145.5" in lines
-    assert notes(lines)[:2] == [
+    assert notes(lines)[:3] == [
         (
-            "    In college basketball a game's margin and its total were measured as unlinked, "
-            "so the chance of the sides and the chance of the total multiply."
+            "    In college basketball a game's margin and its total are counted as unlinked, "
+            "since no link between them held up on later seasons, so the chance of the sides "
+            "and the chance of the total multiply."
         ),
+        CBB_FOUND,
         CBB_CREDIT,
     ]
+
+
+def test_with_no_total_listed_nothing_is_said_of_the_total() -> None:
+    sides = event(
+        book("fanduel", moneyline(-280, 230), spread(-110, -110, -6.5)),
+        book("draftkings", moneyline(-290, 235), spread(-110, -110, -6.5)),
+        sport=NCAAB,
+    )
+
+    lines = report_lines(boost(NCAAB), {NCAAB: [sides]})
+
+    assert "    1. Home Team moneyline + Away Team +6.5" in lines
+    assert CBB_FOUND not in lines
+    assert not any("its total" in line for line in notes(lines))
+    assert CBB_CREDIT in notes(lines)
 
 
 def sides_and_total(number: int, sport: str) -> Event:
@@ -317,19 +403,22 @@ def test_parlays_of_two_sports_have_each_sports_notes_in_the_order_listed() -> N
 
     sports = [parlay.event.sport for parlay in found[0].same_game]
     assert sorted(sports) == sorted([NFL, NCAAB])
-    named = {NFL: "the NFL", NCAAB: "college basketball"}
-    said = [line for line in notes(lines) if line.startswith("    In ")]
-    assert said == [
-        f"    In {named[sport]} a game's side and its total were measured as unlinked, so each "
-        "fair chance is the two legs' chances multiplied."
-        for sport in sports
-    ]
-    # The credit follows its own sport's note. The NFL's sources are in the README.
-    assert notes(lines) == [
-        line
-        for sport, note in zip(sports, said, strict=True)
-        for line in ([note, CBB_CREDIT] if sport == NCAAB else [note])
-    ]
+    said = {
+        NFL: [
+            "    In the NFL a game's side and its total were measured as unlinked, so each fair "
+            "chance is the two legs' chances multiplied."
+        ],
+        NCAAB: [
+            "    In college basketball a game's side and its total are counted as unlinked, "
+            "since no link between them held up on later seasons, so each fair chance is the "
+            "two legs' chances multiplied.",
+            CBB_FOUND,
+            CBB_CREDIT,
+        ],
+    }
+    # Each sport's notes, with the credit for its data, come in the order its parlays do.
+    # The NFL's sources are in the README.
+    assert notes(lines) == [line for sport in sports for line in said[sport]]
 
 
 def blowout(number: int = 1) -> Event:
@@ -354,15 +443,15 @@ def test_a_college_football_blowout_says_its_link_is_counted() -> None:
         f"       Fair chance {found.probability:.1%}. Apart, the legs make +300, or about "
     )
     assert " with their link counted. " in lines[start + 2]
-    assert notes(lines)[:3] == [
+    assert notes(lines)[:4] == [
         (
-            "    In college football a game's side and its total were measured as unlinked "
-            "where the favourite gives 21 points or fewer, so there each fair chance is the two "
-            "legs' chances multiplied. Where it gives more, its covering went with the over, a "
-            f"link of {BLOWOUT:+.2f}, which the fair chance counts, and a moneyline goes with "
-            "the total there only as the favourite's, beside its spread: an upset did not go "
-            "with the total as the link says."
+            "    In college football a game's side and its total are counted as unlinked where "
+            "the favourite gives 21 points or fewer, since no link held up there on later "
+            "seasons, so there each fair chance is the two legs' chances multiplied. Where it "
+            f"gives more, its covering went with the over, a link of {BLOWOUT:+.2f}, which the "
+            "fair chance counts."
         ),
+        CFB_FOUND,
         NO_NARROW_WIN,
         CFB_CREDIT,
     ]
@@ -371,12 +460,14 @@ def test_a_college_football_blowout_says_its_link_is_counted() -> None:
 def test_a_close_college_football_game_says_only_where_it_was_unlinked() -> None:
     lines = report_lines(boost(NCAAF, legs=3), {NCAAF: [hoops(1, NCAAF)]})
 
-    assert notes(lines)[:3] == [
+    assert notes(lines)[:4] == [
         (
-            "    In college football a game's margin and its total were measured as unlinked "
-            "where the favourite gives 21 points or fewer, so there the chance of the sides "
-            "and the chance of the total multiply."
+            "    In college football a game's margin and its total are counted as unlinked "
+            "where the favourite gives 21 points or fewer, since no link held up there on "
+            "later seasons, so there the chance of the sides and the chance of the total "
+            "multiply."
         ),
+        CFB_FOUND,
         NO_NARROW_WIN,
         CFB_CREDIT,
     ]
@@ -388,11 +479,17 @@ def test_a_college_parlay_is_logged_under_its_sport() -> None:
     found = check(entry, parlay, price(600))
 
     assert "--sport basketball_ncaab --note 'same-game parlay'" in log_command(found, entry)
+    # The price check says where the chance was measured, as the list does.
+    assert CBB_CREDIT in check_lines(found, entry, LOCAL_NOW)
     assert log_values(found, entry)["sport"] == NCAAB
     # The NFL is the log's own default, so its command names no sport.
     nfl = boost(NFL, legs=3)
     ((first, *_),) = [found.same_game for found in recommend([nfl], {NFL: [hoops(1, NFL)]}, NOW)]
     assert "--sport" not in log_command(check(nfl, first, price(600)), nfl)
+    assert not any(
+        "Data provided by" in line
+        for line in check_lines(check(nfl, first, price(600)), nfl, LOCAL_NOW)
+    )
     assert log_values(check(nfl, first, price(600)), nfl)["sport"] == NFL
 
 
@@ -441,7 +538,10 @@ def test_beside_a_prop_a_side_and_the_total_are_linked_only_as_measured() -> Non
     legs = Legs(game(NCAAF))
 
     assert same_game._pair_link(piece(legs.favourite_covers), piece(legs.over)) == BLOWOUT
-    assert same_game._pair_link(piece(legs.under), piece(legs.favourite_covers)) == -BLOWOUT
+    assert same_game._pair_link(piece(legs.under), piece(legs.underdog_covers)) == BLOWOUT
+    assert same_game._pair_link(piece(legs.under), piece(legs.favourite_covers)) is None
     assert same_game._pair_link(piece(legs.favourite_wins), piece(legs.over)) is None
+    close = Legs(game(NCAAF, -6.5), point=-6.5)
+    assert same_game._pair_link(piece(close.under), piece(close.favourite_covers)) == 0.0
     nba = Legs(game(NBA))
     assert same_game._pair_link(piece(nba.favourite_covers), piece(nba.over)) is None

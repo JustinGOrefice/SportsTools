@@ -2293,28 +2293,32 @@ chose for them under "Phase 0 findings":
   CollegeFootballData's documented `/lines` operation, which gives each game's final score
   with each provider's spread, total and moneylines, through the owner's own free key,
   `CFBD_API_KEY`. Neither site calls these closing lines, so everything here rests on
-  lines of unknown timing, and the report says so beside every college parlay. One
-  provider is read for each sport. In college basketball it is teamrankings, which has all
-  three markets for 2013 to 2023, the most seasons of any; the consensus has them only for
-  2018 to 2023. In college football it is Bovada, with spreads and totals for 2019 to 2025
-  and moneylines from 2021; the consensus there has no moneylines, and DraftKings' and ESPN
-  Bet's start in 2023. The lines carry no price for either side of a spread or a total, so
-  each side counts as an even chance; the moneylines' margin is removed by the power
-  method, as the tool does. Bowl games and the basketball tournaments count like any other
-  game, and on their own they show no link (below). A game is left out with no score, no
-  line from the provider, no spread or no total, a spread of 0, or a push on a leg being
-  measured. Its moneylines alone are left out where they are missing or make the other
-  team the favourite, a sign that they and the spread were taken at different times: 866
-  basketball games and 164 football games. Fetching took 97 of the free tier's 1,000 calls
-  a month: 70 for basketball's 2013 to 2026 seasons, a month or two at a time, 26 for
-  football's 2013 to 2025, their regular seasons and postseasons apart, and one to check
-  an answer's shape first. The answers are kept in the tool's cache, outside the
-  repository, and nothing fetched is committed: only these figures.
+  lines of unknown timing, and the report says so beside every college parlay and on the
+  price check. One provider is read for each sport. In college basketball it is
+  teamrankings, which has all three markets for 2013 to 2023, the most seasons of any; the
+  consensus has them only for 2018 to 2023. In college football it is Bovada, with spreads
+  and totals for 2019 to 2025 and moneylines from 2021; the consensus there has no
+  moneylines, and DraftKings' and ESPN Bet's start in 2023. The lines carry no price for
+  either side of a spread or a total, so each side counts as an even chance; the
+  moneylines' margin is removed by the power method, as the tool does. Bowl games and the
+  basketball tournaments count like any other game, and on their own they show no link
+  (below). College football is read on games between two FBS teams: those with a team
+  from outside FBS, 393 of Bovada's, are read apart (below). A game is left out with no
+  score, no line from the provider, no spread or no total, a spread of 0, or a push on a
+  leg being measured. Its moneylines alone are left out where they are missing or make the
+  other team the favourite, a sign that they and the spread were taken at different
+  times: 866 basketball games and 163 football games. Fetching took 97 of the free tier's
+  1,000 calls a month: 70 for basketball's 2013 to 2026 seasons, a month or two at a time,
+  26 for football's 2013 to 2025, their regular seasons and postseasons apart, and one to
+  check an answer's shape first. The script's default seasons take 69 of those. Before its
+  first call a run now asks the site's `/info`, which costs no call, how many are left. The
+  answers are kept in the tool's cache, outside the repository, and nothing fetched is
+  committed: only these figures.
 - **The side with the total.** Counted as won or lost, the favourite covering with the over
-  has a correlation of -0.006 ± 0.005 across 45,439 basketball games and +0.059 ± 0.014
-  across 4,924 football games, and the favourite winning with the over -0.013 ± 0.005
-  across 46,365 and +0.006 ± 0.014 across 5,023. Postseason games alone give -0.021 ±
-  0.029 across 1,202 and -0.019 ± 0.061 across 267. The link the tool takes, the latent
+  has a correlation of -0.006 ± 0.005 across 45,439 basketball games and +0.043 ± 0.015
+  across 4,539 football games, and the favourite winning with the over -0.013 ± 0.005
+  across 46,365 and +0.004 ± 0.015 across 4,633. Postseason games alone give -0.021 ±
+  0.029 across 1,202 and -0.023 ± 0.063 across 256. The link the tool takes, the latent
   correlation of the favourite's margin with the points, was fitted band by band of the
   spread, set beforehand at 5 points wide in basketball and 7 in football, on the favourite
   covering with the over, on earlier seasons, and checked on the later ones by how much it
@@ -2329,36 +2333,84 @@ chose for them under "Phase 0 findings":
   | Basketball, 10 to 15 | -0.029 ± 0.027 (3,295) | +3.10 (3,635) | -0.059 ± 0.019 | 0 |
   | Basketball, 15 to 20 | -0.044 ± 0.044 (1,274) | -2.44 (1,592) | +0.015 ± 0.029 | 0 |
   | Basketball, over 20 | +0.166 ± 0.055 (790) | -0.88 (1,263) | +0.109 ± 0.034 | 0 |
-  | Football, up to 7 points | -0.017 ± 0.049 (1,009) | -0.41 (1,149) | +0.015 ± 0.034 | 0 |
-  | Football, 7 to 14 | -0.111 ± 0.063 (605) | -3.42 (591) | -0.021 ± 0.045 | 0 |
-  | Football, 14 to 21 | +0.096 ± 0.080 (377) | +1.91 (352) | +0.140 ± 0.057 | 0 |
-  | Football, over 21 | +0.335 ± 0.070 (432) | +18.16 (409) | +0.401 ± 0.048 | +0.401 |
+  | Football, up to 7 points | -0.006 ± 0.050 (988) | -0.10 (1,134) | +0.013 ± 0.034 | 0 |
+  | Football, 7 to 14 | -0.102 ± 0.065 (584) | -2.71 (573) | -0.020 ± 0.046 | 0 |
+  | Football, 14 to 21 | +0.130 ± 0.083 (349) | +2.40 (318) | +0.166 ± 0.060 | 0 |
+  | Football, over 21 | +0.237 ± 0.086 (309) | +8.33 (284) | +0.320 ± 0.060 | +0.320 |
 
   Basketball is fitted on 2013 to 2018 and checked on 2019 to 2023; football on 2019 to
-  2022 and checked on 2023 to 2025. So college basketball is unlinked, as the NFL is, and
-  in college football a favourite giving more than 21 points covers with the over more
-  often than unlinked chances say: across those 841 games both came in 33.5% of the time,
-  where unlinked chances gave 27.0%.
-- **Other providers agree, for nothing more.** Read the same way from the cache, college
-  football's link past 21 points held on every provider with enough seasons:
-  teamrankings' for 2013 to 2022 at +0.298 ± 0.045 (1,085 games), the consensus's for 2017
-  to 2023 at +0.284 ± 0.047 (989), DraftKings' for 2023 to 2025 at +0.364 ± 0.081 (312)
-  and ESPN Bet's at +0.393 ± 0.057 (592). Every one of them put 14 to 21 points between
-  +0.14 and +0.24 on every season, and ESPN Bet's check held it, but Bovada's did not, so
-  it stays 0. In basketball every provider put over 20 points between +0.10 and +0.18 on
-  every season (teamrankings +0.109 ± 0.034, the consensus +0.117 ± 0.044, numberfire
-  +0.103 ± 0.041, ESPN BET's for 2023 to 2026 +0.184 ± 0.043), but only ESPN BET's check
-  held it, so it stays 0 too. The consensus's check held -0.075 for 10 to 15 points, which
-  teamrankings' did not.
+  2022 and checked on 2023 to 2025. In college football a favourite giving more than 21
+  points covers with the over more often than unlinked chances say: across those 593
+  games both came in 32.0% of the time, where unlinked chances gave 26.9%. Elsewhere no
+  link held, so the tool counts the two as unlinked. That is not the NFL's finding, a link
+  measured near 0 on every season: in basketball, a favourite giving 5 to 15 points
+  leans a little the other way (-0.031 and -0.059 on every season, and the later seasons
+  agreed with the earlier fits), and in football one giving 14 to 21 leans with the over
+  (+0.166), but neither earlier fit was two errors from 0. Those go to the owner (below).
+- **The moneyline with the total.** The tool counts a moneyline with the total at the link
+  fitted on the spread, so the same fit and check was run on the favourite winning with
+  the over, from each game's moneyline:
+
+  | Band | Fitted before (games) | Later seasons (games) | Every season | Held |
+  | --- | --- | --- | --- | --- |
+  | Basketball, up to 5 points | +0.001 ± 0.017 (8,474) | +0.00 (9,975) | +0.001 ± 0.012 | no |
+  | Basketball, 5 to 10 | -0.027 ± 0.021 (6,865) | +2.86 (7,445) | -0.043 ± 0.015 | no |
+  | Basketball, 10 to 15 | -0.082 ± 0.036 (3,246) | +1.14 (3,494) | -0.070 ± 0.025 | yes |
+  | Basketball, 15 to 20 | -0.228 ± 0.194 (269) | -10.91 (1,463) | +0.063 ± 0.063 | no |
+  | Basketball, over 20 | too few (19) | (833) | +0.124 ± 0.128 | no |
+  | Football, up to 7 points | +0.098 ± 0.062 (633) | -0.20 (1,050) | +0.065 ± 0.039 | no |
+  | Football, 7 to 14 | -0.182 ± 0.088 (365) | -7.95 (570) | +0.005 ± 0.055 | no |
+  | Football, 14 to 21 | +0.165 ± 0.121 (231) | +1.18 (319) | +0.186 ± 0.089 | no |
+  | Football, over 21 | -0.081 ± 0.196 (118) | +0.23 (203) | -0.108 ± 0.131 | no |
+
+  Few big basketball favourites had a moneyline before 2019, and Bovada's football
+  moneylines start in 2021, so the earlier fits rest on fewer games. In basketball, where
+  the favourite gives 10 to 15 points, winning with the over held up as less likely, a
+  link of -0.070 that the tool does not count, so a moneyline goes with the total there
+  only beside its own spread, which it does not narrow. In football past 21 points the
+  favourite winning did not go with the over as covering did.
+- **Games with a team from outside FBS.** On Bovada's lines for 2020 to 2025, 393 college
+  football games had a team from outside FBS: 332 with an FBS team, nearly all an FCS team
+  visiting, and 61 between two FCS teams; 353 of them were in a season's first four weeks.
+  In 248 the favourite gave more than 21 points. There the link is
+  stronger: fitted on 2020 to 2022 at +0.565 ± 0.108 (123 games), it raised the
+  log-likelihood of 2023 to 2025 (125 games) by 10.66, and on every season it is +0.582 ±
+  0.075. Read together with the games between two FBS teams, as this entry first had it,
+  the band came to +0.401 ± 0.048 across 841 games, which counted a favourite covering
+  with the over about 4.6% too likely in a game between two FBS teams. Bovada's lines on
+  such games swung by season (none in 2019, 108 in 2021, 6 in 2024, 126 in 2025). The
+  split by division was made after a review saw it. The tool cannot tell these games
+  apart, since The Odds API names only the teams, so it counts +0.320 for every game past
+  21 points and lists only the legs that link makes likelier: the favourite's spread with
+  the over, or the underdog's with the under. In a game with an FCS team those come out a
+  little less likely than they were, the cautious side, and the others, which would come
+  out too likely, are not listed.
+- **Other providers agree, for nothing more.** Read the same way from the cache, each on
+  its own seasons, fitted on the earlier ones and checked on the later, as `--first`,
+  `--last` and `--split` give them. In college football, between two FBS teams, the link
+  past 21 points held on every one: teamrankings' for 2013 to 2022, split after 2017,
+  +0.298 ± 0.045 on every season (1,085 games; it has lines only for games between two
+  FBS teams); the consensus's for 2017 to 2023, split after 2019, +0.253 ± 0.061 (609);
+  DraftKings' for 2023 to 2025, split after 2024, +0.341 ± 0.093 (239); and ESPN Bet's,
+  split the same, +0.423 ± 0.090 (230). For 14 to 21 points every one leans with the over
+  on every season, +0.164 to +0.298, but none held: each earlier fit was within two errors
+  of 0 or the later seasons disagreed. In college basketball, with teamrankings split
+  after 2018, the consensus's 2018 to 2023 after 2020, numberfire's 2013 to 2021 after
+  2017 and ESPN BET's 2023 to 2026 after 2024: over 20 points every one put the link
+  between +0.10 and +0.18 on every season, but only ESPN BET's check held it. From 5 to 15
+  points every one leans the other way, -0.020 to -0.075 on every season; the consensus's
+  check held -0.075 for 10 to 15 points (at a split after 2018 its earlier fit rests on
+  one season and does not), and its winning with the over held -0.054 for 5 to 10. The
+  others' winning with the over for 10 to 15, -0.050 to -0.076, did not hold.
 - **The moneyline with the spread**, on half-point spreads with both moneylines, as
   `scripts/same_game_sides.py` checks the NFL's. How often both won, against the chance
   `sides_chance` works out from the two legs:
 
-  | Pairing | Basketball, 22,123 games | Its chance | Football, 1,754 games | Its chance |
+  | Pairing | Basketball, 22,123 games | Its chance | Football, 1,703 games | Its chance |
   | --- | --- | --- | --- | --- |
   | Favourite's moneyline + its spread | 50.5% ± 0.3 | 50.0% | 51.3% ± 1.2 | 50.0% |
-  | Underdog's moneyline + its spread | 27.2% ± 0.3 | 28.0% | 26.1% ± 1.1 | 25.2% |
-  | Favourite's moneyline + underdog's spread | 22.3% ± 0.3 | 22.0% | 22.6% ± 1.0 | 24.8% |
+  | Underdog's moneyline + its spread | 27.2% ± 0.3 | 28.0% | 26.3% ± 1.1 | 25.4% |
+  | Favourite's moneyline + underdog's spread | 22.3% ± 0.3 | 22.0% | 22.4% ± 1.0 | 24.6% |
   | Underdog's moneyline + favourite's spread | 0% | 0% | 0% | 0% |
 
   The first two are each one leg's own chance: basketball's underdogs won a little less
@@ -2367,50 +2419,63 @@ chose for them under "Phase 0 findings":
   chances added less 1, so a small error in either moves it most. In basketball it is 0.8
   errors from its chance, and no band of spreads or third of the seasons is further than
   the closest games, up to 5 points, at 2.0 errors under. In football it came in 2.2 errors
-  short, 2.7 in the 7 to 14 band, and short on DraftKings' lines (1.2 errors) and ESPN
-  Bet's (1.9) as well. So it is listed in college basketball and not in college football
+  short, 2.8 in the 7 to 14 band, and short on DraftKings' lines (1.3 errors) and ESPN
+  Bet's (1.4) as well. So it is listed in college basketball and not in college football
   (`NARROW_WIN_SPORTS`). The bar of two errors on every game was set after the first run
   had shown these figures.
 - **Three legs**, as `scripts/same_game_three_legs.py` checks the NFL's: the six cells of a
   game's moneyline, half-point spread and total, on the games with both moneylines and no
-  push on the total. In basketball, on 2019 to 2023 (12,407 games, not seen in the fit),
-  the links fitted before, all 0, leave the log-likelihood where 0 does, and each cell is
-  within 1.82 errors of what happened. In football, on 2023 to 2025 (1,091 games), the
-  links fitted before raise the log-likelihood by 1.77 against 0. Unlinked, the
-  favourite's moneyline and spread with the over came in 309 times where 272.8 were
-  expected, 2.5 errors over, and the narrow win with the over 112 times where 138.7 were,
-  2.5 under; with the links, about 2.0 errors each. The narrow win is not listed, and the
-  other is counted short of what happened, the cautious side.
+  push on the total, on the later seasons. Those seasons also chose which bands keep a
+  link, so this is no check of the link apart from the table above: it shows how the six
+  parlays land. In basketball, on 2019 to 2023 (12,407 games), the links kept, all 0,
+  leave the log-likelihood where 0 does, and each cell is within 1.82 errors of what
+  happened. In football, on 2023 to 2025 (1,052 games), the links kept raise the
+  log-likelihood by 2.00 against 0. Unlinked, the favourite's moneyline and spread with the
+  over came in 299 times where 263.0 were expected, 2.6 errors over, and the narrow win
+  with the over 106 times where 131.9 were, 2.5 under; with the links, 2.2 errors each. The
+  narrow win is not listed, and the other is counted short of what happened, the cautious
+  side.
 - **What is used.** `SIDE_TOTAL_LINKS` in `src/sportstools/promos/same_game.py` keeps each
-  sport's link by band of the spread: 0 for the NFL and college basketball, and for college
-  football 0 up to 21 points and +0.401 past them. Where it is not 0, a moneyline goes with
-  the total only as the favourite's, beside its spread, which it does not narrow: the link
-  was fitted on the favourite covering, and of the 349 games past 21 points with
-  moneylines, the underdog won with the over 12 times, where unlinked chances gave 7.4 and
-  the link 2.8. A college football moneyline with the total in a game whose spread was not
-  read is not listed, since its band is not known. Where the link makes the legs likelier,
-  the parlay is ranked at the likely price it gives, as a prop's link is; where it makes
-  them less likely, the price is held at the legs multiplied.
+  sport's bands of the spread, each with its link and whether a moneyline goes with the
+  total at it. The NFL's is 0 with a moneyline. College basketball's is 0 throughout, with
+  a moneyline except from 10 to 15 points. College football's is 0 up to 21 points, and
+  +0.320 past them, without a moneyline: of the 321 games past 21 points with moneylines,
+  the underdog won with the over 12 times, where unlinked chances gave 6.9 and the link
+  3.3. Without a moneyline, a moneyline goes with the total only beside its own team's
+  spread, which it does not narrow. Where the link is not 0, only the legs it makes
+  likelier are listed (above). A college moneyline with the total in a game whose spread
+  was not read is not listed, since its band is not known. Where the link makes the legs
+  likelier, the parlay is ranked at the likely price it gives, as a prop's link is.
 - **What is listed.** A parlay boost that covers college basketball or college football
   lists those games' parlays beside the NFL's, as above. The report names the sport in
-  each note, says that its lines were of unknown timing, and credits the site: "Data
-  provided by CollegeBasketballData.com." or "Data provided by CollegeFootballData.com.",
-  as their terms suggest. A bet logged from one, by the command it prints or from the
-  web app, is logged under its sport. A boost that names player props says that none are
-  paired in college games, and an NBA boost still says that none of its same-game parlays
-  are listed. It was tested on made-up games and prices only.
+  each note, says that its lines were of unknown timing and what the data lean towards
+  beyond the links counted, and credits the site: "Data provided by
+  CollegeBasketballData.com." or "Data provided by CollegeFootballData.com.", as their terms
+  suggest. The price check for a college parlay, on the command line and on the web page,
+  says the same about the lines and gives the credit. A bet logged from one, by the command
+  it prints or from the web app, is logged under its sport. A boost that names player
+  props says that none are paired in college games, and an NBA boost still says that none
+  of its same-game parlays are listed. Sleeper's player list is read only for a boost that
+  names player props in the NFL. It was tested on made-up games and prices only.
 - **Left out.** Player props in college games: how a prop goes with its game was measured
   only for the NFL, and Pennsylvania may not allow college player props at all ("Phase 0
   findings"). The NBA, which waits for closing lines. Same-game parlays across several
   games (SGP+ and SGPx), which stay open in #188.
-- **For the owner.** Three figures the checks left at 0, or out, though the data lean the
-  other way: college football's link for 14 to 21 points, near +0.14 on every season and
-  on every provider; college basketball's for over 20 points, near +0.11; and college
-  football's narrow win, which DraftKings' and ESPN Bet's lines put within two errors. With
-  the two links at 0, a favourite covering with the under, or an underdog covering with
-  the over, is counted a little likelier in those bands than the data say. Whether to
-  count those links, or to list no side with the total in those bands, and whether to list
-  the narrow win in college football, are the owner's to decide.
+- **For the owner.** Figures the checks left at 0, or out, though the data lean the other
+  way: college football's link for 14 to 21 points, +0.166 on every season and +0.16 to
+  +0.30 on every provider; college basketball's for 5 to 10 and 10 to 15 points, -0.031
+  and -0.059 on every season and negative on every provider, with the consensus's check
+  holding 10 to 15; college basketball's over 20 points, near +0.11; and college
+  football's narrow win, which DraftKings' and ESPN Bet's lines put within two errors.
+  With those links at 0, in football's 14 to 21 band a favourite covering with the under,
+  or an underdog covering with the over, is counted a little likelier than the data say,
+  and in basketball's 5 to 15 band the favourite with the over and the underdog with the
+  under are. College basketball's moneyline with the total from 10 to 15 points, whose
+  link of -0.070 held, is left out rather than counted. And games with a team from outside
+  FBS, which the tool cannot tell apart, link past 21 points at about +0.58, not +0.32.
+  Whether to count any of these links, to list no side with the total in those bands, to
+  list the narrow win in college football, or to find a way to tell the games with an FCS
+  team apart, are the owner's to decide.
 
 ### Phase 6: Smart bets and tracking
 

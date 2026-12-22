@@ -59,8 +59,8 @@ from sportstools.promos.same_game import (
     PROP_SPORTS,
     SameGameParlay,
     candidates,
+    covers_prop_sport,
     lists_same_game,
-    pairs_props,
 )
 from sportstools.promos.valuation import Position
 
@@ -501,7 +501,7 @@ def _props_said(
     pairs = parlay.parlay_type != "across_games" and lists_same_game(parlay)
     player_props = [market for market in props if not alternate_line(market)]
     if player_props and pairs:
-        if pairs_props(parlay) and (unpaired := _unpaired(player_props, players)):
+        if covers_prop_sport(parlay) and (unpaired := _unpaired(player_props, players)):
             said.append(unpaired)
         if unpropped := [
             SPORT_NAMES.get(sport, sport)

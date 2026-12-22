@@ -362,6 +362,25 @@ def test_the_smart_bets_count_a_push_and_say_when_its_chance_could_not_be_read()
     assert read.push_error is None
 
 
+def test_only_props_in_a_sport_whose_same_game_parlays_pair_them_ask_for_the_players() -> None:
+    # Props are paired with their games in the NFL alone, so an NBA boost on them reads
+    # them for its legs but has no player to place.
+    nba = promotion(
+        "parlay_boost", boost=50, legs=2, max_stake=25, sport="basketball_nba", markets=PROPS
+    )
+    both = promotion(
+        "parlay_boost",
+        boost=50,
+        legs=2,
+        max_stake=25,
+        sport=["basketball_nba", NFL],
+        markets=PROPS,
+    )
+
+    assert not pairs_props([nba], EVERYTHING)
+    assert pairs_props([both], EVERYTHING)
+
+
 def test_a_profit_boost_that_takes_parlays_pairs_its_props() -> None:
     either = promotion(
         "profit_boost", boost=25, max_stake=10, parlays=True, markets=["totals", *PROPS]

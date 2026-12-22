@@ -8,8 +8,8 @@ covers, the underdog's moneyline with its points wins when it wins, and the favo
 moneyline with the underdog's points wins when the favourite wins by less than the
 points. That splits the margin three ways, and the total splits the points two ways, so
 every three-leg parlay that can win is one of six cells. The tool counts each cell's
-chance from the books' chances for the legs, with the margin and the points linked by
-`SIDE_TOTAL_LINK` in `src/sportstools/promos/same_game.py`.
+chance from the books' chances for the legs, with the margin and the points linked as
+`SIDE_TOTAL_LINKS` has it for the NFL, in `src/sportstools/promos/same_game.py`.
 
 This checks that on nflverse's public schedules (CC BY 4.0), with the closing lines and
 prices they carry, from --first to --last. It fits the link on the seasons up to --split

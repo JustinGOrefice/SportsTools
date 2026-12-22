@@ -571,8 +571,14 @@ def test_a_college_parlay_logged_from_the_page_is_logged_under_its_sport(
     (logged,) = read_log(settings.bets_file)
     assert logged.sport == COLLEGE
     assert same_game(logged)
-    # The command the check prints logs the same bet, under the same sport.
-    command = check(client, promotion="College boost", pair=PAIR).json()["log"]["command"]
+    # The command the check prints logs the same bet, under the same sport, and the check
+    # says where the chance was measured.
+    checked = check(client, promotion="College boost", pair=PAIR).json()
+    assert any(
+        line.endswith("Data provided by CollegeBasketballData.com.")
+        for line in flat(checked["lines"])
+    )
+    command = checked["log"]["command"]
     assert f"--sport {COLLEGE}" in command
     settings.bets_file.unlink()
     command_line(*shlex.split(command)[3:])

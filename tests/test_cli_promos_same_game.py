@@ -396,6 +396,12 @@ def test_a_college_basketball_parlay_is_listed_checked_and_logged_under_its_spor
     assert run(settings, odds_api, *args) == 0
     lines = capsys.readouterr().out.splitlines()
     assert "  Stake: $25.00, with the 30% boost" in lines
+    # The check says where the chance was measured, as the list does.
+    assert (
+        "    College basketball was measured on CollegeBasketballData's betting lines, which "
+        "are of unknown timing: they may not be the closing lines. Data provided by "
+        "CollegeBasketballData.com."
+    ) in lines
     words = shlex.split(lines[-1])[3:]
     assert words[words.index("--sport") + 1] == COLLEGE
     assert main(words, settings=settings, odds=odds_api.client()) == 0
