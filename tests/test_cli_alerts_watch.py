@@ -16,6 +16,7 @@ from sportstools.projections.models import Dataset, Schedule
 from sportstools.promos.models import PENNSYLVANIA
 from sportstools.push import command, notify
 from sportstools.push.command import Leagues
+from sportstools.push.watch import device_name
 from sportstools.push.webpush import PUSH_KEY, PushKey, Subscription, decode
 from sportstools.store import FILE_NAME, Store, StoreError
 from tests.fakes import LEAGUE_ID, FakeSleeper, game, set_week, standard_dataset
@@ -60,14 +61,16 @@ class Clock:
 
 
 class PushService:
-    """Stands in for the push service: answers 201 and keeps each request."""
+    """Stands in for the push service: answers 201, or 500 to the endpoints in `failing`,
+    and keeps each request."""
 
     def __init__(self) -> None:
         self.requests: list[httpx.Request] = []
+        self.failing: set[str] = set()
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
-        return httpx.Response(201)
+        return httpx.Response(500 if str(request.url) in self.failing else 201)
 
     def client(self) -> httpx.Client:
         return httpx.Client(transport=httpx.MockTransport(self.handler))
@@ -232,7 +235,7 @@ def test_a_device_turned_on_since_gets_the_alerts_with_no_game_sent_before_alone
         f"{WATCHING}\n"
         "Next check at Mon Dec 21, 7:15 PM EST, before the kickoff at Mon Dec 21, 8:15 PM EST.\n"
         "Checked at Mon Dec 21, 7:15 PM EST, before the kickoff at Mon Dec 21, 8:15 PM EST: the "
-        "alerts with no game sent earlier this week, for 1 device that has not had them, such as "
+        "alerts with no game found earlier this week, for 1 device that has not had them, such as "
         "one that turned notifications on since:\n"
         "1 lineup alert for week 15\n"
         "Synthetic League, FLEX: Nobody starts here.\n"
@@ -253,6 +256,46 @@ def test_a_device_turned_on_since_gets_the_alerts_with_no_game_sent_before_alone
         "url": "/#/alerts",
         "tag": "lineup-2026-15-missed",
     }
+
+
+def test_a_device_whose_push_service_fails_all_week_is_told_of_at_the_last_check(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert settings.data_dir is not None
+    store = Store(settings.data_dir / FILE_NAME)
+    store.save_device(PHONE, KICKOFF - timedelta(days=1))
+    store.save_device(TABLET, KICKOFF - timedelta(days=1))
+    # The tablet's push service cannot take a notification all week.
+    push_service.failing = {TABLET.endpoint}
+
+    code = watch(sleeper, settings, monkeypatch, until=MONDAY_NIGHT, dataset=with_monday_night())
+
+    assert code == 0
+    out = capsys.readouterr().out
+    # Sunday's empty slot reaches the phone alone.
+    assert (
+        "Synthetic League, FLEX: Nobody starts here.\n"
+        "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 500.\n"
+    ) in out
+    # Monday's check, the week's last, sends it to the tablet alone, which the notifier
+    # counts as a failure, so the line says what comes of it.
+    assert (
+        "Checked at Mon Dec 21, 7:15 PM EST, before the kickoff at Mon Dec 21, 8:15 PM EST: the "
+        "alerts with no game found earlier this week, for 1 device that has not had them, such "
+        "as one that turned notifications on since:\n"
+        "1 lineup alert for week 15\n"
+        "Synthetic League, FLEX: Nobody starts here.\n"
+        "Not sent: its push service answered HTTP 500. A device whose push service could not "
+        "take them does not get them, since no check is left this week.\n"
+    ) in out
+    # The phone alone is kept as having had it.
+    assert store.sent_tags("lineup-2026-15-device-") == [
+        f"lineup-2026-15-device-{device_name(PHONE.endpoint)}"
+    ]
 
 
 def test_without_a_key_no_device_is_sent_the_alerts_with_no_game_alone(

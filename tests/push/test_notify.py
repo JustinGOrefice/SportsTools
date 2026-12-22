@@ -174,6 +174,9 @@ def test_a_device_that_could_not_be_reached_is_named_and_kept(store: Store) -> N
         "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 500.",
         reached=1,
         endpoints=(PHONE.endpoint,),
+        # Counted apart from a device that had turned notifications off, which the alerts
+        # watch does not say gets them later.
+        failed=1,
     )
     assert store.devices() == [PHONE, LAPTOP]
 
@@ -183,7 +186,7 @@ def test_when_no_device_got_it_a_later_try_may_do_better(store: Store) -> None:
 
     sent = notifier(store, PushServices(phone=503)).send(NOTE, timedelta(hours=1))
 
-    assert sent == Sent("Not sent: its push service answered HTTP 503.", again=True)
+    assert sent == Sent("Not sent: its push service answered HTTP 503.", again=True, failed=1)
 
 
 def test_without_devices_or_a_store_nothing_is_sent(store: Store) -> None:

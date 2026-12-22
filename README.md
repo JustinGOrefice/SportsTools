@@ -372,12 +372,16 @@ Sent to 1 device.
   game went out, gets those still found at the next check: one notification titled for the
   week, held until the week's last kickoff, and sent to it alone. One fixed since is left
   out, the devices that had them get nothing more, and an alert with no game found later
-  goes to every device, as above. A device whose push service could not take them gets
-  them at the next check the same way. The check's line says so after the round's own,
-  starting "The alerts with no game sent earlier this week, for 1 device that has not had
-  them". A device turned on after the week's last check, such as during Monday night's
-  game, gets nothing more that week, since nothing more is checked: the Alerts page has
-  them, and from the next week it gets the alerts as every device does.
+  goes to every device, as above. The check's line shows that notification after the
+  round's own, starting "The alerts with no game found earlier this week, for 1 device that
+  has not had them". A device whose push service could not take them gets them at the next
+  check the same way, and the line says so, or that no check is left this week. A new
+  device counts as having had them only once it has had every one still found: one that a
+  check's new alert with no game reached, but not the earlier ones, or the other way round,
+  gets them all at the next check, so it may show one of them twice. A device turned on
+  after the week's last check, such as during Monday night's game, gets nothing more that
+  week, since nothing more is checked: the Alerts page has them, and from the next week it
+  gets the alerts as every device does.
 - The lineups are read from Sleeper again at each check. The injury statuses are as old as
   Sleeper's player list, which is fetched at most once a day. With `refresh --watch`
   running, as on the server, it is fetched at 11:40 AM each day, so the check before the
@@ -400,12 +404,14 @@ Sent to 1 device.
   still flagged is sent again before his own game all the same, as above. What reached no
   device is not kept, as with the digest, so a round that sent nothing, or nothing that
   reached a device, is checked again by a watch started before its kickoff, which sends
-  only what no device has got. A watch started between a round's tries checks it at once,
-  with its three tries afresh. When what was sent cannot be kept, the line it prints says
-  so, and it is kept at the next check that can. While the store cannot be read, a round
-  due then is checked and printed but not sent, since what was sent before cannot be known,
-  and tried again 5 minutes later, as when no device could be reached. While the devices
-  cannot be read, the line says so, and one turned on since waits for the next check.
+  only what no device has got. An alert with no game that reached no device, as when none
+  had notifications on, is kept once a device turned on since gets it. A watch started
+  between a round's tries checks it at once, with its three tries afresh. When what was
+  sent cannot be kept, the line it prints says so, and it is kept at the next check that
+  can. While the store cannot be read, a round due then is checked and printed but not
+  sent, since what was sent before cannot be known, and tried again 5 minutes later, as
+  when no device could be reached. While the devices cannot be read, the line says so, and
+  one turned on since waits for the next check.
 - Without a key for notifications it only prints what it would send, and leaves the store
   alone, so one that cannot be read holds nothing back.
 

@@ -11,7 +11,7 @@ import pytest
 from sportstools.lineup.alerts import AlertReport, GameWeek, Problem, TeamAlerts, find_alerts
 from sportstools.projections.models import Game, Schedule
 from sportstools.projections.nflverse import NflverseError
-from sportstools.push.notify import Notification, Sent
+from sportstools.push.notify import NO_DEVICES, Notification, Sent
 from sportstools.push.watch import (
     AlertWatch,
     WeekGames,
@@ -31,6 +31,7 @@ from tests.fakes import LEAGUE_ID
 from tests.lineup.builders import player, team_lineup
 from tests.lineup.test_alerts import league
 from tests.push.test_lineup import (
+    EARLY_LATE,
     FIRST,
     LEAD,
     MONDAY,
@@ -1098,7 +1099,7 @@ FRIDAY = eastern(18, 12)
 # device that had not had it.
 EMPTY_SLOT = "1 lineup alert for week 15\nMain League, RB: Nobody starts here."
 FOR_ONE = (
-    "alerts with no game sent earlier this week, for 1 device that has not had them, such as "
+    "alerts with no game found earlier this week, for 1 device that has not had them, such as "
     "one that turned notifications on since:"
 )
 # As it follows the round's own notifications.
@@ -1360,8 +1361,8 @@ def test_while_the_devices_cannot_be_read_a_new_device_waits_for_the_next_check(
             "1 lineup alert before Sun 1:00 PM EST\n"
             "Main League, QB: Hurt Passer is listed Out.\n"
             "Sent to 1 device. The devices cannot be read now (the store at /data could not be "
-            "used (OperationalError)), so one that has not had the alerts with no game sent "
-            "earlier this week gets them at a later check."
+            "used (OperationalError)), so a device that has not had the alerts with no game "
+            "found earlier this week gets them at the next check."
         ),
         # The round's own notification went, so the round is not tried again for it.
         (
@@ -1389,6 +1390,7 @@ def test_two_devices_turned_on_since_get_them_together_and_one_that_failed_later
             "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 503.",
             reached=1,
             endpoints=(LAPTOP.endpoint,),
+            failed=1,
         ),
     ]
 
@@ -1397,10 +1399,11 @@ def test_two_devices_turned_on_since_get_them_together_and_one_that_failed_later
     checked = [line for line in lines if line.startswith("Checked")]
     assert checked[0].endswith(
         "Sent to 3 devices.\n"
-        "The alerts with no game sent earlier this week, for 2 devices that have not had them, "
+        "The alerts with no game found earlier this week, for 2 devices that have not had them, "
         "such as ones that turned notifications on since:\n"
         f"{EMPTY_SLOT}\n"
-        "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 503."
+        "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 503. A device "
+        "whose push service could not take them gets them at the next check."
     )
     # Not kept as having had them, the tablet gets them at the next check, alone.
     assert checked[1].endswith(f": the {FOR_ONE}\n{EMPTY_SLOT}\nSent to 1 device.")
@@ -1408,6 +1411,198 @@ def test_two_devices_turned_on_since_get_them_together_and_one_that_failed_later
         (LAPTOP.endpoint, TABLET.endpoint),
         (TABLET.endpoint,),
     ]
+
+
+# What the line says after a catch-up that a device's push service could not take.
+NEXT_CHECK = "A device whose push service could not take them gets them at the next check."
+# Thursday's two notifications, which reach the phone, then Sunday's of the TE slot, new,
+# and of the round's starter, which reach both devices.
+TO_BOTH: list[Sent | Exception] = [
+    delivered([PHONE]),
+    delivered([PHONE]),
+    delivered([PHONE, LAPTOP]),
+    delivered([PHONE, LAPTOP]),
+]
+# The laptop's push service cannot take the new TE slot, while the phone's can.
+TE_MISSED_THE_LAPTOP = Sent(
+    "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 503.",
+    reached=1,
+    endpoints=(PHONE.endpoint,),
+    failed=1,
+)
+
+
+@pytest.mark.parametrize(
+    ("answers", "device_reads", "at_noon"),
+    [
+        pytest.param(
+            [*TO_BOTH, FAILED],
+            0,
+            f"{SINCE}\n{EMPTY_SLOT}\nNot sent: its push service answered HTTP 503. {NEXT_CHECK}",
+            id="its push service could not take the earlier ones",
+        ),
+        pytest.param(
+            TO_BOTH,
+            1,
+            "Sent to 2 devices.\nThe devices cannot be read now (the store at /data could not "
+            "be used (OperationalError)), so a device that has not had the alerts with no game "
+            "found earlier this week gets them at the next check.",
+            id="the devices could not be read for the earlier ones",
+        ),
+        pytest.param(
+            [
+                delivered([PHONE]),
+                delivered([PHONE]),
+                TE_MISSED_THE_LAPTOP,
+                delivered([PHONE, LAPTOP]),
+                delivered([LAPTOP]),
+            ],
+            0,
+            f"{SINCE}\n{EMPTY_SLOT}\nSent to 1 device.",
+            id="its push service could not take the new one",
+        ),
+    ],
+)
+def test_a_new_device_that_had_only_some_of_them_gets_them_all_at_the_next_check(
+    tmp_path: Path, answers: list[Sent | Exception], device_reads: int, at_noon: str
+) -> None:
+    path = tmp_path / FILE_NAME
+    Store(path).save_device(PHONE, THURSDAY - timedelta(days=1))
+    harness = Harness(THURSDAY - LEAD, SUNDAY + timedelta(hours=3))
+    harness.store = FlakyStore(path, device_reads=device_reads)
+    harness.turned_on = [(FRIDAY, LAPTOP)]
+    # The RB and WR slots are empty on Thursday, and the RB and TE slots from Friday, so
+    # Sunday's check finds the TE slot new, which goes to both devices, and the RB slot
+    # earlier, which the laptop has not had.
+    harness.lineups_at = lambda now: [("Main League", EMPTIER if now < FRIDAY else REFILLED)]
+    harness.answers = list(answers)
+
+    lines = harness.run()
+
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert checked[1].endswith(at_noon)
+    # Not kept as having had them all at noon, the laptop gets both at the next check, to it
+    # alone, though it may have had one of them, and is kept from then.
+    assert checked[2] == (
+        "Checked at Sun Dec 20, 3:05 PM EST, before the kickoff at Sun Dec 20, 4:05 PM EST: "
+        f"the {FOR_ONE}\n"
+        "2 lineup alerts for week 15\n"
+        "Main League, RB: Nobody starts here.\n"
+        "Main League, TE: Nobody starts here.\n"
+        "Sent to 1 device."
+    )
+    caught_up = [note for (note, _), to in zip(harness.sent, harness.sent_to, strict=True) if to]
+    assert caught_up[-1].tag == "lineup-2026-15-missed"
+    assert kept_devices(harness.store)[device_tag(2026, 15, device_name(LAPTOP.endpoint))] == (
+        EARLY_LATE - LEAD
+    )
+
+
+def test_a_device_whose_push_service_could_not_take_them_at_first_gets_them_next(
+    store: Store,
+) -> None:
+    store.save_device(PHONE, THURSDAY - timedelta(days=1))
+    store.save_device(LAPTOP, THURSDAY - timedelta(days=1))
+    harness = Harness(THURSDAY - LEAD, SUNDAY + timedelta(hours=3))
+    harness.store = store
+    # At Thursday's check the laptop's push service cannot take the empty slot.
+    harness.answers = [
+        Sent(
+            "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 503.",
+            reached=1,
+            endpoints=(PHONE.endpoint,),
+            failed=1,
+        )
+    ]
+
+    harness.run()
+
+    # Sunday's check sends it to the laptop alone, and the late games' check nothing more.
+    assert harness.went()[2:] == [
+        ("1 lineup alert before Sun 1:00 PM EST", SUNDAY, None),
+        ("1 lineup alert for week 15", MONDAY, (LAPTOP.endpoint,)),
+    ]
+    assert kept_devices(store) == {
+        device_tag(2026, 15, device_name(PHONE.endpoint)): THURSDAY - LEAD,
+        device_tag(2026, 15, device_name(LAPTOP.endpoint)): SUNDAY - LEAD,
+    }
+
+
+def test_alerts_with_no_game_that_reached_no_device_are_kept_once_a_new_one_gets_them(
+    store: Store,
+) -> None:
+    harness = Harness(THURSDAY - LEAD, SUNDAY)
+    harness.store = store
+    # No device has notifications on at Thursday's check, and the phone turns them on on
+    # Friday.
+    harness.answers = [Sent(NO_DEVICES), Sent(NO_DEVICES)]
+    harness.turned_on = [(FRIDAY, PHONE)]
+
+    harness.run()
+
+    assert harness.went()[2:] == [
+        ("1 lineup alert before Sun 1:00 PM EST", SUNDAY, None),
+        ("1 lineup alert for week 15", MONDAY, (PHONE.endpoint,)),
+    ]
+    # The empty slot is kept from when the phone got it, so a watch started again, as a
+    # deploy would, sends it to no device again.
+    empty = alert_tag(2026, 15, (LEAGUE_ID, "RB", None, Problem.EMPTY))
+    assert store.sent_at(empty) == SUNDAY - LEAD
+    again = watched(SUNDAY + timedelta(minutes=5), MONDAY + timedelta(hours=1), store)
+    shown = "\n".join(note.body for note, _ in again.sent)
+    assert "Nobody starts here." not in shown
+    # The starter whose game is Sunday night reached no device on Thursday either, so it is
+    # not kept and goes before the next round, as what no device has got does after a
+    # restart.
+    assert again.went() == [
+        ("1 lineup alert before Sun 4:05 PM EST", EARLY_LATE, None),
+        ("1 lineup alert before Sun 8:20 PM EST", SUNDAY_NIGHT, None),
+    ]
+
+
+def test_a_catch_up_that_failed_at_the_weeks_last_check_says_none_is_left(store: Store) -> None:
+    store.save_device(PHONE, THURSDAY - timedelta(days=1))
+    watched(THURSDAY - LEAD, THURSDAY, store)
+    # The laptop turns notifications on after Sunday night's check.
+    store.save_device(LAPTOP, SUNDAY_NIGHT)
+    harness = Harness(MONDAY - timedelta(hours=2), MONDAY + timedelta(hours=1))
+    harness.store = store
+    harness.answers = [FAILED]
+
+    lines = harness.run()
+
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert checked == [
+        "Checked at Mon Dec 21, 7:15 PM EST, before the kickoff at Mon Dec 21, 8:15 PM EST: "
+        f"the {FOR_ONE}\n"
+        f"{EMPTY_SLOT}\n"
+        "Not sent: its push service answered HTTP 503. A device whose push service could not "
+        "take them does not get them, since no check is left this week."
+    ]
+
+
+def test_while_the_devices_cannot_be_read_the_line_says_why_once(tmp_path: Path) -> None:
+    path = tmp_path / FILE_NAME
+    Store(path).save_device(PHONE, THURSDAY - timedelta(days=1))
+    watched(THURSDAY - LEAD, THURSDAY, Store(path))
+    Store(path).save_device(LAPTOP, FRIDAY)
+    harness = Harness(eastern(19, 12), SUNDAY)
+    # At noon, neither the round's notification nor the catch-up can read the devices.
+    harness.store = FlakyStore(path, device_reads=2)
+
+    lines = harness.run()
+
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert checked[0] == (
+        "Checked at Sun Dec 20, 12:00 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+        "1 lineup alert before Sun 1:00 PM EST\n"
+        "Main League, QB: Hurt Passer is listed Out.\n"
+        "Not sent: the devices cannot be read (the store at /data could not be used "
+        "(OperationalError)). Tried again in 5 minutes. A device that has not had the alerts "
+        "with no game found earlier this week gets them at the next check."
+    )
+    # At 12:05 both go.
+    assert checked[1].endswith(f"Sent to 2 devices.\n{SINCE}\n{EMPTY_SLOT}\nSent to 1 device.")
 
 
 def test_without_a_store_no_device_is_sent_them_alone() -> None:

@@ -29,12 +29,16 @@ and tried again as when no device could be reached.
 
 A device that turns notifications on after the week's alerts with no game went out gets
 those still found at the next check, to it alone, as the owner chose on 2026-12-22. So the
-store keeps, for the week, each device that a notification of alerts with no game reached,
+store keeps, for the week, each device that has had every alert with no game still found,
 by a digest of its endpoint, and a device with none kept has not had them, whenever it was
-added. One that has gets nothing more, and an alert with no game found later goes to every
-device, as before. One that did not get them, as when its push service failed, gets them at
-the next check too, and so does one turned on while the devices cannot be read. A device
-added after the week's last check gets nothing more that week.
+added. One that has gets nothing more, and an alert with no game found later goes to
+every device, as before. One that did not get them, as when its push service failed, gets
+them at the next check too, and so does one turned on while the devices cannot be read. A
+new device that a check's new alert with no game reached, but not the earlier ones, or the
+other way round, gets them all at the next check, so it may be shown one of them twice. An
+alert with no game that reached no device, as when none had notifications on, is kept once
+a device gets it this way. A device added after the week's last check gets nothing more
+that week.
 """
 
 import hashlib
@@ -126,6 +130,9 @@ def minutes(span: timedelta) -> str:
     return f"{count} minute{'' if count == 1 else 's'}"
 
 
+# What the catch-up sends a device that has not had them, as the line names it.
+FOUND_EARLIER = "the alerts with no game found earlier this week"
+
 # What the tags the watch keeps in the store say they are, after the week.
 ROUND = "round"
 ALERT = "alert"
@@ -210,13 +217,22 @@ def read_kept(tags: Iterable[str], prefix: str) -> tuple[set[datetime], set[Key]
 @dataclass
 class _Sends:
     """What a check's notifications came to: what to print of each, those of the round that
-    did not go, the alerts of those that reached a device, and the devices, by name, that
-    one of alerts with no game reached."""
+    did not go, the alerts of those that reached a device, what came of the alerts with no
+    game, and whether the devices could not be read for one of the round's."""
 
     shown: list[str] = field(default_factory=list)
     unsent: list[Batch] = field(default_factory=list)
     reached: list[Key] = field(default_factory=list)
+    # Whether the round's notification of new alerts with no game went, and the devices, by
+    # name, it reached.
+    new: bool = False
     devices: set[str] = field(default_factory=set)
+    # The devices, by name, that the catch-up of the alerts with no game found earlier this
+    # week reached, and those of its alerts that no device had got before.
+    caught: set[str] = field(default_factory=set)
+    first: list[Key] = field(default_factory=list)
+    # Whether a notification of the round was not sent since the devices cannot be read.
+    unreadable: bool = False
 
 
 class AlertWatch:
@@ -252,9 +268,12 @@ class AlertWatch:
         self._week: tuple[int, int] | None = None
         self._done: set[datetime] = set()
         self._sent: set[Key] = set()
-        # The devices, by name, that a notification of the week's alerts with no game
-        # reached. Any other gets those sent before at the next check.
+        # The devices, by name, that have had every alert with no game of the week that a
+        # check found. Any other gets those sent before at the next check.
         self._had: set[str] = set()
+        # The alerts sent that reached no device, as when none had notifications on, which
+        # the store does not keep: one that the catch-up gets to a device is kept then.
+        self._unreached: set[Key] = set()
         # Whether what the store kept of the week is still to be read, and the tags that
         # reached a device but could not be kept yet, with when they were sent.
         self._unread = False
@@ -332,6 +351,7 @@ class AlertWatch:
             self._done = set()
             self._sent = set()
             self._had = set()
+            self._unreached = set()
             self._tries.clear()
             self._retry_at.clear()
             self._unread = self._store is not None
@@ -355,33 +375,38 @@ class AlertWatch:
         self,
         games: WeekGames,
         slate: Slate,
-        reached: Sequence[Key],
+        sends: _Sends,
         devices: Collection[str],
         now: datetime,
     ) -> str:
-        """Keep the alerts that reached a device, the round once it is done with and
-        something of it reached one, and the devices that had the week's alerts with no game
-        by this check, after what could not be kept before. The sentence to add to the line
-        when they cannot be kept, or ""."""
+        """Keep the alerts that the round's notifications got to a device, the round once it
+        is done with and something of it reached one, the alerts that the catch-up got to a
+        device first, and `devices`, those that had the week's alerts with no game by this
+        check, after what could not be kept before. The sentence to add to the line when
+        they cannot be kept, or ""."""
         if self._store is None:
             return ""
+        season, week = games.season, games.week
+        reached = sends.reached
         if reached:
-            self._unkept += [(alert_tag(games.season, games.week, key), now) for key in reached]
+            self._unkept += [(alert_tag(season, week, key), now) for key in reached]
             if self._finished(slate):
                 self._unkept += [
-                    (round_tag(games.season, games.week, kickoff), now)
-                    for kickoff in slate.kickoffs
+                    (round_tag(season, week, kickoff), now) for kickoff in slate.kickoffs
                 ]
-        self._unkept += [
-            (device_tag(games.season, games.week, name), now) for name in sorted(devices)
-        ]
+        # Before the devices, so that a store that fails between them leaves a device to be
+        # caught up again, under the same tag, not these alerts to go to every device again
+        # after a restart.
+        self._unkept += [(alert_tag(season, week, key), now) for key in sends.first]
+        self._unkept += [(device_tag(season, week, name), now) for name in sorted(devices)]
         while self._unkept:
             tag, sent = self._unkept[0]
             try:
                 self._store.save_sent(tag, sent)
             except StoreError as error:
                 # With nothing of this check's reached, what is held is all an earlier's.
-                what = "What was sent" if reached or devices else "What earlier checks sent"
+                anything = reached or sends.first or devices
+                what = "What was sent" if anything else "What earlier checks sent"
                 return (
                     f"{what} cannot be kept ({why(error)}), so the watch started again may "
                     "send it again."
@@ -421,7 +446,7 @@ class AlertWatch:
             later = self._later(slate, now)
             self._say(f"{heading}: the lineups cannot be read now ({why(error)}). {later}")
             return
-        # Before the round's notifications go: the alerts with no game sent earlier this
+        # Before the round's notifications go: the alerts with no game found earlier this
         # week, for a device that has not had them.
         missed = earlier(report, self._sent)
         batches = notifications(report, slate, last, due(report, slate, self._sent))
@@ -429,11 +454,11 @@ class AlertWatch:
         sends = self._send_each(batches, last_try=last_try, unread=unread)
         later = self._tried(slate, last, now, sends.unsent, last_try=last_try)
         # While the store cannot be read, nothing goes.
-        unseen = "" if unread is not None else self._catch_up(sends, report, missed, last)
-        fresh = sends.devices - self._had
+        unseen = "" if unread is not None else self._catch_up(sends, report, missed, slate, last)
+        fresh = self._had_all(sends, missed)
         self._had |= fresh
         # Kept after `_tried`, which on the last try makes the round done with.
-        kept = self._keep(games, slate, sends.reached, fresh, now)
+        kept = self._keep(games, slate, sends, fresh, now)
         shown = sends.shown or ["nothing to send."]
         if len(batches) > 1:
             shown = [
@@ -485,7 +510,7 @@ class AlertWatch:
                 sends.shown.append(f"{shown}\nNot sent, since the notification before it was not.")
                 sends.unsent.append(batch)
                 continue
-            sent = self._deliver(batch, unread)
+            sent = self._deliver(batch, unread, sends)
             sends.shown.append(f"{shown}\n{sent.text}")
             if sent.again:
                 sends.unsent.append(batch)
@@ -494,52 +519,86 @@ class AlertWatch:
             self._sent.update(keys)
             if sent.reached:
                 sends.reached.extend(keys)
+                self._unreached.difference_update(keys)
+            else:
+                self._unreached.update(keys)
             if any(item.kickoff is None for item in batch.alerts):
+                sends.new = True
                 sends.devices.update(device_name(endpoint) for endpoint in sent.endpoints)
         return sends
 
     def _catch_up(
-        self, sends: _Sends, report: AlertReport, missed: Sequence[Due], last: datetime
+        self,
+        sends: _Sends,
+        report: AlertReport,
+        missed: Sequence[Due],
+        slate: Slate,
+        last: datetime,
     ) -> str:
-        """Send the alerts with no game sent earlier this week to the devices that have not
+        """Send the alerts with no game found earlier this week to the devices that have not
         had them, such as one that turned notifications on since, and to them alone, adding
-        what to print of it and the devices it reached to `sends`. A device that has had
-        them gets nothing more. The sentence to add to the line when the devices cannot be
-        read, or ""."""
+        what to print of it, the devices it reached and the alerts it got to a device first
+        to `sends`. A device that has had them gets nothing more. The sentence to add to the
+        line when the devices cannot be read, or ""."""
         if not missed or self._store is None:
             return ""
         try:
             devices = self._store.devices()
         except StoreError as error:
-            return (
-                f"The devices cannot be read now ({why(error)}), so one that has not had the "
-                "alerts with no game sent earlier this week gets them at a later check."
-            )
+            waits = self._then(slate, last, f"a device that has not had {FOUND_EARLIER}")
+            if sends.unreadable:
+                # The round's notification has said why.
+                return waits[0].upper() + waits[1:]
+            return f"The devices cannot be read now ({why(error)}), so {waits}"
         new = [device for device in devices if device_name(device.endpoint) not in self._had]
         if not new:
             return ""
         batch = catch_up(report, missed, last)
-        sent = self._deliver(batch, None, to=new)
-        count = len(new)
-        if count == 1:
-            who = "1 device that has not had them, such as one"
-        else:
-            who = f"{count} devices that have not had them, such as ones"
-        lead = (
-            f"the alerts with no game sent earlier this week, for {who} that turned "
-            "notifications on since:"
-        )
-        if sends.shown:
-            lead = lead[0].upper() + lead[1:]
+        sent = self._deliver(batch, None, sends, to=new)
+        text = sent.text
+        if sent.again or sent.failed:
+            text += " " + self._then(slate, last, "A device whose push service could not take them")
         note = batch.notification
-        sends.shown.append(f"{lead}\n{note.title}\n{note.body}\n{sent.text}")
-        sends.devices.update(device_name(endpoint) for endpoint in sent.endpoints)
+        lead = _for_whom(len(new), first=not sends.shown)
+        sends.shown.append(f"{lead}\n{note.title}\n{note.body}\n{text}")
+        sends.caught.update(device_name(endpoint) for endpoint in sent.endpoints)
+        if sent.reached:
+            first = [item.key for item in missed if item.key in self._unreached]
+            sends.first.extend(first)
+            self._unreached.difference_update(first)
         return ""
 
+    def _had_all(self, sends: _Sends, missed: Sequence[Due]) -> set[str]:
+        """The devices, by name, that have had by this check every alert with no game of the
+        week that it still finds, and had not before. One that the round's new alert with no
+        game reached has had those found earlier only if the catch-up reached it too, and
+        one that the catch-up reached has had the new one only if the round's reached it
+        too: one that missed either gets them all at the next check."""
+        names = sends.devices | sends.caught
+        if missed:
+            names &= sends.caught
+        if sends.new:
+            names &= sends.devices
+        return names - self._had
+
+    def _then(self, slate: Slate, last: datetime, device: str) -> str:
+        """A sentence on when `device`, which has not had the alerts with no game found
+        earlier this week, gets them: at the next check, a try of the round or a later
+        round's, or, with no check left this week, not at all. `last` is the week's last
+        kickoff."""
+        if not self._finished(slate) or slate.last < last:
+            return f"{device} gets them at the next check."
+        return f"{device} does not get them, since no check is left this week."
+
     def _deliver(
-        self, batch: Batch, unread: StoreError | None, to: Sequence[Subscription] | None = None
+        self,
+        batch: Batch,
+        unread: StoreError | None,
+        sends: _Sends,
+        to: Sequence[Subscription] | None = None,
     ) -> Sent:
-        """Send a notification, to every device or to those in `to`, or say why it was not."""
+        """Send a notification, to every device or to those in `to`, or say why it was not,
+        noting in `sends` when the devices cannot be read."""
         if unread is not None:
             return Sent(
                 f"Not sent: what was sent before cannot be read now ({why(unread)}).",
@@ -548,6 +607,7 @@ class AlertWatch:
         try:
             return self._send(batch.notification, batch.until, to=to)
         except FAILURES as error:
+            sends.unreadable = True
             return Sent(f"Not sent: the devices cannot be read ({why(error)}).", again=True)
 
     def _attempt(self, slate: Slate) -> int:
@@ -568,6 +628,18 @@ class AlertWatch:
             return f"Tried again in {minutes(RETRY)}."
         self._done.update(slate.kickoffs)
         return "Not tried again before this kickoff."
+
+
+def _for_whom(count: int, *, first: bool) -> str:
+    """What the line says of the catch-up before its notification: how many devices it went
+    to, and why. In lower case when it is `first` on the line, after the check's heading,
+    and in capitals after the round's own notifications."""
+    if count == 1:
+        who = "1 device that has not had them, such as one"
+    else:
+        who = f"{count} devices that have not had them, such as ones"
+    lead = f"{FOUND_EARLIER}, for {who} that turned notifications on since:"
+    return lead if first else lead[0].upper() + lead[1:]
 
 
 def _left(games: WeekGames, rounds: Sequence[Slate], now: datetime) -> str:

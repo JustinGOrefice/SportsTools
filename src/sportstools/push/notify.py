@@ -81,6 +81,9 @@ class Sent:
     # had a notification. An endpoint is a capability URL, so they are left out of the repr,
     # and the watch keeps each only as a digest.
     endpoints: tuple[str, ...] = field(default=(), repr=False)
+    # How many devices' push services could not take it, as when one answered HTTP 500. A
+    # device that had turned notifications off is not one of them.
+    failed: int = 0
 
 
 def _devices(count: int) -> str:
@@ -205,5 +208,9 @@ class Notifier:
         sent = len(reached)
         text = _sent_text(len(devices), sent, failures, gone)
         return Sent(
-            text, again=sent == 0 and bool(failures), reached=sent, endpoints=tuple(reached)
+            text,
+            again=sent == 0 and bool(failures),
+            reached=sent,
+            endpoints=tuple(reached),
+            failed=len(failures),
         )

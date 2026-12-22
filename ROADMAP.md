@@ -1203,27 +1203,37 @@ device that has not had the week's alerts with no game gets those the check stil
 leaving out any fixed since, as one notification titled for the week, held until the week's
 last kickoff and sent to it alone. The devices that had them get nothing more, and an alert
 with no game found later still goes to every device. The store's `push_sent` table keeps,
-for each week, each device that a notification of alerts with no game reached, by a tag
-such as `lineup-2026-15-device-3f2a9c41d07e5b68`: the first 16 hex digits of the SHA-256 of
-the device's endpoint, since an endpoint is a capability URL and is kept out of tags and
+for each week, each device that has had the week's alerts with no game, by a tag such as
+`lineup-2026-15-device-3f2a9c41d07e5b68`: the first 16 hex digits of the SHA-256 of the
+device's endpoint, since an endpoint is a capability URL and is kept out of tags and
 logs. One tag a device and week, rather than one for each alert it had, is enough for this:
 a device turned on since has had none of them, and each found later goes to every device.
 So a device whose push service fails only for a later one, while others take it, does not
 get that one again, as before this change. A device with no tag that week counts as new
 whenever it was added, so one whose push service could not take them gets them at the next
 check too, while one that had notifications on when they first went out gets them with
-every device, as before, and not again. The notification's tag, `lineup-2026-15-missed`,
-names the week alone, since a device gets it once; a copy sent again after a restart that
-could not keep the device takes the first's place on a phone. The rules of #215 hold: while
-the store cannot be read nothing is sent; what cannot be kept is kept at the next check
-that can; and while the devices cannot be read, the line says so and a new device waits for
-the next check. A device turned on after the week's last check gets nothing more that week,
-since nothing more is checked, and from the next week is like any other. The web service
-and the Alerts page are unchanged, and so is the schema. It was tested with made-up leagues
-and devices, a stand-in push service and a store in a test folder. A watch from before this
-change keeps no devices, so deployed in the middle of a week after #215's watch sent that
-week's alerts with no game, it sends each device those still found once more at its next
-check.
+every device, as before, and not again. A device is kept only once it has had every one
+the check still finds: a new device that a check's new alert with no game reached while its
+catch-up failed, or that the catch-up reached while the new alert missed it, gets them all
+at the next check, so it may show one of them twice; kept on either, it would never have got
+the other. When a catch-up fails, the line says the device gets them at the next check, or
+that no check is left this week. An alert with no game that reached no device, as when none
+had notifications on or every subscription had ended, is in the watch's memory alone, as
+before; once the catch-up gets it to a device turned on since, it is kept, so a watch
+started again does not send it to every device as new. The notification's tag,
+`lineup-2026-15-missed`, names the week alone, so a copy sent again, to a device that missed
+part of it or after a restart that could not keep the device, takes the first's place on a
+phone. The line names a store error that stops both the round's notification and the
+catch-up once. These followed an end-to-end check and a review of the change. The rules
+of #215 hold: while the store cannot be read nothing is sent; what cannot be kept is kept
+at the next check that can; and while the devices cannot be read, the line says so and a
+new device waits for the next check. A device turned on after the week's last check gets
+nothing more that week, since nothing more is checked, and from the next week is like any
+other. The web service and the Alerts page are unchanged, and so is the schema. It was
+tested with made-up leagues and devices, a stand-in push service and a store in a test
+folder. A watch from before this change keeps no devices, so deployed in the middle of a
+week after #215's watch sent that week's alerts with no game, it sends each device those
+still found once more at its next check.
 
 The player list's daily fetch followed on 2026-12-21
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), so that the alerts' check
