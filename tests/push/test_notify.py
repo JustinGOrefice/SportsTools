@@ -70,7 +70,7 @@ def test_a_notification_goes_to_every_device_in_the_store(store: Store) -> None:
     ]
     first = services.requests[0]
     assert first.headers["TTL"] == "2700"
-    assert first.headers["Urgency"] == "high"
+    assert first.headers["Urgency"] == "normal"
     assert json.loads(decrypt(first.content)) == {
         "title": "2 lineup alerts",
         "body": "First line\nSecond line",
@@ -84,12 +84,11 @@ def test_a_notification_can_go_to_one_device_alone(store: Store) -> None:
     store.save_device(LAPTOP, NOW)
     services = PushServices()
 
-    sent = notifier(store, services).send(NOTE, timedelta(hours=1), to=[LAPTOP], urgency="normal")
+    sent = notifier(store, services).send(NOTE, timedelta(hours=1), to=[LAPTOP])
 
     assert sent == Sent("Sent to 1 device.", reached=1)
     (request,) = services.requests
     assert str(request.url) == LAPTOP.endpoint
-    assert request.headers["Urgency"] == "normal"
 
 
 def test_a_device_that_turned_notifications_off_is_taken_out(store: Store) -> None:

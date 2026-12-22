@@ -1083,6 +1083,13 @@ playoffs ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)):
 
 It was tested with made-up leagues and a stand-in push service.
 
+Every notification has gone at normal urgency since 2026-12-21, when the owner chose it for
+all of them: the lineup alerts, which had gone at high, as well as the digest and the test.
+A phone saving its battery, as Android's Doze does, may show one a little late, and the
+alerts' check 60 minutes before each round of kickoffs leaves room for that.
+`push/webpush.py` sets it in one place, and nothing that sends chooses another. When each
+is sent is unchanged.
+
 ### Phase 5: Odds and promotion maximizer
 
 - An odds client for the chosen provider. To stay inside a free quota, odds are fetched on

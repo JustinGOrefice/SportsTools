@@ -264,7 +264,6 @@ def deliver(service: PushService, key: PushKey | None = None) -> Delivery:
             key or PushKey.generate(),
             contact=None,
             ttl=timedelta(minutes=30),
-            urgency="high",
             now=NOW,
         )
 
@@ -280,7 +279,8 @@ def test_a_notification_goes_to_the_device_encrypted_and_signed() -> None:
     assert request.method == "POST"
     assert request.headers["Content-Encoding"] == "aes128gcm"
     assert request.headers["TTL"] == "1800"
-    assert request.headers["Urgency"] == "high"
+    # Every notification goes at normal urgency, so a phone saving its battery may hold it.
+    assert request.headers["Urgency"] == "normal"
     assert request.headers["Authorization"].endswith(f", k={key.public}")
     # The device's own key reads what the push service cannot.
     assert b"made up" not in request.content

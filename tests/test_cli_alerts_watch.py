@@ -125,6 +125,9 @@ def test_the_watch_sends_the_alerts_to_each_device_before_kickoff(
     assert str(request.url) == PHONE.endpoint
     # It lasts until the kickoff, an hour after it was sent.
     assert request.headers["TTL"] == "3600"
+    # At normal urgency, as every notification goes: the hour leaves room for a phone saving
+    # its battery to show it a little late.
+    assert request.headers["Urgency"] == "normal"
     assert json.loads(decrypt(request.content)) == {
         "title": "1 lineup alert before Sun 1:00 PM EST",
         "body": "Synthetic League, FLEX: Nobody starts here.",
