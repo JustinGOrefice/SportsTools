@@ -31,6 +31,9 @@ Change its dependencies with `npm --prefix web install <pkg>`, pinned to an exac
   what the service answers: wording and figures come from the engine, not the front end.
 - Add or update tests with every behaviour change. Keep coverage at or above 80%.
 - Type everything; mypy runs in strict mode. Prefer fixing a type error to `# type: ignore`.
+- CI runs mypy and pytest on Windows as well as Linux, both required, so code that branches
+  on `sys.platform` is checked both ways. Skip a test on Windows only when it cannot run
+  there, with the reason in the skip.
 - Don't silence a ruff rule inline without a short reason; add per-file ignores in
   `pyproject.toml` only when a whole file needs it.
 - Update README.md when setup, commands or behaviour that users see change.
