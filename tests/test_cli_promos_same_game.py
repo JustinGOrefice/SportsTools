@@ -465,3 +465,66 @@ def test_a_college_moneyline_with_the_total_reads_the_spread_that_gives_its_band
     assert run(settings, odds_api, *args) == 0
     lines = capsys.readouterr().out.splitlines()
     assert lines[1] == "  Kansas City Chiefs moneyline + Under 47.5, offered at +200"
+
+
+# A boost on a college game's same-game parlays of two legs, naming every main market.
+TWO_LEG_COLLEGE = f"""
+[[promotion]]
+name = "Two-leg college"
+book = "fanduel"
+kind = "parlay_boost"
+boost = 50
+legs = 2
+max_stake = 25
+parlay_type = "same_game"
+sport = "{COLLEGE}"
+expires = 2026-12-20
+"""
+
+
+def college_game(odds_api: FakeOddsApi) -> None:
+    """One college basketball game, the favourite giving 6.5 points, priced at both books.
+    As The Odds API does, an answer has only the markets asked for."""
+    fanduel = [moneylines(1.4, 3.1), spreads(1.95, 1.87), totals(1.91, 2.0)]
+    draftkings = [moneylines(1.38, 3.2), spreads(1.91, 1.91), totals(1.91, 1.91)]
+    teams = {"sport_key": COLLEGE, "sport_title": "NCAAB"}
+    game = event_json(
+        bookmakers=[
+            book_json("fanduel", "FanDuel", fanduel),
+            book_json("draftkings", "DraftKings", draftkings),
+        ],
+        **teams,
+    )
+    odds_api.routes = {
+        f"/sports/{COLLEGE}/events": [event_json(**teams)],
+        f"/sports/{COLLEGE}/odds": [game],
+    }
+    odds_api.only_asked = True
+
+
+def test_college_spreads_the_list_leaves_out_are_read_for_the_band_and_the_report_says_so(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # The list has no college spreads at FanDuel. A moneyline goes with the total only in a
+    # game whose spread is known, so they are read all the same, for a credit, and the
+    # report says why, beside the line that says they are left out.
+    settings.promos_file.write_text(TWO_LEG_COLLEGE, encoding="utf-8")
+    write_markets(settings.markets_file, entry(BOOKS, COLLEGE, ("h2h", "totals")))
+    college_game(odds_api)
+
+    assert run(settings, odds_api) == 0
+    out = capsys.readouterr().out
+
+    (read,) = [asked for asked in odds_api.requests if "/odds?" in asked]
+    assert "markets=h2h%2Cspreads%2Ctotals" in read
+    assert "    1. Kansas City Chiefs moneyline + Under 47.5" in out
+    assert "6.5 +" not in out
+    left_out = (
+        "Left out, because your Pennsylvania markets list does not have them at FanDuel: spreads."
+    )
+    still_read = (
+        "Its college basketball spreads were read all the same, for a credit, though none is "
+        "recommended: a moneyline goes with the total in a same-game parlay only where the "
+        "game's spread is known, which tells its band."
+    )
+    assert out.index(left_out) < out.index(still_read)

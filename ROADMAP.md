@@ -2464,12 +2464,14 @@ chose for them under "Phase 0 findings":
   winning with the over at -0.043 ± 0.015 and covering at -0.031 ± 0.013, counted apart,
   put it with the over, where one link for both would list it, a little less likely than
   unlinked for a favourite of 75% or less; past 20, winning is +0.124 ± 0.128. So where a
-  band leans it is not listed with the total. A college moneyline with the total in a game whose spread
-  was not read is not listed, since its band is not known, so a promotion whose same-game
-  parlays could pair them reads the spreads even when it names none (`needs_spread`), for a
-  credit more: otherwise it would list such a pair only when another promotion read the
-  spreads, and its own price check would find none. Where the link makes the legs
-  likelier, the parlay is ranked at the likely price it gives, as a prop's link is.
+  band leans it is not listed with the total. A college moneyline with the total in a game
+  whose spread was not read is not listed, since its band is not known, so a promotion
+  whose same-game parlays could pair them reads the spreads even when it names none
+  (`needs_spread`), for a credit more, and even where the Pennsylvania markets list leaves
+  them out at its book, which the report then says: otherwise it would list such a pair
+  only when another promotion read the spreads, and its own price check would find none.
+  Where the link makes the legs likelier, the parlay is ranked at the likely price it
+  gives, as a prop's link is.
 - **What is listed.** A parlay boost that covers college basketball or college football
   lists those games' parlays beside the NFL's, as above. The report names the sport in
   each note, says that its lines were of unknown timing, what the data lean towards beyond

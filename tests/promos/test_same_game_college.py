@@ -15,7 +15,7 @@ from sportstools.odds.pa_markets import PaMarkets
 from sportstools.odds.the_odds_api import NCAAB, NCAAF, NFL
 from sportstools.promos import copula, optimizer, same_game
 from sportstools.promos.legs import Leg
-from sportstools.promos.models import ParlayBoost
+from sportstools.promos.models import AnyPromotion, ParlayBoost
 from sportstools.promos.optimizer import recommend
 from sportstools.promos.players import Players
 from sportstools.promos.report import (
@@ -711,6 +711,46 @@ def test_a_parlay_where_a_band_leans_is_priced_unlinked_and_the_notes_say_why() 
         NO_NARROW_WIN,
         CFB_CREDIT,
     ]
+
+
+def test_spreads_the_list_leaves_out_are_said_to_be_read_only_where_a_band_needs_them() -> None:
+    # The list has each sport's moneyline and total at both books, but no spread.
+    offered = PaMarkets(
+        frozenset(
+            (book, sport, market)
+            for book in ("fanduel", "draftkings")
+            for sport in (NFL, NCAAB, NCAAF)
+            for market in ("h2h", "totals")
+        )
+    )
+
+    def said(entry: AnyPromotion) -> list[str]:
+        games = {sport: [game(sport)] for sport in entry.sports}
+        (found,) = recommend([entry], games, NOW, offered=offered)
+        return [remark for remark in found.remarks if "spreads were read" in remark]
+
+    assert said(boost([NCAAB, NFL, NCAAF], parlay_type="same_game")) == [
+        "Its college basketball and college football spreads were read all the same, for a "
+        "credit, though none is recommended: a moneyline goes with the total in a same-game "
+        "parlay only where the game's spread is known, which tells its band."
+    ]
+    either = promotion("profit_boost", boost=25, max_stake=10, parlays=True, sport=NCAAF)
+    assert said(either) == [
+        "Its college football spreads were read all the same, for a credit, though none is "
+        "recommended: a moneyline goes with the total in a same-game parlay only where the "
+        "game's spread is known, which tells its band."
+    ]
+    # None for the NFL, which has one band for every spread, or for a boost that lists no
+    # moneyline with the total: none of two legs, for parlays across games alone, a single,
+    # or no total named.
+    for entry in (
+        boost(NFL),
+        promotion("parlay_boost", boost=30, min_legs=3, max_stake=25, sport=NCAAB),
+        boost(NCAAB, parlay_type="across_games"),
+        promotion("profit_boost", boost=25, max_stake=10, sport=NCAAB),
+        boost(NCAAB, markets=["h2h", "spreads"]),
+    ):
+        assert said(entry) == []
 
 
 def test_a_college_parlay_is_logged_under_its_sport() -> None:

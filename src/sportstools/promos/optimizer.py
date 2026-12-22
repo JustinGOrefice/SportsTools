@@ -35,7 +35,7 @@ from sportstools.odds.consensus import (
     selection,
 )
 from sportstools.odds.maths import Hedge, MarginMethod, american_from_decimal
-from sportstools.odds.models import BOOK_NAMES, Event, Market, Outcome
+from sportstools.odds.models import BOOK_NAMES, SPREADS, Event, Market, Outcome
 from sportstools.odds.pa_markets import LIST_NAME, PaMarkets
 from sportstools.odds.the_odds_api import NCAAB, NCAAF, NFL
 from sportstools.promos import early_win, valuation
@@ -61,6 +61,7 @@ from sportstools.promos.same_game import (
     candidates,
     covers_prop_sport,
     lists_same_game,
+    needs_spread,
 )
 from sportstools.promos.valuation import Position
 
@@ -294,7 +295,8 @@ def recommend(  # noqa: PLR0913 - the list and the player teams are optional, by
         if left_out:
             # A promotion with no play says why in place of the usual line, so it is kept.
             said = found.remarks or (() if found.unhedged else (NO_FIT,))
-            found = replace(found, remarks=(*said, _partly_listed(promotion, left_out)))
+            spreads = _spreads_read(promotion, left_out)
+            found = replace(found, remarks=(*said, _partly_listed(promotion, left_out), *spreads))
         recommendations.append(_with_pushes(found))
     return recommendations
 
@@ -439,6 +441,35 @@ def _partly_listed(promotion: AnyPromotion, left_out: Sequence[tuple[str, str]])
     return (
         f"Left out, because {LIST_NAME} does not have them at {book}: "
         f"{_markets_named(promotion, left_out)}."
+    )
+
+
+def _spreads_read(promotion: AnyPromotion, left_out: Sequence[tuple[str, str]]) -> tuple[str, ...]:
+    """What a promotion is told when its games' spreads were read though the list leaves
+    them out at its book: its same-game parlays pair a moneyline with the total only in a
+    game whose spread is known (`needs_spread`), as the prices were read for it."""
+    if isinstance(promotion, ParlayBoost):
+        parlay = promotion
+    elif isinstance(promotion, ProfitBoost) and promotion.parlays:
+        parlay = promotion.as_parlay()
+    else:
+        return ()
+    sports = [
+        SPORT_NAMES.get(sport, sport)
+        for sport in promotion.valued_sports
+        if (sport, SPREADS) in left_out
+        and needs_spread(
+            parlay,
+            sport,
+            {market for market in promotion.main_markets if (sport, market) not in left_out},
+        )
+    ]
+    if not sports:
+        return ()
+    return (
+        f"Its {_and(sports)} spreads were read all the same, for a credit, though none is "
+        "recommended: a moneyline goes with the total in a same-game parlay only where the "
+        "game's spread is known, which tells its band.",
     )
 
 
