@@ -762,8 +762,10 @@ def test_each_result_a_bet_had_is_kept_and_on_can_move_when_it_settled(
 
     assert (first, second, third) == (0, 0, 0)
     assert capsys.readouterr().out.splitlines()[:2] == [
-        "Settled bet #2 again as void, in place of cash_out: Kansas City Chiefs -6.5 -105 at "
-        "DraftKings, $20.00",
+        (
+            "Settled bet #2 again as void, in place of cash_out: Kansas City Chiefs -6.5 -105 "
+            "at DraftKings, $20.00"
+        ),
         "    It broke even. Before, it lost $5.00.",
     ]
     (_, void) = read_log(settings.bets_file)
