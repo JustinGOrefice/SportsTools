@@ -240,29 +240,38 @@ def test_a_bet_removed_already_is_not_removed_again(client: TestClient, settings
     assert history_path(settings.bets_file).read_bytes() == kept
 
 
-def test_a_removal_without_a_reason_says_to_give_one_and_changes_nothing(
+def test_a_removal_with_a_blank_reason_says_to_give_one_and_changes_nothing(
     client: TestClient, settings: Settings
 ) -> None:
     versions = shown(client)
     log = settings.bets_file.read_bytes()
 
-    answers = [
-        removal(client, 1, version=versions[1], reason="   "),
-        removal(client, 1, version=versions[1]),
-    ]
+    response = removal(client, 1, version=versions[1], reason="   ")
 
-    assert [answer.status_code for answer in answers] == [409, 409]
-    assert {answer.json()["detail"] for answer in answers} == {
-        "Give the reason bet #1 is removed, such as logged twice. It is kept with the bet's row."
+    assert response.status_code == 409
+    assert response.json() == {
+        "detail": (
+            "Give the reason bet #1 is removed, such as logged twice. It is kept with the "
+            "bet's row."
+        )
     }
     assert settings.bets_file.read_bytes() == log
     assert not history_path(settings.bets_file).exists()
+
+
+def test_the_openapi_description_says_a_removal_needs_its_version_and_reason(
+    client: TestClient,
+) -> None:
+    schemas = client.get("/api/openapi.json").json()["components"]["schemas"]
+
+    assert schemas["RemoveIn"]["required"] == ["version", "reason"]
 
 
 @pytest.mark.parametrize(
     ("bet_id", "values", "problem"),
     [
         (1, {"reason": "logged twice"}, "  version: Field required"),
+        (1, {"version": "0"}, "  reason: Field required"),
         (1, {"version": "0", "reason": "x", "stake": 5}, "  stake: Extra inputs are not permitted"),
         (
             0,

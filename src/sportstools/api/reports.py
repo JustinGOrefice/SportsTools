@@ -580,9 +580,16 @@ class RemoveIn(Schema):
             )
         ),
     ]
+    # Required, as `--reason` is: a body without one is refused like any value missing, and
+    # a blank one in the engine's words, as the command line refuses it.
     reason: Annotated[
-        str, Field(description="Why it is removed, such as logged twice. It is kept with it.")
-    ] = ""
+        str,
+        Field(
+            description=(
+                "Why it is removed, such as logged twice, which must be given. It is kept with it."
+            )
+        ),
+    ]
 
 
 class BetChangedOut(Schema):

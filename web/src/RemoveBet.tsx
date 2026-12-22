@@ -14,7 +14,13 @@ import type { BetChanged } from "./types";
 // as by settling or by a closing price kept, and the page is then read again to show it as it
 // is now.
 
-type Sending = { status: "idle" } | { status: "sending" } | { status: "error"; message: string };
+// Once a bet is removed nothing more can be done with it here, even when reading the log
+// again fails and its card stays until the page is next read.
+type Sending =
+  | { status: "idle" }
+  | { status: "sending" }
+  | { status: "removed" }
+  | { status: "error"; message: string };
 
 /**
  * The button under a bet that removes it from the log, after asking why. `version` is the
@@ -40,12 +46,19 @@ export function RemoveBet({
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setSending({ status: "sending" });
-    post<BetChanged>(paths.remove(betId), { version, reason }).then(onRemoved, (error: unknown) => {
-      setSending({ status: "error", message: failure(error) });
-      onRefused();
-    });
+    post<BetChanged>(paths.remove(betId), { version, reason }).then(
+      (changed) => {
+        setSending({ status: "removed" });
+        onRemoved(changed);
+      },
+      (error: unknown) => {
+        setSending({ status: "error", message: failure(error) });
+        onRefused();
+      },
+    );
   }
 
+  if (sending.status === "removed") return null;
   if (!asking) {
     return (
       <div className="remove">

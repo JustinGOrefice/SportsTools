@@ -86,6 +86,30 @@ describe("removing a bet", () => {
     expect(screen.queryByRole("button", { name: "Remove bet 2" })).toBeNull();
   });
 
+  it("offers nothing more under a removed bet when the log cannot be read again", async () => {
+    const answers: Record<string, unknown> = {
+      "/api/bets": betsPage,
+      "POST /api/bets/2/remove": removed,
+    };
+    const asked = await openLog(answers);
+    answers["/api/bets"] = new Refusal(503, "The service is not answering.");
+
+    fireEvent.click(card(OVER).getByRole("button", { name: "Remove bet 2" }));
+    fireEvent.change(card(OVER).getByLabelText("Reason"), { target: { value: "logged twice" } });
+    fireEvent.click(card(OVER).getByRole("button", { name: "Remove it" }));
+
+    expect(await screen.findByText("Removed bet #2 from the log:")).toBeTruthy();
+    await waitFor(() => {
+      expect(asked).toEqual(["/api/bets", "POST /api/bets/2/remove", "/api/bets"]);
+    });
+    // The page still shows bet 2 as it was last read, but no longer offers to remove it.
+    expect(card(OVER).queryByText("Remove bet 2 from the log?")).toBeNull();
+    for (const name of ["Removing…", "Remove it", "Keep it", "Remove bet 2"]) {
+      expect(card(OVER).queryByRole("button", { name })).toBeNull();
+    }
+    expect(card(COWBOYS).getByRole("button", { name: "Remove bet 3" })).toBeTruthy();
+  });
+
   it("keeps it when asked to", async () => {
     const asked = await openLog({ "/api/bets": betsPage });
 

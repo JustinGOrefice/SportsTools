@@ -2859,7 +2859,8 @@ as JSON, `/api/bets/{bet_id}/link` matches a bet to its game with those of `bets
 Last"}`), `/api/bets/{bet_id}/settle` settles an open bet (`{"result": "won"}`, with
 `payout` for a cash-out), `/api/bets/{bet_id}/remove` takes a bet out of the log into its
 history (`{"version": "...", "reason": "logged twice"}`, with the `version` `/api/bets` gave
-it, answering 409 if the bet has changed since), `/api/bets/close` reads the closing
+it and a reason, both required, answering 409 if the bet has changed since or the reason
+is blank), `/api/bets/close` reads the closing
 prices due, as `bets close` does (`{"props": true}` reads the props and alternate lines
 too), `/api/backtest/run` runs the backtest, `/api/push/devices` keeps a device's
 subscription so the lineup alerts and the weekly digest go to it (`{"endpoint": "...", "keys": {"p256dh": "...", "auth": "..."}}`, as the browser gives
