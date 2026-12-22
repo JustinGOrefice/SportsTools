@@ -843,11 +843,11 @@ def test_a_store_that_cannot_be_read_is_read_again_shortly(tmp_path: Path) -> No
 
     lines = harness.run()
 
+    # By the check, which is sooner than 5 minutes.
     assert lines[1] == (
         "What was sent cannot be read now (the store at /data could not be used "
-        "(OperationalError)), so it is read again in 5 minutes."
+        "(OperationalError)), so it is read again at the check at Thu Dec 17, 7:15 PM EST."
     )
-    # Or by the check, if that is sooner.
     assert harness.sleeps[0] == 3 * 60
     assert lines[2].startswith("Checked at Thu Dec 17, 7:15 PM EST")
     assert len(harness.sent) == 2
@@ -884,6 +884,42 @@ def test_a_round_due_while_the_store_cannot_be_read_is_checked_but_not_sent(
         "1 lineup alert for week 15",
         "2 lineup alerts before Thu 8:15 PM EST",
     ]
+
+
+def test_a_round_given_up_while_the_store_cannot_be_read_stays_given_up(
+    tmp_path: Path,
+) -> None:
+    # Its three tries, at 7:15, 7:20 and 7:25, are made while the store cannot be read, so
+    # none sends, and the round is given up. What the store says once it can be read, here
+    # nothing, is added to that, not put in its place, so the round is not tried a fourth
+    # time.
+    harness = Harness(THURSDAY - LEAD, THURSDAY)
+    store = FlakyStore(tmp_path / FILE_NAME, reads=6)
+    harness.store = store
+
+    lines = harness.run()
+
+    assert store.reads == 0
+    assert harness.sent == []
+    assert lines[-1].startswith("Next check at Sun Dec 20, 12:00 PM EST")
+
+
+def test_with_no_round_left_a_store_that_cannot_be_read_does_not_hide_the_week_s_line(
+    tmp_path: Path,
+) -> None:
+    # Nothing the store says could change what is left to check, so the watch says that.
+    harness = Harness(MONDAY_EARLY + timedelta(minutes=5), MONDAY + timedelta(minutes=30))
+    harness.week_at = lambda _: DOUBLEHEADER
+    harness.store = FlakyStore(tmp_path / FILE_NAME, reads=100)
+
+    lines = harness.run()
+
+    assert lines[1:] == [
+        "No round of week 15 is left to check. The week is read again every 30 minutes.",
+        "Every game of week 15 has kicked off. The week is read again every 30 minutes.",
+    ]
+    # It waits as for the week, not to read the store again in 5 minutes.
+    assert set(harness.sleeps) == {30 * 60}
 
 
 def test_without_a_store_a_watch_started_again_sends_its_alerts_again() -> None:

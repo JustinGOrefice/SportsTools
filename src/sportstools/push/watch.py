@@ -224,12 +224,17 @@ class AlertWatch:
             self._check(games, pending[0], rounds[-1].last, now, unread)
             self._announced = None
             return timedelta(0)
-        if unread is not None:
+        if unread is not None and moment is not None:
+            # With no round left to check, what was sent is of no use, so the week's line
+            # below is said instead, and the store read again with the week.
+            if moment - now < RETRY:
+                later = f"at the check at {when(moment, now.tzinfo)}"
+            else:
+                later = f"in {minutes(RETRY)}"
             self._tell(
-                f"What was sent cannot be read now ({why(unread)}), so it is read again in "
-                f"{minutes(RETRY)}."
+                f"What was sent cannot be read now ({why(unread)}), so it is read again {later}."
             )
-            return RETRY if moment is None else min(moment - now, RETRY)
+            return min(moment - now, RETRY)
         if moment is None:
             # A round is left out once checked, which is before it kicks off, or once it
             # has kicked off, checked or not, as when the watch started late. Its games have
