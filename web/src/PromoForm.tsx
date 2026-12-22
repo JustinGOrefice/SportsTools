@@ -90,6 +90,8 @@ interface Draft {
   /** Whether it is for a futures bet, for a kind that can be. */
   futures: boolean;
   sport: string;
+  /** The sport before an Early Win put the NBA in its place, to go back to after it. */
+  sportBefore: string;
   /** The sports typed in, when the sport is none of the list. */
   sports: string;
   competition: string;
@@ -155,6 +157,7 @@ const EMPTY: Draft = {
   kind: "bonus_bet",
   futures: false,
   sport: "americanfootball_nfl",
+  sportBefore: "americanfootball_nfl",
   sports: "",
   competition: "",
   markets: MAIN_MARKETS.map(([market]) => market),
@@ -211,6 +214,22 @@ function oneOrMore(names: string[] | undefined): string | string[] | undefined {
 /** True when ticked, so a box left unticked leaves the file's default. */
 function ticked(value: boolean): true | undefined {
   return value ? true : undefined;
+}
+
+/**
+ * The draft with another kind picked. An Early Win is for the NBA, so picking it picks the
+ * NBA too. Picking another kind after it goes back to the sport before, unless one was
+ * picked in the meantime, so the NBA it put in place is not sent with the next kind.
+ */
+function withKind(now: Draft, chosen: Kind): Draft {
+  const nba = defaultSport("early_win");
+  if (chosen === "early_win" && now.kind !== "early_win") {
+    return { ...now, kind: chosen, sport: nba, sportBefore: now.sport };
+  }
+  if (now.kind === "early_win" && chosen !== "early_win" && now.sport === nba) {
+    return { ...now, kind: chosen, sport: now.sportBefore };
+  }
+  return { ...now, kind: chosen };
 }
 
 /** The sport, or sports, a promotion on a game is for. The kind's own is the file's default. */
@@ -565,12 +584,7 @@ export function AddPromotion({ onAdded }: { onAdded: () => void }) {
               const picked = KINDS.find(([value]) => value === event.target.value);
               if (picked === undefined) return;
               const [chosen] = picked;
-              // An Early Win is for the NBA, so picking it picks the NBA too.
-              setDraft((now) => ({
-                ...now,
-                kind: chosen,
-                sport: chosen === "early_win" ? defaultSport(chosen) : now.sport,
-              }));
+              setDraft((now) => withKind(now, chosen));
             }}
           >
             {KINDS.map(([value, shown]) => (

@@ -364,6 +364,16 @@ def refusal(*problems: str) -> str:
             {"kind": "early_win", "margin": 10},
             ["Fill in Stake up to, in dollars."],
         ),
+        # Its form has no markets to tick, so a request that sends some is told in the
+        # file's words, not sent to a box that is not there.
+        (
+            {"kind": "early_win", "margin": 10, "max_stake": 25, "markets": ["spreads"]},
+            ['markets: Early Win is on moneylines alone: markets = ["h2h"]'],
+        ),
+        (
+            {"kind": "early_win", "margin": 10, "max_stake": 25, "markets": []},
+            ['markets: Early Win is on moneylines alone: markets = ["h2h"]'],
+        ),
         (
             {"markets": ["outrights"], "sport": " ", "kickoff_to": "2026-12-13"},
             ["Competition: A sport needs a name, as The Odds API spells it."],

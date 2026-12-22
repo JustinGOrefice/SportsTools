@@ -225,16 +225,45 @@ describe("adding a promotion", () => {
     });
   });
 
-  it("keeps the sport picked when another kind follows an Early Win", async () => {
+  it("goes back to the sport before an Early Win when another kind follows it", async () => {
     await openPage({ "POST /api/promos": added });
     pick("Kind", "early_win");
     pick("Kind", "bonus_bet");
-    type("Name", "Hoops bonus");
+    // The NBA was the Early Win's, so the NFL, every other kind's default, is back.
+    expect(screen.getByLabelText("Sport")).toHaveProperty("value", "americanfootball_nfl");
+    type("Name", "Football bonus");
     type("Amount, in dollars", "10");
     add();
     await screen.findByText("Added to the promotions file:");
 
-    expect(sent(1)).toMatchObject({ kind: "bonus_bet", sport: "basketball_nba" });
+    expect(sent(1)).toEqual({ name: "Football bonus", book: "fanduel", kind: "bonus_bet", amount: 10 });
+
+    // A sport picked before the Early Win comes back after it.
+    pick("Sport", "basketball_ncaab");
+    pick("Kind", "early_win");
+    expect(screen.getByLabelText("Sport")).toHaveProperty("value", "basketball_nba");
+    pick("Kind", "profit_boost");
+    expect(screen.getByLabelText("Sport")).toHaveProperty("value", "basketball_ncaab");
+
+    // One picked while it was an Early Win is kept.
+    pick("Kind", "early_win");
+    pick("Sport", "icehockey_nhl");
+    pick("Kind", "no_sweat");
+    expect(screen.getByLabelText("Sport")).toHaveProperty("value", "icehockey_nhl");
+  });
+
+  it("goes back to the NFL for the next kind after an Early Win is added", async () => {
+    await openPage({ "POST /api/promos": added });
+    pick("Kind", "early_win");
+    type("Name", "Ten up");
+    type("Lead it needs, in points", "10");
+    type("Stake up to, in dollars", "25");
+    add();
+    await screen.findByText("Added to the promotions file:");
+    expect(screen.getByLabelText("Sport")).toHaveProperty("value", "basketball_nba");
+
+    pick("Kind", "profit_boost");
+    expect(screen.getByLabelText("Sport")).toHaveProperty("value", "americanfootball_nfl");
   });
 
   it("sends the sports typed in when the sport is not one listed", async () => {
