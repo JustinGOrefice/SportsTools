@@ -1,13 +1,14 @@
 # ruff: noqa: T201 - a script whose output is what it prints
 """Measure how often an NBA team leads by a margin and still loses, for Early Win (#189).
 
-FanDuel's Early Win pays a moneyline as a win once the team leads by a margin at any point
-in the game, or wins at the end. `src/sportstools/promos/early_win.py` gives the chance a
-team leads by the margin and loses, from its fair chance of winning and a swing in points
-fitted here. This fits the swing, as a straight line in the margin, on the seasons before
---split and checks it on that season and the ones after, which the fit did not see. Then
-it fits it again on every season, which is the figure the tool keeps. It prints only
-totals, never a game.
+Early Win, which FanDuel and DraftKings both run, pays a moneyline as a win once the team
+leads by a margin at any point in the game, or wins at the end.
+`src/sportstools/promos/early_win.py` gives the chance a team leads by the margin and
+loses, from its fair chance of winning and a swing in points fitted here. This fits the
+swing, as a straight line in the margin, on the seasons before --split and checks it on
+that season and the ones after, which the fit did not see. Then it fits it again on every
+season, which is the figure the tool keeps, and shows how that does on every season by
+tenths of the closing chance. It prints only totals, never a game.
 
     uv run python scripts/early_win.py
     uv run python scripts/early_win.py --data DIR --split 2024-25
@@ -67,6 +68,9 @@ ALL_STARS = ("Team ", "Eastern Conf", "Western Conf")
 
 MARGINS = tuple(range(FEWEST_POINTS, MOST_POINTS + 1))
 SHOWN = (5, 10, 15, 20)
+# Margins past those fitted, counted to show how few games went that way.
+BEYOND = (21, 25, 30)
+TENTH = 0.1
 BANDS = ((0.0, 0.2), (0.2, 0.35), (0.35, 0.5), (0.5, 0.65), (0.65, 0.8), (0.8, 1.0))
 # The swing's line is centred on this margin, and fitted from here.
 CENTRE = 10
@@ -472,6 +476,35 @@ def calibration(
     return lines
 
 
+def every_season(sides: Sequence[Side], line: Line) -> list[str]:
+    """How the figure kept does on every season, by tenths of the team's closing chance,
+    with the range of chances measured and how few teams led by more than the margins
+    fitted and lost."""
+    chances = [side.chance for side in sides]
+    lines = [
+        f"Closing chances measured: {min(chances):.1%} to {max(chances):.1%}, "
+        f"{sum(chance < TENTH for chance in chances)} team-games under {TENTH:.0%}.",
+        "Led by more than the margins fitted and lost, every season: "
+        + ", ".join(f"{sum(side.event(margin) for side in sides)} at {margin}" for margin in BEYOND)
+        + ".",
+    ]
+    for margin in SHOWN:
+        lines.append(f"  Up by {margin}, every season, by tenths of the closing chance:")
+        for tenth in range(10):
+            band = [side for side in sides if int(side.chance * 10) == tenth]
+            if not band:
+                continue
+            expected = [chance(side, margin, line) for side in band]
+            model = sum(expected)
+            error = math.sqrt(sum(each * (1.0 - each) for each in expected))
+            events = sum(side.event(margin) for side in band)
+            lines.append(
+                f"    {tenth / 10:.1f} to {(tenth + 1) / 10:.1f}: {len(band):>5} team-games, "
+                f"{events:>4} events, model {model:7.1f} (z {(events - model) / error:+.2f})"
+            )
+    return lines
+
+
 def overtime(sides: Sequence[Side]) -> str:
     """How many events needed a lead reached only in overtime."""
     counts = [
@@ -536,6 +569,7 @@ def main() -> None:
         f"Every season, the figure kept: swing {every[0]:.3f} ± {low:.3f} at a margin of "
         f"{CENTRE}, {every[1]:+.4f} ± {high:.4f} a point."
     )
+    lines += every_season(joined.sides, every)
     lines.append(overtime(joined.sides))
     print("\n".join(lines))
 

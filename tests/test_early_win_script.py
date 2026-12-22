@@ -297,3 +297,47 @@ def test_each_chance_falls_in_one_band(script: ModuleType) -> None:
         5,
         5,
     ]
+
+
+def side(
+    script: ModuleType, chance: float, lead: int, *, won: bool, regulation: int | None = None
+) -> object:
+    return script.Side("2029-30", 0, chance, lead, lead if regulation is None else regulation, won)
+
+
+def test_the_figure_kept_is_shown_by_tenths_of_the_closing_chance(script: ModuleType) -> None:
+    sides = [
+        side(script, 0.07, 12, won=False),
+        side(script, 0.93, 0, won=True),
+        side(script, 0.45, 25, won=False),
+        side(script, 0.55, 3, won=True),
+    ]
+
+    lines = script.every_season(sides, (19.0, 0.0))
+
+    assert lines[0] == "Closing chances measured: 7.0% to 93.0%, 1 team-games under 10%."
+    assert lines[1] == (
+        "Led by more than the margins fitted and lost, every season: 1 at 21, 1 at 25, 0 at 30."
+    )
+    assert lines[2] == "  Up by 5, every season, by tenths of the closing chance:"
+    # Only the tenths with a team in them, each with its events and the model's.
+    tenths = [line.split(":")[0].strip() for line in lines[3:7]]
+    assert tenths == ["0.0 to 0.1", "0.4 to 0.5", "0.5 to 0.6", "0.9 to 1.0"]
+    assert lines[3].startswith("    0.0 to 0.1:     1 team-games,    1 events, model ")
+    assert lines[5].startswith("    0.5 to 0.6:     1 team-games,    0 events, model ")
+    assert len(lines) == 2 + 4 * 5
+
+
+def test_leads_reached_only_in_overtime_are_counted(script: ModuleType) -> None:
+    sides = [
+        # Up by 6 only in overtime, and lost: an event at 5 that needed overtime.
+        side(script, 0.4, 6, won=False, regulation=4),
+        # Up by 12 in regulation, and lost.
+        side(script, 0.4, 12, won=False),
+        # Up by 11 only in overtime, and won: no event.
+        side(script, 0.6, 11, won=True, regulation=2),
+    ]
+
+    assert script.overtime(sides) == (
+        "Events whose lead was reached only in overtime: 1 at 5, 0 at 10, 0 at 15, 0 at 20."
+    )

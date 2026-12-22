@@ -1,8 +1,9 @@
-"""How often an NBA team goes up by a margin and still loses, for FanDuel's Early Win.
+"""How often an NBA team goes up by a margin and still loses, for Early Win.
 
-Early Win pays a moneyline as a win once the team leads by the promotion's margin at any
-point in the game, or wins at the end. Its worth is the chance the team gets that far
-ahead and goes on to lose, on top of the moneyline's own chance.
+Early Win, which FanDuel and DraftKings both run, pays a moneyline as a win once the team
+leads by the promotion's margin at any point in the game, overtime included, or wins at
+the end. Its worth is the chance the team gets that far ahead and goes on to lose, on top
+of the moneyline's own chance.
 
 The game's margin is taken as a Brownian path from 0 at tip-off: it drifts toward the
 team's expected margin and wanders by `swing` points over the game. A team whose fair
