@@ -1823,9 +1823,12 @@ the repository.
   with the reason, which must be given: `bets settle 1 lost --reason "picked the wrong
   result"`. Nothing is lost: the bet's row as it was goes to the log's history (below), with
   when it was changed and the reason, and the answer says what it won or lost before and
-  now. It still counts from when it first settled, so in the same year's summary, unless
-  `--on` says otherwise. A bet settled again just as it was is left as it is, and an open
-  bet is settled without a reason. The web app's Bets page changes a result too.
+  now. It keeps the settle date it had, so it stays in the same year's summary, unless
+  `--on` gives another, which the answer says, with the year's summary it moves to. A bet
+  that keeps its result keeps its payout too, such as a dead heat's, unless `--payout`
+  gives another, so `--on` with a reason changes only when it settled. A bet settled again
+  just as it was is left as it is, and an open bet is settled without a reason. The web
+  app's Bets page changes a result too.
 - **Removing a bet.** `bets remove 3 --reason "logged twice"` takes a bet logged by
   mistake out of the log, open or settled, and prints it as `bets list` shows it. Nothing
   is lost: its whole row moves to the log's history, a CSV file beside the log named after
@@ -1986,11 +1989,11 @@ that is over them. If gambling is a problem for you or someone you know, call
 `sportstools backup` puts the bet log and its history, the promotions and the bankroll rules
 in one archive, `sportstools-YYYYMMDD-HHMM.tar.gz`, named for the time in UTC it was made,
 and deletes the archives older than 7 days (`--keep DAYS`), except the newest. A file you
-haven't made yet, such as the history before a bet is first removed, is left out. The
-archives go in `backups` in the data folder, or where `--to DIR` says, and on Linux and
-macOS only you can read them. `--nightly` keeps running and backs up once a day after 03:00
-UTC (`--hour`), which is how the hosted copy backs up (Hosting). To restore one, unpack the
-file you want over the current one, after setting that aside:
+haven't made yet, such as the history before a bet is first removed or its result first
+changed, is left out. The archives go in `backups` in the data folder, or where `--to DIR`
+says, and on Linux and macOS only you can read them. `--nightly` keeps running and backs up
+once a day after 03:00 UTC (`--hour`), which is how the hosted copy backs up (Hosting). To
+restore one, unpack the file you want over the current one, after setting that aside:
 
 ```bash
 cp bets.csv bets.csv.before-restore
@@ -2696,7 +2699,7 @@ reaches a stand-in for the bucket.
 
    ```bash
    for file in bets.csv bets.history.csv promos.toml bankroll.toml; do
-     [ -f "$file" ] || continue   # the history is there once a bet has been removed
+     [ -f "$file" ] || continue   # the history is there once a bet is removed or its result changed
      ssh <server> "cd SportsTools/deploy && docker compose exec -T sportstools sh -c 'cat > /data/$file'" < "$file"
    done
    ```

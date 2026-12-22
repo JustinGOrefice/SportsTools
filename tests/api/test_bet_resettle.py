@@ -225,6 +225,25 @@ def test_a_result_is_not_changed_without_a_reason(
     assert not history_path(settings.bets_file).exists()
 
 
+def test_a_change_of_only_when_it_settled_and_its_payout_is_named_when_refused(
+    client: TestClient, settings: Settings, at: Callable[[datetime], None]
+) -> None:
+    at(SUNDAY_EVENING)
+    settle(client, 2, result="cash_out", payout=12.5)
+    log = settings.bets_file.read_bytes()
+
+    response = settle(client, 2, result="cash_out", payout=15, on="2026-12-14T09:00")
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "detail": (
+            "Give the reason bet #2's settle date and payout are changed, such as typed it "
+            "wrong. It is kept with the bet's earlier row."
+        )
+    }
+    assert settings.bets_file.read_bytes() == log
+
+
 def test_a_reason_that_cannot_be_written_is_refused_and_changes_nothing(
     client: TestClient, settings: Settings, at: Callable[[datetime], None]
 ) -> None:
@@ -244,7 +263,7 @@ def test_a_reason_that_cannot_be_written_is_refused_and_changes_nothing(
     assert response.json() == {
         "detail": (
             "The reason bet #1's result is changed has a character that cannot be written to "
-            "the log's history, so its result was left as it was. Type the reason again."
+            "the log's history, so the bet was left as it was. Type the reason again."
         )
     }
     assert settings.bets_file.read_bytes() == log
@@ -300,17 +319,19 @@ def test_a_bet_changed_after_the_page_loaded_is_not_settled(
     response = client.post(f"{BETS}/1/settle", json=body, headers=FROM_APP)
 
     assert (changed, response.status_code) == (0, 409)
-    assert response.json() == {
-        "detail": (
-            "Bet #1 changed after the page showed it, so its result was left as it was. It now "
-            "shows as it is: pick its result again if it should still change."
-        )
-    }
+    # A bet still open, as one whose closing price was kept, has no result to leave as it was.
+    settled = not read_log(settings.bets_file)[0].is_open
+    left = (
+        "its result was left as it was. It now shows as it is: pick its result again if it "
+        "should still change."
+        if settled
+        else "it was left open. It now shows as it is: pick its result again to settle it."
+    )
+    assert response.json() == {"detail": f"Bet #1 changed after the page showed it, so {left}"}
     assert settings.bets_file.read_bytes() == log
     assert (history.read_bytes() if history.exists() else None) == kept
     # The page loaded again shows the bet as it is, and settles it, giving the reason the
     # change of a settled bet's result needs.
-    settled = not read_log(settings.bets_file)[0].is_open
     again = settle(client, 1, result="won", reason=WHY if settled else "")
     assert again.status_code == 200
     assert read_log(settings.bets_file)[0].result == "won"

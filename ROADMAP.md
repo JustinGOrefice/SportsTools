@@ -1230,9 +1230,11 @@ on a phone and a wrong result is easy to pick:
 - The bet's row as it was goes to the log's history first, as `resettled`, with when it
   was changed and the reason, so the log and its history keep every result a bet had. The
   answer says what it won or lost before and now.
-- The bet still counts from when it first settled, so a result changed in January stays in
-  the year it settled, unless `--on` says otherwise. A bet settled again just as it was is
-  left as it is, with nothing kept.
+- The bet keeps the settle date it had, so a result changed in January stays in the year
+  it settled, unless `--on` gives another, which the answer says, with the year's summary
+  it moves to. A bet that keeps its result keeps its payout too, such as a dead heat's,
+  unless `--payout` gives another. A bet settled again just as it was is left as it is,
+  with nothing kept.
 - The settle form sends the version of the bet the page showed, for an open bet too, in
   place of settling only a bet still open. A bet changed since, such as by settling
   elsewhere or a closing price read, is refused with 409 and the page shows it as it is

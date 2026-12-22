@@ -484,7 +484,12 @@ class SettleIn(Schema):
     ]
     payout: Annotated[
         Figure | None,
-        Field(description="What the book paid back, stake included. A cash-out needs it."),
+        Field(
+            description=(
+                "What the book paid back, stake included. A cash-out needs it. Left out, it is "
+                "worked out from the odds, or kept for a settled bet left with its result."
+            )
+        ),
     ] = None
     on: Annotated[
         Words | None,

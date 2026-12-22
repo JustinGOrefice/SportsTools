@@ -761,12 +761,13 @@ def test_each_result_a_bet_had_is_kept_and_on_can_move_when_it_settled(
     third = two_bets("settle", "2", "void", "--reason", "game called off", "--on", "2026-12-14")
 
     assert (first, second, third) == (0, 0, 0)
-    assert capsys.readouterr().out.splitlines()[:2] == [
+    assert capsys.readouterr().out.splitlines()[:3] == [
         (
             "Settled bet #2 again as void, in place of cash_out: Kansas City Chiefs -6.5 -105 "
             "at DraftKings, $20.00"
         ),
         "    It broke even. Before, it lost $5.00.",
+        "    It counts from Mon Dec 14, 12:00 AM EST, in place of Sun Dec 13, 4:20 PM EST.",
     ]
     (_, void) = read_log(settings.bets_file)
     assert (void.result, void.payout) == ("void", None)
@@ -778,6 +779,49 @@ def test_each_result_a_bet_had_is_kept_and_on_can_move_when_it_settled(
         ("resettled", "typed it wrong", "cash_out", 12.5),
         ("resettled", "game called off", "cash_out", 15),
     ]
+
+
+def test_a_bet_left_with_its_result_keeps_its_payout_and_says_when_it_moved_year(
+    two_bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sunday_evening = SUNDAY.replace(hour=16, minute=20)
+    two_bets.at(sunday_evening)
+    # A dead heat paid back half of what +180 on $10.00 pays: $19.00 in place of $28.00.
+    first = two_bets("settle", "1", "won", "--payout", "19")
+    log = settings.bets_file.read_bytes()
+    capsys.readouterr()
+    two_bets.at(datetime(2027, 1, 4, 9, 0, tzinfo=PENNSYLVANIA))
+    january = ("--on", "2027-01-02T12:00")
+
+    same = two_bets("settle", "1", "won")
+    said = capsys.readouterr().out.strip()
+    refused = two_bets("settle", "1", "won", *january)
+    refusal = capsys.readouterr().err.strip()
+    unchanged = settings.bets_file.read_bytes()
+    moved = two_bets("settle", "1", "won", *january, "--reason", "it settled in January")
+
+    assert (first, same, refused, moved) == (0, 0, 1, 0)
+    assert said == (
+        "Bet #1 has settled as won already: Dallas Cowboys moneyline +180 at FanDuel, $10.00"
+    )
+    assert refusal == (
+        "error: bet #1 has settled already, as won. To change its settle date, run the "
+        'command again with --reason, saying why, such as "typed it wrong". Its earlier row '
+        "is kept in the log's history with the reason."
+    )
+    assert unchanged == log
+    assert capsys.readouterr().out.splitlines()[:3] == [
+        "Settled bet #1 again as won: Dallas Cowboys moneyline +180 at FanDuel, $10.00",
+        "    It won $9.00. Before, it won $9.00.",
+        (
+            "    It counts from Sat Jan 2, 12:00 PM EST, in place of Sun Dec 13 2026, 4:20 PM "
+            "EST, so in 2027's summary, not 2026's."
+        ),
+    ]
+    (won, _) = read_log(settings.bets_file)
+    assert (won.payout, won.settled) == (19, datetime(2027, 1, 2, 12, 0, tzinfo=PENNSYLVANIA))
+    history = read_history(settings.bets_file)
+    assert [(change.bet.payout, change.bet.settled) for change in history] == [(19, sunday_evening)]
 
 
 def test_a_bet_settled_again_as_it_was_or_open_with_a_reason_changes_nothing(
