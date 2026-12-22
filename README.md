@@ -1489,18 +1489,29 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   so the figures rest on lines that may have been taken before the close. In college
   basketball, on teamrankings' lines for 2013 to 2023 (45,439 games), no link between a
   game's side and its total held up, fitted on earlier seasons and checked on later ones,
-  so they are counted as unlinked, though a favourite giving 5 to 15 points covered or won
-  with the over a little less often than that. Where it gives 10 to 15, the favourite
-  winning with the over held up as less likely, so a moneyline goes with the total there
-  only as the favourite's, beside its own spread. In college football, on Bovada's lines
-  for 2019 to 2025 between two FBS teams (4,539 games), they are counted as unlinked where
-  the favourite gives 21 points or fewer. Past that, the favourite covering went with the
-  over: fitted on 2019 to 2022 at +0.24, the link held up on 2023 to 2025, and fitted
-  again on every season it is +0.32, which the fair chance counts. There only the
+  so they are counted as unlinked. Still, on every season and every provider, a favourite
+  giving more than 5 points and up to 15 covered or won with the over a little less often
+  than that, and one giving more than 20 a little more often. There, as the owner decided
+  on 2026-12-22, only the side with the total that lean makes likelier is listed, at the
+  unlinked chance, so the tool may count it a little less likely than it is but never
+  likelier: from 5 to 15 points the favourite's side with the under or the underdog's with
+  the over, and past 20 the favourite's with the over or the underdog's with the under.
+  The favourite winning by less than the points goes as the underdog's side. Where it
+  gives 10 to 15, the favourite winning with the over held up as less likely, so a
+  moneyline goes with the total there only as the favourite's, beside its own spread. In
+  college football, on Bovada's lines for 2019 to 2025 between two FBS teams (4,539 games),
+  they are counted as unlinked where the favourite gives 21 points or fewer, though from
+  more than 14 points to 21 it covered with the over a little more often on every season
+  and every provider. There, in the same way, only the favourite's side with the over, or
+  the underdog's with the under, is listed. Past 21 points, the favourite covering went
+  with the over: fitted on 2019 to 2022 at +0.24, the link held up on 2023 to 2025, and
+  fitted again on every season it is +0.32, which the fair chance counts. There only the
   favourite's spread with the over, or the underdog's with the under, is listed, and a
   moneyline only as the favourite's, beside its spread with the over: an upset did not go
   with the total as the link says, and a game with a team from outside FBS, which the tool
-  cannot tell apart from the others, was linked more strongly (+0.58). In both sports a
+  cannot tell apart from the others, was linked more strongly (+0.58). Each band of points
+  takes in its top, as the measuring did: a favourite giving exactly 5, 10, 14, 15, 20 or
+  21 points is in the band that ends there. In both sports a
   moneyline with the total is listed only for a game whose spread was read, which tells
   its band, so a promotion that names a moneyline and the total but no spread reads the
   spreads too, for a credit more. The favourite's moneyline with the underdog's spread is

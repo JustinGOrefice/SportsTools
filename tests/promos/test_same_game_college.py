@@ -1,6 +1,7 @@
 """Same-game parlays in college basketball and college football, whose sides and totals
 were measured apart from the NFL's. Every game and price here is made up."""
 
+import math
 from dataclasses import replace
 from datetime import timedelta
 from zoneinfo import ZoneInfo
@@ -22,6 +23,7 @@ from sportstools.promos.report import (
     check_lines,
     log_command,
     log_values,
+    pair_name,
     render_text,
 )
 from sportstools.promos.same_game import (
@@ -53,7 +55,7 @@ NBA = "basketball_nba"
 LOCAL_NOW = NOW.astimezone(ZoneInfo("America/New_York"))
 # How far a college football favourite's margin goes with the points once it gives more
 # than 21 points, from the favourite covering with the over.
-BLOWOUT = SIDE_TOTAL_LINKS[NCAAF][1].link
+BLOWOUT = SIDE_TOTAL_LINKS[NCAAF][-1].link
 
 
 # A game's moneyline, spread and total, which a boost that names player props names too.
@@ -247,19 +249,20 @@ def test_without_a_spread_read_a_college_moneyline_is_not_paired_with_the_total(
 
 
 def test_from_10_to_15_points_a_basketball_moneyline_goes_with_the_total_by_its_spread() -> None:
+    # The favourite's side leans to the under there, so its legs here are with the under.
     legs = Legs(game(NCAAB, -12.5), point=-12.5, win=0.85)
 
-    assert listed(NCAAB, legs.favourite_wins, legs.over) == ()
-    assert listed(NCAAB, legs.underdog_wins, legs.under) == ()
+    assert listed(NCAAB, legs.favourite_wins, legs.under) == ()
+    assert listed(NCAAB, legs.underdog_wins, legs.over) == ()
     # The favourite winning by less than the points is a moneyline its spread narrows.
     assert listed(NCAAB, legs.favourite_wins, legs.underdog_covers, legs.over, count=3) == ()
-    (three,) = listed(NCAAB, legs.favourite_wins, legs.favourite_covers, legs.over, count=3)
+    (three,) = listed(NCAAB, legs.favourite_wins, legs.favourite_covers, legs.under, count=3)
     assert three.probability == pytest.approx(0.25)
     (pair,) = listed(NCAAB, legs.favourite_covers, legs.under)
     assert pair.probability == pytest.approx(0.25)
     # Outside those points, a moneyline goes with the total, unlinked.
     close = Legs(game(NCAAB, -6.5), point=-6.5, win=0.7)
-    (found,) = listed(NCAAB, close.favourite_wins, close.over)
+    (found,) = listed(NCAAB, close.favourite_wins, close.under)
     assert found.probability == pytest.approx(0.7 * 0.5)
 
 
@@ -271,11 +274,180 @@ def test_a_narrow_win_is_listed_in_college_basketball_but_not_college_football()
 
         assert bool(pair) is kept
         assert bool(three) is kept
-        # One team's moneyline with its own spread is listed in both.
-        assert listed(sport, legs.favourite_wins, legs.favourite_covers, legs.over, count=3)
+        # One team's moneyline with its own spread is listed in both, here with the under,
+        # which college basketball's favourite leans to at 6.5 points.
+        assert listed(sport, legs.favourite_wins, legs.favourite_covers, legs.under, count=3)
     legs = Legs(game(NCAAB, -6.5), point=-6.5, win=0.7)
     (found,) = listed(NCAAB, legs.favourite_wins, legs.underdog_covers, legs.over, count=3)
     assert found.probability == pytest.approx((0.7 - 0.5) * 0.5)
+
+
+def test_a_band_leans_as_given_or_the_way_its_link_does() -> None:
+    plain = same_game.Band(10.0, 0.0)
+    leaning = same_game.Band(10.0, 0.0, lean=-1)
+    linked = same_game.Band(math.inf, 0.3)
+    against = same_game.Band(math.inf, -0.3, lean=-1)
+
+    assert (plain.lean, leaning.lean, linked.lean, against.lean) == (0, -1, 1, -1)
+    with pytest.raises(ValueError, match="a band leans"):
+        same_game.Band(10.0, 0.3, lean=-1)
+    with pytest.raises(ValueError, match="a band leans"):
+        same_game.Band(10.0, 0.0, lean=2)
+
+
+def test_the_college_bands_lean_where_the_data_did_on_every_season() -> None:
+    # Basketball from 5 to 15 points leans to the under and past 20 to the over; football
+    # from 14 to 21 to the over, and past 21 its link is counted.
+    hoops_bands = [(band.top, band.link, band.lean) for band in SIDE_TOTAL_LINKS[NCAAB]]
+    football_bands = [(band.top, band.link, band.lean) for band in SIDE_TOTAL_LINKS[NCAAF]]
+
+    assert hoops_bands == [
+        (5.0, 0.0, 0),
+        (10.0, 0.0, -1),
+        (15.0, 0.0, -1),
+        (20.0, 0.0, 0),
+        (math.inf, 0.0, 1),
+    ]
+    assert football_bands == [(14.0, 0.0, 0), (21.0, 0.0, 1), (math.inf, BLOWOUT, 1)]
+
+
+def test_a_spread_on_a_bands_edge_is_in_the_band_below_it_as_measured() -> None:
+    # Each band takes in its top, as `scripts/college_same_game.py` put the games: which
+    # totals go with the favourite's spread at each, and the link counted.
+    both, over, under = {"Over", "Under"}, {"Over"}, {"Under"}
+    expected = {
+        (NCAAB, 4.5): both,
+        (NCAAB, 5.0): both,
+        (NCAAB, 5.5): under,
+        (NCAAB, 9.5): under,
+        (NCAAB, 10.0): under,
+        (NCAAB, 10.5): under,
+        (NCAAB, 14.5): under,
+        (NCAAB, 15.0): under,
+        (NCAAB, 15.5): both,
+        (NCAAB, 19.5): both,
+        (NCAAB, 20.0): both,
+        (NCAAB, 20.5): over,
+        (NCAAF, 13.5): both,
+        (NCAAF, 14.0): both,
+        (NCAAF, 14.5): over,
+        (NCAAF, 20.5): over,
+        (NCAAF, 21.0): over,
+        (NCAAF, 21.5): over,
+    }
+    found: dict[tuple[str, float], set[str]] = {}
+    links: dict[tuple[str, float], set[float]] = {}
+    for sport, point in expected:
+        legs = Legs(game(sport, -point), point=-point)
+        parlays = [
+            parlay
+            for chosen in (legs.over, legs.under)
+            for parlay in listed(sport, legs.favourite_covers, chosen)
+        ]
+        found[sport, point] = {parlay.legs[1].outcome.name for parlay in parlays}
+        links[sport, point] = {parlay.link for parlay in parlays}
+
+    assert found == expected
+    assert links == {key: {BLOWOUT if key == (NCAAF, 21.5) else 0.0} for key in expected}
+
+
+def side_with_total(legs: Legs) -> dict[str, tuple[Leg, ...]]:
+    """Each parlay of a side with the total from the game's legs, by name."""
+    return {
+        "favourite covers, over": (legs.favourite_covers, legs.over),
+        "favourite covers, under": (legs.favourite_covers, legs.under),
+        "underdog covers, over": (legs.underdog_covers, legs.over),
+        "underdog covers, under": (legs.underdog_covers, legs.under),
+        "favourite wins, over": (legs.favourite_wins, legs.over),
+        "favourite wins, under": (legs.favourite_wins, legs.under),
+        "underdog wins, over": (legs.underdog_wins, legs.over),
+        "underdog wins, under": (legs.underdog_wins, legs.under),
+        "favourite wins and covers, over": (legs.favourite_wins, legs.favourite_covers, legs.over),
+        "favourite wins and covers, under": (
+            legs.favourite_wins,
+            legs.favourite_covers,
+            legs.under,
+        ),
+        "underdog wins and covers, over": (legs.underdog_wins, legs.underdog_covers, legs.over),
+        "underdog wins and covers, under": (legs.underdog_wins, legs.underdog_covers, legs.under),
+        # The favourite winning by less than the points.
+        "favourite wins narrowly, over": (legs.favourite_wins, legs.underdog_covers, legs.over),
+        "favourite wins narrowly, under": (legs.favourite_wins, legs.underdog_covers, legs.under),
+    }
+
+
+# The parlays of a side with the total listed where the favourite's side leans to the
+# under, and where it leans to the over. The favourite winning by less than the points
+# goes as the underdog's side.
+WITH_THE_UNDER = frozenset(
+    {
+        "favourite covers, under",
+        "underdog covers, over",
+        "favourite wins, under",
+        "underdog wins, over",
+        "favourite wins and covers, under",
+        "underdog wins and covers, over",
+        "favourite wins narrowly, over",
+    }
+)
+WITH_THE_OVER = frozenset(
+    {
+        "favourite covers, over",
+        "underdog covers, under",
+        "favourite wins, over",
+        "underdog wins, under",
+        "favourite wins and covers, over",
+        "underdog wins and covers, under",
+        "favourite wins narrowly, under",
+    }
+)
+
+
+@pytest.mark.parametrize(
+    ("sport", "point", "win", "kept"),
+    [
+        # Basketball from 5 to 10 points, leaning to the under.
+        (NCAAB, -7.5, 0.75, WITH_THE_UNDER),
+        # From 10 to 15, where a moneyline goes with the total only beside its own spread,
+        # which it does not narrow: the favourite's.
+        (
+            NCAAB,
+            -12.5,
+            0.85,
+            {
+                "favourite covers, under",
+                "underdog covers, over",
+                "favourite wins and covers, under",
+            },
+        ),
+        # Past 20, leaning to the over.
+        (NCAAB, -24.5, 0.97, WITH_THE_OVER),
+        # Football from 14 to 21, leaning to the over, where the narrow win is never listed.
+        (NCAAF, -17.5, 0.88, WITH_THE_OVER - {"favourite wins narrowly, under"}),
+    ],
+)
+def test_where_a_band_leans_only_the_pairs_it_makes_likelier_are_listed_as_unlinked(
+    sport: str, point: float, win: float, kept: frozenset[str]
+) -> None:
+    # Its link is counted as 0, as before, so those listed have the chance they had: the
+    # tool may count one a little less likely than it is, but never likelier.
+    legs = Legs(game(sport, point), point=point, win=win)
+    pairs = side_with_total(legs)
+    found = {
+        name: parlays
+        for name, chosen in pairs.items()
+        if (parlays := listed(sport, *chosen, count=len(chosen)))
+    }
+    links = {name: [parlay.link for parlay in parlays] for name, parlays in found.items()}
+    chances = {name: parlays[0].probability for name, parlays in found.items()}
+    unlinked = {name: chance(pairs[name], 0.0) for name in kept}
+
+    assert set(found) == kept
+    assert links == {name: [0.0] for name in kept}
+    assert chances == pytest.approx(unlinked)
+    # A side with its moneyline, and no total, is listed whichever way the band leans.
+    sides = listed(sport, legs.underdog_wins, legs.underdog_covers)
+    assert len(sides) == 1
 
 
 def test_a_prop_is_paired_in_an_nfl_game_but_not_a_college_one() -> None:
@@ -334,10 +506,16 @@ CFB_CREDIT = (
     "CollegeFootballData.com."
 )
 CBB_FOUND = (
-    "    On every season, though, a favourite giving 5 to 15 points covered or won with the "
-    "over a little less often than unlinked. Where it gives 10 to 15, winning with the over "
-    "held up on later seasons as less likely, so a moneyline goes with the total there only "
-    "as the favourite's, beside its own spread."
+    "    On every season, though, a favourite giving more than 5 points and up to 15 covered "
+    "or won with the over a little less often than unlinked, and one giving more than 20 a "
+    "little more often, though neither held up on later seasons. So there a side goes with "
+    "the total only the way the data lean, at the unlinked chance, which may be a little "
+    "low but not high: from 5 to 15 points the favourite's side with the under or the "
+    "underdog's with the over, and past 20 the favourite's with the over or the underdog's "
+    "with the under. The favourite winning by less than the points goes as the underdog's "
+    "side. Where it gives more than 10 and up to 15, winning with the over held up on later "
+    "seasons as less likely, so a moneyline goes with the total there only as the "
+    "favourite's, beside its own spread."
 )
 CFB_FOUND = (
     "    Where the favourite gives more than 21 points, only its spread with the over, or the "
@@ -345,8 +523,10 @@ CFB_FOUND = (
     "its spread with the over: the link was measured on games between two FBS teams, a game "
     "with a team from outside FBS, which the tool cannot tell apart, was linked more "
     "strongly, and an upset did not go with the total as the link says. A favourite giving "
-    "14 to 21 points covered with the over a little more often than unlinked on every "
-    "season too."
+    "more than 14 points and up to 21 covered with the over a little more often than "
+    "unlinked on every season too, though that did not hold up on later seasons. So there "
+    "only its side with the over, or the underdog's with the under, is listed, at the "
+    "unlinked chance, which may be a little low but not high."
 )
 NO_NARROW_WIN = (
     "    In college football the favourite's moneyline with the underdog's spread is not "
@@ -476,6 +656,40 @@ def test_a_close_college_football_game_says_only_where_it_was_unlinked() -> None
     ]
 
 
+def test_a_parlay_where_a_band_leans_is_priced_unlinked_and_the_notes_say_why() -> None:
+    # The favourite gives 17.5 points, where its side leans to the over. FanDuel prices its
+    # spread and the under longest, but that pair goes against the lean, so the underdog's
+    # spread with the under is listed first.
+    leaning = event(
+        book("fanduel", spread(100, -115, -17.5), total(-120, 100, 55.5)),
+        book("draftkings", spread(-110, -110, -17.5), total(-110, -110, 55.5)),
+        sport=NCAAF,
+    )
+    entry = boost(NCAAF)
+
+    found = recommend([entry], {NCAAF: [leaning]}, LOCAL_NOW)
+    lines = render_text(PromoReport(LOCAL_NOW, found)).splitlines()
+
+    parlays = [parlay for each in found for parlay in each.same_game]
+    assert [pair_name(parlay) for parlay in parlays] == ["Away Team +17.5 + Under 55.5"]
+    side, under = parlays[0].legs
+    assert parlays[0].link == 0.0
+    assert parlays[0].probability == pytest.approx(side.probability * under.probability)
+    start = lines.index("    1. Away Team +17.5 + Under 55.5")
+    assert "with their link counted" not in lines[start + 2]
+    assert notes(lines)[:4] == [
+        (
+            "    In college football a game's side and its total are counted as unlinked where "
+            "the favourite gives 21 points or fewer, since no link held up there, fitted on "
+            "earlier seasons and checked on later ones, so there each fair chance is the two "
+            "legs' chances multiplied."
+        ),
+        CFB_FOUND,
+        NO_NARROW_WIN,
+        CFB_CREDIT,
+    ]
+
+
 def test_a_college_parlay_is_logged_under_its_sport() -> None:
     entry = boost(NCAAB, legs=3)
     ((parlay, *_),) = [found.same_game for found in recommend([entry], {NCAAB: [hoops()]}, NOW)]
@@ -551,6 +765,42 @@ def none_fits(entry: ParlayBoost, games: dict[str, list[Event]]) -> tuple[str, .
     return found.remarks
 
 
+CBB_LEFT_OUT = (
+    "In college basketball a moneyline goes with the total only in a game whose spread was "
+    "read. Where the favourite gives more than 5 points and up to 15, a side goes with the "
+    "total only as the favourite's with the under or the underdog's with the over, and where "
+    "it gives more than 20 only as the favourite's with the over or the underdog's with the "
+    "under, the favourite winning by less than the points going as the underdog's. Where it "
+    "gives more than 10 and up to 15, a moneyline goes with the total only as the "
+    "favourite's, beside its own spread."
+)
+
+
+def test_a_same_game_boost_says_which_way_a_leaning_band_lists_none_fitting() -> None:
+    # Only the favourite's spread and the over are priced long enough for the boost's
+    # legs, and from 5 to 10 points the favourite's side goes with the under.
+    entry = boost(NCAAB, markets=["spreads", "totals"], parlay_type="same_game", min_leg_odds=-105)
+    leaning = event(
+        book("fanduel", spread(100, -130, -7.5), total(100, -130, 140.5)),
+        book("draftkings", spread(-110, -110, -7.5), total(-110, -110, 140.5)),
+        sport=NCAAB,
+    )
+
+    remarks = none_fits(entry, {NCAAB: [leaning]})
+
+    assert remarks == (optimizer.NO_SAME_GAME, CBB_LEFT_OUT)
+    # Where it leans no way, the same legs are listed.
+    level = event(
+        book("fanduel", spread(100, -130, -4.5), total(100, -130, 140.5)),
+        book("draftkings", spread(-110, -110, -4.5), total(-110, -110, 140.5)),
+        sport=NCAAB,
+    )
+    found = recommend([entry], {NCAAB: [level]}, NOW)
+    names = [[parlay.legs for parlay in each.same_game] for each in found]
+    assert len(names) == 1
+    assert [[leg.outcome.name for leg in legs] for legs in names[0]] == [["Home Team", "Over"]]
+
+
 def test_a_same_game_boost_with_no_college_pair_says_which_pairs_are_left_out() -> None:
     # Past 21 points, a moneyline goes with the total only as the favourite's, beside its
     # spread and the over, and this boost names no spread.
@@ -568,17 +818,15 @@ def test_a_same_game_boost_with_no_college_pair_says_which_pairs_are_left_out() 
     assert remarks == (
         optimizer.NO_SAME_GAME,
         "In college football a moneyline goes with the total only in a game whose spread was "
-        "read. Where the favourite gives more than 21 points, only its spread with the over, "
-        "or the underdog's with the under, is listed, and a moneyline only as the favourite's "
-        "beside those two. The favourite's moneyline with the underdog's spread is never "
-        "listed.",
+        "read. Where the favourite gives more than 14 points, a side goes with the total only "
+        "as the favourite's with the over or the underdog's with the under, and past 21 a "
+        "moneyline only as the favourite's, beside its own spread. The favourite's moneyline "
+        "with the underdog's spread is never listed.",
     )
     both = boost([NFL, NCAAB], markets=["h2h", "totals"], parlay_type="same_game", legs=4)
     assert none_fits(both, {NCAAB: [hoops()]}) == (
         optimizer.NO_SAME_GAME,
-        "In college basketball a moneyline goes with the total only in a game whose spread "
-        "was read, and where the favourite gives 10 to 15 points only as the favourite's, "
-        "beside its own spread.",
+        CBB_LEFT_OUT,
     )
     # An NFL boost has no such pairs left out.
     nfl = boost(NFL, markets=["h2h", "totals"], parlay_type="same_game", legs=4)

@@ -758,12 +758,19 @@ MEASURED_ON = {
     ),
 }
 # What else the measurement found in each college sport, said beside its parlays: where
-# the data lean from the links counted, and which parlays are left out for it.
+# the data lean from the links counted, and which parlays are listed for it, as the bands
+# of `SIDE_TOTAL_LINKS` lean.
 FOUND = {
     NCAAB: (
-        "On every season, though, a favourite giving 5 to 15 points covered or won with the "
-        "over a little less often than unlinked. Where it gives 10 to 15, winning with the "
-        "over held up on later seasons as less likely, so a moneyline goes with the total "
+        "On every season, though, a favourite giving more than 5 points and up to 15 "
+        "covered or won with the over a little less often than unlinked, and one giving more "
+        "than 20 a little more often, though neither held up on later seasons. So there a "
+        "side goes with the total only the way the data lean, at the unlinked chance, which "
+        "may be a little low but not high: from 5 to 15 points the favourite's side "
+        "with the under or the underdog's with the over, and past 20 the favourite's with the "
+        "over or the underdog's with the under. The favourite winning by less than the points "
+        "goes as the underdog's side. Where it gives more than 10 and up to 15, winning with "
+        "the over held up on later seasons as less likely, so a moneyline goes with the total "
         "there only as the favourite's, beside its own spread."
     ),
     NCAAF: (
@@ -772,8 +779,10 @@ FOUND = {
         "its spread with the over: the link was measured on games between two FBS teams, a "
         "game with a team from outside FBS, which the tool cannot tell apart, was linked more "
         "strongly, and an upset did not go with the total as the link says. A favourite "
-        "giving 14 to 21 points covered with the over a little more often than unlinked on "
-        "every season too."
+        "giving more than 14 points and up to 21 covered with the over a little more often "
+        "than unlinked on every season too, though that did not hold up on later seasons. So "
+        "there only its side with the over, or the underdog's with the under, is listed, at "
+        "the unlinked chance, which may be a little low but not high."
     ),
 }
 

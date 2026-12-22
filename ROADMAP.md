@@ -2346,7 +2346,12 @@ chose for them under "Phase 0 findings":
   measured near 0 on every season: in basketball, a favourite giving 5 to 15 points
   leans a little the other way (-0.031 and -0.059 on every season, and the later seasons
   agreed with the earlier fits), and in football one giving 14 to 21 leans with the over
-  (+0.166), but neither earlier fit was two errors from 0. Those go to the owner (below).
+  (+0.166), but neither earlier fit was two errors from 0; in basketball one giving more
+  than 20 leans with the over too (+0.109), though the later seasons did not agree. In
+  those bands the link stays 0, and only the side with the total that the lean makes
+  likelier is listed, as the owner decided (below). Each band takes in its top, as the
+  script puts the games: a favourite giving exactly 10 points is in the 5 to 10 band, and
+  one giving exactly 14 in the 7 to 14 band, which leans no way.
 - **The moneyline with the total.** The tool counts a moneyline with the total at the link
   fitted on the spread, so the same fit and check was run on the favourite winning with
   the over, from each game's moneyline:
@@ -2442,8 +2447,21 @@ chose for them under "Phase 0 findings":
   +0.320 past them, without a moneyline: of the 321 games past 21 points with moneylines,
   the underdog won with the over 12 times, where unlinked chances gave 6.9 and the link
   3.3. Without a moneyline, a moneyline goes with the total only beside its own team's
-  spread, which it does not narrow. Where the link is not 0, only the legs it makes
-  likelier are listed (above). A college moneyline with the total in a game whose spread
+  spread, which it does not narrow. Each band also leans one way or none (`Band.lean`):
+  its link's way where it has one, and where it has none, the way the data leaned on every
+  season and every provider though no link held. College basketball's bands are up to 5
+  points, leaning no way; 5 to 10 and 10 to 15, leaning to the under; 15 to 20, no way;
+  and over 20, to the over. College football's are up to 14, no way; 14 to 21, to the
+  over; and over 21, to the over with its link. Where a band leans, only the legs its lean
+  makes likelier are listed, each at the chance its link gives (above, and "Decided by the
+  owner" below): leaning to the over, the favourite's side with the over and the
+  underdog's with the under, and leaning to the under, the other two. A moneyline counts
+  as its own team's side. The favourite winning by less than the points, listed in college
+  basketball alone, wins on a part of the margin between the two sides' and goes as the
+  end it is centred towards on the normal scale: the underdog's, wherever the favourite is
+  likelier to win than the underdog to cover, as it is in practice. The tool works that
+  out from the legs' chances, as the sign of how their chance together moves as a link
+  grows from 0 (`_likelier`). A college moneyline with the total in a game whose spread
   was not read is not listed, since its band is not known, so a promotion whose same-game
   parlays could pair them reads the spreads even when it names none (`needs_spread`), for a
   credit more: otherwise it would list such a pair only when another promotion read the
@@ -2451,15 +2469,17 @@ chose for them under "Phase 0 findings":
   likelier, the parlay is ranked at the likely price it gives, as a prop's link is.
 - **What is listed.** A parlay boost that covers college basketball or college football
   lists those games' parlays beside the NFL's, as above. The report names the sport in
-  each note, says that its lines were of unknown timing and what the data lean towards
-  beyond the links counted, and credits the site: "Data provided by
+  each note, says that its lines were of unknown timing, what the data lean towards beyond
+  the links counted and which side with the total each leaning band lists, and credits the
+  site: "Data provided by
   CollegeBasketballData.com." or "Data provided by CollegeFootballData.com.", as their terms
   suggest. The price check for a college parlay, on the command line and on the web page,
   says the same about the lines and gives the credit. A bet logged from one, by the command
   it prints or from the web app, is logged under its sport. A boost that names player
   props says that none are paired in college games, and an NBA boost still says that none
   of its same-game parlays are listed. A boost for same-game parlays alone that finds no
-  college pair to list says which pairs the bands leave out. Sleeper's player list is read
+  college pair to list says which pairs the bands leave out, the way each leaning band
+  lists among them. Sleeper's player list is read
   only for a boost that names player props in the NFL, and the report blames it only then.
   The web page checks a same-game price on the prices the page read for every promotion,
   so a promotion that names fewer markets than another is checked on the parlays the page
@@ -2468,21 +2488,25 @@ chose for them under "Phase 0 findings":
   only for the NFL, and Pennsylvania may not allow college player props at all ("Phase 0
   findings"). The NBA, which waits for closing lines. Same-game parlays across several
   games (SGP+ and SGPx), which stay open in #188.
-- **For the owner.** Figures the checks left at 0, or out, though the data lean the other
-  way: college football's link for 14 to 21 points, +0.166 on every season and +0.16 to
-  +0.30 on every provider; college basketball's for 5 to 10 and 10 to 15 points, -0.031
-  and -0.059 on every season and negative on every provider, with the consensus's check
-  holding 10 to 15; college basketball's over 20 points, near +0.11; and college
-  football's narrow win, which DraftKings' and ESPN Bet's lines put within two errors.
-  With those links at 0, in football's 14 to 21 band a favourite covering with the under,
-  or an underdog covering with the over, is counted a little likelier than the data say,
-  and in basketball's 5 to 15 band the favourite with the over and the underdog with the
-  under are. College basketball's moneyline with the total from 10 to 15 points, whose
-  link of -0.070 held, is left out rather than counted. And games with a team from outside
-  FBS, which the tool cannot tell apart, link past 21 points at about +0.58, not +0.32.
-  Whether to count any of these links, to list no side with the total in those bands, to
-  list the narrow win in college football, or to find a way to tell the games with an FCS
-  team apart, are the owner's to decide.
+- **Decided by the owner.** The checks left at 0 three links the data lean away from:
+  college football's for 14 to 21 points, +0.166 on every season and +0.16 to +0.30 on
+  every provider; college basketball's for 5 to 10 and 10 to 15 points, -0.031 and -0.059
+  on every season and negative on every provider, with the consensus's check holding 10 to
+  15; and college basketball's over 20 points, near +0.11. With those links at 0 and every
+  side listed with the total, as first built, a favourite covering with the under, or an
+  underdog covering with the over, was counted a little likelier than the data say in
+  football's 14 to 21 band and basketball's over 20, and the favourite with the over and
+  the underdog with the under in basketball's 5 to 15. On 2026-12-22 the owner decided to
+  keep those links at 0 for pricing and to list in those bands only the sides with the
+  total the lean makes likelier, as past 21 points in college football, so the tool may
+  count such a parlay a little less likely than it is but never likelier. Counting the
+  leaned figures, and keeping every pair listed at 0, were not chosen. The owner kept the
+  other three choices as built: college football's narrow win, which DraftKings' and ESPN
+  Bet's lines put within two errors, is not listed; games with a team from outside FBS,
+  which link past 21 points at about +0.58, not +0.32, are not told apart; and in college
+  basketball from 10 to 15 points, where winning with the over held up at -0.070, a
+  moneyline goes with the total only beside its own spread, which in practice is the
+  favourite's, rather than that link being counted. None of these stays open.
 
 ### Phase 6: Smart bets and tracking
 

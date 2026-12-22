@@ -126,15 +126,19 @@ NO_SAME_GAME = (
 COLLEGE_LEFT_OUT = {
     NCAAB: (
         "In college basketball a moneyline goes with the total only in a game whose spread "
-        "was read, and where the favourite gives 10 to 15 points only as the favourite's, "
-        "beside its own spread."
+        "was read. Where the favourite gives more than 5 points and up to 15, a side goes "
+        "with the total only as the favourite's with the under or the underdog's with the "
+        "over, and where it gives more than 20 only as the favourite's with the over or the "
+        "underdog's with the under, the favourite winning by less than the points going as "
+        "the underdog's. Where it gives more than 10 and up to 15, a moneyline goes with the "
+        "total only as the favourite's, beside its own spread."
     ),
     NCAAF: (
         "In college football a moneyline goes with the total only in a game whose spread was "
-        "read. Where the favourite gives more than 21 points, only its spread with the over, "
-        "or the underdog's with the under, is listed, and a moneyline only as the favourite's "
-        "beside those two. The favourite's moneyline with the underdog's spread is never "
-        "listed."
+        "read. Where the favourite gives more than 14 points, a side goes with the total only "
+        "as the favourite's with the over or the underdog's with the under, and past 21 a "
+        "moneyline only as the favourite's, beside its own spread. The favourite's moneyline "
+        "with the underdog's spread is never listed."
     ),
 }
 # Why none is listed for a sport other than those in `MEASURED_SPORTS`.
