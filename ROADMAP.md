@@ -48,7 +48,8 @@ the promotions value Early Win on NBA moneylines
 ([#189](https://github.com/JustinGOrefice/SportsTools/issues/189)) and list same-game
 parlays of college basketball and college football games
 ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)); and CI runs the tests
-on Windows too. "Open issues on 2026-12-23" has what is left on each open issue.
+on Windows too. All but that CI job is on the server since 2026-12-23. "Open issues on
+2026-12-23" has what is left on each open issue.
 
 On 2026-12-10 the template was initialized as `sportstools`, and the facts the first draft
 could not check were read from the providers' own pages. The owner chose the projection
@@ -312,7 +313,7 @@ What the lineup engine leaves out:
 - Reasons from inside the projection, such as a player's recent usage or his team's
   expected points. The outlook does not carry them yet.
 
-The owner ran `start-sit` against his leagues on 2026-12-11, with the baseline and with
+The owner ran `start-sit` against their leagues on 2026-12-11, with the baseline and with
 the usage model, in a week whose Thursday game had been played. The sums were checked
 there: each lineup's projected total is the sum of its starters, the changes add up to the
 gap between the two totals, and each call's alternative is the player who would come in.
@@ -423,7 +424,7 @@ What the waiver engine leaves out:
   [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) (2026-12-17).
 [#82](https://github.com/JustinGOrefice/SportsTools/issues/82) tracks the rest.
 
-The owner ran it against his leagues on 2026-12-11. The sums held: a target's points are
+The owner ran it against their leagues on 2026-12-11. The sums held: a target's points are
 the sum of its weeks, and a week in which the starter it replaces was already locked did
 not count. One league showed a fault, fixed the same day. It drops a team each week, the
 owner's team was out, and Sleeper showed it without players, as the performance review
@@ -446,7 +447,7 @@ On 2026-12-21 the bid began to count the other teams' budgets and the end of the
 - In the league's last week of playoffs, or week 17 where the settings do not say, the cap
   of half the budget left is lifted, because Sleeper resets the budget each season and
   what is left after that week is worth nothing. The owner confirmed on 2026-12-21 that
-  it resets in his dynasty league too, so the rule holds in every league. A bid over half
+  it resets in their dynasty league too, so the rule holds in every league. A bid over half
   of the budget left says why.
 - Both are said in the bid's own sentence, so the web app shows them with nothing new.
 
@@ -644,7 +645,7 @@ column wider than the screen; its gaps were narrowed the same day so that every 
 fits. No result of that run is recorded here.
 
 The tab gained the bracket on 2026-12-17, after the owner's test of week 14 found that it
-only showed his own next match, and nothing once his team missed the playoffs
+only showed the owner's own next match, and nothing once the owner's team missed the playoffs
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). Under the table it lists
 every match on the way to the title, every team's, with its result, Sleeper's points so
 far and each team's chance to win it, as `sportstools playoffs` prints them. A team outside
@@ -1040,7 +1041,7 @@ are how they change. The checks were run on made-up files, and the steps have no
 tried on the server.
 
 On 2026-12-11 the service was built and run against the owner's leagues, the example
-promotions, his bet log and his bankroll rules. Every path under `/api` answered, and each
+promotions, and the owner's bet log and bankroll rules. Every path under `/api` answered, and each
 answer said what the command line had just printed: the lineup's changes with their
 coin-flip marks, the note for the team that is out of its league in place of waiver
 targets, the promotions with their warnings from the prices last read, the smart bets, the
@@ -1567,6 +1568,13 @@ on a phone and a wrong result is easy to pick:
 
 It was tested with made-up bets.
 
+What merged from #204 to #226 went to the server together on 2026-12-23, after a backup:
+the bets, alerts, digest, waiver and promotion changes of those days, and `refresh-watch`,
+which joined the services there. No setting was added. It went before week 16's digest and
+its first check of the lineups, so the new alerts watch, which starts with nothing kept as
+sent, had nothing of that week's to send again. The first digest and the first lineup alert
+to reach a phone wait for that week.
+
 ### Phase 5: Odds and promotion maximizer
 
 - An odds client for the chosen provider. To stay inside a free quota, odds are fetched on
@@ -1646,7 +1654,7 @@ with the owner's own results
 ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)).
 
 The owner ran `promos` against real prices on 2026-12-11, with the example promotions and
-not yet his own. The three featured markets cost three credits, as `credit_cost` works
+not yet the owner's own. The three featured markets cost three credits, as `credit_cost` works
 out. The sums were checked on that run: each expected value, parlay price and hedge
 follows from the prices and the fair chances printed beside it. No price from it is
 recorded here. It showed one fault, fixed the same day, and two things the owner decided
@@ -1681,8 +1689,8 @@ A stake and a hedge over the rules were each marked with the rule that binds, a 
 bet's stake and a deposit match were not, and a hedge was held to what the budget left
 once the first bet was counted. The read cost three credits again.
 
-The owner's first real promotions were entered on 2026-12-11, from the terms he read in
-his own accounts: two tokens for a boost on a parlay, one for any fight in boxing or mixed
+The owner's first real promotions were entered on 2026-12-11, from the terms the owner read
+in their own accounts: two tokens for a boost on a parlay, one for any fight in boxing or mixed
 martial arts on two named days, and one for any soccer match over three. Neither could be
 entered as the terms read, so two settings were built that day:
 
@@ -1758,10 +1766,10 @@ with the over alone, and got what the books pay and where it breaks even. A pick
 spelled out in full and only a team is named by a part of its name. No price from that
 run is recorded here.
 
-The owner's `promos.toml` holds his own promotions since 2026-12-11, and he ran `promos`
-from it that day: three tokens for a boost on a parlay, in boxing and mixed martial arts,
-in five soccer leagues and in the NFL, and a boosted price, for twelve credits. Each
-parlay's price, fair chance and expected value followed from its legs. By then no book
+The owner's `promos.toml` holds the owner's own promotions since 2026-12-11, and the owner
+ran `promos` from it that day: three tokens for a boost on a parlay, in boxing and mixed
+martial arts, in five soccer leagues and in the NFL, and a boosted price, for twelve credits.
+Each parlay's price, fair chance and expected value followed from its legs. By then no book
 priced both sides of the boosted price's line, where two had a few hours before, so it
 got no fair chance. That is the case #50 is for.
 
@@ -1976,8 +1984,8 @@ A bet-and-get whose reward is not a bonus bet
 
 - A `bet_and_get` takes `reward`, what the reward is, and `reward_value`, what it is worth
   to the owner in dollars, in place of `bonus`. The figure is the owner's to set and is
-  counted whole, not at the 70% a bonus bet is: a reward he would not have bought is worth
-  less to him than its price, so the tool never guesses it. A promotion that gives both,
+  counted whole, not at the 70% a bonus bet is: a reward the owner would not have bought is
+  worth less to them than its price, so the tool never guesses it. A promotion that gives both,
   or a `reward` without its value, is refused, and so is `bonus_bet_value` beside a reward.
 - The report and `promos --list` name the reward, say that it is not a bonus bet, and say
   that its figure is the owner's own value for it, beside the expected value. Under a
@@ -2059,7 +2067,7 @@ looked into on 2026-12-17, from each provider's own documentation:
   two players' fantasy scores in one game, which is a start for player props.
 
 The owner then asked for the tool to find three same-game parlays from the single prices
-it already reads, for him to look up in the app and type back the price he is offered.
+it already reads, for the owner to look up in the app and type back the price offered.
 That was built the same day:
 
 - **A game's side and its total were measured as unlinked.** On nflverse's schedules for
@@ -3066,7 +3074,7 @@ Its price is still compared with the close like any other bet's, and the closing
 says how many bonus bets the edge leaves out, or that there is no edge to give when only
 bonus bets have a closing fair chance.
 
-The owner logged a first real bet on 2026-12-11 and set his bankroll rules the same day.
+The owner logged a first real bet on 2026-12-11 and set their bankroll rules the same day.
 The bet was a player prop in a sport other than the NFL, found with the free game lookup
 under `--sport`, which is the first use of the log outside the NFL. `bets list`, `bets report` and
 `bets bankroll` read it, and the bankroll held the open stake back from the budget and
@@ -3308,7 +3316,7 @@ Left out of the model:
   replay does. The model leans on that line a little more than the baseline, so the
   earlier line the weekly commands see may give back some of the gain.
 
-The owner ran `start-sit --source model` against his leagues on 2026-12-11, for a week
+The owner ran `start-sit --source model` against their leagues on 2026-12-11, for a week
 still to be played. It and the baseline differed on several starters. Which was right is
 not known until the games are played, and one week would not settle it.
 
@@ -3347,8 +3355,8 @@ league's own scoring, so only the spread settings and `SAME_GAME_LINK` needed th
   right about 4 points less often than stated, each outside its margin. That is the
   fault the earlier runs found under half a point, and it is a matter for the
   projections, not the spread.
-- The owner can run `sportstools backtest --league` on his own leagues for their own
-  scoring and lineup shape. Its output names his league, so it stays out of the
+- The owner can run `sportstools backtest --league` on their own leagues, for each one's
+  scoring and lineup shape. Its output names the league, so it stays out of the
   repository.
 
 #### Injuries in the usage model
@@ -3518,7 +3526,7 @@ Left out of the injuries:
 
 ### Performance review
 
-The owner asked on 2026-12-10 for a look back at his own decisions, which
+The owner asked on 2026-12-10 for a look back at their own decisions, which
 [#33](https://github.com/JustinGOrefice/SportsTools/issues/33) tracks in four kinds:
 start/sit, drafting, trades and waiver moves. The weekly commands advise on what comes
 next, and this grades what was done. It is outside the numbered phases.
@@ -3586,7 +3594,7 @@ the second kind:
 - Each pick is set against its going rate: the average of the players of the same
   position picked nearest to it, up to three before and three after. That says what the
   league got for the position at that point in the draft. The owner's picks are added up
-  against their going rates, and he is placed among the teams that drafted.
+  against their going rates, and the owner is placed among the teams that drafted.
 - Each pick is also set against what was still on the board: the players of the same
   position picked later, or not drafted, who went on to score more. That is hindsight.
   A league can hold more than one draft, such as one for veterans and one for rookies,
@@ -3700,7 +3708,7 @@ Left out of the review of the waiver moves:
 - The reserve and taxi lists of past weeks, as for the lineups: a player on a roster that
   week counts as taken, wherever he sat.
 
-The owner ran the reviews of the trades and the moves against his leagues of 2025 and 2026
+The owner ran the reviews of the trades and the moves against their leagues of 2025 and 2026
 on 2026-12-11. The trades' sums held. The moves showed three things, fixed the same day:
 a claim that failed because the owner's other claim for the same player went through was
 told that its "winning bid" was the owner's own, and a claim that failed for roster size
@@ -4137,11 +4145,11 @@ rough order of value for the effort:
    The re-seeding rule was then checked against Sleeper's brackets
    ([#66](https://github.com/JustinGOrefice/SportsTools/issues/66)). On 2026-12-17 the
    owner ran `scripts/check_reseeding.py`, which reads only Sleeper's documented read-only
-   endpoints, over the other leagues of the people in his leagues, his own left out, from
-   the 2022 to 2026 seasons, with brackets of six or eight teams. It seeds each league from
-   its standings, by record and then points, and compares each round after the first with
-   two rules: the best seed left against the worst, and the bracket as drawn. In nine
-   re-seeding leagues with a bracket played, three rounds paired differently under the two
+   endpoints, over the other leagues of the people in the owner's leagues, the owner's own left
+   out, from the 2022 to 2026 seasons, with brackets of six or eight teams. It seeds each
+   league from its standings, by record and then points, and compares each round after the
+   first with two rules: the best seed left against the worst, and the bracket as drawn. In
+   nine re-seeding leagues with a bracket played, three rounds paired differently under the two
    rules, and Sleeper paired the best seed left with the worst in all three; no round
    fitted neither rule. Two games among teams that had lost, where the rules differed, did
    the same. In twelve leagues sending 0 with a bracket played, the five such rounds all
@@ -4211,7 +4219,7 @@ rough order of value for the effort:
    open bet. Built on 2026-12-11 in `src/sportstools/exposure/`, with
    `sportstools exposure` to show it and an Exposure page in the web app:
 
-   - Each game still to finish lists the starters in it for the owner and against him, in
+   - Each game still to finish lists the starters in it for and against the owner, in
      every league, with the points each still has to score under that league's scoring,
      and the open bets on it, with the owner's own money on them and what they would win.
      The players who start in more than one of the week's lineups, on either side, are
@@ -4269,7 +4277,7 @@ rough order of value for the effort:
    It builds on the player values in
    [#1](https://github.com/JustinGOrefice/SportsTools/issues/1). Built on 2026-12-19 in
    `src/sportstools/trades/`, with `sportstools trade` to show it:
-   - The owner names the trade: `--give` for each of his players and `--get` for each of
+   - The owner names the trade: `--give` for each of the owner's players and `--get` for each of
      the other team's, by name, part of a name or Sleeper id, in one league. The players to
      get must all be on one team. Sleeper's documented API lists only completed
      transactions, so there is no proposed trade to read.
