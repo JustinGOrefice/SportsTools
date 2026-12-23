@@ -37,6 +37,12 @@ KEEPER_TYPES = frozenset({1, 2})
 
 NO_MOVE = "No move this week: nobody available clearly beats your bench."
 
+# The same once a dynasty league's season is over, after the line that says it is.
+NO_STASH = (
+    f"No move: nobody available is worth at least {STASH_MARGIN:.0f} points more in the "
+    "seasons after this one than the player you would drop."
+)
+
 KEEPER_NOTE = (
     "This is a keeper or dynasty league. The values only cover these weeks, so a drop can "
     "cost more than it shows."
@@ -51,6 +57,21 @@ DYNASTY_NOTE = (
     "are ranked by both. A player who does not clearly add points this season is suggested "
     f"as a stash only when the move adds at least {STASH_MARGIN:.0f} points this season and "
     "after it together, a point a game over a 17-game season."
+)
+
+# The same once the league's season is over.
+STASHES_NOTE = (
+    "This is a dynasty league, so each move counts what the players are worth after this season, "
+    "from `sportstools values`: the target's later value less the drop's. The drop is the player "
+    f"worth least then, and a move is listed only when it adds at least {STASH_MARGIN:.0f} points, "
+    "a point a game over a 17-game season. A player with no later value is never the drop."
+)
+
+# Why a stash has no bid once the season is over, in a league with a waiver budget.
+NO_BID = (
+    "No bid is suggested, because a bid here goes by the points a move adds this season. "
+    "Sleeper resets the waiver budget each season, so what you have left is worth nothing "
+    "after this one."
 )
 
 # What the baseline's projections are slow to notice. The usage model has its own below.
@@ -155,6 +176,8 @@ def describe_move(target: Target) -> str:
 
 
 def verdict(target: Target) -> str:
+    if target.stash and not target.weeks:
+        return f"stash for later seasons, {target.later:+.1f} after this season"
     if target.stash:
         return (
             f"stash for later seasons, {target.later:+.1f} after this season and "
@@ -198,7 +221,12 @@ def describe_watched(watched: Watched) -> str:
     return f"{watched.adds:,} adds in the last {TRENDING_HOURS} hours. {watched.why}"
 
 
-def _heading(advice: WaiverAdvice) -> str:
+def heading(advice: WaiverAdvice) -> str:
+    """What the list of targets is, or would be: for which weeks, or for the seasons after."""
+    if advice.over is not None:
+        return "Stashes for later seasons"
+    if not advice.weeks:
+        return "Waiver targets"
     return f"Waiver targets for {weeks_label(advice.weeks)}"
 
 
@@ -218,22 +246,46 @@ DYNASTY_INTRO = (
     "for later seasons."
 )
 
+STASHES_INTRO = "What each move adds in the seasons after this one, with the moves above it made."
+
 
 def intro(advice: WaiverAdvice) -> str:
     """What the figures beside each target are."""
+    if advice.over is not None:
+        return f"{advice.over} {STASHES_INTRO}"
     return DYNASTY_INTRO if advice.counts_later else INTRO
+
+
+def no_move(advice: WaiverAdvice) -> str:
+    """Why there are no targets."""
+    if advice.note is not None:
+        return advice.note
+    return NO_MOVE if advice.over is None else f"{advice.over} {NO_STASH}"
+
+
+def _capped(note: str, cap: int | None) -> str:
+    """A note on the later values, with the cap on the seasons counted where one is set."""
+    if cap is None:
+        return note
+    seasons = "season" if cap == 1 else "seasons"
+    return f"{note} The later values count up to {cap} {seasons} after this one."
 
 
 def dynasty_note(cap: int | None) -> str:
     """The dynasty note, with the cap on the seasons counted where one is set."""
-    if cap is None:
-        return DYNASTY_NOTE
-    seasons = "season" if cap == 1 else "seasons"
-    return f"{DYNASTY_NOTE} The later values count up to {cap} {seasons} after this one."
+    return _capped(DYNASTY_NOTE, cap)
+
+
+def _stashes_note(advice: WaiverAdvice) -> str:
+    """How the stashes are counted once the season is over, and why they have no bid."""
+    note = _capped(STASHES_NOTE, advice.later_cap)
+    return note if advice.budget_left is None else f"{note} {NO_BID}"
 
 
 def league_note(league: League, advice: WaiverAdvice) -> str | None:
     """What the targets leave out, or count, in a league whose rosters carry over."""
+    if advice.over is not None:
+        return _stashes_note(advice)
     if advice.counts_later:
         return dynasty_note(advice.later_cap)
     return KEEPER_NOTE if league.settings.type in KEEPER_TYPES else None
@@ -245,9 +297,11 @@ def _text_team(team: TeamWaivers, week: int) -> str:
     if advice is None:
         return "\n".join([*lines, "  You have no team in this league."])
     if not advice.targets:
-        lines.append(f"  {advice.note or NO_MOVE}")
+        lines.append(f"  {no_move(advice)}")
     else:
-        lines.append(f"  {_heading(advice)}")
+        if advice.over is not None:
+            lines.append(f"  {advice.over}")
+        lines.append(f"  {heading(advice)}")
         for rank, target in enumerate(advice.targets, start=1):
             lines.append(f"    {rank}. {describe_move(target)}: {verdict(target)}")
             lines += [
@@ -286,9 +340,9 @@ def _html_watched(watched: Watched) -> str:
 
 def html_section(league: League, advice: WaiverAdvice) -> str:
     """A team's waiver targets, to go under its lineup on the HTML page."""
-    parts = [f"<h3>{_heading(advice)}</h3>"]
+    parts = [f"<h3>{heading(advice)}</h3>"]
     if not advice.targets:
-        parts.append(f"<p>{html_prose(advice.note or NO_MOVE)}</p>")
+        parts.append(f"<p>{html_prose(no_move(advice))}</p>")
     else:
         parts.append(f'<p class="soft">{html_prose(intro(advice))}</p>')
         parts += [
