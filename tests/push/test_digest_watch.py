@@ -19,6 +19,7 @@ from sportstools.push.watch import WeekGames, device_name, expires
 from sportstools.push.webpush import PushKey, Subscription
 from sportstools.sleeper import SleeperError
 from sportstools.store import FILE_NAME, Store, StoreError
+from sportstools.weekly import PastWeek
 from tests.push.test_lineup import MONDAY, SCHEDULE, THURSDAY, eastern
 from tests.push.test_watch import REFUSALS
 from tests.push.test_webpush import RFC_RECEIVER, RFC_SECRET
@@ -59,7 +60,7 @@ class Harness:
         # notifier, to every device.
         self.sent_to: list[tuple[str, ...] | None] = []
         # The week it is at a time: week 15 unless a test says otherwise.
-        self.week_at: Callable[[datetime], WeekGames | None] = lambda _: WeekGames(
+        self.week_at: Callable[[datetime], WeekGames | PastWeek | None] = lambda _: WeekGames(
             2026, 15, SCHEDULE
         )
         # Whether there is a digest to send, and what the next reads and sends fail with,
@@ -88,7 +89,7 @@ class Harness:
             raise KeyboardInterrupt
         self.now = moment
 
-    def read_week(self) -> WeekGames | None:
+    def read_week(self) -> WeekGames | PastWeek | None:
         while self.events and self.events[0][0] <= self.now:
             self.events.pop(0)[1]()
         if self.week_failures:
@@ -459,6 +460,15 @@ def test_without_games_or_kickoff_times_it_waits_and_says_so_once(store: Store) 
     untimed = Harness(eastern(17, 12), eastern(17, 13), store)
     untimed.week_at = lambda _: WeekGames(2026, 15, Schedule([Game(2026, 15, "NYJ", "NE")]))
     assert untimed.run()[1] == f"No game of week 15 has a kickoff time yet. {WAITING}"
+
+
+def test_once_the_season_is_over_it_waits_and_says_so_once(store: Store) -> None:
+    harness = Harness(eastern(17, 12), eastern(17, 14), store)
+    harness.week_at = lambda _: PastWeek(2026, None, "the 2026 regular season is over.")
+
+    assert harness.run() == [WATCHING, f"The 2026 regular season is over. {WAITING}"]
+    assert harness.sleeps == [30 * 60] * 5
+    assert (harness.built, harness.sent) == ([], [])
 
 
 def test_a_new_week_starts_its_tries_afresh(store: Store) -> None:

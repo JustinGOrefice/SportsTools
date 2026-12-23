@@ -9,7 +9,7 @@ import sys
 import time
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TextIO
@@ -57,7 +57,12 @@ from sportstools.odds.pa_markets import MarketsListError, load_pa_markets
 from sportstools.odds.the_odds_api import NFL, KeepsPrices
 from sportstools.places import COMMANDS
 from sportstools.projections.models import Dataset, Schedule
-from sportstools.projections.nflverse import ATTRIBUTION, NflverseError, load_dataset
+from sportstools.projections.nflverse import (
+    ATTRIBUTION,
+    NflverseError,
+    load_dataset,
+    load_schedule,
+)
 from sportstools.projections.outlook import QUESTIONABLE_NOTE, PlayerOutlook, Projector
 from sportstools.projections.sources import (
     DEFAULT_SOURCE,
@@ -100,7 +105,7 @@ from sportstools.sleeper.lineup import (
     fetch_lineups,
     select_leagues,
 )
-from sportstools.sleeper.models import League, User
+from sportstools.sleeper.models import League, NflState, User
 from sportstools.smart_bets.finder import (
     DEFAULT_KELLY_FRACTION,
     DEFAULT_MAX_STAKE_SHARE,
@@ -119,10 +124,16 @@ from sportstools.values.report import render_text as render_values
 from sportstools.waivers import report as waiver_report
 from sportstools.waivers.report import WaiverReport
 from sportstools.weekly import (
+    LAST_WEEK,
+    PastWeek,
+    ReadSchedule,
     Week,
+    WeekNow,
     exposure,
+    first_week,
     lineup_alerts,
     matchup_chances,
+    no_leagues_yet,
     places,
     player_values,
     roster_outlooks,
@@ -130,6 +141,7 @@ from sportstools.weekly import (
     team_trade,
     title_chances,
     waiver_targets,
+    week_now,
     week_over,
 )
 
@@ -142,6 +154,9 @@ NAME_WIDTH = 44
 
 # The commands that look from the week it is now, and so take no --week.
 THIS_WEEK_ONLY = {"playoffs", "digest"}
+
+# The commands that read Sleeper and look at no week that is still to come.
+NO_WEEK = {"leagues", "lineup", "review"}
 
 PROJECTION_NOTES = (
     "Points are the expected score under each league's own rules, if the player plays.\n"
@@ -539,36 +554,49 @@ def show_week(
     return 0
 
 
-def chosen_week(args: argparse.Namespace, client: SleeperClient, season: int) -> int | None:
+@dataclass(frozen=True)
+class ChosenWeek:
+    """The week a command looks at, and the first week of its season that is not over."""
+
+    season: int
+    week: int
+    first: int
+
+
+def say_over(over: PastWeek) -> int:
+    """Print why a week or a season is not looked at, and the command that looks back at it."""
+    print(f"error: {over.reason} {over.review}", file=sys.stderr)
+    return 1
+
+
+def chosen_week(
+    args: argparse.Namespace, now: WeekNow | PastWeek, season: int
+) -> ChosenWeek | None:
     """The week asked for, or this one. None, with an error printed, for a week that is over."""
-    state = client.state()
-    week: int = args.week or state.week
-    over = week_over(state, season, week)
+    first = first_week(now, season)
+    week: int = args.week or first
+    over = week_over(now, season, week)
     if over is not None:
-        print(f"error: {over.reason} {over.review}", file=sys.stderr)
+        say_over(over)
         return None
-    return week
+    return ChosenWeek(season, week, first)
 
 
-def week_context(
-    args: argparse.Namespace, client: SleeperClient, user: User, projector: Projector, season: int
-) -> Week | None:
-    """What the weekly commands share, or None with an error printed.
-
-    None is for a week that is over, or one without games.
-    """
-    week = chosen_week(args, client, season)
-    if week is None:
-        return None
-    if not projector.dataset.schedule.has_games(season, week):
-        # The playoffs and digest commands have no --week: they look from the week it is now.
-        hint = "" if args.command in THIS_WEEK_ONLY else " Pass --week to choose another."
-        print(
-            f"error: the schedule has no regular-season games in week {week} of {season}.{hint}",
-            file=sys.stderr,
-        )
-        return None
-    return Week(client, user, projector, client.players(), season, week, current_time())
+def has_games(args: argparse.Namespace, schedule: Schedule, chosen: ChosenWeek) -> bool:
+    """Whether the week looked at has games. An error is printed when it has none."""
+    season, week = chosen.season, chosen.week
+    if schedule.has_games(season, week):
+        return True
+    # Another week is offered only where one would work, and to a command that takes one: the
+    # playoffs and digest commands look from the week it is now.
+    others = any(schedule.has_games(season, w) for w in range(chosen.first, LAST_WEEK + 1))
+    offer = others and args.command not in THIS_WEEK_ONLY
+    hint = " Pass --week to choose another." if offer else ""
+    print(
+        f"error: the schedule has no regular-season games in week {week} of {season}.{hint}",
+        file=sys.stderr,
+    )
+    return False
 
 
 def show_alerts(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passed on whole
@@ -577,20 +605,12 @@ def show_alerts(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passed on 
     user: User,
     lineups: Sequence[LeagueLineup],
     schedule: Schedule,
-    season: int,
+    chosen: ChosenWeek,
 ) -> int:
     """The alerts on each lineup as it is set. They need the schedule and no projections."""
-    week = chosen_week(args, client, season)
-    if week is None:
+    if not has_games(args, schedule, chosen):
         return 1
-    if not schedule.has_games(season, week):
-        print(
-            f"error: the schedule has no regular-season games in week {week} of {season}. "
-            "Pass --week to choose another.",
-            file=sys.stderr,
-        )
-        return 1
-    context = GameWeek(schedule, season, week, current_time())
+    context = GameWeek(schedule, chosen.season, chosen.week, current_time())
     report = lineup_alerts(client, user, context, lineups)
     print(alerts.render_text(report))
     return 0
@@ -665,27 +685,66 @@ def run_with_dataset(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passe
     user: User,
     lineups: Sequence[LeagueLineup],
     dataset: Dataset,
-    season: int,
+    chosen: ChosenWeek,
 ) -> int:
-    """The commands that need nflverse's schedule or statistics."""
+    """The commands that look at one week, which need nflverse's schedule or statistics."""
     if args.command == "alerts":
-        return show_alerts(args, client, user, lineups, dataset.schedule, season)
-    chosen = args.source or settings.projection_source
-    if args.command == "review":
-        past = past_weeks(dataset, season, chosen, args.week)
-        return run_review(args, client, user, lineups, past)
-    source = build_source(chosen, dataset)
-    context = week_context(args, client, user, Projector(dataset, source=source), season)
-    if context is None:
+        return show_alerts(args, client, user, lineups, dataset.schedule, chosen)
+    if not has_games(args, dataset.schedule, chosen):
         return 1
-    context = replace(
-        context,
+    source = build_source(args.source or settings.projection_source, dataset)
+    context = Week(
+        client,
+        user,
+        Projector(dataset, source=source),
+        client.players(),
+        chosen.season,
+        chosen.week,
+        current_time(),
         status_max_age=settings.status_max_age,
         later_cap=getattr(args, "seasons", None),
     )
     if args.command == "trade":
         return show_trade(context, lineups[0], args.give, args.get)
     return run_week(args, context, lineups, settings)
+
+
+def week_heading(state: NflState, schedule: ReadSchedule) -> str:
+    """The first line of `lineup`: the week it is, or that the regular season is over."""
+    try:
+        now = week_now(state, schedule)
+    except NflverseError:
+        # A lineup needs nothing of nflverse's, so it is shown without the week.
+        return "The NFL is between seasons"
+    if isinstance(now, PastWeek):
+        return f"The {now.season} regular season is over"
+    week = now.week if now.ahead else state.display_week or now.week
+    return f"Week {week} of the {now.season} season"
+
+
+def schedule_reader(settings: Settings, dataset: Dataset | None) -> ReadSchedule:
+    """Reads a season's schedule without its statistics. `dataset` is for tests."""
+
+    def read(season: int) -> Schedule:
+        if dataset is not None:
+            return dataset.schedule
+        cache_dir = settings.cache_dir
+        return load_schedule(season, cache_dir / "nflverse", FileCache(cache_dir))
+
+    return read
+
+
+def read_dataset(settings: Settings, dataset: Dataset | None, season: int) -> Dataset:
+    """A season's schedule and statistics, and the season's before. `dataset` is for tests."""
+    if dataset is not None:
+        return dataset
+    cache_dir = settings.cache_dir
+    return load_dataset([season - 1, season], cache_dir / "nflverse", FileCache(cache_dir))
+
+
+def say_no_leagues(user: User, season: str) -> int:
+    print(f"{user.name} has no NFL leagues in {season}.")
+    return 0
 
 
 def run(
@@ -698,28 +757,52 @@ def run(
             file=sys.stderr,
         )
         return 2
+    if args.command not in NO_WEEK:
+        return run_weekly(args, client, settings, dataset, username)
     user, season, leagues = fetch_leagues(client, username, args.season)
     if not leagues:
-        print(f"{user.name} has no NFL leagues in {season}.")
-        return 0
+        return say_no_leagues(user, season)
     if args.command == "leagues":
         return show_leagues(user, season, leagues)
+    lineups = fetch_lineups(client, user, select_leagues(leagues, args.league))
+    if args.command == "lineup":
+        print(f"{week_heading(client.state(), schedule_reader(settings, dataset))}\n")
+        print("\n\n".join(format_lineup(entry) for entry in lineups))
+        return 0
+    year = int(season)
+    source = args.source or settings.projection_source
+    past = past_weeks(read_dataset(settings, dataset, year), year, source, args.week)
+    return run_review(args, client, user, lineups, past)
+
+
+def run_weekly(
+    args: argparse.Namespace,
+    client: SleeperClient,
+    settings: Settings,
+    dataset: Dataset | None,
+    username: str,
+) -> int:
+    """The commands that look at one week, this one or a later one."""
+    # The calendar is read before the leagues and the statistics: once a season is over,
+    # what is said of it needs none of the next one's, which may not be there yet.
+    now = week_now(client.state(), schedule_reader(settings, dataset))
+    if isinstance(now, PastWeek) and args.season is None:
+        return say_over(now)
+    user, season, leagues = fetch_leagues(client, username, args.season or str(now.season))
+    if not leagues:
+        before = no_leagues_yet(now, user) if season == str(now.season) else None
+        return say_no_leagues(user, season) if before is None else say_over(before)
     chosen = select_leagues(leagues, args.league)
     if (reason := one_league_only(args.command, chosen)) is not None:
         print(f"error: {reason}", file=sys.stderr)
         return 2
+    year = int(season)
+    week = chosen_week(args, now, year)
+    if week is None:
+        return 1
     lineups = fetch_lineups(client, user, chosen)
-    if args.command != "lineup":
-        year = int(season)
-        if dataset is None:
-            dataset = load_dataset(
-                [year - 1, year], settings.cache_dir / "nflverse", FileCache(settings.cache_dir)
-            )
-        return run_with_dataset(args, client, settings, user, lineups, dataset, year)
-    state = client.state()
-    print(f"Week {state.display_week or state.week} of the {state.season} season\n")
-    print("\n\n".join(format_lineup(entry) for entry in lineups))
-    return 0
+    found = read_dataset(settings, dataset, year)
+    return run_with_dataset(args, client, settings, user, lineups, found, week)
 
 
 def run_age_curves(args: argparse.Namespace, settings: Settings) -> int:

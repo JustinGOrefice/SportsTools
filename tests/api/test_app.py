@@ -1121,7 +1121,8 @@ def test_a_failure_at_sleeper_is_a_bad_gateway(recorder: Recorder, client: TestC
     response = client.get("/api/overview")
 
     assert response.status_code == 502
-    assert response.json() == {"detail": "Sleeper answered HTTP 400 for /user/test_manager"}
+    # The calendar is what the service asks for first.
+    assert response.json() == {"detail": "Sleeper answered HTTP 400 for /state/nfl"}
 
 
 def test_a_failure_to_load_the_results_is_a_bad_gateway(recorder: Recorder, tmp_path: Path) -> None:

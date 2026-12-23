@@ -5,7 +5,7 @@ win each matchup, the chance to win each title and what rides on each game.
 The command line and the web service both call these, so each shows the same answers.
 """
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
@@ -52,6 +52,8 @@ from sportstools.lineup.race import (
 )
 from sportstools.lineup.report import Report, TeamAdvice, notes_for, source_note
 from sportstools.places import Places
+from sportstools.projections.models import Schedule
+from sportstools.projections.nflverse import NflverseError
 from sportstools.projections.outlook import PlayerOutlook, Projector
 from sportstools.sleeper import SleeperClient
 from sportstools.sleeper.lineup import (
@@ -65,6 +67,9 @@ from sportstools.sleeper.lineup import (
 from sportstools.sleeper.models import (
     DYNASTY_LEAGUE_TYPE,
     EMPTY_SLOT,
+    POSTSEASON,
+    PRESEASON,
+    REGULAR_SEASON,
     RESEEDED,
     TWO_WEEK_FINAL,
     TWO_WEEK_ROUNDS,
@@ -108,6 +113,16 @@ from sportstools.waivers.targets import (
     horizon,
     without_players,
 )
+
+# The latest week of an NFL regular season.
+LAST_WEEK = 18
+
+# Why no week is looked at once a season is over and the next is not in sight.
+NO_WEEK_LEFT = ", so there is no week left to look at."
+
+# Reads a season's schedule, apart from the statistics, which a new season has none of yet.
+# Raises NflverseError.
+ReadSchedule = Callable[[int], Schedule]
 
 # The youngest age taken as a player's own. A younger one comes from a wrong birth date or
 # age, and is treated as unknown.
@@ -164,26 +179,108 @@ class PastWeek:
         )
 
 
-def week_over(state: NflState, season: int, week: int) -> PastWeek | None:
+@dataclass(frozen=True)
+class WeekNow:
+    """The regular-season week it is, which the weekly commands look at unless told another."""
+
+    season: int
+    week: int
+    # Whether the season has yet to begin, so that this is its week 1 and the season before
+    # is the last one played.
+    ahead: bool = False
+
+
+def week_now(  # noqa: PLR0911 - one return for each place in the NFL's year
+    state: NflState, schedule: ReadSchedule
+) -> WeekNow | PastWeek:
+    """The regular-season week it is, week 1 of a season yet to begin, or the season that is
+    over when there is no week to look at.
+
+    Sleeper's week is read only while its season type says the regular season is on. After
+    it the week could be any number, week 1 again among them, which would put today's
+    lineups in games that are over. In the offseason Sleeper's leagues, and in time its own
+    season, move on to the next one, whose week 1 is looked at once its schedule is out.
+
+    `schedule` is read only when what Sleeper says does not settle it, so no week of the
+    regular season waits for it. Raises NflverseError when it is needed and cannot be read.
+    """
+    season = int(state.season)
+    if state.season_type == REGULAR_SEASON and 1 <= state.week <= LAST_WEEK:
+        return WeekNow(season, state.week)
+    latest = max(season, int(state.current_league_season))
+    if state.season_type == PRESEASON:
+        return WeekNow(latest, 1, ahead=True)
+    if state.season_type == POSTSEASON and latest == season:
+        return _season_over(season, NO_WEEK_LEFT)
+    try:
+        games = schedule(latest)
+    except NflverseError:
+        if latest == season:
+            raise
+        # Sleeper's season is over whatever becomes of the next one's schedule.
+        unread = f", and the {latest} schedule cannot be read now, so there is no week to look at."
+        return _season_over(season, unread)
+    # A result past week 1 tells a season that is over from one yet to begin. In week 1
+    # itself Sleeper may still say what it said before it.
+    if latest == season and any(
+        game.season == season and game.week > 1 and game.played for game in games.games
+    ):
+        return _season_over(season, NO_WEEK_LEFT)
+    if games.has_games(latest, 1):
+        return WeekNow(latest, 1, ahead=True)
+    waiting = f", and there is no week to look at until the {latest} schedule is out."
+    return _season_over(latest - 1, waiting)
+
+
+def _season_over(season: int, rest: str) -> PastWeek:
+    return PastWeek(season, None, f"the {season} regular season is over{rest}")
+
+
+def no_leagues_yet(now: WeekNow | PastWeek, user: User) -> PastWeek | None:
+    """The season before, for a user with no leagues in one yet to begin: it is the one to
+    look back at. None once the season has begun."""
+    if isinstance(now, PastWeek) or not now.ahead:
+        return None
+    return PastWeek(
+        now.season - 1,
+        None,
+        f"the {now.season - 1} season is over, and {user.name} has no NFL leagues in "
+        f"{now.season} yet.",
+    )
+
+
+def first_week(now: WeekNow | PastWeek, season: int) -> int:
+    """The first week of a season that is not over: this one, or week 1 of a later season."""
+    return now.week if isinstance(now, WeekNow) and season == now.season else 1
+
+
+def week_over(now: WeekNow | PastWeek, season: int, week: int) -> PastWeek | None:
     """The week, or its season, when it is over. None for this week or a later one.
 
     Each lineup is read as it is set now, so an earlier week would put today's lineup in
     games that are over. The review grades the lineups that were set in them.
     """
-    current = int(state.season)
-    if season < current:
+    if isinstance(now, PastWeek) and season == now.season:
+        return now
+    if season < now.season:
+        if isinstance(now, PastWeek):
+            only = "a season that is over cannot be looked at"
+        elif now.ahead:
+            only = f"only the {now.season} season can be looked at"
+        else:
+            only = "only this season can be looked at"
         return PastWeek(
             season,
             None,
-            f"the {season} season is over. Each lineup is read as it is set now, so only "
-            "this season can be looked at.",
+            f"the {season} season is over. Each lineup is read as it is set now, so {only}.",
         )
-    if season == current and week < state.week:
+    first = first_week(now, season)
+    if season == now.season and week < first:
         return PastWeek(
             season,
             week,
             f"week {week} of {season} is over. Each lineup is read as it is set now, so "
-            f"only week {state.week} and later can be looked at.",
+            f"only week {first} and later can be looked at.",
         )
     return None
 

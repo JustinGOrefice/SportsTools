@@ -32,7 +32,6 @@ from sportstools import __version__
 from sportstools.api import login as logins
 from sportstools.api import promo_form, reports, schemas
 from sportstools.api.engine import (
-    LAST_WEEK,
     Engine,
     EngineError,
     ForbiddenError,
@@ -53,6 +52,7 @@ from sportstools.review import draft_report, layout, trade_report, waiver_report
 from sportstools.review import report as review_report
 from sportstools.sleeper import SleeperError
 from sportstools.values.report import DEFAULT_TOP
+from sportstools.weekly import LAST_WEEK
 
 # The names a browser on this machine reaches the service by. A request for any other
 # host is refused, so a web page elsewhere cannot point a name of its own at the service
