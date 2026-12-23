@@ -4541,6 +4541,15 @@ rough order of value for the effort:
    lineup, which cannot be tied to a game without his team; and a parlay with a prop leg
    that names a player but no team, which spans no game it can find.
 
+   Since 2026-12-23 a parlay whose legs are matched to games goes by its legs, as those
+   logged from the Promotions page do: each by its own game, kickoff and sport. Its words
+   join the games of every leg under the first leg's sport, so a parlay on an NFL game and a
+   college team named the Nittany Lions counted on the Detroit Lions' game, and one whose
+   first leg was in the NBA counted on no NFL game. It counts on each NFL game of the week a
+   leg is on, once, and its line says how many legs are on none or not matched yet. It is
+   among the bets on one game alone only when every leg is on that game. The words are used
+   only for a parlay with no leg matched.
+
    It was run against the owner's leagues and bet log on 2026-12-11, the Friday of week 14,
    on the command line and on the web page at a phone's width. The Thursday game, which
    was over, was left out, a player started against the owner in two leagues was listed,

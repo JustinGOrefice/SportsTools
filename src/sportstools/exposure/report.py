@@ -95,9 +95,10 @@ def _notes(pointers: Pointers) -> tuple[str, ...]:
         "plays in it. One on a game that is over, on another week or sport, or logged without "
         "a kickoff, is listed apart. To win is the profit a bet pays, without the stake back.",
         "A bet across more than one game, such as a parlay, counts whole on each of its games "
-        "still to finish, since losing any leg loses it all: every team its game names must "
-        "play this week, and it must kick off on the day of one of its games. Its money is "
-        "counted apart from the game's own bets, and once in the open bets above.",
+        "still to finish, since losing any leg loses it all. A parlay's legs say which games "
+        "those are once they are matched. Otherwise every team its game names must play this "
+        "week, and it must kick off on the day of one of its games. Its money is counted apart "
+        "from the game's own bets, and once in the open bets above.",
         f"{pointers.named_prop} counts on him too when he starts in one of the week's lineups "
         "in the bet's game, matched by his full name. A prop on a player in no lineup is "
         f"listed under his name as well as on its game. {pointers.name_player}",
@@ -193,9 +194,14 @@ def game_lines(stakes: GameStakes, zone: tzinfo | None) -> list[str]:
 
 
 def _spanning(item: Spanning) -> str:
-    """A bet across more than one game, with every game it spans."""
-    games = _listing([f"{game.away} at {game.home}" for game in item.games])
-    return f"#{item.bet.id} {pick(item.bet)}, across {games}"
+    """A bet across more than one game, with every game of the week it spans, and how many of
+    a parlay's legs are on none of them or are still to be matched."""
+    across = [f"{game.away} at {game.home}" for game in item.games]
+    if item.elsewhere:
+        across.append(f"{count(item.elsewhere, 'leg')} on no NFL game this week")
+    if item.unmatched:
+        across.append(f"{count(item.unmatched, 'leg')} not matched to a game")
+    return f"#{item.bet.id} {pick(item.bet)}, across {_listing(across)}"
 
 
 def _leagues(held: Sequence[Stake]) -> str:

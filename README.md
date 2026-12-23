@@ -960,9 +960,13 @@ Leagues left out
   only the lineups count.
 - **Parlays.** A bet across more than one game, such as a parlay with legs in two games,
   counts whole on each of its games still to finish, since losing any leg loses it all,
-  with what it would win if every leg wins. Every team its game names must play this week,
-  and it must kick off on the day of one of its games, so log it with the first or the last
-  leg's kickoff. Its money is listed apart from the bets on the game alone.
+  with what it would win if every leg wins. Its money is listed apart from the bets on the
+  game alone. A parlay whose legs are matched to games, as one logged from the Promotions
+  page has them, counts on each NFL game of the week that a leg is on, by that leg's own
+  game, kickoff and sport, and its line says how many legs are on none, such as one in the
+  NBA. One with no leg matched goes by its words: every team its game names must play this
+  week, and it must kick off on the day of one of its games, so log it with the first or
+  the last leg's kickoff.
 - **Props.** A prop logged with `--player` counts on its player as well as on its game,
   when he starts in one of the week's lineups in that game. His name is matched in full,
   whatever its case, punctuation or a suffix such as Jr. An NFL prop whose game is in your
