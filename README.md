@@ -2866,10 +2866,11 @@ code the command line runs, so the two cannot disagree:
   says why under the form. A pick is in the address by an id of its own, as in
   `give=pick-2027-1-4`: its draft, its round and the roster it began with. The place you expect
   a pick to fall can be given only on the command line. Values has what `values` prints: your
-  players' values, in a dynasty league your rookie picks', then the league's 20 most valuable players with who has each, and **Show 20 more** lists more of
-  them, as `#/leagues/8001/values?top=40`, until every player with a value is listed. On a
-  phone each player is a block, with nothing to scroll sideways: the player, then his
-  figures three to a line, each after its title. Trade and Values count every
+  players' values, in a dynasty league your rookie picks', then the league's 20 most valuable
+  players with who has each, and **Show 20 more** lists more of them, as
+  `#/leagues/8001/values?top=40`, until every player with a value is listed. On a phone each
+  player is a block, with nothing to scroll sideways: the player, then his figures three to a
+  line, each after its title. Trade and Values count every
   season a dynasty league's players are projected to play: the pages have no `--seasons`.
   Between seasons both go on for a dynasty league, without a week to pick, and say which
   seasons they count. The Leagues page links to them under its line that the season is over,
