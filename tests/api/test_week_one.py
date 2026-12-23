@@ -119,7 +119,8 @@ def test_before_the_nfl_sets_its_schedule_a_review_still_opens(
     nflverse.files[SCHEDULE] = frame(rows)
 
     for path in REVIEWS:
-        assert client.get(path).json()["message"].startswith("No week of 2027 is finished yet")
+        page = client.get(path).json()
+        assert page["message"].startswith("No week of 2027 is finished yet")
     weekly = client.get("/api/overview")
     assert weekly.status_code == 404
     assert weekly.json() == {

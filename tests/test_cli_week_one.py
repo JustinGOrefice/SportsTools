@@ -116,8 +116,10 @@ ANSWERS = [
     (
         ["exposure"],
         [
-            "Exposure in week 1 of 2027: what rides on each game, as the lineups are set and "
-            "the bets stand",
+            (
+                "Exposure in week 1 of 2027: what rides on each game, as the lineups are set and "
+                "the bets stand"
+            ),
             "  BUF at MIA, Sun Sep 12, 1:00 PM EDT",
         ],
     ),
@@ -125,9 +127,11 @@ ANSWERS = [
         ["digest"],
         [
             "Week 1: 1 change to make, 1 lineup alert",
-            "Synthetic League: 1 change to make (+10.1 points). Chance to win: >99% with your "
-            "lineup as set, >99% with the start/sit changes. Chance to win the title: >99%. "
-            "Chance to reach the final: >99%. 1 lineup alert.",
+            (
+                "Synthetic League: 1 change to make (+10.1 points). Chance to win: >99% with your "
+                "lineup as set, >99% with the start/sit changes. Chance to win the title: >99%. "
+                "Chance to reach the final: >99%. 1 lineup alert."
+            ),
         ],
     ),
 ]
@@ -177,7 +181,8 @@ def test_each_weekly_command_answers_from_last_season_s_games(  # noqa: PLR0913,
     settings: Settings,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    assert run(sleeper, settings, *argv) == 0
+    code = run(sleeper, settings, *argv)
+    assert code == 0
 
     printed = capsys.readouterr()
     lines = printed.out.splitlines()
@@ -194,7 +199,8 @@ def test_each_weekly_command_answers_with_the_usage_model_too(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     # The model is the default, and reads last season's snap counts and injury reports too.
-    assert run(sleeper, replace(settings, projection_source=MODEL), *argv) == 0
+    code = run(sleeper, replace(settings, projection_source=MODEL), *argv)
+    assert code == 0
 
     printed = capsys.readouterr()
     assert printed.out
@@ -210,7 +216,8 @@ def test_a_dynasty_league_s_values_count_its_later_seasons(
     [league] = sleeper.routes[f"/user/{USER_ID}/leagues/nfl/{SEASON}"]
     league["settings"]["type"] = 2
 
-    assert run(sleeper, settings, "values") == 0
+    code = run(sleeper, settings, "values")
+    assert code == 0
 
     lines = capsys.readouterr().out.splitlines()
     assert "  Values for weeks 1 to 15 and the seasons after this one, with 2 teams." in lines
@@ -229,7 +236,8 @@ def test_a_review_of_the_new_season_says_no_week_is_finished(
     settings: Settings,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    assert run(sleeper, settings, "review", *kind) == 1
+    code = run(sleeper, settings, "review", *kind)
+    assert code == 1
 
     assert capsys.readouterr() == (
         "",
@@ -246,10 +254,12 @@ def test_the_backtest_replays_the_season_before(
     # From September its default seasons take in the new one.
     options = ["--league", LEAGUE_ID, "--leagues", "5"]
 
-    assert run(sleeper, settings, "backtest", *options) == 0
+    code = run(sleeper, settings, "backtest", *options)
+    assert code == 0
     assert "17 finished weeks replayed, 168 projections graded." in capsys.readouterr().out
 
-    assert run(sleeper, settings, "backtest", *options, "--seasons", str(SEASON)) == 1
+    code = run(sleeper, settings, "backtest", *options, "--seasons", str(SEASON))
+    assert code == 1
     assert capsys.readouterr().err == (
         "error: nflverse has no finished week to replay in 2027. Pass --seasons to choose others.\n"
     )
@@ -264,12 +274,14 @@ def test_before_the_nfl_sets_its_schedule_the_week_has_no_games(
     rows = [row for row in schedule_rows() if row["season"] != SEASON]
     nflverse.files[SCHEDULE] = frame(rows)
 
-    assert run(sleeper, settings, "start-sit") == 1
+    code = run(sleeper, settings, "start-sit")
+    assert code == 1
     assert capsys.readouterr().err == (
         "error: the schedule has no regular-season games in week 1 of 2027. Pass --week to "
         "choose another.\n"
     )
-    assert run(sleeper, settings, "review") == 1
+    code = run(sleeper, settings, "review")
+    assert code == 1
     assert "no week of 2027 is finished yet" in capsys.readouterr().err
 
 
@@ -295,7 +307,8 @@ def test_any_other_failure_stops_a_command_and_says_why(  # noqa: PLR0913, PLR09
     nflverse.failures[STATS.format(SEASON)] = failure
     nflverse.files[SCHEDULE] = frame(schedule_rows(played))
 
-    assert run(sleeper, settings, "start-sit") == 1
+    code = run(sleeper, settings, "start-sit")
+    assert code == 1
 
     printed = capsys.readouterr()
     assert printed.out == ""
@@ -337,7 +350,8 @@ def test_the_digest_watch_sends_week_1_s_digest(  # noqa: PLR0913, PLR0917 - the
 ) -> None:
     start = KICKOFF - timedelta(hours=4)
 
-    assert watch("digest", sleeper, settings, monkeypatch, start) == 0
+    code = watch("digest", sleeper, settings, monkeypatch, start)
+    assert code == 0
 
     out = capsys.readouterr().out
     assert (
@@ -363,7 +377,8 @@ def test_the_digest_watch_tries_again_while_nflverse_cannot_be_reached(  # noqa:
     nflverse.failures[STATS.format(LAST)] = requests.exceptions.ConnectionError("no network")
     start = KICKOFF - timedelta(minutes=8)
 
-    assert watch("digest", sleeper, settings, monkeypatch, start) == 0
+    code = watch("digest", sleeper, settings, monkeypatch, start)
+    assert code == 0
 
     out = capsys.readouterr().out
     assert out.count("the leagues cannot be read now (Could not load the nflverse data") == 2
@@ -381,7 +396,8 @@ def test_the_alerts_watch_needs_the_schedule_and_no_statistics(  # noqa: PLR0913
 ) -> None:
     start = KICKOFF - timedelta(hours=2)
 
-    assert watch("alerts", sleeper, settings, monkeypatch, start) == 0
+    code = watch("alerts", sleeper, settings, monkeypatch, start)
+    assert code == 0
 
     out = capsys.readouterr().out
     assert (

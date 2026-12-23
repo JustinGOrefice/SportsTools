@@ -20,6 +20,7 @@ from tests.new_season import (
     SEASON,
     SNAPS,
     STATS,
+    Failure,
     NflverseServer,
     frame,
     injury_row,
@@ -29,6 +30,8 @@ from tests.new_season import (
 
 LOADERS = ("load_snap_counts", "load_injuries", "load_rosters_weekly")
 NO_NETWORK = requests.exceptions.ConnectionError("Failed to resolve 'github.com'")
+UNREADABLE = b"not a parquet file"
+NEW_FILES = tuple(name.format(SEASON) for name in (SNAPS, INJURIES, ROSTERS))
 KEY = f"nflverse-dataset:4:{LAST},{SEASON}"
 
 
@@ -123,6 +126,8 @@ def test_a_season_whose_schedule_is_not_out_yet_has_no_games_and_no_statistics(
         (STATS.format(SEASON), requests.exceptions.ReadTimeout("Read timed out"), "Read timed"),
         (STATS.format(SEASON), 500, "500 Server Error"),
         (STATS.format(SEASON), 403, "403 Client Error"),
+        # A file that is there and cannot be read is not missing.
+        (STATS.format(SEASON), UNREADABLE, "Failed to parse"),
         # A file for a season already played is not one that is still to come.
         (STATS.format(LAST), 404, "404 Client Error"),
         (SCHEDULE, 404, "404 Client Error"),
@@ -130,7 +135,7 @@ def test_a_season_whose_schedule_is_not_out_yet_has_no_games_and_no_statistics(
     ],
 )
 def test_any_other_failure_before_the_first_game_is_reported_and_not_kept(
-    missing: str, failure: int | Exception, said: str, nflverse: NflverseServer, tmp_path: Path
+    missing: str, failure: Failure, said: str, nflverse: NflverseServer, tmp_path: Path
 ) -> None:
     nflverse.failures[missing] = failure
     cache = MemoryCache()
@@ -139,16 +144,21 @@ def test_any_other_failure_before_the_first_game_is_reported_and_not_kept(
         load(tmp_path, cache)
 
     text = str(raised.value)
-    assert text.startswith("Could not load the nflverse data: Failed to download https://")
+    assert text.startswith("Could not load the nflverse data: Failed to ")
     assert missing in text
     assert said in text
     assert cache.get(KEY, 60) is None
 
 
+@pytest.mark.parametrize("home_score", [24, 0])
 def test_statistics_missing_once_a_game_has_been_played_are_reported(
-    nflverse: NflverseServer, tmp_path: Path
+    home_score: int, nflverse: NflverseServer, tmp_path: Path
 ) -> None:
-    nflverse.files[SCHEDULE] = frame(schedule_rows(played=1))
+    rows = schedule_rows(played=1)
+    [first] = [row for row in rows if row["season"] == SEASON and row["home_score"] is not None]
+    # A game the home team did not score in has been played like any other.
+    first["home_score"] = home_score
+    nflverse.files[SCHEDULE] = frame(rows)
     cache = MemoryCache()
 
     with pytest.raises(NflverseError, match=f"stats_player_week_{SEASON}.parquet: 404"):
@@ -185,16 +195,26 @@ def test_one_season_s_failure_leaves_the_other_s_snap_counts_and_injury_reports(
     ]
 
 
+@pytest.mark.parametrize(
+    "failures",
+    [
+        dict(zip(NEW_FILES, (500, 403, NO_NETWORK), strict=True)),
+        # A file that is there and cannot be read is not one still to come either: one that is
+        # not a table, and one without the columns that are read.
+        dict.fromkeys(NEW_FILES, UNREADABLE),
+        dict.fromkeys(NEW_FILES, frame([{"season": SEASON}])),
+    ],
+    ids=["not reached", "unreadable", "no columns"],
+)
 def test_a_new_season_s_file_that_fails_for_another_reason_is_warned_about(
+    failures: dict[str, Failure],
     nflverse: NflverseServer,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     nflreadpy_season(monkeypatch, SEASON)
-    nflverse.failures |= {SNAPS.format(SEASON): 500, ROSTERS.format(SEASON): NO_NETWORK}
-    # A file that is there and cannot be read is not one still to come either.
-    nflverse.files[INJURIES.format(SEASON)] = frame([{"season": SEASON}])
+    nflverse.failures |= failures
 
     dataset = load(tmp_path)
 
@@ -212,7 +232,9 @@ def test_the_new_season_s_injury_reports_count_once_they_are_out(
     nflreadpy_season(monkeypatch, SEASON)
     nflverse.files[INJURIES.format(SEASON)] = frame([injury_row(SEASON, 1, "101")])
 
-    assert load(tmp_path).absences == {
+    dataset = load(tmp_path)
+
+    assert dataset.absences == {
         (LAST, 15): frozenset({"102"}),
         (SEASON, 1): frozenset({"101"}),
     }

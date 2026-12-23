@@ -51,6 +51,11 @@ ROOKIE = "301"
 TEAMS = [("KC", "DAL"), ("MIA", "BUF"), ("DET", "GB"), ("SEA", "NYJ")]
 
 
+# What the server does in place of sending a file: answer with a status, send something else
+# or fail.
+type Failure = int | bytes | pl.DataFrame | Exception
+
+
 class NflverseServer(BaseAdapter):
     """nflverse's download server. It answers 404 for a file it does not have."""
 
@@ -58,8 +63,7 @@ class NflverseServer(BaseAdapter):
         super().__init__()
         # Each file by the last part of its address.
         self.files = dict(files)
-        # The status to answer a file's request with, or the error to fail it with.
-        self.failures: dict[str, int | Exception] = {}
+        self.failures: dict[str, Failure] = {}
         self.asked: list[str] = []
 
     def send(self, request: PreparedRequest, *_: Any, **__: Any) -> Response:
@@ -68,15 +72,17 @@ class NflverseServer(BaseAdapter):
         failure = self.failures.get(name)
         if isinstance(failure, Exception):
             raise failure
+        if isinstance(failure, int):
+            status, sent = HTTPStatus(failure), None
+        else:
+            sent = self.files.get(name) if failure is None else failure
+            status = HTTPStatus.NOT_FOUND if sent is None else HTTPStatus.OK
         response = Response()
         response.request, response.url = request, str(request.url)
-        found = HTTPStatus.OK if name in self.files else HTTPStatus.NOT_FOUND
-        status = HTTPStatus(failure or found)
         response.status_code, response.reason = status, status.phrase
-        body = io.BytesIO()
-        if status == HTTPStatus.OK:
-            frame = self.files[name]
-            (frame.write_csv if name.endswith(".csv") else frame.write_parquet)(body)
+        body = io.BytesIO(sent if isinstance(sent, bytes) else b"")
+        if isinstance(sent, pl.DataFrame):
+            (sent.write_csv if name.endswith(".csv") else sent.write_parquet)(body)
             body.seek(0)
         response.raw = body
         return response

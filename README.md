@@ -191,8 +191,9 @@ nflverse publishes a season's statistics once games are played. Until its schedu
 one of the season's games played, a file of statistics that is not there yet is no error:
 the commands and the web app work from last season's games, which count at half weight,
 and a player who had none, such as a rookie, has no projection. The reviews say that no
-week is finished yet. Once a game has been played, statistics still missing are an error,
-as they are at any time when nflverse cannot be reached or a past season's are missing.
+week is finished yet. Once the schedule shows a game played, statistics still missing are
+an error, as they are at any time when nflverse cannot be reached or a past season's are
+missing.
 
 ## Start/sit
 
