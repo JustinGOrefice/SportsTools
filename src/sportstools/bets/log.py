@@ -5,8 +5,9 @@ preparer, and it is the format bets are imported in. `bets.example.csv` shows th
 
 The log holds the owner's real bets, so it stays out of the repository: `bets.csv` is
 ignored by git. The file is rewritten whole and swapped into place, so a failed write
-leaves the old log as it was. A bet taken out of the log keeps its row in the log's history
-beside it (`bets/history.py`), which is read and written as the log is.
+leaves the old log as it was. A bet taken out of the log, or corrected in it, keeps its row
+as it was in the log's history beside it (`bets/history.py`), which is read and written as
+the log is.
 """
 
 import contextlib
@@ -15,10 +16,10 @@ import hashlib
 import io
 import json
 import tempfile
-from collections import Counter
+from collections import deque
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TypeVar
 
@@ -37,6 +38,9 @@ _MONEY = frozenset({"stake", "payout", "boost_cap"})
 # How many hex digits of a bet's hash its version keeps: enough that a change to the bet
 # all but never leaves it the same.
 _VERSION_DIGITS = 16
+
+# What tells one bet from another in an import.
+_Identity = tuple[object, ...]
 
 # What a row of a CSV file of bets is read as: a bet, or a change in the log's history.
 # Not `def read_rows[T]`: CodeQL reads those type parameters as unset local names.
@@ -212,9 +216,10 @@ def merge(
     incoming: Sequence[Bet],
     retired: Iterable[int] = (),
     removed: Iterable[Bet] = (),
+    earlier: Iterable[Bet] = (),
 ) -> Imported:
     """Add imported bets to the log, leaving out any bet the log already holds, or held
-    before it was removed.
+    before it was corrected or removed.
 
     Two bets are the same when they were placed at the same moment at the same book, on
     the same side at the same odds for the same stake. Each bet in the log accounts for
@@ -222,30 +227,107 @@ def merge(
     alike in one file are both kept: they can be two bets placed on the same day. Each bet
     in `removed`, those taken out of the log as its history keeps them, accounts for one
     too, so a bet removed as logged by mistake is not brought back by importing a file that
-    has it; one put back in the log by hand counts once. Each bet added is numbered after
-    the log's and `retired`, the numbers of bets taken out.
+    has it; one put back in the log by hand counts once.
+
+    A bet accounts for its row as it is now, or as any of `earlier`, the rows the history
+    keeps of it from before a change. So importing the file a bet came from, after its stake
+    was corrected, does not add it again with the wrong one. The rows are shared out among
+    the bets so that as many as can be are left out, and each bet's own first row always is
+    (`_accounted`).
+
+    Each bet added is numbered after the log's and `retired`, the numbers of bets taken out.
     """
     taken = list(retired)
-    held = Counter(_identity(bet) for bet in log)
     numbers = {bet.id for bet in log}
-    gone = Counter(_identity(bet) for bet in removed if bet.id not in numbers)
+    out = [bet for bet in removed if bet.id not in numbers]
+    accounted = _accounted(incoming, [*log, *out], earlier)
     bets = list(log)
     added: list[Bet] = []
     duplicates = 0
     left_out = 0
-    for bet in incoming:
-        key = _identity(bet)
-        if held[key] > 0:
-            held[key] -= 1
-            duplicates += 1
-        elif gone[key] > 0:
-            gone[key] -= 1
-            left_out += 1
-        else:
+    for place, bet in enumerate(incoming):
+        if place not in accounted:
             new = bet.model_copy(update={"id": next_id(bets, taken)})
             bets.append(new)
             added.append(new)
+        elif accounted[place] in numbers:
+            duplicates += 1
+        else:
+            left_out += 1
     return Imported(bets, added, duplicates, left_out)
+
+
+def _accounted(
+    incoming: Sequence[Bet], bets: Iterable[Bet], earlier: Iterable[Bet]
+) -> dict[int, int]:
+    """The imported rows that are one of `bets`, by their places in the file, each with the
+    number of the bet it is. A bet is one row at most: as it is now, or as it was in one of
+    `earlier`, which can have rows of other bets too.
+
+    Each bet first takes the row it was first logged as, the one a file it came from has:
+    that is never added again, whatever became of the bet since. Then it takes one it reads
+    as now, and the rows left are shared out so that as many as can be are taken
+    (`_share`). A row once taken stays taken.
+    """
+    keys = [_identity(bet) for bet in incoming]
+    places: dict[_Identity, deque[int]] = {}
+    for place, identity in enumerate(keys):
+        places.setdefault(identity, deque()).append(place)
+    now = {bet.id: _identity(bet) for bet in bets}
+    first: dict[int, _Identity] = {}
+    reads_as: dict[_Identity, list[int]] = {}
+    for number, identity in now.items():
+        reads_as.setdefault(identity, []).append(number)
+    for bet in earlier:
+        if bet.id in now:
+            first.setdefault(bet.id, _identity(bet))
+            reads_as.setdefault(_identity(bet), []).append(bet.id)
+    row_of: dict[int, int] = {}
+    bet_of: dict[int, int] = {}
+    for reading in (now | first, now):
+        for number, identity in reading.items():
+            if number not in row_of and places.get(identity):
+                place = places[identity].popleft()
+                bet_of[place], row_of[number] = number, place
+    for place in range(len(keys)):
+        if place not in bet_of:
+            _share(place, keys, reads_as, row_of, bet_of)
+    return bet_of
+
+
+def _share(
+    place: int,
+    keys: Sequence[_Identity],
+    reads_as: Mapping[_Identity, Sequence[int]],
+    row_of: dict[int, int],
+    bet_of: dict[int, int],
+) -> None:
+    """Find a bet for the row at `place`, if the rows can be shared out among the bets so
+    that it has one and none loses its own.
+
+    Two bets can come to read alike once one is corrected, so each bet's first match could
+    leave a row over that another choice would not: a stake of 10 corrected to 20 beside
+    another bet of 20. So a row with no bet left asks the bets it could be whether their rows
+    can move to another, and theirs in turn: one row's step of a maximum matching.
+    """
+    reached: dict[int, int] = {}
+    rows = deque([place])
+    while rows:
+        row = rows.popleft()
+        choices = [number for number in reads_as.get(keys[row], ()) if number not in reached]
+        reached.update(dict.fromkeys(choices, row))
+        free = next((number for number in choices if number not in row_of), None)
+        if free is None:
+            rows.extend(row_of[number] for number in choices)
+            continue
+        # Give the free bet to the row that reached it, and that row's own to the next.
+        number: int | None = free
+        while number is not None:
+            row = reached[number]
+            previous = bet_of.get(row)
+            bet_of[row], row_of[number] = number, row
+            number = previous
+        return
 
 
 def find(bets: Sequence[Bet], bet_id: int) -> Bet:
@@ -260,20 +342,29 @@ def replace(bets: Sequence[Bet], changed: Bet) -> list[Bet]:
     return [changed if bet.id == changed.id else bet for bet in bets]
 
 
-def _identity(bet: Bet) -> tuple[object, ...]:
+def _identity(bet: Bet) -> _Identity:
+    """What an import knows a bet by, as the log keeps it: a time to the second and a figure
+    to the digits it is written with, so a file with more of either is known again. The time
+    is in UTC, since one in the hour the clocks go back over is otherwise equal to none in
+    another zone."""
     return (
-        bet.placed,
+        bet.placed.astimezone(UTC).replace(microsecond=0),
         bet.book,
         bet.event.casefold(),
         bet.market,
         bet.selection.casefold(),
         (bet.player or "").casefold(),
-        bet.point,
-        bet.odds,
-        bet.boost,
+        _as_kept(bet.point),
+        _as_kept(bet.odds),
+        _as_kept(bet.boost),
         bet.stake,
         bet.bonus_bet,
     )
+
+
+def _as_kept(value: float | None) -> float | None:
+    """A line, odds or a boost to the digits `_number` writes it with."""
+    return None if value is None else float(f"{value:.10g}")
 
 
 def _column(name: str) -> str:

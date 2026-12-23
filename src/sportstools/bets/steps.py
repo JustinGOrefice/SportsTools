@@ -14,7 +14,7 @@ class Steps:
     """How each next step with a bet in the log is taken, where the owner reads about it.
 
     Each one starts a sentence, which the line it is used in ends, unless its comment says
-    it is a sentence of its own.
+    it is a sentence of its own or does not start one.
     """
 
     # Reads the closing prices of the open bets about to kick off. It starts a sentence
@@ -31,6 +31,8 @@ class Steps:
     # Records how the bets still open ended, a sentence of its own after the year's record
     # says how many there are.
     settle: str
+    # Corrects a detail of a bet, such as its pick. It follows "correct it with".
+    correct: str
 
 
 # On the command line, each step is a command.
@@ -44,4 +46,5 @@ COMMANDS = Steps(
         "`sportstools bets leg`"
     ),
     settle="`sportstools bets settle` records how each one ended.",
+    correct="`sportstools bets edit`",
 )

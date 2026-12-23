@@ -1,7 +1,9 @@
 import re
+from datetime import datetime
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from sportstools.bets import log
 from sportstools.bets.log import (
@@ -19,6 +21,7 @@ from sportstools.bets.log import (
     write_log,
 )
 from sportstools.bets.models import Bet
+from sportstools.promos.models import PENNSYLVANIA
 from tests.bets.builders import NOW, bet, settled
 
 EXAMPLE = Path(__file__).parents[2] / "bets.example.csv"
@@ -259,6 +262,172 @@ def test_two_rows_alike_one_of_them_removed_are_left_out_once_each() -> None:
 
     assert [added.id for added in result.added] == [3]
     assert (result.duplicates, result.removed) == (1, 1)
+
+
+def test_an_import_knows_a_bet_corrected_since_by_its_earlier_rows() -> None:
+    # Bet 1 was logged at a stake of 20, then corrected to 25 and to 30.
+    now = bet(id=1, stake=30)
+    earlier = [bet(id=1, stake=20), bet(id=1, stake=25)]
+
+    results = [merge([now], [row], earlier=earlier) for row in (now, *earlier)]
+    file = [bet(id=1, stake=30), bet(id=2, stake=20)]
+    both = [merge([now], rows, earlier=earlier) for rows in (file, file[::-1])]
+
+    assert [(result.added, result.duplicates) for result in results] == [([], 1)] * 3
+    # One bet accounts for one row. The row it was corrected from is its own, whichever comes
+    # first in the file, so the other is a second bet: a wrong stake never comes back.
+    assert [[(added.id, added.stake) for added in result.added] for result in both] == [
+        [(2, 30)],
+        [(2, 30)],
+    ]
+    assert [result.duplicates for result in both] == [1, 1]
+
+
+def test_an_import_knows_two_bets_alike_apart_once_one_is_corrected() -> None:
+    log = [bet(id=1), bet(id=2, stake=25)]
+
+    result = merge(log, [bet(id=1), bet(id=2)], earlier=[bet(id=2)])
+
+    assert (result.added, result.duplicates) == ([], 2)
+
+
+def test_two_bets_that_came_to_read_alike_still_account_for_a_row_each() -> None:
+    # The file has a stake of 10 and one of 20. The 10 was wrong, so both are 20 now.
+    file = [bet(id=1, stake=10), bet(id=2, stake=20)]
+    first, second = bet(id=1, stake=20), bet(id=2, stake=20)
+    was = bet(id=1, stake=10)
+
+    for rows in (file, file[::-1]):
+        both = merge([first, second], rows, earlier=[was])
+        # Or the second was the same bet logged twice, and was removed.
+        one = merge([first], rows, [1, 2], [second], [was, second])
+
+        assert (both.added, both.duplicates, both.removed) == ([], 2, 0)
+        assert (one.added, one.duplicates, one.removed) == ([], 1, 1)
+
+
+def test_rows_are_shared_out_among_bets_corrected_into_one_another() -> None:
+    # Each bet was corrected to what the next one was, so only one way of sharing the rows
+    # out leaves none over, and each step of it moves the one before.
+    stakes = [10, 20, 30, 40]
+    file = [bet(id=number, stake=stake) for number, stake in enumerate(stakes, 1)]
+    log = [bet(id=number, stake=stake + 10) for number, stake in enumerate(stakes, 1)]
+
+    results = [merge(log, rows, earlier=file) for rows in (file, file[::-1])]
+    more = merge(log, [*file, bet(id=5, stake=50), bet(id=6, stake=30)], earlier=file)
+
+    assert [(result.added, result.duplicates) for result in results] == [([], 4)] * 2
+    assert (len(more.added), more.duplicates) == (2, 4)
+
+
+def test_a_row_that_either_of_two_bets_could_make_room_for_is_given_one_of_them() -> None:
+    # Bets 1 and 3 are at 10 now and were logged as the 40 and the 20 in the file, which bets
+    # 2 and 4 are too. So either could leave its own row to another, and have the 10.
+    log = [bet(id=number, stake=stake) for number, stake in enumerate([10, 40, 10, 20], 1)]
+    file = [bet(id=number, stake=stake) for number, stake in enumerate([10, 40, 20], 1)]
+
+    result = merge(log, file, earlier=[bet(id=1, stake=40), bet(id=3, stake=20)])
+
+    assert (result.added, result.duplicates) == ([], 3)
+
+
+@pytest.mark.parametrize(
+    ("stakes", "last"),
+    [
+        # Corrected from 10 to 20, and changed again since in a way no import looks at.
+        ([10, 20], 20),
+        # Put back as it was, and corrected again.
+        ([10, 20], 10),
+        ([10, 20], 30),
+    ],
+)
+def test_a_row_a_bet_was_first_logged_as_is_its_own_whatever_it_became(
+    stakes: list[float], last: float
+) -> None:
+    log = [bet(id=1, stake=last)]
+    earlier = [bet(id=1, stake=stake) for stake in stakes]
+    # Another bet joins the file, alike but for the stake the first was once corrected to.
+    file = [bet(id=1, stake=10), bet(id=2, stake=20)]
+
+    kept = [merge(log, rows, earlier=earlier) for rows in (file, file[::-1])]
+    gone = [merge([], rows, [1], log, [*earlier, *log]) for rows in (file, file[::-1])]
+
+    assert [[added.stake for added in result.added] for result in (*kept, *gone)] == [[20]] * 4
+    assert [(result.duplicates, result.removed) for result in (*kept, *gone)] == [
+        (1, 0),
+        (1, 0),
+        (0, 1),
+        (0, 1),
+    ]
+
+
+def test_a_row_moves_as_few_bets_as_it_needs_and_leaves_none_over() -> None:
+    # The row of 10 can be bet 1's or bet 2's, which the file has as they are now, and either
+    # could be moved on: only one of them has to be.
+    log = [bet(id=number, stake=stake) for number, stake in enumerate((20, 30, 40, 50), 1)]
+    earlier = [bet(id=number, stake=stake) for number, stake in enumerate((5, 6, 20, 30), 1)]
+    earlier += [bet(id=1, stake=10), bet(id=2, stake=10)]
+    file = [bet(id=number, stake=stake) for number, stake in enumerate((20, 30, 10), 1)]
+
+    results = [merge(log, rows, earlier=earlier) for rows in (file, file[::-1])]
+
+    assert [(result.added, result.duplicates) for result in results] == [([], 3)] * 2
+
+
+def test_each_bet_keeps_its_own_first_row_when_another_came_to_read_like_it() -> None:
+    log = [bet(id=1, stake=20), bet(id=2, stake=30)]
+    earlier = [bet(id=1, stake=10), bet(id=2, stake=20)]
+
+    for stakes in ([10, 20, 20], [20, 10, 20], [20, 20, 10]):
+        file = [bet(id=number, stake=stake) for number, stake in enumerate(stakes, 1)]
+        result = merge(log, file, earlier=earlier)
+
+        assert ([added.stake for added in result.added], result.duplicates) == ([20], 2)
+
+
+def test_an_import_knows_a_bet_as_the_log_writes_it() -> None:
+    # The hour the clocks go back over: the log has the time at its offset, and a file typed in
+    # Eastern time in the zone, which are equal to none of each other's.
+    placed = datetime(2026, 11, 1, 1, 30, tzinfo=PENNSYLVANIA)
+    logged = bet(placed=placed.isoformat(), boost=33.33333333)
+    typed = bet(placed=placed.replace(microsecond=500000), boost=33.33333333333)
+
+    result = merge([logged], [typed])
+
+    assert logged.placed != typed.placed
+    assert (result.added, result.duplicates) == ([], 1)
+
+
+def test_an_import_leaves_out_a_bet_corrected_and_then_removed() -> None:
+    corrected, removed = bet(id=1, stake=20), bet(id=1, stake=25)
+
+    result = merge([], [bet(id=1)], [1], [removed], [corrected, removed])
+    twice = merge([], [bet(id=1), bet(id=2)], [1], [removed], [corrected, removed])
+
+    assert (result.added, result.duplicates, result.removed) == ([], 0, 1)
+    assert ([added.id for added in twice.added], twice.removed) == ([2], 1)
+
+
+def test_an_earlier_row_of_a_bet_no_longer_anywhere_accounts_for_none() -> None:
+    # A bet taken out of the log by hand, not by `bets remove`, was never recorded as gone.
+    result = merge([bet(id=2, stake=5)], [bet(id=1)], [1], earlier=[bet(id=1)])
+
+    assert [added.id for added in result.added] == [3]
+
+
+def test_an_amount_is_kept_to_the_cent_as_the_log_writes_it() -> None:
+    logged = settled("cash_out", stake=20.004, payout=12.345, boost=50, boost_cap=9.999)
+
+    assert (logged.stake, logged.payout, logged.boost_cap) == (20, 12.35, 10)
+    assert parse_bets(render_csv([logged])) == [logged]
+
+
+@pytest.mark.parametrize("amount", ["stake", "boost_cap"])
+def test_an_amount_the_log_would_write_as_nothing_is_refused(amount: str) -> None:
+    with pytest.raises(ValidationError) as caught:
+        bet(**({"boost": 50} | {amount: 0.004}))
+
+    assert [error["type"] for error in caught.value.errors()] == ["greater_than"]
 
 
 def test_a_bet_is_the_same_whatever_case_it_was_typed_in() -> None:

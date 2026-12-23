@@ -150,6 +150,7 @@ button[aria-pressed="true"] {
 select,
 .price-check input,
 .bet-form input:not([type="radio"], [type="checkbox"]),
+.bet-form textarea,
 .settle input,
 .login input {
   background: var(--card);
@@ -451,6 +452,7 @@ footer {
 
 .bet-form input:not([type="radio"], [type="checkbox"]),
 .bet-form select,
+.bet-form textarea,
 .settle input,
 .settle select,
 .remove input {
@@ -464,10 +466,11 @@ footer {
   width: 4.5rem;
 }
 
-/* The form under each bet that settles it or changes its result, and the button under each
-   promotion and each bet that takes it out of its file, with the reason a bet is removed or
-   its result changed. */
+/* The form under each bet that settles it or changes its result, the one that corrects it,
+   and the button under each promotion and each bet that takes it out of its file, with the
+   reason a bet is removed or its result changed. */
 .settle,
+.correct,
 .remove {
   border-top: 1px solid var(--line);
   font-size: 0.9rem;
@@ -485,13 +488,16 @@ footer {
   width: 16rem;
 }
 
+.correct p,
 .remove p,
 .settle p {
   margin: 0.4rem 0;
 }
 
-/* The form under an open bet that matches it, or a parlay's next leg, to its game: a line
-   above it, as above the settle form, where the Add a bet form has a box around it. */
+/* The form under an open bet that matches it, or a parlay's next leg, to its game, and the
+   one that corrects a bet: a line above it, as above the settle form, where the Add a bet
+   form has a box around it. */
+.bet-form.correct,
 .bet-form.match {
   background: none;
   border: 0;

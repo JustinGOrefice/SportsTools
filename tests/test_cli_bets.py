@@ -18,7 +18,7 @@ from sportstools import cli
 from sportstools.bets import commands, history, lock
 from sportstools.bets.bankroll import HELPLINE
 from sportstools.bets.closing import moved, targets
-from sportstools.bets.history import read_history
+from sportstools.bets.history import history_path, read_history
 from sportstools.bets.log import BetLogError, read_log, write_log
 from sportstools.bets.models import Bet
 from sportstools.bets.watch import LOOK_BACK, RECHECK, Watch, keep_kickoffs
@@ -27,6 +27,7 @@ from sportstools.config import Settings
 from sportstools.odds.consensus import CONSENSUS_BOOKS
 from sportstools.odds.models import Event, OddsSource, Usage
 from sportstools.promos.models import PENNSYLVANIA
+from tests.bets.builders import bet as open_bet
 from tests.bets.builders import settled as settled_bet
 from tests.bets.holder import held_elsewhere
 from tests.odds.fakes import (
@@ -205,8 +206,7 @@ def test_a_prop_on_a_looked_up_game_keeps_your_own_words(
         "It will not get a closing price until its player is named: "
         "`sportstools bets player 1 NAME`, with the player's full name. If its pick, "
         "Made-up Passer Over 249.5, is not the side as the book names it, such as over or "
-        "under, correct it in the log's selection column, with an over or under's line in "
-        "the point column."
+        "under, correct it with `sportstools bets edit`, and give an over or under its line."
     )
     (bet,) = read_log(settings.bets_file)
     assert (bet.selection, bet.event_id) == ("Made-up Passer Over 249.5", EVENT_ID)
@@ -249,7 +249,7 @@ def test_a_prop_with_another_side_is_asked_about_the_side_but_not_its_line(
     closing = capsys.readouterr().out.splitlines()[2]
     assert closing.endswith(
         "with the player's full name. If its pick, Passer over, is not the side as the book "
-        "names it, such as over or under, correct it in the log's selection column."
+        "names it, such as over or under, correct it with `sportstools bets edit`."
     )
 
 
@@ -305,9 +305,13 @@ def test_an_older_prop_is_given_its_player(
     assert bets("player", "1", "Made-up Passer") == 0
     assert capsys.readouterr().out.startswith("Bet #1 is already on Made-up Passer: ")
     assert bets("player", "1", "Other Passer") == 0
-    assert capsys.readouterr().out.startswith(
+    said = capsys.readouterr().out.splitlines()
+    assert said[0].startswith(
         "Bet #1 is now on Other Passer in place of Made-up Passer: Other Passer Over 249.5"
     )
+    # Its closing price is still to be read, for this player now.
+    assert said[1].startswith("Run `sportstools bets close --props` within an hour of kickoff")
+    assert said[2:] == [kept_row(settings)]
 
     settled = bets("settle", "1", "won")
     capsys.readouterr()
@@ -318,7 +322,11 @@ def test_an_older_prop_is_given_its_player(
         (
             "Bet #1 is now on Made-up Passer in place of Other Passer: Made-up Passer Over "
             "249.5 (player_pass_yds) -115 at FanDuel, $5.00"
-        )
+        ),
+        (
+            f"Its earlier row is kept in {history_path(settings.bets_file)}, with when it was "
+            "changed."
+        ),
     ]
 
 
@@ -1752,6 +1760,879 @@ def test_a_bet_removed_is_not_brought_back_by_importing_it_again(
     assert [bet.id for bet in read_log(settings.bets_file)] == [1]
 
 
+def corrections(settings: Settings) -> list[tuple[str, str, Bet]]:
+    """Each change the log's history keeps, with its reason and the bet as it was."""
+    changes = read_history(settings.bets_file)
+    return [(change.change, change.reason, change.bet) for change in changes]
+
+
+def kept_row(settings: Settings, reason: str = "") -> str:
+    """The last line of an answer about a bet changed: where its earlier row is kept."""
+    history = settings.bets_file.with_name("bets.history.csv")
+    why = f' and why: "{reason}"' if reason else ""
+    return f"Its earlier row is kept in {history}, with when it was changed{why}."
+
+
+def test_an_open_bet_s_details_are_corrected_and_its_earlier_row_kept(
+    two_bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    before, other = read_log(settings.bets_file)
+    two_bets.at(THURSDAY + timedelta(hours=1))
+
+    code = two_bets("edit", "1", "--odds", "+150", "--stake", "25", "--note", "Typed it wrong")
+
+    assert code == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "Corrected bet #1: Dallas Cowboys moneyline +150 at FanDuel, $25.00",
+        "    Odds: +150, in place of +180.",
+        "    Stake: $25.00, in place of $10.00.",
+        "    Note: Typed it wrong, in place of none.",
+        kept_row(settings),
+    ]
+    changed = before.model_copy(update={"odds": 150, "stake": 25, "notes": "Typed it wrong"})
+    assert read_log(settings.bets_file) == [changed, other]
+    # The reason is optional for an open bet, and the earlier row is kept without one.
+    assert corrections(settings) == [("corrected", "", before)]
+    assert read_history(settings.bets_file)[0].changed == two_bets.now
+
+
+def test_every_detail_of_a_bet_can_be_corrected_and_the_optional_ones_taken_out(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    logged = bets("add", *PROP)
+    (before,) = read_log(settings.bets_file)
+    capsys.readouterr()
+
+    changed = bets(
+        "edit",
+        *("1", "--book", "draftkings", "--pick", "under", "--player", "Other Backer"),
+        *("--point", "245.5", "--odds", "+105", "--stake", "7.50", "--bonus-bet"),
+        *("--boost", "50", "--boost-cap", "10", "--placed", "2026-12-09T20:15"),
+        *("--note", "Made up", "--reason", "  the   other slip "),
+    )
+
+    assert (logged, changed) == (0, 0)
+    assert capsys.readouterr().out.splitlines() == [
+        (
+            "Corrected bet #1: Other Backer under 245.5 (player_pass_yds) +105 with a 50% "
+            "profit boost (at most $10.00 extra) at DraftKings, $7.50 bonus bet to win $11.81"
+        ),
+        "    Book: DraftKings, in place of FanDuel.",
+        "    Pick: under, in place of over.",
+        "    Player: Other Backer, in place of Quinn Backer.",
+        "    Line: 245.5, in place of 250.5.",
+        "    Odds: +105, in place of -115.",
+        "    Stake: $7.50, in place of $5.00.",
+        "    Bonus bet: yes, in place of no.",
+        "    Profit boost: 50%, in place of none.",
+        "    Boost cap: $10.00, in place of none.",
+        "    Placed: Wed Dec 9, 8:15 PM EST, in place of Thu Dec 10, 4:00 PM EST.",
+        "    Note: Made up, in place of none.",
+        kept_row(settings, "the other slip"),
+    ]
+    (bet,) = read_log(settings.bets_file)
+    assert (bet.id, bet.event, bet.market) == (1, before.event, before.market)
+
+    cleared = bets(
+        "edit",
+        *("1", "--clear", "boost", "--clear", "note", "--clear", "player", "--no-bonus-bet"),
+    )
+
+    assert cleared == 0
+    assert capsys.readouterr().out.splitlines()[1:] == [
+        "    Player: none, in place of Other Backer.",
+        "    Bonus bet: no, in place of yes.",
+        # The cap goes with the boost it capped.
+        "    Profit boost: none, in place of 50%.",
+        "    Boost cap: none, in place of $10.00.",
+        "    Note: none, in place of Made up.",
+        (
+            "It will not get a closing price until its player is named: `sportstools bets "
+            "player 1 NAME`, with the player's full name."
+        ),
+        kept_row(settings),
+    ]
+    assert [(kind, why) for kind, why, _ in corrections(settings)] == [
+        ("corrected", "the other slip"),
+        ("corrected", ""),
+    ]
+
+
+def test_a_settled_bet_is_corrected_with_a_reason_and_its_profit_worked_out_again(
+    two_bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    two_bets.at(SUNDAY.replace(hour=16, minute=20))
+    won = two_bets("settle", "1", "won")
+    log = settings.bets_file.read_bytes()
+    (before, _) = read_log(settings.bets_file)
+    capsys.readouterr()
+
+    unexplained = two_bets("edit", "1", "--stake", "20")
+    refusal = capsys.readouterr().err.strip()
+    blank = two_bets("edit", "1", "--stake", "20", "--reason", "  ")
+    blank_refusal = capsys.readouterr().err.strip()
+    unchanged = settings.bets_file.read_bytes()
+    corrected = two_bets("edit", "1", "--stake", "20", "--reason", "typed it wrong")
+
+    assert (won, unexplained, blank, corrected) == (0, 1, 1, 0)
+    assert refusal == (
+        "error: bet #1 has settled already, as won. To correct it, run the command again with "
+        '--reason, saying why, such as "typed it wrong". Its earlier row is kept in the log\'s '
+        "history with the reason."
+    )
+    assert blank_refusal == (
+        "error: give the reason bet #1 is corrected, such as typed it wrong. It is kept with "
+        "the bet's earlier row."
+    )
+    assert unchanged == log
+    assert capsys.readouterr().out.splitlines() == [
+        "Corrected bet #1: Dallas Cowboys moneyline +180 at FanDuel, $20.00",
+        "    Stake: $20.00, in place of $10.00.",
+        "    It won $36.00. Before, it won $18.00.",
+        kept_row(settings, "typed it wrong"),
+    ]
+    (after, _) = read_log(settings.bets_file)
+    assert (after.result, after.settled, after.profit) == ("won", before.settled, 36)
+    assert corrections(settings) == [("corrected", "typed it wrong", before)]
+
+    noted = two_bets("edit", "1", "--note", "Made up", "--reason", "for later")
+    # A note changes nothing about what the bet won, so nothing is said of it.
+    assert noted == 0
+    assert capsys.readouterr().out.splitlines()[1:] == [
+        "    Note: Made up, in place of none.",
+        kept_row(settings, "for later"),
+    ]
+
+
+def test_a_payout_given_for_a_bet_stays_when_its_stake_is_corrected(
+    two_bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    two_bets.at(SUNDAY.replace(hour=16, minute=20))
+    cashed = two_bets("settle", "2", "cash_out", "--payout", "12.50")
+    capsys.readouterr()
+
+    code = two_bets("edit", "2", "--stake", "10", "--reason", "typed it wrong")
+
+    assert (cashed, code) == (0, 0)
+    assert capsys.readouterr().out.splitlines()[1:4] == [
+        "    Stake: $10.00, in place of $20.00.",
+        "    It won $2.50. Before, it lost $7.50.",
+        (
+            "    The $12.50 the book paid back was given rather than worked out, so it stays. "
+            "Settle the bet again to change it."
+        ),
+    ]
+    (_, bet) = read_log(settings.bets_file)
+    assert (bet.payout, bet.profit) == (12.5, 2.5)
+
+    again = two_bets("edit", "2", "--note", "Made up", "--reason", "for later")
+    # What the payout would be worked out from is as it was, so it is not brought up.
+    assert again == 0
+    assert "paid back" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("option", "value"), [("--boost", "50"), ("--boost-cap", "4"), ("--odds", "+150")]
+)
+def test_a_payout_given_is_named_whatever_it_would_be_worked_out_from_changes(
+    bets: Bets,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    option: str,
+    value: str,
+) -> None:
+    dead_heat = settled_bet("won", payout=19, boost=25, boost_cap=5)
+    write_log(settings.bets_file, [dead_heat])
+
+    code = bets("edit", "1", option, value, "--reason", "typed it wrong")
+
+    assert code == 0
+    assert "The $19.00 the book paid back was given" in capsys.readouterr().out
+
+
+def test_a_payout_of_nothing_given_for_a_bet_stays_too(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A bonus bet that pushed came back as nothing, and turns out to have been cash.
+    push = settled_bet("push", payout=0, stake=10, bonus_bet=True)
+    lost = settled_bet("lost", id=2, payout=0)
+    write_log(settings.bets_file, [push, lost])
+
+    codes = [bets("edit", "1", "--no-bonus-bet", "--reason", "it was cash")]
+    said = capsys.readouterr().out.splitlines()
+    codes.append(bets("edit", "2", "--stake", "5", "--reason", "typed it wrong"))
+
+    assert codes == [0, 0]
+    assert said[2:4] == [
+        "    It lost $10.00. Before, it broke even.",
+        (
+            "    The $0.00 the book paid back was given rather than worked out, so it stays. "
+            "Settle the bet again to change it."
+        ),
+    ]
+    # A lost bet pays nothing either way, so there is nothing to say of it.
+    assert "paid back" not in capsys.readouterr().out
+
+
+def test_a_bet_settled_without_a_date_counts_from_when_it_was_placed_once_corrected(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    undated = {"settled": None, "event_id": None, "kickoff": None}
+    write_log(settings.bets_file, [settled_bet("lost", **undated)])
+    bets.at(datetime(2027, 1, 4, 9, 0, tzinfo=PENNSYLVANIA))
+
+    code = bets("edit", "1", "--placed", "2027-01-02T12:00", "--reason", "the wrong day")
+
+    assert code == 0
+    assert capsys.readouterr().out.splitlines()[1:3] == [
+        "    Placed: Sat Jan 2, 12:00 PM EST, in place of Thu Dec 10 2026, 4:00 PM EST.",
+        (
+            "    It counts from Sat Jan 2, 12:00 PM EST, in place of Thu Dec 10 2026, 4:00 PM "
+            "EST, so in 2027's summary, not 2026's."
+        ),
+    ]
+
+
+CLEARED = "Its closing price was cleared, since it was read for the bet as it was."
+
+
+def test_a_closing_price_stays_unless_the_bet_moves_to_another_side(
+    two_bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    two_bets.at(SUNDAY)
+    closed = two_bets("close")
+    read = read_log(settings.bets_file)
+    capsys.readouterr()
+
+    repriced = two_bets("edit", "2", "--odds", "-110", "--stake", "22")
+    kept = read_log(settings.bets_file)[1]
+    said = capsys.readouterr().out
+    moved_line = two_bets("edit", "2", "--point", "-3.5")
+
+    assert (closed, repriced, moved_line) == (0, 0, 0)
+    # The price was read for the side at its line, whatever the bet was placed at.
+    assert read[1].closing_odds is not None
+    assert (kept.closing_odds, kept.closing_seen) == (read[1].closing_odds, read[1].closing_seen)
+    assert "closing price" not in said
+    assert capsys.readouterr().out.splitlines()[1:] == [
+        "    Line: -3.5, in place of -6.5.",
+        (
+            f"{CLEARED} Run `sportstools bets close` within an hour of kickoff to read its "
+            "closing price."
+        ),
+        kept_row(settings),
+    ]
+    first, second = read_log(settings.bets_file)
+    assert first == read[0]
+    assert (second.closing_odds, second.closing_point) == (None, None)
+    assert (second.closing_fair, second.closing_seen) == (None, None)
+    # The history keeps the price with the bet it was read for.
+    assert corrections(settings)[-1][2] == kept
+
+
+@pytest.mark.parametrize(
+    ("settle", "why_not"),
+    [
+        (False, "It will not get a closing price: the game has kicked off."),
+        (True, "It cannot be read again: the bet has settled."),
+    ],
+)
+def test_a_closing_price_cleared_after_kickoff_is_not_read_again(
+    two_bets: Bets,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    settle: bool,
+    why_not: str,
+) -> None:
+    two_bets.at(SUNDAY)
+    codes = [two_bets("close")]
+    two_bets.at(SUNDAY.replace(hour=16, minute=20))
+    if settle:
+        codes.append(two_bets("settle", "1", "lost"))
+    capsys.readouterr()
+
+    codes.append(two_bets("edit", "1", "--pick", "chiefs", "--reason", "the other team"))
+
+    assert set(codes) == {0}
+    assert capsys.readouterr().out.splitlines()[1:3] == [
+        "    Pick: Kansas City Chiefs, in place of Dallas Cowboys.",
+        f"{CLEARED} {why_not}",
+    ]
+    assert read_log(settings.bets_file)[0].closing_odds is None
+
+
+def test_a_parlay_moved_to_the_other_book_loses_its_legs_closing_prices(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    codes = a_parlay_on_both_games(bets)
+    bets.at(SUNDAY)
+    codes.append(bets("close"))
+    (before,) = read_log(settings.bets_file)
+    capsys.readouterr()
+
+    codes.append(bets("edit", "1", "--pick", "The Chiefs and the Lions"))
+    (renamed,) = read_log(settings.bets_file)
+    said = capsys.readouterr().out
+    codes.append(bets("edit", "1", "--book", "draftkings"))
+
+    assert set(codes) == {0}
+    assert before.legs[0].closing_odds is not None
+    # A parlay's pick is a name for its legs, each on a side of its own.
+    assert renamed.legs == before.legs
+    assert "closing price" not in said
+    assert capsys.readouterr().out.splitlines()[1:] == [
+        "    Book: DraftKings, in place of FanDuel.",
+        (
+            "Its legs' closing prices were cleared, since they were read at the other book. Run "
+            "`sportstools bets close` within an hour of each leg's kickoff to read its closing "
+            "price."
+        ),
+        kept_row(settings),
+    ]
+    (bet,) = read_log(settings.bets_file)
+    assert [leg.closing_odds for leg in bet.legs] == [None, None]
+    assert [leg.event_id for leg in bet.legs] == [leg.event_id for leg in before.legs]
+
+    codes.append(bets("close"))
+    bets.at(SUNDAY.replace(hour=13, minute=30))
+    capsys.readouterr()
+    codes.append(bets("edit", "1", "--book", "fanduel"))
+    assert set(codes) == {0}
+    assert capsys.readouterr().out.splitlines()[2] == (
+        "Its legs' closing prices were cleared, since they were read at the other book. The "
+        "parlay gets no closing price: a leg's game has kicked off since."
+    )
+
+
+@pytest.mark.parametrize(
+    ("settle", "again"),
+    [
+        (
+            False,
+            "Run `sportstools bets close --props` within an hour of each leg's kickoff to read its "
+            "closing price.",
+        ),
+        (True, "They cannot be read again: the bet has settled."),
+    ],
+    ids=["open", "settled"],
+)
+def test_a_parlay_on_a_prop_says_how_its_legs_are_read_again(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str], settle: bool, again: str
+) -> None:
+    prop = {"market": "player_pass_yds", "selection": "Over", "point": 250.5, "player": "A Name"}
+    close = {"closing_odds": -120, "closing_point": 250.5, "closing_seen": THURSDAY}
+    values = two_legs(SUNDAY + timedelta(hours=1), SUNDAY + timedelta(hours=8), **prop, **close)
+    write_log(settings.bets_file, [settled_bet("won", **values) if settle else open_bet(**values)])
+
+    code = bets("edit", "1", "--book", "draftkings", "--reason", "the other book")
+
+    assert code == 0
+    assert capsys.readouterr().out.splitlines()[-2] == (
+        f"Its legs' closing prices were cleared, since they were read at the other book. {again}"
+    )
+
+
+@pytest.mark.parametrize("parlay", [False, True], ids=["a bet", "a parlay"])
+def test_a_matched_bet_is_not_corrected_to_a_time_after_its_kickoff(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str], parlay: bool
+) -> None:
+    if parlay:
+        codes = a_parlay_on_both_games(bets)
+    else:
+        codes = [bets("add", *MONEYLINE, "--odds", "+180", "--stake", "10")]
+    log = settings.bets_file.read_bytes()
+    bets.at(SUNDAY.replace(hour=16, minute=20))
+    capsys.readouterr()
+
+    late = bets("edit", "1", "--placed", "2026-12-13T13:00")
+    refusal = capsys.readouterr().err.strip()
+    unchanged = settings.bets_file.read_bytes()
+    before_kickoff = bets("edit", "1", "--placed", "2026-12-13T12:59")
+
+    assert (set(codes), late, before_kickoff) == ({0}, 1, 0)
+    assert refusal == (
+        "error: Dallas Cowboys at Kansas City Chiefs kicked off Sun Dec 13, 1:00 PM EST, and a "
+        "bet matched to its game is placed before then, so bet #1 was left as it was. If it was "
+        "placed in play, remove it and add it again with the game in your own words."
+    )
+    assert unchanged == log
+    (bet,) = read_log(settings.bets_file)
+    assert bet.placed == datetime(2026, 12, 13, 12, 59, tzinfo=PENNSYLVANIA)
+
+
+def test_a_bet_in_your_own_words_can_be_corrected_to_a_time_in_play(
+    bets: Bets, settings: Settings
+) -> None:
+    write_log(settings.bets_file, [settled_bet("won", event_id=None)])
+    bets.at(SUNDAY.replace(hour=16, minute=20))
+
+    code = bets("edit", "1", "--placed", "2026-12-13T14:10", "--reason", "placed in play")
+
+    assert code == 0
+    (bet,) = read_log(settings.bets_file)
+    assert bet.placed == datetime(2026, 12, 13, 14, 10, tzinfo=PENNSYLVANIA)
+
+
+def test_a_correction_s_pick_is_one_of_its_game_s_teams(
+    two_bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    log = settings.bets_file.read_bytes()
+
+    neither = two_bets("edit", "1", "--pick", "eagles")
+    refusal = capsys.readouterr().err.strip()
+    unchanged = settings.bets_file.read_bytes()
+    same = two_bets("edit", "1", "--pick", "dallas")
+
+    assert (neither, same) == (1, 0)
+    assert refusal == (
+        "error: eagles does not pick one side of Dallas Cowboys at Kansas City Chiefs. Name one "
+        "of the teams."
+    )
+    assert unchanged == log
+    # The team is the one the bet has, by another part of its name.
+    assert capsys.readouterr().out.strip() == (
+        "Bet #1 reads that way already, so nothing was changed: Dallas Cowboys moneyline +180 "
+        "at FanDuel, $10.00"
+    )
+    assert settings.bets_file.read_bytes() == log
+    assert not settings.bets_file.with_name("bets.history.csv").exists()
+
+
+def test_a_matched_bet_keeps_the_line_it_needs(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A prop named in the owner's own words has no line, and one on a side needs it.
+    words = {"market": "player_pass_yds", "selection": "Backer over", "player": "Quinn Backer"}
+    lineless = open_bet(id=2, **words, point=None)
+    write_log(settings.bets_file, [open_bet(), lineless, open_bet(id=3, point=None)])
+    log = settings.bets_file.read_bytes()
+    needs = (
+        "error: a spread, a total or an over or under on a player needs its line. Add --point, "
+        "such as --point -6.5."
+    )
+
+    cleared = bets("edit", "1", "--clear", "point")
+    refusals = [capsys.readouterr().err.strip()]
+    sided = bets("edit", "2", "--pick", "over")
+    refusals.append(capsys.readouterr().err.strip())
+    unchanged = settings.bets_file.read_bytes()
+    with_line = bets("edit", "2", "--pick", "over", "--point", "250.5")
+    said = capsys.readouterr().out.splitlines()
+    # A bet logged without its line is not held to it when something else is corrected.
+    repriced = bets("edit", "3", "--odds", "-105")
+
+    assert (cleared, sided, with_line, repriced) == (1, 1, 0, 0)
+    assert refusals == [needs, needs]
+    assert unchanged == log
+    # The line is what it lacked to get a closing price.
+    assert said[1:3] == [
+        "    Pick: over, in place of Backer over.",
+        "    Line: 250.5, in place of none.",
+    ]
+    assert read_log(settings.bets_file)[2].odds == -105
+
+
+@pytest.mark.parametrize(
+    ("options", "refusal"),
+    [
+        ((), "give what to correct, such as --odds +150 or --stake 25"),
+        (("--reason", "typed it wrong"), "give what to correct, such as --odds +150 or --stake 25"),
+        (("--boost", "50", "--clear", "boost"), "give --boost or --clear boost, not both"),
+        (("--note", "", "--clear", "note"), "give --note or --clear note, not both"),
+        (
+            ("--boost-cap", "10", "--clear", "boost"),
+            "the bet cannot be saved:\n  A boost cap needs a profit boost.",
+        ),
+        (("--odds", "50"), "the bet cannot be saved:\n  American odds are at least +100 or "),
+        (("--stake", "0"), "the bet cannot be saved:\n  The stake is a number of dollars, more "),
+        (("--pick", " "), "the bet cannot be saved:\n  The bet needs its pick."),
+        (("--placed", "later"), "--placed: later is not a date or a time, such as "),
+        (("--placed", ""), "fill in --placed: a bet has the time it was placed"),
+        (
+            ("--player", "Quinn Backer"),
+            "the bet cannot be saved:\n  A moneyline, a spread or a total is on a team: ",
+        ),
+        (
+            ("--odds", "+150", "--reason", "typed \udcff"),
+            "the reason bet #1 is corrected has a character that cannot be written to ",
+        ),
+    ],
+)
+def test_a_correction_that_cannot_be_made_says_why_and_changes_nothing(
+    two_bets: Bets,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    options: tuple[str, ...],
+    refusal: str,
+) -> None:
+    log = settings.bets_file.read_bytes()
+
+    code = two_bets("edit", "1", *options)
+
+    assert code == 1
+    assert capsys.readouterr().err.startswith(f"error: {refusal}")
+    assert settings.bets_file.read_bytes() == log
+    assert not settings.bets_file.with_name("bets.history.csv").exists()
+
+
+def test_a_correction_that_cannot_be_written_leaves_the_log_and_its_history_as_they_were(
+    two_bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    first = two_bets("edit", "1", "--stake", "12")
+    before = (settings.bets_file.read_bytes(), history_path(settings.bets_file).read_bytes())
+    capsys.readouterr()
+
+    def fail(path: Path, bets: Sequence[Bet]) -> None:
+        raise BetLogError(f"the bet log at {path} could not be written (PermissionError)")
+
+    monkeypatch.setattr(commands, "write_log", fail)
+    code = two_bets("edit", "1", "--stake", "15")
+
+    assert (first, code) == (0, 1)
+    assert "could not be written (PermissionError)" in capsys.readouterr().err
+    after = (settings.bets_file.read_bytes(), history_path(settings.bets_file).read_bytes())
+    assert after == before
+
+
+def two_legs(first: datetime, second: datetime, **closes: Any) -> dict[str, Any]:
+    """What makes a bet a parlay on two made-up games, kicking off at the times given."""
+    leg = {"market": "h2h", "selection": "Home Team"} | closes
+    legs = [
+        leg | {"event": "The first game", "event_id": "one", "kickoff": first},
+        leg | {"event": "The second game", "event_id": "two", "kickoff": second},
+    ]
+    values = {"market": "parlay", "selection": "Two teams", "point": None, "event_id": None}
+    return values | {"kickoff": None, "leg_count": 2, "legs": legs}
+
+
+@pytest.mark.parametrize("swapped", [False, True])
+def test_a_parlay_is_placed_before_the_first_of_its_legs_games_wherever_it_is(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str], swapped: bool
+) -> None:
+    kickoffs = [SUNDAY.replace(hour=13, minute=0), SUNDAY.replace(hour=20)]
+    first, second = kickoffs[::-1] if swapped else kickoffs
+    write_log(settings.bets_file, [settled_bet("won", **two_legs(first, second))])
+    bets.at(SUNDAY + timedelta(days=1))
+
+    code = bets("edit", "1", "--placed", "2026-12-13T15:00", "--reason", "the wrong time")
+
+    assert code == 1
+    early = "The second game" if swapped else "The first game"
+    assert capsys.readouterr().err.startswith(f"error: {early} kicked off Sun Dec 13, 1:00 PM EST")
+
+
+@pytest.mark.parametrize("matched", [False, True])
+def test_a_bet_is_not_corrected_to_a_time_still_to_come(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str], matched: bool
+) -> None:
+    write_log(settings.bets_file, [open_bet(event_id=EVENT_ID if matched else None)])
+    log = settings.bets_file.read_bytes()
+
+    # The game a matched bet is on is still to come too, so it was not placed in play.
+    codes = [
+        bets("edit", "1", "--placed", placed) for placed in ("2026-12-10T16:01", "2026-12-19T16:00")
+    ]
+    refusals = capsys.readouterr().err.splitlines()
+    unchanged = settings.bets_file.read_bytes()
+    codes.append(bets("edit", "1", "--placed", "2026-12-10T15:59"))
+
+    assert codes == [1, 1, 0]
+    assert (
+        refusals
+        == [
+            "error: bet #1 cannot have been placed at a time still to come, so it was left as it "
+            "was. Correct --placed."
+        ]
+        * 2
+    )
+    assert unchanged == log
+
+
+@pytest.mark.parametrize("parlay", [False, True])
+def test_a_line_is_not_given_in_a_market_that_has_none(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str], parlay: bool
+) -> None:
+    values = two_legs(SUNDAY, SUNDAY) if parlay else {"market": "h2h", "point": None}
+    write_log(settings.bets_file, [open_bet(**values)])
+    log = settings.bets_file.read_bytes()
+
+    code = bets("edit", "1", "--point", "3")
+
+    assert code == 1
+    assert capsys.readouterr().err.strip() == (
+        f"error: bet #1 is {'a parlay' if parlay else 'a moneyline'}, which has no line of its own"
+    )
+    assert settings.bets_file.read_bytes() == log
+
+
+def test_a_parlay_with_a_price_but_no_legs_says_how_it_can_get_one_again(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # As a file to import can have it.
+    parlay = {"market": "parlay", "point": None, "event_id": None}
+    write_log(settings.bets_file, [open_bet(**parlay, closing_odds=250, closing_seen=THURSDAY)])
+
+    code = bets("edit", "1", "--book", "draftkings")
+
+    assert code == 0
+    assert capsys.readouterr().out.splitlines()[2] == (
+        f"{CLEARED} It can get a closing price once each leg is matched to its game with "
+        "`sportstools bets leg 1`."
+    )
+
+
+def test_a_cap_taken_out_leaves_its_boost(bets: Bets, settings: Settings) -> None:
+    write_log(settings.bets_file, [settled_bet("won", odds=150, boost=50, boost_cap=5)])
+
+    code = bets("edit", "1", "--clear", "boost-cap", "--reason", "it had none")
+
+    assert code == 0
+    (after,) = read_log(settings.bets_file)
+    # $20 at +150 wins $30, and half as much again.
+    assert (after.boost, after.boost_cap, after.profit) == (50, None, 45)
+
+
+def test_a_bet_in_your_own_words_keeps_its_pick_as_typed_and_can_go_without_its_line(
+    bets: Bets, settings: Settings
+) -> None:
+    write_log(settings.bets_file, [open_bet(event="Cowboys at Chiefs", event_id=None)])
+
+    code = bets("edit", "1", "--pick", "Dallas", "--clear", "point")
+
+    assert code == 0
+    (after,) = read_log(settings.bets_file)
+    assert (after.selection, after.point) == ("Dallas", None)
+
+
+@pytest.mark.parametrize(
+    "odd",
+    [
+        # Placed in play, as an imported bet or one whose game moved earlier can be.
+        {"placed": SUNDAY.replace(hour=13, minute=5)},
+        {"market": "h2h", "point": 0},
+        {"kickoff": None},
+    ],
+    ids=["placed in play", "a moneyline with a line", "no kickoff"],
+)
+def test_what_a_bet_could_not_be_corrected_to_does_not_stop_it_being_corrected(
+    bets: Bets, settings: Settings, odd: dict[str, Any]
+) -> None:
+    write_log(settings.bets_file, [settled_bet("won", **odd)])
+    bets.at(SUNDAY + timedelta(days=1))
+    placed = ("--placed", "2026-12-10T15:00") if "kickoff" in odd else ()
+
+    code = bets("edit", "1", "--stake", "25", *placed, "--reason", "typed it wrong")
+
+    assert code == 0
+    assert read_log(settings.bets_file)[0].stake == 25
+
+
+def test_an_imported_bet_s_pick_stays_as_typed_when_its_game_names_no_two_teams(
+    bets: Bets, settings: Settings
+) -> None:
+    write_log(settings.bets_file, [open_bet(event="Cowboys vs Chiefs")])
+
+    code = bets("edit", "1", "--pick", "Dallas Cowboys", "--point", "6.5")
+
+    assert code == 0
+    assert [(bet.selection, bet.point) for bet in read_log(settings.bets_file)] == [
+        ("Dallas Cowboys", 6.5)
+    ]
+
+
+@pytest.mark.parametrize(
+    "correction",
+    [
+        ("--boost", "33.33333333333"),
+        ("--odds", "-110.00000000001"),
+        ("--point", "-6.50000000001"),
+        # The bet's own time, in the hour the clocks go back over, and with part of a second.
+        ("--placed", "2026-11-01T01:30"),
+        ("--placed", "2026-11-01T01:30:00.5"),
+    ],
+)
+def test_what_the_log_writes_no_differently_is_no_change(
+    bets: Bets,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    correction: tuple[str, str],
+) -> None:
+    placed = datetime(2026, 11, 1, 1, 30, tzinfo=PENNSYLVANIA)
+    write_log(settings.bets_file, [open_bet(placed=placed, boost=33.33333333)])
+    log = settings.bets_file.read_bytes()
+
+    code = bets("edit", "1", *correction)
+
+    assert code == 0
+    assert capsys.readouterr().out.startswith("Bet #1 reads that way already")
+    assert settings.bets_file.read_bytes() == log
+    assert not history_path(settings.bets_file).exists()
+
+
+def test_a_settled_bet_moved_by_seconds_is_not_said_to_count_from_another_time(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    undated = {"settled": None, "event_id": None, "kickoff": None}
+    write_log(settings.bets_file, [settled_bet("lost", **undated)])
+    bets.at(SUNDAY)
+
+    code = bets("edit", "1", "--placed", "2026-12-10T16:00:30", "--reason", "to the second")
+
+    assert code == 0
+    assert capsys.readouterr().out.splitlines()[1:] == [
+        "    Placed: Thu Dec 10, 4:00 PM EST (16:00:30), in place of Thu Dec 10, 4:00 PM EST.",
+        kept_row(settings, "to the second"),
+    ]
+
+
+def test_a_note_of_more_than_one_line_is_said_on_one(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_log(settings.bets_file, [open_bet(notes="First line\nsecond line")])
+
+    code = bets("edit", "1", "--note", "First line\nand another")
+
+    assert code == 0
+    assert capsys.readouterr().out.splitlines()[1:] == [
+        "    Note: First line / and another, in place of First line / second line.",
+        kept_row(settings),
+    ]
+    assert read_log(settings.bets_file)[0].notes == "First line\nand another"
+
+
+def test_an_amount_too_small_for_the_log_to_write_is_refused(
+    two_bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    log = settings.bets_file.read_bytes()
+
+    codes = [
+        two_bets("edit", "1", "--stake", "0.004"),
+        two_bets("add", *MONEYLINE, "--odds", "+180", "--stake", "0.004"),
+    ]
+    refusals = capsys.readouterr().err.splitlines()
+    # A part of a cent is not in the log, so it is no change.
+    same = two_bets("edit", "1", "--stake", "10.004")
+
+    assert (codes, same) == ([1, 1], 0)
+    assert refusals.count("  The stake is a number of dollars, more than 0.") == 2
+    assert "reads that way already" in capsys.readouterr().out
+    assert settings.bets_file.read_bytes() == log
+
+
+def test_a_stake_corrected_past_the_bankroll_rules_says_so(
+    two_bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings.bankroll_file.write_text(RULES, encoding="utf-8")
+
+    over = two_bets("edit", "1", "--stake", "25")
+    said = capsys.readouterr().out.splitlines()
+    lowered = two_bets("edit", "1", "--stake", "20")
+
+    assert (over, lowered) == (0, 0)
+    assert said[2].startswith("This stake is over your bankroll rules: ")
+    assert said[2].endswith("It is logged all the same, because the log holds every bet.")
+    # A stake made smaller puts no more at risk, so nothing is said of it.
+    assert "bankroll" not in capsys.readouterr().out
+
+
+def test_a_correction_is_held_against_the_rules_without_the_stake_it_replaces(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings.bankroll_file.write_text(
+        "budget = 100\nmax_stake = 60\nloss_limit = 60\n", encoding="utf-8"
+    )
+    codes = [
+        bets("add", *MONEYLINE, "--odds", "+180", "--stake", "50"),
+        bets("add", *MONEYLINE, "--odds", "+150", "--stake", "30", "--bonus-bet"),
+    ]
+    capsys.readouterr()
+
+    codes.append(bets("edit", "1", "--stake", "55"))
+    within = capsys.readouterr().out
+    codes.append(bets("edit", "2", "--no-bonus-bet"))
+
+    assert codes == [0] * 4
+    # Counted beside the 50 it replaces, 55 would be past the loss limit of 60.
+    assert "bankroll" not in within
+    # The same stake is now the owner's own money, past what the limit leaves.
+    assert "This stake is over your bankroll rules: " in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("logged", "correction"),
+    [
+        (open_bet(stake=50), ("--note", "Made up")),
+        (settled_bet("won", stake=5), ("--stake", "50", "--reason", "typed it wrong")),
+    ],
+    ids=["the stake it had", "a settled bet"],
+)
+def test_a_correction_that_puts_nothing_more_at_risk_is_not_held_against_the_rules(
+    bets: Bets,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    logged: Bet,
+    correction: tuple[str, ...],
+) -> None:
+    settings.bankroll_file.write_text(
+        "budget = 100\nmax_stake = 10\nloss_limit = 20\n", encoding="utf-8"
+    )
+    write_log(settings.bets_file, [logged])
+    bets.at(SUNDAY + timedelta(days=1))
+
+    code = bets("edit", "1", *correction)
+
+    assert code == 0
+    assert "bankroll" not in capsys.readouterr().out
+
+
+def test_a_bet_corrected_is_not_added_again_by_importing_the_file_it_came_from(
+    bets: Bets, settings: Settings, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = tmp_path / "from-a-spreadsheet.csv"
+    source.write_text(
+        "Placed,Book,Event,Market,Selection,Point,Odds,Stake\n"
+        "12/9/2026 8:15 PM,FanDuel,Made-up game,totals,Over,44.5,-108,15\n",
+        encoding="utf-8",
+    )
+    codes = [bets("import", str(source)), bets("edit", "1", "--stake", "51")]
+    capsys.readouterr()
+
+    codes.append(bets("import", str(source)))
+
+    assert codes == [0, 0, 0]
+    assert capsys.readouterr().out.strip() == (
+        f"Added 0 bets from {source} to {settings.bets_file}. Left out 1 bet already in the log."
+    )
+    assert [(bet.id, bet.stake) for bet in read_log(settings.bets_file)] == [(1, 51)]
+
+
+def test_a_prop_given_another_player_loses_the_closing_price_read_for_the_first(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    codes = [bets("add", *PROP)]
+    bets.at(SUNDAY)
+    codes.append(bets("close", "--props"))
+    (before,) = read_log(settings.bets_file)
+    capsys.readouterr()
+
+    codes.append(bets("player", "1", "Other Backer"))
+
+    assert set(codes) == {0}
+    assert before.closing_odds is not None
+    said = capsys.readouterr().out.splitlines()
+    assert said[0].startswith("Bet #1 is now on Other Backer in place of Quinn Backer: ")
+    assert said[1].startswith(
+        f"{CLEARED} Run `sportstools bets close --props` within an hour of kickoff"
+    )
+    assert said[2:] == [kept_row(settings)]
+    (after,) = read_log(settings.bets_file)
+    assert (after.player, after.closing_odds, after.closing_seen) == ("Other Backer", None, None)
+    assert corrections(settings) == [("corrected", "", before)]
+
+
 def test_a_removed_bet_s_number_says_when_and_why_it_was_removed(
     two_bets: Bets,
     settings: Settings,
@@ -2234,8 +3115,8 @@ class Unmatched:
                 ("link", "1", "--game", "chiefs"),
                 "Dallas Cowboys at Kansas City Chiefs had kicked off when the bet was placed, so "
                 "it is not matched to a game. It stays in your own words, without a closing "
-                "price. If it was placed before kickoff, correct its time in the log's placed "
-                "column and link it again.",
+                "price. If it was placed before kickoff, correct its time with "
+                "`sportstools bets edit` and link it again.",
             ),
             id="link: placed after kickoff",
         ),
@@ -2266,8 +3147,8 @@ class Unmatched:
                 ("leg", "1", *CHIEFS_LEG),
                 "Dallas Cowboys at Kansas City Chiefs had kicked off when the bet was placed, so "
                 "it is not matched to a game. The leg goes unmatched, and the parlay gets no "
-                "closing price. If the parlay was placed before kickoff, correct its time in the "
-                "log's placed column and match the leg again.",
+                "closing price. If the parlay was placed before kickoff, correct its time with "
+                "`sportstools bets edit` and match the leg again.",
             ),
             id="leg: placed after kickoff",
         ),
@@ -2939,13 +3820,20 @@ def test_a_bet_logged_during_a_read_is_kept(bets: Bets, settings: Settings) -> N
     assert said[0].startswith("Closing prices at Sun Dec 13, 12:50 PM EST")
 
 
-def a_watch(runner: Bets, settings: Settings, source: OddsSource, said: list[str]) -> Watch:
+def a_watch(
+    runner: Bets, settings: Settings, source: OddsSource, said: list[str], *, props: bool = False
+) -> Watch:
     @contextmanager
     def odds() -> Iterator[OddsSource]:
         yield source
 
     return Watch(
-        settings.bets_file, odds, clock=lambda: runner.now, sleep=lambda _: None, say=said.append
+        settings.bets_file,
+        odds,
+        props=props,
+        clock=lambda: runner.now,
+        sleep=lambda _: None,
+        say=said.append,
     )
 
 
@@ -2991,6 +3879,286 @@ def test_the_watch_reads_a_bet_given_the_number_of_one_it_has_read(
     read, _ = read_log(settings.bets_file)
     assert (read.odds, read.closing_seen) == (175, SUNDAY.replace(minute=51))
     assert said[-1].startswith("Closing prices at Sun Dec 13, 12:51 PM EST")
+
+
+UNLISTED = {"market": "player_pass_yds", "selection": "Over", "point": 250.5}
+
+
+@pytest.mark.parametrize(
+    ("logged", "correction"),
+    [
+        (UNLISTED | {"book": "draftkings", "player": "Quinn Backer"}, ("--book", "fanduel")),
+        (UNLISTED | {"player": "Other Backer"}, ("--player", "Quinn Backer")),
+        ({"market": "h2h", "selection": "Nobody", "point": None}, ("--pick", "chiefs")),
+        ({"market": "alternate_totals", "selection": "Over", "point": 25.5}, ("--point", "52.5")),
+    ],
+    ids=["book", "player", "pick", "line"],
+)
+def test_the_watch_reads_a_bet_corrected_to_what_the_book_lists(
+    bets: Bets, settings: Settings, logged: dict[str, Any], correction: tuple[str, str]
+) -> None:
+    write_log(settings.bets_file, [open_bet(**logged)])
+    bets.at(SUNDAY.replace(minute=50))
+    if logged["market"] == "alternate_totals":
+        bets.odds_api.routes[EVENT_ODDS_PATH] = alternate_totals_json((52.5, 3.3, 1.33))
+    watcher = a_watch(bets, settings, bets.odds_api.client(), [], props=True)
+
+    # The book has no price for it as it was typed, so the watch is done with it.
+    missed = watcher.step()
+    (before,) = read_log(settings.bets_file)
+    over = watcher.step()
+    code = bets("edit", "1", *correction)
+    found = watcher.step()
+
+    assert (code, missed, found) == (0, timedelta(0), timedelta(0))
+    assert over > timedelta(0)
+    assert before.closing_odds is None
+    (after,) = read_log(settings.bets_file)
+    assert after.closing_odds is not None
+
+
+def test_the_watch_reads_again_once_a_bet_is_corrected_to_another_side_and_back(
+    two_bets: Bets, settings: Settings
+) -> None:
+    two_bets.at(SUNDAY.replace(minute=50))
+    watcher = a_watch(two_bets, settings, two_bets.odds_api.client(), [])
+    steps = [watcher.step()]
+    first = read_log(settings.bets_file)
+
+    codes = [two_bets("edit", "1", "--pick", pick) for pick in ("chiefs", "cowboys")]
+    cleared = read_log(settings.bets_file)[0]
+    steps.append(watcher.step())
+    last = read_log(settings.bets_file)
+    # Then it is done with it, as with any other.
+    steps.append(watcher.step())
+
+    assert codes == [0, 0]
+    assert steps[:2] == [timedelta(0)] * 2
+    assert steps[2] > timedelta(0)
+    assert cleared.closing_odds is None
+    # Prices read a minute ago are used again, so it has the price it had.
+    assert last == first
+
+
+def test_the_watch_reads_again_a_bet_put_back_to_a_side_the_book_lists_by_then(
+    bets: Bets, settings: Settings
+) -> None:
+    write_log(
+        settings.bets_file, [open_bet(market="alternate_totals", selection="Over", point=52.5)]
+    )
+    bets.odds_api.routes[EVENT_ODDS_PATH] = alternate_totals_json((40.5, 1.4, 2.9))
+    bets.at(SUNDAY.replace(minute=50))
+    watcher = a_watch(bets, settings, bets.odds_api.client(refresh=True), [], props=True)
+
+    # The book lists neither line, so the watch is done with each in turn.
+    steps = [watcher.step()]
+    codes = [bets("edit", "1", "--point", "53.5")]
+    steps.append(watcher.step())
+    done = watcher.step()
+    bets.odds_api.routes[EVENT_ODDS_PATH] = alternate_totals_json((52.5, 3.3, 1.33))
+    codes.append(bets("edit", "1", "--point", "52.5"))
+    steps.append(watcher.step())
+
+    assert (codes, steps) == ([0, 0], [timedelta(0)] * 3)
+    assert done > timedelta(0)
+    (after,) = read_log(settings.bets_file)
+    assert (after.point, after.closing_odds) == (52.5, 230)
+
+
+class Meantime(AddsABet):
+    """Passes calls on, and makes a change of its own to the log once, as the list of games
+    or the prices are being read."""
+
+    def __init__(
+        self, source: OddsSource, runner: Bets, change: Callable[[], object], *, listing: bool
+    ) -> None:
+        super().__init__(source, runner)
+        self.change = change
+        self.listing = listing
+
+    def _change(self) -> None:
+        if not self.added:
+            self.added = True
+            self.change()
+
+    def events(self, sport: str) -> list[Event]:
+        if self.listing:
+            self._change()
+        return self.source.events(sport)
+
+    def odds(self, sport: str, markets: Sequence[str], books: Sequence[str]) -> list[Event]:
+        self._change()
+        return self.source.odds(sport, markets, books)
+
+
+def test_the_watch_does_not_read_a_parlay_s_leg_again_when_only_the_parlay_is_renamed(
+    bets: Bets, settings: Settings
+) -> None:
+    legs = two_legs(SUNDAY + timedelta(minutes=30), SUNDAY + timedelta(hours=8))
+    write_log(settings.bets_file, [open_bet(**legs)])
+    bets.at(SUNDAY.replace(minute=50))
+    watcher = a_watch(bets, settings, bets.odds_api.client(refresh=True), [])
+
+    # The provider lists neither made-up game, so the watch is done with the leg due.
+    missed = watcher.step()
+    used = bets.odds_api.used
+    code = bets("edit", "1", "--pick", "The two of them")
+    after = watcher.step()
+
+    assert (missed, code) == (timedelta(0), 0)
+    assert after > timedelta(0)
+    assert bets.odds_api.used == used
+
+
+@pytest.mark.parametrize("listing", [True, False], ids=["the games", "the prices"])
+def test_the_watch_reads_again_a_bet_corrected_as_it_was_read_and_then_back(
+    bets: Bets, settings: Settings, listing: bool
+) -> None:
+    codes = [bets("add", *MONEYLINE, "--odds", "+180", "--stake", "10")]
+    bets.at(SUNDAY.replace(minute=50))
+
+    def to_the_other_team() -> None:
+        codes.append(bets("edit", "1", "--pick", "chiefs"))
+
+    source = Meantime(bets.odds_api.client(), bets, to_the_other_team, listing=listing)
+    watcher = a_watch(bets, settings, source, [])
+
+    first = watcher.step()
+    (corrected,) = read_log(settings.bets_file)
+    codes.append(bets("edit", "1", "--pick", "cowboys"))
+    (cleared,) = read_log(settings.bets_file)
+    second = watcher.step()
+    third = watcher.step()
+
+    assert (codes, first, second) == ([0, 0, 0], timedelta(0), timedelta(0))
+    # The price kept was for the side the bet was on by then, and it went with it.
+    assert (corrected.selection, cleared.selection) == ("Kansas City Chiefs", "Dallas Cowboys")
+    assert corrected.closing_odds is not None
+    assert cleared.closing_odds is None
+    (after,) = read_log(settings.bets_file)
+    assert after.closing_odds == 180
+    # Then the watch is done with it, as with any other.
+    assert third > timedelta(0)
+
+
+def test_a_bet_moved_as_it_is_read_to_a_side_not_listed_is_not_read_twice(
+    bets: Bets, settings: Settings
+) -> None:
+    logged = open_bet(market="h2h", selection="Kansas City Chiefs", point=None)
+    unlisted = logged.model_copy(update={"selection": "Nobody"})
+    write_log(settings.bets_file, [logged])
+    bets.at(SUNDAY.replace(minute=50))
+    said: list[str] = []
+    source = Meantime(
+        bets.odds_api.client(refresh=True),
+        bets,
+        lambda: write_log(settings.bets_file, [unlisted]),
+        listing=False,
+    )
+    watcher = a_watch(bets, settings, source, said)
+
+    first = watcher.step()
+    second = watcher.step()
+
+    assert first == timedelta(0)
+    assert second > timedelta(0)
+    assert bets.odds_api.used == 1
+    assert "No closing price" in said[0]
+
+
+def test_a_bet_read_again_after_a_correction_gets_both_its_tries(
+    bets: Bets, settings: Settings
+) -> None:
+    codes = [bets("add", *MONEYLINE, "--odds", "+180", "--stake", "10")]
+    said: list[str] = []
+    watcher = a_watch(bets, settings, bets.odds_api.client(refresh=True), said)
+
+    def step(minute: int, *, down: bool) -> timedelta:
+        bets.at(SUNDAY.replace(minute=minute))
+        errors: list[Exception] = [httpx.ConnectError("down")] * 4
+        bets.odds_api.failing[ODDS_PATH] = errors if down else []
+        return watcher.step()
+
+    # A read fails, and its second try finds the price.
+    steps = [step(50, down=True), step(51, down=False)]
+    (found,) = read_log(settings.bets_file)
+    codes += [bets("edit", "1", "--pick", pick) for pick in ("chiefs", "cowboys")]
+    # So does the read once the bet is corrected to another side and back.
+    steps.append(step(52, down=True))
+    failed = said[-1]
+    steps.append(step(53, down=False))
+
+    assert (codes, steps) == ([0, 0, 0], [timedelta(0)] * 4)
+    assert found.closing_seen == SUNDAY.replace(minute=51)
+    assert failed.endswith(" Tried again in 1 minute: bet #1.")
+    (after,) = read_log(settings.bets_file)
+    assert after.closing_seen == SUNDAY.replace(minute=53)
+
+
+def test_the_watch_reads_again_a_bet_it_gave_up_on_once_a_price_read_by_hand_is_cleared(
+    bets: Bets, settings: Settings
+) -> None:
+    codes = [bets("add", *MONEYLINE, "--odds", "+180", "--stake", "10")]
+    watcher = a_watch(bets, settings, bets.odds_api.client(), [])
+    bets.odds_api.failing[ODDS_PATH] = [httpx.ConnectError("down")] * 8
+    steps = []
+    for minute in (50, 51):
+        bets.at(SUNDAY.replace(minute=minute))
+        steps.append(watcher.step())
+    bets.odds_api.failing[ODDS_PATH] = []
+    codes.append(bets("close"))
+    (found,) = read_log(settings.bets_file)
+    given_up = watcher.step()
+
+    codes += [bets("edit", "1", "--pick", pick) for pick in ("chiefs", "cowboys")]
+    steps.append(watcher.step())
+
+    assert (codes, steps) == ([0] * 4, [timedelta(0)] * 3)
+    assert given_up > timedelta(0)
+    (after,) = read_log(settings.bets_file)
+    assert (found.closing_odds, after.closing_odds) == (180, 180)
+
+
+def test_the_watch_does_not_go_round_on_a_price_the_book_took_down(
+    two_bets: Bets, settings: Settings
+) -> None:
+    two_bets.at(SUNDAY.replace(minute=50))
+    watcher = a_watch(two_bets, settings, two_bets.odds_api.client(refresh=True), [])
+    steps = [watcher.step()]
+    codes = [two_bets("edit", "1", "--pick", pick) for pick in ("chiefs", "cowboys")]
+    two_bets.odds_api.routes[ODDS_PATH] = []
+
+    steps += [watcher.step(), watcher.step()]
+
+    assert codes == [0, 0]
+    assert steps[:2] == [timedelta(0)] * 2
+    # One more read, which found no price, and no other.
+    assert steps[2] > timedelta(0)
+    assert read_log(settings.bets_file)[0].closing_odds is None
+
+
+def test_the_watch_reads_the_price_again_of_a_bet_corrected_to_another_line(
+    two_bets: Bets, settings: Settings
+) -> None:
+    two_bets.at(SUNDAY.replace(minute=50))
+    said: list[str] = []
+    watcher = a_watch(two_bets, settings, two_bets.odds_api.client(), said)
+    steps = [watcher.step()]
+    repriced = two_bets("edit", "1", "--odds", "+175")
+    steps.append(watcher.step())
+    reads = two_bets.odds_api.used
+
+    corrected = two_bets("edit", "2", "--point", "-3.5")
+    two_bets.at(SUNDAY.replace(minute=51))
+    steps.append(watcher.step())
+
+    # New odds keep the price read, so nothing was due. Another line cleared it.
+    assert (repriced, corrected, reads) == (0, 0, 2)
+    assert steps[0] == steps[2] == timedelta(0)
+    assert steps[1] > timedelta(0)
+    first, second = read_log(settings.bets_file)
+    assert first.closing_seen == SUNDAY.replace(minute=50)
+    assert second.closing_seen == SUNDAY.replace(minute=51)
 
 
 def test_prices_read_while_the_log_cannot_be_written_are_read_again_a_minute_later(

@@ -111,10 +111,11 @@ export function get<T>(path: string, params: Params = {}): Promise<T> {
 /**
  * Ask the service to do something: log in or out, read prices, which spends credits of The
  * Odds API, run the backtest, log a bet, match one to its game, name a prop's player, settle
- * one or change its result, remove one, read the closing prices due, add a promotion or take one out, or turn
- * this device's notifications on or off or test them. The details, such as the password or the
- * bet, go as JSON in `body`. The service refuses a POST without this header, and a page on another site cannot
- * send it, so no other website can set one off through this browser.
+ * one or change its result, correct one, remove one, read the closing prices due, add a
+ * promotion or take one out, or turn this device's notifications on or off or test them. The
+ * details, such as the password or the bet, go as JSON in `body`. The service refuses a POST
+ * without this header, and a page on another site cannot send it, so no other website can set
+ * one off through this browser.
  */
 export function post<T>(path: string, body?: unknown): Promise<T> {
   const headers = { Accept: "application/json", "X-SportsTools": "1" };
@@ -160,6 +161,7 @@ export const paths = {
   player: (betId: number) => `/api/bets/${String(betId)}/player`,
   close: "/api/bets/close",
   settle: (betId: number) => `/api/bets/${String(betId)}/settle`,
+  edit: (betId: number) => `/api/bets/${String(betId)}/edit`,
   remove: (betId: number) => `/api/bets/${String(betId)}/remove`,
   bankroll: "/api/bets/bankroll",
   summary: "/api/bets/summary",

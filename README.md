@@ -2020,6 +2020,7 @@ uv run sportstools bets link 2 --game chiefs             # match a bet logged wi
 uv run sportstools bets leg 3 --game lions --market h2h --pick lions   # a parlay's leg
 uv run sportstools bets settle 1 won                     # record how bet 1 ended
 uv run sportstools bets settle 1 lost --reason "picked wrong"   # change a bet's result
+uv run sportstools bets edit 2 --stake 25                # correct a detail typed wrong
 uv run sportstools bets remove 3 --reason "logged twice" # take out a bet logged by mistake
 uv run sportstools bets player 2 "First Last"            # name the player of prop 2
 uv run sportstools bets report                           # return, closing-line value, bonus bets
@@ -2031,10 +2032,10 @@ The log is `bets.csv`, a plain CSV file that opens in a spreadsheet. It holds yo
 bets, so git ignores it. [bets.example.csv](bets.example.csv) shows the columns with
 made-up bets, and a file to import needs only `placed`, `book`, `event`, `market`,
 `selection`, `odds` and `stake`. `--file` reads another log, and `SPORTSTOOLS_BETS_FILE`
-changes the default. A bet imported twice is added once, and a bet removed from the log is
-not added again by importing a file that has it. Git ignores only `bets.csv`, its
-history `bets.history.csv`, names that start with either followed by a dot, and
-`bankroll.toml`, so keep any other file of real bets outside the repository.
+changes the default. A bet imported twice is added once, and a bet corrected in the log, or
+removed from it, is not added again by importing a file that has it as it was. Git ignores
+only `bets.csv`, its history `bets.history.csv`, names that start with either followed by a
+dot, and `bankroll.toml`, so keep any other file of real bets outside the repository.
 
 - **Adding a bet.** `--game` takes part of a team's name and looks the game up at The Odds
   API, which is free, so the bet can be given a closing price later. It finds the team's
@@ -2056,7 +2057,8 @@ history `bets.history.csv`, names that start with either followed by a dot, and
   --player`. A file to import can carry a `player` column too, and a log from before that
   column reads as it did. `bets player 2 "First Last"` names the player of a prop already
   in the log, such as one logged before that column or without `--player`, as the line
-  `bets add` prints for it says.
+  `bets add` prints for it says. Naming another player in place of one corrects the bet, as
+  `bets edit` does (below), with no reason asked.
 - **Profit boosts.** Give `--odds` as the book listed them, before the boost, and the boost
   in `--boost`: `--boost 50` for a 50% boost on the profit. When the book caps the extra
   winnings, `--boost-cap 25` gives the most it adds, in dollars. The log keeps both beside
@@ -2076,6 +2078,22 @@ history `bets.history.csv`, names that start with either followed by a dot, and
   gives another, so `--on` with a reason changes only when it settled. A bet settled again
   just as it was is left as it is, and an open bet is settled without a reason. The web
   app's Bets page changes a result too.
+- **Correcting a bet.** `bets edit 2 --stake 25` corrects a detail typed wrong, on an open
+  bet or a settled one: `--book`, `--pick`, `--player`, `--point`, `--odds`, `--stake`,
+  `--bonus-bet` or `--no-bonus-bet`, `--boost`, `--boost-cap`, `--placed` and `--note`, as
+  many as you give, and the rest stay as they are. `--clear boost` takes a boost out with
+  its cap, and `--clear` takes out a player, a line (`point`), a cap or a note too. The
+  answer shows each detail as it is now and as it was. Nothing is lost: the bet's row as it
+  was goes to the log's history (below), with when it was corrected and the reason, if
+  `--reason` gives one, which a settled bet needs. What a settled bet won or lost is worked
+  out again, but a payout that was given, such as a cash-out's, stays, which the answer
+  says: settle the bet again to change it. A closing price is read for one side, so
+  changing the book, the pick, the line or the player clears it, and it can be read again
+  until the game kicks off; a parlay's is made of its legs', so only its book does. A bet
+  matched to its game was placed before kickoff, so a time after it is refused: remove a
+  bet placed in play and add it again with `--event`. So is a time still to come. To
+  correct the game, the sport, the market or a parlay's legs, remove the bet and add it
+  again too. The web app's Bets page corrects a bet as well.
 - **Removing a bet.** `bets remove 3 --reason "logged twice"` takes a bet logged by
   mistake out of the log, open or settled. It first shows the bet and asks
   `Remove bet #3, because "logged twice"? [y/N]`: only `y` or `yes` then Enter removes it,
@@ -2101,13 +2119,14 @@ history `bets.history.csv`, names that start with either followed by a dot, and
   `bets.csv`, with when it was removed and the reason, which must be given. A settled bet
   removed no longer counts in the report or in its year's summary, and its number is never
   given to another bet by `bets add` or `bets import`. The history's first columns are
-  `changed`, `change` and `reason`, where `change` is `removed`, or `resettled` for a
-  result changed, and the rest are the log's, so a removed row copied back into the log
-  without those three puts the bet back. A command given the number of a bet removed says
-  when it was removed and why. A new bet's number depends on the history, so one that
-  cannot be read stops `bets add`, `bets import`, `bets remove` and a change of result,
-  naming the file and the line, and `bets remove` says so before it asks. The web app's
-  Bets page removes a bet too.
+  `changed`, `change` and `reason`, where `change` is `removed`, `resettled` for a result
+  changed or `corrected` for a detail corrected, and the rest are the log's, so a removed
+  row copied back into the log without those three puts the bet back. A command given the
+  number of a bet removed says when it was removed and why. A new bet's number depends on
+  the history, so one that cannot be read stops `bets add`, `bets import`, `bets
+  remove`, `bets edit`, `bets player` naming another player in place of one and a change of
+  result, naming the file and the line, and `bets remove` says so before it asks. The web
+  app's Bets page removes a bet too.
 - **Closing-line value.** `bets close` reads the price at your own book for each open bet
   whose game kicks off within the hour, or the minutes `--within` gives, and the fair
   chance across the books at that moment. It costs one credit for each kind of market,
@@ -2120,9 +2139,9 @@ history `bets.history.csv`, names that start with either followed by a dot, and
   beside it. A spread or total with no line gets no closing price.
 - **Closing prices without running anything.** `bets close --watch` keeps running and
   reads each open bet's closing price 10 minutes before its game kicks off, or the minutes
-  `--lead` gives, once a game. It reads the log again every 5 minutes, so a bet you add
-  while it runs is picked up, and every game kicking off at the same time is read in one
-  call. So it costs one credit for each kind of market your open bets are on, for each
+  `--lead` gives, once a game. It reads the log again every 5 minutes, so a bet you add or
+  correct while it runs is picked up, and every game kicking off at the same time is read
+  in one call. So it costs one credit for each kind of market your open bets are on, for each
   kickoff time with an open bet: a week with moneylines and spreads in three NFL kickoff
   windows costs 6 credits, and a bet in every window on all three markets about 20,
   against the free plan's 500 a month. Each read is a fresh one, not one kept from the
@@ -2255,11 +2274,12 @@ that is over them. If gambling is a problem for you or someone you know, call
 `sportstools backup` puts the bet log and its history, the promotions and the bankroll rules
 in one archive, `sportstools-YYYYMMDD-HHMM.tar.gz`, named for the time in UTC it was made,
 and deletes the archives older than 7 days (`--keep DAYS`), except the newest. A file you
-haven't made yet, such as the history before a bet is first removed or its result first
-changed, is left out. The archives go in `backups` in the data folder, or where `--to DIR`
-says, and on Linux and macOS only you can read them. `--nightly` keeps running and backs up
-once a day after 03:00 UTC (`--hour`), which is how the hosted copy backs up (Hosting). To
-restore one, unpack the file you want over the current one, after setting that aside:
+haven't made yet, such as the history before a bet is first removed, corrected or given
+another result, is left out. The archives go in `backups` in the data folder, or where
+`--to DIR` says, and on Linux and macOS only you can read them. `--nightly` keeps
+running and backs up once a day after 03:00 UTC (`--hour`), which is how the hosted copy
+backs up (Hosting). To restore one, unpack the file you want over the current one, after
+setting that aside:
 
 ```bash
 cp bets.csv bets.csv.before-restore
@@ -2267,10 +2287,11 @@ tar -xzf sportstools-20261221-0330.tar.gz bets.csv
 ```
 
 Keep the log's history, `bets.history.csv`, as it is when you restore the log: it only
-gains rows, so an older copy would lose the bets removed and the results changed since the
-backup, and the removed bets' numbers could be given again. A bet removed since then is back
-in the restored log, to remove again, and a result changed since then is back as it was, to
-change again. Restore the history only when it cannot be read, after setting it aside too.
+gains rows, so an older copy would lose the bets removed or corrected and the results
+changed since the backup, and the removed bets' numbers could be given again. A bet
+removed since then is back in the restored log, to remove again, and one corrected or
+given another result since then is back as it was, to change again. Restore the history
+only when it cannot be read, after setting it aside too.
 
 ## Backtest
 
@@ -2602,27 +2623,31 @@ code the command line runs, so the two cannot disagree:
   paid back for a cash-out. Under each settled bet, **Change result** opens the same form at
   the result it has, with a box for the reason, as `bets settle --reason` does: the service
   keeps the bet's earlier row and the reason in the log's history and says what it won or
-  lost before and now. Under every bet, open or settled, **Remove bet** takes one logged by
-  mistake out of the log, as `bets remove` does, after asking why: the service keeps its
-  whole row and the reason in the log's history and says what it removed. A bet that changed
-  after the page showed it, such as by settling elsewhere or a closing price read, is not
-  settled, changed or removed: the page shows it as it is now, with what the service said,
-  to try again if it should still change. A change of result or a removal keeps what was
-  picked and typed, and Settle keeps the result picked while the bet is still open; one
-  settled elsewhere meanwhile shows the result it has, to pick again, and stays among the
-  open bets until you leave the page. Under an open bet logged in your own words, **Match to
-  its game** looks its game up by a team's name, as `bets link` does, so it can get a
-  closing price, and asks for its line or its player when the bet was logged without one.
-  Under a parlay, **Match leg** matches its legs one at a time, as `bets leg` does, and asks
-  how many legs it has until that is known. Under a prop matched to its game without its
-  player, **Name its player** names it, as `bets player` does. None of them costs credits,
-  and each is offered only while the bet can still get a closing price, before its game
-  kicks off. Above the bets, **Closing prices** says which open bets kick off in the next 60
-  minutes, or which is next. **Read closing prices** reads them, as `bets close` does, and
-  **Read all closing prices** reads the player props and alternate lines as well, as `bets
-  close --props` does. Each button says what its read costs before you press it. What the
-  page says about the log names these buttons and forms where the command line names its
-  commands.
+  lost before and now. Under every bet, open or settled, **Correct bet** corrects its
+  details, as `bets edit` does: the form starts from the bet as the log has it, and only
+  the boxes you change are sent. One you empty is taken out, if the bet can do without
+  it, a boost with its cap. A settled bet needs a reason, and the form says first when
+  changing the book, the pick, the line or the player clears a closing price. **Remove
+  bet** takes a bet logged by mistake out of the log, as `bets remove` does, after asking
+  why: the service keeps its whole row and the reason in the log's history and says what it
+  removed. A bet that changed after the page showed it, such as by settling elsewhere or a
+  closing price read, is not settled, changed, corrected or removed: the page shows it as
+  it is now, with what the service said, to try again if it should still change. A change
+  of result, a correction or a removal keeps what was picked and typed, and Settle keeps
+  the result picked while the bet is still open; one settled elsewhere meanwhile shows the
+  result it has, to pick again, and stays among the open bets until you leave the page.
+  Under an open bet logged in your own words, **Match to its game** looks its game up by a
+  team's name, as `bets link` does, so it can get a closing price, and asks for its line or
+  its player when the bet was logged without one. Under a parlay, **Match leg** matches its
+  legs one at a time, as `bets leg` does, and asks how many legs it has until that is
+  known. Under a prop matched to its game without its player, **Name its player** names it,
+  as `bets player` does. None of them costs credits, and each is offered only while the bet
+  can still get a closing price, before its game kicks off. Above the bets, **Closing
+  prices** says which open bets kick off in the next 60 minutes, or which is next. **Read
+  closing prices** reads them, as `bets close` does, and **Read all closing prices** reads
+  the player props and alternate lines as well, as `bets close --props` does. Each button
+  says what its read costs before you press it. What the page says about the log names
+  these buttons and forms where the command line names its commands.
 - **Review.** What `review` prints, on four tabs. Lineups has, for one league at a time,
   the lineups you set against the best there was each week and the tool's own, with the
   season in a few sentences, the table week by week and what each lineup would have
@@ -2670,15 +2695,16 @@ the Promotions page lists your promotions as you entered them.
 
 The service reads your leagues, your promotions, your bet log and your bankroll rules. It
 changes none of them but the bet log and the promotions file. It changes the bet log only
-when you add, match, name the player of, settle or remove a bet or read closing prices on
-the Bets page, or press **Log this bet** on the Promotions page, as the `bets` commands
-would, keeping a bet removed or a result changed in the log's history, and the promotions
-file only when you add a promotion or remove one on the Promotions page. It cannot change a
-lineup, make a waiver claim or place a bet: those stay with Sleeper and you. The pages load
-nothing from outside the service: no fonts, scripts or logos. Besides the answers it caches
-in your user cache directory, as the command line does, the bet log with its history and
-the promotions file, the only things it writes are the backtest runs it keeps, the devices
-that turn notifications on and, on a network, a hash of each login's token, in the SQLite
+when you add, match, name the player of, settle, correct or remove a bet or read closing
+prices on the Bets page, or press **Log this bet** on the Promotions page, as the `bets`
+commands would, keeping the earlier row of a bet removed, corrected or given another
+result in the log's history, and the promotions file only when you add a promotion or
+remove one on the Promotions page. It cannot change a lineup, make a waiver claim or
+place a bet: those stay with Sleeper and you. The pages load nothing from outside the
+service: no fonts, scripts or logos. Besides the answers it caches in your user cache
+directory, as the command line does, the bet log with its history and the promotions
+file, the only things it writes are the backtest runs it keeps, the devices that turn
+notifications on and, on a network, a hash of each login's token, in the SQLite
 file described under [Backtest](#backtest).
 
 **It listens on this computer only, unless told otherwise, and there it asks for no
@@ -2968,7 +2994,7 @@ reaches a stand-in for the bucket.
 
    ```bash
    for file in bets.csv bets.history.csv promos.toml bankroll.toml; do
-     [ -f "$file" ] || continue   # the history is there once a bet is removed or its result changed
+     [ -f "$file" ] || continue   # the history is there once a bet is removed or changed
      ssh <server> "cd SportsTools/deploy && docker compose exec -T sportstools sh -c 'cat > /data/$file'" < "$file"
    done
    ```
@@ -3054,11 +3080,11 @@ reaches a stand-in for the bucket.
   open bet, as Changing a file by hand (below) explains. Name `promos.toml` or
   `bankroll.toml` in place of `bets.csv` to restore that file instead. Keep the bet log's
   history, `bets.history.csv`, as it is: it only gains rows, so an older copy would lose
-  the bets removed and the results changed since the backup, and the removed bets' numbers
-  could be given again. A bet removed since then is back in the restored log, to remove
-  again, and a result changed since then to change again. Restore the history only when it
-  cannot be read, after setting it aside too, and leave out the names to restore every file
-  only when they are all lost:
+  the bets removed or corrected and the results changed since the backup, and the removed
+  bets' numbers could be given again. A bet removed since then is back in the restored log,
+  to remove again, and one corrected or given another result since then to change again.
+  Restore the history only when it cannot be read, after setting it aside too, and leave out
+  the names to restore every file only when they are all lost:
 
   ```bash
   docker compose stop sportstools close-watch
@@ -3072,11 +3098,12 @@ reaches a stand-in for the bucket.
   it the same way from `/tmp/restore.tar.gz`:
   `ssh <server> "cd SportsTools/deploy && docker compose exec -T backup sh -c 'cat > /tmp/restore.tar.gz'" < sportstools-YYYYMMDD-HHMM.tar.gz`.
 - **Changing a file by hand:** the bankroll rules have no form in the app, so this is how
-  they change. It also fixes what no form or `bets` command can, such as a bet with the
-  wrong stake. A bet logged twice is taken out with **Remove bet** or `bets remove`
+  they change. It also fixes what no form or `bets` command can, such as a row in the log
+  that cannot be read. A bet logged twice is taken out with **Remove bet** or `bets remove`
   instead, which keep its row in the history, where deleting the row by hand would lose it
-  and let its number be given again, and a wrong result is changed with **Change result**
-  or `bets settle --reason`, which keep the earlier one there too. The image has no
+  and let its number be given again. A wrong stake, or another detail typed wrong, is
+  corrected with **Correct bet** or `bets edit`, and a wrong result is changed with **Change
+  result** or `bets settle --reason`, which keep the earlier row there too. The image has no
   editor, so the file is copied out, edited on the server, checked and swapped in whole. In
   `SportsTools/deploy`, with the stop, the check and the start for your file:
 
@@ -3141,7 +3168,7 @@ under `/api`, described at `/api/openapi.json`:
 | `/api/promos` | The promotions, from the prices last read |
 | `/api/promos/same-game` | What a price is worth for a listed same-game parlay (`?promotion=`, `number=`, `price=` and `pair=`), from the prices last read |
 | `/api/smart-bets` | The smart bets, from the prices last read |
-| `/api/bets` | The bet log's report and every bet, each with its `version` and, once settled, its result |
+| `/api/bets` | The bet log's report and every bet, each with its `version`, its details and, once settled, its result |
 | `/api/bets/bankroll` | The bankroll rules and where they stand |
 | `/api/bets/summary` | The year's record; `?year=2025` for another year |
 | `/api/backtest` | The last backtest run, and whether one is running |
@@ -3152,7 +3179,7 @@ a `review` link to that week's review; the playoffs always look ahead from the w
 now. The reviews take `?season=2025` for another season, and the lineups' `?week=8` for
 one finished week alone. Each of them takes `?refresh=true` to skip the cache.
 
-Sixteen more paths do something, and answer only a `POST` from the app itself:
+Seventeen more paths do something, and answer only a `POST` from the app itself:
 `/api/promos/prices` and `/api/smart-bets/prices` read prices, `/api/promos/same-game/log`
 logs a same-game parlay checked as worth taking, `/api/promos` adds a promotion, with its
 settings named as in `promos.toml`, `/api/promos/remove` takes one out by its name
@@ -3163,7 +3190,10 @@ as JSON, `/api/bets/{bet_id}/link` matches a bet to its game with those of `bets
 Last"}`), `/api/bets/{bet_id}/settle` settles a bet or changes a settled one's result
 (`{"version": "...", "result": "won"}`, both required, with the `version` `/api/bets` gave
 it, `payout` for a cash-out and, to change a result, a `reason`, answering 409 if the bet
-has changed since or a change's reason is blank), `/api/bets/{bet_id}/remove` takes a bet
+has changed since or a change's reason is blank), `/api/bets/{bet_id}/edit` corrects a
+bet's details, with those of `bets edit` that change (`{"version": "...", "stake": 25}`, a
+detail given as `null` taken out, and a `reason` for a settled bet, answering 409 as
+settling does), `/api/bets/{bet_id}/remove` takes a bet
 out of the log into its history (`{"version": "...", "reason": "logged twice"}`, with the
 `version` `/api/bets` gave it and a reason, both required, answering 409 if the bet has
 changed since or the reason is blank), `/api/bets/close` reads the closing

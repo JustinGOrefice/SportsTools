@@ -5,6 +5,7 @@ import type {
   AlertsPage,
   BacktestPage,
   BankrollPage,
+  BetDetails,
   BetsPage,
   ExposurePage,
   Item,
@@ -775,6 +776,28 @@ export const smartBetsRead: SmartBetsPage = {
   },
 };
 
+/** What the form that corrects a bet starts from: $10.00 at FanDuel, but for `changes`. */
+export function betDetails(changes: Partial<BetDetails> = {}): BetDetails {
+  return {
+    book: "fanduel",
+    pick: "Chiefs",
+    player: "",
+    point: "",
+    odds: "-110",
+    stake: "10.00",
+    boost: "",
+    boost_cap: "",
+    bonus_bet: false,
+    placed_day: "2026-12-13",
+    placed_time: "11:00",
+    note: "",
+    takes_player: false,
+    takes_line: false,
+    closing: null,
+    ...changes,
+  };
+}
+
 export const betsPage: BetsPage = {
   heading: "Bet log: 3 bets",
   notice: null,
@@ -798,6 +821,15 @@ export const betsPage: BetsPage = {
       open: true,
       settled: null,
       item: item("3. Dallas Cowboys +3.5 -105 at DraftKings", "Placed Thu Dec 17. Stake $10.00. Open."),
+      details: betDetails({
+        book: "draftkings",
+        pick: "Dallas Cowboys",
+        point: "+3.5",
+        odds: "-105",
+        placed_day: "2026-12-17",
+        placed_time: "19:42",
+        takes_line: true,
+      }),
       match: null,
       name_player: false,
     },
@@ -807,6 +839,16 @@ export const betsPage: BetsPage = {
       open: false,
       settled: { result: "lost", payout: null },
       item: item("2. Over 44.5 -110 at FanDuel", "Placed Sun Dec 13. Stake $20.00. Lost."),
+      details: betDetails({
+        pick: "Over",
+        point: "44.5",
+        stake: "20.00",
+        note: "Made up",
+        takes_line: true,
+        closing:
+          "Changing the book, the pick or the line clears the closing price read for this bet, " +
+          "since it was read for the bet as it is.",
+      }),
       match: null,
       name_player: false,
     },
@@ -816,6 +858,12 @@ export const betsPage: BetsPage = {
       open: false,
       settled: { result: "won", payout: null },
       item: item("1. Green Bay Packers moneyline +130 at FanDuel", "Placed Sun Dec 6. Stake $10.00. Won $13.00."),
+      details: betDetails({
+        pick: "Green Bay Packers",
+        odds: "+130",
+        placed_day: "2026-12-06",
+        placed_time: "09:15",
+      }),
       match: null,
       name_player: false,
     },

@@ -542,8 +542,8 @@ MATCHED_PROP = {"market": "player_pass_yds", "selection": "Over", "point": 250.5
         (
             bet(**MATCHED_PROP, player="Other Passer"),
             (
-                "Bet #1 names its player already: Other Passer. To change it, run "
-                "`sportstools bets player 1 NAME`."
+                "Bet #1 names its player already: Other Passer. To change it, use Correct bet, "
+                "under the bet."
             ),
         ),
         (

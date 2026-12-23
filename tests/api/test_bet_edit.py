@@ -1,0 +1,614 @@
+"""Correcting a bet's details from the web app, over made-up games and bets.
+
+The answer is checked against what `sportstools bets edit` prints for the same bet at the
+same moment, because the web app must say what the terminal says. No test reads a real file
+or calls The Odds API: the log and its history are in the test's own folder, and the games
+come from a stand-in that counts each request it gets.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+
+from sportstools import cli
+from sportstools.api.engine import Engine
+from sportstools.api.reports import EDIT_FORM, EditIn
+from sportstools.bets.commands import OPTIONS
+from sportstools.bets.history import history_path, read_history
+from sportstools.bets.log import read_log, write_log
+from sportstools.bets.steps import COMMANDS
+from sportstools.cli import main
+from sportstools.config import Settings
+from sportstools.promos.models import PENNSYLVANIA
+from sportstools.sleeper.cache import MemoryCache
+from tests.api.builders import FROM_APP, Recorder, make_client, make_engine, make_settings
+from tests.bets.builders import bet, settled
+from tests.odds.fakes import API_KEY, FakeOddsApi, standard_odds_api
+
+# The Thursday before the fake games, which kick off on Sunday at 1:00 PM Eastern, half an
+# hour before they kick off, that Sunday's evening, once they have ended, and the Monday
+# morning after, when a result picked wrong is noticed.
+THURSDAY = datetime(2026, 12, 10, 16, 0, tzinfo=PENNSYLVANIA)
+SUNDAY = datetime(2026, 12, 13, 12, 30, tzinfo=PENNSYLVANIA)
+SUNDAY_EVENING = datetime(2026, 12, 13, 16, 20, tzinfo=PENNSYLVANIA)
+MONDAY = datetime(2026, 12, 14, 9, 15, tzinfo=PENNSYLVANIA)
+
+BETS = "/api/bets"
+MONEYLINE = {"book": "fanduel", "game": "chiefs", "market": "h2h", "pick": "cowboys"}
+SPREAD = {"book": "draftkings", "game": "kansas", "market": "spreads", "pick": "chiefs"}
+WHY = "typed it wrong"
+
+
+@pytest.fixture
+def odds_api() -> FakeOddsApi:
+    fake = standard_odds_api()
+    fake.now = THURSDAY.timestamp()
+    return fake
+
+
+@pytest.fixture
+def settings(tmp_path: Path) -> Settings:
+    return make_settings(tmp_path, odds_api_key=API_KEY)
+
+
+@pytest.fixture
+def engine(recorder: Recorder, settings: Settings, odds_api: FakeOddsApi) -> Engine:
+    recorder.now = THURSDAY
+    prices = MemoryCache(clock=odds_api.clock)
+    return make_engine(
+        recorder, settings, prices=prices, odds=lambda cache: odds_api.client(cache=cache)
+    )
+
+
+@pytest.fixture
+def at(recorder: Recorder, odds_api: FakeOddsApi) -> Callable[[datetime], None]:
+    """Moves the engine, the command line and the stand-in for The Odds API to a moment."""
+
+    def move(moment: datetime) -> None:
+        recorder.now = moment
+        odds_api.now = moment.timestamp()
+
+    return move
+
+
+@pytest.fixture
+def command_line(
+    monkeypatch: pytest.MonkeyPatch,
+    recorder: Recorder,
+    settings: Settings,
+    odds_api: FakeOddsApi,
+    capsys: pytest.CaptureFixture[str],
+) -> Callable[..., tuple[int, list[str]]]:
+    """Runs `sportstools bets` at the engine's moment, on the same log and the same games,
+    and gives its exit code and what it printed, line by line, or what it said was wrong."""
+    monkeypatch.setattr(cli, "current_time", lambda: recorder.now)
+
+    def run(*argv: str) -> tuple[int, list[str]]:
+        capsys.readouterr()
+        code = main(["bets", *argv], settings=settings, odds=odds_api.client())
+        out, err = capsys.readouterr()
+        return code, (out or err).splitlines()
+
+    return run
+
+
+@pytest.fixture
+def client(engine: Engine) -> TestClient:
+    """The service, with a moneyline at FanDuel and a spread at DraftKings on the first
+    fake game in its log."""
+    client = make_client(engine)
+    spread = SPREAD | {"point": -6.5, "odds": -105, "stake": 20}
+    for placed in (MONEYLINE | {"odds": 180, "stake": 10}, spread):
+        added = client.post(BETS, json=placed, headers=FROM_APP)
+        assert added.status_code == 200
+    return client
+
+
+def flat(items: list[dict[str, Any]], depth: int = 0) -> list[str]:
+    """Every line of an outline, indented as the command line prints it."""
+    return [
+        line
+        for item in items
+        for line in ("    " * depth + item["text"], *flat(item["items"], depth + 1))
+    ]
+
+
+def shown(client: TestClient) -> dict[int, str]:
+    """Each bet on the Bets page by its number, with the version the page shows."""
+    page = client.get(BETS).json()
+    return {item["id"]: item["version"] for item in page["bets"]}
+
+
+def details(client: TestClient) -> dict[int, dict[str, Any]]:
+    """What the page's form for each bet starts from, by the bet's number."""
+    return {item["id"]: item["details"] for item in client.get(BETS).json()["bets"]}
+
+
+def edit(client: TestClient, bet_id: int, **values: Any) -> Any:
+    """Corrects a bet as the Bets page shows it now."""
+    body = {"version": shown(client)[bet_id]} | values
+    return client.post(f"{BETS}/{bet_id}/edit", json=body, headers=FROM_APP)
+
+
+def test_a_bet_is_corrected_in_the_command_line_s_words_and_its_earlier_row_kept(
+    client: TestClient,
+    settings: Settings,
+    at: Callable[[datetime], None],
+    command_line: Callable[..., tuple[int, list[str]]],
+) -> None:
+    logged = read_log(settings.bets_file)
+    at(SUNDAY)
+
+    response = edit(client, 1, odds=150, stake=25, note=" Made up ", reason="  typed it   wrong ")
+
+    assert response.status_code == 200
+    lines = flat(response.json()["lines"])
+    history = history_path(settings.bets_file)
+    assert lines == [
+        "Corrected bet #1: Dallas Cowboys moneyline +150 at FanDuel, $25.00",
+        "    Odds: +150, in place of +180.",
+        "    Stake: $25.00, in place of $10.00.",
+        "    Note: Made up, in place of none.",
+        f'Its earlier row is kept in {history}, with when it was changed and why: "{WHY}".',
+    ]
+    first, second = read_log(settings.bets_file)
+    assert (first.odds, first.stake, first.notes, first.placed) == (150, 25, "Made up", THURSDAY)
+    assert second == logged[1]
+    assert [
+        (change.changed, change.change, change.reason, change.bet)
+        for change in read_history(settings.bets_file)
+    ] == [(SUNDAY, "corrected", WHY, logged[0])]
+
+    # The command line says the same of the same bet, corrected in the same log.
+    history.unlink()
+    write_log(settings.bets_file, logged)
+    printed = command_line(
+        *("edit", "1", "--odds", "150", "--stake", "25", "--note", "Made up", "--reason", WHY)
+    )
+    assert printed == (0, lines)
+
+
+def test_the_form_starts_from_each_bet_s_details_as_the_log_writes_them(
+    client: TestClient, settings: Settings
+) -> None:
+    prop = {
+        "market": "player_pass_yds",
+        "selection": "Over",
+        "point": 250.5,
+        "player": "Quinn Backer",
+        "boost": 50,
+        "boost_cap": 10,
+        "stake": 1000,
+        "bonus_bet": True,
+        "notes": "Made up",
+        # The evening in Eastern time, and the next day in UTC.
+        "placed": "2026-12-11T01:05:42+00:00",
+    }
+    parlay = {"market": "parlay", "selection": "Two teams", "point": None, "leg_count": 2}
+    write_log(
+        settings.bets_file,
+        [
+            bet(id=1, **prop),
+            bet(id=2, market="h2h", point=None, odds=150),
+            bet(id=3, **parlay, event_id=None),
+            bet(id=4, book="draftkings"),
+        ],
+    )
+
+    shown_as = details(client)
+
+    assert shown_as[1] == {
+        "book": "fanduel",
+        "pick": "Over",
+        "player": "Quinn Backer",
+        "point": "250.5",
+        "odds": "-110",
+        "stake": "1000.00",
+        "boost": "50",
+        "boost_cap": "10.00",
+        "bonus_bet": True,
+        "placed_day": "2026-12-10",
+        "placed_time": "20:05",
+        "note": "Made up",
+        "takes_player": True,
+        "takes_line": True,
+        "closing": None,
+    }
+    assert {key: shown_as[2][key] for key in ("player", "point", "odds", "boost", "note")} == {
+        "player": "",
+        "point": "",
+        "odds": "+150",
+        "boost": "",
+        "note": "",
+    }
+    # A moneyline has no line, a bet on a team no player, and a parlay neither of its own.
+    assert {
+        number: (each["takes_player"], each["takes_line"]) for number, each in shown_as.items()
+    } == {1: (True, True), 2: (False, False), 3: (False, False), 4: (False, True)}
+
+
+def test_the_form_starts_from_the_book_and_the_eastern_time_a_bet_was_placed(
+    client: TestClient, settings: Settings
+) -> None:
+    write_log(settings.bets_file, [bet(book="draftkings")])
+    # As a log edited by hand can have it: 9 PM on the 10th in UTC is 4 PM in Eastern time.
+    log = settings.bets_file.read_text(encoding="utf-8")
+    in_utc = log.replace("2026-12-10T16:00:00-05:00", "2026-12-10T21:00:00+00:00")
+    settings.bets_file.write_text(in_utc, encoding="utf-8")
+
+    shown_as = details(client)[1]
+
+    assert in_utc != log
+    assert shown_as["book"] == "draftkings"
+    assert (shown_as["placed_day"], shown_as["placed_time"]) == ("2026-12-10", "16:00")
+
+
+@pytest.mark.parametrize(
+    ("logged", "hint"),
+    [
+        (
+            {"event_id": None, "kickoff": None},
+            "It will not get a closing price until it is matched to its game. Match it below.",
+        ),
+        (
+            {"event_id": None, "kickoff": None, "market": "parlay", "point": None},
+            "It can get a closing price once each leg is matched to its game. Match them one at a "
+            "time below.",
+        ),
+    ],
+    ids=["a bet", "a parlay"],
+)
+def test_a_price_cleared_names_the_forms_below_that_let_the_bet_get_one(
+    client: TestClient, settings: Settings, logged: dict[str, Any], hint: str
+) -> None:
+    write_log(settings.bets_file, [bet(**logged, closing_odds=-115, closing_seen=THURSDAY)])
+
+    response = edit(client, 1, book="draftkings")
+
+    assert response.status_code == 200
+    assert flat(response.json()["lines"])[-2].endswith(hint)
+
+
+def test_only_the_details_given_change_and_one_given_as_null_is_taken_out(
+    client: TestClient, settings: Settings
+) -> None:
+    prop = {"market": "player_pass_yds", "selection": "Over", "point": 250.5}
+    write_log(
+        settings.bets_file,
+        [bet(**prop, player="Quinn Backer", boost=50, boost_cap=10, notes="Made up")],
+    )
+    (before,) = read_log(settings.bets_file)
+
+    cleared = edit(client, 1, boost=None, boost_cap=None, player=None, note=None)
+    (after,) = read_log(settings.bets_file)
+    named = edit(client, 1, player="Quinn Backer", bonus_bet=True, placed="2026-12-09T20:15")
+
+    assert (cleared.status_code, named.status_code) == (200, 200)
+    left = {"boost": None, "boost_cap": None, "player": None, "notes": ""}
+    assert after == before.model_copy(update=left)
+    # The answer names the page's own form for the player it now lacks.
+    assert flat(cleared.json()["lines"])[-2] == (
+        "It will not get a closing price until its player is named. Name it below."
+    )
+    (last,) = read_log(settings.bets_file)
+    assert (last.player, last.bonus_bet, last.point) == ("Quinn Backer", True, 250.5)
+    assert last.placed == datetime(2026, 12, 9, 20, 15, tzinfo=PENNSYLVANIA)
+
+
+def test_a_boost_taken_out_takes_its_cap_with_it_as_on_the_command_line(
+    client: TestClient, settings: Settings, command_line: Callable[..., tuple[int, list[str]]]
+) -> None:
+    boosted = [bet(boost=50, boost_cap=10)]
+    write_log(settings.bets_file, boosted)
+
+    # The page sends only the box emptied.
+    with_a_cap = edit(client, 1, boost=None, boost_cap=5)
+    response = edit(client, 1, boost=None)
+    (after,) = read_log(settings.bets_file)
+    write_log(settings.bets_file, boosted)
+    code, printed = command_line("edit", "1", "--clear", "boost")
+
+    assert (with_a_cap.status_code, response.status_code, code) == (409, 200, 0)
+    assert with_a_cap.json()["detail"].endswith("A boost cap needs a profit boost.")
+    assert (after.boost, after.boost_cap) == (None, None)
+    assert flat(response.json()["lines"]) == printed
+
+
+def test_a_correction_with_nothing_changed_leaves_the_log_as_it_is(
+    client: TestClient, settings: Settings
+) -> None:
+    log = settings.bets_file.read_bytes()
+
+    responses = [edit(client, 1), edit(client, 1, odds=180, stake=10)]
+
+    said = (
+        "Bet #1 reads that way already, so nothing was changed: Dallas Cowboys moneyline +180 "
+        "at FanDuel, $10.00"
+    )
+    assert [flat(response.json()["lines"]) for response in responses] == [[said]] * 2
+    assert settings.bets_file.read_bytes() == log
+    assert not history_path(settings.bets_file).exists()
+
+
+# A reason left out of the request is blank, as the page's box is when nothing is typed in it.
+@pytest.mark.parametrize("reason", [{}, {"reason": "   "}])
+def test_a_settled_bet_is_not_corrected_without_a_reason(
+    client: TestClient,
+    settings: Settings,
+    reason: dict[str, str],
+) -> None:
+    write_log(settings.bets_file, [settled("won")])
+    log = settings.bets_file.read_bytes()
+
+    refused = edit(client, 1, stake=30, **reason)
+    unchanged = settings.bets_file.read_bytes()
+    corrected = edit(client, 1, stake=30, reason=WHY)
+
+    assert (refused.status_code, corrected.status_code) == (409, 200)
+    assert refused.json() == {
+        "detail": (
+            "Give the reason bet #1 is corrected, such as typed it wrong. It is kept with the "
+            "bet's earlier row."
+        )
+    }
+    assert unchanged == log
+    assert flat(corrected.json()["lines"])[2] == "    It won $27.27. Before, it won $18.18."
+
+
+CHANGES = "Changing the book, pick, line or player clears its closing price, which "
+
+
+def test_the_page_says_what_a_correction_does_to_a_closing_price_before_it_is_made(
+    client: TestClient, settings: Settings, at: Callable[[datetime], None]
+) -> None:
+    close = {"closing_odds": -115, "closing_point": -6.5, "closing_seen": SUNDAY}
+    leg = {
+        "event": "A game",
+        "event_id": "one",
+        "kickoff": "2026-12-13T13:00",
+        "market": "h2h",
+        "selection": "Chiefs",
+        "closing_odds": -120,
+        "closing_seen": SUNDAY,
+    }
+    late = leg | {"event_id": "two", "kickoff": "2026-12-13T20:20", "closing_odds": 150}
+    parlay = {"market": "parlay", "point": None, "event_id": None, "leg_count": 2}
+    write_log(
+        settings.bets_file,
+        [
+            bet(id=1),
+            bet(id=2, **close),
+            settled("won", id=3, **close),
+            bet(id=4, **parlay, legs=[leg, late]),
+            # A price no read could give again: one imported for a bet not matched to its
+            # game, and a leg's on a same-game parlay.
+            bet(id=5, **(close | {"event_id": None})),
+            bet(id=6, **parlay, legs=[leg, leg]),
+            # An imported parlay's own, with no leg that has one.
+            bet(id=7, **parlay, closing_odds=250, closing_seen=THURSDAY),
+        ],
+    )
+    at(SUNDAY)
+    before = details(client)
+    at(SUNDAY_EVENING)
+    after = details(client)
+
+    assert {number: each["closing"] for number, each in before.items()} == {
+        1: None,
+        2: f"{CHANGES}can be read again until the game kicks off.",
+        3: f"{CHANGES}cannot be read again: the bet has settled.",
+        4: (
+            "Changing the book clears its legs' closing prices, which can be read again until "
+            "a leg's game kicks off."
+        ),
+        5: f"{CHANGES}cannot be read again as the bet is logged.",
+        6: (
+            "Changing the book clears its legs' closing prices, which cannot be read again as "
+            "the bet is logged."
+        ),
+        7: (
+            "Changing the book clears its closing price, which cannot be read again as the bet is "
+            "logged."
+        ),
+    }
+    assert {number: each["closing"] for number, each in after.items()} == {
+        1: None,
+        2: f"{CHANGES}cannot be read again: the game has kicked off.",
+        3: before[3]["closing"],
+        4: (
+            "Changing the book clears its legs' closing prices, which cannot be read again: a "
+            "leg's game has kicked off."
+        ),
+        5: f"{CHANGES}cannot be read again: the game has kicked off.",
+        6: after[4]["closing"],
+        7: before[7]["closing"],
+    }
+
+
+def test_a_closing_price_cleared_names_the_page_s_button_to_read_it_again(
+    client: TestClient, settings: Settings, command_line: Callable[..., tuple[int, list[str]]]
+) -> None:
+    close = {"closing_odds": -115, "closing_point": -6.5, "closing_seen": THURSDAY}
+    write_log(settings.bets_file, [bet(**close)])
+
+    response = edit(client, 1, point=-3.5)
+
+    (_, line, closing, _) = flat(response.json()["lines"])
+    assert line == "    Line: -3.5, in place of -6.5."
+    assert closing == (
+        "Its closing price was cleared, since it was read for the bet as it was. Press Read "
+        "closing prices within an hour of kickoff to read its closing price."
+    )
+    write_log(settings.bets_file, [bet(**close)])
+    _, printed = command_line("edit", "1", "--point", "-3.5")
+    assert printed[2] == closing.replace(EDIT_FORM.steps.close, COMMANDS.close)
+
+
+@dataclass(frozen=True)
+class Refusal:
+    """A correction of bet #2, and how what is said against it ends, on the page and at the
+    command line."""
+
+    values: dict[str, Any]
+    page: str
+    options: tuple[str, ...]
+    printed: str
+
+
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        Refusal(
+            {"point": None},
+            "Fill in Line, such as -6.5.",
+            ("--clear", "point"),
+            "Add --point, such as --point -6.5.",
+        ),
+        Refusal(
+            {"placed": None},
+            "Fill in Day placed: a bet has the time it was placed",
+            ("--placed", ""),
+            "fill in --placed: a bet has the time it was placed",
+        ),
+        Refusal(
+            {"placed": "19:42"},
+            "Time placed needs its day: fill in Day placed too.",
+            ("--placed", "19:42"),
+            "--placed: 19:42 is not a date or a time, such as 2026-12-13T13:00",
+        ),
+        Refusal(
+            {"placed": "2026-12-13T13:30"},
+            "at a time still to come, so it was left as it was. Correct Day placed.",
+            ("--placed", "2026-12-13T13:30"),
+            "at a time still to come, so it was left as it was. Correct --placed.",
+        ),
+        Refusal(
+            {"odds": None}, "The bet needs its odds.", ("--odds", "50"), "at most -100, not 50.0."
+        ),
+        Refusal(
+            {"boost_cap": 5},
+            "A boost cap needs a profit boost.",
+            ("--boost-cap", "5"),
+            "A boost cap needs a profit boost.",
+        ),
+    ],
+    ids=["line", "no day placed", "a time alone", "a time to come", "odds", "cap"],
+)
+def test_a_refusal_names_the_form_s_boxes_where_the_command_line_names_its_options(
+    client: TestClient,
+    settings: Settings,
+    command_line: Callable[..., tuple[int, list[str]]],
+    refusal: Refusal,
+) -> None:
+    log = settings.bets_file.read_bytes()
+
+    response = edit(client, 2, **refusal.values)
+    code, said = command_line("edit", "2", *refusal.options)
+
+    assert (response.status_code, code) == (409, 1)
+    assert response.json()["detail"].endswith(refusal.page)
+    assert said[-1].endswith(refusal.printed)
+    assert settings.bets_file.read_bytes() == log
+    assert not history_path(settings.bets_file).exists()
+
+
+@pytest.mark.parametrize(
+    ("values", "problem"),
+    [
+        ({"odds": "twenty"}, "The odds are a number, such as -110 or +150."),
+        ({"stake": "ten"}, "The stake is a number of dollars, more than 0."),
+        ({"book": "betmgm"}, "The book is FanDuel or DraftKings."),
+        ({"pick": "  "}, "The bet needs its pick."),
+        # What a correction cannot change: the bet is removed and added again.
+        ({"market": "totals"}, "market: Extra inputs are not permitted"),
+        ({"event": "Another game"}, "event: Extra inputs are not permitted"),
+        ({"result": "won"}, "result: Extra inputs are not permitted"),
+    ],
+)
+def test_a_correction_with_a_value_wrong_or_extra_is_refused_in_plain_words(
+    client: TestClient, settings: Settings, values: dict[str, Any], problem: str
+) -> None:
+    log = settings.bets_file.read_bytes()
+
+    response = edit(client, 1, **values)
+
+    assert response.status_code == 422
+    assert response.json() == {"detail": f"The bet cannot be saved:\n  {problem}"}
+    assert settings.bets_file.read_bytes() == log
+
+
+# What changes a bet behind a page that showed it: settling it, keeping the closing price
+# read for it, as `bets close --watch` does on the server, or correcting it.
+BEHIND_THE_PAGE: dict[str, tuple[datetime, tuple[str, ...]]] = {
+    "settled": (SUNDAY_EVENING, ("settle", "1", "lost")),
+    "closing price kept": (SUNDAY, ("close",)),
+    "corrected": (SUNDAY, ("edit", "1", "--stake", "12")),
+}
+
+
+@pytest.mark.parametrize("change", list(BEHIND_THE_PAGE))
+def test_a_bet_changed_after_the_page_loaded_is_not_corrected(
+    client: TestClient,
+    settings: Settings,
+    at: Callable[[datetime], None],
+    command_line: Callable[..., tuple[int, list[str]]],
+    change: str,
+) -> None:
+    versions = shown(client)
+    moment, argv = BEHIND_THE_PAGE[change]
+    at(moment)
+    changed, _ = command_line(*argv)
+    log = settings.bets_file.read_bytes()
+    body = {"version": versions[1], "odds": 150, "reason": WHY}
+
+    response = client.post(f"{BETS}/1/edit", json=body, headers=FROM_APP)
+
+    assert (changed, response.status_code) == (0, 409)
+    assert response.json() == {
+        "detail": (
+            "Bet #1 changed after the page showed it, so it was not corrected. It now shows as "
+            "it is: correct it again if it still needs it."
+        )
+    }
+    assert settings.bets_file.read_bytes() == log
+    # The page loaded again shows the bet as it is, and corrects it.
+    again = edit(client, 1, odds=150, reason=WHY)
+    assert again.status_code == 200
+    assert read_log(settings.bets_file)[0].odds == 150
+
+
+def test_only_the_web_app_can_correct_a_bet(client: TestClient, settings: Settings) -> None:
+    log = settings.bets_file.read_bytes()
+    body = {"version": shown(client)[1], "stake": 25}
+
+    response = client.post(f"{BETS}/1/edit", json=body)
+
+    assert response.status_code == 403
+    assert settings.bets_file.read_bytes() == log
+
+
+# The Correct bet form, whose boxes the page's refusals name.
+FORM = Path(__file__).parents[2] / "web" / "src" / "CorrectBet.tsx"
+
+
+def test_the_boxes_a_refusal_names_are_on_the_correct_bet_form() -> None:
+    form = FORM.read_text(encoding="utf-8")
+
+    for box in ("Line", EDIT_FORM.placed.name, EDIT_FORM.placed.time):
+        assert f'label="{box}"' in form
+    # The page's steps and hints call the form by its button's name.
+    assert "Correct bet {betId}" in form
+    assert EDIT_FORM.steps.correct.startswith("Correct bet")
+    # The form sends no field the service does not take, and each it takes is an option's.
+    taken = set(EditIn.model_fields) - {"version", "reason"}
+    assert taken == {
+        *("book", "pick", "player", "point", "odds", "stake", "boost", "boost_cap"),
+        *("bonus_bet", "placed", "note"),
+    }
+    assert [name for name in sorted(taken) if f"    {name}:" not in form] == []
+    assert OPTIONS.steps.correct == "`sportstools bets edit`"

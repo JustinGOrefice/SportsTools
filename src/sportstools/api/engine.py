@@ -13,9 +13,10 @@ do, and the service calls them for a press of a button alone.
 Everything returned is real league or betting data. It is sent to the browser and stored
 nowhere. The engine keeps the result of a backtest it runs, which is made of public
 results and made-up leagues. It writes the bet log when a bet is added, matched to its
-game, given its player, settled or removed from the app, or its closing prices are read
-there, as the command line would, with the log's history for a bet removed or a result
-changed, and the promotions file when a promotion is added or taken out there.
+game, given its player, settled, corrected or removed from the app, or its closing prices
+are read there, as the command line would, with the log's history for a bet removed or
+corrected or a result changed, and the promotions file when a promotion is added or taken
+out there.
 """
 
 import threading
@@ -40,6 +41,7 @@ from sportstools.bets.bankroll import BankrollError, load_rules, standing
 from sportstools.bets.commands import (
     add_bet,
     closing_due,
+    correct_bet,
     featured_markets,
     link_bet,
     log_placed,
@@ -970,6 +972,28 @@ class Engine:
                 on=settled.on,
                 reason=settled.reason,
                 shown=settled.version,
+            )
+        return reports.bet_changed(text)
+
+    def edit_bet(self, bet_id: int, edited: reports.EditIn) -> reports.BetChangedOut:
+        """Correct details of a bet in the log, open or settled, as `sportstools bets edit`
+        does, keeping its earlier row in the log's history, and say what was corrected.
+
+        Only a bet as the page showed it is corrected: a bet that changed after the page
+        loaded, such as by settling or by a closing price kept, is refused and the log is
+        left as it is. A refusal names the Correct bet form's boxes.
+        """
+        now = self._now()
+        with self._logging:
+            text = correct_bet(
+                self.settings.bets_file,
+                bet_id,
+                edited.values(),
+                self.settings,
+                now,
+                reason=edited.reason,
+                shown=edited.version,
+                fields=reports.EDIT_FORM,
             )
         return reports.bet_changed(text)
 

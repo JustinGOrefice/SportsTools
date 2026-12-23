@@ -498,8 +498,8 @@ export interface SmartBetsPage {
 }
 
 /**
- * A bet added, matched, given its player, settled or removed from the page, or the closing
- * prices read there, in the words the command line prints.
+ * A bet added, matched, given its player, settled, corrected or removed from the page, or the
+ * closing prices read there, in the words the command line prints.
  */
 export interface BetChanged {
   lines: Item[];
@@ -530,6 +530,39 @@ export interface Settled {
   payout: number | null;
 }
 
+/**
+ * A bet's details as the log has them, each as text for a box of the form that corrects it. A
+ * detail the bet does not have is "".
+ */
+export interface BetDetails {
+  book: "fanduel" | "draftkings";
+  pick: string;
+  player: string;
+  /** The line, such as "-6.5". */
+  point: string;
+  /** Such as "+150". */
+  odds: string;
+  /** In dollars, such as "10.00". */
+  stake: string;
+  /** In percent, such as "50". */
+  boost: string;
+  /** In dollars, such as "25.00". */
+  boost_cap: string;
+  bonus_bet: boolean;
+  /** When it was placed, Eastern, such as "2026-12-10" and "16:00". */
+  placed_day: string;
+  placed_time: string;
+  note: string;
+  /** Whether its market can name a player, and whether it can have a line. */
+  takes_player: boolean;
+  takes_line: boolean;
+  /**
+   * What changing the book, the pick, the line or the player does to the closing price read
+   * for it, in the service's words, or null when it has none.
+   */
+  closing: string | null;
+}
+
 export interface BetItem {
   id: number;
   /**
@@ -542,6 +575,8 @@ export interface BetItem {
   /** How it ended, or null while it is open. */
   settled: Settled | null;
   item: Item;
+  /** What the form that corrects it starts from. */
+  details: BetDetails;
   /** What matching it to its game asks for, or null when there is nothing to match. */
   match: Match | null;
   /**

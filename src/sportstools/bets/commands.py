@@ -38,8 +38,15 @@ from sportstools.bets.closing import (
     same_game,
     targets,
 )
+from sportstools.bets.correction import (
+    differences,
+    has_close,
+    without_stale_close,
+)
 from sportstools.bets.history import (
     Change,
+    correction,
+    earlier_rows,
     history_ids,
     history_path,
     kept,
@@ -246,13 +253,14 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     named = actions.add_parser(
         "player",
         parents=[shared],
-        help="name the player a prop is on, for one logged without --player",
+        help="name the player a prop is on, for one logged without --player, or another in "
+        "place of one",
     )
     named.add_argument("id", type=int, help="the bet's number, from `bets list`")
     named.add_argument("name", help='the player\'s full name, such as "Patrick Mahomes"')
 
-    _add_remove(actions, shared)
-    _add_matching(actions, shared)
+    for add_action in (_add_edit, _add_remove, _add_matching):
+        add_action(actions, shared)
 
     close = actions.add_parser(
         "close",
@@ -311,6 +319,72 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         type=Path,
         metavar="FILE",
         help="the rules file (default: SPORTSTOOLS_BANKROLL_FILE, or bankroll.toml)",
+    )
+
+
+# What `bets edit --clear` leaves a bet with, by the name of the option it takes out. A
+# boost taken out takes its cap with it, which caps nothing else.
+_CLEARED: dict[str, dict[str, object]] = {
+    "player": {"player": None},
+    "point": {"point": None},
+    "boost": {"boost": None, "boost_cap": None},
+    "boost-cap": {"boost_cap": None},
+    "note": {"notes": ""},
+}
+
+
+def _add_edit(
+    actions: argparse._SubParsersAction[argparse.ArgumentParser],
+    shared: argparse.ArgumentParser,
+) -> None:
+    """`edit`, which corrects a detail of a bet typed wrong, keeping its earlier row in the
+    history."""
+    edit = actions.add_parser(
+        "edit",
+        parents=[shared],
+        help="correct a bet's details, such as its odds or its stake. Its earlier row is kept in "
+        "the log's history beside it",
+        description="Correct a detail of a bet in the log, open or settled. Give what to change: "
+        "the rest stays as it is. The game, the sport, the market and a parlay's legs cannot be "
+        "changed: remove the bet and add it again.",
+    )
+    edit.add_argument("id", type=int, help="the bet's number, from `bets list`")
+    edit.add_argument("--book", choices=OWNER_BOOKS)
+    edit.add_argument("--pick", help="the side: a team, over or under")
+    edit.add_argument("--player", metavar="NAME", help="for a player prop: the player's full name")
+    edit.add_argument("--point", type=float, help="the line: -6.5 for a spread, 44.5 for a total")
+    edit.add_argument(
+        "--odds",
+        type=float,
+        help="American odds as the book listed them, before any boost: -110 or +150",
+    )
+    edit.add_argument("--stake", type=float, help="the stake in dollars")
+    edit.add_argument(
+        "--bonus-bet",
+        action=argparse.BooleanOptionalAction,
+        help="whether the stake was a bonus bet",
+    )
+    edit.add_argument(
+        "--boost", type=float, metavar="PERCENT", help="a profit boost taken on the bet, in percent"
+    )
+    edit.add_argument(
+        "--boost-cap", type=float, metavar="DOLLARS", help="the most the boost adds to a win"
+    )
+    edit.add_argument("--placed", metavar="WHEN", help="when it was placed")
+    edit.add_argument("--note", help="anything to remember about the bet")
+    edit.add_argument(
+        "--clear",
+        action="append",
+        choices=tuple(_CLEARED),
+        default=[],
+        help="take a detail out, such as a boost the bet did not have. It can be given again "
+        "for another",
+    )
+    edit.add_argument(
+        "--reason",
+        metavar="TEXT",
+        help='why it is corrected, such as "typed it wrong", which a settled bet needs. It is '
+        "kept with the earlier row",
     )
 
 
@@ -420,6 +494,7 @@ def run(  # noqa: PLR0913 - `ask` and `warn` are how `bets remove` talks with th
         "import": lambda: _import(args.csv, path),
         "settle": lambda: _settle(args, path, now),
         "player": lambda: name_player(path, args.id, args.name, now, fields=OPTIONS),
+        "edit": lambda: _edit(args, path, settings, now),
         "remove": lambda: _remove(args, path, clock, ask, warn),
         "close": lambda: _close(args, path, now, odds),
         "link": lambda: _link(args, path, now, odds),
@@ -554,7 +629,7 @@ _MATCHING = {
 }
 
 # `bets link` matches a bet logged in the owner's own words, which stays so when no game
-# fits. It takes the time the bet was placed from the log, so only the log can correct it.
+# fits. It takes the time the bet was placed from the log, which `bets edit` corrects.
 LINK = MatchFields(
     placed=OPTIONS.placed,
     kickoff=OPTIONS.kickoff,
@@ -563,7 +638,7 @@ LINK = MatchFields(
     unmatched="the bet stays in your own words, without a closing price",
     after_kickoff=(
         "It stays in your own words, without a closing price. If it was placed before "
-        "kickoff, correct its time in the log's placed column and link it again."
+        "kickoff, correct its time with `sportstools bets edit` and link it again."
     ),
     confirm_day=(
         "add --kickoff {day} to confirm it. If not, it stays in your own words, without a "
@@ -586,7 +661,7 @@ LEG = MatchFields(
     unmatched="the leg goes unmatched, and the parlay gets no closing price",
     after_kickoff=(
         "The leg goes unmatched, and the parlay gets no closing price. If the parlay was "
-        "placed before kickoff, correct its time in the log's placed column and match the "
+        "placed before kickoff, correct its time with `sportstools bets edit` and match the "
         "leg again."
     ),
     confirm_day=(
@@ -676,23 +751,38 @@ def _game_text(event: Event) -> str:
     return f"{event.away_team or 'Away team'} at {event.home_team or 'home team'}"
 
 
-def _side(market: str, typed: str, event: Event | None) -> str:
+def _teams(event: Event | None) -> list[str]:
+    """The teams of a game looked up, the away team first as its name has them: none for a
+    game in the owner's own words."""
+    if event is None:
+        return []
+    return [name for name in (event.away_team, event.home_team) if name]
+
+
+def _logged_teams(bet: Bet) -> list[str]:
+    """The teams of the game a bet in the log is matched to, from its name as `_game_text`
+    wrote it: none for a bet in the owner's own words, or an imported one whose game is
+    named another way."""
+    teams = [] if bet.event_id is None else bet.event.split(" at ")
+    return teams if len(teams) == 2 else []  # noqa: PLR2004 - a game has two teams
+
+
+def _side(market: str, typed: str, teams: Sequence[str]) -> str:
     """The side as the odds provider names it, so a closing price can be matched to it.
 
-    Only a moneyline and a spread, main or alternate, have a team as the side. A prop, a
-    parlay or any other market keeps the owner's own words, with a game looked up or
-    without.
+    Only a moneyline and a spread, main or alternate, have a team as the side: one of
+    `teams`, the game's. A prop, a parlay or any other market keeps the owner's own words,
+    with a game looked up or without.
     """
     on_a_team = market in TEAM_MARKETS
     if on_a_team and family(market) == TOTALS and typed.casefold() in _TOTAL_SIDES:
         return _TOTAL_SIDES[typed.casefold()]
-    if event is None or not on_a_team or family(market) not in (MONEYLINE, SPREADS):
+    if not teams or not on_a_team or family(market) not in (MONEYLINE, SPREADS):
         return typed
-    teams = [name for name in (event.home_team, event.away_team) if name]
     matches = [name for name in teams if typed.casefold() in name.casefold()]
     if len(matches) != 1:
         raise BetLogError(
-            f"{typed} does not pick one side of {_game_text(event)}. Name one of the teams."
+            f"{typed} does not pick one side of {' at '.join(teams)}. Name one of the teams."
         )
     return matches[0]
 
@@ -735,7 +825,7 @@ def _over_the_rules(bet: Bet, bets: Sequence[Bet], settings: Settings, now: date
     if cap.limited_by is None:
         return ""
     return (
-        f"\nThis stake is over your bankroll rules: {cap.limited_by} allowed "
+        f"This stake is over your bankroll rules: {cap.limited_by} allowed "
         f"{money(cap.amount)}. It is logged all the same, because the log holds every bet."
     )
 
@@ -831,7 +921,7 @@ def log_placed(  # noqa: PLR0913 - `fields` names the caller's fields in a refus
             "event": _game_text(event) if event else placed.event,
             "kickoff": event.kickoff if event else kickoff,
             "market": placed.market,
-            "selection": _side(placed.market, placed.pick, event),
+            "selection": _side(placed.market, placed.pick, _teams(event)),
             "player": placed.player,
             "point": placed.point,
             "odds": placed.odds,
@@ -872,7 +962,251 @@ def add_bet(  # noqa: PLR0913 - `fields` names the caller's fields in the closin
     write_log(path, [*bets, bet])
     game = bet.event if bet.kickoff is None else f"{bet.event}, {when(bet.kickoff, now.tzinfo)}"
     closing = _closing_hint(bet, event, now, fields)
-    return f"Logged bet #{bet.id}: {pick(bet)}\n    {game}\n{closing}{warning}"
+    lines = [f"Logged bet #{bet.id}: {pick(bet)}", f"    {game}", closing]
+    return "\n".join([*lines, warning] if warning else lines)
+
+
+def _edit(args: argparse.Namespace, path: Path, settings: Settings, now: datetime) -> str:
+    """`bets edit`: correct what its options give, and leave the rest of the bet as it is."""
+    options = {
+        "book": args.book,
+        "selection": args.pick,
+        "player": args.player,
+        "point": args.point,
+        "odds": args.odds,
+        "stake": args.stake,
+        "bonus_bet": args.bonus_bet,
+        "boost": args.boost,
+        "boost_cap": args.boost_cap,
+        "placed": args.placed,
+        "notes": args.note,
+    }
+    given = {name: value for name, value in options.items() if value is not None}
+    values: dict[str, object] = {}
+    for option in args.clear:
+        cleared = _CLEARED[option]
+        if next(iter(cleared)) in given:
+            raise BetLogError(f"give --{option} or --clear {option}, not both")
+        values |= cleared
+    values |= given
+    if not values:
+        raise BetLogError("give what to correct, such as --odds +150 or --stake 25")
+    return correct_bet(path, args.id, values, settings, now, reason=args.reason, fields=OPTIONS)
+
+
+@changes_log
+def correct_bet(  # noqa: PLR0913 - `shown` and `fields` say where the bet was corrected
+    path: Path,
+    bet_id: int,
+    values: Mapping[str, object],
+    settings: Settings,
+    now: datetime,
+    *,
+    fields: Fields,
+    reason: str | None = None,
+    shown: str | None = None,
+) -> str:
+    """Correct details of a bet in the log typed wrong, as `bets edit` does, and say what
+    each is now and what it was.
+
+    `values` are the details to change, by the bet's own names, with `placed` as typed. The
+    rest stay as they are. The bet's row as it was goes to the log's history first, with
+    when it was corrected and `reason`, which a settled bet needs: its profit is worked out
+    again from what it now says. A bet that reads that way already is left as it is.
+
+    A closing price read for another book, pick, line or player than the bet now has is
+    cleared, since it was never this bet's. A bet matched to its game was placed before
+    kickoff, so a time after it is refused.
+
+    `shown` is the bet's version as a page showed it (`log.version`). A bet that changed
+    since, such as by settling or by a closing price kept, is refused, so a page loaded
+    before then cannot correct what it did not show.
+    """
+    bets = read_log(path)
+    bet = _find(path, bets, bet_id, now)
+    if shown is not None and version(bet) != shown:
+        raise BetLogError(
+            f"bet #{bet.id} changed after the page showed it, so it was not corrected. It now "
+            "shows as it is: correct it again if it still needs it."
+        )
+    changed = _corrected(bet, values, fields)
+    # As the log writes it: a figure typed with more digits than that changes nothing.
+    if version(changed) == version(bet):
+        return f"Bet #{bet.id} reads that way already, so nothing was changed: {pick(bet)}"
+    _check_correction(bet, changed, now, fields)
+    why = " ".join((reason or "").split())
+    if not bet.is_open and not why:
+        raise BetLogError(_no_reason_to_correct(bet, reason))
+    if not _writable(why):
+        raise BetLogError(
+            f"the reason bet #{bet.id} is corrected has a character that cannot be written to "
+            "the log's history, so the bet was left as it was. Type the reason again."
+        )
+    with kept(path, correction(bet, why, now)):
+        write_log(path, replace(bets, changed))
+    lines = [f"Corrected bet #{changed.id}: {pick(changed)}"]
+    lines += [f"    {line}" for line in differences(bet, changed, now)]
+    lines += _result_now(bet, changed, now)
+    lines += _close_now(bet, changed, now, fields)
+    if changed.is_open and changed.cash_staked > bet.cash_staked:
+        others = [each for each in bets if each.id != bet.id]
+        if warning := _over_the_rules(changed, others, settings, now):
+            lines.append(warning)
+    return "\n".join([*lines, _earlier_row(path, why)])
+
+
+def _corrected(bet: Bet, values: Mapping[str, object], fields: Fields) -> Bet:
+    """The bet with `values` in place of its own, checked as a bet typed in is, and without
+    a closing price that was read for another side than it now has."""
+    given = dict(values)
+    if "placed" in given:
+        typed = given["placed"]
+        if not isinstance(typed, str) or not typed.strip():
+            raise BetLogError(f"fill in {fields.placed.name}: a bet has the time it was placed")
+        given["placed"] = _moment(typed, fields.placed)
+    side = given.get("selection")
+    if isinstance(side, str) and side.strip():
+        given["selection"] = _side(bet.market, side.strip(), _logged_teams(bet))
+    return without_stale_close(bet, _new_bet(bet.model_dump() | given))
+
+
+def _check_correction(bet: Bet, changed: Bet, now: datetime, fields: Fields) -> None:
+    """Refuse what a bet cannot be corrected to: a line in a market that has none, or a time
+    placed that is still to come. A bet matched to its game cannot lose the line it needs or
+    be placed once the game had kicked off, as one in the owner's own words can."""
+    no_line = changed.is_parlay or changed.market == MONEYLINE
+    if no_line and changed.point not in (None, bet.point):
+        kind = "a parlay" if changed.is_parlay else "a moneyline"
+        raise BetLogError(f"bet #{bet.id} is {kind}, which has no line of its own")
+    # A bet logged without its line is not held to it when something else is corrected.
+    had_none = bet.point is None and _needs_line(bet.market, bet.selection, bet.player)
+    if changed.event_id is not None and not had_none:
+        _check_line(changed.market, changed.selection, changed.player, changed.point, fields)
+    if changed.placed == bet.placed:
+        return
+    # First, so a day typed wrong before a game is not taken for a bet placed in play.
+    if changed.placed > now:
+        raise BetLogError(
+            f"bet #{bet.id} cannot have been placed at a time still to come, so it was left as "
+            f"it was. Correct {fields.placed.name}."
+        )
+    picks = changed.legs if changed.is_parlay else (changed,)
+    for each in picks:
+        if each.event_id is None or each.kickoff is None or changed.placed < each.kickoff:
+            continue
+        raise BetLogError(
+            f"{each.event} kicked off {when(each.kickoff, now.tzinfo, now)}, and a bet matched "
+            f"to its game is placed before then, so bet #{bet.id} was left as it was. If it was "
+            "placed in play, remove it and add it again with the game in your own words."
+        )
+
+
+def _no_reason_to_correct(bet: Bet, reason: str | None) -> str:
+    """Why a settled bet is not corrected: the reason, which its earlier row is kept with,
+    was not given, or was blank."""
+    if reason is None:
+        return (
+            f"bet #{bet.id} has settled already, as {bet.result}. To correct it, run the "
+            'command again with --reason, saying why, such as "typed it wrong". Its earlier '
+            "row is kept in the log's history with the reason."
+        )
+    return (
+        f"give the reason bet #{bet.id} is corrected, such as typed it wrong. It is kept with "
+        "the bet's earlier row."
+    )
+
+
+def _result_now(bet: Bet, changed: Bet, now: datetime) -> list[str]:
+    """What a correction made of a settled bet's result: what it won or lost, if that
+    changed, when it counts from, if that moved, and that a payout given for it, such as a
+    cash-out's, was not worked out again. Nothing for an open bet."""
+    if changed.is_open:
+        return []
+    lines = []
+    if _ended(changed) != _ended(bet):
+        lines.append(f"    It {_ended(changed)}. Before, it {_ended(bet)}.")
+    # A lost bet pays nothing, whatever it was for.
+    payout = None if changed.result == "lost" else changed.payout
+    if payout is not None and _terms(changed) != _terms(bet):
+        lines.append(
+            f"    The {money(payout)} the book paid back was given rather than worked out, so it "
+            "stays. Settle the bet again to change it."
+        )
+    return lines + _moved(bet, changed, now)
+
+
+def _terms(bet: Bet) -> tuple[float, float, bool, float | None, float | None]:
+    """What a bet's payout is worked out from, beside its result."""
+    return (bet.odds, bet.stake, bet.bonus_bet, bet.boost, bet.boost_cap)
+
+
+def _close_now(bet: Bet, changed: Bet, now: datetime, fields: Fields) -> list[str]:
+    """What a correction made of the bet's closing price: that it was cleared, for a price
+    read for the bet as it was, and whether it can be read again. For an open bet without
+    one, how it can get one, if the correction is what lets it, or stops it."""
+    cleared = has_close(bet) and not has_close(changed)
+    if not cleared:
+        if changed.is_open and capturable(changed) != capturable(bet):
+            return [_closing_hint(changed, None, now, fields)]
+        return []
+    if _legs_priced(bet):
+        text = "Its legs' closing prices were cleared, since they were read at the other book."
+        if not changed.is_open:
+            return [f"{text} They cannot be read again: the bet has settled."]
+    else:
+        text = "Its closing price was cleared, since it was read for the bet as it was."
+    return [f"{text} {_read_again(changed, now, fields)}"]
+
+
+def _legs_priced(bet: Bet) -> bool:
+    """Whether a closing price was read for any leg of the bet. An imported parlay can have
+    one of its own instead, which came with it."""
+    return any(leg.closing_odds is not None for leg in bet.legs)
+
+
+def _read_again(bet: Bet, now: datetime, fields: Fields) -> str:
+    """Whether and how a closing price cleared by a correction can be read again."""
+    if not bet.is_open:
+        return "It cannot be read again: the bet has settled."
+    if any(leg.kickoff <= now for leg in bet.legs):
+        return "The parlay gets no closing price: a leg's game has kicked off since."
+    if complete(bet) and not same_game(bet):
+        by_game = any(target.by_game for target in targets(bet))
+        step = fields.steps.close_props if by_game else fields.steps.close
+        return f"{step} within an hour of each leg's kickoff to read its closing price."
+    waiting = parlay_waiting(bet, now, steps=fields.steps)
+    return waiting or _closing_hint(bet, None, now, fields)
+
+
+def close_at_stake(bet: Bet, now: datetime) -> str | None:
+    """What correcting the bet would do to the closing price it has, for a page to say
+    before it is corrected. None for a bet without one."""
+    if not has_close(bet):
+        return None
+    if bet.is_parlay:
+        prices = "its legs' closing prices" if _legs_priced(bet) else "its closing price"
+        text = f"Changing the book clears {prices}"
+        game = "a leg's game"
+        gone = any(leg.kickoff <= now for leg in bet.legs)
+    else:
+        text = "Changing the book, pick, line or player clears its closing price"
+        game = "the game"
+        gone = _kicked_off(bet, None, now)
+    if not bet.is_open:
+        return f"{text}, which cannot be read again: the bet has settled."
+    if gone:
+        return f"{text}, which cannot be read again: {game} has kicked off."
+    if not targets(bet):
+        # Such as an imported price, for a bet not matched to its game.
+        return f"{text}, which cannot be read again as the bet is logged."
+    return f"{text}, which can be read again until {game} kicks off."
+
+
+def _earlier_row(path: Path, why: str) -> str:
+    """Where the row of a bet just changed is kept as it was, and why it was changed, when
+    a reason was given."""
+    reason = f' and why: "{why}"' if why else ""
+    return f"Its earlier row is kept in {history_path(path)}, with when it was changed{reason}."
 
 
 def _check_line(
@@ -883,7 +1217,7 @@ def _check_line(
 
     Without it, the closing price could be for another line altogether. A prop is on a
     player once it names one, or by its market's name, such as player_pass_yds, before
-    `bets player` names the player. No command adds the line to a bet matched to its game.
+    `bets player` names the player.
     """
     if point is None and _needs_line(market, side, player):
         raise BetLogError(
@@ -979,7 +1313,7 @@ def _no_close_yet(bet: Bet, fields: Fields) -> str:
     if bet.event_id is not None and on_a_player and bet.player is None:
         # The bet is matched to its game, so `bets link` refuses it: `bets player` names
         # the player, or the form under the bet on the page.
-        return f"{fields.name_player.format(id=bet.id)}{_side_to_correct(bet)}"
+        return f"{fields.name_player.format(id=bet.id)}{_side_to_correct(bet, fields.steps)}"
     return (
         "It will not get a closing price: that needs a moneyline, a spread, a total, an "
         "alternate line or a player prop, on a game and with its line, or a parlay whose legs "
@@ -987,18 +1321,17 @@ def _no_close_yet(bet: Bet, fields: Fields) -> str:
     )
 
 
-def _side_to_correct(bet: Bet) -> str:
+def _side_to_correct(bet: Bet, steps: Steps) -> str:
     """For a prop whose pick may not be the book's name for its side, how to correct it.
 
-    An over or an under is one. Any other pick is read as the side's name, and no command
-    changes the pick of a bet in the log, so the log is where to correct it.
+    An over or an under is one. Any other pick is read as the side's name.
     """
     if bet.selection.casefold() in OVER_UNDER:
         return ""
-    line = "" if bet.point is not None else ", with an over or under's line in the point column"
+    line = "" if bet.point is not None else ", and give an over or under its line"
     return (
         f" If its pick, {bet.selection}, is not the side as the book names it, such as over "
-        f"or under, correct it in the log's selection column{line}."
+        f"or under, correct it with {steps.correct}{line}."
     )
 
 
@@ -1010,6 +1343,7 @@ def _import(source: Path, path: Path) -> str:
             read_import(source),
             retired=[change.bet.id for change in changes],
             removed=removed_bets(changes),
+            earlier=earlier_rows(changes),
         )
         if result.added:
             write_log(path, result.bets)
@@ -1090,7 +1424,7 @@ def settle_bet(  # noqa: PLR0913 - each is one of `bets settle`'s options, by na
     if bet.is_open:
         write_log(path, replace(bets, changed))
         return f"Settled bet #{changed.id} as {result}: {pick(changed)}\n    It {_ended(changed)}."
-    if changed == bet:
+    if version(changed) == version(bet):
         return f"Bet #{bet.id} has settled as {bet.result} already: {pick(bet)}"
     what = _what_changes(bet, changed)
     if not why:
@@ -1109,8 +1443,7 @@ def settle_bet(  # noqa: PLR0913 - each is one of `bets settle`'s options, by na
             f"Settled bet #{changed.id} again as {result}{instead}: {pick(changed)}",
             f"    It {_ended(changed)}. Before, it {_ended(bet)}.",
             *_moved(bet, changed, now),
-            f"Its earlier row is kept in {history_path(path)}, with when it was changed and "
-            f'why: "{why}".',
+            _earlier_row(path, why),
         ]
     )
 
@@ -1145,15 +1478,15 @@ def _is(what: str) -> str:
 
 
 def _moved(bet: Bet, changed: Bet, now: datetime) -> list[str]:
-    """When a bet settled again counts from, as a line of the answer, if that moved, and the
-    year's summary it moved to, if it left one year for another: nothing if it stayed."""
-    if changed.settled == bet.settled:
-        return []
+    """When a settled bet counts from once it is changed, as a line of the answer, if that
+    moved, and the year's summary it moved to, if it left one year for another: nothing if
+    it stayed."""
     zone = now.tzinfo
-    line = (
-        f"    It counts from {when(changed.counted_on, zone, now)}, in place of "
-        f"{when(bet.counted_on, zone, now)}"
-    )
+    was, is_now = (when(each.counted_on, zone, now) for each in (bet, changed))
+    # The minute is as near as it is said, so a time placed corrected by seconds stays.
+    if is_now == was:
+        return []
+    line = f"    It counts from {is_now}, in place of {was}"
     before, after = year_of(bet), year_of(changed)
     if before != after:
         line += f", so in {after}'s summary, not {before}'s"
@@ -1193,7 +1526,9 @@ def name_player(  # noqa: PLR0913 - `fields` names the caller's steps in its ans
     named as `fields` names them: the command line's, or the web app's.
 
     The command line can name the player of any prop, settled or not, and name another in
-    place of one. `unnamed_only` refuses all but a bet the page offers its form for
+    place of one. That corrects the bet, as `correct_bet` does: its row as it was goes to
+    the log's history, and a closing price read for the other player is cleared.
+    `unnamed_only` refuses all but a bet the page offers its form for
     (`player_to_name`), for a page that may have been loaded before the bet settled or its
     player was named.
     """
@@ -1201,20 +1536,27 @@ def name_player(  # noqa: PLR0913 - `fields` names the caller's steps in its ans
     bet = _open_bet(path, bets, bet_id, now) if unnamed_only else _find(path, bets, bet_id, now)
     if unnamed_only and bet.player is not None:
         raise BetLogError(
-            f"bet #{bet.id} names its player already: {bet.player}. To change it, run "
-            f"`sportstools bets player {bet.id} NAME`."
+            f"bet #{bet.id} names its player already: {bet.player}. To change it, use "
+            f"{fields.steps.correct}."
         )
     changed = _new_bet(bet.model_dump() | {"player": name})
     if unnamed_only and not player_to_name(bet, now):
         raise BetLogError(_no_player_to_name(bet))
     if changed.player == bet.player:
         return f"Bet #{bet.id} is already on {bet.player}: {pick(bet)}"
-    write_log(path, replace(bets, changed))
-    before = f" in place of {bet.player}" if bet.player else ""
-    text = f"Bet #{changed.id} is now on {changed.player}{before}: {pick(changed)}"
-    if changed.is_open:
-        text += f"\n{_closing_hint(changed, None, now, fields)}"
-    return text
+    named = f"Bet #{changed.id} is now on {changed.player}"
+    if bet.player is None:
+        write_log(path, replace(bets, changed))
+        text = f"{named}: {pick(changed)}"
+        return f"{text}\n{_closing_hint(changed, None, now, fields)}" if changed.is_open else text
+    changed = without_stale_close(bet, changed)
+    with kept(path, correction(bet, "", now)):
+        write_log(path, replace(bets, changed))
+    closing = _close_now(bet, changed, now, fields)
+    if not closing and changed.is_open and not has_close(changed):
+        closing = [_closing_hint(changed, None, now, fields)]
+    lines = [f"{named} in place of {bet.player}: {pick(changed)}", *closing]
+    return "\n".join([*lines, _earlier_row(path, "")])
 
 
 def _remove(args: argparse.Namespace, path: Path, clock: Clock, ask: Ask, warn: Warn) -> str:
@@ -1768,7 +2110,7 @@ def link_bet(  # noqa: PLR0913 - `fields` names the caller's fields in a refusal
         events = source.events(bet.sport)
         event = find_game(events, link.game, bet.placed, now, fields=fields, day=day)
     try:
-        side = _side(bet.market, selection, event)
+        side = _side(bet.market, selection, _teams(event))
     except BetLogError as error:
         text = str(error).removesuffix(" Name one of the teams.")
         raise BetLogError(f"{text} {fields.side}") from None
@@ -1876,7 +2218,7 @@ def match_leg(  # noqa: PLR0913 - `fields` names the caller's fields in a refusa
         "event_id": event.event_id,
         "kickoff": event.kickoff,
         "market": market,
-        "selection": _side(market, new.pick, event),
+        "selection": _side(market, new.pick, _teams(event)),
         "player": new.player,
         "point": new.point,
     }

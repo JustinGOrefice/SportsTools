@@ -75,6 +75,35 @@ describe("the closing prices on the Bets page", () => {
     expect(await prices().findByRole("button", { name: "Read closing prices" })).toBeTruthy();
   });
 
+  it("take away what an open bet was told of how to get one, once they are read, and no more", async () => {
+    const told: BetChanged = {
+      lines: [
+        item("Corrected bet #3: Dallas Cowboys +3 -105 at DraftKings, $10.00"),
+        item("Its closing price was cleared, since it was read for the bet as it was."),
+      ],
+    };
+    const settled: BetChanged = { lines: [item("Corrected bet #2: Over 44.5 -110 at FanDuel, $11.00")] };
+    const { table } = await openLog(DUE, {
+      "POST /api/bets/3/edit": told,
+      "POST /api/bets/2/edit": settled,
+      "POST /api/bets/close": read,
+    });
+    for (const id of [3, 2]) {
+      fireEvent.click(screen.getByRole("button", { name: `Correct bet ${String(id)}` }));
+      fireEvent.click(screen.getByRole("button", { name: "Correct it" }));
+      await screen.findByText(new RegExp(`^Corrected bet #${String(id)}`));
+    }
+
+    table["/api/bets"] = log({ ...DUE, credits: 0 });
+    fireEvent.click(prices().getByRole("button", { name: "Read closing prices (2 credits)" }));
+
+    await prices().findByRole("status");
+    expect(screen.queryByText(/^Its closing price was cleared/)).toBeNull();
+    expect(screen.queryByText(/^Corrected bet #3/)).toBeNull();
+    // A settled bet gets no closing price, so what was said of it still holds.
+    expect(screen.getByText(/^Corrected bet #2/)).toBeTruthy();
+  });
+
   it("offer the player props apart, counting the rest in what they could cost", async () => {
     const both: Closing = { ...DUE, props: true, prop_credits: 3 };
     const { asked } = await openLog(both, { "POST /api/bets/close": read });

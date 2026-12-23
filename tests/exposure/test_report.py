@@ -247,15 +247,15 @@ def test_the_page_names_its_tabs_and_forms_where_the_command_line_names_commands
         "A league is left out for the reason the league's Matchup tab gives.",
     ]
     assert page[3:-1] == list(NOTES[3:-1])
-    # The Bets page's forms name a prop's player until its game kicks off, and the command
-    # only after that, where the page has no form.
+    # The Bets page's forms name a prop's player: two until its game kicks off, and Correct
+    # bet at any time.
     assert page[-1] == (
         "A prop that names its player counts on him too when he starts in one of the week's "
         "lineups in the bet's game, matched by his full name. A prop on a player in no lineup "
         "is listed under his name as well as on its game. On the Bets page, a prop logged "
         "without its player is given one as it is matched to its game, or with Name its "
-        "player once it is, until its game kicks off. After that, `sportstools bets player` "
-        "names the player."
+        "player once it is, until its game kicks off. After that, Correct bet names the "
+        "player."
     )
 
 

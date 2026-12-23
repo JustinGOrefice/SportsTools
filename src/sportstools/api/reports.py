@@ -31,24 +31,25 @@ from sportstools.bets.commands import (
     Placed,
     ToMatch,
     When,
+    close_at_stake,
     names,
     next_up,
     player_to_name,
     to_match,
 )
-from sportstools.bets.log import version
-from sportstools.bets.models import Bet
+from sportstools.bets.log import cells, version
+from sportstools.bets.models import TEAM_MARKETS, Bet
 from sportstools.bets.steps import Steps
 from sportstools.bets.summary import YearSummary
 from sportstools.exposure import report as exposure_report
 from sportstools.exposure.tally import Exposure
 from sportstools.odds.consensus import alternate_line
-from sportstools.odds.models import Usage
+from sportstools.odds.models import MONEYLINE, Usage
 from sportstools.odds.the_odds_api import API_KEY_SETTING, NFL, ODDS_MAX_AGE
 from sportstools.outline import Item, nest
 from sportstools.places import WEB_APP
 from sportstools.promos import report as promos_report
-from sportstools.promos.models import AnyPromotion, ParlayBoost
+from sportstools.promos.models import PENNSYLVANIA, AnyPromotion, ParlayBoost
 from sportstools.promos.report import PromoReport, age, pair_name, usage_note, when
 from sportstools.promos.same_game import SameGameCheck
 from sportstools.review import report as review_report
@@ -243,6 +244,31 @@ class SettledOut(Schema):
     payout: float | None
 
 
+class BetDetailsOut(Schema):
+    """A bet's details as the log has them, which the form that corrects them starts from:
+    each as the text of its box, and "" for one the bet does not have."""
+
+    book: Literal["fanduel", "draftkings"]
+    pick: str
+    player: str
+    point: str
+    odds: str
+    stake: str
+    boost: str
+    boost_cap: str
+    bonus_bet: bool
+    # The day and the time it was placed, in Eastern time, which the form has a box each for.
+    placed_day: str
+    placed_time: str
+    note: str
+    # Whether a bet in its market can be on a player, and have a line.
+    takes_player: bool
+    takes_line: bool
+    # What changing the book, the pick, the line or the player does to its closing price, or
+    # None for a bet without one.
+    closing: str | None
+
+
 class BetItemOut(Schema):
     id: int
     # A short hash of the bet's row in the log, which a form under the bet sends back, so a
@@ -253,6 +279,8 @@ class BetItemOut(Schema):
     # How it ended, or None while it is open.
     settled: SettledOut | None
     item: ItemOut
+    # What the form that corrects it starts from.
+    details: BetDetailsOut
     # What matching it to its game asks for, or None when matching would give it no
     # closing price, or it has nothing left to match.
     match: MatchOut | None
@@ -298,7 +326,7 @@ class BetsPage(Schema):
 
 # The Bets page's buttons and forms, where the command line names its commands: Read
 # closing prices and Read all closing prices (web/src/ClosingPrices.tsx), and the forms
-# under a bet (web/src/MatchForms.tsx).
+# under a bet (web/src/MatchForms.tsx and web/src/CorrectBet.tsx).
 BETS_PAGE = Steps(
     close="Press Read closing prices",
     close_props="Press Read all closing prices",
@@ -309,6 +337,7 @@ BETS_PAGE = Steps(
         "whose legs are matched under it"
     ),
     settle="Settle each one under it on the Log tab to record how it ended.",
+    correct="Correct bet, under the bet",
 )
 
 # Elsewhere in the web app, such as among the open bets on the Exposure page, each of
@@ -322,6 +351,7 @@ OTHER_PAGES = Steps(
         "game, or a parlay whose legs are matched, on the Bets page"
     ),
     settle="Settle each one on the Bets page to record how it ended.",
+    correct="Correct bet, on the Bets page",
 )
 
 
@@ -361,7 +391,8 @@ BET_FORM = Fields(
 # What the form under a bet asks for when a refusal names a field: Match to its game, which
 # matches a bet logged in the owner's own words (web/src/MatchForms.tsx). It names its own
 # boxes, where `bets link` names its options. The game's day is a box of its own, with no
-# time beside it, and the time a bet was placed is taken from the log.
+# time beside it, and the time a bet was placed is taken from the log, which Correct bet
+# corrects.
 LINK_FORM = MatchFields(
     placed=BET_FORM.placed,
     kickoff=When("Day of the game"),
@@ -370,7 +401,7 @@ LINK_FORM = MatchFields(
     unmatched="the bet stays in your own words, without a closing price",
     after_kickoff=(
         "It stays in your own words, without a closing price. If it was placed before "
-        "kickoff, correct its time in the log's placed column and match it again."
+        "kickoff, correct its time with Correct bet and match it again."
     ),
     confirm_day=(
         "fill in Day of the game with {day} to confirm it. If not, it stays in your own "
@@ -398,8 +429,7 @@ LEG_FORM = replace(
     unmatched="the leg goes unmatched, and the parlay gets no closing price",
     after_kickoff=(
         "The leg goes unmatched, and the parlay gets no closing price. If the parlay was "
-        "placed before kickoff, correct its time in the log's placed column and match the "
-        "leg again."
+        "placed before kickoff, correct its time with Correct bet and match the leg again."
     ),
     confirm_day=(
         "fill in Day of the game with {day} to confirm it. If not, the leg goes unmatched, "
@@ -595,6 +625,85 @@ class PlayerIn(Schema):
     player: Annotated[Words, Field(description="The player's full name.")]
 
 
+# Correct bet, the form under every bet, which corrects its details as `bets edit` does
+# (web/src/CorrectBet.tsx). Its boxes have the names of the Add a bet form's. What it says
+# next is said under the bet, where the forms that match it are.
+EDIT_FORM = replace(
+    LINK_FORM,
+    match_bet="It will not get a closing price until it is matched to its game. Match it below.",
+    match_legs=(
+        "It can get a closing price once each leg is matched to its game. Match them one at "
+        "a time below."
+    ),
+)
+
+
+class EditIn(Schema):
+    """Details of a bet in the log to correct, as `sportstools bets edit` would, from the
+    page that showed it.
+
+    Each field but `version` is the option of the same name, and only those given change.
+    One given as null is taken out, as `--clear` does, which a bet refuses for what it
+    needs, such as its odds. A boost taken out takes its cap with it, unless a cap is given.
+    A refusal names the Correct bet form's boxes, as `EDIT_FORM` does.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    version: Annotated[
+        str,
+        Field(
+            description=(
+                "The bet's version, as the page showed it. A bet changed since is not corrected."
+            )
+        ),
+    ]
+    # Only a settled bet needs it, as `--reason` is needed, so it is not required here: one
+    # left out is blank, which the engine refuses for a settled bet in words that name no
+    # option.
+    reason: Annotated[
+        str,
+        Field(
+            description=(
+                "Why it is corrected, such as typed it wrong, which a settled bet needs. It is "
+                "kept with the bet's earlier row."
+            )
+        ),
+    ] = ""
+    book: Annotated[
+        Literal["fanduel", "draftkings"] | None, Field(description="The book it was placed at.")
+    ] = None
+    pick: Annotated[Words | None, Field(description="The side: a team, over or under.")] = None
+    player: Annotated[Words | None, Field(description="For a player prop, the player.")] = None
+    point: Annotated[Figure | None, Field(description="The line, such as -6.5 or 44.5.")] = None
+    odds: Annotated[
+        Figure | None, Field(description="American odds as listed, before any boost.")
+    ] = None
+    boost: Annotated[Figure | None, Field(description="A profit boost, in percent.")] = None
+    boost_cap: Annotated[
+        Figure | None, Field(description="The most the boost adds to a win, in dollars.")
+    ] = None
+    stake: Annotated[Figure | None, Field(description="The stake in dollars.")] = None
+    bonus_bet: Annotated[bool, Field(description="Whether the stake was a bonus bet.")] = False
+    placed: Annotated[Words | None, Field(description="When it was placed, in Eastern time.")] = (
+        None
+    )
+    note: Annotated[str | None, Field(description="Anything to remember about the bet.")] = None
+
+    def values(self) -> dict[str, object]:
+        """The details given, by the bet's own names, as `bets edit` takes them."""
+        given = self.model_dump(exclude_unset=True, exclude={"version", "reason"})
+        if "note" in given:
+            given["note"] = given["note"] or ""
+        if "boost" in given and given["boost"] is None:
+            given.setdefault("boost_cap", None)
+        return {_BET_NAMES.get(name, name): value for name, value in given.items()}
+
+
+# The bet's own names for the details that a request names as the options do.
+_BET_NAMES = {"pick": "selection", "note": "notes"}
+
+
 class CloseIn(Schema):
     """A read of the closing prices due, as `sportstools bets close` would make it."""
 
@@ -637,8 +746,8 @@ class RemoveIn(Schema):
 
 
 class BetChangedOut(Schema):
-    """A bet added, matched, given its player, settled, settled again or removed from the
-    page, or the closing prices read there, in the words the command line prints."""
+    """A bet added, matched, given its player, settled, settled again, corrected or removed
+    from the page, or the closing prices read there, in the words the command line prints."""
 
     lines: list[ItemOut]
 
@@ -990,9 +1099,33 @@ def settled_out(bet: Bet) -> SettledOut | None:
     return SettledOut(result=bet.result, payout=bet.payout)
 
 
+def details_out(bet: Bet, now: datetime) -> BetDetailsOut:
+    """A bet's details, for the form that corrects them to start from: each as the log
+    writes it."""
+    row = cells(bet)
+    placed = bet.placed.astimezone(PENNSYLVANIA)
+    return BetDetailsOut(
+        book=bet.book,
+        pick=row["selection"],
+        player=row["player"],
+        point=row["point"],
+        odds=row["odds"],
+        stake=row["stake"],
+        boost=row["boost"],
+        boost_cap=row["boost_cap"],
+        bonus_bet=bet.bonus_bet,
+        placed_day=f"{placed:%Y-%m-%d}",
+        placed_time=f"{placed:%H:%M}",
+        note=row["notes"],
+        takes_player=bet.market not in TEAM_MARKETS and not bet.is_parlay,
+        takes_line=bet.market != MONEYLINE and not bet.is_parlay,
+        closing=close_at_stake(bet, now),
+    )
+
+
 def bet_changed(text: str) -> BetChangedOut:
-    """What adding, matching, settling or removing a bet says, as the command line prints
-    it."""
+    """What adding, matching, settling, correcting or removing a bet says, as the command
+    line prints it."""
     return BetChangedOut(lines=outline(text.splitlines()))
 
 
@@ -1149,6 +1282,7 @@ def bets_page(
                 open=bet.is_open,
                 settled=settled_out(bet),
                 item=outline(bets_report.bet_lines(bet, now, steps=BETS_PAGE))[0],
+                details=details_out(bet, now),
                 match=match_out(to_match(bet, now)),
                 name_player=player_to_name(bet, now),
             )
