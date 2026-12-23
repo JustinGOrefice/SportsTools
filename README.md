@@ -198,12 +198,17 @@ commands carry on without them. The downloads are kept for up to a day in your u
 directory, outside the repository, and what is built from them for six hours, so the
 first run after that is slower than the rest.
 
-nflverse publishes a season's statistics once games are played. Until its schedule shows
-one of the season's games played, a file of statistics that is not there yet is no error:
-the commands and the web app work from last season's games, which count at half weight,
-and a player who had none, such as a rookie, has no projection. The reviews say that no
-week is finished yet. Once the schedule shows a game played, statistics still missing are
-an error, as they are at any time when nflverse cannot be reached or a past season's are
+nflverse publishes a season's statistics once games are played, so there are none before
+its first game, nor for some hours after it. Until its schedule shows a game of week 2 or
+later played, a file of statistics that is not there yet is no error: the commands and the
+web app work from last season's games, which count at half weight, and a player who had
+none, such as a rookie, has no projection. Each report and page that rests on the
+projections has a note that says so, until the season has statistics. What a player has
+already scored in week 1 comes from Sleeper, as in any other week. The reviews say that
+there is nothing to review yet. Once the season's first game has been played, each command
+asks nflverse for the statistics again, and the web app does when a page is opened, at most
+every five minutes. Once a game of a later week has been played, statistics still missing
+are an error, as they are at any time when nflverse cannot be reached or a past season's are
 missing.
 
 ## Start/sit
@@ -592,7 +597,8 @@ Synthetic League: 1 change to make (+9.9 points). Chance to win: 7% with your li
   anything, as in week 18 once every league's playoffs are over, there is no digest and
   nothing is sent.
 - When the injury statuses may be out of date, it starts with the warning `start-sit`
-  gives.
+  gives. While nflverse has no statistics of the season, before its first game and until they
+  are out, it says before the leagues that the projections rest on last season's games.
 - It looks from the week it is now, as `playoffs` does, so it takes no `--week`. `--league`
   and `--source` work as on the other commands.
 - `--send` also sends it, once, to each device with notifications turned on. A tap opens

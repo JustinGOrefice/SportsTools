@@ -270,17 +270,32 @@ What the baseline leaves out:
 - Week 1, beyond what last season says of a player. nflverse has no statistics of a season
   until games are played, and before 2026-12-23 the missing file would have stopped every
   command that reads them. Now a 404 for the newest season's file means there are none yet,
-  as long as the schedule shows none of its games played: projections rest on last season's
-  games, which both sources count at half weight, and a rookie has none. A file missing once
-  the schedule shows a game played, or for a past season, a failing server and no network are
-  still errors, so week 1 stops if the schedule shows the first score before the statistics
-  are out, until they are. The schedule read may be up to a day old, as any download may.
-  Snap counts and injury reports are asked for a season at a time, so a season without them
-  no longer costs last season's. Tests run each weekly command, the web app's pages and the
-  alert and digest watches on made-up data with the statistics missing, and nflverse answered
-  404 for 2027's file on 2026-12-23. The reports do not say yet what week 1 rests on, and the
-  betting lines the owner chose for it are still to come
-  ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)).
+  as long as the schedule shows no game played after week 1: projections rest on last season's
+  games, which both sources count at half weight, and a rookie has none. That holds on
+  opening night too, once the first score is in and the statistics are not out, as the owner
+  chose on 2026-12-23 over an error. A file missing once a game of a later week has been
+  played, or for a past season, a failing server and no network are still errors. The schedule
+  read may be up to a day old, as any download may. Snap counts and injury reports are asked
+  for a season at a time, so a season without them no longer costs last season's.
+  - Each report and page that rests on the projections says that nflverse has no statistics
+    of the season yet, so that they rest on last season's games and a player without any has
+    none. The projector gives the note, the last before the credits, so that every report has
+    the same words, and the digest puts it before its leagues. It goes once the season has a
+    statistic, though most players then still rest on last season alone.
+  - What a player scored in week 1 comes from Sleeper, as in any week, and a week's own
+    statistics never count in its projections. So on made-up data week 1's start/sit calls,
+    matchups and exposure were the same before the statistics came out and after, with both
+    sources. Without them a finished week 1 would grade every player as absent, so the
+    reviews and the backtest wait for them.
+  - A built dataset is kept for six hours. One that waits for the statistics of a game played
+    is not kept, so each command asks for them again, which took a second on the owner's
+    computer with the other files kept. The web app holds it in memory for five minutes, so
+    that pages opened together do not each build it.
+  - Tests run each weekly command and the web app's pages on made-up data with the
+    statistics missing, before the first game and the morning after it, and the alert and
+    digest watches before it. nflverse answered 404 for 2027's file on 2026-12-23. How far
+    week 1's projections miss is not measured, and the betting lines the owner chose for it
+    are still to come ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)).
 
 Built on 2026-12-10, in `src/sportstools/lineup/`:
 

@@ -7,7 +7,12 @@ import pytest
 
 from sportstools.projections.base import PointsProjection, StatProjection
 from sportstools.projections.baseline import BaselineConfig
-from sportstools.projections.outlook import QUESTIONABLE_SCORE, PlayerOutlook, Projector
+from sportstools.projections.outlook import (
+    QUESTIONABLE_SCORE,
+    PlayerOutlook,
+    Projector,
+    no_statistics_note,
+)
 from sportstools.projections.spread import BASELINE_SPREAD_SCALE, DEFAULT_SPREAD
 from sportstools.sleeper.models import League, Player, ScoringSettings
 from tests.fakes import league_json, players_json, standard_dataset
@@ -290,3 +295,15 @@ def test_the_questionable_reason_says_how_much_was_cut() -> None:
     )
     assert replace(receiver, questionable_cut=0.04).questionable_reason() is None
     assert replace(receiver, questionable_cut=0.0).questionable_reason() is None
+
+
+def test_a_season_has_a_note_until_nflverse_has_statistics_of_it() -> None:
+    projector = Projector(standard_dataset())
+
+    # The made-up results are all of 2026.
+    assert projector.season_notes(2026) == ()
+    assert projector.season_notes(2027) == (no_statistics_note(2027),)
+    assert no_statistics_note(2027) == (
+        "nflverse has no statistics of the 2027 season yet, so the projections rest on last "
+        "season's games, and a player without any, such as a rookie, has no projection."
+    )

@@ -75,17 +75,19 @@ def flagged(count: int) -> tuple[Alert, ...]:
     )
 
 
-def reports(
+def reports(  # noqa: PLR0913 - each part of the digest is named
     teams: Sequence[tuple[LeagueLineup, Advice | None] | TeamAdvice],
     matchups: Sequence[TeamMatchup] = (),
     titles: Sequence[TeamPlayoffs] = (),
     alerts: Sequence[TeamAlerts] = (),
     data_age: DataAge | None = None,
+    *,
+    season_notes: Sequence[str] = (),
 ) -> Notification | None:
     """The digest of week 15 from the start/sit calls, chances and alerts given."""
     calls = [team if isinstance(team, TeamAdvice) else TeamAdvice(*team) for team in teams]
     return digest(
-        Report(2026, 15, NOW, calls, data_age=data_age),
+        Report(2026, 15, NOW, calls, data_age=data_age, season_notes=season_notes),
         MatchupReport(2026, 15, NOW, matchups),
         PlayoffsReport(2026, 15, NOW, titles),
         AlertReport(GameWeek(SCHEDULE, 2026, 15, NOW), alerts, None),
@@ -224,6 +226,18 @@ def test_with_statuses_that_may_be_out_of_date_the_digest_starts_with_the_warnin
     assert flagged_calls.body == unknown.body
     assert current is not None
     assert current.body == "Main League: No changes to make."
+
+
+def test_what_the_projections_rest_on_comes_before_the_leagues() -> None:
+    main, notes = league("Main League"), ["The projections rest on last season's games."]
+
+    current = reports([(main, SET)], season_notes=notes)
+    unknown = reports([(main, SET)], data_age=DataAge(NOW, statuses_as_of=None), season_notes=notes)
+
+    assert current is not None
+    assert current.body == f"{notes[0]}\nMain League: No changes to make."
+    assert unknown is not None
+    assert unknown.body == f"WARNING: {TEAM_WARNING}\n{current.body}"
 
 
 def test_the_title_counts_every_league_s_changes_and_alerts() -> None:

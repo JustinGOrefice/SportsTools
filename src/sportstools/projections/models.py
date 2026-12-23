@@ -94,3 +94,13 @@ class Dataset:
     # The players on injured reserve in the latest week of nflverse's weekly rosters, by
     # Sleeper id, with the week each went on it. Empty when not known.
     reserve: Mapping[str, Placement] = field(default_factory=dict)
+
+    def has_statistics(self, season: int) -> bool:
+        """Whether there is a game log of the season. nflverse has none of a season before its
+        first game, and for some hours after it."""
+        return any(log.season == season for logs in self.logs.values() for log in logs)
+
+    def statistics_due(self, season: int) -> bool:
+        """Whether a game of the season has been played and its statistics are not here yet."""
+        played = any(game.season == season and game.played for game in self.schedule.games)
+        return played and not self.has_statistics(season)

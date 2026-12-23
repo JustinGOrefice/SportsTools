@@ -3,7 +3,13 @@ from dataclasses import replace
 
 import pytest
 
-from sportstools.backtest.replay import finished_weeks, replay, replay_season, season_window
+from sportstools.backtest.replay import (
+    finished_weeks,
+    graded_weeks,
+    replay,
+    replay_season,
+    season_window,
+)
 from sportstools.projections.base import StatProjection
 from sportstools.projections.baseline import Baseline
 from sportstools.projections.models import Dataset, Game, GameLog, Schedule
@@ -60,6 +66,21 @@ def test_finished_weeks_leave_out_a_week_with_a_game_still_to_play() -> None:
     assert finished_weeks(schedule, 2026, first_week=2) == [2, 4]
     assert finished_weeks(schedule, 2025) == [1, 2, 3, 4]
     assert finished_weeks(schedule, 2024) == []
+
+
+def test_a_finished_week_is_not_graded_before_the_season_s_statistics_are_out() -> None:
+    dataset = season_dataset(weeks=4, unplayed=3)
+    logs = {
+        player_id: [log for log in player_logs if log.season == 2025]
+        for player_id, player_logs in dataset.logs.items()
+    }
+    waiting = replace(dataset, logs=logs)
+
+    assert graded_weeks(dataset, 2026) == [1, 2, 4]
+    assert graded_weeks(dataset, 2026, first_week=2) == [2, 4]
+    assert finished_weeks(waiting.schedule, 2026) == [1, 2, 4]
+    assert graded_weeks(waiting, 2026) == []
+    assert replay_season(waiting, 2026, SCORING) == []
 
 
 def test_a_week_is_replayed_as_the_weekly_commands_would_have_projected_it() -> None:

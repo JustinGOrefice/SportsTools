@@ -1,5 +1,5 @@
 import { paths } from "./api";
-import { Loaded, Prose, ReloadButton, Tag, WeekPicker } from "./components";
+import { Loaded, Notes, Prose, ReloadButton, Tag, WeekPicker } from "./components";
 import { plural } from "./format";
 import { links } from "./router";
 import type { Overview, TeamSummary } from "./types";
@@ -61,11 +61,14 @@ function Leagues({ overview, week }: { overview: Overview; week: number | undefi
       {overview.teams.length === 0 ? (
         <p>You have no NFL leagues on Sleeper this season.</p>
       ) : (
-        <ul className="cards">
-          {overview.teams.map((team) => (
-            <TeamCard key={team.league.league_id} team={team} week={week} />
-          ))}
-        </ul>
+        <>
+          <ul className="cards">
+            {overview.teams.map((team) => (
+              <TeamCard key={team.league.league_id} team={team} week={week} />
+            ))}
+          </ul>
+          {overview.notes.length > 0 && <Notes notes={overview.notes} />}
+        </>
       )}
     </>
   );

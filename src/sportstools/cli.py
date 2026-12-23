@@ -503,14 +503,14 @@ def format_outlooks(entry: LeagueLineup, outlooks: Sequence[PlayerOutlook], week
     return "\n".join(lines)
 
 
-def show_projections(
-    lineups: Sequence[LeagueLineup], outlooks: Sequence[Sequence[PlayerOutlook]], week: int
-) -> int:
+def show_projections(context: Week, lineups: Sequence[LeagueLineup]) -> int:
+    outlooks = [roster_outlooks(context, entry) for entry in lineups]
     sections = [
-        format_outlooks(entry, team, week) for entry, team in zip(lineups, outlooks, strict=True)
+        format_outlooks(entry, team, context.week)
+        for entry, team in zip(lineups, outlooks, strict=True)
     ]
     print("\n\n".join(sections))
-    print(f"\n{PROJECTION_NOTES}\n{ATTRIBUTION}")
+    print("\n" + "\n".join((PROJECTION_NOTES, *context.season_notes, ATTRIBUTION)))
     return 0
 
 
@@ -632,8 +632,7 @@ def run_week(
 ) -> int:
     """The commands that look at one week, from projections to the digest."""
     if args.command == "projections":
-        outlooks = [roster_outlooks(context, entry) for entry in lineups]
-        return show_projections(lineups, outlooks, context.week)
+        return show_projections(context, lineups)
     if args.command == "exposure":
         return show_exposure(context, lineups, settings)
     if args.command == "digest":

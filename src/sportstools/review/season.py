@@ -10,7 +10,7 @@ The command line calls this, and the web service can call the same function.
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from sportstools.backtest.replay import finished_weeks, replay_season
+from sportstools.backtest.replay import graded_weeks, replay_season
 from sportstools.projections.models import Dataset, GameLog
 from sportstools.projections.sources import source_factory
 from sportstools.review.lineups import Idle, WeekReview, review_week
@@ -111,7 +111,7 @@ class Past:
 
     dataset: Dataset
     season: int
-    # Every finished week of the season, in order.
+    # Every finished week of the season, in order. None until its statistics are out.
     finished: Sequence[int]
     # The weeks to review: all of them, or the one asked for. Empty when there is none.
     weeks: Sequence[int]
@@ -121,7 +121,7 @@ class Past:
 
 def past_weeks(dataset: Dataset, season: int, source: str, week: int | None = None) -> Past:
     """The finished weeks of a season, to review them all or only the one asked for."""
-    finished = finished_weeks(dataset.schedule, season)
+    finished = graded_weeks(dataset, season)
     weeks = [number for number in finished if week is None or number == week]
     return Past(dataset, season, finished, weeks, source)
 

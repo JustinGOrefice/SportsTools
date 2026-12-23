@@ -69,8 +69,8 @@ def add_review_command(
     )
 
 
-def _nothing_finished(season: int) -> int:
-    print(f"error: {nothing_finished(season)}", file=sys.stderr)
+def _nothing_finished(past: Past) -> int:
+    print(f"error: {nothing_finished(past)}", file=sys.stderr)
     return 1
 
 
@@ -103,7 +103,7 @@ def run_draft_review(
     if _lineups_only(args, why):
         return 2
     if not past.finished:
-        return _nothing_finished(past.season)
+        return _nothing_finished(past)
     rookies = rookie_years(client, past.season)
     results = Results(past.dataset, past.season, past.finished, rookies)
     report = review_drafts(client, user, lineups, results)
@@ -124,7 +124,7 @@ def run_trade_review(
     if _lineups_only(args, why):
         return 2
     if not past.finished:
-        return _nothing_finished(past.season)
+        return _nothing_finished(past)
     results = Results(past.dataset, past.season, past.finished)
     report = review_trades(client, user, lineups, results)
     print(trade_report.render_text(report))
@@ -144,7 +144,7 @@ def run_waiver_review(
     if _lineups_only(args, why):
         return 2
     if not past.finished:
-        return _nothing_finished(past.season)
+        return _nothing_finished(past)
     results = Results(past.dataset, past.season, past.finished)
     report = review_waivers(client, user, lineups, results)
     print(waiver_report.render_text(report))
@@ -169,7 +169,7 @@ def run_review(
     report = review_season(client, user, lineups, past)
     if not report.weeks:
         if args.week is None:
-            return _nothing_finished(past.season)
+            return _nothing_finished(past)
         print(
             f"error: {not_finished(past.season, args.week)} Pass --week to choose another.",
             file=sys.stderr,

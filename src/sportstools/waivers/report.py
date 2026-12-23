@@ -139,6 +139,8 @@ class WaiverReport:
     teams: Sequence[TeamWaivers]
     # The notes, in the order they are shown, which depend on the source of the projections.
     notes: Sequence[str] = FOOTNOTES
+    # What to say of the projections while nflverse has no statistics of the season yet.
+    season_notes: Sequence[str] = ()
 
 
 def weeks_label(weeks: Sequence[int]) -> str:
@@ -265,7 +267,7 @@ def _text_team(team: TeamWaivers, week: int) -> str:
 def render_text(report: WaiverReport) -> str:
     """The waiver targets for the terminal."""
     sections = [_text_team(team, report.week) for team in report.teams]
-    notes = "\n".join((*report.notes, ATTRIBUTION))
+    notes = "\n".join((*report.notes, *report.season_notes, ATTRIBUTION))
     return "\n\n".join([*sections, notes])
 
 

@@ -1,11 +1,12 @@
 """Every page of the web app in week 1 of a season nflverse has no statistics of yet: what
-the service answers.
+the service answers, before the first game and the morning after it.
 
 The engine loads its data as it does for the owner, through the real `nflreadpy`, with only
 Sleeper and nflverse's download server stood in for. Nothing here is real league data.
 """
 
 from collections.abc import Callable
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -16,11 +17,13 @@ from fastapi.testclient import TestClient
 from sportstools.api import engine as engine_module
 from sportstools.api.engine import Engine
 from sportstools.backtest.command import standard_rules
+from sportstools.projections.nflverse import DUE_MAX_AGE
 from tests.api.builders import FROM_APP, Recorder, leagues_from, make_client, make_settings
 from tests.fakes import LEAGUE_ID
 from tests.new_season import (
     FRIDAY,
     LAST,
+    NOTE,
     SCHEDULE,
     SEASON,
     STATS,
@@ -28,6 +31,9 @@ from tests.new_season import (
     frame,
     new_season_files,
     new_season_sleeper,
+    opener_stats,
+    opening_night_rows,
+    opening_night_sleeper,
     schedule_rows,
 )
 
@@ -65,6 +71,12 @@ WEEKLY: dict[str, tuple[Callable[[Any], object], object]] = {
     ),
 }
 REVIEWS = ["/api/review", "/api/review/draft", "/api/review/trades", "/api/review/waivers"]
+# The one page whose figures are not projections, so says nothing of what those rest on.
+ALERTS = "/api/alerts"
+# What each page answers once the season's first game is over, where it is not the same.
+AFTER_THE_OPENER = {
+    "/api/exposure": [f"{game}, Sun Sep 12, 1:00 PM EDT" for game in ("BUF at MIA", "GB at DET")],
+}
 
 
 @pytest.fixture
@@ -99,6 +111,70 @@ def test_each_weekly_page_answers_from_last_season_s_games(path: str, client: Te
     page = response.json()
     assert (page["season"], page["week"]) == (SEASON, 1)
     assert part(page) == expected
+    assert page["notes"].count(NOTE) == (0 if path == ALERTS else 1)
+
+
+@pytest.fixture
+def opening_night(recorder: Recorder, nflverse: NflverseServer) -> None:
+    """The morning after the season's first game, whose statistics are not out."""
+    recorder.sleeper = leagues_from(opening_night_sleeper(), LAST)
+    nflverse.files[SCHEDULE] = frame(opening_night_rows())
+
+
+@pytest.mark.usefixtures("opening_night")
+@pytest.mark.parametrize("path", WEEKLY)
+def test_each_weekly_page_still_answers_after_the_first_game(path: str, client: TestClient) -> None:
+    part, expected = WEEKLY[path]
+
+    response = client.get(path)
+
+    assert response.status_code == 200
+    page = response.json()
+    assert part(page) == AFTER_THE_OPENER.get(path, expected)
+    assert page["notes"].count(NOTE) == (0 if path == ALERTS else 1)
+
+
+@pytest.mark.usefixtures("opening_night")
+def test_a_player_who_has_played_counts_at_his_points_in_sleeper(client: TestClient) -> None:
+    page = client.get(f"{LEAGUE}/matchup").json()
+
+    starters = page["matchup"]["mine"]["starters"]
+    assert [(starter["points"], starter["label"]) for starter in starters[:2]] == [
+        (31.5, "scored"),
+        (6.4, "scored"),
+    ]
+
+
+@pytest.mark.usefixtures("opening_night")
+def test_the_season_s_statistics_are_read_within_minutes_of_coming_out(
+    recorder: Recorder, nflverse: NflverseServer, client: TestClient
+) -> None:
+    def notes() -> list[str]:
+        found: list[str] = client.get("/api/overview").json()["notes"]
+        return found
+
+    first = notes()
+    asked = len(nflverse.asked)
+    nflverse.files[STATS.format(SEASON)] = frame(opener_stats())
+    recorder.now += timedelta(seconds=DUE_MAX_AGE - 1)
+    # Pages opened one after another do not build the projections again for each.
+    second = notes()
+    assert len(nflverse.asked) == asked
+    recorder.now += timedelta(seconds=1)
+    third = notes()
+
+    assert [first, second, third] == [[NOTE], [NOTE], []]
+
+
+@pytest.mark.parametrize("path", REVIEWS)
+def test_a_review_waits_for_the_statistics_of_a_finished_week(
+    path: str, nflverse: NflverseServer, client: TestClient
+) -> None:
+    nflverse.files[SCHEDULE] = frame(opening_night_rows(played=4))
+
+    page = client.get(path).json()
+
+    assert page["message"] == "No statistics of 2027 are out yet, so there is nothing to review."
 
 
 @pytest.mark.parametrize("path", REVIEWS)
@@ -145,10 +221,12 @@ def test_the_backtest_page_replays_the_season_before(
     ("failure", "played", "said"),
     [
         (requests.exceptions.ConnectionError("no network"), 0, "no network"),
-        # The first game has been played, so its statistics are not still to come.
-        (404, 1, "404 Client Error"),
+        # The same once the first game is over: only a missing file is one still to come.
+        (requests.exceptions.ConnectionError("no network"), 1, "no network"),
+        # A game of week 2 has been played, so the statistics are not still to come.
+        (404, 5, "404 Client Error"),
     ],
-    ids=["no network", "a game played"],
+    ids=["no network", "no network after a game", "week 2 played"],
 )
 def test_any_other_failure_is_a_bad_gateway(  # noqa: PLR0913, PLR0917 - the fixtures and the cases' parts
     failure: int | Exception,

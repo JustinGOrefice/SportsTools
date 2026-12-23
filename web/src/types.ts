@@ -86,6 +86,8 @@ export interface Overview {
   current_week: number;
   generated: string;
   teams: TeamSummary[];
+  /** What to say of the figures while nflverse has no statistics of the season yet. */
+  notes: string[];
 }
 
 export interface LineupPage {

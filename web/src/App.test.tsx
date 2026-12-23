@@ -93,6 +93,24 @@ describe("the dashboard", () => {
     expect(done.querySelector(".tags")).toBeNull();
   });
 
+  it("ends with what the figures rest on when the service says it", async () => {
+    const note = "nflverse has no statistics of the 2027 season yet.";
+    serve({ "/api/overview": { ...overview, notes: [note] } });
+
+    open("");
+
+    expect((await screen.findByText(note)).closest("main footer")).toBeTruthy();
+  });
+
+  it("ends with the leagues when there is nothing to say of the figures", async () => {
+    serve({ "/api/overview": overview });
+
+    open("");
+
+    await screen.findByRole("link", { name: /Synthetic League/ });
+    expect(document.querySelector("main footer")).toBeNull();
+  });
+
   it("says when there are no leagues", async () => {
     serve({ "/api/overview": { ...overview, teams: [] } });
 

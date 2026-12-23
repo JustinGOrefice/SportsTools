@@ -37,6 +37,11 @@ ATTRIBUTION = (
 # nflverse publishes new results overnight, so the built dataset is reused for this long.
 DATASET_MAX_AGE = 6 * 60 * 60
 
+# The statistics of a season's first game are out some hours after it. Until they are, a
+# dataset without them is not kept for the next run, which asks for them again. The web
+# service holds one in memory for this long, so that pages opened together share it.
+DUE_MAX_AGE = 5 * 60
+
 # When the schedule is due to be downloaded again and nflverse cannot be reached, a cached
 # copy up to this old is used in its place, so the lineup alerts still go out. Kickoffs
 # rarely change within a week, but the NFL moves late-season games, so an older copy could
@@ -492,50 +497,57 @@ def _none_yet(error: Exception) -> bool:
     return _not_published(error) or (isinstance(error, ValueError) and error.__cause__ is None)
 
 
-def _not_started(schedule_rows: Iterable[Row], season: int) -> bool:
-    """Whether the schedule shows none of the season's games played, as before its first
-    game, or before the NFL has set its schedule."""
+def _in_first_week(schedule_rows: Iterable[Row], season: int) -> bool:
+    """Whether the schedule shows no game of the season played after week 1, as before its
+    first game and on its opening night, or before the NFL has set its schedule."""
     return not any(
-        row.get("season") == season and row.get("home_score") is not None for row in schedule_rows
+        row.get("season") == season
+        and row.get("home_score") is not None
+        and _number(row.get("week")) > 1
+        for row in schedule_rows
     )
 
 
-def _load_stats(nflreadpy: ModuleType, seasons: list[int], not_started: int | None) -> Any:
-    """nflverse's frame of player statistics for these seasons, the newest last.
+def _load_stats(
+    nflreadpy: ModuleType, seasons: list[int], *, first_week: bool
+) -> tuple[Any, int | None]:
+    """nflverse's frame of player statistics for these seasons, the newest last, and the
+    season it has none of yet, if there is one.
 
-    nflverse publishes a season's statistics once games are played, so the newest season has
-    no rows yet, and the earlier ones are all there is, when its file is missing and it is
-    `not_started`. Every other failure is raised: a file missing once a game has been played,
-    or for an earlier season, is not one that is still to come.
+    nflverse publishes a season's statistics once games are played, and not at once. So a
+    missing file is one still to come when it is the newest season's and that season is in
+    its `first_week`, and the earlier seasons are then all there is. Every other failure is
+    raised: a file missing once a game of a later week has been played, or for an earlier
+    season, is not one that is still to come.
     """
-    earlier = seasons[:-1]
+    earlier, newest = seasons[:-1], seasons[-1]
     try:
-        return nflreadpy.load_player_stats(seasons)
+        return nflreadpy.load_player_stats(seasons), None
     except ConnectionError as error:
-        if not earlier or seasons[-1] != not_started or not _not_published(error):
+        if not earlier or not first_week or not _not_published(error):
             raise
     # nflreadpy keeps each season's file as it reads it, so the earlier ones are not downloaded
     # again. This fails if the one missing was one of them.
     stats = nflreadpy.load_player_stats(earlier)
-    logger.info("nflverse has no player statistics for %d yet", not_started)
-    return stats
+    logger.info("nflverse has no player statistics for %d yet", newest)
+    return stats, newest
 
 
 def _load_each_season(
-    name: str, load: Callable[[list[int]], Any], seasons: Iterable[int], not_started: int | None
+    name: str, load: Callable[[list[int]], Any], seasons: Iterable[int], awaited: int | None
 ) -> list[Any]:
     """What `load` reads of nflverse's `name` for each season that can be read.
 
     nflreadpy refuses the whole call when one season cannot be read, so each season is asked
-    for alone and the others are kept. A season left out is warned about, unless it has not
-    started and there is nothing to read yet.
+    for alone and the others are kept. A season left out is warned about, unless it is the
+    `awaited` one, which has no statistics yet, and there is nothing to read of it yet.
     """
     frames = []
     for season in seasons:
         try:
             frames.append(load([season]))
         except _download_errors() as error:
-            if season == not_started and _none_yet(error):
+            if season == awaited and _none_yet(error):
                 logger.info("nflverse has no %s for %d yet", name, season)
                 continue
             logger.warning(
@@ -551,7 +563,7 @@ def _rows(frames: Iterable[Any]) -> Iterator[Row]:
 
 
 def _load_snap_shares(
-    nflreadpy: ModuleType, seasons: list[int], not_started: int | None
+    nflreadpy: ModuleType, seasons: list[int], awaited: int | None
 ) -> dict[SnapKey, float]:
     """The snap shares for these seasons, without those of a season that cannot be read.
 
@@ -562,7 +574,7 @@ def _load_snap_shares(
         "snap counts",
         lambda asked: nflreadpy.load_snap_counts(asked).select(SNAP_COLUMNS),
         [season for season in seasons if season >= SNAP_FIRST_SEASON],
-        not_started,
+        awaited,
     )
     if not frames:
         return {}
@@ -576,7 +588,7 @@ def _load_snap_shares(
     return snap_shares(_rows(frames), players.iter_rows(named=True))
 
 
-def _load_injuries(nflreadpy: ModuleType, seasons: list[int], not_started: int | None) -> list[Row]:
+def _load_injuries(nflreadpy: ModuleType, seasons: list[int], awaited: int | None) -> list[Row]:
     """The injury reports for these seasons, without those of a season that cannot be read.
 
     Only the usage model reads them, to hand an absent player's chances to his
@@ -589,10 +601,10 @@ def _load_injuries(nflreadpy: ModuleType, seasons: list[int], not_started: int |
         return loaded.select([*INJURY_COLUMNS, *changed])
 
     wanted = [season for season in seasons if season >= INJURY_FIRST_SEASON]
-    return list(_rows(_load_each_season("injury reports", load, wanted, not_started)))
+    return list(_rows(_load_each_season("injury reports", load, wanted, awaited)))
 
 
-def _load_rosters(nflreadpy: ModuleType, seasons: list[int], not_started: int | None) -> list[Row]:
+def _load_rosters(nflreadpy: ModuleType, seasons: list[int], awaited: int | None) -> list[Row]:
     """The weekly rosters for the latest of these seasons, the only one whose injured
     reserve the commands use. Empty when they cannot be read.
     """
@@ -602,10 +614,16 @@ def _load_rosters(nflreadpy: ModuleType, seasons: list[int], not_started: int | 
                 "weekly rosters",
                 lambda asked: nflreadpy.load_rosters_weekly(asked).select(ROSTER_COLUMNS),
                 seasons[-1:],
-                not_started,
+                awaited,
             )
         )
     )
+
+
+def dataset_max_age(dataset: Dataset, season: int) -> float:
+    """How long a dataset built for `season` is used before nflverse is asked again, in
+    seconds: not for long while the statistics of the season's first game are due."""
+    return DUE_MAX_AGE if dataset.statistics_due(season) else DATASET_MAX_AGE
 
 
 def load_dataset(
@@ -614,9 +632,9 @@ def load_dataset(
     """Download, or read from the cache, what the projections need for these seasons, in
     order.
 
-    The dataset says when it was built. Until the latest season's first game it may have no
-    statistics, and the dataset then holds its schedule and the seasons before. Raises
-    NflverseError if a download fails otherwise or cannot be read.
+    The dataset says when it was built. nflverse may have no statistics of the latest season
+    until some hours after its first game, and the dataset then holds its schedule and the
+    seasons before. Raises NflverseError if a download fails otherwise or cannot be read.
     """
     # The 4 marks the cached shape that holds snap shares, absences and injured reserve.
     key = f"nflverse-dataset:4:{','.join(str(season) for season in seasons)}"
@@ -633,8 +651,9 @@ def load_dataset(
     try:
         schedules = nflreadpy.load_schedules(seasons).select(SCHEDULE_COLUMNS)
         schedule_rows = list(schedules.iter_rows(named=True))
-        not_started = seasons[-1] if _not_started(schedule_rows, seasons[-1]) else None
-        stats = _load_stats(nflreadpy, seasons, not_started).select(STAT_FRAME_COLUMNS)
+        first_week = _in_first_week(schedule_rows, seasons[-1])
+        stats, awaited = _load_stats(nflreadpy, seasons, first_week=first_week)
+        stats = stats.select(STAT_FRAME_COLUMNS)
         ids = nflreadpy.load_ff_playerids().select("gsis_id", "sleeper_id")
     except _download_errors() as error:
         # The page or command says why in words, where an error of polars' own would
@@ -644,11 +663,13 @@ def load_dataset(
         stats.iter_rows(named=True),
         schedule_rows,
         ids.iter_rows(named=True),
-        _load_snap_shares(nflreadpy, seasons, not_started),
-        injury_rows=_load_injuries(nflreadpy, seasons, not_started),
-        roster_rows=_load_rosters(nflreadpy, seasons, not_started),
+        _load_snap_shares(nflreadpy, seasons, awaited),
+        injury_rows=_load_injuries(nflreadpy, seasons, awaited),
+        roster_rows=_load_rosters(nflreadpy, seasons, awaited),
     )
-    cache.set(key, dataset_to_json(dataset))
+    # Statistics that are due may be out by the next run, which then asks for them again.
+    if not dataset.statistics_due(seasons[-1]):
+        cache.set(key, dataset_to_json(dataset))
     return replace(dataset, fetched_at=datetime.fromtimestamp(fetched_at, UTC))
 
 
