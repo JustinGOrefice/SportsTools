@@ -313,9 +313,11 @@ def retry_after(text: str, now: float) -> timedelta | None:
         if len(digits) > len(str(int(most))):
             return LONGEST_WAIT
         return timedelta(seconds=min(int(digits or "0"), most))
+    # A year too long for a C long raises OverflowError on some Python versions, and
+    # ValueError on others.
     try:
         moment = parsedate_to_datetime(text)
-    except ValueError:
+    except ValueError, OverflowError:
         return None
     # An HTTP date is in GMT, so one that names no zone, as "-0000" does, is taken as GMT.
     if moment.tzinfo is None:

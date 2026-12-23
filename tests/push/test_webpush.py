@@ -314,7 +314,9 @@ def test_a_subscription_that_has_ended_is_gone(status: int) -> None:
     ],
 )
 def test_an_answer_that_may_pass_is_one_to_try_again(status: int, reason: str) -> None:
-    assert deliver(PushService(status)) == Delivery(Outcome.FAILED, reason)
+    delivery = deliver(PushService(status))
+
+    assert delivery == Delivery(Outcome.FAILED, reason)
 
 
 @pytest.mark.parametrize(
@@ -332,7 +334,9 @@ def test_an_answer_that_may_pass_is_one_to_try_again(status: int, reason: str) -
     ],
 )
 def test_a_refusal_that_sending_again_cannot_change_says_why(status: int, reason: str) -> None:
-    assert deliver(PushService(status)) == Delivery(Outcome.REFUSED, reason)
+    delivery = deliver(PushService(status))
+
+    assert delivery == Delivery(Outcome.REFUSED, reason)
 
 
 # What a push service that takes no more for now says.
@@ -381,15 +385,36 @@ def test_a_push_service_that_takes_no_more_for_now_says_how_long_to_wait(
         ("1.5", None),
         ("\u0661\u0662", None),
         ("Fri, 32 Dec 2026 14:40:00 GMT", None),
+        # A year too long for a C long.
+        ("Mon, 01 Jan 99999999999999999999 00:00:00 GMT", None),
         ("next week", None),
     ],
 )
 def test_a_retry_after_is_seconds_or_a_date(text: str, wait: timedelta | None) -> None:
-    assert retry_after(text, NOW) == wait
+    read = retry_after(text, NOW)
+
+    assert read == wait
+
+
+def test_a_retry_after_whose_year_python_cannot_hold_is_no_wait(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Some Python versions raise OverflowError for a year too long for a C long, where
+    # 3.15.2 raises ValueError, and a push service's bad header would stop the watch.
+    def overflow(text: str) -> datetime:
+        raise OverflowError(text)
+
+    monkeypatch.setattr("sportstools.push.webpush.parsedate_to_datetime", overflow)
+
+    read = retry_after("Mon, 01 Jan 99999999999999999999 00:00:00 GMT", NOW)
+
+    assert read is None
 
 
 def test_now_is_the_time_the_retry_after_dates_count_from() -> None:
-    assert datetime.fromtimestamp(NOW, UTC) == datetime(2026, 12, 11, 14, 40, tzinfo=UTC)
+    now = datetime.fromtimestamp(NOW, UTC)
+
+    assert now == datetime(2026, 12, 11, 14, 40, tzinfo=UTC)
 
 
 def test_a_push_service_that_cannot_be_reached_says_so() -> None:
