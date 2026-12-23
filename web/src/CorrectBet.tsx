@@ -227,7 +227,16 @@ export function CorrectBet({
         {text("placed_time", { type: "time", hinted: true })}
       </Field>
       <Field id={`${id}-note`} label="Note">
-        {text("note")}
+        {/* Not an input, which would run the lines of a longer note together. */}
+        <textarea
+          id={`${id}-note`}
+          rows={2}
+          autoComplete="off"
+          value={boxes.note}
+          onChange={(event) => {
+            set("note", event.target.value);
+          }}
+        />
       </Field>
       <Field
         id={`${id}-reason`}

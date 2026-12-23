@@ -89,5 +89,6 @@ _DETAILS: tuple[tuple[str, Callable[[Bet, datetime], str]], ...] = (
     ("Profit boost", lambda bet, _: "" if bet.boost is None else f"{bet.boost:g}%"),
     ("Boost cap", lambda bet, _: "" if bet.boost_cap is None else money(bet.boost_cap)),
     ("Placed", lambda bet, now: _seconds(bet.placed, now)),
-    ("Note", lambda bet, _: bet.notes),
+    # A note of more than one line, as from a spreadsheet's cell, is said on one.
+    ("Note", lambda bet, _: " / ".join(bet.notes.splitlines())),
 )

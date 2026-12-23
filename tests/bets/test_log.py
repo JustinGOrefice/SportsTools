@@ -1,4 +1,5 @@
 import re
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -20,6 +21,7 @@ from sportstools.bets.log import (
     write_log,
 )
 from sportstools.bets.models import Bet
+from sportstools.promos.models import PENNSYLVANIA
 from tests.bets.builders import NOW, bet, settled
 
 EXAMPLE = Path(__file__).parents[2] / "bets.example.csv"
@@ -316,6 +318,60 @@ def test_rows_are_shared_out_among_bets_corrected_into_one_another() -> None:
 
     assert [(result.added, result.duplicates) for result in results] == [([], 4)] * 2
     assert (len(more.added), more.duplicates) == (2, 4)
+
+
+@pytest.mark.parametrize(
+    ("stakes", "last"),
+    [
+        # Corrected from 10 to 20, and changed again since in a way no import looks at.
+        ([10, 20], 20),
+        # Put back as it was, and corrected again.
+        ([10, 20], 10),
+        ([10, 20], 30),
+    ],
+)
+def test_a_row_a_bet_was_first_logged_as_is_its_own_whatever_it_became(
+    stakes: list[float], last: float
+) -> None:
+    log = [bet(id=1, stake=last)]
+    earlier = [bet(id=1, stake=stake) for stake in stakes]
+    # Another bet joins the file, alike but for the stake the first was once corrected to.
+    file = [bet(id=1, stake=10), bet(id=2, stake=20)]
+
+    kept = [merge(log, rows, earlier=earlier) for rows in (file, file[::-1])]
+    gone = [merge([], rows, [1], log, [*earlier, *log]) for rows in (file, file[::-1])]
+
+    assert [[added.stake for added in result.added] for result in (*kept, *gone)] == [[20]] * 4
+    assert [(result.duplicates, result.removed) for result in (*kept, *gone)] == [
+        (1, 0),
+        (1, 0),
+        (0, 1),
+        (0, 1),
+    ]
+
+
+def test_each_bet_keeps_its_own_first_row_when_another_came_to_read_like_it() -> None:
+    log = [bet(id=1, stake=20), bet(id=2, stake=30)]
+    earlier = [bet(id=1, stake=10), bet(id=2, stake=20)]
+
+    for stakes in ([10, 20, 20], [20, 10, 20], [20, 20, 10]):
+        file = [bet(id=number, stake=stake) for number, stake in enumerate(stakes, 1)]
+        result = merge(log, file, earlier=earlier)
+
+        assert ([added.stake for added in result.added], result.duplicates) == ([20], 2)
+
+
+def test_an_import_knows_a_bet_as_the_log_writes_it() -> None:
+    # The hour the clocks go back over: the log has the time at its offset, and a file typed in
+    # Eastern time in the zone, which are equal to none of each other's.
+    placed = datetime(2026, 11, 1, 1, 30, tzinfo=PENNSYLVANIA)
+    logged = bet(placed=placed.isoformat(), boost=33.33333333)
+    typed = bet(placed=placed.replace(microsecond=500000), boost=33.33333333333)
+
+    result = merge([logged], [typed])
+
+    assert logged.placed != typed.placed
+    assert (result.added, result.duplicates) == ([], 1)
 
 
 def test_an_import_leaves_out_a_bet_corrected_and_then_removed() -> None:

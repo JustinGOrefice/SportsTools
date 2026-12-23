@@ -285,6 +285,18 @@ describe("correcting a bet", () => {
     expect(body).toEqual({ ...VERSION, placed });
   });
 
+  it("keeps the lines of a note of more than one", async () => {
+    const note = "First line\nsecond line";
+
+    const body = await sentFor(detailsOf(3, { note }), () => {
+      // An input's box would run the lines together, and send them so.
+      expect(card(COWBOYS).getByLabelText("Note")).toHaveProperty("value", note);
+      type(COWBOYS, "Note", `${note}, checked`);
+    });
+
+    expect(body).toEqual({ ...VERSION, note: "First line\nsecond line, checked" });
+  });
+
   it("sends that the stake was a bonus bet once the box is ticked, and nothing once it is put back", async () => {
     const body = await sentFor(detailsOf(3, {}), () => {
       fireEvent.click(card(COWBOYS).getByLabelText("The stake was a bonus bet"));

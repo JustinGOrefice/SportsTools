@@ -1030,7 +1030,8 @@ def correct_bet(  # noqa: PLR0913 - `shown` and `fields` say where the bet was c
             "shows as it is: correct it again if it still needs it."
         )
     changed = _corrected(bet, values, fields)
-    if changed == bet:
+    # As the log writes it: a figure typed with more digits than that changes nothing.
+    if version(changed) == version(bet):
         return f"Bet #{bet.id} reads that way already, so nothing was changed: {pick(bet)}"
     _check_correction(bet, changed, now, fields)
     why = " ".join((reason or "").split())
@@ -1083,6 +1084,12 @@ def _check_correction(bet: Bet, changed: Bet, now: datetime, fields: Fields) -> 
         _check_line(changed.market, changed.selection, changed.player, changed.point, fields)
     if changed.placed == bet.placed:
         return
+    # First, so a day typed wrong before a game is not taken for a bet placed in play.
+    if changed.placed > now:
+        raise BetLogError(
+            f"bet #{bet.id} cannot have been placed at a time still to come, so it was left as "
+            f"it was. Correct {fields.placed.name}."
+        )
     picks = changed.legs if changed.is_parlay else (changed,)
     for each in picks:
         if each.event_id is None or each.kickoff is None or changed.placed < each.kickoff:
@@ -1091,11 +1098,6 @@ def _check_correction(bet: Bet, changed: Bet, now: datetime, fields: Fields) -> 
             f"{each.event} kicked off {when(each.kickoff, now.tzinfo, now)}, and a bet matched "
             f"to its game is placed before then, so bet #{bet.id} was left as it was. If it was "
             "placed in play, remove it and add it again with the game in your own words."
-        )
-    if changed.placed > now:
-        raise BetLogError(
-            f"bet #{bet.id} cannot have been placed at a time still to come, so it was left as "
-            f"it was. Correct {fields.placed.name}."
         )
 
 
@@ -1147,11 +1149,19 @@ def _close_now(bet: Bet, changed: Bet, now: datetime, fields: Fields) -> list[st
         if changed.is_open and capturable(changed) != capturable(bet):
             return [_closing_hint(changed, None, now, fields)]
         return []
-    if changed.legs:
+    if _legs_priced(bet):
         text = "Its legs' closing prices were cleared, since they were read at the other book."
+        if not changed.is_open:
+            return [f"{text} They cannot be read again: the bet has settled."]
     else:
         text = "Its closing price was cleared, since it was read for the bet as it was."
     return [f"{text} {_read_again(changed, now, fields)}"]
+
+
+def _legs_priced(bet: Bet) -> bool:
+    """Whether a closing price was read for any leg of the bet. An imported parlay can have
+    one of its own instead, which came with it."""
+    return any(leg.closing_odds is not None for leg in bet.legs)
 
 
 def _read_again(bet: Bet, now: datetime, fields: Fields) -> str:
@@ -1160,6 +1170,10 @@ def _read_again(bet: Bet, now: datetime, fields: Fields) -> str:
         return "It cannot be read again: the bet has settled."
     if any(leg.kickoff <= now for leg in bet.legs):
         return "The parlay gets no closing price: a leg's game has kicked off since."
+    if complete(bet) and not same_game(bet):
+        by_game = any(target.by_game for target in targets(bet))
+        step = fields.steps.close_props if by_game else fields.steps.close
+        return f"{step} within an hour of each leg's kickoff to read its closing price."
     waiting = parlay_waiting(bet, now, steps=fields.steps)
     return waiting or _closing_hint(bet, None, now, fields)
 
@@ -1170,7 +1184,8 @@ def close_at_stake(bet: Bet, now: datetime) -> str | None:
     if not has_close(bet):
         return None
     if bet.is_parlay:
-        text = "Changing the book clears its legs' closing prices"
+        prices = "its legs' closing prices" if _legs_priced(bet) else "its closing price"
+        text = f"Changing the book clears {prices}"
         game = "a leg's game"
         gone = any(leg.kickoff <= now for leg in bet.legs)
     else:
@@ -1409,7 +1424,7 @@ def settle_bet(  # noqa: PLR0913 - each is one of `bets settle`'s options, by na
     if bet.is_open:
         write_log(path, replace(bets, changed))
         return f"Settled bet #{changed.id} as {result}: {pick(changed)}\n    It {_ended(changed)}."
-    if changed == bet:
+    if version(changed) == version(bet):
         return f"Bet #{bet.id} has settled as {bet.result} already: {pick(bet)}"
     what = _what_changes(bet, changed)
     if not why:
@@ -1466,13 +1481,12 @@ def _moved(bet: Bet, changed: Bet, now: datetime) -> list[str]:
     """When a settled bet counts from once it is changed, as a line of the answer, if that
     moved, and the year's summary it moved to, if it left one year for another: nothing if
     it stayed."""
-    if changed.counted_on == bet.counted_on:
-        return []
     zone = now.tzinfo
-    line = (
-        f"    It counts from {when(changed.counted_on, zone, now)}, in place of "
-        f"{when(bet.counted_on, zone, now)}"
-    )
+    was, is_now = (when(each.counted_on, zone, now) for each in (bet, changed))
+    # The minute is as near as it is said, so a time placed corrected by seconds stays.
+    if is_now == was:
+        return []
+    line = f"    It counts from {is_now}, in place of {was}"
     before, after = year_of(bet), year_of(changed)
     if before != after:
         line += f", so in {after}'s summary, not {before}'s"
@@ -1538,8 +1552,10 @@ def name_player(  # noqa: PLR0913 - `fields` names the caller's steps in its ans
     changed = without_stale_close(bet, changed)
     with kept(path, correction(bet, "", now)):
         write_log(path, replace(bets, changed))
-    lines = [f"{named} in place of {bet.player}: {pick(changed)}"]
-    lines += _close_now(bet, changed, now, fields)
+    closing = _close_now(bet, changed, now, fields)
+    if not closing and changed.is_open and not has_close(changed):
+        closing = [_closing_hint(changed, None, now, fields)]
+    lines = [f"{named} in place of {bet.player}: {pick(changed)}", *closing]
     return "\n".join([*lines, _earlier_row(path, "")])
 
 

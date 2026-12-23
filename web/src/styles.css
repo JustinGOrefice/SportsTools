@@ -150,6 +150,7 @@ button[aria-pressed="true"] {
 select,
 .price-check input,
 .bet-form input:not([type="radio"], [type="checkbox"]),
+.bet-form textarea,
 .settle input,
 .login input {
   background: var(--card);
@@ -451,6 +452,7 @@ footer {
 
 .bet-form input:not([type="radio"], [type="checkbox"]),
 .bet-form select,
+.bet-form textarea,
 .settle input,
 .settle select,
 .remove input {

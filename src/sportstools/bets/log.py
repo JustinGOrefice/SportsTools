@@ -19,7 +19,7 @@ import tempfile
 from collections import deque
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TypeVar
 
@@ -232,8 +232,8 @@ def merge(
     A bet accounts for its row as it is now, or as any of `earlier`, the rows the history
     keeps of it from before a change. So importing the file a bet came from, after its stake
     was corrected, does not add it again with the wrong one. The rows are shared out among
-    the bets so that as many as can be are left out, those a bet has been corrected from
-    first (`_accounted`).
+    the bets so that as many as can be are left out, and each bet's own first row always is
+    (`_accounted`).
 
     Each bet added is numbered after the log's and `retired`, the numbers of bets taken out.
     """
@@ -264,46 +264,70 @@ def _accounted(
     number of the bet it is. A bet is one row at most: as it is now, or as it was in one of
     `earlier`, which can have rows of other bets too.
 
-    Two bets can come to read alike once one is corrected, so taking each row's first match
-    could leave a row over that another choice would not have: a stake of 10 corrected to 20
-    beside another bet of 20. So a row with no bet left asks the bets it could be whether
-    their rows can move to another, and theirs in turn: a maximum matching, found one row at
-    a time. A row once matched stays matched, so the rows a bet was corrected from go first:
-    those are never to be added again.
+    Each bet first takes the row it was first logged as, the one a file it came from has:
+    that is never added again, whatever became of the bet since. Then it takes one it reads
+    as now, and the rows left are shared out so that as many as can be are taken
+    (`_share`). A row once taken stays taken.
     """
-    reads_as: dict[_Identity, list[int]] = {}
-    numbers = set()
-    for bet in bets:
-        numbers.add(bet.id)
-        reads_as.setdefault(_identity(bet), []).append(bet.id)
-    corrected_from = set()
-    for bet in earlier:
-        if bet.id in numbers:
-            corrected_from.add(_identity(bet))
-            reads_as.setdefault(_identity(bet), []).append(bet.id)
     keys = [_identity(bet) for bet in incoming]
+    places: dict[_Identity, deque[int]] = {}
+    for place, identity in enumerate(keys):
+        places.setdefault(identity, deque()).append(place)
+    now = {bet.id: _identity(bet) for bet in bets}
+    first: dict[int, _Identity] = {}
+    reads_as: dict[_Identity, list[int]] = {}
+    for number, identity in now.items():
+        reads_as.setdefault(identity, []).append(number)
+    for bet in earlier:
+        if bet.id in now:
+            first.setdefault(bet.id, _identity(bet))
+            reads_as.setdefault(_identity(bet), []).append(bet.id)
     row_of: dict[int, int] = {}
     bet_of: dict[int, int] = {}
-    for place in sorted(range(len(keys)), key=lambda place: keys[place] not in corrected_from):
-        reached: dict[int, int] = {}
-        rows = deque([place])
-        while rows:
-            row = rows.popleft()
-            choices = [number for number in reads_as.get(keys[row], ()) if number not in reached]
-            reached.update(dict.fromkeys(choices, row))
-            free = next((number for number in choices if number not in row_of), None)
-            if free is None:
-                rows.extend(row_of[number] for number in choices)
-                continue
-            # Give the free bet to the row that reached it, and that row's own to the next.
-            number: int | None = free
-            while number is not None:
-                row = reached[number]
-                previous = bet_of.get(row)
-                bet_of[row], row_of[number] = number, row
-                number = previous
-            break
+    for reading in (now | first, now):
+        for number, identity in reading.items():
+            if number not in row_of and places.get(identity):
+                place = places[identity].popleft()
+                bet_of[place], row_of[number] = number, place
+    for place in range(len(keys)):
+        if place not in bet_of:
+            _share(place, keys, reads_as, row_of, bet_of)
     return bet_of
+
+
+def _share(
+    place: int,
+    keys: Sequence[_Identity],
+    reads_as: Mapping[_Identity, Sequence[int]],
+    row_of: dict[int, int],
+    bet_of: dict[int, int],
+) -> None:
+    """Find a bet for the row at `place`, if the rows can be shared out among the bets so
+    that it has one and none loses its own.
+
+    Two bets can come to read alike once one is corrected, so each bet's first match could
+    leave a row over that another choice would not: a stake of 10 corrected to 20 beside
+    another bet of 20. So a row with no bet left asks the bets it could be whether their rows
+    can move to another, and theirs in turn: one row's step of a maximum matching.
+    """
+    reached: dict[int, int] = {}
+    rows = deque([place])
+    while rows:
+        row = rows.popleft()
+        choices = [number for number in reads_as.get(keys[row], ()) if number not in reached]
+        reached.update(dict.fromkeys(choices, row))
+        free = next((number for number in choices if number not in row_of), None)
+        if free is None:
+            rows.extend(row_of[number] for number in choices)
+            continue
+        # Give the free bet to the row that reached it, and that row's own to the next.
+        number: int | None = free
+        while number is not None:
+            row = reached[number]
+            previous = bet_of.get(row)
+            bet_of[row], row_of[number] = number, row
+            number = previous
+        return
 
 
 def find(bets: Sequence[Bet], bet_id: int) -> Bet:
@@ -319,19 +343,28 @@ def replace(bets: Sequence[Bet], changed: Bet) -> list[Bet]:
 
 
 def _identity(bet: Bet) -> _Identity:
+    """What an import knows a bet by, as the log keeps it: a time to the second and a figure
+    to the digits it is written with, so a file with more of either is known again. The time
+    is in UTC, since one in the hour the clocks go back over is otherwise equal to none in
+    another zone."""
     return (
-        bet.placed,
+        bet.placed.astimezone(UTC).replace(microsecond=0),
         bet.book,
         bet.event.casefold(),
         bet.market,
         bet.selection.casefold(),
         (bet.player or "").casefold(),
-        bet.point,
-        bet.odds,
-        bet.boost,
+        _as_kept(bet.point),
+        _as_kept(bet.odds),
+        _as_kept(bet.boost),
         bet.stake,
         bet.bonus_bet,
     )
+
+
+def _as_kept(value: float | None) -> float | None:
+    """A line, odds or a boost to the digits `_number` writes it with."""
+    return None if value is None else float(f"{value:.10g}")
 
 
 def _column(name: str) -> str:

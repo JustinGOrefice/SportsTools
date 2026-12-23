@@ -258,6 +258,25 @@ def test_only_the_details_given_change_and_one_given_as_null_is_taken_out(
     assert last.placed == datetime(2026, 12, 9, 20, 15, tzinfo=PENNSYLVANIA)
 
 
+def test_a_boost_taken_out_takes_its_cap_with_it_as_on_the_command_line(
+    client: TestClient, settings: Settings, command_line: Callable[..., tuple[int, list[str]]]
+) -> None:
+    boosted = [bet(boost=50, boost_cap=10)]
+    write_log(settings.bets_file, boosted)
+
+    # The page sends only the box emptied.
+    with_a_cap = edit(client, 1, boost=None, boost_cap=5)
+    response = edit(client, 1, boost=None)
+    (after,) = read_log(settings.bets_file)
+    write_log(settings.bets_file, boosted)
+    code, printed = command_line("edit", "1", "--clear", "boost")
+
+    assert (with_a_cap.status_code, response.status_code, code) == (409, 200, 0)
+    assert with_a_cap.json()["detail"].endswith("A boost cap needs a profit boost.")
+    assert (after.boost, after.boost_cap) == (None, None)
+    assert flat(response.json()["lines"]) == printed
+
+
 def test_a_correction_with_nothing_changed_leaves_the_log_as_it_is(
     client: TestClient, settings: Settings
 ) -> None:
@@ -328,6 +347,8 @@ def test_the_page_says_what_a_correction_does_to_a_closing_price_before_it_is_ma
             # game, and a leg's on a same-game parlay.
             bet(id=5, **(close | {"event_id": None})),
             bet(id=6, **parlay, legs=[leg, leg]),
+            # An imported parlay's own, with no leg that has one.
+            bet(id=7, **parlay, closing_odds=250, closing_seen=THURSDAY),
         ],
     )
     at(SUNDAY)
@@ -348,6 +369,10 @@ def test_the_page_says_what_a_correction_does_to_a_closing_price_before_it_is_ma
             "Changing the book clears its legs' closing prices, which cannot be read again as "
             "the bet is logged."
         ),
+        7: (
+            "Changing the book clears its closing price, which cannot be read again as the bet is "
+            "logged."
+        ),
     }
     assert {number: each["closing"] for number, each in after.items()} == {
         1: None,
@@ -359,6 +384,7 @@ def test_the_page_says_what_a_correction_does_to_a_closing_price_before_it_is_ma
         ),
         5: f"{CHANGES}cannot be read again: the game has kicked off.",
         6: after[4]["closing"],
+        7: before[7]["closing"],
     }
 
 
@@ -392,9 +418,6 @@ class Refusal:
     printed: str
 
 
-IN_PLAY = "If it was placed in play, remove it and add it again with the game in your own words."
-
-
 @pytest.mark.parametrize(
     "refusal",
     [
@@ -416,7 +439,12 @@ IN_PLAY = "If it was placed in play, remove it and add it again with the game in
             ("--placed", "19:42"),
             "--placed: 19:42 is not a date or a time, such as 2026-12-13T13:00",
         ),
-        Refusal({"placed": "2026-12-13T13:30"}, IN_PLAY, ("--placed", "2026-12-13T13:30"), IN_PLAY),
+        Refusal(
+            {"placed": "2026-12-13T13:30"},
+            "at a time still to come, so it was left as it was. Correct Day placed.",
+            ("--placed", "2026-12-13T13:30"),
+            "at a time still to come, so it was left as it was. Correct --placed.",
+        ),
         Refusal(
             {"odds": None}, "The bet needs its odds.", ("--odds", "50"), "at most -100, not 50.0."
         ),
@@ -427,7 +455,7 @@ IN_PLAY = "If it was placed in play, remove it and add it again with the game in
             "A boost cap needs a profit boost.",
         ),
     ],
-    ids=["line", "no day placed", "a time alone", "in play", "odds", "cap"],
+    ids=["line", "no day placed", "a time alone", "a time to come", "odds", "cap"],
 )
 def test_a_refusal_names_the_form_s_boxes_where_the_command_line_names_its_options(
     client: TestClient,

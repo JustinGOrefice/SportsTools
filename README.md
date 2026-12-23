@@ -2087,13 +2087,13 @@ dot, and `bankroll.toml`, so keep any other file of real bets outside the reposi
   was goes to the log's history (below), with when it was corrected and the reason, if
   `--reason` gives one, which a settled bet needs. What a settled bet won or lost is worked
   out again, but a payout that was given, such as a cash-out's, stays, which the answer
-  says: settle the bet again to change it. A closing price is read for one side, so changing
-  the book, the pick, the line or the player clears it, and it can be read again until the
-  game kicks off; a parlay's is made of its legs', so only its book does. A bet matched to
-  its game was placed before kickoff, so a time after it is refused: remove a bet placed in
-  play and add it again with `--event`. So is a time still to come. To correct the game, the sport, the market or a
-  parlay's legs, remove the bet and add it again too. The web app's Bets page corrects a bet
-  as well.
+  says: settle the bet again to change it. A closing price is read for one side, so
+  changing the book, the pick, the line or the player clears it, and it can be read again
+  until the game kicks off; a parlay's is made of its legs', so only its book does. A bet
+  matched to its game was placed before kickoff, so a time after it is refused: remove a
+  bet placed in play and add it again with `--event`. So is a time still to come. To
+  correct the game, the sport, the market or a parlay's legs, remove the bet and add it
+  again too. The web app's Bets page corrects a bet as well.
 - **Removing a bet.** `bets remove 3 --reason "logged twice"` takes a bet logged by
   mistake out of the log, open or settled. It first shows the bet and asks
   `Remove bet #3, because "logged twice"? [y/N]`: only `y` or `yes` then Enter removes it,
@@ -2124,8 +2124,9 @@ dot, and `bankroll.toml`, so keep any other file of real bets outside the reposi
   row copied back into the log without those three puts the bet back. A command given the
   number of a bet removed says when it was removed and why. A new bet's number depends on
   the history, so one that cannot be read stops `bets add`, `bets import`, `bets
-  remove`, `bets edit` and a change of result, naming the file and the line, and `bets
-  remove` says so before it asks. The web app's Bets page removes a bet too.
+  remove`, `bets edit`, `bets player` naming another player in place of one and a change of
+  result, naming the file and the line, and `bets remove` says so before it asks. The web
+  app's Bets page removes a bet too.
 - **Closing-line value.** `bets close` reads the price at your own book for each open bet
   whose game kicks off within the hour, or the minutes `--within` gives, and the fair
   chance across the books at that moment. It costs one credit for each kind of market,
@@ -2138,9 +2139,9 @@ dot, and `bankroll.toml`, so keep any other file of real bets outside the reposi
   beside it. A spread or total with no line gets no closing price.
 - **Closing prices without running anything.** `bets close --watch` keeps running and
   reads each open bet's closing price 10 minutes before its game kicks off, or the minutes
-  `--lead` gives, once a game. It reads the log again every 5 minutes, so a bet you add
-  while it runs is picked up, and every game kicking off at the same time is read in one
-  call. So it costs one credit for each kind of market your open bets are on, for each
+  `--lead` gives, once a game. It reads the log again every 5 minutes, so a bet you add or
+  correct while it runs is picked up, and every game kicking off at the same time is read
+  in one call. So it costs one credit for each kind of market your open bets are on, for each
   kickoff time with an open bet: a week with moneylines and spreads in three NFL kickoff
   windows costs 6 credits, and a bet in every window on all three markets about 20,
   against the free plan's 500 a month. Each read is a fresh one, not one kept from the
@@ -2625,29 +2626,28 @@ code the command line runs, so the two cannot disagree:
   lost before and now. Under every bet, open or settled, **Correct bet** corrects its
   details, as `bets edit` does: the form starts from the bet as the log has it, and only
   the boxes you change are sent. One you empty is taken out, if the bet can do without
-  it. A settled bet needs a reason, and the form says first when changing the book, the
-  pick, the line or the player clears a closing price. **Remove bet** takes a bet logged
-  by mistake out of the log, as `bets remove` does, after asking why: the service keeps
-  its whole row and the reason in the log's history and says what it removed. A bet that
-  changed after the page showed it, such as by settling elsewhere or a closing price
-  read, is not settled, changed, corrected or removed: the page shows it as it is now,
-  with what the service said, to try again if it should still change. A change of
-  result, a correction or a removal keeps what was picked and typed, and Settle keeps
-  the result picked while the bet is still open; one settled elsewhere meanwhile shows
-  the result it has, to pick again, and stays among the open bets until you leave the
-  page. Under an open bet logged in your own words, **Match to its game** looks its game
-  up by a team's name, as `bets link` does, so it can get a closing price, and asks for
-  its line or its player when the bet was logged without one. Under a parlay, **Match
-  leg** matches its legs one at a time, as `bets leg` does, and asks how many legs it
-  has until that is known. Under a prop matched to its game without its player, **Name
-  its player** names it, as `bets player` does. None of them costs credits, and each is
-  offered only while the bet can still get a closing price, before its game kicks off.
-  Above the bets, **Closing prices** says which open bets kick off in the next 60
-  minutes, or which is next. **Read closing prices** reads them, as `bets close` does, and
-  **Read all closing prices** reads the player props and alternate lines as well, as `bets
-  close --props` does. Each button says what its read costs before you press it. What the
-  page says about the log names these buttons and forms where the command line names its
-  commands.
+  it, a boost with its cap. A settled bet needs a reason, and the form says first when
+  changing the book, the pick, the line or the player clears a closing price. **Remove
+  bet** takes a bet logged by mistake out of the log, as `bets remove` does, after asking
+  why: the service keeps its whole row and the reason in the log's history and says what it
+  removed. A bet that changed after the page showed it, such as by settling elsewhere or a
+  closing price read, is not settled, changed, corrected or removed: the page shows it as
+  it is now, with what the service said, to try again if it should still change. A change
+  of result, a correction or a removal keeps what was picked and typed, and Settle keeps
+  the result picked while the bet is still open; one settled elsewhere meanwhile shows the
+  result it has, to pick again, and stays among the open bets until you leave the page.
+  Under an open bet logged in your own words, **Match to its game** looks its game up by a
+  team's name, as `bets link` does, so it can get a closing price, and asks for its line or
+  its player when the bet was logged without one. Under a parlay, **Match leg** matches its
+  legs one at a time, as `bets leg` does, and asks how many legs it has until that is
+  known. Under a prop matched to its game without its player, **Name its player** names it,
+  as `bets player` does. None of them costs credits, and each is offered only while the bet
+  can still get a closing price, before its game kicks off. Above the bets, **Closing
+  prices** says which open bets kick off in the next 60 minutes, or which is next. **Read
+  closing prices** reads them, as `bets close` does, and **Read all closing prices** reads
+  the player props and alternate lines as well, as `bets close --props` does. Each button
+  says what its read costs before you press it. What the page says about the log names
+  these buttons and forms where the command line names its commands.
 - **Review.** What `review` prints, on four tabs. Lineups has, for one league at a time,
   the lineups you set against the best there was each week and the tool's own, with the
   season in a few sentences, the table week by week and what each lineup would have

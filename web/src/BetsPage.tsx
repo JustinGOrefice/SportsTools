@@ -40,21 +40,21 @@ interface Refused {
 
 function BetList({
   bets,
+  said,
   changed,
   removed,
   refused,
 }: {
   bets: BetItem[];
-  changed: () => void;
+  // What the latest change made to each bet here said, by its number, shown above its forms:
+  // matching it, or a parlay's latest leg, to its game, naming its player, settling it,
+  // changing its result or correcting it.
+  said: ReadonlyMap<number, BetChanged>;
+  changed: (betId: number, answer: BetChanged) => void;
   removed: (said: BetChanged) => void;
   refused: (refusal: Refused) => void;
 }) {
   const [openOnly, setOpenOnly] = useState(false);
-  // What the latest change made to each bet here said, by its number, kept in view above its
-  // forms until the page is left: matching it, or a parlay's latest leg, to its game, naming
-  // its player, settling it, changing its result or correcting it. Only the latest shows,
-  // since a later change can make what an earlier one said untrue.
-  const [said, setSaid] = useState<Map<number, BetChanged>>(new Map());
   // The bets settled here, which no longer need a closing price. Nothing asks for a game or a
   // player under one, even when reading the log again fails and it still shows as open.
   const [settled, setSettled] = useState<Set<number>>(new Set());
@@ -82,8 +82,7 @@ function BetList({
       if (bet.open) setKeptHere((now) => new Set(now).add(id));
     };
     const told = (answer: BetChanged) => {
-      setSaid((now) => new Map(now).set(id, answer));
-      changed();
+      changed(id, answer);
     };
     return (
       <>
@@ -180,6 +179,10 @@ function BetList({
 
 function LogTab() {
   const { report, again } = useReport<Bets>(paths.bets);
+  // What the latest change made to each bet here said, by its number, kept in view until the
+  // page is left. Only the latest shows, since a later change can make what an earlier one
+  // said untrue. Reading closing prices here does too, of an open bet told how to get one.
+  const [said, setSaid] = useState<ReadonlyMap<number, BetChanged>>(new Map());
   // What removing a bet said, shown once its card has gone, even when it was the last.
   const [removed, setRemoved] = useState<BetChanged | null>(null);
   // A bet's settling, change of result, correction or removal refused. It shows under the
@@ -209,7 +212,16 @@ function LogTab() {
               <Prose text={page.open} />
             </p>
           )}
-          {page.closing !== null && <ClosingPrices closing={page.closing} onRead={again} />}
+          {page.closing !== null && (
+            <ClosingPrices
+              closing={page.closing}
+              onRead={() => {
+                const open = new Set(page.bets.filter((bet) => bet.open).map((bet) => bet.id));
+                setSaid((now) => new Map([...now].filter(([betId]) => !open.has(betId))));
+                again();
+              }}
+            />
+          )}
           {removed !== null && <Said changed={removed} />}
           {refused !== null && !page.bets.some((bet) => bet.id === refused.betId) && (
             <p className="error" role="alert">
@@ -219,14 +231,16 @@ function LogTab() {
           {page.bets.length > 0 && (
             <BetList
               bets={page.bets}
-              changed={() => {
+              said={said}
+              changed={(betId, answer) => {
+                setSaid((now) => new Map(now).set(betId, answer));
                 // A refusal before a change made here is out of date, so it is not shown
                 // above the list should its bet leave the log later.
                 setRefused(null);
                 again();
               }}
-              removed={(said) => {
-                setRemoved(said);
+              removed={(answer) => {
+                setRemoved(answer);
                 setRefused(null);
                 again();
               }}

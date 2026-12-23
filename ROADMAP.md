@@ -870,8 +870,8 @@ for each step it names:
   `bets player` does. The engine says which bets get the form (`bets/commands.py`,
   `player_to_name`), and the service names no other, so a page loaded before a bet settled
   or its player was named cannot change it. `bets player` can still rename one, and so can
-  Correct bet since 2026-12-23. It now
-  says, for an open bet, how it gets its closing price, as `bets add` and `bets link` do.
+  Correct bet since 2026-12-23. `bets player` now says, for an open bet, how it gets its
+  closing price, as `bets add` and `bets link` do.
 - Lines that the command line and the page share name each step as the place they are
   read in has it (`bets/steps.py`): the closing-line summary, a parlay's count of legs
   matched, what a read of closing prices left unread, and what a bet added or matched
@@ -1594,9 +1594,10 @@ approved first:
   `resettled` cannot read that.
 - A closing price is read for one side at one book, so changing the book, the pick, the
   line or the player clears it, and the form says so first. It can be read again until the
-  game kicks off, and the closing-price watch, which knew a bet by its number and when it
-  was placed, knows it by its side too, so it reads that price again. A parlay's price is
-  made of its legs', so only its book clears theirs.
+  game kicks off. The closing-price watch, which knew a bet by its number and when it was
+  placed, knows it by its side too, so it reads that price again if it looks at the log,
+  every five minutes, before kickoff. A parlay's price is made of its legs', so only its
+  book clears theirs.
 - A bet matched to its game was placed before kickoff, so a time after it is refused, as is
   a time still to come. A bet in the owner's own words can have been placed in play.
 - The form sends the version of the bet the page showed, as settling and removing do, and
@@ -3006,19 +3007,19 @@ told the owner to log the bet with `--event` or to give `--placed`, neither of w
 take ([#156](https://github.com/JustinGOrefice/SportsTools/issues/156)). Since 2026-12-20
 they say what becomes of the bet: one in the owner's own words stays so, without a closing
 price, and a leg goes unmatched, which leaves its parlay without one. A bet placed earlier
-than the log says is corrected in the log's `placed` column, since neither command changes
-it.
+than the log says was corrected in the log's `placed` column, since neither command changes
+it, and since 2026-12-23 is corrected with `bets edit` or Correct bet.
 
 A prop matched to its game but logged without its player was told to add `--player` and
-`--pick`, which no command takes for a bet in the log, since `bets link` refuses one
-matched already ([#157](https://github.com/JustinGOrefice/SportsTools/issues/157)). Since
+`--pick`, which no command took for a bet in the log, since `bets link` refuses one matched
+already ([#157](https://github.com/JustinGOrefice/SportsTools/issues/157)). Since
 2026-12-20 the line names `sportstools bets player N NAME`, which gives the prop its player
 from either the command line or the page. It asks about the side only when the pick is not
-over or under, and points to the log's `selection` column for it, as with `placed`. An over
-or under in a market named as a player prop's, such as `player_pass_yds`, is refused without
-its line even before its player is named, since no command adds the line later. A prop
-whose market is not the provider's key is told so by the field it was typed in:
-`--market` on the command line, Market name on the Bets page.
+over or under, and pointed to the log's `selection` column for it, as with `placed`, until
+`bets edit` could correct both. An over or under in a market named as a player prop's, such
+as `player_pass_yds`, is refused without its line even before its player is named, since no
+command added the line later. A prop whose market is not the provider's key is told so by
+the field it was typed in: `--market` on the command line, Market name on the Bets page.
 
 A parlay could be given a player of its own, with `bets add --player` or `bets player`, and
 then read as if the bet were on him

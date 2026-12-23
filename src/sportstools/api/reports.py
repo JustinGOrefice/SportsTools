@@ -644,8 +644,8 @@ class EditIn(Schema):
 
     Each field but `version` is the option of the same name, and only those given change.
     One given as null is taken out, as `--clear` does, which a bet refuses for what it
-    needs, such as its odds. A refusal names the Correct bet form's boxes, as `EDIT_FORM`
-    does.
+    needs, such as its odds. A boost taken out takes its cap with it, unless a cap is given.
+    A refusal names the Correct bet form's boxes, as `EDIT_FORM` does.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -695,6 +695,8 @@ class EditIn(Schema):
         given = self.model_dump(exclude_unset=True, exclude={"version", "reason"})
         if "note" in given:
             given["note"] = given["note"] or ""
+        if "boost" in given and given["boost"] is None:
+            given.setdefault("boost_cap", None)
         return {_BET_NAMES.get(name, name): value for name, value in given.items()}
 
 

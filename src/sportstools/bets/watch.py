@@ -182,8 +182,9 @@ class Watch:
         self._done: set[Key] = set()
         self._tries: dict[Key, int] = {}
         self._retry_at: dict[Key, datetime] = {}
-        # Those whose price this watch kept in the log.
-        self._kept: set[Key] = set()
+        # Each bet and leg as the log last had it, by its numbers: when it was placed, its
+        # side, and whether it had a closing price.
+        self._seen: dict[tuple[int, int | None], tuple[datetime, Side, bool]] = {}
         self._announced: str | None = None
         # The moves said while the log could not take them, so each is said once.
         self._unkept: set[Key] = set()
@@ -215,7 +216,7 @@ class Watch:
             # The owner may be part way through editing the log. Look again shortly.
             self._tell(f"The bet log cannot be read now, so it is read again shortly. {error}")
             return RECHECK
-        self._reopen_cleared(bets)
+        self._reopen_corrected(bets)
         pending = self._pending(bets, now)
         moves = self._moves(bets, pending, now)
         if moves:
@@ -228,14 +229,31 @@ class Watch:
             return timedelta(0)
         return self._wait(pending, now)
 
-    def _reopen_cleared(self, bets: Iterable[Bet]) -> None:
-        """Forget having read each bet or leg whose price this watch kept and the log no
-        longer has, so it is read again: a bet corrected to another side and then back."""
-        for bet in bets:
-            for target in targets(bet):
-                if target.pick.closing_odds is None and key(target) in self._kept:
-                    self._kept.discard(key(target))
-                    self._done.discard(key(target))
+    def _reopen_corrected(self, bets: Iterable[Bet]) -> None:
+        """Start afresh with each bet or leg that is not on the side the log last had it on,
+        or whose price has gone from the log: it was corrected, perhaps to another side and
+        back to one this watch was done with, and is read again with both its tries."""
+        before = self._seen.copy()
+        for target in self._note(bets):
+            number = (target.bet.id, target.leg)
+            if number not in before:
+                continue
+            *was, had_price = before[number]
+            *now, has_price = self._seen[number]
+            if was == now and (has_price or not had_price):
+                continue
+            self._done.discard(key(target))
+            self._tries.pop(key(target), None)
+            self._retry_at.pop(key(target), None)
+
+    def _note(self, bets: Iterable[Bet]) -> list[Target]:
+        """Remember each open bet and leg as the log has it now, and give them."""
+        open_now = [target for bet in bets for target in targets(bet)]
+        for target in open_now:
+            _, placed, _, _, side = key(target)
+            priced = target.pick.closing_odds is not None
+            self._seen[(target.bet.id, target.leg)] = (placed, side, priced)
+        return open_now
 
     def _pending(self, bets: Iterable[Bet], now: datetime) -> list[Target]:
         """The bets and legs waiting for a read that this watch is not done with."""
@@ -384,8 +402,11 @@ class Watch:
                 f"bet log cannot be read or written now. {error} {_later(again, given_up)}"
             )
             return
-        self._done.update(key(target) for target in answered)
-        self._kept.update(key(target) for target in result.captured)
+        # A bet corrected during the read was priced as it now is, so it is done with that
+        # way too, and starts afresh if it is corrected back.
+        found = [each.target for each in result.missed if each not in missed]
+        self._done.update(key(target) for target in [*answered, *result.captured, *found])
+        self._note(result.bets)
         self._say(render_capture(result, now, usage, unread, steps=COMMANDS))
 
     def _keep(
