@@ -194,6 +194,23 @@ def test_a_refund_or_a_reward_is_said_not_to_be_logged(entry: AnyPromotion, says
     ]
 
 
+@pytest.mark.parametrize(
+    "entry",
+    [
+        promotion("bonus_bet", amount=25),
+        promotion("profit_boost", boost=100, max_stake=10, parlays=True),
+        promotion("no_sweat", max_stake=50),
+        promotion("parlay_insurance", legs=2, max_stake=25),
+    ],
+)
+def test_every_form_says_first_that_it_places_no_bet(entry: AnyPromotion) -> None:
+    said = [play.says()[0] for play in plays(found(entry))]
+
+    assert said
+    assert all(line.startswith("Place the bet yourself in the sportsbook's app") for line in said)
+    assert all("it places no bet and reaches no sportsbook." in line for line in said)
+
+
 def test_an_early_win_says_how_to_settle_one_paid_early() -> None:
     entry = promotion("early_win", margin=10, max_stake=25)
 
@@ -330,6 +347,9 @@ def test_a_boost_that_takes_parlays_gives_each_bet_its_own_form() -> None:
     assert (len(best.legs), len(first.legs), len(hedge.legs)) == (2, 1, 1)
     assert (logged(best).boost, logged(first).boost, logged(hedge).boost) == (100, 100, None)
     assert logged(first).event_id == logged(hedge).event_id
+    # The first bet is staked as the boost takes, and its hedge as the report works out.
+    assert logged(first).stake == 10
+    assert logged(hedge).stake != 10
 
 
 @pytest.mark.parametrize(
@@ -385,12 +405,49 @@ def test_a_bet_keeps_its_version_at_other_prices_stakes_and_kickoffs() -> None:
     assert [play.odds for play in after] != [play.odds for play in before]
 
 
+def test_a_parlay_keeps_its_version_when_a_moved_game_changes_the_order_of_its_legs() -> None:
+    entry = promotion("parlay_boost", boost=40, legs=2, max_stake=25)
+    first, second = slate()
+    (before,) = plays(found(entry, [first, second]))
+
+    later = replace(first, kickoff=KICKOFF + timedelta(hours=7))
+    (after,) = plays(found(entry, [later, second]))
+
+    assert [leg.event.event_id for leg in before.legs] == ["game-1", "game-2"]
+    assert [leg.event.event_id for leg in after.legs] == ["game-2", "game-1"]
+    assert after.version == before.version
+
+
+def test_a_bet_keeps_its_version_when_its_line_becomes_an_alternate_one() -> None:
+    markets = ["alternate_spreads", "spreads"]
+    entry = promotion("profit_boost", boost=50, max_stake=20, markets=markets)
+    others = book("draftkings", spread(-110, -110))
+    main = event(book("fanduel", spread(110, -140)), others)
+    # The book moves its main line and keeps the old number as an alternate.
+    moved = event(
+        book(
+            "fanduel",
+            spread(-110, -110, point=-9.5),
+            alternate_spreads((-3.5, 110, -140)),
+        ),
+        others,
+    )
+
+    before, after = plays(found(entry, [main]))[0], plays(found(entry, [moved]))[0]
+
+    assert (logged(before).market, logged(after).market) == ("spreads", "alternate_spreads")
+    assert before.name == after.name
+    assert after.version == before.version
+
+
 @pytest.mark.parametrize(
     "change",
     [
         lambda: (promotion("bonus_bet", name="Another", amount=25), slate()),
         lambda: (promotion("bonus_bet", amount=25, book="draftkings"), slate()),
         lambda: (promotion("profit_boost", boost=200, max_stake=25), slate()),
+        # The same bet, staked with the owner's own money.
+        lambda: (promotion("no_sweat", max_stake=25, min_odds=250), slate()),
         # The same teams' next game is another bet, though it has the same name.
         lambda: (promotion("bonus_bet", amount=25), changed(slate()[1:], event_id="game-9")),
     ],
@@ -403,6 +460,23 @@ def test_another_bet_or_another_mark_has_another_version(
     after = plays(found(*change()))[0]
 
     assert after.version != before.version
+
+
+def test_another_line_or_another_player_has_another_version() -> None:
+    entry = promotion("profit_boost", boost=50, max_stake=20, markets=["player_points"])
+
+    def over(player: str, line: float) -> Play:
+        game = event(
+            book("fanduel", points(player, line, 130, -170)),
+            book("draftkings", points(player, line, 110, -140)),
+        )
+        return plays(found(entry, [game]))[0]
+
+    before = over("Made-up Scorer", 29.5)
+
+    assert before.version == over("Made-up Scorer", 29.5).version
+    assert before.version != over("Made-up Scorer", 31.5).version
+    assert before.version != over("Another Scorer", 29.5).version
 
 
 def test_a_boost_changed_in_the_file_changes_the_version() -> None:

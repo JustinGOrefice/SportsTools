@@ -200,8 +200,8 @@ def _add_headers(app: FastAPI) -> None:
 # The path that logs a bet the Promotions page recommends.
 PLAY_PATH = "/api/promos/log"
 
-# The paths that take what was typed in of a bet. A refusal there says what is wrong
-# in the plain words the command line uses (`bets/checks.py`), which name none of the
+# The paths that take a bet, or details of one, as typed in. A refusal there says what is
+# wrong in the plain words the command line uses (`bets/checks.py`), which name none of the
 # page's boxes and none of the request's fields.
 BET_PATHS = frozenset(
     {

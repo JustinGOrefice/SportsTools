@@ -1700,14 +1700,18 @@ odds and the stake theirs to change:
 - `POST /api/promos/log` works the promotion out again from the prices kept and finds the bet
   by a hash of its game, side, line, book, promotion and boost. It leaves the price, the
   stake and the kickoff out of the hash, since the owner gives the first two and a moved game
-  is the same game. A bet no longer recommended is refused, in words that say how to log it by
-  hand.
+  is the same game. So is a line the book now shows as an alternate one, and a parlay whose
+  legs kick off in another order. A bet no longer recommended is refused, in words that say
+  how to log it by hand.
 - A play with a negative expected value is logged too, since the log should hold every bet
   placed, and the page still says it isn't worth using. A boosted or bonus bet over the
   promotion's stake, or outside its odds, is logged with a line to check that the app applied
   the promotion.
 - A bet in the log already for the same promotion is refused with its number, so a double
   press logs it once, and the page says so in place of the button.
+- A parlay with a leg no closing price is read for, such as who wins the first half, says it
+  gets none. Its other legs are then not read, since those reads would cost credits for
+  nothing.
 
 Left out: a refund or a reward earned (a no-sweat bet's, parlay insurance's or a
 bet-and-get's), which the log has no place for. It was tested with made-up prices and a

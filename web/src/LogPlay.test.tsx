@@ -44,7 +44,9 @@ describe("logging a recommended bet", () => {
 
     expect(screen.getByLabelText("Odds")).toHaveProperty("value", "+150");
     expect(screen.getByLabelText("Stake")).toHaveProperty("value", "25.00");
-    expect(screen.getByText(/it places no bet and reaches no sportsbook\.$/)).toBeTruthy();
+    expect(screen.getByText(/it places no bet and reaches no sportsbook\./)).toBeTruthy();
+    // Whether the odds are those before a boost is for the service's words to say, not the hint.
+    expect(screen.getByText("American odds, such as -110 or +150.")).toBeTruthy();
     expect(screen.getByText(/^It is logged with its 50% profit boost/)).toBeTruthy();
     // Opening the form asks the service for nothing.
     expect(asked).toEqual(["/api/promos"]);

@@ -4757,6 +4757,8 @@ def test_a_parlay_across_two_sports_gets_a_close_from_each(
         sport_key="basketball_nba",
         home_team="Detroit Lions",
         away_team="Green Bay Packers",
+        # Listed 20 minutes later than the log has it.
+        commence_time="2026-12-13T18:20:00Z",
     )
     sides = [{"name": "Detroit Lions", "price": 1.5}, {"name": "Green Bay Packers", "price": 2.7}]
     books = [book_json("fanduel", "FanDuel", [market_json("h2h", sides)])]
@@ -4771,6 +4773,11 @@ def test_a_parlay_across_two_sports_gets_a_close_from_each(
     assert codes == [0, 0, 0]
     (read,) = read_log(settings.bets_file)
     assert [leg.closing_seen is not None for leg in read.legs] == [True, True]
+    # Each leg's kickoff is looked up in its own sport too.
+    assert [leg.kickoff for leg in read.legs] == [
+        LOGGED_KICKOFF,
+        SUNDAY.replace(hour=13, minute=20),
+    ]
     assert "The parlay: Closing price from its 2 legs: " in out
 
 

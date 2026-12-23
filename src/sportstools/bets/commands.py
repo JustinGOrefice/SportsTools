@@ -30,6 +30,7 @@ from sportstools.bets.closing import (
     capture,
     complete,
     due,
+    leg_without_close,
     legs_to_match,
     next_due,
     on_a_line,
@@ -947,7 +948,8 @@ def logged_already(bets: Iterable[Bet], values: Mapping[str, object]) -> Bet | N
     or a parlay of the same legs, at the same book with the same note.
 
     Its odds and its stake can differ, since the owner may give them another way the second
-    time. None when the log has no such bet, and for values that make no bet.
+    time. So can when its games start, and whether the book shows its line as the main one or
+    an alternate. None when the log has no such bet, and for values that make no bet.
     """
     try:
         wanted = _side_taken(_new_bet({"id": 1, **values}))
@@ -958,12 +960,18 @@ def logged_already(bets: Iterable[Bet], values: Mapping[str, object]) -> Bet | N
 
 def _side_taken(bet: Bet) -> tuple[object, ...]:
     """What a bet is on, by its game, its side and its line, or its legs' if it is a parlay,
-    with the book it is at and its note. A game keeps its id when it moves to another time."""
+    with the book it is at and its note.
+
+    A game keeps its id when it moves to another time, which can change the order of a
+    parlay's legs, so they count in any order. A line is the same bet in the main market and
+    in the alternate one, which it moves between as the book moves its main line.
+    """
     picks = bet.legs if bet.is_parlay else (bet,)
-    sides = tuple(
-        (pick.event_id, pick.market, pick.selection, pick.player, pick.point) for pick in picks
-    )
-    return (bet.book, bet.market, bet.notes, sides)
+    sides = [
+        (pick.event_id, family(pick.market), pick.selection, pick.player, pick.point)
+        for pick in picks
+    ]
+    return (bet.book, bet.is_parlay, bet.notes, *sorted(sides, key=repr))
 
 
 @changes_log
@@ -1294,7 +1302,7 @@ def _closing_hint(bet: Bet, event: Event | None, now: datetime, fields: Fields) 
     it names is named as `fields` does: the command line's options, or a form's boxes."""
     if _kicked_off(bet, event, now):
         return KICKED_OFF
-    if bet.is_parlay and same_game(bet):
+    if bet.is_parlay and (same_game(bet) or leg_without_close(bet)):
         return f"It will not get a closing price. {parlay_waiting(bet, steps=fields.steps)}"
     if bet.is_parlay and complete(bet):
         return _legs_close_step(bet, fields.steps)

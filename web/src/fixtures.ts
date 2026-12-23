@@ -613,7 +613,7 @@ const HELPLINE = "Bet only what you can afford to lose. Free, confidential help:
 
 // What every form that logs a recommended bet says first.
 const RECORDS_ONLY =
-  "Place the bet yourself in the sportsbook's app first. This only records it in your bet log: it places no bet and reaches no sportsbook.";
+  "Place the bet yourself in the sportsbook's app first. This only records it in your bet log: it places no bet and reaches no sportsbook. If the app gave you other odds or another stake, change them here.";
 
 /** The promotions page as it opens: nothing has read a price yet. */
 export const promosUnread: PromosPage = {

@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from sportstools.bets.models import PARLAY, TEAM_MARKETS
+from sportstools.odds.consensus import family
 from sportstools.odds.maths import american_from_decimal, decimal_from_american
 from sportstools.odds.models import BOOK_NAMES, OUTRIGHTS, Event
 from sportstools.promos.legs import Leg
@@ -37,10 +38,12 @@ from sportstools.promos.valuation import parlay_price
 # that is a different bet, or the hedge.
 Kind = Literal["play", "first", "hedge"]
 
-# What the form says before anything else: what a press does, and what it never does.
+# What the form says before anything else: what a press does and never does, and what the
+# owner can change.
 RECORDS_ONLY = (
     "Place the bet yourself in the sportsbook's app first. This only records it in your bet "
-    "log: it places no bet and reaches no sportsbook."
+    "log: it places no bet and reaches no sportsbook. If the app gave you other odds or "
+    "another stake, change them here."
 )
 
 # Why a play whose stake is wagering has no form.
@@ -116,10 +119,21 @@ class Play:
         a bet the report no longer recommends is not logged from there.
 
         The prices, the stake and the kickoff are left out: the owner gives what the app gave,
-        and a game moved to another time is the same game.
+        and a game moved to another time is the same game. So is a line the book now shows as
+        an alternate one, and a parlay whose legs kick off in another order.
         """
-        named = ("event_id", "market", "selection", "player", "point")
-        sides = [[self._pick(leg)[name] for name in named] for leg in self.legs]
+        sides = sorted(
+            repr(
+                (
+                    leg.event.event_id,
+                    family(self._market(leg)),
+                    leg.outcome.name,
+                    _player(leg),
+                    leg.outcome.point,
+                )
+            )
+            for leg in self.legs
+        )
         marks = [self.book, self.note, self.boost, self.boost_cap, self.bonus_bet]
         text = repr([marks, sides])
         return hashlib.sha256(text.encode("utf-8")).hexdigest()[:_VERSION_DIGITS]

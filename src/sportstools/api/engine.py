@@ -688,7 +688,7 @@ class Engine:
         return reports.promos_page(report, state, self._logged_bets())
 
     def _logged_bets(self) -> list[Bet]:
-        """The bets in the log, to say which of those recommended are in it. None when it
+        """The bets in the log, to say which of those recommended are in it. Empty when it
         cannot be read, which stops no recommendation: logging a bet then says why."""
         try:
             return read_log(self.settings.bets_file, missing_ok=True)

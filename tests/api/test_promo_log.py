@@ -580,6 +580,25 @@ def test_the_page_says_which_bets_are_in_the_log(client: TestClient) -> None:
     assert only_play(page, "hedge")["logged"] is None
 
 
+def test_a_parlay_in_the_log_is_known_after_a_game_moves_past_its_other_leg_s(
+    client: TestClient, settings: Settings, odds_api: FakeOddsApi, recorder: Recorder
+) -> None:
+    settings.promos_file.write_text(PARLAY_BOOST, encoding="utf-8")
+    press(client, only_play(read_page(client)))
+    recorder.now += timedelta(minutes=11)
+    odds_api.now += 11 * 60
+    moved = first_game() | {"commence_time": "2026-12-14T01:20:00Z"}
+    odds_api.routes[ODDS_PATH] = [moved, second_game()]
+
+    play = only_play(read_page(client))
+    response = press(client, play)
+
+    assert play["bet"].startswith("Green Bay Packers moneyline + ")
+    assert play["logged"] == "This bet is in your log, as bet #1."
+    assert response.status_code == 409
+    assert len(read_log(settings.bets_file)) == 1
+
+
 def test_a_bet_removed_from_the_log_can_be_logged_again(
     client: TestClient, settings: Settings
 ) -> None:
@@ -608,6 +627,25 @@ def test_two_promotions_on_the_same_bet_are_each_logged(
         "Sunday bonus bet",
         "Another bonus bet",
     ]
+
+
+def test_a_promotion_on_fewer_markets_than_the_others_is_logged_from_the_same_prices(
+    client: TestClient, settings: Settings
+) -> None:
+    # The prices were read for every promotion at once: this one takes moneylines alone.
+    settings.promos_file.write_text(
+        BONUS_BET + entry("no_sweat", "max_stake = 20", 'markets = ["h2h"]', name="Moneylines"),
+        encoding="utf-8",
+    )
+    (play,) = [
+        each
+        for each in read_page(client)["plays"]
+        if (each["promotion"], each["kind"]) == ("Moneylines", "play")
+    ]
+
+    bet = logged(client, play, settings)
+
+    assert bet.notes == "Moneylines"
 
 
 def test_a_bet_no_longer_recommended_is_not_logged(

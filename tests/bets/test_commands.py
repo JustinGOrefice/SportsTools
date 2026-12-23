@@ -85,6 +85,33 @@ def test_a_parlay_is_found_by_its_legs() -> None:
     assert logged_already([logged], fields(other)) is None
 
 
+def test_a_parlay_is_found_when_a_moved_game_changes_the_order_of_its_legs() -> None:
+    logged = parlay(EVENT_ID, OTHER_EVENT_ID, notes="Parlay boost")
+    first, second = fields(logged)["legs"]
+
+    assert logged_already([logged], fields(logged, legs=[second, first])) == logged
+
+
+@pytest.mark.parametrize(
+    ("market", "alternate", "side"),
+    [
+        ("spreads", "alternate_spreads", {"selection": "Kansas City Chiefs", "point": -6.5}),
+        ("totals", "alternate_totals", {"selection": "Over", "point": 47.5}),
+        (
+            "player_pass_yds",
+            "player_pass_yds_alternate",
+            {"selection": "Over", "player": "Quinn Backer", "point": 251.5},
+        ),
+    ],
+)
+def test_a_line_the_book_now_shows_in_the_other_market_is_the_same_bet(
+    market: str, alternate: str, side: dict[str, Any]
+) -> None:
+    logged = bet(market=market, notes="Sunday boost", **side)
+
+    assert logged_already([logged], fields(logged, market=alternate)) == logged
+
+
 def test_values_that_make_no_bet_are_in_no_log() -> None:
     assert logged_already([bet()], fields(bet(), odds=50)) is None
 
@@ -123,6 +150,20 @@ def test_a_parlay_with_a_leg_left_to_match_still_says_to_match_it(path: Path) ->
     text = add(path, fields(parlay(EVENT_ID, leg_count=2)))
 
     assert "sportstools bets leg 1" in text
+
+
+def test_a_parlay_with_a_leg_no_close_is_read_for_says_so_and_not_to_match_it(
+    path: Path,
+) -> None:
+    values = fields(parlay(EVENT_ID, OTHER_EVENT_ID))
+    values["legs"][1]["market"] = "h2h_h1"
+
+    text = add(path, values)
+
+    assert text.splitlines()[-1] == (
+        "It will not get a closing price. No closing price is read for one of its legs: that "
+        "needs a moneyline, a spread, a total, an alternate line or a player prop, with its line."
+    )
 
 
 def test_a_sport_s_markets_are_those_of_its_own_legs(path: Path) -> None:

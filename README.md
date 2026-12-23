@@ -2668,11 +2668,12 @@ code the command line runs, so the two cannot disagree:
   the file, as `promos` does. Under each best play is **Log this bet**, and under its hedge
   **Log the hedge**. Place the bet yourself in the sportsbook's app first: the button only
   records it in your bet log, and it places no bet and reaches no sportsbook. The form opens
-  with the report's odds and stake, for you to change to what the app gave you. The bet is
-  logged on its game, so it can get a closing price, and noted with its promotion's name. A
-  profit boost is kept beside the odds with its cap, a bonus bet is marked as one, and a
-  parlay across games keeps each leg on its game. When the hedge is for a bet other than the
-  best play, that bet has **Log the first bet**. A few things to know:
+  with the report's odds and stake, for you to change to what the app gave you. With a
+  profit boost, give the odds as they are before the boost, which is kept beside them with
+  its cap. The bet is logged on its game, so it can get a closing price, and noted with its
+  promotion's name. A bonus bet is marked as one, and a parlay across games keeps each leg on
+  its game. When the hedge is for a bet other than the best play, that bet has **Log the
+  first bet**. A few things to know:
   - A bet the page says isn't worth using can still be logged, since the log should hold
     every bet you place.
   - The service works the promotion out again from the prices the page shows, for no credits.
@@ -2792,15 +2793,16 @@ the Promotions page lists your promotions as you entered them.
 The service reads your leagues, your promotions, your bet log and your bankroll rules. It
 changes none of them but the bet log and the promotions file. It changes the bet log only
 when you add, match, name the player of, settle, correct or remove a bet or read closing
-prices on the Bets page, or log a bet on the Promotions page, as the `bets` commands would, keeping the row of a bet as it was in the log's history when you match it
-to its game, name its player, correct it, change its result or remove it, and the
-promotions file only when you add a promotion or remove one on the Promotions page. It
-cannot change a lineup, make a waiver claim or place a bet: those stay with Sleeper and
-you. The pages load nothing from outside the service: no fonts, scripts or logos. Besides
-the answers it caches in your user cache directory, as the command line does, the bet log
-with its history and the promotions file, the only things it writes are the backtest runs
-it keeps, the devices that turn notifications on and, on a network, a hash of each login's
-token, in the SQLite file described under [Backtest](#backtest).
+prices on the Bets page, or log a bet on the Promotions page, as the `bets` commands
+would, keeping the row of a bet as it was in the log's history when you match it to its
+game, name its player, correct it, change its result or remove it, and the promotions file
+only when you add a promotion or remove one on the Promotions page. It cannot change a
+lineup, make a waiver claim or place a bet: those stay with Sleeper and you. The pages
+load nothing from outside the service: no fonts, scripts or logos. Besides the answers it
+caches in your user cache directory, as the command line does, the bet log with its
+history and the promotions file, the only things it writes are the backtest runs it keeps,
+the devices that turn notifications on and, on a network, a hash of each login's token, in
+the SQLite file described under [Backtest](#backtest).
 
 **It listens on this computer only, unless told otherwise, and there it asks for no
 password.** On any address other devices can reach, such as `--host 0.0.0.0` for a phone

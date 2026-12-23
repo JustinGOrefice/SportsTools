@@ -94,7 +94,7 @@ export function LogPlay({ play }: { play: Play }) {
         <strong>{play.bet}</strong>
       </p>
       <Lines lines={play.says} />
-      <Field id={`${id}-odds`} label="Odds" hint="As the app gave them, such as -110 or +150.">
+      <Field id={`${id}-odds`} label="Odds" hint="American odds, such as -110 or +150.">
         <input
           id={`${id}-odds`}
           type="text"

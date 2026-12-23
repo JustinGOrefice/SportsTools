@@ -209,6 +209,12 @@ def complete(bet: Bet) -> bool:
     )
 
 
+def leg_without_close(bet: Bet) -> bool:
+    """Whether a parlay has every leg in, and no close is ever read for one of them, as in a
+    market such as who wins the first half. So the parlay gets none."""
+    return bet.leg_count is not None and len(bet.legs) == bet.leg_count and not complete(bet)
+
+
 def same_game(bet: Bet) -> bool:
     """Whether two legs of a parlay are on one game.
 
@@ -253,12 +259,14 @@ def targets(bet: Bet, now: datetime | None = None) -> list[Target]:
     legs are in yet, because its game may be the first to start. With `now`, a parlay
     that can no longer get a closing price gives none, so its other legs are not read for
     nothing: one with a leg whose game started before its close was read, or after its
-    line moved.
+    line moved. One with a leg no close is ever read for gives none either.
     """
     if not bet.is_open:
         return []
     if bet.is_parlay:
-        if same_game(bet) or (now is not None and _settled_without_close(bet, now)):
+        if same_game(bet) or leg_without_close(bet):
+            return []
+        if now is not None and _settled_without_close(bet, now):
             return []
         return [Target(bet, index) for index, leg in enumerate(bet.legs) if matched(leg)]
     return [Target(bet)] if matched(bet) else []
@@ -572,11 +580,8 @@ def parlay_waiting(bet: Bet, now: datetime | None = None, *, steps: Steps) -> st
     """
     if not bet.is_parlay or bet.leg_count is None or parlay_close(bet) is not None:
         return None
-    if same_game(bet):
-        return (
-            "Two of its legs are on one game. A book prices a same-game parlay as a whole, "
-            "so the closes of its legs do not make its closing price."
-        )
+    if (never := _never_closes(bet)) is not None:
+        return never
     missed = [] if now is None else _missed_legs(bet, now)
     if missed:
         games = (
@@ -605,6 +610,21 @@ def parlay_waiting(bet: Bet, now: datetime | None = None, *, steps: Steps) -> st
         f"Closing prices read for {read} of its {bet.leg_count} legs. Each is read within an "
         "hour of its own game's kickoff."
     )
+
+
+def _never_closes(bet: Bet) -> str | None:
+    """Why a parlay gets no closing price whenever its legs are read, or None when it can."""
+    if same_game(bet):
+        return (
+            "Two of its legs are on one game. A book prices a same-game parlay as a whole, "
+            "so the closes of its legs do not make its closing price."
+        )
+    if leg_without_close(bet):
+        return (
+            "No closing price is read for one of its legs: that needs a moneyline, a spread, "
+            "a total, an alternate line or a player prop, with its line."
+        )
+    return None
 
 
 def _missed_legs(bet: Bet, now: datetime) -> list[str]:
