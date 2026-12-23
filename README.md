@@ -457,31 +457,31 @@ Sent to 1 device.
 - The store keeps what reached a device or is owed to one: each alert, each round once its
   check sent something that did, and, for the week, each device that was sent its alerts
   with no game, each notification a device is owed until it has it, the alerts each
-  notification held, by its tag, and how long a device's push service last asked to be left,
-  by a digest of the device's address at its push service, never the address. So a watch
-  started again, as a deploy does, sends no device an alert with no game it was kept as
-  having had, and no round's notification twice, and sends a device what it is owed, to it
-  alone, at its next try or check, no sooner than its push service last asked, unless what
-  was sent could not be kept. A starter who is still flagged is sent again before his own game all the same, as
-  above. What reached no device and is owed to none is not kept, as with the digest, so a
-  round that sent nothing, or nothing that reached a device, is checked again by a watch
-  started before its kickoff, which sends only what no device has got. An alert with no game
-  that reached no device, as when none had notifications on, is kept once a device turned on
-  since gets it. A watch started between a round's tries checks it at once. When what was
-  sent cannot be kept, the line it prints says so, and it is kept at the next check that
-  can. The alerts each notification held, and then what a device is owed, are kept before
-  the round and the devices, so a store that fails between them leaves the watch started
-  again to send a notification twice, not to lose it or a line of it. A round's notification
-  sent anew under the same tag, as by a watch started again after the store could not keep
-  the round, holds every alert still found that the first held, those kept as sent too, as
-  the owner chose on 2026-12-22, so on a phone that had the first it takes no line away. The
-  notification for a device that has not had the week's alerts with no game does the same.
-  So one sent anew under a tag settles what a device was owed under it, and the device gets
-  no older copy after it. While the store cannot be read, a round due then is checked and
-  printed but not sent, since what was sent before cannot be known, and tried again 5
-  minutes later, as when the devices cannot be read. While the devices cannot be read, the
-  line says so, one turned on since waits for the next check, and one owed a notification
-  for the next try.
+  notification held, by its tag, and how long a device's push service last asked to be
+  left, by a digest of the device's address at its push service, never the address. So a
+  watch started again, as a deploy does, sends no device an alert with no game it was kept
+  as having had, and no round's notification twice, and sends a device what it is owed, to
+  it alone, at its next try or check, no sooner than its push service last asked, unless
+  what was sent could not be kept. A starter who is still flagged is sent again before his
+  own game all the same, as above. What reached no device and is owed to none is not kept,
+  as with the digest, so a round that sent nothing, or nothing that reached a device, is
+  checked again by a watch started before its kickoff, which sends only what no device has
+  got. An alert with no game that reached no device, as when none had notifications on, is
+  kept once a device turned on since gets it. A watch started between a round's tries
+  checks it at once. When what was sent cannot be kept, the line it prints says so, and it
+  is kept at the next check that can. The alerts each notification held, and then what a
+  device is owed, are kept before the round and the devices, so a store that fails between
+  them leaves the watch started again to send a notification twice, not to lose it or a
+  line of it. A round's notification sent anew under the same tag, as by a watch started
+  again after the store could not keep the round, holds every alert still found that the
+  first held, those kept as sent too, as the owner chose on 2026-12-22, so on a phone that
+  had the first it takes no line away. The notification for a device that has not had the
+  week's alerts with no game does the same. So one sent anew under a tag settles what a
+  device was owed under it, and the device gets no older copy after it. While the store
+  cannot be read, a round due then is checked and printed but not sent, since what was
+  sent before cannot be known, and tried again 5 minutes later, as when the devices cannot
+  be read. While the devices cannot be read, the line says so, one turned on since waits
+  for the next check, and one owed a notification for the next try.
 - Without a key for notifications it only prints what it would send, and leaves the store
   alone, so one that cannot be read holds nothing back.
 
@@ -630,16 +630,28 @@ The week 15 digest was sent at Sun Dec 20, 10:00 AM EST. The week is read again 
   "Not sent to 1 device, since its push service asked to wait past the first kickoff." A
   copy's line begins "The week 15 digest at Thu Dec 17, 5:20 PM EST, before the first
   kickoff at Thu Dec 17, 8:15 PM EST, again, for 1 device whose push service could not take
-  it:". A device turned on after the digest went to the devices gets nothing that week.
+  it:", and while a copy is all there is to send, the line before it says "Next copy of the
+  digest, for 1 device whose push service could not take it, at Thu Dec 17, 5:20 PM EST,
+  before the week's first kickoff at Thu Dec 17, 8:15 PM EST." A device turned on after the
+  digest went to the devices gets nothing that week.
 - A digest that reached no device and is owed to none, as one every push service refused,
-  is not kept, so a watch started again before the first kickoff sends it again. A watch
-  started after a week's first kickoff leaves that week's digest out.
+  is not kept, so a watch started again before the first kickoff sends it again. One that a
+  device's push service asked to wait past the first kickoff is kept all the same, so a
+  watch started again sends that device no copy sooner. A watch started after a week's
+  first kickoff leaves that week's digest out.
+- When the store cannot keep what was sent, the line says so: "It cannot be kept as sent
+  (...), so the watch started again may send it again.", or, once the digest is kept and
+  what a device is owed is not, "What the devices are owed cannot be kept (...), so the
+  watch started again may send a device the digest again, or sooner than its push service
+  asked."
 - A phone that is off when it is sent gets it when it is back on, until the week's last
   kickoff. It goes at normal urgency, as the lineup alerts do, so a phone saving its battery
   may show it a little later.
 - It sends to the devices the lineup alerts go to, with the same key: turn them on as
   [Lineup alerts](#on-your-phone-before-each-round-of-kickoffs) says. Without a key it only
-  prints what it would send.
+  prints what it would send, and leaves the store alone, as the lineup alerts do, so a
+  device owed the digest still gets it from a watch started with the key before the first
+  kickoff.
 
 ## Matchups
 

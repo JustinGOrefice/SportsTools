@@ -24,8 +24,9 @@ It is tried until the first kickoff, as a round of lineup alerts is until its ow
 times, as before. The digest goes once a week, to be read before the first game, and three
 tries over ten minutes lost the week's to a push service, or Sleeper, down for a quarter of
 an hour. The time left is the lead, 3 hours by default, and a try costs a request to each
-device owed it, or, while it cannot be built, a read of the leagues: a copy is not built
-again, unless the watch was started again since.
+device owed it, or, while it cannot be built, a read of the leagues, and while the devices
+cannot be read, a build of the digest: a copy is not built again, unless the watch was
+started again since.
 
 The store keeps which weeks' digests reached a device, and each device the week's is owed
 to, by a digest of its endpoint, with when it may be sent it next, until it has it. So the
@@ -34,8 +35,10 @@ the digest to it alone, built anew, no sooner than its push service asked. What 
 owed is kept before the digest, so a store that fails between them leaves the watch started
 again to send it twice, not to lose it. A digest that reached no device and is owed to none,
 as one every push service refused, is not kept, so a watch started again before the first
-kickoff sends it again. A watch started after a week's first kickoff leaves that week's
-digest out.
+kickoff sends it again; but one that a device's push service asked to wait past the first
+kickoff is, so that device is not sent it sooner. A watch started after a week's first
+kickoff leaves that week's digest out. With no key, the command line gives the watch no
+store, so it only prints the digest and leaves what was kept as it is.
 """
 
 import math
@@ -104,6 +107,13 @@ def owed_tag(name: str, device: str, ready: datetime) -> str:
 def _joined(*parts: str) -> str:
     """Sentences on one line, leaving out those that are empty."""
     return " ".join(part for part in parts if part)
+
+
+def _copy_for(devices: int) -> str:
+    """What the waiting line calls a copy of the digest for `devices` devices owed it."""
+    if devices == 1:
+        return "copy of the digest, for 1 device whose push service could not take it,"
+    return f"copy of the digest, for {devices} devices whose push services could not take it,"
 
 
 def _off(devices: int) -> str:
@@ -207,9 +217,11 @@ class DigestWatch:
                 self._send_digest(games, first, times[-1], now)
             self._announced = None
             return timedelta(0)
+        # While it is owed to devices, what comes next is a copy for them alone.
+        due = sum(1 for ready in self._owed.values() if ready <= moment)
         self._tell(
-            f"Next digest at {when(moment, zone)}, before the week's first kickoff at "
-            f"{when(first, zone)}."
+            f"Next {_copy_for(due) if due else 'digest'} at {when(moment, zone)}, before the "
+            f"week's first kickoff at {when(first, zone)}."
         )
         return min(moment - now, RECHECK)
 
@@ -342,7 +354,9 @@ class DigestWatch:
             failed = here
         # Every other device it went to is owed it no more: one it reached, one whose push
         # service refused it or that turned notifications off, and one the send names none
-        # of, as when no key is set to send it with, which a later try would not send either.
+        # of, which a later try would not send either. The command line gives a watch with no
+        # key, whose sends name no device, no store, so what a device is owed stays kept for
+        # a watch started with the key.
         for device in here:
             if device not in failed:
                 self._pay(name, device)
@@ -400,11 +414,14 @@ class DigestWatch:
         each device in `failed` until the first try no sooner than its push service asked,
         if that is before the first kickoff, and pay each that is not. A copy's other devices
         are paid by `_send_again`, and the first send owes no device anything before it. Keep
-        that, and that it was sent once it reached a device, unless the store keeps that
-        already (`kept`). What to say of it after the send's own words."""
+        that, and that it was sent once it reached a device, or a device's push service asked
+        to wait past the first kickoff, unless the store keeps that already (`kept`): kept as
+        owed to none, the digest would go again to that device, sooner than asked, from a
+        watch started again. What to say of it after the send's own words."""
         late = self._clock() - now
         waits = {device_name(endpoint): wait for endpoint, wait in sent.busy}
         ways: dict[tuple[bool, str], int] = {}
+        waited = False
         for device in failed:
             ready = ready_after(now, late, waits[device]) if device in waits else now + RETRY
             way = self._way(ready, first, now)
@@ -414,10 +431,11 @@ class DigestWatch:
                 self._hold(Write(owed_tag(name, device, ready), now, owed_prefix(name, device)))
             else:
                 self._pay(name, device)
+                waited = waited or device in waits
         # Kept after what devices are owed, so a store that fails between them leaves the
         # digest to go twice, not to be lost to a device.
         held = any(write.tag == name for write in self._unkept)
-        writes = [Write(name, now)] if sent.reached and not (kept or held) else []
+        writes = [Write(name, now)] if (sent.reached or waited) and not (kept or held) else []
         self._end(name)
         fates = " ".join(fate(way, count) for way, count in ways.items())
         return _joined(fates, refusal(len(sent.refused)), self._keep(writes))
@@ -459,9 +477,16 @@ class DigestWatch:
         error = flush(self._store, self._unkept)
         if error is None:
             return ""
+        if any(write.sent is not None and f"-{OWED}-" not in write.tag for write in self._unkept):
+            return (
+                f"It cannot be kept as sent ({why(error)}), so the watch started again may send "
+                "it again."
+            )
+        # None of what is held is the digest's own row, so what cannot be kept is what a device
+        # is owed: that it is owed it, that it has it, or a later wait.
         return (
-            f"It cannot be kept as sent ({why(error)}), so the watch started again may send it "
-            "again."
+            f"What the devices are owed cannot be kept ({why(error)}), so the watch started "
+            "again may send a device the digest again, or sooner than its push service asked."
         )
 
     def _later(self, name: str, first: datetime, now: datetime) -> str:

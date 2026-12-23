@@ -379,7 +379,11 @@ def watch_digest(  # noqa: PLR0913 - the arguments after `settings` are stand-in
         leagues.week,
         leagues.digest,
         sender(found, clock),
-        open_store(settings),
+        # With no key nothing is sent, so nothing is kept, and the store is left alone, as
+        # the alerts watch leaves it: so what a device is owed is still there for a watch
+        # started with the key, and a store that cannot be read holds no digest back from
+        # being printed.
+        None if found is None else open_store(settings),
         lead=timedelta(minutes=args.lead),
         clock=clock,
         sleep=sleep,

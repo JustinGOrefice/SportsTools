@@ -238,7 +238,7 @@ def test_a_tag_kept_in_place_of_others_leaves_it_alone_of_them(store: Store) -> 
         "lineup-2026-15-wait_a-100",
     ]
     assert store.sent_at("lineup-2026-15-wait-a-50") == later
-    # Kept again in place of itself, it is kept once, with the later time.
+    # Kept again in place of itself, it is kept once, with the time of the later write.
     store.save_sent("lineup-2026-15-wait-a-50", NOW, replacing="lineup-2026-15-wait-a-")
     assert store.sent_tags("lineup-2026-15-wait-a-") == ["lineup-2026-15-wait-a-50"]
     assert store.sent_at("lineup-2026-15-wait-a-50") == NOW

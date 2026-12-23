@@ -3704,6 +3704,40 @@ def test_a_device_asked_to_wait_that_turned_notifications_off_is_owed_nothing(
     assert owed_rows(store) == []
 
 
+@pytest.mark.parametrize(
+    ("answer", "said"),
+    [
+        (httpx.Response(500), "its push service answered HTTP 500"),
+        (busy("600"), SLOW_DOWN),
+    ],
+)
+def test_a_device_a_later_notification_finds_gone_is_not_said_to_be_tried_again(
+    store: Store, answer: httpx.Response, said: str
+) -> None:
+    store.save_device(PHONE, THURSDAY - timedelta(days=1))
+    store.save_device(LAPTOP, THURSDAY - timedelta(days=1))
+    harness, services = pushed(THURSDAY - LEAD, THURSDAY, store)
+    # The laptop's push service cannot take the empty slot, and of the alerts with a game
+    # after it says the laptop has turned notifications off.
+    services.answers = {LAPTOP.endpoint: [answer, httpx.Response(410)]}
+
+    lines = harness.run()
+
+    # So it is owed nothing, and the empty slot's line does not say it is tried again.
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert checked == [
+        f"{ON_THEIR_OWN}"
+        f"{EMPTY_SLOT}\n"
+        f"Sent to 1 of 2 devices. Not sent to 1: {said}.\n"
+        f"{WITH_A_GAME}"
+        "Sent to 1 device. 1 device had turned notifications off, so it is no longer sent to."
+    ]
+    start = THURSDAY - LEAD
+    assert services.times(LAPTOP) == [start, start]
+    assert store.devices() == [PHONE]
+    assert owed_rows(store) == []
+
+
 def test_a_watch_started_again_sends_a_device_that_was_asked_to_wait_for_nothing_sooner(
     store: Store,
 ) -> None:
@@ -3804,6 +3838,73 @@ def test_a_catch_up_whose_push_service_asks_to_wait_or_refuses_it_is_tried_so(
     assert checked[0].endswith(f"{SINCE}\n{EMPTY_SLOT}\n{said}")
     # Refused, it is kept as having had them, so the late games' check sends it nothing.
     assert services.times(LAPTOP) == times
+
+
+def test_a_copy_s_line_says_what_comes_of_it_once_a_later_copy_s_wait_is_known(
+    store: Store,
+) -> None:
+    store.save_device(PHONE, THURSDAY - timedelta(days=1))
+    watched(THURSDAY - LEAD, THURSDAY, store)
+    store.save_device(LAPTOP, FRIDAY)
+    harness, services = pushed(NOON, SUNDAY, store)
+    # At noon the laptop cannot take the round's notification or the catch-up. At 12:05 it
+    # cannot take the copy of the round's, and then asks of the catch-up's to wait 15
+    # minutes, which holds back both.
+    services.answers = {
+        LAPTOP.endpoint: [*[httpx.Response(500)] * 3, busy("900")],
+    }
+
+    lines = harness.run()
+
+    at_12_20 = "Tried again for 1 device at Sun Dec 20, 12:20 PM EST, as its push service asked."
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert checked[1] == (
+        "Checked at Sun Dec 20, 12:05 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+        f"{AGAIN}\n"
+        f"{QB_SLOT}\n"
+        f"Not sent: its push service answered HTTP 500. {at_12_20}\n"
+        f"A{AGAIN[1:]}\n"
+        f"{EMPTY_SLOT}\n"
+        f"Not sent: {SLOW_DOWN}. {at_12_20}"
+    )
+    assert services.times(LAPTOP)[4:] == [NOON + timedelta(minutes=20)] * 2
+
+
+def test_a_catch_up_s_line_says_what_comes_of_it_once_a_later_copy_s_wait_is_known(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / FILE_NAME
+    Store(path).save_device(PHONE, THURSDAY - timedelta(days=1))
+    watched(THURSDAY - LEAD, THURSDAY, Store(path))
+    Store(path).save_device(LAPTOP, FRIDAY)
+    # At noon the laptop cannot take the round's notification, and takes the catch-up, but
+    # the store cannot keep that it did. The watch is stopped at 12:02.
+    first, services = pushed(NOON, NOON + timedelta(minutes=2), DevicesUnkept(path))
+    services.answers = {LAPTOP.endpoint: [httpx.Response(500)]}
+    first.run()
+    # Started again, it catches the laptop up again, which it cannot take, and then sends it
+    # the copy of the round's, whose push service asks to wait 15 minutes.
+    harness, again = pushed(NOON + timedelta(minutes=2), SUNDAY, Store(path))
+    again.answers = {LAPTOP.endpoint: [httpx.Response(500), busy("900")]}
+
+    lines = harness.run()
+
+    # The wait holds for the catch-up too, and its line says so.
+    at_12_17 = "Tried again for 1 device at Sun Dec 20, 12:17 PM EST, as its push service asked."
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert checked[0] == (
+        "Checked at Sun Dec 20, 12:02 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+        f"the {FOR_ONE}\n"
+        f"{EMPTY_SLOT}\n"
+        f"Not sent: its push service answered HTTP 500. {at_12_17}\n"
+        f"A{AGAIN[1:]}\n"
+        f"{QB_SLOT}\n"
+        f"Not sent: {SLOW_DOWN}. {at_12_17}"
+    )
+    assert (
+        again.times(LAPTOP)
+        == [NOON + timedelta(minutes=2)] * 2 + [NOON + timedelta(minutes=17)] * 2
+    )
 
 
 def test_a_tag_that_reads_as_nothing_kept_is_left_out() -> None:

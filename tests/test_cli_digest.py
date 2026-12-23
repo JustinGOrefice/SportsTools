@@ -250,8 +250,14 @@ def test_the_digest_looks_at_the_week_it_is(
         cli.build_parser().parse_args(["digest", "--send", "--watch"])
 
 
-def watch(sleeper: FakeSleeper, settings: Settings, monkeypatch: pytest.MonkeyPatch) -> int:
-    clock = Clock(KICKOFF - timedelta(hours=4), KICKOFF)
+def watch(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    start: datetime = KICKOFF - timedelta(hours=4),
+    until: datetime = KICKOFF,
+) -> int:
+    clock = Clock(start, until)
     monkeypatch.setattr(cli, "current_time", clock)
     monkeypatch.setattr(cli, "pause", clock.sleep)
     return main(
@@ -316,8 +322,8 @@ def test_the_watch_sends_a_device_whose_push_service_failed_it_again_alone(
         f"{HEADING}:\n{TITLE}\n{LINE}\n"
         "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 500. Tried again "
         "for 1 device in 5 minutes.\n"
-        "Next digest at Sun Dec 20, 10:05 AM EST, before the week's first kickoff at Sun Dec 20, "
-        "1:00 PM EST.\n"
+        "Next copy of the digest, for 1 device whose push service could not take it, at Sun Dec "
+        "20, 10:05 AM EST, before the week's first kickoff at Sun Dec 20, 1:00 PM EST.\n"
         "The week 15 digest at Sun Dec 20, 10:05 AM EST, before the first kickoff at Sun Dec 20, "
         "1:00 PM EST, again, for 1 device whose push service could not take it:\n"
         f"{TITLE}\n{LINE}\nSent to 1 device.\n"
@@ -357,6 +363,37 @@ def test_without_a_key_the_watch_prints_the_digest(
     assert f"{LINE}\nNot sent: no key for notifications is set.\n" in out
     assert push_service.requests == []
     assert store(settings).sent_at("digest-2026-15") is None
+
+
+def test_without_a_key_the_watch_leaves_what_a_device_is_owed_for_the_watch_with_one(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    store(settings).save_device(PHONE, FRIDAY)
+    store(settings).save_device(TABLET, FRIDAY + timedelta(minutes=1))
+    # The tablet's push service cannot take it at 10:00, and the watch is stopped at 10:02.
+    push_service.failures = {TABLET.endpoint: 1}
+    assert watch(sleeper, settings, monkeypatch, until=DUE + timedelta(minutes=2)) == 0
+    owed = store(settings).sent_tags("digest-2026-15-owed-")
+    assert len(owed) == 1
+
+    # Started again with no key, it prints the digest and sends nothing, as ever, and leaves
+    # the store as it is.
+    keyless = replace(settings, push_key=None)
+    later = DUE + timedelta(minutes=3)
+    assert watch(sleeper, keyless, monkeypatch, later, later + timedelta(minutes=10)) == 0
+    assert f"{LINE}\nNot sent: no key for notifications is set.\n" in capsys.readouterr().out
+    assert store(settings).sent_tags("digest-2026-15-owed-") == owed
+
+    # So with the key again, before the kickoff, the tablet gets it, alone.
+    assert watch(sleeper, settings, monkeypatch, later + timedelta(minutes=20)) == 0
+    tablet = [request for request in push_service.requests if str(request.url) == TABLET.endpoint]
+    assert len(tablet) == 2
+    assert len(push_service.requests) == 3
+    assert store(settings).sent_tags("digest-2026-15-owed-") == []
 
 
 def test_the_watch_follows_the_week_it_is(

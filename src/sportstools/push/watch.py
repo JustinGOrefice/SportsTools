@@ -881,14 +881,19 @@ class AlertWatch:
             self._catch_up(sends, report, missed, new, at)
         # What devices were owed before this try.
         self._resend(sends, report, owed, devices, at)
-        notes = self._wrap_up(at, sends.waiting)
+        gone = self._forget_gone(sends)
+        notes = self._wrap_up(at, [item for item in sends.waiting if item.device not in gone])
         unseen = self._unseen(sends, missed, at)
         fresh = sends.targets - self._had
         self._had |= fresh
         kept = self._keep(games, at, sends, fresh, held)
         # Said now, when every wait a push service asked for at this try is known.
         shown = [
-            _joined(item.text, self._fates(item.owing, at), refusal(item.refused))
+            _joined(
+                item.text,
+                self._fates([owed for owed in item.owing if owed.device not in gone], at),
+                refusal(item.refused),
+            )
             for item in sends.shown
         ] or ["nothing to send."]
         if len(batches) > 1:
@@ -905,6 +910,16 @@ class AlertWatch:
         # After two notifications, on a line of its own: it is about the round, not the last.
         apart = "\n" if len(sends.shown) > 1 else " "
         self._say(f"{said}{apart}{after}")
+
+    def _forget_gone(self, sends: _Sends) -> set[str]:
+        """Pay what the devices that a notification of this try found to have turned
+        notifications off are owed, as what an earlier one of the try could not get to them,
+        since they get nothing more. Those devices, by name, so no line says it is tried
+        again."""
+        gone = {device_name(endpoint) for endpoint in sends.gone}
+        for owed in [owed for owed in self._owed if owed.device in gone]:
+            self._pay(owed)
+        return gone
 
     def _devices(self, unread: StoreError | None, sends: _Sends) -> list[Subscription] | None:
         """The devices with notifications turned on, read once for the try, so that each of
