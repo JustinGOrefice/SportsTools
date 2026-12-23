@@ -23,12 +23,15 @@ from sportstools.trades.report import (
     NOTES,
     TradeReport,
     dynasty_note,
+    ended_line,
+    ended_note,
     notes_for,
     render_team,
     render_text,
     verdict_line,
 )
-from sportstools.values.worth import PlayerValue
+from sportstools.values.report import UNSIGNED_NOTE, estimates_note
+from sportstools.values.worth import Ended, PlayerValue
 from sportstools.waivers.targets import Target
 from tests.lineup.builders import player, team_lineup
 
@@ -134,6 +137,38 @@ def test_a_dynasty_trade_shows_what_it_adds_after_this_season() -> None:
 
 
 @pytest.mark.parametrize(
+    ("others", "line"),
+    [
+        ((), "Not valued: Cut Man (WR), with no NFL team."),
+        (
+            (player("Mystery Man", "WR", None, team="NYJ"),),
+            (
+                "Not valued: Cut Man (WR) and Mystery Man (WR, NYJ), with no NFL team, no "
+                "projection or no slot to start in."
+            ),
+        ),
+        # Sleeper's list does not have him, so nothing is known of his team.
+        (
+            (PlayerOutlook("999", "Unknown player 999"),),
+            (
+                "Not valued: Cut Man (WR) and Unknown player 999, with no NFL team, no "
+                "projection or no slot to start in."
+            ),
+        ),
+    ],
+)
+def test_a_traded_player_with_no_nfl_team_is_said_to_have_none(
+    others: tuple[PlayerOutlook, ...], line: str
+) -> None:
+    cut = player("Cut Man", "WR", None, team=None)
+    gives = tuple(Traded(outlook, None) for outlook in (cut, *others))
+
+    found = render_team(report(analysis(yours=side(gives=gives))))
+
+    assert found.splitlines()[-1] == f"    {line}"
+
+
+@pytest.mark.parametrize(
     ("found", "line"),
     [
         (side(), "Worth making: it clearly adds points to your lineups."),
@@ -185,13 +220,13 @@ def test_a_dynasty_trade_shows_what_it_adds_after_this_season() -> None:
     ],
 )
 def test_the_verdict_says_why(found: Side, line: str) -> None:
-    assert verdict_line(found, counts_later=False) == line
+    assert verdict_line(analysis(yours=found)) == line
 
 
 def test_with_no_week_left_a_dynasty_trade_says_what_it_adds_after_this_season() -> None:
     found = side(Verdict.CLOSE, gain=0.0, chance=0.5, weeks=(), later=5.0)
 
-    assert verdict_line(found, counts_later=True) == (
+    assert verdict_line(analysis(yours=found, counts_later=True)) == (
         "Too close to call: no week of this season is left, and it adds less than 17 after it."
     )
     text = render_team(report(analysis(yours=found, weeks=(), played=17, counts_later=True)))
@@ -265,6 +300,18 @@ def test_drops_the_tool_cannot_choose_are_said(count: int, yours: bool, said: st
     trade = analysis(yours=found) if yours else analysis(theirs=replace(found, team_name="R"))
 
     assert said in render_team(report(trade))
+
+
+def test_with_no_week_left_a_drop_is_not_chosen_for_want_of_a_later_value() -> None:
+    """A player in the trade has played in the dynasty league's last week, so nobody's
+    projection is looked at."""
+    found = analysis(
+        weeks=(), played=17, counts_later=True, yours=side(weeks=(), undropped=1, later=20.0)
+    )
+
+    text = render_team(report(found, league(type=2)))
+
+    assert "nobody else on the team can be judged: each has no value here." in text
 
 
 def test_a_pickup_for_a_spot_the_trade_frees_is_given() -> None:
@@ -348,3 +395,146 @@ def test_a_player_without_a_team_is_described_by_name() -> None:
     yours = side(gets=(Traded(free, None),))
 
     assert "  You get No Team (WR)." in render_team(report(analysis(yours=yours)))
+
+
+OVER = Ended(2026, 18)
+UNSIGNED = replace(GOT, team=None, unsigned=True)
+
+
+def after_season(**fields: Any) -> TradeAnalysis:
+    """A dynasty league's trade once its season is over: only the later values count."""
+    given = Traded(GIVEN, PlayerValue(GIVEN, 0.0, 0, 0.0, 10.0, later=60.0))
+    got = Traded(GOT, PlayerValue(GOT, 0.0, 0, 0.0, 14.0, later=80.0))
+    nothing: dict[str, Any] = {"weeks": (), "gain": 0.0, "chance": 0.5}
+    yours = side(gives=(given,), gets=(got,), later=20.0, **nothing)
+    theirs = side(
+        Verdict.DECLINE,
+        team_name="Rival Squad",
+        gives=(got,),
+        gets=(given,),
+        later=-20.0,
+        **nothing,
+    )
+    found = {"weeks": (), "yours": yours, "theirs": theirs, "counts_later": True, "ended": OVER}
+    return analysis(**(found | fields))
+
+
+def after_report(found: TradeAnalysis) -> TradeReport:
+    return replace(report(found, league(type=2)), week=None)
+
+
+def test_after_the_season_a_trade_says_which_seasons_it_counts() -> None:
+    text = render_text(after_report(after_season()))
+
+    assert text.splitlines() == [
+        "Synthetic League (2026): Synthetic Squad",
+        "  A trade with Rival Squad, counted over the seasons from 2027 on.",
+        "  You give Rush Carrier (RB, DAL).",
+        "  You get Wire Wonder (WR, DET).",
+        "  Worth making: it adds at least 17 points over the seasons from 2027 on.",
+        "",
+        "  For you: +20.0 points.",
+        "  For Rival Squad: -20.0 points. By these projections it costs them.",
+        "",
+        "  Value above a replacement player                    Later",
+        "    Give   Rush Carrier (RB, DAL)                     +60.0",
+        "    Get    Wire Wonder (WR, DET)                      +80.0",
+        "    In all you give +60.0 and get +80.0, a difference of +20.0.",
+        "",
+        ended_note(OVER, None),
+        (
+            "Only players can be named. Draft picks have no value here yet, and waiver budget "
+            "that changes hands is not counted."
+        ),
+        estimates_note(COMMANDS),
+        ATTRIBUTION,
+    ]
+
+
+@pytest.mark.parametrize(
+    ("verdict", "cap", "line"),
+    [
+        (
+            Verdict.MAKE,
+            1,
+            "Worth making: it adds at least 17 points over the 2027 season.",
+        ),
+        (
+            Verdict.DECLINE,
+            None,
+            "Not worth making: it costs at least 17 points over the seasons from 2027 on.",
+        ),
+        (
+            Verdict.CLOSE,
+            2,
+            "Too close to call: it adds or costs less than 17 points over the 2027 to 2028 "
+            "seasons.",
+        ),
+    ],
+)
+def test_the_verdict_after_the_season(verdict: Verdict, cap: int | None, line: str) -> None:
+    found = after_season(yours=side(verdict, weeks=(), later=1.0), later_cap=cap)
+
+    assert verdict_line(found) == line
+
+
+def test_after_the_season_a_drop_and_a_freed_spot_are_said() -> None:
+    dropped = player("Last Man", "WR", 3.0, team="DAL")
+    yours = side(weeks=(), later=20.0, drops=(Drop(dropped, 0.0, 7.5),), undropped=1)
+    theirs = side(team_name="Rival Squad", weeks=(), freed=2)
+
+    text = render_team(after_report(after_season(yours=yours, theirs=theirs)))
+
+    assert (
+        "    - Drop Last Man (WR, DAL) to make room. Losing him costs 7.5 points, which the "
+        "figures count; nobody costs less."
+    ) in text
+    assert "nobody else on the team can be judged: each has no value here." in text
+    assert (
+        "    - The trade frees 2 roster spots, which the figures count as nothing: room for a "
+        "rookie or a free agent."
+    ) in text
+
+
+def test_a_drop_worth_nothing_after_the_season_costs_nothing() -> None:
+    dropped = player("Last Man", "WR", 3.0, team="DAL")
+    yours = side(weeks=(), drops=(Drop(dropped, 0.0, 0.0),))
+
+    text = render_team(after_report(after_season(yours=yours)))
+
+    assert "Losing him costs nothing, which the figures count; nobody costs less." in text
+
+
+def test_a_player_with_no_nfl_team_is_marked_and_explained() -> None:
+    got = Traded(UNSIGNED, PlayerValue(UNSIGNED, 0.0, 0, 0.0, 14.0, later=80.0))
+    found = after_report(after_season(yours=side(gets=(got,), weeks=(), later=20.0)))
+
+    assert "  You get Wire Wonder (WR) [Unsigned]." in render_team(found)
+    assert notes_for(found, COMMANDS)[1] == UNSIGNED_NOTE
+    assert UNSIGNED_NOTE not in notes_for(after_report(after_season()), COMMANDS)
+
+
+def test_before_the_season_the_unsigned_are_explained_among_the_usual_notes() -> None:
+    drop = Drop(UNSIGNED, 2.0, 5.0)
+    found = analysis(yours=side(drops=(drop,)), counts_later=True)
+
+    shown = notes_for(report(found, league(type=2)), COMMANDS)
+
+    assert shown == [*NOTES[:3], dynasty_note(None), UNSIGNED_NOTE, *NOTES[3:]]
+
+
+def test_after_the_season_a_player_with_no_value_says_why() -> None:
+    rookie = Traded(player("New Signing", "WR", None), None)
+    found = after_season(yours=side(gets=(rookie,), weeks=(), later=-60.0))
+
+    assert (
+        "    Not valued: New Signing (WR, KC), with no games to go by, no slot to start in, or "
+        "no NFL team and no game in 2026."
+    ) in render_team(after_report(found))
+
+
+def test_the_page_says_which_seasons_a_trade_counts_before_one_is_asked_about() -> None:
+    assert ended_line(OVER) == (
+        "This league's 2026 season is over, so a trade counts the seasons from 2027 on. Draft "
+        "picks have no value here yet."
+    )

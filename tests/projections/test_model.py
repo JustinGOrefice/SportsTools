@@ -565,3 +565,32 @@ def test_with_no_passer_left_an_absent_quarterback_s_passes_go_to_nobody() -> No
     assert alone.stats["pass_att"] > 0.0
     assert covering.stats == alone.stats
     assert covering.covering == ()
+
+
+def test_an_average_game_leaves_out_the_opponent_the_line_and_the_absences() -> None:
+    logs = {
+        "1": [catches(week, 10.0) for week in (1, 2)],
+        "2": [catches(week, 20.0) for week in (1, 2)],
+        # His team is off in week 3.
+        "3": [log(week, "SEA", "NYJ", rec_tgt=5.0, rec_yd=40.0) for week in (1, 2)],
+        # SEA lets receivers have half as much for each target as DAL does.
+        "4": [log(week, "NYJ", "SEA", rec_tgt=5.0, rec_yd=20.0) for week in (1, 2)],
+    }
+    games = [*weeks(2, home_implied=21.0), game(1, "SEA", "NYJ"), game(2, "SEA", "NYJ")]
+    games.append(game(3, "KC", "DAL", home_implied=35.0))
+    config = replace(PLAIN, yards_total=0.5, score_total=0.5, defence_prior=1.0)
+    # The injury report has his teammate out in week 3.
+    found = replace(dataset(logs, games), absences={(2026, 3): frozenset({"2"})})
+    model = UsageModel(found, config)
+
+    week = model.project_week(2026, 3)["1"]
+    average = model.project_average(2026, 3)
+
+    # In week 3 he gets some of his teammate's chances, and his team is expected to score a lot.
+    assert week.stats["rec_yd"] > 80.0
+    assert week.covering == ("2",)
+    # In an average game he has his own third of the team's 30 targets, at 8 yards each.
+    assert average["1"].stats["rec_tgt"] == pytest.approx(10.0)
+    assert average["1"].stats["rec_yd"] == pytest.approx(80.0)
+    assert (average["1"].covering, average["1"].opponent) == ((), None)
+    assert average["3"].stats["rec_yd"] == pytest.approx(40.0)

@@ -40,6 +40,12 @@ is then worth making when it adds points this season and after it together, and 
 clearly adds points this season or adds at least `LATER_MARGIN` in all, some of them after
 this season. It is not worth making the other way round.
 
+Once no week of the season is left for a dynasty league, only what the players are worth in
+the seasons after it counts, so a trade is worth making when that adds up to `LATER_MARGIN` or
+more. No lineup is looked at, a team over its roster's size drops the player worth least, and
+a spot a trade frees counts for nothing: between seasons it is room for a rookie or a player
+signed later.
+
 Each player's value above a replacement player is given as well: what he is worth to any
 team in the league, whatever its roster.
 
@@ -58,7 +64,7 @@ from sportstools.lineup.confidence import chance_to_outscore, is_coin_flip
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, LineupSlot, TeamLineup
 from sportstools.sleeper.models import League, Player
-from sportstools.values.worth import LeagueValues, PlayerValue, healed
+from sportstools.values.worth import Ended, LeagueValues, PlayerValue, healed
 from sportstools.waivers.returns import Return
 from sportstools.waivers.targets import (
     STASH_MARGIN,
@@ -113,8 +119,8 @@ class Traded:
     """A player who changes hands."""
 
     outlook: PlayerOutlook
-    # His value in the league. None when he is not valued: he has no projection, or no
-    # starting slot takes his position.
+    # His value in the league. None when he is not valued: he has no NFL team or no
+    # projection, or no starting slot takes his position.
     value: PlayerValue | None
 
 
@@ -198,6 +204,8 @@ class TradeAnalysis:
     later_cap: int | None = None
     # This week, when a player in the trade has played in it, so that it is not counted.
     played: int | None = None
+    # The season that is over, when only the ones after it count.
+    ended: Ended | None = None
 
 
 def members(lineup: TeamLineup) -> tuple[LineupPlayer, ...]:
@@ -264,16 +272,24 @@ def analyze_trade(  # noqa: PLR0913 - the optional arguments are named
     league what each player is worth after this season. `free_agents` are the players a team
     can pick up for a spot the trade frees, and `returns` says when each of them on injured
     reserve may play again. `now` must carry a time zone.
+
+    `weeks` is empty only when the values count the seasons after this one alone, and then no
+    free agent is picked up.
     """
-    if not weeks:
+    if not weeks and values.ended is None:
         raise ValueError("at least one week is needed")
     if not trade.give or not trade.get:
         raise ValueError("a trade needs a player on each side")
     _check(yours, trade.give, "yours")
     _check(theirs, trade.get, "theirs")
-    listed = weeks[0].outlooks
+    listed: Mapping[str, PlayerOutlook]
+    if weeks:
+        listed = weeks[0].outlooks
+    else:
+        listed = {value.player_id: value.outlook for value in values.values}
     moving = (*trade.give, *trade.get)
-    played = weeks[0].week if any(_started(listed.get(pid), now) for pid in moving) else None
+    started = weeks and any(_started(listed.get(pid), now) for pid in moving)
+    played = weeks[0].week if started else None
     counted = list(weeks) if played is None else _from_next_week(weeks)
     later = values.later() if values.counts_later else None
     found = _Found(counted, now, later, free_agents, returns or {}, limits, values, listed)
@@ -284,6 +300,7 @@ def analyze_trade(  # noqa: PLR0913 - the optional arguments are named
         counts_later=values.counts_later,
         later_cap=values.later_cap if values.counts_later else None,
         played=played,
+        ended=values.ended,
     )
 
 
@@ -531,11 +548,16 @@ class _Found:
         be judged as a drop. None when he cannot.
 
         With no week left to count, only his value after this season is at stake, so any
-        player with an outlook can be.
+        player with an outlook can be, but for one that value is counted for and who has none:
+        a rookie yet to play is worth something nobody here can tell. Among those worth the
+        same it goes by their points a game.
         """
         if not self.weeks:
             outlook = self.listed.get(player_id)
-            return (outlook, 0.0) if outlook is not None else None
+            if outlook is None or (self.counts_later and player_id not in self.later):
+                return None
+            value = self.values.get(player_id)
+            return outlook, value.rate if value is not None else 0.0
         outlook = self.weeks[0].outlooks.get(player_id)
         projected = self._projected_points(player_id)
         if outlook is None or projected is None:

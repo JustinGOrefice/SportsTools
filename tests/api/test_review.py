@@ -249,6 +249,7 @@ def test_a_season_that_is_over_links_to_its_review(
     recorder: ReviewRecorder, client: TestClient
 ) -> None:
     recorder.sleeper.routes["/state/nfl"] |= {"season_type": "post", "week": 1}
+    recorder.sleeper.routes[leagues_path(2027)] = []
 
     response = client.get("/api/overview")
 

@@ -180,3 +180,29 @@ def test_projections_for_a_week_are_computed_once() -> None:
 
     assert baseline.project_week(2026, 2) is baseline.project_week(2026, 2)
     assert baseline.project_week(2026, 2, {"1": "KC"}) is not baseline.project_week(2026, 2)
+
+
+def test_an_average_game_leaves_out_everything_about_one_week() -> None:
+    """No opponent, line or bye, and the games before the week alone."""
+    logs = {
+        "1": [log(1, "KC", "DAL", rec_yd=40.0), log(2, "KC", "DAL", rec_yd=60.0)],
+        # His team is off in week 3.
+        "2": [log(1, "SEA", "NYJ", rec_yd=30.0)],
+        # He first plays in week 3 itself.
+        "3": [log(3, "KC", "DAL", rec_yd=90.0)],
+    }
+    games = [*weeks(2, home_implied=21.0), game(1, "SEA", "NYJ")]
+    games.append(game(3, "KC", "DAL", home_implied=35.0))
+    baseline = Baseline(dataset(logs, games), PLAIN)
+
+    week = baseline.project_week(2026, 3)
+    average = baseline.project_average(2026, 3)
+
+    # KC is expected to score a lot in week 3, which lifts his 50 yards then and only then.
+    assert week["1"].matchup > 1.0
+    assert week["1"].stats["rec_yd"] > 50.0
+    assert set(week) == {"1"}
+    assert set(average) == {"1", "2"}
+    assert average["1"].stats["rec_yd"] == pytest.approx(50.0)
+    assert (average["1"].games, average["1"].opponent, average["1"].matchup) == (2, None, 1.0)
+    assert average["2"].stats["rec_yd"] == pytest.approx(30.0)
