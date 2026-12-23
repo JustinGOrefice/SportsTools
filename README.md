@@ -3347,8 +3347,9 @@ src/sportstools/   the package
                     alerts on the lineup as it is set, the chance to win the matchup, the
                     chance to make the playoffs and the chance to win the title
   waivers/          the free-agent pool, the ranked targets with drops and bids
-  values/           each player's worth above a replacement player in a league, and the
-                    age curves a dynasty league's later seasons use
+  values/           each player's worth above a replacement player in a league, the age
+                    curves a dynasty league's later seasons use, and what a rookie pick is
+                    worth
   trades/           a trade's worth to both teams in it, from each team's lineups, and
                     its report
   exposure/         what rides on each game across the leagues and the open bets
@@ -3370,8 +3371,9 @@ src/sportstools/   the package
   push/             web push (its encryption and signing), the lineup alerts sent before
                     each round of kickoffs, the weekly digest sent before each week's first
                     game, and the `alerts --watch`, `digest` and `push-key` commands
-  weekly.py         one week's lineup, waiver, value, trade, alert, matchup, playoff and
-                    exposure work, shared by the CLI and the service
+  weekly.py         which week or season it is, and one week's lineup, waiver, value, trade,
+                    alert, matchup, playoff and exposure work, shared by the CLI and the
+                    service
   betting.py        the promotions and smart bets work, shared the same way
   store.py          the SQLite file that keeps backtest runs, login sessions, the devices
                     with notifications on and the digests and lineup alerts sent, for the
@@ -3392,7 +3394,7 @@ scripts/            `serve.sh`, which builds and runs the web app, `phone-cert.s
                     scripts that measured the figures README and ROADMAP cite
                     (`backtest_stash.py`, `same_game_*.py`, `prop_*.py`,
                     `narrow_win_prop.py`, `early_win.py`, `college_same_game.py`,
-                    `check_reseeding.py`)
+                    `rookie_picks.py`, `check_reseeding.py`)
 .github/            CI workflows, Dependabot, issue and PR templates, rulesets
 ```
 
