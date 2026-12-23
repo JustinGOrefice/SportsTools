@@ -246,8 +246,8 @@ def test_a_device_turned_on_since_gets_the_alerts_with_no_game_sent_before_alone
         f"{WATCHING}\n"
         "Next check at Mon Dec 21, 7:15 PM EST, before the kickoff at Mon Dec 21, 8:15 PM EST.\n"
         "Checked at Mon Dec 21, 7:15 PM EST, before the kickoff at Mon Dec 21, 8:15 PM EST: the "
-        "alerts with no game found earlier this week, for 1 device that has not had them, such as "
-        "one that turned notifications on since:\n"
+        "alerts with no game found earlier this week, for 1 device not known to have had them, "
+        "such as one that turned notifications on since:\n"
         "1 lineup alert for week 15\n"
         "Synthetic League, FLEX: Nobody starts here.\n"
         "Sent to 1 device.\n"
@@ -455,7 +455,7 @@ def test_without_a_key_no_device_is_sent_the_alerts_with_no_game_alone(
         "Checked at Mon Dec 21, 7:15 PM EST, before the kickoff at Mon Dec 21, 8:15 PM EST: "
         "nothing to send.\n"
     ) in out
-    assert "has not had them" not in out
+    assert "to have had them" not in out
 
 
 def test_a_device_gone_while_the_store_cannot_be_written_gets_each_alert_sent_once(

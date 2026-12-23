@@ -692,18 +692,18 @@ class AlertWatch:
         self._waits[name] = max(until, self._waits.get(name, until))
 
     def _note_waits(self, sent: Sent, devices: Sequence[Subscription] | None, at: _Try) -> None:
-        """Note when each device in `devices` whose push service asked the watch to wait may
-        be sent a copy of what it is owed: at the first try of the round, RETRY apart from
-        now, that is no sooner than its Retry-After asked, counted from after the send. One
-        that asked for no time is tried at the next try, as any other. A wait asked for is
-        held to keep, so a watch started again sends it nothing sooner."""
-        waits = {endpoint: wait for endpoint, wait in sent.busy if wait}
+        """Note when each device in `devices` whose push service takes no more for now may be
+        sent a copy of what it is owed: at the first try of the round, RETRY apart from now,
+        that is no sooner than its Retry-After asked, counted from after the send, and at the
+        next try when it asked for no time, so that no copy goes to it at this one. Each wait
+        is held to keep, so a watch started again sends it nothing sooner."""
+        waits = dict(sent.busy)
         late = self._clock() - at.now
         for device in devices or ():
-            wait = waits.get(device.endpoint)
-            if wait is None:
+            if device.endpoint not in waits:
                 continue
-            until = at.now + math.ceil((late + wait) / RETRY) * RETRY
+            wait = waits[device.endpoint] or timedelta(0)
+            until = at.now + max(math.ceil((late + wait) / RETRY), 1) * RETRY
             name = device_name(device.endpoint)
             self._wait(name, until)
             self._hold(wait_tag(*self._week, name, until), at.now)
@@ -745,10 +745,16 @@ class AlertWatch:
         """What comes of the notifications in `owed` for their devices, which did not get them
         at this try: a sentence for each way, with how many devices it is. `waiting` for
         those the line shows nothing of, as when the lineups cannot be read, which it names
-        as what the devices are owed."""
+        as what the devices are owed: in one sentence, part by part, when a device is owed
+        notifications that fare differently, so that it reads as one device."""
         devices: dict[tuple[bool, str], set[str]] = {}
         for item in owed:
             devices.setdefault(self._next(item, at), set()).add(item.device)
+        everyone = {name for names in devices.values() for name in names}
+        if waiting and sum(len(names) for names in devices.values()) > len(everyone):
+            parts = [_part(way, len(names)) for way, names in devices.items()]
+            listed = ", ".join(parts[:-1])
+            return f"Of what {_owing(len(everyone))} owed, {listed}, and {parts[-1]}."
         return " ".join(_fate(way, len(names), waiting=waiting) for way, names in devices.items())
 
     def _add(self, device: str, tag: str, at: _Try, until: datetime, keys: Sequence[Key]) -> Owed:
@@ -984,8 +990,9 @@ class AlertWatch:
         owed the same, built from the alerts still found, adding what to print of it to
         `sends`. A device that has it is owed it no more, nor is one that has turned
         notifications off, nor one whose alerts are all fixed. One whose push service asked
-        the watch to wait is sent nothing before then, and owed it still. While the devices
-        cannot be read, `devices` is None, and each is printed as not sent, and owed still."""
+        the watch to wait, or took no more for now, at this try or before, is sent nothing
+        before then, and owed it still. While the devices cannot be read, `devices` is None,
+        and each is printed as not sent, and owed still."""
         if devices is None and sends.blocked is None:
             # With no store, no device is owed anything.
             return
@@ -996,24 +1003,23 @@ class AlertWatch:
             known = devices is None or item.device in reachable
             if not (known and still_found(report, item.keys)):
                 self._pay(item)
-            elif self._held_off(item.device, at):
-                sends.waiting.append(item)
             else:
                 alike.setdefault(replace(item, device=""), []).append(item)
         for owing in alike.values():
-            if devices is None:
-                self._send_again(sends, report, owing, at, None)
-                continue
-            # Not to a device that a copy before this one found to have turned notifications
-            # off.
-            to = _on([reachable[item.device] for item in owing], sends.gone)
-            names = {device_name(device.endpoint) for device in to}
-            still = [item for item in owing if item.device in names]
+            # Not to a device that a notification of this try, or a copy before this one,
+            # found to have turned notifications off, nor yet to one whose push service asked
+            # the watch to wait, as one of them may have.
+            ready: list[Owed] = []
             for item in owing:
-                if item not in still:
+                if devices is not None and reachable[item.device].endpoint in sends.gone:
                     self._pay(item)
-            if still:
-                self._send_again(sends, report, still, at, to)
+                elif self._held_off(item.device, at):
+                    sends.waiting.append(item)
+                else:
+                    ready.append(item)
+            if ready:
+                to = None if devices is None else [reachable[item.device] for item in ready]
+                self._send_again(sends, report, ready, at, to)
 
     def _send_again(
         self,
@@ -1149,10 +1155,21 @@ def _fate(way: tuple[bool, str], devices: int, *, waiting: bool) -> str:
     """A sentence on what comes of a notification for `devices` devices that did not get it
     at this try, from `way`, as `_next` gives it: as what they are owed, when `waiting`."""
     tried, end = way
-    end = end.format(its="its push service" if devices == 1 else "their push services")
+    end = end.format(its=_whose(devices))
     if waiting:
         return f"What {_owing(devices)} owed is {'tried again' if tried else 'not sent'}{end}."
     return f"{'Tried again for' if tried else 'Not sent to'} {_count(devices)}{end}."
+
+
+def _part(way: tuple[bool, str], devices: int) -> str:
+    """What comes of part of what devices are owed, for `devices` of them, from `way`, as
+    `_next` gives it, to go in a sentence after "Of what 1 device is owed,"."""
+    tried, end = way
+    return f"part is {'tried again' if tried else 'not sent'}{end.format(its=_whose(devices))}"
+
+
+def _whose(devices: int) -> str:
+    return "its push service" if devices == 1 else "their push services"
 
 
 def _refused(devices: int) -> str:
@@ -1160,8 +1177,7 @@ def _refused(devices: int) -> str:
     services refused the notification for good: that it is not sent them again."""
     if not devices:
         return ""
-    whose = "its push service" if devices == 1 else "their push services"
-    return f"Not tried again for {_count(devices)}, since {whose} refused it."
+    return f"Not tried again for {_count(devices)}, since {_whose(devices)} refused it."
 
 
 def _owing(devices: int) -> str:
@@ -1171,12 +1187,13 @@ def _owing(devices: int) -> str:
 
 def _for_whom(count: int, *, first: bool) -> str:
     """What the line says of the catch-up before its notification: how many devices it went
-    to, and why. In lower case when it is `first` on the line, after the check's heading,
-    and in capitals after the round's own notifications."""
+    to, and why: not that they have not had them, since after a store that could not keep a
+    device, one that had them is sent them again. In lower case when it is `first` on the
+    line, after the check's heading, and in capitals after the round's own notifications."""
     if count == 1:
-        who = "1 device that has not had them, such as one"
+        who = "1 device not known to have had them, such as one"
     else:
-        who = f"{count} devices that have not had them, such as ones"
+        who = f"{count} devices not known to have had them, such as ones"
     lead = f"{FOUND_EARLIER}, for {who} that turned notifications on since:"
     return lead if first else lead[0].upper() + lead[1:]
 

@@ -374,8 +374,8 @@ Sent to 1 device.
   held until the week's last kickoff, and sent to it alone. One fixed since is left out, the
   devices that had them get nothing more, and an alert with no game found later goes to
   every device, as above. The check's line shows that notification after the round's own, if
-  any, as "the alerts with no game found earlier this week, for 1 device that has not had
-  them". A device counts as having had them once a check's notification of new alerts with
+  any, as "the alerts with no game found earlier this week, for 1 device not known to have
+  had them". A device counts as having had them once a check's notification of new alerts with
   no game, or this one, went to it, whether its push service took it or not: one that could
   not is sent it again, as below. So a device gets each of the week's alerts with no game
   once, though one turned on since, at a check that finds a new one, gets two notifications
@@ -433,7 +433,7 @@ Sent to 1 device.
   a week old. When Sleeper cannot be reached, or the devices or the store cannot be read, it
   tries again 5 minutes later, and every 5 minutes after until the round's kickoff, as the
   owner chose on 2026-12-22: any try that reads the lineups and the devices sends the
-  round's alerts, as the first would have. Each such try's line ends "Tried again in 5
+  round's alerts, as the first would have. Each such try's line says "Tried again in 5
   minutes.", and the last before the kickoff's "Not tried again before this kickoff." What
   a device is owed is tried at the same tries, or later if its push service asked. Of a
   round's two notifications, the second waits for the next try when the first could not be

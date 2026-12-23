@@ -1305,7 +1305,7 @@ The owner decided three more cases on 2026-12-22, and they were built the same d
   5 minutes, 12 times at most at the default lead, each try reading the leagues from
   Sleeper, well inside the 100 calls a minute the client allows itself, a tenth of Sleeper's
   limit. Kept to cap what a device is owed instead, it would make whether one device gets a
-  copy depend on when another failure began. A try that fails ends
+  copy depend on when another failure began. A try that fails says
   "Tried again in 5 minutes.", and the last before the kickoff "Not tried again before this
   kickoff." What a device is owed is tried at the same tries, so the line names it only when
   it is tried at another time, or not at all. The digest watch keeps its three tries.
@@ -1314,14 +1314,15 @@ The owner decided three more cases on 2026-12-22, and they were built the same d
   says why once, with the 403's advice to turn notifications off and on again if the key was
   replaced, then "Not tried again for 1 device, since its push service refused it." Such a
   device counts as having had the week's alerts with no game, and a new notification still
-  goes to it. An HTTP 429 leaves the device owed it, and its next copy waits for the time
-  the `Retry-After` asks, in seconds or as an HTTP date, counted from the answer, rounded up
-  to a try and at most a week, or for the next try when it asks for none; the other devices'
-  tries, and every new notification, go on as before. The line says when, as "Tried again
-  for 1 device at Sun Dec 20, 12:15 PM EST, as its push service asked.", or that it is not
-  sent, before the kickoff or past the week's last. A wait asked for is kept in `push_sent`,
-  as `lineup-2026-15-wait-3f2a9c41d07e5b68-1797790500`, so a watch started again keeps to
-  it. HTTP 404 and 410 stay a device that turned notifications off, and a 5xx, no answer and
+  goes to it. An HTTP 429 leaves the device owed it, and no copy of anything it is owed
+  goes to it, at that try or later, before the time the `Retry-After` asks, in seconds or as
+  an HTTP date, counted from the answer, rounded up to a try and at most a week, or before
+  the next try when it asks for none; the other devices' tries, and every new notification,
+  go on as before. The line says when, as "Tried again for 1 device at Sun Dec 20, 12:15 PM
+  EST, as its push service asked.", or that it is not sent, before the kickoff or past the
+  week's last. Each wait is kept in `push_sent`, as
+  `lineup-2026-15-wait-3f2a9c41d07e5b68-1797790500`, so a watch started again keeps to it.
+  HTTP 404 and 410 stay a device that turned notifications off, and a 5xx, no answer and
   a timeout are tried again, as before. So is any other answer, a 401, 405, 406 or 408 among
   them: RFC 8030 gives them no meaning, and RFC 8292 gives a 401 one only for a request with
   no VAPID signature, which this sender never makes, so each push service uses them its own
