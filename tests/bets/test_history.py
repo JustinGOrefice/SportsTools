@@ -255,8 +255,10 @@ def test_every_problem_in_a_history_is_reported_with_its_line() -> None:
     assert str(caught.value).splitlines() == [
         "the made-up history has problems:",
         "  line 3: changed: Input should be a valid datetime or date, input is too short",
-        "  line 4: change: Input should be 'removed', 'resettled', 'corrected', 'matched' or "
-        "'named'",
+        (
+            "  line 4: change: Input should be 'removed', 'resettled', 'corrected', 'matched' "
+            "or 'named'"
+        ),
         "  line 5: book: Input should be 'fanduel' or 'draftkings'",
     ]
 
