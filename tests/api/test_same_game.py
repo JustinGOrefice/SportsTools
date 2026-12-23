@@ -1,6 +1,7 @@
 """Checking a same-game parlay's price from the promotions page. Every game and price is
 made up, and the answers are checked against the command line's own, line for line."""
 
+import json
 import shlex
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -388,6 +389,22 @@ def test_a_parlay_logged_is_known_when_the_page_is_loaded_or_the_price_checked_a
     assert again["log"] is None
 
 
+def test_only_the_parlay_logged_is_said_to_be_in_the_log(
+    client: TestClient, odds_api: FakeOddsApi
+) -> None:
+    text = json.dumps(game()).replace("Kansas City Chiefs", "Miami Dolphins")
+    other = json.loads(text.replace("Dallas Cowboys", "Buffalo Bills")) | {"id": "another-game"}
+    odds_api.routes[EVENTS_PATH] = [event_json(), event_json("another-game")]
+    odds_api.routes[ODDS_PATH] = [game(), other]
+    _, second = read_prices(client)["same_game"]
+
+    placed = log(client, number=2, pair=second["pair"])
+
+    assert placed.status_code == 200
+    listed = client.get("/api/promos").json()["same_game"]
+    assert [each["logged"] for each in listed] == [None, LOGGED]
+
+
 def test_a_parlay_in_the_log_is_not_logged_again(client: TestClient, settings: Settings) -> None:
     read_prices(client)
     log(client)
@@ -427,7 +444,8 @@ def test_a_parlay_in_the_log_that_cannot_be_checked_now_is_not_said_to_need_logg
     # Once it is settled, the same words can be another game's.
     (bet,) = read_log(settings.bets_file)
     write_log(settings.bets_file, [bet.model_copy(update={"result": "lost"})])
-    assert log(client).json()["detail"].endswith(IF_PLACED)
+    settled = log(client)
+    assert settled.json()["detail"].endswith(IF_PLACED)
 
 
 def test_a_parlay_logged_with_the_printed_command_is_known_too(
@@ -475,7 +493,8 @@ def test_a_parlay_removed_from_the_log_can_be_logged_again(
     settings.bets_file.unlink()
 
     assert client.get("/api/promos").json()["same_game"][0]["logged"] is None
-    assert log(client).status_code == 200
+    again = log(client)
+    assert again.status_code == 200
 
 
 def test_the_odds_and_the_stake_logged_are_those_the_owner_placed(
