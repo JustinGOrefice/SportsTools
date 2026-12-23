@@ -14,6 +14,7 @@ from datetime import date, datetime
 from typing import Annotated, Literal, Self
 
 from pydantic import (
+    AfterValidator,
     AwareDatetime,
     BaseModel,
     BeforeValidator,
@@ -75,7 +76,16 @@ def parse_moment(value: object) -> object:
 
 
 Moment = Annotated[AwareDatetime, BeforeValidator(parse_moment)]
-Dollars = Annotated[float, Field(gt=0, allow_inf_nan=False)]
+
+
+def to_cents(amount: float) -> float:
+    """An amount to the cent, as the log writes it, so what a bet is checked and counted at
+    is what is read back. An amount under half a cent is nothing, which a stake cannot be."""
+    return round(amount, 2)
+
+
+# An amount of money: a stake or a boost's cap, which are more than nothing.
+Dollars = Annotated[float, Field(allow_inf_nan=False), AfterValidator(to_cents), Field(gt=0)]
 Text = Annotated[str, Field(min_length=1)]
 
 # The largest profit boost the log takes, in percent. The books' boosts run from 10% to
@@ -176,7 +186,9 @@ class Bet(BaseModel):
     # What the book paid back, stake included. It is worked out from the result unless it
     # is given, which a cash-out needs and a dead heat can use. A won bet's payout counts
     # its boost.
-    payout: Annotated[float, Field(ge=0, allow_inf_nan=False)] | None = None
+    payout: Annotated[float, Field(ge=0, allow_inf_nan=False), AfterValidator(to_cents)] | None = (
+        None
+    )
     settled: Moment | None = None
     # The odds provider's id for the game, which the closing-price capture looks it up by.
     event_id: str | None = None

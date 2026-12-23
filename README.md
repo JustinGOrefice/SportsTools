@@ -2091,7 +2091,7 @@ dot, and `bankroll.toml`, so keep any other file of real bets outside the reposi
   the book, the pick, the line or the player clears it, and it can be read again until the
   game kicks off; a parlay's is made of its legs', so only its book does. A bet matched to
   its game was placed before kickoff, so a time after it is refused: remove a bet placed in
-  play and add it again with `--event`. To correct the game, the sport, the market or a
+  play and add it again with `--event`. So is a time still to come. To correct the game, the sport, the market or a
   parlay's legs, remove the bet and add it again too. The web app's Bets page corrects a bet
   as well.
 - **Removing a bet.** `bets remove 3 --reason "logged twice"` takes a bet logged by

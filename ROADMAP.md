@@ -1597,17 +1597,20 @@ approved first:
   game kicks off, and the closing-price watch, which knew a bet by its number and when it
   was placed, knows it by its side too, so it reads that price again. A parlay's price is
   made of its legs', so only its book clears theirs.
-- A bet matched to its game was placed before kickoff, so a time after it is refused. A bet
-  in the owner's own words can have been placed in play.
+- A bet matched to its game was placed before kickoff, so a time after it is refused, as is
+  a time still to come. A bet in the owner's own words can have been placed in play.
 - The form sends the version of the bet the page showed, as settling and removing do, and
   only the boxes that changed, so a time placed keeps its seconds unless it is changed.
 
-Two faults went with it. Importing a file again added a bet a second time once the one in
+Three faults went with it. Importing a file again added a bet a second time once the one in
 the log was corrected, by hand until then: the history's earlier rows are matched too, each
-bet still standing for one row. And `bets player`, naming another player in place of one,
-kept the closing price read for the first and no record of the change: it now does as `bets
-edit` does. Where the answers sent the owner to the log's columns, as for a time placed
-wrong, they now name `bets edit` or Correct bet.
+bet still standing for one row, with the rows shared out so that none is left over when two
+bets have come to read alike. `bets player`, naming another player in place of one, kept the
+closing price read for the first and no record of the change: it now does as `bets edit`
+does. And a stake under half a cent was taken but written as 0.00, which the log then could
+not be read with: amounts are now kept to the cent from the start, so it is refused. Where
+the answers sent the owner to the log's columns, as for a time placed wrong, they now name
+`bets edit` or Correct bet.
 
 Left out: matching a bet to its game, and naming a prop's player for the first time, also
 change what an import knows a bet by, and keep no earlier row, so importing the file it came

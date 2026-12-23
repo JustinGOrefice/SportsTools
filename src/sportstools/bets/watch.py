@@ -78,7 +78,7 @@ Say = Callable[[str], None]
 # and so is a game moved to another time. A bet is known by its number and when it was
 # placed: the tool never gives a number to a second bet, even once the first is removed,
 # but a log edited by hand can, and that bet is new too. So is one corrected to another
-# book, pick, line or player: the price read for it before was cleared, and is read again.
+# book, pick, line or player, whose price read before was cleared.
 Side = tuple[str, str, float | None, str | None]
 Key = tuple[int, datetime, int | None, datetime | None, Side]
 
@@ -182,6 +182,8 @@ class Watch:
         self._done: set[Key] = set()
         self._tries: dict[Key, int] = {}
         self._retry_at: dict[Key, datetime] = {}
+        # Those whose price this watch kept in the log.
+        self._kept: set[Key] = set()
         self._announced: str | None = None
         # The moves said while the log could not take them, so each is said once.
         self._unkept: set[Key] = set()
@@ -213,6 +215,7 @@ class Watch:
             # The owner may be part way through editing the log. Look again shortly.
             self._tell(f"The bet log cannot be read now, so it is read again shortly. {error}")
             return RECHECK
+        self._reopen_cleared(bets)
         pending = self._pending(bets, now)
         moves = self._moves(bets, pending, now)
         if moves:
@@ -224,6 +227,15 @@ class Watch:
             self._announced = None
             return timedelta(0)
         return self._wait(pending, now)
+
+    def _reopen_cleared(self, bets: Iterable[Bet]) -> None:
+        """Forget having read each bet or leg whose price this watch kept and the log no
+        longer has, so it is read again: a bet corrected to another side and then back."""
+        for bet in bets:
+            for target in targets(bet):
+                if target.pick.closing_odds is None and key(target) in self._kept:
+                    self._kept.discard(key(target))
+                    self._done.discard(key(target))
 
     def _pending(self, bets: Iterable[Bet], now: datetime) -> list[Target]:
         """The bets and legs waiting for a read that this watch is not done with."""
@@ -373,6 +385,7 @@ class Watch:
             )
             return
         self._done.update(key(target) for target in answered)
+        self._kept.update(key(target) for target in result.captured)
         self._say(render_capture(result, now, usage, unread, steps=COMMANDS))
 
     def _keep(

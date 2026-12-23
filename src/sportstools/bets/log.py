@@ -16,7 +16,7 @@ import hashlib
 import io
 import json
 import tempfile
-from collections import Counter
+from collections import deque
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -229,67 +229,81 @@ def merge(
     too, so a bet removed as logged by mistake is not brought back by importing a file that
     has it; one put back in the log by hand counts once.
 
-    A bet also accounts for its row as any of `earlier`, the rows the history keeps of it
-    from before a change, in place of its row as it is now. So importing the file a bet came
-    from, after its stake was corrected, does not add it again with the wrong one. Rows that
-    are a bet as it is now are matched first, so each bet still accounts for one row alone.
+    A bet accounts for its row as it is now, or as any of `earlier`, the rows the history
+    keeps of it from before a change. So importing the file a bet came from, after its stake
+    was corrected, does not add it again with the wrong one. The rows are shared out among
+    the bets so that as many as can be are left out, those a bet has been corrected from
+    first (`_accounted`).
 
     Each bet added is numbered after the log's and `retired`, the numbers of bets taken out.
     """
     taken = list(retired)
     numbers = {bet.id for bet in log}
     out = [bet for bet in removed if bet.id not in numbers]
-    held, gone = _Rows(log), _Rows(out)
-    for bet in earlier:
-        (held if bet.id in numbers else gone).add_earlier(bet)
-    keys = [_identity(bet) for bet in incoming]
-    as_now = {place for place, key in enumerate(keys) if held.take(key)}
+    accounted = _accounted(incoming, [*log, *out], earlier)
     bets = list(log)
     added: list[Bet] = []
     duplicates = 0
     left_out = 0
-    for place, (key, bet) in enumerate(zip(keys, incoming, strict=True)):
-        if place in as_now or held.take_earlier(key):
-            duplicates += 1
-        elif gone.take(key) or gone.take_earlier(key):
-            left_out += 1
-        else:
+    for place, bet in enumerate(incoming):
+        if place not in accounted:
             new = bet.model_copy(update={"id": next_id(bets, taken)})
             bets.append(new)
             added.append(new)
+        elif accounted[place] in numbers:
+            duplicates += 1
+        else:
+            left_out += 1
     return Imported(bets, added, duplicates, left_out)
 
 
-class _Rows:
-    """The rows an import may hold of some bets, each of which accounts for one: as it is,
-    or as it was before a change."""
+def _accounted(
+    incoming: Sequence[Bet], bets: Iterable[Bet], earlier: Iterable[Bet]
+) -> dict[int, int]:
+    """The imported rows that are one of `bets`, by their places in the file, each with the
+    number of the bet it is. A bet is one row at most: as it is now, or as it was in one of
+    `earlier`, which can have rows of other bets too.
 
-    def __init__(self, bets: Iterable[Bet]) -> None:
-        self._now: dict[_Identity, list[int]] = {}
-        self._earlier: dict[_Identity, list[int]] = {}
-        self._left: Counter[int] = Counter()
-        for bet in bets:
-            self._now.setdefault(_identity(bet), []).append(bet.id)
-            self._left[bet.id] += 1
-
-    def add_earlier(self, bet: Bet) -> None:
-        """A row of one of the bets from before a change. Any other bet's is no matter."""
-        self._earlier.setdefault(_identity(bet), []).append(bet.id)
-
-    def take(self, key: _Identity) -> bool:
-        """Whether a bet not accounted for yet reads as `key` now. It then is."""
-        return self._take(self._now, key)
-
-    def take_earlier(self, key: _Identity) -> bool:
-        """Whether a bet not accounted for yet read as `key` before a change. It then is."""
-        return self._take(self._earlier, key)
-
-    def _take(self, rows: Mapping[_Identity, list[int]], key: _Identity) -> bool:
-        for bet_id in rows.get(key, ()):
-            if self._left[bet_id] > 0:
-                self._left[bet_id] -= 1
-                return True
-        return False
+    Two bets can come to read alike once one is corrected, so taking each row's first match
+    could leave a row over that another choice would not have: a stake of 10 corrected to 20
+    beside another bet of 20. So a row with no bet left asks the bets it could be whether
+    their rows can move to another, and theirs in turn: a maximum matching, found one row at
+    a time. A row once matched stays matched, so the rows a bet was corrected from go first:
+    those are never to be added again.
+    """
+    reads_as: dict[_Identity, list[int]] = {}
+    numbers = set()
+    for bet in bets:
+        numbers.add(bet.id)
+        reads_as.setdefault(_identity(bet), []).append(bet.id)
+    corrected_from = set()
+    for bet in earlier:
+        if bet.id in numbers:
+            corrected_from.add(_identity(bet))
+            reads_as.setdefault(_identity(bet), []).append(bet.id)
+    keys = [_identity(bet) for bet in incoming]
+    row_of: dict[int, int] = {}
+    bet_of: dict[int, int] = {}
+    for place in sorted(range(len(keys)), key=lambda place: keys[place] not in corrected_from):
+        reached: dict[int, int] = {}
+        rows = deque([place])
+        while rows:
+            row = rows.popleft()
+            choices = [number for number in reads_as.get(keys[row], ()) if number not in reached]
+            reached.update(dict.fromkeys(choices, row))
+            free = next((number for number in choices if number not in row_of), None)
+            if free is None:
+                rows.extend(row_of[number] for number in choices)
+                continue
+            # Give the free bet to the row that reached it, and that row's own to the next.
+            number: int | None = free
+            while number is not None:
+                row = reached[number]
+                previous = bet_of.get(row)
+                bet_of[row], row_of[number] = number, row
+                number = previous
+            break
+    return bet_of
 
 
 def find(bets: Sequence[Bet], bet_id: int) -> Bet:

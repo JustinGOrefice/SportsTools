@@ -2,6 +2,7 @@ import re
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from sportstools.bets import log
 from sportstools.bets.log import (
@@ -267,13 +268,17 @@ def test_an_import_knows_a_bet_corrected_since_by_its_earlier_rows() -> None:
     earlier = [bet(id=1, stake=20), bet(id=1, stake=25)]
 
     results = [merge([now], [row], earlier=earlier) for row in (now, *earlier)]
-    both = merge([now], [bet(id=1, stake=20), bet(id=2, stake=30)], earlier=earlier)
+    file = [bet(id=1, stake=30), bet(id=2, stake=20)]
+    both = [merge([now], rows, earlier=earlier) for rows in (file, file[::-1])]
 
     assert [(result.added, result.duplicates) for result in results] == [([], 1)] * 3
-    # One bet accounts for one row. The row it reads as now is its own, so the other is a
-    # second bet, whichever comes first in the file.
-    assert [(added.id, added.stake) for added in both.added] == [(2, 20)]
-    assert both.duplicates == 1
+    # One bet accounts for one row. The row it was corrected from is its own, whichever comes
+    # first in the file, so the other is a second bet: a wrong stake never comes back.
+    assert [[(added.id, added.stake) for added in result.added] for result in both] == [
+        [(2, 30)],
+        [(2, 30)],
+    ]
+    assert [result.duplicates for result in both] == [1, 1]
 
 
 def test_an_import_knows_two_bets_alike_apart_once_one_is_corrected() -> None:
@@ -282,6 +287,35 @@ def test_an_import_knows_two_bets_alike_apart_once_one_is_corrected() -> None:
     result = merge(log, [bet(id=1), bet(id=2)], earlier=[bet(id=2)])
 
     assert (result.added, result.duplicates) == ([], 2)
+
+
+def test_two_bets_that_came_to_read_alike_still_account_for_a_row_each() -> None:
+    # The file has a stake of 10 and one of 20. The 10 was wrong, so both are 20 now.
+    file = [bet(id=1, stake=10), bet(id=2, stake=20)]
+    first, second = bet(id=1, stake=20), bet(id=2, stake=20)
+    was = bet(id=1, stake=10)
+
+    for rows in (file, file[::-1]):
+        both = merge([first, second], rows, earlier=[was])
+        # Or the second was the same bet logged twice, and was removed.
+        one = merge([first], rows, [1, 2], [second], [was, second])
+
+        assert (both.added, both.duplicates, both.removed) == ([], 2, 0)
+        assert (one.added, one.duplicates, one.removed) == ([], 1, 1)
+
+
+def test_rows_are_shared_out_among_bets_corrected_into_one_another() -> None:
+    # Each bet was corrected to what the next one was, so only one way of sharing the rows
+    # out leaves none over, and each step of it moves the one before.
+    stakes = [10, 20, 30, 40]
+    file = [bet(id=number, stake=stake) for number, stake in enumerate(stakes, 1)]
+    log = [bet(id=number, stake=stake + 10) for number, stake in enumerate(stakes, 1)]
+
+    results = [merge(log, rows, earlier=file) for rows in (file, file[::-1])]
+    more = merge(log, [*file, bet(id=5, stake=50), bet(id=6, stake=30)], earlier=file)
+
+    assert [(result.added, result.duplicates) for result in results] == [([], 4)] * 2
+    assert (len(more.added), more.duplicates) == (2, 4)
 
 
 def test_an_import_leaves_out_a_bet_corrected_and_then_removed() -> None:
@@ -299,6 +333,21 @@ def test_an_earlier_row_of_a_bet_no_longer_anywhere_accounts_for_none() -> None:
     result = merge([bet(id=2, stake=5)], [bet(id=1)], [1], earlier=[bet(id=1)])
 
     assert [added.id for added in result.added] == [3]
+
+
+def test_an_amount_is_kept_to_the_cent_as_the_log_writes_it() -> None:
+    logged = settled("cash_out", stake=20.004, payout=12.345, boost=50, boost_cap=9.999)
+
+    assert (logged.stake, logged.payout, logged.boost_cap) == (20, 12.35, 10)
+    assert parse_bets(render_csv([logged])) == [logged]
+
+
+@pytest.mark.parametrize("amount", ["stake", "boost_cap"])
+def test_an_amount_the_log_would_write_as_nothing_is_refused(amount: str) -> None:
+    with pytest.raises(ValidationError) as caught:
+        bet(**({"boost": 50} | {amount: 0.004}))
+
+    assert [error["type"] for error in caught.value.errors()] == ["greater_than"]
 
 
 def test_a_bet_is_the_same_whatever_case_it_was_typed_in() -> None:

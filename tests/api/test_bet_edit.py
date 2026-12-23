@@ -315,10 +315,20 @@ def test_the_page_says_what_a_correction_does_to_a_closing_price_before_it_is_ma
         "closing_odds": -120,
         "closing_seen": SUNDAY,
     }
-    parlay = {"market": "parlay", "point": None, "event_id": None, "leg_count": 2, "legs": [leg]}
+    late = leg | {"event_id": "two", "kickoff": "2026-12-13T20:20", "closing_odds": 150}
+    parlay = {"market": "parlay", "point": None, "event_id": None, "leg_count": 2}
     write_log(
         settings.bets_file,
-        [bet(id=1), bet(id=2, **close), settled("won", id=3, **close), bet(id=4, **parlay)],
+        [
+            bet(id=1),
+            bet(id=2, **close),
+            settled("won", id=3, **close),
+            bet(id=4, **parlay, legs=[leg, late]),
+            # A price no read could give again: one imported for a bet not matched to its
+            # game, and a leg's on a same-game parlay.
+            bet(id=5, **(close | {"event_id": None})),
+            bet(id=6, **parlay, legs=[leg, leg]),
+        ],
     )
     at(SUNDAY)
     before = details(client)
@@ -333,6 +343,11 @@ def test_the_page_says_what_a_correction_does_to_a_closing_price_before_it_is_ma
             "Changing the book clears its legs' closing prices, which can be read again until "
             "a leg's game kicks off."
         ),
+        5: f"{CHANGES}cannot be read again as the bet is logged.",
+        6: (
+            "Changing the book clears its legs' closing prices, which cannot be read again as "
+            "the bet is logged."
+        ),
     }
     assert {number: each["closing"] for number, each in after.items()} == {
         1: None,
@@ -342,6 +357,8 @@ def test_the_page_says_what_a_correction_does_to_a_closing_price_before_it_is_ma
             "Changing the book clears its legs' closing prices, which cannot be read again: a "
             "leg's game has kicked off."
         ),
+        5: f"{CHANGES}cannot be read again: the game has kicked off.",
+        6: after[4]["closing"],
     }
 
 

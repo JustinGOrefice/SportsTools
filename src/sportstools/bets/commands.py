@@ -761,8 +761,10 @@ def _teams(event: Event | None) -> list[str]:
 
 def _logged_teams(bet: Bet) -> list[str]:
     """The teams of the game a bet in the log is matched to, from its name as `_game_text`
-    wrote it: none for a bet in the owner's own words."""
-    return [] if bet.event_id is None else bet.event.split(" at ")
+    wrote it: none for a bet in the owner's own words, or an imported one whose game is
+    named another way."""
+    teams = [] if bet.event_id is None else bet.event.split(" at ")
+    return teams if len(teams) == 2 else []  # noqa: PLR2004 - a game has two teams
 
 
 def _side(market: str, typed: str, teams: Sequence[str]) -> str:
@@ -1068,9 +1070,13 @@ def _corrected(bet: Bet, values: Mapping[str, object], fields: Fields) -> Bet:
 
 
 def _check_correction(bet: Bet, changed: Bet, now: datetime, fields: Fields) -> None:
-    """Refuse what a bet matched to its game cannot be corrected to: a side without the line
-    it needs, or a time placed once the game had kicked off. A bet in the owner's own words
-    can be either."""
+    """Refuse what a bet cannot be corrected to: a line in a market that has none, or a time
+    placed that is still to come. A bet matched to its game cannot lose the line it needs or
+    be placed once the game had kicked off, as one in the owner's own words can."""
+    no_line = changed.is_parlay or changed.market == MONEYLINE
+    if no_line and changed.point not in (None, bet.point):
+        kind = "a parlay" if changed.is_parlay else "a moneyline"
+        raise BetLogError(f"bet #{bet.id} is {kind}, which has no line of its own")
     # A bet logged without its line is not held to it when something else is corrected.
     had_none = bet.point is None and _needs_line(bet.market, bet.selection, bet.player)
     if changed.event_id is not None and not had_none:
@@ -1085,6 +1091,11 @@ def _check_correction(bet: Bet, changed: Bet, now: datetime, fields: Fields) -> 
             f"{each.event} kicked off {when(each.kickoff, now.tzinfo, now)}, and a bet matched "
             f"to its game is placed before then, so bet #{bet.id} was left as it was. If it was "
             "placed in play, remove it and add it again with the game in your own words."
+        )
+    if changed.placed > now:
+        raise BetLogError(
+            f"bet #{bet.id} cannot have been placed at a time still to come, so it was left as "
+            f"it was. Correct {fields.placed.name}."
         )
 
 
@@ -1112,10 +1123,12 @@ def _result_now(bet: Bet, changed: Bet, now: datetime) -> list[str]:
     lines = []
     if _ended(changed) != _ended(bet):
         lines.append(f"    It {_ended(changed)}. Before, it {_ended(bet)}.")
-    if changed.payout and _terms(changed) != _terms(bet):
+    # A lost bet pays nothing, whatever it was for.
+    payout = None if changed.result == "lost" else changed.payout
+    if payout is not None and _terms(changed) != _terms(bet):
         lines.append(
-            f"    The {money(changed.payout)} the book paid back was given rather than worked "
-            "out, so it stays. Settle the bet again to change it."
+            f"    The {money(payout)} the book paid back was given rather than worked out, so it "
+            "stays. Settle the bet again to change it."
         )
     return lines + _moved(bet, changed, now)
 
@@ -1134,7 +1147,7 @@ def _close_now(bet: Bet, changed: Bet, now: datetime, fields: Fields) -> list[st
         if changed.is_open and capturable(changed) != capturable(bet):
             return [_closing_hint(changed, None, now, fields)]
         return []
-    if changed.is_parlay:
+    if changed.legs:
         text = "Its legs' closing prices were cleared, since they were read at the other book."
     else:
         text = "Its closing price was cleared, since it was read for the bet as it was."
@@ -1145,11 +1158,10 @@ def _read_again(bet: Bet, now: datetime, fields: Fields) -> str:
     """Whether and how a closing price cleared by a correction can be read again."""
     if not bet.is_open:
         return "It cannot be read again: the bet has settled."
-    if not bet.is_parlay:
-        return _closing_hint(bet, None, now, fields)
     if any(leg.kickoff <= now for leg in bet.legs):
         return "The parlay gets no closing price: a leg's game has kicked off since."
-    return parlay_waiting(bet, now, steps=fields.steps) or ""
+    waiting = parlay_waiting(bet, now, steps=fields.steps)
+    return waiting or _closing_hint(bet, None, now, fields)
 
 
 def close_at_stake(bet: Bet, now: datetime) -> str | None:
@@ -1169,6 +1181,9 @@ def close_at_stake(bet: Bet, now: datetime) -> str | None:
         return f"{text}, which cannot be read again: the bet has settled."
     if gone:
         return f"{text}, which cannot be read again: {game} has kicked off."
+    if not targets(bet):
+        # Such as an imported price, for a bet not matched to its game.
+        return f"{text}, which cannot be read again as the bet is logged."
     return f"{text}, which can be read again until {game} kicks off."
 
 
