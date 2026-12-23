@@ -111,11 +111,18 @@ services:
 
   # Checks the lineups 60 minutes before each round of kickoffs and sends what needs fixing
   # to each device that turned notifications on in the web app, as `alerts --watch` does on
-  # a computer (README.md, Lineup alerts). The store in the volume keeps which alerts and
-  # rounds reached a device, so a restart or a deploy does not send again an alert with no
-  # game, or a round, that reached one before. It needs SPORTSTOOLS_PUSH_KEY in .env, and
-  # without it only prints. What it prints names your leagues and players:
-  # `docker compose logs alerts-watch`, which only root on the server can read.
+  # a computer (README.md, Lineup alerts). A device whose push service could not take a
+  # notification is sent it again, alone, 5 minutes later, or when its push service last
+  # asked (HTTP 429, or 503 with a Retry-After), and one whose push service refused it for
+  # good (HTTP 400, 401, 403 or 413) is not. The store in the volume keeps which alerts and
+  # rounds reached a device, which devices were sent each week's alerts with no game, what a
+  # device is owed, what each notification held and how long a push service last asked to
+  # be left, so a restart or a deploy does not send again an alert with no game, or a round,
+  # that reached one before, a device turned on in the middle of a week gets them at the
+  # next check, not at every restart, and a device owed a notification gets it once, and no
+  # sooner than its push service last asked. It needs SPORTSTOOLS_PUSH_KEY in .env, and
+  # without it only prints. What it prints names your leagues and players: `docker compose
+  # logs alerts-watch`, which only root on the server can read.
   alerts-watch:
     image: sportstools
     # The image built for the service above, never one of that name from a registry.
@@ -135,10 +142,13 @@ services:
 
   # Sends each league's week in one digest to each device that turned notifications on in the
   # web app, once a week, 3 hours before the week's first kickoff, as `digest --watch` does on
-  # a computer (README.md, Weekly digest). The store in the volume keeps which weeks' digests
-  # were sent, so a restart or a deploy never sends one twice. It needs SPORTSTOOLS_PUSH_KEY
-  # in .env, and without it only prints. What it prints names your leagues: `docker compose
-  # logs digest-watch`, which only root on the server can read.
+  # a computer (README.md, Weekly digest). A device whose push service could not take it is
+  # sent it again, alone, at the tries before the first kickoff, by the lineup alerts' rules.
+  # The store in the volume keeps which weeks' digests were sent, and each device one is owed
+  # to, so a restart or a deploy never sends one twice, and sends a device owed it the digest
+  # alone. It needs SPORTSTOOLS_PUSH_KEY in .env, and without it only prints. What it prints
+  # names your leagues: `docker compose logs digest-watch`, which only root on the server can
+  # read.
   digest-watch:
     image: sportstools
     # The image built for the service above, never one of that name from a registry.

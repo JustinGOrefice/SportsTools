@@ -16,6 +16,7 @@ from sportstools.projections.models import Dataset, Schedule
 from sportstools.promos.models import PENNSYLVANIA
 from sportstools.push import command, notify
 from sportstools.push.command import Leagues
+from sportstools.push.watch import device_name
 from sportstools.push.webpush import PUSH_KEY, PushKey, Subscription, decode
 from sportstools.store import FILE_NAME, Store, StoreError
 from tests.fakes import LEAGUE_ID, FakeSleeper, game, set_week, standard_dataset
@@ -60,14 +61,27 @@ class Clock:
 
 
 class PushService:
-    """Stands in for the push service: answers 201 and keeps each request."""
+    """Stands in for the push service: answers 201, or 500 to the endpoints in `failing`,
+    and to those in `failures` as many times as it says first, or to those in `answers`
+    each of its answers in turn first, and keeps each request."""
 
     def __init__(self) -> None:
         self.requests: list[httpx.Request] = []
+        self.failing: set[str] = set()
+        self.failures: dict[str, int] = {}
+        self.answers: dict[str, list[httpx.Response]] = {}
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
-        return httpx.Response(201)
+        endpoint = str(request.url)
+        answers = self.answers.get(endpoint)
+        if answers:
+            return answers.pop(0)
+        left = self.failures.get(endpoint, 0)
+        if left:
+            self.failures[endpoint] = left - 1
+            return httpx.Response(500)
+        return httpx.Response(500 if endpoint in self.failing else 201)
 
     def client(self) -> httpx.Client:
         return httpx.Client(transport=httpx.MockTransport(self.handler))
@@ -195,6 +209,255 @@ def test_an_alert_with_no_game_is_held_until_the_weeks_last_kickoff(
     assert tags == [f"lineup-2026-15-{sunday}-week-{sunday - 3600}", f"lineup-2026-15-{sunday}"]
 
 
+# After the made-up Monday night game, the week's last kickoff.
+MONDAY_NIGHT = datetime(2026, 12, 21, 21, tzinfo=PENNSYLVANIA)
+
+
+def test_a_device_turned_on_since_gets_the_alerts_with_no_game_sent_before_alone(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert settings.data_dir is not None
+    store = Store(settings.data_dir / FILE_NAME)
+    store.save_device(PHONE, KICKOFF - timedelta(days=1))
+    dataset = with_monday_night()
+    # Stopped after Sunday's check, which sends the phone the empty slot, as a deploy stops
+    # it. The tablet turns notifications on that afternoon.
+    first = watch(
+        sleeper, settings, monkeypatch, until=KICKOFF - timedelta(minutes=30), dataset=dataset
+    )
+    store.save_device(TABLET, KICKOFF + timedelta(hours=1))
+    capsys.readouterr()
+
+    again = watch(
+        sleeper,
+        settings,
+        monkeypatch,
+        start=KICKOFF + timedelta(hours=2),
+        until=MONDAY_NIGHT,
+        dataset=dataset,
+    )
+
+    assert (first, again) == (0, 0)
+    assert capsys.readouterr().out == (
+        f"{WATCHING}\n"
+        "Next check at Mon Dec 21, 7:15 PM EST, before the kickoff at Mon Dec 21, 8:15 PM EST.\n"
+        "Checked at Mon Dec 21, 7:15 PM EST, before the kickoff at Mon Dec 21, 8:15 PM EST: the "
+        "alerts with no game found earlier this week, for 1 device not known to have had them, "
+        "such as one that turned notifications on since:\n"
+        "1 lineup alert for week 15\n"
+        "Synthetic League, FLEX: Nobody starts here.\n"
+        "Sent to 1 device.\n"
+        "No round of week 15 is left to check. The week is read again every 30 minutes.\n"
+        "Every game of week 15 has kicked off. The week is read again every 30 minutes.\n"
+        "Stopped watching.\n"
+    )
+    # The phone, kept as having had it, gets it once; the tablet, alone, on Monday.
+    phone, tablet = push_service.requests
+    assert str(phone.url) == PHONE.endpoint
+    assert str(tablet.url) == TABLET.endpoint
+    # Held until the week's last kickoff, an hour after the check, with a tag for the week.
+    assert tablet.headers["TTL"] == "3600"
+    assert json.loads(decrypt(tablet.content)) == {
+        "title": "1 lineup alert for week 15",
+        "body": "Synthetic League, FLEX: Nobody starts here.",
+        "url": "/#/alerts",
+        "tag": "lineup-2026-15-missed",
+    }
+
+
+def test_a_device_whose_push_service_fails_is_sent_it_alone_at_the_next_try(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert settings.data_dir is not None
+    store = Store(settings.data_dir / FILE_NAME)
+    store.save_device(PHONE, KICKOFF - timedelta(days=1))
+    store.save_device(TABLET, KICKOFF - timedelta(days=1, minutes=-1))
+    # The tablet's push service cannot take the first notification sent to it.
+    push_service.failures = {TABLET.endpoint: 1}
+
+    code = watch(sleeper, settings, monkeypatch)
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert (
+        f"{CHECKED}"
+        "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 500. Tried again "
+        "for 1 device in 5 minutes.\n"
+        "Next check at Sun Dec 20, 12:05 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST.\n"
+        "Checked at Sun Dec 20, 12:05 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+        "again, for 1 device whose push service could not take it:\n"
+        "1 lineup alert before Sun 1:00 PM EST\n"
+        "Synthetic League, FLEX: Nobody starts here.\n"
+        "Sent to 1 device.\n"
+    ) in out
+    # No line names a device by its endpoint.
+    assert "made-up" not in out
+    phone, tablet, again = push_service.requests
+    assert [str(request.url) for request in (phone, tablet, again)] == [
+        PHONE.endpoint,
+        TABLET.endpoint,
+        TABLET.endpoint,
+    ]
+    # The same notification, under the same tag, held until the same kickoff: 55 minutes
+    # from 12:05.
+    first = json.loads(decrypt(tablet.content))
+    assert json.loads(decrypt(again.content)) == first
+    assert first["tag"] == f"lineup-2026-15-{int(KICKOFF.timestamp())}"
+    assert tablet.headers["TTL"] == "3600"
+    assert again.headers["TTL"] == "3300"
+    assert store.sent_tags("lineup-2026-15-owed-") == []
+
+
+def test_a_device_whose_push_service_fails_all_week_is_tried_until_the_weeks_last_kickoff(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert settings.data_dir is not None
+    store = Store(settings.data_dir / FILE_NAME)
+    store.save_device(PHONE, KICKOFF - timedelta(days=1))
+    store.save_device(TABLET, KICKOFF - timedelta(days=1))
+    # The tablet's push service cannot take a notification all week.
+    push_service.failing = {TABLET.endpoint}
+
+    code = watch(sleeper, settings, monkeypatch, until=MONDAY_NIGHT, dataset=with_monday_night())
+
+    assert code == 0
+    out = capsys.readouterr().out
+    slot = "1 lineup alert for week 15\nSynthetic League, FLEX: Nobody starts here.\n"
+    again = "again, for 1 device whose push service could not take it:\n"
+    busy = "Not sent: its push service answered HTTP 500."
+    # Sunday's empty slot reaches the phone alone, and the tablet is sent it every 5 minutes.
+    assert (
+        f"{slot}Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 500. "
+        "Tried again for 1 device in 5 minutes.\n"
+    ) in out
+    # The last try before Sunday's kickoff leaves it for Monday's check.
+    assert (
+        "Checked at Sun Dec 20, 12:55 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+        f"{again}{slot}{busy} Tried again for 1 device at the next check.\n"
+    ) in out
+    # And the last before Monday's, the week's last, says it did not go.
+    assert (
+        "Checked at Mon Dec 21, 8:10 PM EST, before the kickoff at Mon Dec 21, 8:15 PM EST: "
+        f"{again}{slot}{busy} Not sent to 1 device before this kickoff.\n"
+    ) in out
+    tablet = [request for request in push_service.requests if str(request.url) == TABLET.endpoint]
+    # At noon, at the 11 tries to 12:55, and at the 12 from 7:15 on Monday to 8:10.
+    assert len(tablet) == 1 + 11 + 12
+    # Both devices are kept as sent the week's alerts with no game, so neither is caught up,
+    # and the tablet is owed nothing once no try is left.
+    assert store.sent_tags("lineup-2026-15-device-") == sorted(
+        f"lineup-2026-15-device-{device_name(device.endpoint)}" for device in (PHONE, TABLET)
+    )
+    assert store.sent_tags("lineup-2026-15-owed-") == []
+
+
+def test_a_device_whose_push_service_refuses_it_for_good_is_not_sent_it_again(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert settings.data_dir is not None
+    store = Store(settings.data_dir / FILE_NAME)
+    store.save_device(PHONE, KICKOFF - timedelta(days=1))
+    store.save_device(TABLET, KICKOFF - timedelta(days=1, minutes=-1))
+    # The tablet's push service refuses every notification, as it would one signed with a
+    # key other than the one it subscribed for.
+    push_service.answers = {TABLET.endpoint: [httpx.Response(403)] * 20}
+
+    code = watch(sleeper, settings, monkeypatch)
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert (
+        f"{CHECKED}"
+        "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 403, which "
+        "refused the service's key: if the key was replaced, turn notifications off and on "
+        "again on that device. Not tried again for 1 device, since its push service refused "
+        "it.\n"
+        "No round of week 15 is left to check. The week is read again every 30 minutes.\n"
+    ) in out
+    tablet = [request for request in push_service.requests if str(request.url) == TABLET.endpoint]
+    assert len(tablet) == 1
+    assert store.sent_tags("lineup-2026-15-owed-") == []
+
+
+def test_a_device_whose_push_service_asks_to_wait_is_sent_it_no_sooner(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert settings.data_dir is not None
+    store = Store(settings.data_dir / FILE_NAME)
+    store.save_device(PHONE, KICKOFF - timedelta(days=1))
+    store.save_device(TABLET, KICKOFF - timedelta(days=1, minutes=-1))
+    # The tablet's push service takes no more for 15 minutes.
+    push_service.answers = {TABLET.endpoint: [httpx.Response(429, headers={"Retry-After": "900"})]}
+
+    code = watch(sleeper, settings, monkeypatch)
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert (
+        f"{CHECKED}"
+        "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 429, which is "
+        "taking no more notifications for now. Tried again for 1 device at Sun Dec 20, 12:15 PM "
+        "EST, as its push service asked.\n"
+        "Next check at Sun Dec 20, 12:15 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST.\n"
+        "Checked at Sun Dec 20, 12:15 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+        "again, for 1 device whose push service could not take it:\n"
+        "1 lineup alert before Sun 1:00 PM EST\n"
+        "Synthetic League, FLEX: Nobody starts here.\n"
+        "Sent to 1 device.\n"
+    ) in out
+    tablet = [request for request in push_service.requests if str(request.url) == TABLET.endpoint]
+    # Held until the kickoff, 45 minutes from 12:15.
+    assert [request.headers["TTL"] for request in tablet] == ["3600", "2700"]
+    tablet_name = device_name(TABLET.endpoint)
+    waits = store.sent_tags("lineup-2026-15-wait-")
+    assert waits == [f"lineup-2026-15-wait-{tablet_name}-{int(KICKOFF.timestamp()) - 45 * 60}"]
+
+
+def test_without_a_key_no_device_is_sent_the_alerts_with_no_game_alone(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert settings.data_dir is not None
+    store = Store(settings.data_dir / FILE_NAME)
+    store.save_device(PHONE, KICKOFF - timedelta(days=1))
+    store.save_device(TABLET, KICKOFF + timedelta(hours=1))
+    keyless = replace(settings, push_key=None)
+
+    code = watch(sleeper, keyless, monkeypatch, until=MONDAY_NIGHT, dataset=with_monday_night())
+
+    # Monday's check finds the empty slot Sunday's printed, and, with nothing sent or kept,
+    # leaves it there.
+    assert code == 0
+    out = capsys.readouterr().out
+    assert (
+        "Checked at Mon Dec 21, 7:15 PM EST, before the kickoff at Mon Dec 21, 8:15 PM EST: "
+        "nothing to send.\n"
+    ) in out
+    assert "to have had them" not in out
+
+
 def test_a_device_gone_while_the_store_cannot_be_written_gets_each_alert_sent_once(
     sleeper: FakeSleeper,
     settings: Settings,
@@ -216,7 +479,7 @@ def test_a_device_gone_while_the_store_cannot_be_written_gets_each_alert_sent_on
     def client() -> httpx.Client:
         return httpx.Client(transport=httpx.MockTransport(answer))
 
-    def unwritable(*_: object) -> None:
+    def unwritable(*_: object, **__: object) -> None:
         raise StoreError(UNUSABLE)
 
     monkeypatch.setattr(notify, "open_http", client)
@@ -233,19 +496,24 @@ def test_a_device_gone_while_the_store_cannot_be_written_gets_each_alert_sent_on
         "it out again."
     )
     # The phone got both, so neither is tried again: each try's alerts with no game would
-    # have a tag of their own, and stay on the phone beside the last.
+    # have a tag of their own, and stay on the phone beside the last. The tablet, found gone
+    # by the first, is sent nothing more at that check.
     assert (
         "1 lineup alert for week 15\n"
         "Synthetic League, FLEX: Nobody starts here.\n"
         f"Sent to 1 device. {gone}\n"
         "1 lineup alert before Sun 1:00 PM EST\n"
         "Synthetic League, QB: Quinn Backer is listed Out.\n"
-        f"Sent to 1 device. {gone}\n"
+        "Sent to 1 device.\n"
         "What was sent cannot be kept (the store at /data could not be used "
         "(OperationalError)), so the watch started again may send it again.\n"
     ) in out
     assert "Tried again" not in out
-    assert [str(request.url) for request in requests] == [PHONE.endpoint, TABLET.endpoint] * 2
+    assert [str(request.url) for request in requests] == [
+        PHONE.endpoint,
+        TABLET.endpoint,
+        PHONE.endpoint,
+    ]
 
 
 def test_a_watch_started_again_before_the_kickoff_does_not_send_the_round_again(

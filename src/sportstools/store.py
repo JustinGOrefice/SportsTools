@@ -2,13 +2,15 @@
 
 So far that is the results of the backtests that were run, so the web app can show the
 latest without running one, the web app's login sessions, the devices that turned its
-notifications on, and which weekly digests and lineup alerts were sent, so that a watch
-started again does not send one twice. The backtests are totals built from nflverse's
-public results. A run with `--league` names that league in its scoring line, which is why
-the file lives outside the repository, like the cache, and is never committed. A session
-is kept as a hash of its token, which cannot be turned back into the token, so the file
-never holds what would let someone in. A device's subscription is no use without the
-service's key, which is kept in `.env` and not here.
+notifications on, and which weekly digests and lineup alerts were sent, which devices
+were sent a week's lineup alerts with no game, and which digests and lineup notifications a
+device's push service could not take, so that a watch started again sends none twice and
+forgets no device it owes one. The backtests are totals built from nflverse's public
+results. A run with `--league` names that league in its scoring line, which is why the file
+lives outside the repository, like the cache, and is never committed. A session is kept as a
+hash of its token, which cannot be turned back into the token, so the file never holds what
+would let someone in. A device's subscription is no use without the service's key, which is
+kept in `.env` and not here.
 
 The store is optional. A file that cannot be opened or written is a warning and not a
 failure, so a broken store never fails a command.
@@ -70,7 +72,13 @@ _SCHEMA = (
     # A notification a watch sends once, such as a week's digest, a lineup alert or a round
     # of them, by its tag, and when it was sent, in seconds since 1970 (UTC). A tag names
     # what was sent and its week, and a lineup alert's its league's Sleeper id, its slot, its
-    # player's Sleeper id and its problem too, as `push/watch.py` makes them.
+    # player's Sleeper id and its problem too, as `push/watch.py` makes them. A device that
+    # was sent a week's lineup alerts with no game is kept by a digest of its endpoint, never
+    # the endpoint, which is a capability URL, and so is one owed a notification or a digest
+    # its push service could not take, whose tag is taken out once it has it, and one whose
+    # push service asked to be left until a time, with the time, the latest alone. The
+    # alerts each lineup notification held are kept by its tag and each alert's, so one sent
+    # anew under that tag holds them too.
     """
     CREATE TABLE IF NOT EXISTS push_sent (
         tag TEXT PRIMARY KEY,
@@ -172,12 +180,31 @@ class Store:
             cursor = connection.execute("DELETE FROM push_devices WHERE endpoint = ?", (endpoint,))
         return cursor.rowcount > 0
 
-    def save_sent(self, tag: str, now: datetime) -> None:
-        """Keep that the notification with this tag was sent, so it is not sent again."""
+    def save_sent(self, tag: str, now: datetime, *, replacing: str | None = None) -> None:
+        """Keep that the notification with this tag was sent, so it is not sent again.
+
+        With `replacing`, every other tag kept that begins with it is taken out in the same
+        write, so of those this one alone is kept, as a watch keeps the latest wait a
+        device's push service asked for.
+        """
         with self._open() as connection:
+            if replacing is not None:
+                connection.execute(
+                    # A prefix, letter for letter, as in `sent_tags`.
+                    "DELETE FROM push_sent WHERE substr(tag, 1, ?) = ? AND tag != ?",
+                    (len(replacing), replacing, tag),
+                )
             connection.execute(
                 "INSERT OR REPLACE INTO push_sent (tag, sent) VALUES (?, ?)", (tag, _seconds(now))
             )
+
+    def forget_sent(self, tag: str) -> None:
+        """Take the notification with this tag out of those kept, as a watch does with what
+        it owed a device once the device has it."""
+        if not self.path.exists():
+            return
+        with self._open() as connection:
+            connection.execute("DELETE FROM push_sent WHERE tag = ?", (tag,))
 
     def sent_at(self, tag: str) -> datetime | None:
         """When the notification with this tag was sent, or None if it has not been."""

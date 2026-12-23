@@ -14,10 +14,19 @@ again. An alert with no kickoff of its own, such as an empty slot or a starter o
 sent once a week, so it is held until the week's last kickoff. A round with alerts of both
 kinds sends those with no game as their own notification, unless the round's first kickoff
 is the week's last, when both kinds last as long and go together.
+
+A device that has not had the week's alerts with no game, such as one that turned
+notifications on since they were sent, gets those still found at the next check, as one
+notification of the same kind, to it alone. A device whose push service could not take a
+notification is sent it again, alone, or with the devices that missed the same, built by
+the same rules from those of its alerts still found, under the same tag and held until the
+same time. A round's notification, or the one for a device that has not had the week's
+alerts with no game, sent anew under a tag holds every alert still found that the one sent
+before under it held, so on a phone it takes that one's place without taking a line away.
 """
 
 from collections.abc import Collection, Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta, tzinfo
 
 from sportstools.lineup.alerts import Alert, AlertReport, Problem, TeamAlerts, brief
@@ -112,6 +121,33 @@ def due(report: AlertReport, slate: Slate, sent: Collection[Key]) -> list[Due]:
     ]
 
 
+def found(report: AlertReport) -> frozenset[Key]:
+    """Every alert the report lists, by key."""
+    return frozenset(item.key for item in _alerts(report))
+
+
+def still_found(report: AlertReport, keys: Sequence[Key]) -> list[Due]:
+    """Those of the alerts `keys` that the report still lists, in their order. One fixed
+    since is left out."""
+    found = {item.key: item for item in _alerts(report)}
+    return [found[key] for key in keys if key in found]
+
+
+def held_too(report: AlertReport, alerts: Sequence[Due], held: Collection[Key]) -> list[Due]:
+    """`alerts`, with those of `held` that the report still lists, in the report's order:
+    what a notification sent anew under a tag holds, with `held` the alerts that the one
+    sent before under it held, so on a phone it takes that one's place without taking a
+    line away. One fixed since is left out."""
+    keys = {item.key for item in alerts} | set(held)
+    return [item for item in _alerts(report) if item.key in keys]
+
+
+def earlier(report: AlertReport, sent: Collection[Key]) -> list[Due]:
+    """The alerts with no game in `sent`, those sent before this week, that the report still
+    lists: what a device that has not had them is sent. One fixed since is left out."""
+    return [item for item in _alerts(report) if item.kickoff is None and item.key in sent]
+
+
 def day_and_time(moment: datetime, zone: tzinfo | None) -> str:
     """A kickoff within the week, as a phone has room for it: Sun 1:00 PM EST."""
     local = moment.astimezone(zone)
@@ -135,8 +171,7 @@ def notification(
     """
     context = report.context
     zone = context.now.tzinfo
-    count = len(alerts)
-    counted = f"{count} lineup alert{'' if count == 1 else 's'}"
+    counted = _counted(alerts)
     tag = f"lineup-{context.season}-{context.week}-{int(slate.first.timestamp())}"
     if until > slate.first:
         title = f"{counted} for week {context.week}"
@@ -145,11 +180,21 @@ def notification(
         title = f"{counted} before {day_and_time(slate.first, zone)}"
     lines = []
     for item in alerts:
-        line = f"{item.team.entry.league.name}, {item.alert.slot}: {brief(item.alert)}"
+        line = _line(item)
         if item.kickoff is not None and not slate.holds(item.kickoff):
             line += f" His game kicks off {day_and_time(item.kickoff, zone)}."
         lines.append(line)
     return Notification(title, "\n".join(lines), ALERTS_PAGE, tag)
+
+
+def _counted(alerts: Sequence[Due]) -> str:
+    count = len(alerts)
+    return f"{count} lineup alert{'' if count == 1 else 's'}"
+
+
+def _line(item: Due) -> str:
+    """An alert's line, under its league's name."""
+    return f"{item.team.entry.league.name}, {item.alert.slot}: {brief(item.alert)}"
 
 
 @dataclass(frozen=True)
@@ -181,3 +226,43 @@ def notifications(
         Batch(tuple(groups[until]), notification(report, slate, groups[until], until), until)
         for until in sorted(groups, reverse=True)
     ]
+
+
+def catch_up(report: AlertReport, alerts: Sequence[Due], last: datetime) -> Batch:
+    """The notification for a device that has not had the week's alerts with no game, such
+    as one that turned notifications on since they were sent: `alerts`, those of them still
+    found, titled for the week, even in a round that starts at the week's last kickoff, and
+    held until `last`, that kickoff, as when they were first sent.
+
+    Its tag names the week alone, so on a phone it takes the place of none of the week's
+    other notifications, and a copy sent again takes the first's: as to a device whose push
+    service could not take it, or by a watch started again that could not keep that the
+    device had them.
+    """
+    context = report.context
+    title = f"{_counted(alerts)} for week {context.week}"
+    tag = missed_tag(context.season, context.week)
+    body = "\n".join(_line(item) for item in alerts)
+    return Batch(tuple(alerts), Notification(title, body, ALERTS_PAGE, tag), last)
+
+
+def missed_tag(season: int, week: int) -> str:
+    """The tag of the week's notification for a device that has not had its alerts with no
+    game, which names the week alone."""
+    return f"lineup-{season}-{week}-missed"
+
+
+def resent(
+    report: AlertReport, slate: Slate, alerts: Sequence[Due], until: datetime, tag: str
+) -> Batch:
+    """A notification for a device whose push service could not take it when it went with
+    the tag `tag` before `slate`, held until `until`: built from `alerts`, those of its alerts
+    still found, by the rules it was first built by, and sent with the same tag and held
+    until the same time. So on the phone it takes the place of no other notification, and a
+    copy that did arrive after all is replaced, not shown twice. The catch-up is built as
+    `catch_up` builds it."""
+    context = report.context
+    if tag == missed_tag(context.season, context.week):
+        return catch_up(report, alerts, until)
+    first = notification(report, slate, alerts, until)
+    return Batch(tuple(alerts), replace(first, tag=tag), until)

@@ -2,7 +2,7 @@
 the signature with the key's public half."""
 
 import json
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -14,6 +14,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from sportstools.push.webpush import (
+    LONGEST_WAIT,
     MOST_OCTETS,
     Delivery,
     Outcome,
@@ -23,6 +24,7 @@ from sportstools.push.webpush import (
     decode,
     encode,
     encrypt,
+    retry_after,
     send,
     subscription,
 )
@@ -235,18 +237,25 @@ def test_a_subscription_with_keys_that_cannot_be_used_is_refused(key: str, secre
 
 
 class PushService:
-    """Stands in for a push service: answers with `status` and keeps each request."""
+    """Stands in for a push service: answers with `status` and `headers`, and keeps each
+    request."""
 
-    def __init__(self, status: int = 201, failure: Exception | None = None) -> None:
+    def __init__(
+        self,
+        status: int = 201,
+        failure: Exception | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> None:
         self.status = status
         self.failure = failure
+        self.headers = headers or {}
         self.requests: list[httpx.Request] = []
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         if self.failure is not None:
             raise self.failure
-        return httpx.Response(self.status)
+        return httpx.Response(self.status, headers=self.headers)
 
     def client(self) -> httpx.Client:
         return httpx.Client(transport=httpx.MockTransport(self.handler))
@@ -296,18 +305,153 @@ def test_a_subscription_that_has_ended_is_gone(status: int) -> None:
     ("status", "reason"),
     [
         (500, "its push service answered HTTP 500"),
-        (
-            403,
-            "its push service answered HTTP 403, which refused the service's key: if the key "
-            "was replaced, turn notifications off and on again on that device",
-        ),
-        (413, "its push service answered HTTP 413, which found the notification too long"),
-        (429, "its push service answered HTTP 429, which is taking no more notifications for now"),
+        # With no Retry-After it can read, a 503 is a failure like any other.
+        (503, "its push service answered HTTP 503"),
+        # What another answer means is each push service's own, and some pass, so each is
+        # tried again.
         (301, "its push service answered HTTP 301"),
+        (406, "its push service answered HTTP 406"),
     ],
 )
-def test_a_refusal_says_why(status: int, reason: str) -> None:
-    assert deliver(PushService(status)) == Delivery(Outcome.FAILED, reason)
+@pytest.mark.parametrize("headers", [{}, {"Retry-After": "soon"}])
+def test_an_answer_that_may_pass_is_one_to_try_again(
+    status: int, reason: str, headers: dict[str, str]
+) -> None:
+    delivery = deliver(PushService(status, headers=headers))
+
+    assert delivery == Delivery(Outcome.FAILED, reason)
+
+
+@pytest.mark.parametrize(
+    ("status", "reason"),
+    [
+        (400, "its push service answered HTTP 400, which could not read the request"),
+        # This sender signs every request, so a 401 is a signature the push service would
+        # not take, as the owner chose on 2026-12-22.
+        (
+            401,
+            (
+                "its push service answered HTTP 401, which refused the service's signature: if "
+                "the key was replaced, turn notifications off and on again on that device"
+            ),
+        ),
+        (
+            403,
+            (
+                "its push service answered HTTP 403, which refused the service's key: if the "
+                "key was replaced, turn notifications off and on again on that device"
+            ),
+        ),
+        (413, "its push service answered HTTP 413, which found the notification too long"),
+    ],
+)
+def test_a_refusal_that_sending_again_cannot_change_says_why(status: int, reason: str) -> None:
+    delivery = deliver(PushService(status))
+
+    assert delivery == Delivery(Outcome.REFUSED, reason)
+
+
+# What a push service that takes no more for now says.
+SLOW_DOWN = "its push service answered HTTP 429, which is taking no more notifications for now"
+
+
+@pytest.mark.parametrize(
+    ("headers", "wait"),
+    [
+        ({"Retry-After": "120"}, timedelta(minutes=2)),
+        # NOW is 2:40 PM GMT on 11 December 2026.
+        ({"Retry-After": "Fri, 11 Dec 2026 14:50:00 GMT"}, timedelta(minutes=10)),
+        ({}, None),
+        ({"Retry-After": "soon"}, None),
+    ],
+)
+def test_a_push_service_that_takes_no_more_for_now_says_how_long_to_wait(
+    headers: dict[str, str], wait: timedelta | None
+) -> None:
+    delivery = deliver(PushService(429, headers=headers))
+
+    assert delivery == Delivery(Outcome.BUSY, SLOW_DOWN, wait)
+
+
+def test_a_retry_after_is_read_only_with_a_429_or_a_503() -> None:
+    delivery = deliver(PushService(500, headers={"Retry-After": "120"}))
+
+    assert delivery == Delivery(Outcome.FAILED, "its push service answered HTTP 500")
+
+
+@pytest.mark.parametrize(
+    ("retry_after", "wait"),
+    [
+        ("120", timedelta(minutes=2)),
+        ("Fri, 11 Dec 2026 14:50:00 GMT", timedelta(minutes=10)),
+        # A time it names, even now or past, asks the watch to wait until the next try.
+        ("0", timedelta(0)),
+        ("Thu, 10 Dec 2026 14:40:00 GMT", timedelta(0)),
+    ],
+)
+def test_a_push_service_unavailable_for_a_time_it_names_asks_the_watch_to_wait(
+    retry_after: str, wait: timedelta
+) -> None:
+    delivery = deliver(PushService(503, headers={"Retry-After": retry_after}))
+
+    # As a 429 does, as the owner chose on 2026-12-22.
+    assert delivery == Delivery(Outcome.BUSY, "its push service answered HTTP 503", wait)
+
+
+@pytest.mark.parametrize(
+    ("text", "wait"),
+    [
+        ("0", timedelta(0)),
+        (" 90 ", timedelta(seconds=90)),
+        ("0007", timedelta(seconds=7)),
+        ("0000000000005", timedelta(seconds=5)),
+        ("100000", timedelta(seconds=100_000)),
+        # Longer than any notification is of use is as long as the longest.
+        ("604801", LONGEST_WAIT),
+        ("9" * 5000, LONGEST_WAIT),
+        ("Fri, 11 Dec 2026 14:40:30 GMT", timedelta(seconds=30)),
+        # A date with no zone, or in the asctime form, is in GMT.
+        ("Fri, 11 Dec 2026 14:40:30 -0000", timedelta(seconds=30)),
+        ("Fri Dec 11 14:40:30 2026", timedelta(seconds=30)),
+        # A time past is no wait.
+        ("Thu, 10 Dec 2026 14:40:00 GMT", timedelta(0)),
+        ("Sat, 11 Dec 2027 14:40:00 GMT", LONGEST_WAIT),
+        # Anything else asks for none.
+        ("", None),
+        ("-5", None),
+        ("1.5", None),
+        ("\u0661\u0662", None),
+        ("Fri, 32 Dec 2026 14:40:00 GMT", None),
+        # A year too long for a C long.
+        ("Mon, 01 Jan 99999999999999999999 00:00:00 GMT", None),
+        ("next week", None),
+    ],
+)
+def test_a_retry_after_is_seconds_or_a_date(text: str, wait: timedelta | None) -> None:
+    read = retry_after(text, NOW)
+
+    assert read == wait
+
+
+def test_a_retry_after_whose_year_python_cannot_hold_is_no_wait(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Some Python versions raise OverflowError for a year too long for a C long, where
+    # 3.15.2 raises ValueError, and a push service's bad header would stop the watch.
+    def overflow(text: str) -> datetime:
+        raise OverflowError(text)
+
+    monkeypatch.setattr("sportstools.push.webpush.parsedate_to_datetime", overflow)
+
+    read = retry_after("Mon, 01 Jan 99999999999999999999 00:00:00 GMT", NOW)
+
+    assert read is None
+
+
+def test_now_is_the_time_the_retry_after_dates_count_from() -> None:
+    now = datetime.fromtimestamp(NOW, UTC)
+
+    assert now == datetime(2026, 12, 11, 14, 40, tzinfo=UTC)
 
 
 def test_a_push_service_that_cannot_be_reached_says_so() -> None:

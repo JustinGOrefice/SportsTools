@@ -1,22 +1,27 @@
 """The digest watch, with a clock the tests move on in place of sleeping, a store in the
-test's own folder, and stand-ins for Sleeper, nflverse and the devices. Every league here is
-made up."""
+test's own folder, and stand-ins for Sleeper, nflverse and the devices: where a test says,
+the real notifier and web push, sending to stand-ins for the push services. Every league and
+device here is made up."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import httpx
 import pytest
 
 from sportstools.projections.models import Game, Schedule
 from sportstools.projections.nflverse import NflverseError
 from sportstools.push.digest import LEAGUES_PAGE, tag
-from sportstools.push.digest_watch import DEFAULT_LEAD, DigestWatch, span
-from sportstools.push.notify import Notification, Sent
-from sportstools.push.watch import WeekGames
+from sportstools.push.digest_watch import DEFAULT_LEAD, DigestWatch, owed_tag, span
+from sportstools.push.notify import Notification, Notifier, Sent
+from sportstools.push.watch import WeekGames, device_name, expires
+from sportstools.push.webpush import PushKey, Subscription
 from sportstools.sleeper import SleeperError
 from sportstools.store import FILE_NAME, Store, StoreError
 from tests.push.test_lineup import MONDAY, SCHEDULE, THURSDAY, eastern
+from tests.push.test_watch import REFUSALS
+from tests.push.test_webpush import RFC_RECEIVER, RFC_SECRET
 
 WATCHING = (
     "Watching for the weekly digest. Each week's is sent 3 hours before its first kickoff to "
@@ -33,6 +38,11 @@ WAITING = "The week is read again every 30 minutes."
 CHRISTMAS = eastern(25, 13)
 
 
+# How many looks at the week in a row with no wait between them fail a test: a send is
+# followed by one, never by dozens.
+AT_ONCE = 50
+
+
 class Harness:
     """The watch's stand-ins: a clock that sleeping moves on, a week, the digest and the
     devices. Sleeping past `until` stops the watch, as Ctrl+C would."""
@@ -45,6 +55,9 @@ class Harness:
         self.sleeps: list[float] = []
         self.built: list[datetime] = []
         self.sent: list[tuple[Notification, datetime]] = []
+        # The endpoints each digest was sent to, or None when the watch left that to the
+        # notifier, to every device.
+        self.sent_to: list[tuple[str, ...] | None] = []
         # The week it is at a time: week 15 unless a test says otherwise.
         self.week_at: Callable[[datetime], WeekGames | None] = lambda _: WeekGames(
             2026, 15, SCHEDULE
@@ -55,18 +68,29 @@ class Harness:
         self.week_failures: list[Exception] = []
         self.build_failures: list[Exception] = []
         self.answers: list[Sent | Exception] = []
+        # Where a test says, what is sent goes through the real notifier and web push to
+        # these stand-ins for the push services, once `answers` has none left.
+        self.services: PushServices | None = None
+        # What else happens at a time, in order, at the watch's first look at the week from
+        # then: as a device turning notifications off in the app, or a store failing.
+        self.events: list[tuple[datetime, Callable[[], object]]] = []
 
     def clock(self) -> datetime:
         return self.now
 
     def sleep(self, seconds: float) -> None:
         self.sleeps.append(seconds)
+        # A watch that looks again at once, time after time, would never get to `until`.
+        if self.sleeps[-AT_ONCE:] == [0] * AT_ONCE:
+            pytest.fail(f"The watch looked again at once {AT_ONCE} times in a row.")
         moment = self.now + timedelta(seconds=seconds)
         if moment > self.until:
             raise KeyboardInterrupt
         self.now = moment
 
     def read_week(self) -> WeekGames | None:
+        while self.events and self.events[0][0] <= self.now:
+            self.events.pop(0)[1]()
         if self.week_failures:
             raise self.week_failures.pop(0)
         return self.week_at(self.now)
@@ -84,12 +108,31 @@ class Harness:
             tag(games.season, games.week),
         )
 
-    def send(self, notification: Notification, kickoff: datetime) -> Sent:
+    def send(
+        self,
+        notification: Notification,
+        kickoff: datetime,
+        *,
+        to: Sequence[Subscription] | None = None,
+    ) -> Sent:
         self.sent.append((notification, kickoff))
-        answer = self.answers.pop(0) if self.answers else SENT
+        self.sent_to.append(None if to is None else tuple(device.endpoint for device in to))
+        if self.answers:
+            answer = self.answers.pop(0)
+        elif self.services is not None:
+            notifier = Notifier(
+                PushKey.generate(), None, self.store, http=self.services.client, clock=self.seconds
+            )
+            answer = notifier.send(notification, expires(kickoff, self.now), to=to)
+        else:
+            answer = SENT
         if isinstance(answer, Exception):
             raise answer
         return answer
+
+    def seconds(self) -> float:
+        """The time now, in seconds since 1970, as the notifier takes it."""
+        return self.now.timestamp()
 
     def run(self, lead: timedelta = DEFAULT_LEAD) -> list[str]:
         watch = DigestWatch(
@@ -107,14 +150,86 @@ class Harness:
         return self.lines
 
 
+class PushServices:
+    """Stand-ins for the devices' push services, which the real notifier and web push send
+    to: each answers a device with the next of the answers it has for it, and with 201 once
+    none is left, and keeps each request, with when it came. Each request takes `slow` to be
+    answered, which moves the harness's clock on."""
+
+    def __init__(self, harness: Harness) -> None:
+        self.harness = harness
+        self.answers: dict[str, list[httpx.Response]] = {}
+        self.requests: list[tuple[httpx.Request, datetime]] = []
+        self.slow = timedelta(0)
+
+    def handler(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append((request, self.harness.now))
+        self.harness.now += self.slow
+        answers = self.answers.get(str(request.url), [])
+        return answers.pop(0) if answers else httpx.Response(201)
+
+    def client(self) -> httpx.Client:
+        return httpx.Client(transport=httpx.MockTransport(self.handler))
+
+    def times(self, device: Subscription) -> list[datetime]:
+        """When each request to a device came."""
+        return [moment for request, moment in self.requests if str(request.url) == device.endpoint]
+
+    def ttls(self, device: Subscription) -> list[str]:
+        """How long each request to a device asked its push service to hold it, in seconds."""
+        return [
+            request.headers["TTL"]
+            for request, _ in self.requests
+            if str(request.url) == device.endpoint
+        ]
+
+
+# Made-up devices, at the push services' own hosts, with RFC 8291's example keys.
+PHONE = Subscription("https://fcm.googleapis.com/fcm/send/made-up-phone", RFC_RECEIVER, RFC_SECRET)
+LAPTOP = Subscription(
+    "https://wns2-by3p.notify.windows.com/w/?token=made-up-laptop", RFC_RECEIVER, RFC_SECRET
+)
+TABLET = Subscription(
+    "https://updates.push.services.mozilla.com/wpush/v2/made-up-tablet", RFC_RECEIVER, RFC_SECRET
+)
+
+
+def pushed(start: datetime, until: datetime, store: Store) -> tuple[Harness, PushServices]:
+    """A harness from `start` to `until`, keeping what it sent in `store`, with the phone and
+    the laptop turned on before the week, whose digests go through the real notifier to
+    stand-ins for the push services."""
+    store.save_device(PHONE, THURSDAY - timedelta(days=3))
+    store.save_device(LAPTOP, THURSDAY - timedelta(days=3))
+    harness = Harness(start, until, store)
+    services = PushServices(harness)
+    harness.services = services
+    return harness, services
+
+
+def owed_rows(store: Store) -> list[str]:
+    """What the store keeps that devices are owed of week 15's digest."""
+    return store.sent_tags("digest-2026-15-owed-")
+
+
 class FlakyStore(Store):
     """A store whose reads or writes of what was sent fail, as a full disk or a broken file
     would make them."""
 
-    def __init__(self, path: Path, *, reads: int = 0, writes: bool = False) -> None:
+    def __init__(self, path: Path, *, reads: int = 0, writes: int = 0, failing: str = "") -> None:
         super().__init__(path)
+        # How many reads of what was sent, and writes of it, fail in turn before the rest
+        # work.
         self.reads = reads
         self.writes = writes
+        # What the tags whose writes fail begin with: any, unless a test says.
+        self.failing = failing
+        self.device_reads = 0
+
+    def devices(self) -> list[Subscription]:
+        if self.device_reads:
+            self.device_reads -= 1
+            raise StoreError("the store at /data could not be used (OperationalError).")
+        return super().devices()
 
     def sent_at(self, tag: str) -> datetime | None:
         if self.reads:
@@ -122,10 +237,11 @@ class FlakyStore(Store):
             raise StoreError("the store at /data could not be used (OperationalError).")
         return super().sent_at(tag)
 
-    def save_sent(self, tag: str, now: datetime) -> None:
-        if self.writes:
+    def save_sent(self, tag: str, now: datetime, *, replacing: str | None = None) -> None:
+        if self.writes and tag.startswith(self.failing):
+            self.writes -= 1
             raise StoreError("the store at /data could not be used (OperationalError).")
-        super().save_sent(tag, now)
+        super().save_sent(tag, now, replacing=replacing)
 
 
 @pytest.fixture
@@ -215,17 +331,16 @@ def test_leagues_that_cannot_be_read_are_tried_again_while_there_is_time(store: 
     assert harness.built == [DUE + timedelta(minutes=10)]
 
 
-def test_the_digest_is_given_up_on_after_three_tries_or_near_the_kickoff(store: Store) -> None:
+def test_a_digest_that_cannot_be_built_is_tried_until_the_first_kickoff(store: Store) -> None:
     harness = Harness(DUE, THURSDAY, store)
-    harness.build_failures = [SleeperError("down")] * 3
+    harness.build_failures = [SleeperError("down")] * 40
 
     lines = harness.run()
 
-    assert [line.rsplit(". ", 1)[-1] for line in lines if line.startswith(HEADING[:22])] == [
-        "Tried again in 5 minutes.",
-        "Tried again in 5 minutes.",
-        "Not tried again this week.",
-    ]
+    # Every 5 minutes from 5:15 to 8:10, as a round of lineup alerts is tried until its
+    # kickoff: not three times, since the owner's decision of 2026-12-22.
+    ends = [line.rsplit(". ", 1)[-1] for line in lines if line.startswith(HEADING[:22])]
+    assert ends == [*["Tried again in 5 minutes."] * 35, "Not tried again this week."]
     assert lines[-1] == f"Nothing more is sent for week 15. {WAITING}"
     assert harness.sent == []
     # Not sent, so not kept as sent: the watch started again tries once more.
@@ -305,7 +420,7 @@ def test_a_store_that_cannot_be_read_is_read_again_shortly(tmp_path: Path) -> No
 
 
 def test_a_digest_that_cannot_be_kept_as_sent_says_so(tmp_path: Path) -> None:
-    harness = Harness(DUE, THURSDAY, FlakyStore(tmp_path / FILE_NAME, writes=True))
+    harness = Harness(DUE, THURSDAY, FlakyStore(tmp_path / FILE_NAME, writes=1))
 
     lines = harness.run()
 
@@ -348,8 +463,8 @@ def test_without_games_or_kickoff_times_it_waits_and_says_so_once(store: Store) 
 
 def test_a_new_week_starts_its_tries_afresh(store: Store) -> None:
     harness = Harness(DUE, CHRISTMAS, store)
-    # Week 15 is given up on after three tries, and week 16's first fails too.
-    harness.build_failures = [SleeperError("down")] * 4
+    # Week 15 is given up on after its 36 tries, and week 16's first fails too.
+    harness.build_failures = [SleeperError("down")] * 37
     next_week = WeekGames(2026, 16, Schedule([*SCHEDULE.games]))
     this_week = WeekGames(2026, 15, SCHEDULE)
     # Sleeper starts week 16 on the Tuesday.
@@ -368,6 +483,545 @@ def test_a_new_week_starts_its_tries_afresh(store: Store) -> None:
     assert [sent.tag for sent, _ in harness.sent] == ["digest-2026-16"]
     # Week 16's one game is both its first kickoff and its last.
     assert harness.sent[0][1] == CHRISTMAS
+
+
+# The digest as the harness builds it, and as a line shows it.
+DIGEST = "Week 15: no changes to make\nMain League: No changes to make."
+# What the line says first of a copy at 5:20, for one device.
+AGAIN = (
+    "The week 15 digest at Thu Dec 17, 5:20 PM EST, before the first kickoff at Thu Dec 17, "
+    "8:15 PM EST, again, for 1 device whose push service could not take it:"
+)
+# While a device is owed it, what comes next is a copy for it alone.
+NEXT_COPY = "Next copy of the digest, for 1 device whose push service could not take it, at"
+NEXT_AT_5_20 = (
+    f"{NEXT_COPY} Thu Dec 17, 5:20 PM EST, before the week's first kickoff at Thu Dec 17, 8:15 "
+    "PM EST."
+)
+SENT_AT_5_15 = f"The week 15 digest was sent at Thu Dec 17, 5:15 PM EST. {WAITING}"
+
+
+def test_a_device_whose_push_service_could_not_take_it_gets_it_again_alone(store: Store) -> None:
+    harness, services = pushed(DUE, THURSDAY, store)
+    services.answers = {LAPTOP.endpoint: [httpx.Response(500)]}
+
+    lines = harness.run()
+
+    # As the owner chose on 2026-12-22, the laptop alone gets the same digest 5 minutes on,
+    # and the phone, which had it, nothing more.
+    assert lines[1:] == [
+        (
+            f"{HEADING}:\n{DIGEST}\n"
+            "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 500. Tried "
+            "again for 1 device in 5 minutes."
+        ),
+        NEXT_AT_5_20,
+        f"{AGAIN}\n{DIGEST}\nSent to 1 device.",
+        SENT_AT_5_15,
+    ]
+    assert harness.sent_to == [None, (LAPTOP.endpoint,)]
+    assert services.times(PHONE) == [DUE]
+    assert services.times(LAPTOP) == [DUE, DUE + timedelta(minutes=5)]
+    # It is not built again, and the copy is held until the week's last kickoff too.
+    assert harness.built == [DUE]
+    assert harness.sent[1] == harness.sent[0]
+    week = MONDAY - DUE
+    assert services.ttls(LAPTOP) == [
+        str(int(week.total_seconds())),
+        str(int((week - timedelta(minutes=5)).total_seconds())),
+    ]
+    assert store.sent_at("digest-2026-15") == DUE
+    assert owed_rows(store) == []
+
+
+@pytest.mark.parametrize(("status", "why"), REFUSALS)
+def test_a_device_whose_push_service_refused_it_is_not_sent_it_again(
+    store: Store, status: int, why: str
+) -> None:
+    harness, services = pushed(DUE, THURSDAY, store)
+    # The phone's push service refuses it for good, and the laptop's cannot take it now.
+    services.answers = {
+        PHONE.endpoint: [httpx.Response(status)],
+        LAPTOP.endpoint: [httpx.Response(500)],
+    }
+
+    lines = harness.run()
+
+    assert lines[1:] == [
+        (
+            f"{HEADING}:\n{DIGEST}\n"
+            f"Not sent: its push service answered HTTP {status}, {why}; its push service answered "
+            "HTTP 500. Tried again for 1 device in 5 minutes. Not tried again for 1 device, since "
+            "its push service refused it."
+        ),
+        NEXT_AT_5_20,
+        f"{AGAIN}\n{DIGEST}\nSent to 1 device.",
+        f"The week 15 digest was sent at Thu Dec 17, 5:20 PM EST. {WAITING}",
+    ]
+    # The phone is sent it once, where the digest's three tries to every device sent it
+    # three times before.
+    assert services.times(PHONE) == [DUE]
+    assert services.times(LAPTOP) == [DUE, DUE + timedelta(minutes=5)]
+    assert store.sent_at("digest-2026-15") == DUE + timedelta(minutes=5)
+
+
+@pytest.mark.parametrize(
+    ("status", "why"),
+    [
+        (429, "its push service answered HTTP 429, which is taking no more notifications for now"),
+        # As a 429, as the owner chose on 2026-12-22.
+        (503, "its push service answered HTTP 503"),
+    ],
+)
+def test_a_device_whose_push_service_asks_to_wait_is_sent_it_no_sooner(
+    store: Store, status: int, why: str
+) -> None:
+    harness, services = pushed(DUE, THURSDAY, store)
+    services.answers = {LAPTOP.endpoint: [httpx.Response(status, headers={"Retry-After": "900"})]}
+
+    lines = harness.run()
+
+    assert lines[1:4] == [
+        (
+            f"{HEADING}:\n{DIGEST}\n"
+            f"Sent to 1 of 2 devices. Not sent to 1: {why}. Tried again for 1 device at Thu Dec "
+            "17, 5:30 PM EST, as its push service asked."
+        ),
+        (
+            f"{NEXT_COPY} Thu Dec 17, 5:30 PM EST, before the week's first kickoff at Thu "
+            "Dec 17, 8:15 PM EST."
+        ),
+        (
+            "The week 15 digest at Thu Dec 17, 5:30 PM EST, before the first kickoff at Thu Dec "
+            "17, 8:15 PM EST, again, for 1 device whose push service could not take it:\n"
+            f"{DIGEST}\nSent to 1 device."
+        ),
+    ]
+    assert services.times(LAPTOP) == [DUE, DUE + timedelta(minutes=15)]
+
+
+def test_each_device_owed_it_is_sent_it_when_it_may_be(store: Store) -> None:
+    harness, services = pushed(DUE, THURSDAY, store)
+    # The phone's push service cannot take it now, and the laptop's asks to wait 15 minutes.
+    services.answers = {
+        PHONE.endpoint: [httpx.Response(500)],
+        LAPTOP.endpoint: [httpx.Response(429, headers={"Retry-After": "900"})],
+    }
+
+    lines = harness.run()
+
+    copies = [line for line in lines if "again, for" in line]
+    assert lines[1].endswith(
+        "Tried again for 1 device in 5 minutes. Tried again for 1 device at Thu Dec 17, 5:30 PM "
+        "EST, as its push service asked."
+    )
+    assert copies == [
+        f"{AGAIN}\n{DIGEST}\nSent to 1 device.",
+        (
+            "The week 15 digest at Thu Dec 17, 5:30 PM EST, before the first kickoff at Thu Dec "
+            "17, 8:15 PM EST, again, for 1 device whose push service could not take it:\n"
+            f"{DIGEST}\nSent to 1 device."
+        ),
+    ]
+    assert harness.sent_to == [None, (PHONE.endpoint,), (LAPTOP.endpoint,)]
+    assert store.sent_at("digest-2026-15") == DUE + timedelta(minutes=5)
+
+
+def test_a_device_whose_push_service_asks_to_wait_past_the_first_kickoff_is_not_sent_it(
+    store: Store,
+) -> None:
+    harness, services = pushed(DUE, THURSDAY, store)
+    # Three hours, until the first kickoff.
+    services.answers = {LAPTOP.endpoint: [httpx.Response(429, headers={"Retry-After": "10800"})]}
+
+    lines = harness.run()
+
+    assert lines[1:] == [
+        (
+            f"{HEADING}:\n{DIGEST}\n"
+            "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 429, which is "
+            "taking no more notifications for now. Not sent to 1 device, since its push service "
+            "asked to wait past the first kickoff."
+        ),
+        SENT_AT_5_15,
+    ]
+    assert services.times(LAPTOP) == [DUE]
+    assert owed_rows(store) == []
+
+
+def test_a_watch_started_again_sends_no_device_asked_to_wait_past_the_first_kickoff_a_copy(
+    store: Store,
+) -> None:
+    first, services = pushed(DUE, DUE + timedelta(minutes=2), store)
+    # The phone's push service refuses it, and the laptop's asks to wait 4 hours, past the
+    # first kickoff: it reaches no device.
+    services.answers = {
+        PHONE.endpoint: [httpx.Response(403)],
+        LAPTOP.endpoint: [httpx.Response(429, headers={"Retry-After": "14400"})],
+    }
+    first.run()
+    # It is kept as sent all the same.
+    assert store.sent_at("digest-2026-15") == DUE
+    harness, again = pushed(DUE + timedelta(minutes=10), THURSDAY, store)
+
+    lines = harness.run()
+
+    # So a watch started again, as a deploy does, sends neither device it before the
+    # kickoff: not the laptop sooner than its push service asked, nor the phone again.
+    assert lines[1:] == [SENT_AT_5_15]
+    assert again.requests == []
+
+
+def test_a_wait_counts_from_when_the_push_service_answered(store: Store) -> None:
+    harness, services = pushed(DUE, THURSDAY, store)
+    # Each push service takes 30 seconds to answer, so the send is over at 5:16, and the
+    # laptop's asks to wait 5 minutes from then.
+    services.slow = timedelta(seconds=30)
+    services.answers = {LAPTOP.endpoint: [httpx.Response(429, headers={"Retry-After": "300"})]}
+
+    lines = harness.run()
+
+    # So the try at 5:20 is too soon, and the laptop's copy waits for 5:25.
+    assert lines[1].endswith(
+        "Tried again for 1 device at Thu Dec 17, 5:25 PM EST, as its push service asked."
+    )
+    assert services.times(LAPTOP)[1:] == [DUE + timedelta(minutes=10)]
+
+
+def test_the_line_before_a_copy_says_how_many_devices_it_is_for(store: Store) -> None:
+    harness, services = pushed(DUE, THURSDAY, store)
+    services.answers = {
+        PHONE.endpoint: [httpx.Response(500)],
+        LAPTOP.endpoint: [httpx.Response(500)],
+    }
+
+    lines = harness.run()
+
+    assert lines[2] == (
+        "Next copy of the digest, for 2 devices whose push services could not take it, at Thu "
+        "Dec 17, 5:20 PM EST, before the week's first kickoff at Thu Dec 17, 8:15 PM EST."
+    )
+    assert harness.sent_to == [None, (PHONE.endpoint, LAPTOP.endpoint)]
+
+
+def test_a_device_that_never_takes_it_is_tried_until_the_first_kickoff(store: Store) -> None:
+    harness, services = pushed(DUE, THURSDAY, store)
+    services.answers = {LAPTOP.endpoint: [httpx.Response(500)] * 40}
+
+    lines = harness.run()
+
+    # Every 5 minutes from 5:20 to 8:10, and the last says it is not tried again.
+    copies = [line.rsplit(". ", 1)[-1] for line in lines if "again, for" in line]
+    assert copies == [
+        *["Tried again for 1 device in 5 minutes."] * 34,
+        "Not sent to 1 device before the first kickoff.",
+    ]
+    assert len(services.times(LAPTOP)) == 36
+    assert services.times(PHONE) == [DUE]
+    assert lines[-1] == SENT_AT_5_15
+    assert owed_rows(store) == []
+
+
+def test_a_watch_started_again_sends_what_a_device_is_owed_to_it_alone(store: Store) -> None:
+    first, services = pushed(DUE, DUE + timedelta(minutes=2), store)
+    services.answers = {LAPTOP.endpoint: [httpx.Response(429, headers={"Retry-After": "900"})]}
+    first.run()
+    laptop = device_name(LAPTOP.endpoint)
+    assert owed_rows(store) == [owed_tag("digest-2026-15", laptop, DUE + timedelta(minutes=15))]
+    harness, again = pushed(DUE + timedelta(minutes=3), THURSDAY, store)
+
+    lines = harness.run()
+
+    # No sooner than its push service asked, built anew, since the watch started again
+    # holds no digest, and to the laptop alone.
+    assert lines[1:] == [
+        (
+            f"{NEXT_COPY} Thu Dec 17, 5:30 PM EST, before the week's first kickoff at Thu "
+            "Dec 17, 8:15 PM EST."
+        ),
+        (
+            "The week 15 digest at Thu Dec 17, 5:30 PM EST, before the first kickoff at Thu Dec "
+            "17, 8:15 PM EST, again, for 1 device whose push service could not take it:\n"
+            f"{DIGEST}\nSent to 1 device."
+        ),
+        SENT_AT_5_15,
+    ]
+    assert harness.built == [DUE + timedelta(minutes=15)]
+    assert harness.sent_to == [(LAPTOP.endpoint,)]
+    assert again.times(PHONE) == []
+    assert owed_rows(store) == []
+
+
+def test_a_kept_row_that_names_no_device_and_time_is_passed_over(store: Store) -> None:
+    # Rows of what devices are owed that the watch cannot read, as one edited by hand.
+    unreadable = ["digest-2026-15-owed-made-up", "digest-2026-15-owed-0123456789abcdef-soon"]
+    for row in unreadable:
+        store.save_sent(row, DUE - timedelta(hours=1))
+    harness, services = pushed(DUE, THURSDAY, store)
+
+    lines = harness.run()
+
+    # No device is owed it, so the digest goes to every device, once, as ever.
+    assert lines[-2] == f"{HEADING}:\n{DIGEST}\nSent to 2 devices."
+    assert harness.sent_to == [None]
+    assert services.times(PHONE) == [DUE]
+    assert services.times(LAPTOP) == [DUE]
+    assert owed_rows(store) == sorted(unreadable)
+
+
+def test_a_digest_no_device_could_take_goes_again_to_those_owed_it_alone(store: Store) -> None:
+    # The phone's push service refuses it, and the laptop's cannot take it now.
+    first, services = pushed(DUE, DUE + timedelta(minutes=2), store)
+    services.answers = {
+        PHONE.endpoint: [httpx.Response(403)],
+        LAPTOP.endpoint: [httpx.Response(503)],
+    }
+    first.run()
+    # Reached by no device, it is not kept as sent, but the laptop is kept as owed it.
+    assert store.sent_at("digest-2026-15") is None
+    assert len(owed_rows(store)) == 1
+    # A watch started again, with the tablet turned on since.
+    store.save_device(TABLET, DUE + timedelta(minutes=1))
+    harness, again = pushed(DUE + timedelta(minutes=3), THURSDAY, store)
+
+    lines = harness.run()
+
+    # The laptop alone gets it: not the phone, which refused it, nor the tablet, which it
+    # never went to.
+    assert lines[2] == f"{AGAIN}\n{DIGEST}\nSent to 1 device."
+    assert harness.sent_to == [(LAPTOP.endpoint,)]
+    assert again.times(PHONE) == []
+    assert again.times(TABLET) == []
+    assert store.sent_at("digest-2026-15") == DUE + timedelta(minutes=5)
+
+
+def test_while_the_devices_cannot_be_read_what_a_device_is_owed_waits(tmp_path: Path) -> None:
+    flaky = FlakyStore(tmp_path / FILE_NAME)
+    harness, services = pushed(DUE, THURSDAY, flaky)
+    services.answers = {LAPTOP.endpoint: [httpx.Response(500)]}
+
+    # After the digest went, the devices cannot be read at 5:20.
+    def unreadable() -> None:
+        flaky.device_reads = 1
+
+    harness.events = [(DUE + timedelta(minutes=1), unreadable)]
+
+    lines = harness.run()
+
+    assert lines[3:5] == [
+        (
+            f"{AGAIN} the devices cannot be read now (the store at /data could not be used "
+            "(OperationalError)). Tried again for 1 device in 5 minutes."
+        ),
+        (
+            f"{NEXT_COPY} Thu Dec 17, 5:25 PM EST, before the week's first kickoff at Thu "
+            "Dec 17, 8:15 PM EST."
+        ),
+    ]
+    assert lines[5].endswith(f"could not take it:\n{DIGEST}\nSent to 1 device.")
+    assert services.times(LAPTOP) == [DUE, DUE + timedelta(minutes=10)]
+
+
+def test_while_the_leagues_cannot_be_read_a_watch_started_again_waits_to_send_a_copy(
+    store: Store,
+) -> None:
+    first, services = pushed(DUE, DUE + timedelta(minutes=2), store)
+    services.answers = {LAPTOP.endpoint: [httpx.Response(500)]}
+    first.run()
+    harness, again = pushed(DUE + timedelta(minutes=3), THURSDAY, store)
+    harness.build_failures = [SleeperError("Sleeper answered 503")]
+
+    lines = harness.run()
+
+    # Started again, it builds the digest anew for the laptop, and tries again once it can.
+    assert lines[2] == (
+        f"{AGAIN} the leagues cannot be read now (Sleeper answered 503). Tried again for 1 "
+        "device in 5 minutes."
+    )
+    assert lines[4].endswith(f"could not take it:\n{DIGEST}\nSent to 1 device.")
+    assert again.times(LAPTOP) == [DUE + timedelta(minutes=10)]
+
+
+def test_a_watch_started_again_with_nothing_to_send_owes_nothing(store: Store) -> None:
+    first, services = pushed(DUE, DUE + timedelta(minutes=2), store)
+    services.answers = {LAPTOP.endpoint: [httpx.Response(500)]}
+    first.run()
+    harness, again = pushed(DUE + timedelta(minutes=3), THURSDAY, store)
+    # Since, no lineup decides anything this week.
+    harness.anything = False
+
+    lines = harness.run()
+
+    assert lines[2:] == [
+        (
+            f"{AGAIN} you have no team whose lineup decides anything this week now, so there is "
+            "nothing to send."
+        ),
+        SENT_AT_5_15,
+    ]
+    assert again.requests == []
+    assert owed_rows(store) == []
+
+
+def test_a_device_owed_it_that_turned_notifications_off_is_owed_nothing(store: Store) -> None:
+    harness, services = pushed(DUE, THURSDAY, store)
+    # The laptop's push service cannot take it now, and at 5:20 says it has turned them off.
+    services.answers = {LAPTOP.endpoint: [httpx.Response(500), httpx.Response(410)]}
+
+    lines = harness.run()
+
+    assert lines[3:] == [
+        (
+            f"{AGAIN}\n{DIGEST}\nNot sent to any device. 1 device had turned notifications off, "
+            "so it is no longer sent to."
+        ),
+        SENT_AT_5_15,
+    ]
+    assert store.devices() == [PHONE]
+    assert owed_rows(store) == []
+
+
+def test_a_device_owed_it_taken_out_of_the_store_since_is_sent_nothing(store: Store) -> None:
+    harness, services = pushed(DUE, THURSDAY, store)
+    services.answers = {LAPTOP.endpoint: [httpx.Response(500)]}
+    # The laptop turns notifications off in the app before its next try.
+    harness.events = [(DUE + timedelta(minutes=1), lambda: store.remove_device(LAPTOP.endpoint))]
+
+    lines = harness.run()
+
+    assert lines[3:] == [
+        f"{AGAIN} it has turned notifications off since, so nothing is sent.",
+        SENT_AT_5_15,
+    ]
+    assert services.times(LAPTOP) == [DUE]
+    assert owed_rows(store) == []
+
+
+def test_a_copy_whose_devices_cannot_be_read_is_tried_again(store: Store) -> None:
+    store.save_device(PHONE, THURSDAY - timedelta(days=3))
+    store.save_device(LAPTOP, THURSDAY - timedelta(days=3))
+    harness = Harness(DUE, THURSDAY, store)
+    # The laptop's push service cannot take it, and the sender cannot read the devices at the
+    # copy, as a store that broke since would make it.
+    harness.answers = [
+        Sent(
+            "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 500.",
+            reached=1,
+            endpoints=(PHONE.endpoint,),
+            failed=(LAPTOP.endpoint,),
+        ),
+        StoreError("the store at /data could not be used (OperationalError)."),
+    ]
+
+    lines = harness.run()
+
+    assert lines[3] == (
+        f"{AGAIN}\n{DIGEST}\nNot sent: the devices cannot be read (the store at /data could not "
+        "be used (OperationalError)). Tried again for 1 device in 5 minutes."
+    )
+    assert harness.sent_to == [None, (LAPTOP.endpoint,), (LAPTOP.endpoint,)]
+
+
+def test_a_copy_the_sender_names_no_device_of_is_owed_no_more(store: Store) -> None:
+    first, services = pushed(DUE, DUE + timedelta(minutes=2), store)
+    services.answers = {LAPTOP.endpoint: [httpx.Response(500)]}
+    first.run()
+    # Started again with no key, the sender sends nothing, and names no device.
+    harness = Harness(DUE + timedelta(minutes=3), THURSDAY, store)
+    harness.answers = [Sent("Not sent: no key for notifications is set.")]
+
+    lines = harness.run()
+
+    # So the laptop is owed it no more, rather than tried again at once, without end.
+    assert lines[2:] == [
+        f"{AGAIN}\n{DIGEST}\nNot sent: no key for notifications is set.",
+        SENT_AT_5_15,
+    ]
+    assert len(harness.sent) == 1
+    assert owed_rows(store) == []
+
+
+def test_what_a_device_is_owed_is_kept_before_the_digest(tmp_path: Path) -> None:
+    path = tmp_path / FILE_NAME
+    flaky = FlakyStore(path, writes=1, failing="digest-2026-15-owed-")
+    harness, services = pushed(DUE, DUE + timedelta(minutes=2), flaky)
+    services.answers = {LAPTOP.endpoint: [httpx.Response(500)]}
+
+    lines = harness.run()
+
+    # What the laptop is owed cannot be kept, so neither is the digest, after it: a watch
+    # started again sends it again, as the line says, and loses it to no device.
+    assert lines[1].endswith(
+        "Tried again for 1 device in 5 minutes. It cannot be kept as sent (the store at /data "
+        "could not be used (OperationalError)), so the watch started again may send it again."
+    )
+    assert flaky.sent_at("digest-2026-15") is None
+    assert owed_rows(flaky) == []
+
+
+def test_what_a_device_is_owed_that_cannot_be_kept_is_said_so(tmp_path: Path) -> None:
+    flaky = FlakyStore(tmp_path / FILE_NAME, failing="digest-2026-15-owed-")
+    harness, services = pushed(DUE, THURSDAY, flaky)
+    # The laptop's push service asks to wait 15 minutes at 5:15, and 10 more at 5:30, when
+    # the store cannot keep that.
+    services.answers = {
+        LAPTOP.endpoint: [
+            httpx.Response(429, headers={"Retry-After": "900"}),
+            httpx.Response(429, headers={"Retry-After": "600"}),
+        ]
+    }
+
+    def unkept() -> None:
+        flaky.writes = 1
+
+    harness.events = [(DUE + timedelta(minutes=1), unkept)]
+
+    lines = harness.run()
+
+    # The store keeps the digest as sent since 5:15, so the line says what it cannot keep:
+    # what the laptop is owed, which a watch started again would send it sooner than asked.
+    copy = next(line for line in lines if line.startswith("The week 15 digest at Thu Dec 17, 5:30"))
+    assert copy.endswith(
+        "Tried again for 1 device at Thu Dec 17, 5:40 PM EST, as its push service asked. What the "
+        "devices are owed cannot be kept (the store at /data could not be used "
+        "(OperationalError)), so the watch started again may send a device the digest again, or "
+        "sooner than its push service asked."
+    )
+    assert flaky.sent_at("digest-2026-15") == DUE
+    assert services.times(LAPTOP) == [DUE, DUE + timedelta(minutes=15), DUE + timedelta(minutes=25)]
+
+
+def test_what_could_not_be_kept_is_kept_at_the_next_try(tmp_path: Path) -> None:
+    flaky = FlakyStore(tmp_path / FILE_NAME, writes=1, failing="digest-2026-15-owed-")
+    harness, services = pushed(DUE, THURSDAY, flaky)
+    services.answers = {LAPTOP.endpoint: [httpx.Response(500)]}
+
+    lines = harness.run()
+
+    assert lines[3] == f"{AGAIN}\n{DIGEST}\nSent to 1 device."
+    # The watch that kept running keeps it at 5:20, with the time it was first sent.
+    assert flaky.sent_at("digest-2026-15") == DUE
+    assert owed_rows(flaky) == []
+
+
+def test_without_a_store_a_digest_no_device_got_is_sent_again_to_every_device() -> None:
+    harness = Harness(DUE, THURSDAY, None)
+    # With no store, no device can be named to send it to alone.
+    harness.answers = [
+        Sent(
+            "Not sent: its push service answered HTTP 503.",
+            again=True,
+            failed=(LAPTOP.endpoint,),
+        ),
+    ]
+
+    lines = harness.run()
+
+    assert lines[1].endswith(
+        "Not sent: its push service answered HTTP 503. Tried again in 5 minutes."
+    )
+    assert lines[3].endswith("Sent to 1 device.")
+    assert harness.sent_to == [None, None]
 
 
 def test_a_lead_reads_in_hours_when_it_is_whole_hours() -> None:

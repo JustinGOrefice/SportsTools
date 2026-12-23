@@ -3,13 +3,18 @@
 The devices are kept in the store, so the web service, which adds and removes them, and
 the watch, which sends to them, can run apart, as they do on the server. A device whose
 push service says its subscription has ended is taken out of the store, or, while the store
-cannot be written, at a later send that can.
+cannot be written, at a later send that can. What came of a send names the devices it
+reached, those whose push service could not take it, so the alerts and digest watches can
+send those it again, alone, those whose push service refused it for good, which they do not,
+and those that had turned notifications off, which they send nothing more. Of those whose
+push service could not take it, it names apart those whose push service asked the watch to
+wait, with how long, when it said.
 """
 
 import json
 import time
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 
 import httpx
@@ -73,10 +78,32 @@ class Sent:
     """What came of sending a notification."""
 
     text: str
-    # Whether trying again later may do better: no device got it, for a reason that may pass.
+    # Whether trying again later may do better: no device got it, and at least one could not
+    # for a reason that may pass.
     again: bool = False
     # How many devices it was sent to.
     reached: int = 0
+    # The endpoints of the devices it was sent to, so the alerts watch can keep which devices
+    # had a notification. An endpoint is a capability URL, so they are left out of the repr,
+    # and the watch keeps each only as a digest.
+    endpoints: tuple[str, ...] = field(default=(), repr=False)
+    # The endpoints of the devices whose push services could not take it, as when one
+    # answered HTTP 500 or 429, so the watches can send it to them again. A device that
+    # had turned notifications off is not one of them, nor one whose push service refused it
+    # for good. Left out of the repr, as above.
+    failed: tuple[str, ...] = field(default=(), repr=False)
+    # Of those, the devices whose push services asked to be left for now (HTTP 429, or 503
+    # with a Retry-After), each with how long, when its Retry-After said, so the watches send
+    # them no copy before then. Left out of the repr, as above.
+    busy: tuple[tuple[str, timedelta | None], ...] = field(default=(), repr=False)
+    # The endpoints of the devices whose push services refused it for good (HTTP 400, 401,
+    # 403 or 413), as sending it again would get the same answer, so the watches do not.
+    # Left out of the repr, as above.
+    refused: tuple[str, ...] = field(default=(), repr=False)
+    # The endpoints of the devices that had turned notifications off, whether or not they
+    # could be taken out of the store, so the watches send them nothing more at the same
+    # try. Left out of the repr, as above.
+    gone: tuple[str, ...] = field(default=(), repr=False)
 
 
 def _devices(count: int) -> str:
@@ -170,9 +197,13 @@ class Notifier:
         if not devices:
             return Sent(NO_DEVICES)
         message = notification.payload()
-        sent = 0
+        reached: list[str] = []
         gone = _Gone()
         failures: list[str] = []
+        failed: list[str] = []
+        busy: list[tuple[str, timedelta | None]] = []
+        refused: list[str] = []
+        ended: list[str] = []
         with self._http() as http:
             for device in devices:
                 delivery = send(
@@ -185,8 +216,9 @@ class Notifier:
                     now=self._clock(),
                 )
                 if delivery.outcome is Outcome.SENT:
-                    sent += 1
+                    reached.append(device.endpoint)
                 elif delivery.outcome is Outcome.GONE:
+                    ended.append(device.endpoint)
                     try:
                         self._store.remove_device(device.endpoint)
                     except StoreError as error:
@@ -196,7 +228,24 @@ class Notifier:
                         gone.why = str(error).rstrip(".")
                     else:
                         gone.removed += 1
+                elif delivery.outcome is Outcome.REFUSED:
+                    failures.append(delivery.reason)
+                    refused.append(device.endpoint)
                 else:
                     failures.append(delivery.reason)
+                    failed.append(device.endpoint)
+                    if delivery.outcome is Outcome.BUSY:
+                        busy.append((device.endpoint, delivery.wait))
+        sent = len(reached)
         text = _sent_text(len(devices), sent, failures, gone)
-        return Sent(text, again=sent == 0 and bool(failures), reached=sent)
+        return Sent(
+            text,
+            # A refusal for good is not one that may pass.
+            again=sent == 0 and bool(failed),
+            reached=sent,
+            endpoints=tuple(reached),
+            failed=tuple(failed),
+            busy=tuple(busy),
+            refused=tuple(refused),
+            gone=tuple(ended),
+        )
