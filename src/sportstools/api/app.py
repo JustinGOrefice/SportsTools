@@ -318,7 +318,8 @@ def _add_bet_log_routes(app: FastAPI, engine: Engine, acted: Sequence[Any]) -> N
         bet_id: Annotated[int, PathParam(ge=1)], link: reports.LinkIn
     ) -> reports.BetChangedOut:
         """Match a bet logged in your own words to its game, as `sportstools bets link`
-        does, so it can get a closing price. The game is looked up for no credits."""
+        does, so it can get a closing price, keeping its earlier row in the log's history.
+        The game is looked up for no credits."""
         return engine.link_bet(bet_id, link)
 
     @app.post("/api/bets/{bet_id}/leg", dependencies=acted)
@@ -334,7 +335,7 @@ def _add_bet_log_routes(app: FastAPI, engine: Engine, acted: Sequence[Any]) -> N
         bet_id: Annotated[int, PathParam(ge=1)], named: reports.PlayerIn
     ) -> reports.BetChangedOut:
         """Name the player a prop is on, as `sportstools bets player` does, for one matched
-        to its game without its player."""
+        to its game without its player, keeping its earlier row in the log's history."""
         return engine.name_player(bet_id, named)
 
     @app.post("/api/bets/close", dependencies=acted)

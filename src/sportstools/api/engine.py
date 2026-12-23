@@ -877,8 +877,9 @@ class Engine:
         return reports.bet_changed(text)
 
     def name_player(self, bet_id: int, named: reports.PlayerIn) -> reports.BetChangedOut:
-        """Name the player of a prop in the log, as `sportstools bets player` does, and say
-        whether it can now get a closing price, in the words of the forms under the bet.
+        """Name the player of a prop in the log, as `sportstools bets player` does, keeping
+        its earlier row in the log's history, and say whether it can now get a closing price,
+        in the words of the forms under the bet.
 
         Only a bet the page offers the form for is named: a page loaded before the bet
         settled, or before its player was named, cannot change it.
@@ -917,7 +918,8 @@ class Engine:
 
     def link_bet(self, bet_id: int, link: reports.LinkIn) -> reports.BetChangedOut:
         """Match a bet logged in the owner's own words to its game, as `sportstools bets
-        link` does, so it can get a closing price.
+        link` does, so it can get a closing price, keeping its earlier row in the log's
+        history.
 
         The game is looked up at the odds provider, which reads the list of games: that is
         free, so it costs no credits. A refusal names the Match to its game form's boxes.

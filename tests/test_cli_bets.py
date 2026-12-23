@@ -2622,6 +2622,7 @@ class Imported:
 # Matching a bet placed a while ago takes the day of its game.
 TO_CHIEFS = ("link", "1", "--game", "chiefs", "--kickoff", "2026-12-13")
 NAMED = ("player", "1", "Quinn Backer")
+PASSING = ("--market", "player_pass_yds", "--pick", "over", "--point", "250.5")
 
 
 @pytest.mark.parametrize(
@@ -2672,7 +2673,95 @@ def test_a_bet_matched_or_named_is_not_added_again_by_importing_the_file_it_came
         f"Added 0 bets from {source} to {settings.bets_file}. Left out 1 bet "
     )
     assert settings.bets_file.read_bytes() == log
-    assert tuple(kind for kind, _, _ in corrections(settings)) == case.kinds
+    changes = read_history(settings.bets_file)
+    assert tuple(change.change for change in changes) == case.kinds
+    # Each says when the bet was changed, not when it was placed.
+    assert {change.changed for change in changes} == {bets.now}
+
+
+def test_a_settled_prop_given_its_missing_player_keeps_its_earlier_row_too(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = settings.bets_file.with_name("from-a-spreadsheet.csv")
+    source.write_text(
+        "Placed,Book,Event,Market,Selection,Point,Odds,Stake\n"
+        "12/9/2026 8:15 PM,FanDuel,Sunday's early game,player_pass_yds,Over,250.5,-108,15\n",
+        encoding="utf-8",
+    )
+    codes = [bets("import", str(source)), bets("settle", "1", "won")]
+    (before,) = read_log(settings.bets_file)
+    capsys.readouterr()
+
+    codes.append(bets(*NAMED))
+
+    # Settled, it has no closing price to come, so nothing is said of one.
+    assert capsys.readouterr().out.splitlines() == [
+        (
+            "Bet #1 is now on Quinn Backer: Quinn Backer Over 250.5 (player_pass_yds) -108 at "
+            "FanDuel, $15.00"
+        ),
+        kept_row(settings),
+    ]
+    assert corrections(settings) == [("named", "", before)]
+    codes.append(bets("import", str(source)))
+    assert capsys.readouterr().out.startswith("Added 0 bets ")
+    assert set(codes) == {0}
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        pytest.param(((*TO_CHIEFS, "--player", "Quinn Backer"),), id="matched"),
+        pytest.param((NAMED,), id="named"),
+        pytest.param((("player", "1", "Other Backer"), NAMED), id="another player"),
+        pytest.param((NAMED, TO_CHIEFS), id="named, then matched"),
+    ],
+)
+def test_a_match_or_a_player_that_cannot_be_written_leaves_the_log_and_its_history_as_they_were(
+    bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    changes: tuple[tuple[str, ...], ...],
+) -> None:
+    *written, unwritten = changes
+    codes = [bets("add", *OWN_WORDS, *PASSING), *(bets(*command) for command in written)]
+    history = history_path(settings.bets_file)
+    before = (settings.bets_file.read_bytes(), history.read_bytes() if written else None)
+    capsys.readouterr()
+
+    def fail(path: Path, bets: Sequence[Bet]) -> None:
+        raise BetLogError(f"the bet log at {path} could not be written (PermissionError)")
+
+    monkeypatch.setattr(commands, "write_log", fail)
+    code = bets(*unwritten)
+
+    assert (set(codes), code) == ({0}, 1)
+    assert "could not be written (PermissionError)" in capsys.readouterr().err
+    after = (settings.bets_file.read_bytes(), history.read_bytes() if history.exists() else None)
+    assert after == before
+
+
+def test_a_match_keeps_the_earlier_row_only_while_it_holds_the_log(
+    bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    added = bets("add", *OWN_WORDS, *PASSING)
+    log = settings.bets_file.read_bytes()
+    capsys.readouterr()
+    written: list[Path] = []
+    monkeypatch.setattr(history, "write_file", lambda path, text, *, what: written.append(path))
+    monkeypatch.setattr(lock, "LOCK_WAIT", 0.3)
+
+    with held_elsewhere(settings.bets_file):
+        code = bets(*TO_CHIEFS, "--player", "Quinn Backer")
+
+    assert (added, code) == (0, 1)
+    assert "the bet log is being changed elsewhere" in capsys.readouterr().err
+    assert settings.bets_file.read_bytes() == log
+    assert written == []
 
 
 @pytest.mark.parametrize("command", [TO_CHIEFS, NAMED])
@@ -2682,8 +2771,7 @@ def test_a_bet_is_not_matched_or_named_when_its_earlier_row_cannot_be_kept(
     capsys: pytest.CaptureFixture[str],
     command: tuple[str, ...],
 ) -> None:
-    over = ("--market", "player_pass_yds", "--pick", "over", "--point", "250.5")
-    added = bets("add", *OWN_WORDS, *over)
+    added = bets("add", *OWN_WORDS, *PASSING)
     history = history_path(settings.bets_file)
     history.write_text("not a history\n", encoding="utf-8")
     log = settings.bets_file.read_bytes()

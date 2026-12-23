@@ -101,6 +101,7 @@ describe("matching a bet to its game", () => {
 
     const said = await card(SPREAD).findByText(/^Matched bet #6 to its game/);
     expect(said.closest("[role=status]")?.textContent).toContain("Dallas Cowboys at Kansas City Chiefs");
+    expect(said.closest("[role=status]")?.textContent).toContain("Its earlier row is kept in");
     expect(asked).toEqual(["/api/bets", "POST /api/bets/6/link", "/api/bets"]);
     // A pick left empty is left out, so the bet keeps its own.
     expect(sent(1)).toEqual({ game: "chiefs", kickoff: "2026-12-13" });
@@ -246,6 +247,7 @@ describe("naming a prop's player", () => {
 
     const said = await card(MATCHED_PROP).findByText(/^Bet #7 is now on Quinn Backer/);
     expect(said.closest("[role=status]")?.textContent).toContain("Read all closing prices");
+    expect(said.closest("[role=status]")?.textContent).toContain("Its earlier row is kept in");
     expect(asked).toEqual(["/api/bets", "POST /api/bets/7/player", "/api/bets"]);
     expect(sent(1)).toEqual({ player: "Quinn Backer" });
     expect(card(MATCHED_PROP).queryByText("Name its player")).toBeNull();

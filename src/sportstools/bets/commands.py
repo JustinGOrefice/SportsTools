@@ -256,7 +256,7 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         "player",
         parents=[shared],
         help="name the player a prop is on, for one logged without --player, or another in "
-        "place of one",
+        "place of one. Its earlier row is kept in the log's history beside it",
     )
     named.add_argument("id", type=int, help="the bet's number, from `bets list`")
     named.add_argument("name", help='the player\'s full name, such as "Patrick Mahomes"')
@@ -425,7 +425,7 @@ def _add_matching(
         "link",
         parents=[shared],
         help="match a bet logged with --event to its game, which is free, so it can get a "
-        "closing price",
+        "closing price. Its earlier row is kept in the log's history beside it",
     )
     link.add_argument("id", type=int, help="the bet's number, from `bets list`")
     _game_options(link, "the bet")

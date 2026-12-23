@@ -15,12 +15,12 @@ Each row of the history is one change to the log: the bet's row as it was before
 change, after `changed`, `change` and `reason`, which say when, what and why. A bet taken
 out is `removed`, a settled bet settled again, such as with another result, is `resettled`,
 and a bet with another of its details corrected is `corrected`. A bet matched to its game is
-`matched`, and a prop given the player it was logged without is `named`. The same bet can
-have more than one row.
+`matched`, and a prop given its missing player with `bets player` is `named`. The same bet
+can have more than one row.
 
 An import reads those rows too (`log.merge`), so a file is known to hold a bet as it was
 before any of these. Settling an open bet, keeping its closing price and matching a parlay's
-leg keep no row: each only adds to the bet, and changes nothing an import knows it by.
+leg keep no row: none of them changes anything an import knows the bet by.
 
 The history is only added to. It is changed under the log's lock (`bets/lock.py`), with the
 log, and written whole and swapped into place as the log is, so a failed write leaves it as
@@ -59,7 +59,7 @@ HISTORY_COLUMNS = (*OWN_COLUMNS, *COLUMNS)
 # What became of the bet whose row is kept. `removed` is a bet taken out of the log,
 # `resettled` a settled bet settled again, which the log keeps with its new result,
 # `corrected` a bet, open or settled, that the log keeps with a detail changed, `matched` one
-# in the owner's own words matched to its game, and `named` a prop given its player.
+# in the owner's own words matched to its game, and `named` a prop given its missing player.
 ChangeKind = Literal["removed", "resettled", "corrected", "matched", "named"]
 
 

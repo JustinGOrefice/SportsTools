@@ -1632,9 +1632,9 @@ Matching a bet and naming its player keep the earlier row too, since 2026-12-23
 - A version of the tool from before this cannot read such a row, as with `corrected`.
 
 Left out: matching a parlay's leg (`bets leg`), settling an open bet and keeping a closing
-price keep no row, since each only adds to the bet and changes nothing an import knows it
-by. A bet matched or named before this has no earlier row, so importing its file again can
-still add it. It was tested with made-up bets.
+price keep no row, since none of them changes anything an import knows the bet by. A bet
+matched or named before this has no earlier row, so importing its file again can still add
+it. It was tested with made-up bets.
 
 ### Phase 5: Odds and promotion maximizer
 

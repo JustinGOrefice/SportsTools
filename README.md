@@ -2123,13 +2123,13 @@ repository.
   given to another bet by `bets add` or `bets import`. The history's first columns are
   `changed`, `change` and `reason`, where `change` is `removed`, `resettled` for a result
   changed, `corrected` for a detail corrected, `matched` for a bet matched to its game or
-  `named` for a prop given the player it was logged without, and the rest are the log's, so
-  a removed row copied back into the log without those three puts the bet back. A command
-  given the number of a bet removed says when it was removed and why. A new bet's number
-  depends on the history, and so does a change that keeps a row there, so one that cannot be
-  read stops `bets add`, `bets import`, `bets link`, `bets player`, `bets edit`, `bets
-  remove` and a change of result, naming the file and the line, and `bets remove` says so
-  before it asks. The web app's Bets page removes a bet too.
+  `named` for a prop given its missing player with `bets player`, and the rest are the
+  log's, so a removed row copied back into the log without those three puts the bet back. A
+  command given the number of a bet removed says when it was removed and why. A new bet's
+  number depends on the history, and so does a change that keeps a row there, so one that
+  cannot be read stops `bets add`, `bets import`, `bets link`, `bets player`, `bets edit`,
+  `bets remove` and a change of result, naming the file and the line, and `bets remove`
+  says so before it asks. The web app's Bets page removes a bet too.
 - **Closing-line value.** `bets close` reads the price at your own book for each open bet
   whose game kicks off within the hour, or the minutes `--within` gives, and the fair
   chance across the books at that moment. It costs one credit for each kind of market,
@@ -2278,12 +2278,12 @@ that is over them. If gambling is a problem for you or someone you know, call
 `sportstools backup` puts the bet log and its history, the promotions and the bankroll rules
 in one archive, `sportstools-YYYYMMDD-HHMM.tar.gz`, named for the time in UTC it was made,
 and deletes the archives older than 7 days (`--keep DAYS`), except the newest. A file you
-haven't made yet, such as the history before a bet in the log is first changed or removed,
-is left out. The archives go in `backups` in the data folder, or where
-`--to DIR` says, and on Linux and macOS only you can read them. `--nightly` keeps
-running and backs up once a day after 03:00 UTC (`--hour`), which is how the hosted copy
-backs up (Hosting). To restore one, unpack the file you want over the current one, after
-setting that aside:
+haven't made yet, such as the history before a bet is first matched to its game, given its
+player, corrected, given another result or removed, is left out. The archives go in
+`backups` in the data folder, or where `--to DIR` says, and on Linux and macOS only you can
+read them. `--nightly` keeps running and backs up once a day after 03:00 UTC (`--hour`),
+which is how the hosted copy backs up (Hosting). To restore one, unpack the file you want
+over the current one, after setting that aside:
 
 ```bash
 cp bets.csv bets.csv.before-restore
@@ -2645,15 +2645,15 @@ code the command line runs, so the two cannot disagree:
   for its line or its player when the bet was logged without one. Under a parlay, **Match
   leg** matches its legs one at a time, as `bets leg` does, and asks how many legs it has
   until that is known. Under a prop matched to its game without its player, **Name its
-  player** names it, as `bets player` does. A bet matched or named this way keeps its
-  earlier row in the log's history too. None of them costs credits, and each is offered
-  only while the bet can still get a closing price, before its game kicks off. Above the
-  bets, **Closing prices** says which open bets kick off in the next 60 minutes, or which
-  is next. **Read closing prices** reads them, as `bets close` does, and **Read all
-  closing prices** reads the player props and alternate lines as well, as `bets close
-  --props` does. Each button says what its read costs before you press it. What the page
-  says about the log names these buttons and forms where the command line names its
-  commands.
+  player** names it, as `bets player` does. **Match to its game** and **Name its player**
+  keep the bet's earlier row in the log's history too; matching a leg keeps none, since
+  the parlay's own words stay. None of them costs credits, and each is offered only while
+  the bet can still get a closing price, before its game kicks off. Above the bets,
+  **Closing prices** says which open bets kick off in the next 60 minutes, or which is
+  next. **Read closing prices** reads them, as `bets close` does, and **Read all closing
+  prices** reads the player props and alternate lines as well, as `bets close --props`
+  does. Each button says what its read costs before you press it. What the page says about
+  the log names these buttons and forms where the command line names its commands.
 - **Review.** What `review` prints, on four tabs. Lineups has, for one league at a time,
   the lineups you set against the best there was each week and the tool's own, with the
   season in a few sentences, the table week by week and what each lineup would have
@@ -2703,15 +2703,15 @@ The service reads your leagues, your promotions, your bet log and your bankroll 
 changes none of them but the bet log and the promotions file. It changes the bet log only
 when you add, match, name the player of, settle, correct or remove a bet or read closing
 prices on the Bets page, or press **Log this bet** on the Promotions page, as the `bets`
-commands would, keeping the row of a bet as it was in the log's history when you match it,
-name its player, correct it, change its result or remove it, and the promotions file only
-when you add a promotion or remove one on the Promotions page. It cannot change a lineup,
-make a waiver claim or place a bet: those stay with Sleeper and you. The pages load nothing
-from outside the service: no fonts, scripts or logos. Besides the answers it caches in your
-user cache directory, as the command line does, the bet log with its history and the
-promotions file, the only things it writes are the backtest runs it keeps, the devices that
-turn notifications on and, on a network, a hash of each login's token, in the SQLite file
-described under [Backtest](#backtest).
+commands would, keeping the row of a bet as it was in the log's history when you match it
+to its game, name its player, correct it, change its result or remove it, and the
+promotions file only when you add a promotion or remove one on the Promotions page. It
+cannot change a lineup, make a waiver claim or place a bet: those stay with Sleeper and
+you. The pages load nothing from outside the service: no fonts, scripts or logos. Besides
+the answers it caches in your user cache directory, as the command line does, the bet log
+with its history and the promotions file, the only things it writes are the backtest runs
+it keeps, the devices that turn notifications on and, on a network, a hash of each login's
+token, in the SQLite file described under [Backtest](#backtest).
 
 **It listens on this computer only, unless told otherwise, and there it asks for no
 password.** On any address other devices can reach, such as `--host 0.0.0.0` for a phone
@@ -3000,7 +3000,7 @@ reaches a stand-in for the bucket.
 
    ```bash
    for file in bets.csv bets.history.csv promos.toml bankroll.toml; do
-     [ -f "$file" ] || continue   # the history is there once a bet is removed or changed
+     [ -f "$file" ] || continue   # the history is there once it keeps a bet's row
      ssh <server> "cd SportsTools/deploy && docker compose exec -T sportstools sh -c 'cat > /data/$file'" < "$file"
    done
    ```

@@ -5,9 +5,9 @@ preparer, and it is the format bets are imported in. `bets.example.csv` shows th
 
 The log holds the owner's real bets, so it stays out of the repository: `bets.csv` is
 ignored by git. The file is rewritten whole and swapped into place, so a failed write
-leaves the old log as it was. A bet taken out of the log, or changed in it, keeps its row as
-it was in the log's history beside it (`bets/history.py`), which is read and written as the
-log is.
+leaves the old log as it was. A bet taken out of the log, or matched to its game, given its
+player, corrected or given another result in it, keeps its row as it was in the log's
+history beside it (`bets/history.py`), which is read and written as the log is.
 """
 
 import contextlib
