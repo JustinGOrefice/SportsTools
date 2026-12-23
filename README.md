@@ -1649,8 +1649,9 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   below. Each comes with its fair chance, what the legs' prices multiply to and the
   shortest price that is still worth taking with the boost. A parlay with a moneyline and
   a spread, and a prop whose link makes the pair likelier, also say where the app's price
-  is likelier to be, since the book prices the link too. Look them up in the app, and
-  check the price it offers for one:
+  is likelier to be, since the book prices the link too. When nothing else fits the boost,
+  as on a night with one game, the report says that only these do. Look them up in the
+  app, and check the price it offers for one:
 
   ```bash
   uv run sportstools promos --promotion "Two-leg boost" --same-game 1 --price +250

@@ -866,6 +866,19 @@ def test_a_same_game_only_boost_says_why_it_has_no_parlay_across_games() -> None
     ]
 
 
+def test_a_boost_only_same_game_parlays_fit_says_so_over_them() -> None:
+    entry = promotion("parlay_boost", boost=50, legs=2, max_stake=25)
+    markets = (moneyline(-400, 310), total(-110, -110))
+    game = event(book("fanduel", *markets), book("draftkings", *markets))
+
+    text = report(entry, slate=[game])
+
+    lines = text.splitlines()
+    start = lines.index("  Only the same-game parlays below fit this promotion's limits.")
+    assert lines[start + 1].startswith("  Same-game parlays to look up in the app:")
+    assert "No current market fits" not in text
+
+
 def test_a_same_game_only_boost_in_another_sport_says_why_none_is_listed() -> None:
     nhl = "icehockey_nhl"
     entry = promotion(

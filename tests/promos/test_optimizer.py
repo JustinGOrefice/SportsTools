@@ -1558,6 +1558,40 @@ def test_a_boost_in_another_sport_with_no_play_still_says_none_fits() -> None:
     assert recommendation.remarks == (optimizer.NO_FIT, NOT_FOR_THE_NHL)
 
 
+@pytest.mark.parametrize("sport", [NFL, NBA])
+@pytest.mark.parametrize("legs", [{"legs": 2}, {"min_legs": 2}], ids=["fixed", "or more"])
+def test_a_parlay_boost_with_one_game_says_only_its_same_game_parlays_fit(
+    sport: str, legs: dict[str, int]
+) -> None:
+    entry = promotion("parlay_boost", boost=50, max_stake=25, sport=sport, **legs)
+    game = replace(slate()[0], sport=sport)
+
+    (found,) = recommend([entry], {sport: [game]}, NOW)
+
+    # One game makes no parlay across games, and "no market fits" would be wrong.
+    assert found.unhedged is None
+    assert found.same_game
+    assert found.remarks == (optimizer.ONLY_SAME_GAME,)
+
+
+def test_what_else_is_said_follows_that_only_the_same_game_parlays_fit() -> None:
+    entry = promotion("parlay_boost", boost=50, max_stake=25, legs=2, sport=[NFL, NHL])
+
+    found = recommend([entry], {NFL: [slate()[0]]}, NOW)[0]
+
+    assert found.same_game
+    assert found.remarks == (optimizer.ONLY_SAME_GAME, NOT_FOR_THE_NHL)
+
+
+def test_a_parlay_boost_with_no_game_says_nothing_fits() -> None:
+    entry = promotion("parlay_boost", boost=50, max_stake=25, legs=2, sport=[NFL, NHL])
+
+    found = recommend([entry], {}, NOW)[0]
+
+    assert found.same_game == ()
+    assert found.remarks == (optimizer.NO_FIT, NOT_FOR_THE_NHL)
+
+
 def test_a_boost_for_parlays_across_games_in_another_sport_says_nothing_of_same_game() -> None:
     entry = promotion(
         "parlay_boost", boost=50, legs=2, max_stake=25, parlay_type="across_games", sport=NHL

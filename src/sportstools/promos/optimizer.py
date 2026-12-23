@@ -94,6 +94,8 @@ TOO_FAR = (
 
 # What a promotion is told when nothing fits its limits.
 NO_FIT = "No current market fits this promotion's limits."
+# What it is told in place of that when same-game parlays to look up are all that fits.
+ONLY_SAME_GAME = "Only the same-game parlays below fit this promotion's limits."
 
 # What a play on a whole number is told: a single, a parlay with such a leg, and a bet
 # with a hedge. See `_with_pushes`.
@@ -292,7 +294,7 @@ def recommend(  # noqa: PLR0913 - the list and the player teams are optional, by
             found = _single_recommendation(
                 promotion, games, legs, method, offered=offered, players=players
             )
-        found = _with_unmeasured(found)
+        found = _with_unmeasured(_with_only_same_game(found))
         if props_said := _props_said(promotion, games, props, left_out, players):
             # A promotion with no play still says why, before what was read for it.
             said = found.remarks or (() if found.unhedged else (NO_FIT,))
@@ -322,6 +324,14 @@ def _with_pushes(found: Recommendation) -> Recommendation:
     if hedged is not None and hedged.hedge is not None and any(_whole(leg) for leg in hedged.legs):
         said.append(HEDGE_PUSH)
     return replace(found, remarks=(*found.remarks, *said)) if said else found
+
+
+def _with_only_same_game(found: Recommendation) -> Recommendation:
+    """The recommendation, saying that same-game parlays to look up are all that fits it,
+    when they are and nothing else says why it has no play."""
+    if found.unhedged is None and found.same_game and not found.remarks:
+        return replace(found, remarks=(ONLY_SAME_GAME,))
+    return found
 
 
 def _with_unmeasured(found: Recommendation) -> Recommendation:
