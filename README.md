@@ -3503,7 +3503,8 @@ src/sportstools/   the package
                     web app and `review --html` share
   odds/             odds maths, the client for The Odds API, the consensus fair chance,
                     the NFL's team names and the Pennsylvania markets list
-  promos/           promotion types, their valuation, the best-play search and the report
+  promos/           promotion types, their valuation, the best-play search, the report and the
+                    bets it recommends as the bet log takes them
   smart_bets/       the prices that beat the fair price, their stakes and the list
   bets/             the bet log, closing-line value, bankroll rules and the year-end summary
   backtest/         past weeks replayed to grade the projections, the confidence figures and one
@@ -3538,7 +3539,7 @@ scripts/            `serve.sh`, which builds and runs the web app, `phone-cert.s
                     scripts that measured the figures README and ROADMAP cite
                     (`backtest_stash.py`, `same_game_*.py`, `prop_*.py`,
                     `narrow_win_prop.py`, `early_win.py`, `college_same_game.py`,
-                    `rookie_picks.py`, `check_reseeding.py`)
+                    `nba_same_game.py`, `rookie_picks.py`, `check_reseeding.py`)
 .github/            CI workflows, Dependabot, issue and PR templates, rulesets
 ```
 
