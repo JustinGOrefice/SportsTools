@@ -1177,6 +1177,7 @@ no league of yours, and prints only totals:
 ```bash
 uv run python scripts/backtest_stash.py                  # valued at week 8, 2005 to 2020
 uv run python scripts/backtest_stash.py --week 4 --ahead 3
+uv run python scripts/backtest_stash.py --rate both --ahead 3 --last 2022
 ```
 
 For each season from `--first` to `--last` it values the players near the starters of a
@@ -1185,6 +1186,14 @@ against what they added, and for each margin prints how often a stash of at leas
 paid off, on the seasons before `--held-out-from` and on the ones from it. `--last` plus
 `--ahead` has to be a season played in full, so a season still being played is refused. It
 takes about half a minute once the statistics are cached.
+
+`--rate` says which points a game the players are valued from. `season`, the default, blends
+a player's games so far with last season's rate. `usage` is what `sportstools values` starts
+from: the usage model's projections for the weeks left, seeing only what was known at the
+time. `both` prints the same tables for each, then the pairs of players the two put in
+opposite orders and how often the season-long rate was right. The usage model reads snap
+counts, so with it the first season is 2013, and the seasons after 2019, which it was not
+fitted on, are the ones held out.
 
 ## Trade analyzer
 
