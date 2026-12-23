@@ -888,10 +888,10 @@ def waivers_out(team: TeamWaivers) -> WaiversOut | None:
         return None
     note = waiver_report.league_note(team.entry.league, advice) if advice.targets else None
     return WaiversOut(
-        heading=f"Waiver targets for {waiver_report.weeks_label(advice.weeks)}",
+        heading=waiver_report.heading(advice),
         intro=waiver_report.intro(advice),
         targets=[target_out(target, advice.budget_left) for target in advice.targets],
-        no_move=None if advice.targets else advice.note or waiver_report.NO_MOVE,
+        no_move=None if advice.targets else waiver_report.no_move(advice),
         keeper_note=note,
         watched=[watched_out(watched) for watched in advice.watched],
     )

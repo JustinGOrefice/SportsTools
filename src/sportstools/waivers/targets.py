@@ -192,7 +192,7 @@ NO_PLAYERS = (
 
 @dataclass(frozen=True)
 class WaiverAdvice:
-    # The weeks the values cover, the current one first.
+    # The weeks the values cover, the current one first. Empty once the league's season is over.
     weeks: tuple[int, ...]
     # The best first. Empty when there is no move worth making.
     targets: tuple[Target, ...]
@@ -209,6 +209,8 @@ class WaiverAdvice:
     counts_later: bool = False
     # The most seasons after this one counted, where the owner set a cap.
     later_cap: int | None = None
+    # That the league's season is over, when the moves count only the seasons after it.
+    over: str | None = None
 
 
 def has_players(lineup: TeamLineup) -> bool:
@@ -219,6 +221,11 @@ def has_players(lineup: TeamLineup) -> bool:
         or lineup.reserve
         or lineup.taxi
     )
+
+
+def season_ended(over: str) -> WaiverAdvice:
+    """What a team gets once its league has nothing left to count: no targets, and the reason."""
+    return WaiverAdvice((), (), (), open_spots=0, budget_left=None, pool=0, note=over)
 
 
 def without_players(weeks: Iterable[int]) -> WaiverAdvice:
@@ -397,7 +404,7 @@ class _Move:
         return cls(target.player.player_id, target.drop.player_id if target.drop else None)
 
 
-def _made_first(count: int) -> str:
+def made_first(count: int) -> str:
     """What a move is counted with: the `count` moves above it, made first."""
     if count == 1:
         return "Counted with move 1 made first."
@@ -664,7 +671,7 @@ class _Roster:
                 break
             if found:
                 made = len(found)
-                target = replace(target, made=made, reasons=(_made_first(made), *target.reasons))
+                target = replace(target, made=made, reasons=(made_first(made), *target.reasons))
             found.append(target)
             roster = roster.made(_Move.of(target))
         return tuple(found)

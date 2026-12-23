@@ -1129,7 +1129,25 @@ A dynasty league's values and trades followed the same day, on the command line 
 league page's Values and Trade tabs: they go on between seasons, and count only the seasons to
 come, as "Player values" records. Every page that has no week to look at still says so. The
 Leagues page then links to the dynasty leagues, and an address from before a league was renewed
-shows the renewed one. Left are waivers in week 18.
+shows the renewed one.
+
+Waivers in week 18 followed the same day. Until then `waivers` still valued a pickup over week
+18 in a league whose playoffs were over, with a bid. A league's targets now go by the rule its
+values go by:
+
+- A league that is no dynasty league says when its playoffs ended and that nothing is left to
+  count, in the words its Values tab uses, with no target and no bid.
+- A dynasty league lists stashes (`waivers/stashes.py`): the free agent worth most after this
+  season for the player worth least then, once the open roster spots are used, down to the 17
+  points a stash needs during the season. They are the later values that `values` shows. A
+  free agent with no NFL team is not suggested, as during the season, because Sleeper does not
+  say who has retired. A player with no later value is not dropped, as in a trade between
+  seasons.
+- No bid is suggested, since a bid goes by the points a move adds this season. The note says
+  that Sleeper resets the budget each season, so what is left of it is worth nothing after.
+- The notes on what a pickup adds this season are left out once no league shown is still
+  played.
+- After week 18 the command and the tab say that the regular season is over, as before.
 
 The Settings page's own install button did not show that evening, though Chrome offered the
 install from the address bar ([#69](https://github.com/JustinGOrefice/SportsTools/issues/69)).
@@ -4379,9 +4397,7 @@ is built:
   first run against the owner's leagues of what has been tried only on made-up leagues
   since, such as the round's score so far in a two-week round
   ([#76](https://github.com/JustinGOrefice/SportsTools/issues/76)) and the Trade and Values
-  tabs. `waivers` in week 18, about 2027-01-05, still suggests a pickup for that week's points
-  in a league whose playoffs have ended, though the other commands say its season is over
-  ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)).
+  tabs.
 - **January and February 2027.** The NFL playoffs and the Super Bowl are a busy period for
   sportsbook promotions. The key for The Odds API exists. `promos` has been run against
   real prices with the example promotions and with the owner's own, as have `smart-bets`
@@ -4431,7 +4447,7 @@ owner. Merged is not deployed: Phase 4 records what went to the server.
 | [#7](https://github.com/JustinGOrefice/SportsTools/issues/7) | The odds client and maths, promotion entry and its form, a valuation for each kind and the optimizer (#17, #20, #166); Pennsylvania's markets only (#111, #186); a boost for a sport other than the NFL says why no same-game parlay is listed (#204); Early Win on NBA moneylines (#216); same-game parlays of college games (#219) and of NBA games (#236); a recommended bet logged from the page (#239) | The real API's error format, seen only when a real error comes; the promotion kinds of #190 and #223 | As for #188, #190 and #223 |
 | [#10](https://github.com/JustinGOrefice/SportsTools/issues/10) | Lineup alerts (#40, #60), the chance to win a matchup and the playoff odds (#56, #57, #61, #62, #63, #64, #67, #87), the exposure view (#58, #59) and the trade analyzer (#147, #177) | The draft assistant, for August 2027; the daily fantasy optimizer, once the CSV exchange and Pennsylvania's contest rules are confirmed (#11); Yahoo leagues through its documented API, as ESPN's is undocumented; a weekly brief written with the Claude API, whose terms are to be read first | Prop lines as projection input wait for an odds credit budget or a paid plan; whether the weekly digest (#201) makes the written brief not needed |
 | [#11](https://github.com/JustinGOrefice/SportsTools/issues/11) | Sleeper's, The Odds API's and the books' Pennsylvania terms, the projection licences, the notice, the login, the tax rules and the log's fields (#12, #15, #17, #22, #44, #146, #181); the official text of 58 Pa. Code §§ 1401a.7 and 1408a.4 ("Pennsylvania's sports wagering regulations") | Pennsylvania's fantasy contest rules and the sites' rules on CSV files, before the daily fantasy optimizer; the yearly re-read before each season, which now takes in CollegeBasketballData's, CollegeFootballData's, Bet Better's and SportsDataverse's terms and the two sections of the Pennsylvania Code, and each August the Gaming Control Board's records on college player props (#188) | Where to track the yearly re-read, since a yearly box cannot stay ticked |
-| [#75](https://github.com/JustinGOrefice/SportsTools/issues/75) | A season with no statistics yet, which loads from the season before, with a test of each weekly command, the reviews, the pages and the alert and digest watches in week 1 (#231); the end of the season, where each of them says that it is over and points to its review, and looks at week 1 of the next one once its schedule is out (#232); opening night, where last season's games stand in until the new season has statistics, with a note in each report saying so (#237); a dynasty league's values and trades between seasons (#238) | How far week 1's projections miss, which is not measured yet, so that its confidence figures are honest; `waivers` in week 18, which still suggests pickups for that week in a league that is done; a try on the 2027 schedule and lines | Box 2: the owner chose betting lines on 2026-12-21. Which lines, player props or season win totals, and the weekly odds credit budget wait for the owner |
+| [#75](https://github.com/JustinGOrefice/SportsTools/issues/75) | A season with no statistics yet, which loads from the season before, with a test of each weekly command, the reviews, the pages and the alert and digest watches in week 1 (#231); the end of the season, where each of them says that it is over and points to its review, and looks at week 1 of the next one once its schedule is out (#232); opening night, where last season's games stand in until the new season has statistics, with a note in each report saying so (#237); a dynasty league's values and trades between seasons (#238); waivers in week 18, which suggest only stashes for later seasons, and those only in a dynasty league, once a league's playoffs are over | How far week 1's projections miss, which is not measured yet, so that its confidence figures are honest; a try on the 2027 schedule and lines | Box 2: the owner chose betting lines on 2026-12-21. Which lines, player props or season win totals, and the weekly odds credit budget wait for the owner |
 | [#76](https://github.com/JustinGOrefice/SportsTools/issues/76) | A two-week playoff round (#87), its score so far and projected total (#106), kept in view in both weeks (#198), and start/sit's words for a team without a playoff game (#211) | The game against the median; best-ball leagues; a check against past seasons, which needs opponents in the backtest; a run of the round's lines against the owner's leagues | Nothing |
 | [#77](https://github.com/JustinGOrefice/SportsTools/issues/77) | Sleeper's documentation read: it names no tiebreaker, division or seeding, so points stay the only tiebreaker and a league with divisions stays left out, with its reason (#205). The owner struck seeding a league with divisions from the issue on 2026-12-22, since nothing documents it | A check of a league that plays a median game against Sleeper's standings, once one is at hand: none of the owner's leagues plays one | Whether to wait for such a league or look for one sooner |
 | [#82](https://github.com/JustinGOrefice/SportsTools/issues/82) | The league's last playoff week (#103), injured free agents worth stashing (#144), moves made together with no shared drop or open spot (#203), and bids held to a dollar over the richest rival with a manager, lifted in the last week, each from the whole budget, with the order Sleeper settles claims in (#199, #210, #212) | Depth, a player's worth as injury cover; how the league bids beyond the rivals' budgets; what a waiver priority is worth without a budget. Whether a free agent is on waivers stays out while Sleeper's API does not say | Nothing |

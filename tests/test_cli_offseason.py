@@ -1,9 +1,9 @@
-"""`values` and `trade` for a dynasty league between seasons, against the fake Sleeper and
-synthetic statistics. Nothing here is real league data."""
+"""`values`, `trade` and `waivers` for a dynasty league between seasons, against the fake
+Sleeper and synthetic statistics. Nothing here is real league data."""
 
 import re
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -11,7 +11,9 @@ import pytest
 from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
+from sportstools.places import COMMANDS
 from sportstools.projections.models import Dataset
+from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.projections.outlook import no_statistics_note
 from sportstools.projections.sources import BASELINE, MODEL
 from sportstools.trades import report as trade_report
@@ -22,12 +24,16 @@ from sportstools.values.report import (
     THIS_SEASON_NOTE,
     UNSIGNED_NOTE,
     ended_note,
+    estimates_note,
     later_note,
 )
 from sportstools.values.worth import Ended
+from sportstools.waivers.report import FOOTNOTES, NO_BID
+from sportstools.waivers.targets import NO_PLAYERS
 from tests.fakes import LEAGUE_ID, OTHER_LEAGUE_ID, FakeSleeper
 from tests.offseason import (
     DYNASTY,
+    FIRST_GAME,
     LEAGUES_2026,
     LEAGUES_2027,
     OFFSEASON,
@@ -51,6 +57,7 @@ REDRAFT_OVER = (
     "  This league's season is over: its playoffs ended in week 16. Only a dynasty league "
     "counts the seasons after it.\n"
 )
+REDRAFT_OVER_IN_WEEK_18 = REDRAFT_OVER.replace("(2026):", "(2026), week 18:")
 TRADE = ("trade", "--give", "Carrier", "--get", "Wire")
 
 
@@ -390,6 +397,113 @@ def test_in_week_18_a_trade_in_a_league_whose_playoffs_are_over_says_so(run: Run
         "error: This league's season is over: its playoffs ended in week 16. Only a dynasty "
         "league counts the seasons after it.\n"
     )
+
+
+def test_in_week_18_waivers_suggest_only_stashes_where_the_playoffs_are_over(run: Run) -> None:
+    fake = dynasty_sleeper(WEEK_18)
+
+    shown = run(fake, "waivers", data=season_dataset(17))
+
+    assert shown.code == 0
+    dynasty = shown.league(DYNASTY).split("\n")
+    assert dynasty[:3] == [
+        (
+            "  This league's season is over: its playoffs ended in week 17. A move now counts "
+            "only the seasons after it."
+        ),
+        "  Stashes for later seasons",
+        (
+            "    1. Add Sore Catcher (WR, BUF) [Out], drop Last Man (WR, DAL): stash for later "
+            "seasons, +911.8 after this season"
+        ),
+    ]
+    assert "Suggested bid" not in shown.out
+    assert "for week 18" not in shown.out
+    assert shown.out.count(NO_BID) == 1
+    assert REDRAFT_OVER_IN_WEEK_18 in shown.out
+    # The notes on what a pickup adds this season have nothing to explain.
+    assert FOOTNOTES[0] not in shown.out
+    assert f"\n\n{estimates_note(COMMANDS)}\n{ATTRIBUTION}\n" in shown.out
+
+
+def test_the_stashes_are_the_later_values_the_values_command_gives(run: Run) -> None:
+    fake = dynasty_sleeper(WEEK_18)
+
+    stashes = run(fake, "waivers", "--league", "Everlasting", data=season_dataset(17))
+    values = run(fake, "values", "--league", "Everlasting", data=season_dataset(17))
+
+    (row,) = [line for line in values.out.split("\n") if "Sore Catcher" in line]
+    assert row.endswith("+911.8  free agent")
+    assert "Sore Catcher is worth 911.8 points" in stashes.out
+
+
+def test_in_week_18_a_league_of_one_season_has_no_waiver_targets(run: Run) -> None:
+    fake = dynasty_sleeper(WEEK_18)
+
+    shown = run(fake, "waivers", "--league", "One Year", data=season_dataset(17))
+
+    assert (shown.code, shown.out) == (0, f"{REDRAFT_OVER_IN_WEEK_18}\n{ATTRIBUTION}\n")
+
+
+def test_in_a_league_s_last_week_waivers_are_as_before(
+    run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The dynasty league plays in week 17, and the other's playoffs ended the week before."""
+    monkeypatch.setattr(cli, "current_time", lambda: FIRST_GAME + timedelta(weeks=16, days=-3))
+    shown = run(dynasty_sleeper(WEEK_17), "waivers", data=season_dataset(16))
+
+    assert "  Waiver targets for week 17\n" in shown.league(DYNASTY)
+    assert "Suggested bid" in shown.league(DYNASTY)
+    assert "its playoffs ended in week 16" in shown.league(REDRAFT)
+    # One league still plays, so every note is there.
+    assert FOOTNOTES[0] in shown.out
+
+
+def test_a_team_out_of_its_league_brings_no_notes_on_this_season(run: Run) -> None:
+    """One without players, in a league whose settings leave week 18 to play."""
+    fake = dynasty_sleeper(WEEK_18)
+    del fake.routes[LEAGUES_2026][1]["settings"]["playoff_week_start"]
+    fake.routes[f"/league/{OTHER_LEAGUE_ID}/rosters"][0] |= {
+        "players": [],
+        "starters": [],
+        "reserve": [],
+        "taxi": [],
+    }
+
+    shown = run(fake, "waivers", data=season_dataset(17))
+
+    assert NO_PLAYERS in shown.league(REDRAFT)
+    assert "Stashes for later seasons" in shown.league(DYNASTY)
+    assert FOOTNOTES[0] not in shown.out
+
+
+def test_where_the_settings_do_not_say_when_the_playoffs_end_week_18_counts(
+    run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli, "current_time", lambda: FIRST_GAME + timedelta(weeks=17, days=-3))
+    fake = dynasty_sleeper(WEEK_18)
+    for league in fake.routes[LEAGUES_2026]:
+        del league["settings"]["playoff_week_start"]
+
+    shown = run(fake, "waivers", data=season_dataset(17))
+
+    assert "season is over" not in shown.out
+    assert "  Waiver targets for week 18\n" in shown.league(DYNASTY)
+
+
+def test_the_html_page_has_the_stashes_under_the_lineup(run: Run, tmp_path: Path) -> None:
+    page = tmp_path / "week18.html"
+    fake = dynasty_sleeper(WEEK_18)
+    for league_id in (LEAGUE_ID, OTHER_LEAGUE_ID):
+        fake.routes[f"/league/{league_id}/matchups/18"] = []
+
+    shown = run(fake, "waivers", "--html", str(page), data=season_dataset(17))
+
+    assert (shown.code, shown.err) == (0, "")
+    written = page.read_text(encoding="utf-8")
+    assert "<h3>Stashes for later seasons</h3>" in written
+    assert "<h3>Waiver targets</h3>" in written
+    assert "Waiver targets for" not in written
 
 
 def test_a_trade_between_two_dynasty_leagues_asks_which(run: Run) -> None:

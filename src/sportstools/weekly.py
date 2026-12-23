@@ -102,7 +102,7 @@ from sportstools.values.picks import (
     league_picks,
     value_picks,
 )
-from sportstools.values.report import TeamValues, ValuesReport
+from sportstools.values.report import TeamValues, ValuesReport, estimates_note
 from sportstools.values.worth import Ended, Later, LeagueValues, later_values, league_values
 from sportstools.waivers.pool import (
     budget_left,
@@ -113,6 +113,7 @@ from sportstools.waivers.pool import (
 )
 from sportstools.waivers.report import TeamWaivers, WaiverReport, footnotes_for
 from sportstools.waivers.returns import INJURED_RESERVE, Return, expected_return
+from sportstools.waivers.stashes import find_stashes
 from sportstools.waivers.targets import (
     FINAL_WEEK,
     TRENDING_HOURS,
@@ -121,6 +122,7 @@ from sportstools.waivers.targets import (
     find_targets,
     has_players,
     horizon,
+    season_ended,
     without_players,
 )
 
@@ -379,10 +381,19 @@ def roster_outlooks(context: Week, entry: LeagueLineup) -> list[PlayerOutlook]:
 def team_waivers(
     context: Week, entry: LeagueLineup, trending: Mapping[str, int]
 ) -> WaiverAdvice | None:
-    """The waiver targets for a team. None when the user has no team in the league."""
+    """The waiver targets for a team. None when the user has no team in the league.
+
+    Once the league's season is over no pickup adds points in it, so a dynasty league's targets
+    are stashes for the seasons after it, and any other league has none, with the reason.
+    """
     league, lineup = entry.league, entry.lineup
     if lineup is None:
         return None
+    if (over := _nothing_left(context, league)) is not None:
+        return season_ended(over)
+    beyond = later_seasons(context, league)
+    if beyond is not None and _ended(context, league) is not None:
+        return _stashes(context, league, lineup, beyond)
     ahead = _ahead(context, league)
     if not has_players(lineup):
         # Nothing is projected for a team that can claim nobody.
@@ -405,7 +416,7 @@ def team_waivers(
     ]
     # A dynasty league's moves also count what the players are worth after this season.
     later = None
-    if later_seasons(context, league) is not None:
+    if beyond is not None:
         values = team_values(context, entry).values
         later = values.later() if values is not None else None
     return find_targets(
@@ -422,6 +433,19 @@ def team_waivers(
         later=later,
         later_cap=context.later_cap,
         returns=returning(context, pool),
+    )
+
+
+def _stashes(context: Week, league: League, lineup: TeamLineup, later: Later) -> WaiverAdvice:
+    """A dynasty team's targets once its league's season is over."""
+    rosters = context.client.rosters(league.league_id)
+    return find_stashes(
+        lineup,
+        free_agents(league, rosters, context.players),
+        _later_values(context, league, rosters, later),
+        f"{_over(context, league)} A move now counts only the seasons after it.",
+        open_spots=open_spots(league, lineup),
+        budget_left=budget_left(league, find_roster(rosters, context.user.user_id)),
     )
 
 
@@ -453,6 +477,11 @@ def waiver_targets(context: Week, lineups: Sequence[LeagueLineup], places: Place
     trending = {player.player_id: player.count for player in adds}
     teams = [TeamWaivers(entry, team_waivers(context, entry, trending)) for entry in lineups]
     notes = footnotes_for(context.projector.source, places)
+    found = [team.advice for team in teams if team.advice is not None]
+    playing = any(advice.weeks and advice.note is None for advice in found)
+    if not playing and any(not advice.weeks for advice in found):
+        # No league shown is still played, and the notes are on what a pickup adds in one.
+        notes = (estimates_note(places),) if any(advice.targets for advice in found) else ()
     return WaiverReport(context.season, context.week, teams, notes, context.season_notes)
 
 
@@ -543,9 +572,13 @@ def _nothing_left(context: Week, league: League) -> str | None:
     whose players are worth something in the seasons after it. None when it has."""
     if is_dynasty(league) or _ended(context, league) is None:
         return None
+    return f"{_over(context, league)} Only a dynasty league counts the seasons after it."
+
+
+def _over(context: Week, league: League) -> str:
+    """That a league's season is over, and when its playoffs ended if its settings say."""
     last = last_playoff_week(league.settings)
-    over = f"The {context.season} season is over." if last is None else season_over(last)
-    return f"{over} Only a dynasty league counts the seasons after it."
+    return f"The {context.season} season is over." if last is None else season_over(last)
 
 
 def _later_values(
