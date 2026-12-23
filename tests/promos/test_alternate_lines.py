@@ -31,7 +31,7 @@ from tests.promos.builders import (
     total,
 )
 
-NBA = "basketball_nba"
+NHL = "icehockey_nhl"
 ALTERNATES = ["alternate_spreads", "alternate_totals"]
 
 
@@ -298,17 +298,17 @@ def test_alternate_lines_go_in_parlays_across_games_but_not_in_same_game_ones() 
         markets=["totals", "alternate_totals"],
         parlay_type="across_games",
     )
-    basketball = promotion(
+    hockey = promotion(
         "parlay_boost",
         boost=50,
         legs=2,
         max_stake=25,
         markets=["totals", "alternate_totals"],
-        sport=NBA,
+        sport=NHL,
     )
-    nba_games = [game_in(NBA, first), game_in(NBA, second)]
+    nhl_games = [game_in(NHL, first), game_in(NHL, second)]
     assert left_out not in one(across, [first, second]).remarks
-    assert left_out not in one(basketball, nba_games).remarks
+    assert left_out not in one(hockey, nhl_games).remarks
     # A profit boost that takes parlays is told it too.
     either = promotion(
         "profit_boost", boost=50, max_stake=25, parlays=True, markets=["totals", "alternate_totals"]

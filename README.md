@@ -1703,8 +1703,9 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   below. Each comes with its fair chance, what the legs' prices multiply to and the
   shortest price that is still worth taking with the boost. A parlay with a moneyline and
   a spread, and a prop whose link makes the pair likelier, also say where the app's price
-  is likelier to be, since the book prices the link too. Look them up in the app, and
-  check the price it offers for one:
+  is likelier to be, since the book prices the link too. When nothing else fits the boost,
+  as on a night with one game, the report says that only these do. Look them up in the
+  app, and check the price it offers for one:
 
   ```bash
   uv run sportstools promos --promotion "Two-leg boost" --same-game 1 --price +250
@@ -1734,12 +1735,21 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   ([#127](https://github.com/JustinGOrefice/SportsTools/issues/127)). `ROADMAP.md` has the
   figures. A book may refuse to combine a moneyline with a spread; if the app refuses a
   parlay, try the next. Four or five legs need a prop among them, and six or more are not
-  listed. Only NFL, college basketball and college football games are listed, because the
-  links between a same-game parlay's legs were measured only for those: see below for the
-  college games. A promotion for another sport, such as an NBA same-game boost, says so: a
-  boost for same-game parlays alone says it in place of "none fits", and one that takes
-  any parlay says it beside the parlay across games it recommends
+  listed. Only NFL, college basketball, college football and NBA games are listed, because
+  the links between a same-game parlay's legs were measured only for those: see below for
+  the college games and the NBA. A promotion for another sport, such as an NHL same-game
+  boost, says so: a boost for same-game parlays alone says it in place of "none fits", and
+  one that takes any parlay says it beside the parlay across games it recommends
   ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)).
+- **A boost on 3 legs or more outside the NFL.** Player props were measured only for the
+  NFL, so in the NBA and the college sports three legs from one game are always its
+  moneyline, its spread and its total. The moneyline and the spread count as two legs but
+  pay about what one does, since the final margin settles both, so three legs pay about
+  what two do. The report says so in place of "try the next", with what the best of them
+  is worth at the price expected: on made-up prices of -110 a side, a 25% boost on three
+  NBA legs makes about $0.50 on average on a $10 stake, and the same boost on two legs
+  about $0.80. If the app refuses the moneyline beside the spread, the tool has no other
+  same-game parlay for such a boost there.
 - **College basketball and college football.** Their same-game parlays are a game's
   moneyline, spread and total, two or three legs as above, with no player props: how a
   prop goes with its game was measured only for the NFL. `scripts/college_same_game.py`
@@ -1802,6 +1812,44 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   in the tool's cache, outside the repository, and a run without `--fetch` reads only the
   cache, for nothing, so a season not yet over is refused. Nothing fetched is ever
   committed, as the sites' terms require: only the figures fitted on it.
+- **The NBA.** Its same-game parlays are a game's moneyline, spread and total too, two or
+  three legs, with no player props. They were measured in a weaker way than the others',
+  which the owner accepted on 2026-12-23: no source the tool may use has the NBA's past
+  spreads and totals, so `scripts/nba_same_game.py` puts two figures in their place. A
+  game's spread is worked out from its closing win chance, and its total from the two
+  teams' other games that season, never from the game's own score. On 5,896 regular-season
+  games from 2021-22 to mid-March 2026, no link between a game's side and its total held
+  up, fitted on earlier seasons and checked on later ones, so they are counted as
+  unlinked. Still, over the five seasons together the favourite won with the over a little
+  more often than that. So, by the owner's rule for the college games, a moneyline goes
+  with the total only as the favourite's with the over or the underdog's with the under.
+  Covering a spread went the same way, but by too little to tell from unlinked, so a
+  spread goes with either total, and so does the favourite's moneyline beside its own
+  spread. Those may be counted a little too likely: at the figure measured, the
+  favourite's spread with the under, or the underdog's with the over, would land 24.7% of
+  the time where the tool says 25.0%. Two standard errors further it would be 24.0%, or
+  23.6% if seasons really differ as much as these five did. The favourite's moneyline with
+  the underdog's spread is not listed, since it cannot be checked without past spreads.
+  The same method was tried on the NFL and both college sports, whose lines are known: in
+  every band of more than 1,000 games its link came within 0.04 of the one the lines give,
+  and past 21 points in college football, where the link is strongest, the two matched. A
+  link looks a little smaller this way than it is. Favourites giving more than 15 points
+  were few, 150 games, and playoff games were not measured but are counted the same. The
+  report and the price check say how the NBA was measured. The closing win chances are
+  from Bet Better (betbetter.world),
+  [10.17632/5mygfmbjsj.1](https://doi.org/10.17632/5mygfmbjsj.1),
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), kept outside the repository,
+  and `ROADMAP.md` has the figures. To measure it again, and to try the method on a sport
+  whose lines are known:
+
+  ```bash
+  uv run python scripts/nba_same_game.py
+  uv run python scripts/nba_same_game.py --earlier
+  uv run python scripts/nba_same_game.py --sport nfl
+  ```
+
+  `--earlier` works out each total from the games before it alone. `--sport ncaab` and
+  `--sport ncaaf` read what the college script fetched.
 - **Props in a same-game parlay.** A player prop goes with its game: a quarterback's
   passing yards with the over, a running back's rushing yards with their team's side. On
   nflverse's player stats for 2006 to 2025, `scripts/prop_link.py` measured that link for

@@ -163,6 +163,11 @@ def fetch(data: Path) -> tuple[list[Path], Path]:
         if not path.exists():
             download(PLAYS_URL.format(release=PLAYS_RELEASE, season=season), path, PLAYS_GONE)
         plays.append(path)
+    return plays, fetch_closes(data)
+
+
+def fetch_closes(data: Path) -> Path:
+    """Bet Better's NBA file, downloaded when missing."""
     closes = data / "bet_better" / CLOSES_FILE
     if not closes.exists():
         archive = data / "bet_better" / "dataset.zip"
@@ -171,7 +176,7 @@ def fetch(data: Path) -> tuple[list[Path], Path]:
             (name,) = [item for item in opened.namelist() if item.endswith("/" + CLOSES_FILE)]
             closes.write_bytes(opened.read(name))
         archive.unlink()
-    return plays, closes
+    return closes
 
 
 def load_games(paths: Iterable[Path]) -> list[Game]:
