@@ -11,15 +11,18 @@ A pickup is graded three ways, and all three are results:
   were on nobody's roster that week, and did any go on to score more?
 
 A claim that failed is listed with its bid, the bid that won where another claim did,
-and what the player scored since: what was missed. None of this is the decision as it
-stood on the day. An injury after a pickup counts as much as a bad choice does, and the
-tool's own waiver call for a past week is not replayed.
+and what the player scored since: what was missed. A claim that went through in a league
+with a waiver budget comes with the next bid for the player, which `claims.py` finds along
+with what every claim in the league went for. None of this is the decision as it stood on
+the day. An injury after a pickup counts as much as a bad choice does, and the tool's own
+waiver call for a past week is not replayed.
 """
 
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
+from sportstools.review.claims import WonClaim
 from sportstools.review.draft import Outcome
 
 
@@ -91,6 +94,8 @@ class Move:
     # other claim that week took him, or the league has no waiver budget.
     winning_bid: int | None = None
     winner: int | None = None
+    # The claim with the bids it beat, when it went through in a league with a waiver budget.
+    claim: WonClaim | None = None
     # The last week the owner's team was in, when the league then put it out. The weeks
     # after it are not graded.
     out_after: int | None = None

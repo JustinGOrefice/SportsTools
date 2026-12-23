@@ -7,7 +7,8 @@ players were on a roster that week, so the free agents of the week are everyone 
 lists leave out the reserve and taxi lists, so a player stashed there is found from the
 later week he is listed again, with no claim or free-agent move putting him there.
 nflverse's statistics give what a player scored wherever he played, under the league's
-own rules.
+own rules. The transactions list the other teams' claims too, so a league with a waiver
+budget also shows what each of its claims went for.
 
 The command line calls this, and the web service can call the same function.
 """
@@ -15,6 +16,7 @@ The command line calls this, and the web service can call the same function.
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
+from sportstools.review.claims import WonClaim, winning_claim, won_claims
 from sportstools.review.draft import Outcome
 from sportstools.review.draft_review import Results, season_outcomes
 from sportstools.review.season import NO_TEAM
@@ -46,6 +48,9 @@ class TeamWaivers:
     # The name of each team in the league, by roster.
     names: Mapping[int, str] = field(default_factory=dict)
     summary: WaiversSummary | None = None
+    # What every claim in the league that went through went for, the dearest first. Empty
+    # in a league without a waiver budget.
+    claims: tuple[WonClaim, ...] = ()
     # Why there is nothing to review, when there is not.
     skipped: str | None = None
     # The last week the team was in, when the league then put it out. Nothing later is
@@ -118,27 +123,6 @@ def compare_to_free_agents(
     )
 
 
-def winning_claim(
-    transaction: Transaction, listed: Mapping[int, Sequence[Transaction]]
-) -> Transaction | None:
-    """The claim that took a player this failed claim asked for, in the same week."""
-    week = transaction.leg
-    if week is None:
-        return None
-    wanted = set(transaction.adds)
-    return next(
-        (
-            other
-            for other in listed.get(week, [])
-            if other.type == transaction.type
-            and other.is_complete
-            and wanted & set(other.adds)
-            and other.transaction_id != transaction.transaction_id
-        ),
-        None,
-    )
-
-
 @dataclass(frozen=True)
 class LeagueContext:
     """What every move of one league is graded with."""
@@ -149,6 +133,8 @@ class LeagueContext:
     results: Results
     lineups: LeagueWeeks
     listed: Mapping[int, Sequence[Transaction]]
+    # The league's claims that went through with a bid, by transaction id.
+    claims: Mapping[str, WonClaim]
 
     @property
     def out_after(self) -> int | None:
@@ -225,6 +211,7 @@ def grade_move(transaction: Transaction, context: LeagueContext) -> Move:
         notes=transaction.notes if failed else None,
         winning_bid=winner.bid if winner else None,
         winner=winner.roster_ids[0] if winner and winner.roster_ids else None,
+        claim=context.claims.get(transaction.transaction_id),
         out_after=out_after,
     )
 
@@ -236,7 +223,10 @@ def review_team(
     players: Mapping[str, Player],
     results: Results,
 ) -> TeamWaivers:
-    """The owner's waiver claims and free-agent moves in one league."""
+    """The owner's waiver claims and free-agent moves in one league, and what its claims cost.
+
+    A league whose teams made claims with a bid is reviewed without a move of the owner's.
+    """
     league = entry.league
     rosters = client.rosters(league.league_id)
     roster = find_roster(rosters, user.user_id)
@@ -248,19 +238,28 @@ def review_team(
         for transaction in involving(listed, roster.roster_id)
         if transaction.is_completed_move or transaction.is_failed_claim
     ]
-    if not found:
+    claims = won_claims(listed, players)
+    if not found and not claims:
         return TeamWaivers(entry, roster.roster_id, skipped=NO_MOVES)
+    names = team_names(rosters, member_names(client, league), roster.roster_id)
+    if not found:
+        # Nothing to grade, so the matchups are not read.
+        return TeamWaivers(
+            entry, roster.roster_id, names=names, summary=summarize(()), claims=claims
+        )
     lineups = LeagueWeeks(
         league, {week: client.matchups(league.league_id, week) for week in results.weeks}
     )
-    context = LeagueContext(league, roster.roster_id, players, results, lineups, listed)
+    by_id = {claim.transaction_id: claim for claim in claims}
+    context = LeagueContext(league, roster.roster_id, players, results, lineups, listed, by_id)
     moves = tuple(grade_move(transaction, context) for transaction in found)
     return TeamWaivers(
         entry,
         roster.roster_id,
         moves,
-        team_names(rosters, member_names(client, league), roster.roster_id),
+        names,
         summarize(moves),
+        claims,
         out_after=context.out_after,
     )
 

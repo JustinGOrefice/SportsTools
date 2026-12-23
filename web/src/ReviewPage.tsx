@@ -33,8 +33,8 @@ const ROSTER_LINKS: Record<RosterTab, (season?: number) => string> = {
   waivers: links.reviewWaivers,
 };
 
-// How each review's tables are laid out: a draft's player is in its second column, and a
-// draft's and a waiver move's last column is a sentence.
+// How each review's tables are laid out: a draft's player is in its second column, and the
+// last column of a draft's, a waiver move's and a league's claims is a sentence.
 const TABLE_CLASSES: Record<RosterTab, string> = {
   draft: "picks",
   trades: "players",
@@ -278,7 +278,10 @@ function LineupsReview({
   );
 }
 
-/** A draft, a trade or a waiver move: what it came to, its tables, and what else it brought. */
+/**
+ * A draft, a trade, a waiver move or a league's waiver claims: what it came to, its tables,
+ * and what else it brought.
+ */
 function RosterSectionCard({ section, tab }: { section: RosterSection; tab: RosterTab }) {
   return (
     <section className="card">

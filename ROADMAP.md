@@ -4028,7 +4028,7 @@ for the fourth kind:
   is everyone not on a roster in that week's matchups, which show the rosters once the
   week's moves were made, so the players the move dropped count as free and the ones it
   added do not.
-- A claim that failed is listed with its bid, the completed claim of the same week that
+- A claim that failed is listed with its bid, the completed claim settled with it that
   took the player and its bid, Sleeper's note, and what the player scored since: what
   was missed. Its would-be drop is listed too.
 - A league's moves are added up: the moves that went through, the players picked up and
@@ -4073,6 +4073,37 @@ the review using #1's player values.
 The web app gained a Review page on 2026-12-12, with Lineups, Draft, Trades and Waivers
 tabs, and `sportstools review --html FILE` writes the same as one page; Phase 4 records
 both ([#74](https://github.com/JustinGOrefice/SportsTools/issues/74)).
+
+On 2026-12-23 `review waivers` and the Waivers tab began to show what every waiver claim in a
+league with a waiver budget went for, so the owner can learn how the league bids
+([#82](https://github.com/JustinGOrefice/SportsTools/issues/82)). It is in `review/claims.py`,
+worded by `review/claim_report.py`, and makes no new call:
+
+- The transactions the review already reads hold every team's claims. Sleeper's documentation
+  does not say whose failed claims it lists, and on the owner's leagues it lists the other
+  teams' too, with their bids. A player with no other bid is said to have none that Sleeper
+  lists.
+- A league gets the number of claims that went through, the median winning bid, the middle
+  half's range, the highest and how many went for $0, how many had another team bidding for
+  the same player with the median gap to that bid, the median for each position with at least
+  5 claims, and a table of the 15 dearest. The owner's own claims that went through each say
+  the next bid and what would have been enough, as hindsight.
+- The next bid is the highest from another team that was no higher than the winning one. A
+  higher bid can fail, when the team had no room for the player or not enough budget, so it is
+  named apart with Sleeper's note and nothing is read out of the note. The winner's own other
+  claims for the player do not count. On equal bids Sleeper's own order decides, which the
+  transactions do not give, so nothing is said about what would have won him.
+- A failed claim is set against the claim that took the player in the same run of claims, and
+  the heading of a claim of the owner's that failed goes by that too. Sleeper gives the claims
+  of a run the same time, so times within 5 minutes are taken as one run. The week is no
+  guide, since Sleeper lists some losing bids under the week before or after the winning one.
+  A claim that failed on a day nobody got the player is no bid against the one that took him
+  a day later.
+
+Left out: the claims of a week not finished yet, which the review does not read, so a losing
+bid listed under that week is missing until it is over; how the prices moved over the season or
+differ by team; and any use of them in the bid `waivers` suggests, which still comes from the
+points a pickup adds and the budgets left.
 
 A further feature, asked for by the owner on 2026-12-11 and not built:
 
