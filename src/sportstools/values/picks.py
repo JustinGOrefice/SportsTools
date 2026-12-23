@@ -13,7 +13,7 @@
   league with neither has no pick valued.
 - **Where in a round.** A pick has its first owner's place in the round. It is known once the
   draft's order is set, and in a snake draft it turns round in the even rounds. The owner may
-  also say which place he expects.
+  also say which place they expect.
 - **What a pick is worth** is its later value from `rookies.py`, on the scale of a player's,
   from its number in the whole draft: `(round - 1) * teams + place`. With no place known it is
   the plain average over the round, because each place is as likely as any other as far as the
@@ -91,7 +91,7 @@ class RookiePick:
 
     @property
     def described(self) -> str:
-        """The pick as the reports show it: its name, and the place the owner said, if he did."""
+        """The pick as the reports show it: its name, with any place the owner said."""
         return f"{self.name} (as {self._numbered()})" if self.expected else self.name
 
     def _numbered(self) -> str:
@@ -272,8 +272,8 @@ def _place(draft: Draft | None, column: int | None, number: int, teams: int) -> 
 
 
 def _holders(traded: Iterable[TradedPick]) -> dict[tuple[int, int, int], int | None]:
-    """Who has each pick that changed hands, by its season, round and first owner. A pick
-    traded back to its first owner is his again."""
+    """Who has each pick that changed hands, by its season, round and first owner: the first
+    owner again, when it was traded back."""
     return {
         (int(pick.season), pick.round, pick.roster_id): pick.owner_id
         for pick in traded
