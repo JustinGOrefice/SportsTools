@@ -1489,9 +1489,10 @@ def test_a_boost_for_parlays_across_games_lists_no_same_game_parlays() -> None:
 
 
 NBA = "basketball_nba"
-NOT_FOR_THE_NBA = (
-    "The tool lists no same-game parlays for the NBA: the links between a same-game parlay's "
-    "legs were measured only for the NFL, college football and college basketball."
+NHL = "icehockey_nhl"
+NOT_FOR_THE_NHL = (
+    "The tool lists no same-game parlays for the NHL: the links between a same-game parlay's "
+    "legs were measured only for the NFL, college football, the NBA and college basketball."
 )
 
 
@@ -1504,27 +1505,27 @@ def in_sport(sport: str, entry: AnyPromotion) -> Recommendation:
 
 def test_a_same_game_only_boost_in_another_sport_says_its_links_were_not_measured() -> None:
     entry = promotion(
-        "parlay_boost", boost=25, min_legs=3, max_stake=25, parlay_type="same_game", sport=NBA
+        "parlay_boost", boost=25, min_legs=3, max_stake=25, parlay_type="same_game", sport=NHL
     )
 
-    recommendation = in_sport(NBA, entry)
+    recommendation = in_sport(NHL, entry)
 
     assert recommendation.unhedged is None
     assert recommendation.same_game == ()
     # In place of the line that says none fits, which was not why. It names the sports
     # measured, so it must change with them.
-    assert sorted(same_game.MEASURED_SPORTS) == sorted([NFL, NCAAF, NCAAB])
+    assert sorted(same_game.MEASURED_SPORTS) == sorted([NFL, NCAAF, NBA, NCAAB])
     alone = (
-        "It is for same-game parlays alone, and the tool lists none for the NBA: the links "
-        "between a same-game parlay's legs were measured only for the NFL, college football "
-        "and college basketball."
+        "It is for same-game parlays alone, and the tool lists none for the NHL: the links "
+        "between a same-game parlay's legs were measured only for the NFL, college football, "
+        "the NBA and college basketball."
     )
     assert recommendation.remarks == (alone,)
 
 
 def test_the_line_for_another_sport_replaces_only_the_one_that_says_none_fits() -> None:
     entry = promotion(
-        "parlay_boost", boost=25, min_legs=3, max_stake=25, parlay_type="same_game", sport=NBA
+        "parlay_boost", boost=25, min_legs=3, max_stake=25, parlay_type="same_game", sport=NHL
     )
     # A remark beside "none fits", as a later change might add, is kept after the new line.
     found = Recommendation(entry, remarks=(optimizer.NO_SAME_GAME, "Another remark."))
@@ -1537,54 +1538,54 @@ def test_the_line_for_another_sport_replaces_only_the_one_that_says_none_fits() 
 
 
 def test_a_boost_for_any_parlay_in_another_sport_says_why_it_lists_no_same_game_parlays() -> None:
-    entry = promotion("parlay_boost", boost=50, legs=2, max_stake=25, sport=NBA)
+    entry = promotion("parlay_boost", boost=50, legs=2, max_stake=25, sport=NHL)
 
-    recommendation = in_sport(NBA, entry)
+    recommendation = in_sport(NHL, entry)
 
     # The parlay across games is still recommended.
     assert recommendation.unhedged is not None
     assert recommendation.same_game == ()
-    assert recommendation.remarks == (NOT_FOR_THE_NBA,)
+    assert recommendation.remarks == (NOT_FOR_THE_NHL,)
 
 
 def test_a_boost_in_another_sport_with_no_play_still_says_none_fits() -> None:
     # The slate's three games make no parlay of four.
-    entry = promotion("parlay_boost", boost=50, legs=4, max_stake=25, sport=NBA)
+    entry = promotion("parlay_boost", boost=50, legs=4, max_stake=25, sport=NHL)
 
-    recommendation = in_sport(NBA, entry)
+    recommendation = in_sport(NHL, entry)
 
     assert recommendation.unhedged is None
-    assert recommendation.remarks == (optimizer.NO_FIT, NOT_FOR_THE_NBA)
+    assert recommendation.remarks == (optimizer.NO_FIT, NOT_FOR_THE_NHL)
 
 
 def test_a_boost_for_parlays_across_games_in_another_sport_says_nothing_of_same_game() -> None:
     entry = promotion(
-        "parlay_boost", boost=50, legs=2, max_stake=25, parlay_type="across_games", sport=NBA
+        "parlay_boost", boost=50, legs=2, max_stake=25, parlay_type="across_games", sport=NHL
     )
 
-    recommendation = in_sport(NBA, entry)
+    recommendation = in_sport(NHL, entry)
 
     assert recommendation.unhedged is not None
     assert recommendation.remarks == ()
 
 
 def test_a_same_game_boost_names_each_of_its_sports_not_measured() -> None:
-    sports = [NFL, NBA, "icehockey_nhl", "soccer_epl"]
+    sports = [NFL, NHL, "baseball_mlb", "soccer_epl"]
     entry = promotion(
         "parlay_boost", boost=50, legs=2, max_stake=25, parlay_type="same_game", sport=sports
     )
-    nba = [replace(game, sport=NBA, event_id=f"nba-{game.event_id}") for game in slate()]
+    nhl = [replace(game, sport=NHL, event_id=f"nhl-{game.event_id}") for game in slate()]
 
-    (recommendation,) = recommend([entry], {NFL: slate(), NBA: nba}, NOW)
+    (recommendation,) = recommend([entry], {NFL: slate(), NHL: nhl}, NOW)
 
     # The NFL's are listed, and only theirs.
     assert recommendation.same_game
     assert {parlay.event.sport for parlay in recommendation.same_game} == {NFL}
     # A sport without a name of its own is named by its key.
     named = (
-        "The tool lists no same-game parlays for the NBA, the NHL and soccer_epl: the links "
-        "between a same-game parlay's legs were measured only for the NFL, college football "
-        "and college basketball."
+        "The tool lists no same-game parlays for the NHL, MLB and soccer_epl: the links "
+        "between a same-game parlay's legs were measured only for the NFL, college football, "
+        "the NBA and college basketball."
     )
     assert recommendation.remarks == (optimizer.SAME_GAME_ONLY, named)
 
@@ -1644,21 +1645,21 @@ def test_a_profit_boost_with_parlays_in_another_sport_says_why_none_is_same_game
         max_stake=10,
         parlays=True,
         parlay_type=parlay_type,
-        sport=NBA,
+        sport=NHL,
     )
 
-    recommendation = in_sport(NBA, entry)
+    recommendation = in_sport(NHL, entry)
 
     # It still takes a single, so it is not for same-game parlays alone.
     assert recommendation.unhedged is not None
     assert recommendation.same_game == ()
-    assert recommendation.remarks[-1] == NOT_FOR_THE_NBA
+    assert recommendation.remarks[-1] == NOT_FOR_THE_NHL
 
 
 def test_a_profit_boost_with_no_parlays_in_another_sport_says_nothing_of_them() -> None:
-    entry = promotion("profit_boost", boost=100, max_stake=10, sport=NBA)
+    entry = promotion("profit_boost", boost=100, max_stake=10, sport=NHL)
 
-    recommendation = in_sport(NBA, entry)
+    recommendation = in_sport(NHL, entry)
 
     assert recommendation.unhedged is not None
     assert not any("same-game" in remark for remark in recommendation.remarks)

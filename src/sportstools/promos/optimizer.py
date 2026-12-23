@@ -37,7 +37,7 @@ from sportstools.odds.consensus import (
 from sportstools.odds.maths import Hedge, MarginMethod, american_from_decimal
 from sportstools.odds.models import BOOK_NAMES, SPREADS, Event, Market, Outcome
 from sportstools.odds.pa_markets import LIST_NAME, PaMarkets
-from sportstools.odds.the_odds_api import NCAAB, NCAAF, NFL
+from sportstools.odds.the_odds_api import NBA, NCAAB, NCAAF, NFL
 from sportstools.promos import early_win, valuation
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import (
@@ -117,14 +117,14 @@ SAME_GAME_ONLY = (
 )
 NO_SAME_GAME = (
     "It is for same-game parlays alone, and none fits it: the tool lists same-game parlays "
-    "from NFL, college football and college basketball games for you to look up, of two or "
-    "three legs from a game's moneyline, spread and total, or in the NFL up to five with "
+    "from NFL, college football, NBA and college basketball games for you to look up, of two "
+    "or three legs from a game's moneyline, spread and total, or in the NFL up to five with "
     "player props among them."
 )
-# Which same-game parlays of a college game are not listed, as `same_game._measured` and
-# the bands of `SIDE_TOTAL_LINKS` have it: said beside the line that none fits, since the
-# notes that say it beside listed parlays are not shown then.
-COLLEGE_LEFT_OUT = {
+# Which same-game parlays of a game outside the NFL are not listed, as `same_game._measured`
+# and the bands of `SIDE_TOTAL_LINKS` have it: said beside the line that none fits, since
+# the notes that say it beside listed parlays are not shown then.
+LEFT_OUT = {
     NCAAB: (
         "In college basketball a moneyline goes with the total only in a game whose spread "
         "was read. Where the favourite gives more than 5 points and up to 15, a side goes "
@@ -141,11 +141,16 @@ COLLEGE_LEFT_OUT = {
         "moneyline only as the favourite's, beside its own spread. The favourite's moneyline "
         "with the underdog's spread is never listed."
     ),
+    NBA: (
+        "In the NBA a moneyline goes with the total only as the favourite's with the over or "
+        "the underdog's with the under, though the favourite's beside its own spread goes with "
+        "either. The favourite's moneyline with the underdog's spread is never listed."
+    ),
 }
 # Why none is listed for a sport other than those in `MEASURED_SPORTS`.
 UNMEASURED = (
     "the links between a same-game parlay's legs were measured only for the NFL, college "
-    "football and college basketball"
+    "football, the NBA and college basketball"
 )
 # Why no player prop is paired in a sport in `MEASURED_SPORTS` but not in `PROP_SPORTS`.
 PROPS_UNMEASURED = "how a player prop goes with its game was measured only for the NFL"
@@ -155,7 +160,7 @@ PROPS_UNMEASURED = "how a player prop goes with its game was measured only for t
 SPORT_NAMES: dict[str, str] = {
     NFL: "the NFL",
     NCAAF: "college football",
-    "basketball_nba": "the NBA",
+    NBA: "the NBA",
     NCAAB: "college basketball",
     "icehockey_nhl": "the NHL",
     "baseball_mlb": "MLB",
@@ -1082,11 +1087,9 @@ def _parlay_recommendation(
     if promotion.parlay_type == "same_game":
         if same_game:
             return Recommendation(promotion, remarks=(SAME_GAME_ONLY,), same_game=same_game)
-        # A college game's parlays are fewer than an NFL game's, so this says which.
-        college = tuple(
-            COLLEGE_LEFT_OUT[sport] for sport in promotion.sports if sport in COLLEGE_LEFT_OUT
-        )
-        return Recommendation(promotion, remarks=(NO_SAME_GAME, *college))
+        # Another sport's parlays are fewer than an NFL game's, so this says which.
+        fewer = tuple(LEFT_OUT[sport] for sport in promotion.sports if sport in LEFT_OUT)
+        return Recommendation(promotion, remarks=(NO_SAME_GAME, *fewer))
     if not promotion.open_ended:
         ((count, _),) = promotion.schedule
         return Recommendation(promotion, _best_parlay(promotion, legs, count), same_game=same_game)
