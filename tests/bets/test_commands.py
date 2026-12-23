@@ -1,0 +1,139 @@
+"""Adding a bet to the log once, and what is said of its closing price, over made-up bets. The
+commands themselves are tested through the command line, in `test_cli_bets.py`."""
+
+from datetime import timedelta
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from sportstools.bets.closing import targets
+from sportstools.bets.commands import OPTIONS, add_bet, featured_markets, logged_already
+from sportstools.bets.log import BetLogError, read_log, write_log
+from sportstools.bets.models import Bet
+from sportstools.config import Settings
+from tests.bets.builders import KICKOFF, NOW, bet, parlay, settled
+from tests.odds.fakes import EVENT_ID, OTHER_EVENT_ID
+
+ONCE = "bet #{id} is that bet already: {bet}"
+READ_LEGS = (
+    "Run `sportstools bets close` within an hour of each leg's kickoff to read its closing price."
+)
+
+
+def fields(logged: Bet, **changes: Any) -> dict[str, Any]:
+    """A bet's fields as they are given to log it: everything but its number."""
+    return logged.model_dump(exclude={"id"}) | changes
+
+
+def add(path: Path, values: dict[str, Any], once: str | None = None) -> str:
+    folder = path.parent
+    settings = Settings(
+        sleeper_username=None,
+        cache_dir=folder / "cache",
+        bets_file=path,
+        bankroll_file=folder / "bankroll.toml",
+    )
+    return add_bet(path, values, settings, NOW, fields=OPTIONS, once=once)
+
+
+@pytest.fixture
+def path(tmp_path: Path) -> Path:
+    return tmp_path / "bets.csv"
+
+
+def test_a_bet_in_the_log_is_found_at_other_odds_stakes_and_times() -> None:
+    logged = bet(id=4, notes="Sunday boost")
+    again = fields(
+        logged, odds=-120, stake=5, placed=NOW, kickoff=KICKOFF + timedelta(hours=1), boost=30
+    )
+
+    assert logged_already([bet(id=3), logged], again) == logged
+
+
+def test_a_settled_bet_is_in_the_log_too() -> None:
+    won = settled("won", notes="Sunday boost")
+
+    assert logged_already([won], fields(bet(notes="Sunday boost"))) == won
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"book": "draftkings"},
+        {"event_id": OTHER_EVENT_ID},
+        {"market": "h2h", "point": None},
+        {"selection": "Dallas Cowboys"},
+        {"point": -7.5},
+        {"notes": "Another promotion"},
+        {"notes": None},
+    ],
+)
+def test_a_bet_on_another_side_or_for_another_promotion_is_not_that_bet(
+    change: dict[str, Any],
+) -> None:
+    logged = bet(notes="Sunday boost")
+
+    assert logged_already([logged], fields(logged, **change)) is None
+
+
+def test_a_parlay_is_found_by_its_legs() -> None:
+    logged = parlay(EVENT_ID, OTHER_EVENT_ID, notes="Parlay boost")
+
+    assert logged_already([logged], fields(logged, odds=300, selection="Other words")) == logged
+    other = parlay(EVENT_ID, "a-third-game", notes="Parlay boost")
+    assert logged_already([logged], fields(other)) is None
+
+
+def test_values_that_make_no_bet_are_in_no_log() -> None:
+    assert logged_already([bet()], fields(bet(), odds=50)) is None
+
+
+def test_a_bet_added_once_is_refused_the_second_time(path: Path) -> None:
+    values = fields(bet(notes="Sunday boost"))
+    first = add(path, values, ONCE)
+
+    with pytest.raises(BetLogError) as refused:
+        add(path, values | {"odds": -120}, ONCE)
+
+    assert first.startswith("Logged bet #1")
+    assert str(refused.value) == (
+        "bet #1 is that bet already: Kansas City Chiefs -6.5 -110 at FanDuel, $20.00"
+    )
+    assert len(read_log(path)) == 1
+
+
+def test_without_that_the_same_bet_is_added_again(path: Path) -> None:
+    values = fields(bet())
+    add(path, values)
+    add(path, values)
+
+    assert [each.id for each in read_log(path)] == [1, 2]
+
+
+def test_a_parlay_logged_with_every_leg_on_its_game_says_when_to_read_its_legs(
+    path: Path,
+) -> None:
+    text = add(path, fields(parlay(EVENT_ID, OTHER_EVENT_ID)))
+
+    assert text.splitlines()[-1] == READ_LEGS
+
+
+def test_a_parlay_with_a_leg_left_to_match_still_says_to_match_it(path: Path) -> None:
+    text = add(path, fields(parlay(EVENT_ID, leg_count=2)))
+
+    assert "sportstools bets leg 1" in text
+
+
+def test_a_sport_s_markets_are_those_of_its_own_legs(path: Path) -> None:
+    both = parlay(EVENT_ID, OTHER_EVENT_ID)
+    first, second = both.legs
+    update = {"sport": "basketball_nba", "market": "totals", "selection": "Over", "point": 220.5}
+    mixed = both.model_copy(update={"legs": (first, second.model_copy(update=update))})
+    write_log(path, [mixed])
+    (logged,) = read_log(path)
+
+    assert featured_markets(targets(logged)) == {
+        "americanfootball_nfl": ["h2h"],
+        "basketball_nba": ["totals"],
+    }

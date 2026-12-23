@@ -459,6 +459,35 @@ export interface SameGamePair {
   pair: string;
 }
 
+/** A bet recommended for a promotion, with what the form that logs it starts from. */
+export interface Play {
+  /** Where the promotion it is for is in the page's `promotions`. */
+  section: number;
+  /** Which of the lines right under that card's first the form goes beneath. */
+  line: number;
+  promotion: string;
+  /** The best play, the hedge, or the bet the hedge is for when that is another one. */
+  kind: "play" | "first" | "hedge";
+  /** The bet in words, without its price. */
+  bet: string;
+  /** Sent back with the bet, so one no longer recommended is not logged. */
+  version: string;
+  /** The report's odds and stake, each as the text of its box. */
+  odds: string;
+  stake: string;
+  /** What the form says above its boxes. */
+  says: string[];
+  /** That the bet is in the log already, in place of the form, or null when it is not. */
+  logged: string | null;
+}
+
+/** Why a promotion's play has no form to log it, and where to say so. */
+export interface NotLogged {
+  section: number;
+  line: number;
+  text: string;
+}
+
 export interface PromosPage {
   heading: string;
   promotions: Item[];
@@ -469,6 +498,10 @@ export interface PromosPage {
   prices: Prices;
   /** The same-game parlays whose price can be checked. Empty when there are none. */
   same_game: SameGamePair[];
+  /** The bets recommended that can be logged once placed. Empty before prices are read. */
+  plays: Play[];
+  /** The plays that cannot be logged from the page, and why. */
+  not_logged: NotLogged[];
 }
 
 /** What the price typed is worth for a same-game parlay, in the engine's words. */

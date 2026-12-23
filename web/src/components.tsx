@@ -175,13 +175,14 @@ export function Lines({ lines, soft = false }: { lines: string[]; soft?: boolean
   );
 }
 
-function Nested({ items }: { items: Item[] }) {
+function Nested({ items, under }: { items: Item[]; under?: (index: number) => ReactNode }) {
   return (
     <ul>
       {items.map((item, index) => (
         <li key={index}>
           <Prose text={item.text} />
           {item.items.length > 0 && <Nested items={item.items} />}
+          {under?.(index)}
         </li>
       ))}
     </ul>
@@ -192,7 +193,8 @@ function Nested({ items }: { items: Item[] }) {
  * A report as the command line lays it out: a card for each line that has lines indented
  * under it, with those lines nested as deep as they go, and a plain line for one that has
  * none. The words are the engine's own. `after` adds what a page puts at the foot of a
- * card, such as a form, by the card's place in `items`.
+ * card, such as a form, by the card's place in `items`, and `under` what it puts beneath
+ * one of the lines right under the card's first, by that line's place in the card.
  *
  * `keyOf` names what each card is, such as a bet's number, when a list can change under a
  * card with a form in it. Then a form keeps what was typed in it with its own card, where
@@ -201,10 +203,12 @@ function Nested({ items }: { items: Item[] }) {
 export function Outline({
   items,
   after,
+  under,
   keyOf = (index) => index,
 }: {
   items: Item[];
   after?: (index: number) => ReactNode;
+  under?: (index: number, line: number) => ReactNode;
   keyOf?: (index: number) => string | number;
 }) {
   return (
@@ -219,7 +223,10 @@ export function Outline({
             <h3>
               <Prose text={item.text} />
             </h3>
-            <Nested items={item.items} />
+            <Nested
+              items={item.items}
+              under={under === undefined ? undefined : (line) => under(index, line)}
+            />
             {after?.(index)}
           </section>
         ),

@@ -6,7 +6,7 @@ provider, and only `close` costs credits.
 """
 
 import argparse
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
@@ -942,6 +942,30 @@ def log_placed(  # noqa: PLR0913 - `fields` names the caller's fields in a refus
     )
 
 
+def logged_already(bets: Iterable[Bet], values: Mapping[str, object]) -> Bet | None:
+    """The bet in the log that is the one `values` describe: the same side of the same game,
+    or a parlay of the same legs, at the same book with the same note.
+
+    Its odds and its stake can differ, since the owner may give them another way the second
+    time. None when the log has no such bet, and for values that make no bet.
+    """
+    try:
+        wanted = _side_taken(_new_bet({"id": 1, **values}))
+    except BetLogError:
+        return None
+    return next((bet for bet in bets if _side_taken(bet) == wanted), None)
+
+
+def _side_taken(bet: Bet) -> tuple[object, ...]:
+    """What a bet is on, by its game, its side and its line, or its legs' if it is a parlay,
+    with the book it is at and its note. A game keeps its id when it moves to another time."""
+    picks = bet.legs if bet.is_parlay else (bet,)
+    sides = tuple(
+        (pick.event_id, pick.market, pick.selection, pick.player, pick.point) for pick in picks
+    )
+    return (bet.book, bet.market, bet.notes, sides)
+
+
 @changes_log
 def add_bet(  # noqa: PLR0913 - `fields` names the caller's fields in the closing line
     path: Path,
@@ -951,14 +975,21 @@ def add_bet(  # noqa: PLR0913 - `fields` names the caller's fields in the closin
     event: Event | None = None,
     *,
     fields: Fields,
+    once: str | None = None,
 ) -> str:
     """Add a bet to the log, numbered after the last one, and say what was logged.
 
     `values` are the bet's fields but its number. `event` is its game, when it was looked
     up. A stake over the bankroll rules is logged all the same, with a line saying so. The
     line on its closing price names a field as `fields` does.
+
+    With `once`, a bet in the log already (`logged_already`) is not added again, as when a
+    button is pressed twice, and is refused in those words. `{id}` stands for the number of
+    the one there and `{bet}` for the bet in a line.
     """
     bets = read_log(path, missing_ok=True)
+    if once is not None and (there := logged_already(bets, values)) is not None:
+        raise BetLogError(once.format(id=there.id, bet=pick(there)))
     bet = _new_bet({"id": next_id(bets, history_ids(path)), **values})
     warning = _over_the_rules(bet, bets, settings, now)
     write_log(path, [*bets, bet])
@@ -1173,9 +1204,7 @@ def _read_again(bet: Bet, now: datetime, fields: Fields) -> str:
     if any(leg.kickoff <= now for leg in bet.legs):
         return "The parlay gets no closing price: a leg's game has kicked off since."
     if complete(bet) and not same_game(bet):
-        by_game = any(target.by_game for target in targets(bet))
-        step = fields.steps.close_props if by_game else fields.steps.close
-        return f"{step} within an hour of each leg's kickoff to read its closing price."
+        return _legs_close_step(bet, fields.steps)
     waiting = parlay_waiting(bet, now, steps=fields.steps)
     return waiting or _closing_hint(bet, None, now, fields)
 
@@ -1267,11 +1296,21 @@ def _closing_hint(bet: Bet, event: Event | None, now: datetime, fields: Fields) 
         return KICKED_OFF
     if bet.is_parlay and same_game(bet):
         return f"It will not get a closing price. {parlay_waiting(bet, steps=fields.steps)}"
+    if bet.is_parlay and complete(bet):
+        return _legs_close_step(bet, fields.steps)
     if bet.is_parlay:
         return fields.match_legs.format(id=bet.id)
     if capturable(bet):
         return _close_step(bet, fields.steps)
     return _no_close_yet(bet, fields)
+
+
+def _legs_close_step(bet: Bet, steps: Steps) -> str:
+    """How a parlay whose every leg is matched to a game of its own gets its closing price:
+    from its legs' own, each read before its game kicks off."""
+    by_game = any(target.by_game for target in targets(bet))
+    step = steps.close_props if by_game else steps.close
+    return f"{step} within an hour of each leg's kickoff to read its closing price."
 
 
 def _close_step(bet: Bet, steps: Steps) -> str:
@@ -1813,8 +1852,8 @@ def featured_markets(featured: Sequence[Target]) -> dict[str, list[str]]:
     """The markets a read of the featured bets and legs needs, by sport. Each is read for
     every game of its sport at once, at a credit for each market."""
     return {
-        sport: sorted({target.pick.market for target in featured if target.bet.sport == sport})
-        for sport in sorted({target.bet.sport for target in featured})
+        sport: sorted({target.pick.market for target in featured if target.sport == sport})
+        for sport in sorted({target.sport for target in featured})
     }
 
 

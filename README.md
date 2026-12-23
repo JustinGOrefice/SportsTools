@@ -2276,10 +2276,11 @@ repository.
   `--pick` and, where it needs them, `--player` and `--point`. A leg can be an alternate
   line, by its own market as above. The legs are kept in the log's `legs` column, and
   `bets close` reads each leg's close within the hour before its own game, as `--watch`
-  does near each leg's kickoff. Once every leg has a close, the parlay's closing price is
-  the closes of its legs multiplied together. A same-game parlay gets none, since a book
-  prices it as a whole, and nor does a parlay where a leg's line moved, since the closes
-  are then prices for another bet.
+  does near each leg's kickoff. A parlay logged from the Promotions page has its legs matched
+  already, and they can be in two sports. Once every leg has a close, the parlay's closing
+  price is the closes of its legs multiplied together. A same-game parlay gets none, since a
+  book prices it as a whole, and nor does a parlay where a leg's line moved, since the
+  closes are then prices for another bet.
 - **Return.** Profit as a share of your own money staked on settled bets, overall and at
   each book. A bonus bet's stake is not your money, so it is not counted as staked.
 - **Bonus bets.** Once a bonus bet has been won, lost or cashed out, the report says what
@@ -2664,14 +2665,36 @@ code the command line runs, so the two cannot disagree:
   the review name the Backtest page and the league's Lineup and Waivers tabs.
 - **Promotions.** What `promos` prints: each active promotion in `promos.toml` with its
   best play, with and without a hedge. Opening it takes promotions that are over out of
-  the file, as `promos` does. Under a parlay boost, each same-game parlay listed has a box
-  for the price the book's app offers. Checking it says what `promos --same-game N
-  --price ODDS` says, with the `bets add` command that logs it when it is worth taking. A
-  check uses the prices the page shows and reads none, so it costs no credits, and a pair
-  that has changed since the page loaded is not checked. Once you have placed a price worth
-  taking, **Log this bet** adds it to the bet log as that command would, at the stake the
-  check gives, with its legs matched to the game. It checks the price again first, so a
-  price not worth taking is not logged.
+  the file, as `promos` does. Under each best play is **Log this bet**, and under its hedge
+  **Log the hedge**. Place the bet yourself in the sportsbook's app first: the button only
+  records it in your bet log, and it places no bet and reaches no sportsbook. The form opens
+  with the report's odds and stake, for you to change to what the app gave you. The bet is
+  logged on its game, so it can get a closing price, and noted with its promotion's name. A
+  profit boost is kept beside the odds with its cap, a bonus bet is marked as one, and a
+  parlay across games keeps each leg on its game. When the hedge is for a bet other than the
+  best play, that bet has **Log the first bet**. A few things to know:
+  - A bet the page says isn't worth using can still be logged, since the log should hold
+    every bet you place.
+  - The service works the promotion out again from the prices the page shows, for no credits.
+    A bet it no longer recommends is not logged, and the page says how to log it yourself.
+  - A bet already in your log for the same promotion is not logged again, and the page says
+    which number it has.
+  - A deposit match, and a bet-and-get over several bets, have no button, since their
+    wagering is no one bet: log each bet with **Add a bet**.
+  - A no-sweat bet, parlay insurance and a bet-and-get are logged as ordinary bets, since the
+    log holds no refund or reward. A boosted price is logged at the boosted odds, so its
+    closing-line value counts the boost. An Early Win paid early on a team that then loses is
+    settled as won.
+  - A futures bet is logged on its competition and gets no closing price.
+
+  Under a parlay boost, each same-game parlay listed has a box for the price the book's app
+  offers. Checking it says what `promos --same-game N --price ODDS` says, with the `bets add`
+  command that logs it when it is worth taking. A check uses the prices the page shows and
+  reads none, so it costs no credits, and a pair that has changed since the page loaded is
+  not checked. Once you have placed a price worth taking, **Log this bet** adds it to the
+  bet log as that command would, at the stake the check gives, with its legs matched to the
+  game. It checks the price again first, so a price not worth taking is not logged.
+
   **Add a promotion** adds one to `promos.toml`, with a box for each setting its kind
   takes, and makes the file when there is none yet. It goes at the end of the file as a
   `[[promotion]]` table, as you would type it, and every line already there stays as it
@@ -2769,8 +2792,7 @@ the Promotions page lists your promotions as you entered them.
 The service reads your leagues, your promotions, your bet log and your bankroll rules. It
 changes none of them but the bet log and the promotions file. It changes the bet log only
 when you add, match, name the player of, settle, correct or remove a bet or read closing
-prices on the Bets page, or press **Log this bet** on the Promotions page, as the `bets`
-commands would, keeping the row of a bet as it was in the log's history when you match it
+prices on the Bets page, or log a bet on the Promotions page, as the `bets` commands would, keeping the row of a bet as it was in the log's history when you match it
 to its game, name its player, correct it, change its result or remove it, and the
 promotions file only when you add a promotion or remove one on the Promotions page. It
 cannot change a lineup, make a waiver claim or place a bet: those stay with Sleeper and
@@ -3253,9 +3275,13 @@ now. Once the regular season is over, all of them answer 404 with a link to the 
 review. The reviews take `?season=2025` for another season, and the lineups' `?week=8` for
 one finished week alone. Each of them takes `?refresh=true` to skip the cache.
 
-Seventeen more paths do something, and answer only a `POST` from the app itself:
+Eighteen more paths do something, and answer only a `POST` from the app itself:
 `/api/promos/prices` and `/api/smart-bets/prices` read prices, `/api/promos/same-game/log`
-logs a same-game parlay checked as worth taking, `/api/promos` adds a promotion, with its
+logs a same-game parlay checked as worth taking, `/api/promos/log` logs a bet the promotions
+recommend at the odds and the stake it was placed at (`{"promotion": "Sunday bonus",
+"version": "...", "odds": 180, "stake": 25}`, all required, with the `version`
+`/api/promos` gave the bet, answering 409 if it is no longer recommended or is in the log
+already), `/api/promos` adds a promotion, with its
 settings named as in `promos.toml`, `/api/promos/remove` takes one out by its name
 (`{"name": "Sunday bonus"}`), `/api/bets` logs a bet placed, with the fields of `bets add`
 as JSON, `/api/bets/{bet_id}/link` matches a bet to its game with those of `bets link`

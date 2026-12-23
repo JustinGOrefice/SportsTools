@@ -3,6 +3,7 @@ import type { SubmitEvent } from "react";
 
 import { get, paths, post } from "./api";
 import { Lines, Loaded, Notes, Outline, PricesBar, Prose } from "./components";
+import { LogPlay } from "./LogPlay";
 import { AddPromotion, RemovePromotion } from "./PromoForm";
 import type {
   PromoChanged,
@@ -19,6 +20,9 @@ import { useReport } from "./useReport";
  *
  * A promotion can be added to the file with the form at the top, and one that has been used
  * taken out of it with the button under it. Neither reads prices.
+ *
+ * Under each promotion's best play, and under its hedge, a button opens a form that adds the
+ * bet to the bet log once it is placed. It records the bet and places nothing.
  *
  * Under a parlay boost, each same-game parlay listed has a form to check the price the
  * book's app offers for it. A check reads no prices, so it costs nothing. A price worth
@@ -58,6 +62,20 @@ export function PromosPage() {
               // Each card is keyed by its promotion, so a question asked under one stays with
               // it when another is added or taken out.
               keyOf={(index) => page.entered[index] ?? `at ${String(index)}`}
+              under={(index, line) => (
+                <>
+                  {page.plays
+                    .filter((play) => play.section === index && play.line === line)
+                    .map((play) => (
+                      <LogPlay key={play.version} play={play} />
+                    ))}
+                  {page.not_logged
+                    .filter((play) => play.section === index && play.line === line)
+                    .map((play) => (
+                      <Lines key={play.text} lines={[play.text]} soft />
+                    ))}
+                </>
+              )}
               after={(index) => {
                 const name = page.entered[index];
                 return (

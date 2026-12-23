@@ -9,7 +9,7 @@ The pages hold the owner's own promotions, bets and bankroll, and the exposure p
 leagues as well. They are sent to the browser and stored nowhere.
 """
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from typing import Annotated, Literal
@@ -32,6 +32,7 @@ from sportstools.bets.commands import (
     ToMatch,
     When,
     close_at_stake,
+    logged_already,
     names,
     next_up,
     player_to_name,
@@ -50,6 +51,7 @@ from sportstools.outline import Item, nest
 from sportstools.places import WEB_APP
 from sportstools.promos import report as promos_report
 from sportstools.promos.models import PENNSYLVANIA, AnyPromotion, ParlayBoost
+from sportstools.promos.plays import Kind, Play, not_logged, plays
 from sportstools.promos.report import PromoReport, age, pair_name, usage_note, when
 from sportstools.promos.same_game import SameGameCheck
 from sportstools.review import report as review_report
@@ -130,6 +132,41 @@ class SameGameOut(Schema):
     pair: str
 
 
+class PlayOut(Schema):
+    """A bet the report recommends, with what the form that logs it starts from: a
+    promotion's play, or its hedge."""
+
+    # Where the promotion it is for is in the page's `promotions`, and which of the lines
+    # right under that card's first the form goes beneath.
+    section: int
+    line: int
+    promotion: str
+    # "play" for the best play, "hedge" for the hedge, and "first" for the bet it hedges
+    # when that is not the best play.
+    kind: Kind
+    # The bet in words, without its price, such as Dallas Cowboys moneyline at FanDuel.
+    bet: str
+    # A short hash of the bet, which the form sends back, so a bet the report no longer
+    # recommends is not logged from it.
+    version: str
+    # The report's price in American odds and its stake in dollars, each as the text of its
+    # box, for the owner to change to what the app gave.
+    odds: str
+    stake: str
+    # What pressing it does and does not do, and what of the promotion is logged with it.
+    says: list[str]
+    # That the bet is in the log already, in place of the form. None when it is not.
+    logged: str | None
+
+
+class NotLoggedOut(Schema):
+    """Why a promotion's play has no form to log it."""
+
+    section: int
+    line: int
+    text: str
+
+
 class PromosPage(Schema):
     heading: str
     # One card for each promotion, in the order of the report, so that `entered` and each
@@ -143,6 +180,10 @@ class PromosPage(Schema):
     prices: PricesOut
     # The same-game parlays whose price can be checked. Empty when there are none.
     same_game: list[SameGameOut]
+    # The bets recommended that can be logged once placed, and the plays that cannot be.
+    # Both are empty until prices are read.
+    plays: list[PlayOut]
+    not_logged: list[NotLoggedOut]
 
 
 class PromoRemoveIn(Schema):
@@ -195,6 +236,27 @@ class SameGameLoggedOut(Schema):
     """A same-game parlay logged from the page, in the words `bets add` prints."""
 
     lines: list[ItemOut]
+
+
+class PlayLogIn(Schema):
+    """A bet the page recommends, to log as the owner placed it."""
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    promotion: Annotated[str, Field(min_length=1, description="The promotion's name.")]
+    version: Annotated[
+        str,
+        Field(
+            min_length=1,
+            description=(
+                "The bet's version, as the page showed it. One no longer recommended is not logged."
+            ),
+        ),
+    ]
+    odds: Annotated[
+        Figure, Field(description="American odds as the app gave them, before any profit boost.")
+    ]
+    stake: Annotated[Figure, Field(description="The stake in dollars, as placed.")]
 
 
 class SmartBetsPage(Schema):
@@ -435,6 +497,18 @@ LEG_FORM = replace(
         "fill in Day of the game with {day} to confirm it. If not, the leg goes unmatched, "
         "and the parlay gets no closing price."
     ),
+)
+
+
+# What logging a bet from the Promotions page says of its closing price. The bet is on its
+# game already, so nothing is left to match, and each step is on the Bets page.
+PLAY_FORM = replace(
+    BET_FORM,
+    name_player=(
+        "It will not get a closing price until its player is named. Name the player under the "
+        "bet, on the Bets page."
+    ),
+    steps=OTHER_PAGES,
 )
 
 
@@ -1045,17 +1119,66 @@ def credits(count: int) -> str:
     return "1 credit" if count == 1 else f"{count} credits"
 
 
-def promos_page(report: PromoReport, state: PriceState) -> PromosPage:
-    """The promotions with the best use of each, from prices already read."""
+def promos_page(report: PromoReport, state: PriceState, log: Sequence[Bet] = ()) -> PromosPage:
+    """The promotions with the best use of each, from prices already read. A bet recommended
+    that is in the owner's `log` already is said to be."""
+    shown = cards(promos_report.sections(report))
     return PromosPage(
         heading=promos_report.title(report),
-        promotions=cards(promos_report.sections(report)),
+        promotions=shown,
         entered=[recommendation.promotion.name for recommendation in report.recommendations],
         remarks=promos_report.remarks(report),
         notes=promos_report.footnotes(report),
         prices=prices_out(state, report.generated),
         same_game=same_game_out(report),
+        plays=plays_out(report, shown, log),
+        not_logged=[
+            NotLoggedOut(
+                section=section,
+                line=_line(shown[section], promos_report.PLAY_HEADINGS),
+                text=why,
+            )
+            for section, recommendation in enumerate(report.recommendations)
+            if (why := not_logged(recommendation)) is not None
+        ],
     )
+
+
+def plays_out(report: PromoReport, shown: Sequence[ItemOut], log: Sequence[Bet]) -> list[PlayOut]:
+    """Every bet recommended that can be logged, with the promotion it is for and the line of
+    its card, among those `shown`, that it goes under."""
+    return [
+        PlayOut(
+            section=section,
+            line=_line(
+                shown[section],
+                promos_report.PLAY_HEADINGS
+                if play.kind == "play"
+                else promos_report.HEDGE_HEADINGS,
+            ),
+            promotion=play.promotion.name,
+            kind=play.kind,
+            bet=play.name,
+            version=play.version,
+            odds=f"{play.odds:+d}",
+            stake=f"{play.stake:.2f}",
+            says=play.says(),
+            logged=_in_the_log(play, report.generated, log),
+        )
+        for section, recommendation in enumerate(report.recommendations)
+        for play in plays(recommendation)
+    ]
+
+
+def _line(card: ItemOut, headings: Collection[str]) -> int:
+    """Which of the lines right under a card's first is one of `headings`."""
+    return [item.text in headings for item in card.items].index(True)
+
+
+def _in_the_log(play: Play, now: datetime, log: Sequence[Bet]) -> str | None:
+    """That a bet recommended is in the log already, by its number. None when it is not."""
+    bet = logged_already(log, {"placed": now, **play.logged_as()})
+    return None if bet is None else f"This bet is in your log, as bet #{bet.id}."
 
 
 def same_game_out(report: PromoReport) -> list[SameGameOut]:
@@ -1084,6 +1207,12 @@ def same_game_check(
         if worth
         else None,
     )
+
+
+def play_logged(text: str, doubt: str | None) -> BetChangedOut:
+    """What logging a bet the page recommends says, as `bets add` prints it, then what to
+    check when the promotion does not take the odds or the stake it was placed at."""
+    return BetChangedOut(lines=outline([*text.splitlines(), doubt or ""]))
 
 
 def same_game_logged(text: str) -> SameGameLoggedOut:
@@ -1150,6 +1279,8 @@ def promos_unread(
         notes=[],
         prices=prices_out(state, now),
         same_game=[],
+        plays=[],
+        not_logged=[],
     )
 
 
@@ -1164,6 +1295,8 @@ def promos_missing(notice: str, now: datetime) -> PromosPage:
         notes=[],
         prices=prices_out(state, now),
         same_game=[],
+        plays=[],
+        not_logged=[],
     )
 
 

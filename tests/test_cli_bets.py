@@ -4740,6 +4740,40 @@ def test_a_parlay_whose_games_moved_later_unseen_is_read_at_their_new_kickoffs(
     assert [leg.kickoff for leg in parlay.legs] == [MOVED_LATER, MOVED_LATER]
 
 
+def test_a_parlay_across_two_sports_gets_a_close_from_each(
+    bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    codes = a_parlay_on_both_games(bets)
+    # The second leg is on a made-up NBA game, as one logged from the promotions page can be.
+    (parlay,) = read_log(settings.bets_file)
+    first, second = parlay.legs
+    elsewhere = second.model_copy(update={"sport": "basketball_nba", "event_id": "nba-game"})
+    write_log(settings.bets_file, [parlay.model_copy(update={"legs": (first, elsewhere)})])
+    nba = event_json(
+        "nba-game",
+        sport_key="basketball_nba",
+        home_team="Detroit Lions",
+        away_team="Green Bay Packers",
+    )
+    sides = [{"name": "Detroit Lions", "price": 1.5}, {"name": "Green Bay Packers", "price": 2.7}]
+    books = [book_json("fanduel", "FanDuel", [market_json("h2h", sides)])]
+    bets.odds_api.routes["/sports/basketball_nba/events"] = [nba]
+    bets.odds_api.routes["/sports/basketball_nba/odds"] = [nba | {"bookmakers": books}]
+    bets.at(SUNDAY)
+    capsys.readouterr()
+
+    watch_closes(bets, monkeypatch, AFTER_KICKOFF)
+
+    out = capsys.readouterr().out
+    assert codes == [0, 0, 0]
+    (read,) = read_log(settings.bets_file)
+    assert [leg.closing_seen is not None for leg in read.legs] == [True, True]
+    assert "The parlay: Closing price from its 2 legs: " in out
+
+
 def test_a_parlay_leg_moved_later_unseen_is_left_once_another_leg_kicked_off_without_a_close(
     bets: Bets,
     settings: Settings,

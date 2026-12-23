@@ -285,7 +285,7 @@ class Watch:
         """The kickoff of each game the odds provider lists, by its id, for every sport the
         wanted bets and legs are on. The list of games is free. Empty when it cannot be
         read, and the log's kickoffs stand."""
-        sports = sorted({target.bet.sport for target in wanted})
+        sports = sorted({target.sport for target in wanted})
         try:
             with self._odds() as source:
                 listed = [event for sport in sports for event in source.events(sport)]

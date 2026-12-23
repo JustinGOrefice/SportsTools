@@ -153,6 +153,7 @@ export const paths = {
   promoPrices: "/api/promos/prices",
   promoSameGame: "/api/promos/same-game",
   promoSameGameLog: "/api/promos/same-game/log",
+  promoLog: "/api/promos/log",
   smartBets: "/api/smart-bets",
   smartBetPrices: "/api/smart-bets/prices",
   bets: "/api/bets",

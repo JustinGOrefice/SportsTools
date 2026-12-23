@@ -5,6 +5,7 @@ import type {
   AlertsPage,
   BacktestPage,
   BankrollPage,
+  BetChanged,
   BetDetails,
   BetsPage,
   ExposurePage,
@@ -610,6 +611,10 @@ export function item(text: string, ...items: (string | Item)[]): Item {
 
 const HELPLINE = "Bet only what you can afford to lose. Free, confidential help: 1-800-GAMBLER.";
 
+// What every form that logs a recommended bet says first.
+const RECORDS_ONLY =
+  "Place the bet yourself in the sportsbook's app first. This only records it in your bet log: it places no bet and reaches no sportsbook.";
+
 /** The promotions page as it opens: nothing has read a price yet. */
 export const promosUnread: PromosPage = {
   heading: "Promotions",
@@ -634,6 +639,8 @@ export const promosUnread: PromosPage = {
     per_game: 0,
   },
   same_game: [],
+  plays: [],
+  not_logged: [],
 };
 
 /** The same page once the button has read prices. */
@@ -683,6 +690,49 @@ export const promosRead: PromosPage = {
   },
   same_game: [
     { section: 2, promotion: "Two-leg boost", number: 1, pair: "Kansas City Chiefs -6.5 + Under 47.5" },
+  ],
+  plays: [
+    {
+      section: 0,
+      line: 1,
+      promotion: "Sunday boost",
+      kind: "play",
+      bet: "Dallas Cowboys moneyline at FanDuel",
+      version: "0123456789abcdef",
+      odds: "+150",
+      stake: "25.00",
+      says: [
+        RECORDS_ONLY,
+        "It is logged with its 50% profit boost, so give the odds as they are before the boost.",
+      ],
+      logged: null,
+    },
+    {
+      section: 0,
+      line: 2,
+      promotion: "Sunday boost",
+      kind: "hedge",
+      bet: "Kansas City Chiefs moneyline at DraftKings",
+      version: "fedcba9876543210",
+      odds: "-160",
+      stake: "31.25",
+      says: [RECORDS_ONLY, "It is logged as an ordinary bet of your own money: a hedge has no promotion."],
+      logged: null,
+    },
+  ],
+  not_logged: [],
+};
+
+/** The first promotion's play above, logged at +145 for $20. */
+export const playLogged: BetChanged = {
+  lines: [
+    item(
+      "Logged bet #5: Dallas Cowboys moneyline +145 with a 50% profit boost at FanDuel, $20.00 to win $43.50",
+      "Kansas City Chiefs at Dallas Cowboys, Sun Dec 20, 1:00 PM EST",
+    ),
+    item(
+      "Press Read closing prices on the Bets page within an hour of kickoff to read its closing price.",
+    ),
   ],
 };
 

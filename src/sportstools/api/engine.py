@@ -98,6 +98,7 @@ from sportstools.promos.models import (
     PromoFileError,
 )
 from sportstools.promos.players import Players
+from sportstools.promos.plays import Play, plays
 from sportstools.promos.prune import Pruned, prune_promotions
 from sportstools.promos.report import log_values, pair_name
 from sportstools.promos.same_game import SameGameCheck
@@ -160,6 +161,30 @@ PRICES_NOT_KEPT = (
 PAIRS_CHANGED = (
     "The same-game parlays listed have changed since the page was loaded. Load the page "
     "again and check the price against the new list."
+)
+# Why a bet the page recommended is not logged: it is not one the promotions recommend now.
+# The owner may have placed it all the same, so each says where it can be logged.
+PLAY_CHANGED = (
+    "This is no longer a bet the page recommends, so it was not logged: the prices, the "
+    "promotion or the games still to start have changed since the page was loaded. If you "
+    "placed it, log it with Add a bet, on the Bets page. Load the page again to see what is "
+    "recommended now."
+)
+# When the promotion has expired or was taken out, so nothing is recommended for it.
+PROMOTION_GONE = (
+    "This promotion has expired or was taken out of the promotions file, so its bet was not "
+    "logged from here. If you placed it, log it with Add a bet, on the Bets page."
+)
+# When the prices it was worked out from are past the day they are kept.
+PLAY_NOT_KEPT = (
+    "The prices this bet was worked out from are no longer kept, so it was not logged. If you "
+    "placed it, log it with Add a bet, on the Bets page."
+)
+# When the same bet is in the log for the same promotion, as after a press whose answer was
+# lost on the way.
+PLAY_LOGGED = (
+    "this bet is in your log already, as bet #{id}, so it was not logged again: {bet}. If you "
+    "placed it twice, log the second with Add a bet, on the Bets page."
 )
 # What the Promotions page says while there is no promotions file: its form makes one.
 NO_PROMOS_FILE = (
@@ -659,7 +684,16 @@ class Engine:
         )
         if report is None:
             return reports.promos_unread(active, expired, now, state, pruned.removed)
-        return reports.promos_page(replace(report, removed=pruned.removed, spent=spent), state)
+        report = replace(report, removed=pruned.removed, spent=spent)
+        return reports.promos_page(report, state, self._logged_bets())
+
+    def _logged_bets(self) -> list[Bet]:
+        """The bets in the log, to say which of those recommended are in it. None when it
+        cannot be read, which stops no recommendation: logging a bet then says why."""
+        try:
+            return read_log(self.settings.bets_file, missing_ok=True)
+        except BetLogError:
+            return []
 
     def read_promo_prices(self) -> reports.PromosPage:
         """Read the prices the active promotions need, then answer as `promos` does.
@@ -752,6 +786,60 @@ class Engine:
                 self.settings.bets_file, placed, self.settings, now, fields=reports.BET_FORM
             )
         return reports.same_game_logged(text)
+
+    def log_play(self, placed: reports.PlayLogIn) -> reports.BetChangedOut:
+        """Log a bet the page recommends for a promotion, its play or its hedge, as the owner
+        placed it by hand: on its game, with the promotion's boost, its cap or its bonus-bet
+        mark, at the odds and the stake the app gave.
+
+        The promotion's bets are worked out again from the prices the page shows, and only
+        one still recommended is logged. One that loses money on average is logged too, since
+        the log holds every bet placed. A bet in the log already is not logged again. It
+        reads no prices, and like everything here it cannot place a bet.
+        """
+        now = self._now()
+        play = self._recommended_play(placed.promotion, placed.version, now)
+        bet = {
+            "placed": now.replace(microsecond=0),
+            **play.logged_as(),
+            "odds": placed.odds,
+            "stake": placed.stake,
+        }
+        # One bet is added at a time, so two presses cannot log one bet twice.
+        with self._logging:
+            text = add_bet(
+                self.settings.bets_file,
+                bet,
+                self.settings,
+                now,
+                fields=reports.PLAY_FORM,
+                once=PLAY_LOGGED,
+            )
+        return reports.play_logged(text, play.outside_limits(placed.odds, placed.stake))
+
+    def _recommended_play(self, promotion: str, version: str, now: datetime) -> Play:
+        """The bet with this version among those now recommended for the promotion with this
+        name, from the prices kept."""
+        pruned = self._promotions()
+        if isinstance(pruned, str):
+            raise CannotError(PROMOTION_GONE)
+        active, _ = split_promotions(pruned.promotions, now)
+        chosen = [each for each in active if each.name == promotion]
+        if not chosen:
+            raise CannotError(PROMOTION_GONE)
+        try:
+            # Worked out from the prices the page read for every promotion, as a same-game
+            # price is checked. No player's team is needed: that is for same-game parlays.
+            report = promo_report(
+                chosen, [], KeptPrices(self._prices), now, self._offered(), read_for=active
+            )
+        except OddsNotKeptError:
+            raise CannotError(PLAY_NOT_KEPT) from None
+        for recommendation in report.recommendations:
+            for play in plays(recommendation):
+                if play.version == version:
+                    return play
+        raise CannotError(PLAY_CHANGED)
 
     def _promotions(self) -> Pruned | str:
         """The promotions entered, or what to say when there is no file of them yet.

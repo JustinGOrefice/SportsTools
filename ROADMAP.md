@@ -1677,6 +1677,42 @@ hours after #204 to #226 and after another backup. No service or setting was add
 bet there is corrected, matched or named, the server can't go back to a version from before
 them.
 
+Logging a bet the promotions recommend, from the Promotions page, followed on 2026-12-23
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), as the owner chose, with the
+odds and the stake theirs to change:
+
+- Under each best play is **Log this bet**, and under its hedge **Log the hedge**. When the
+  hedge is for a bet other than the best play, that bet has **Log the first bet**. The form
+  opens with the report's odds and stake. It says first that the owner places the bet
+  themselves in the sportsbook's app, and that this only records it: it places no bet and
+  reaches no sportsbook.
+- `promos/plays.py` turns each recommended bet into the log's fields: its game by the odds
+  provider's id, so `bets close` and its watch read its close, the promotion's name as its
+  note, and the boost with its cap or the bonus-bet mark. A parlay across games is logged
+  with every leg matched. A leg in another sport than the first keeps its own (`sport` on a
+  leg), so each close is read in the right sport. A version of the tool from before this
+  can't read a log that holds such a leg.
+- Every kind that recommends one bet has the button, futures and props among them. A deposit
+  match and a bet-and-get over several bets have none, since their wagering is no one bet,
+  and the page says so. A futures bet gets no closing price, as before. A boosted price is
+  logged at the boosted odds, since the promotion gives no price before the boost, so its
+  closing-line value counts the boost.
+- `POST /api/promos/log` works the promotion out again from the prices kept and finds the bet
+  by a hash of its game, side, line, book, promotion and boost. It leaves the price, the
+  stake and the kickoff out of the hash, since the owner gives the first two and a moved game
+  is the same game. A bet no longer recommended is refused, in words that say how to log it by
+  hand.
+- A play with a negative expected value is logged too, since the log should hold every bet
+  placed, and the page still says it isn't worth using. A boosted or bonus bet over the
+  promotion's stake, or outside its odds, is logged with a line to check that the app applied
+  the promotion.
+- A bet in the log already for the same promotion is refused with its number, so a double
+  press logs it once, and the page says so in place of the button.
+
+Left out: a refund or a reward earned (a no-sweat bet's, parlay insurance's or a
+bet-and-get's), which the log has no place for. It was tested with made-up prices and a
+stand-in for The Odds API, and has not yet been used against the owner's promotions.
+
 ### Phase 5: Odds and promotion maximizer
 
 - An odds client for the chosen provider. To stay inside a free quota, odds are fetched on

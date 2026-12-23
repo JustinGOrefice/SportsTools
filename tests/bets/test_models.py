@@ -229,6 +229,12 @@ def test_a_parlay_keeps_its_legs_and_how_many_it_has() -> None:
     assert not bet().is_parlay
 
 
+def test_a_parlay_s_leg_names_its_sport_only_when_it_is_another() -> None:
+    parlay = bet(**PARLAY, leg_count=2, legs=[LEG, LEG | {"sport": "basketball_nba"}])
+
+    assert [leg.sport for leg in parlay.legs] == [None, "basketball_nba"]
+
+
 @pytest.mark.parametrize(
     ("changes", "message"),
     [

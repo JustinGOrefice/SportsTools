@@ -810,6 +810,16 @@ def test_an_alternate_line_is_read_with_its_game_s_main_line_unless_that_is_read
     ]
 
 
+def test_a_leg_in_another_sport_is_read_in_its_own() -> None:
+    scorer = {"market": "player_points", "selection": "Over", "player": "Made-up Scorer"}
+    mixed = parlay(leg(), lions(**scorer, point=9.5, sport="basketball_nba"))
+
+    found = targets(mixed)
+
+    assert [target.sport for target in found] == ["americanfootball_nfl", "basketball_nba"]
+    assert prop_reads(found) == [PropRead("basketball_nba", OTHER_GAME, ("player_points",))]
+
+
 @pytest.mark.parametrize(
     ("markets", "kind"),
     [

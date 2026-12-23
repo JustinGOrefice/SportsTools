@@ -66,6 +66,13 @@ class Target:
         return self.bet if self.leg is None else self.bet.legs[self.leg]
 
     @property
+    def sport(self) -> str:
+        """The sport its game is in, by which its price is read: the bet's, unless a parlay's
+        leg names one of its own."""
+        leg = None if self.leg is None else self.bet.legs[self.leg]
+        return self.bet.sport if leg is None or leg.sport is None else leg.sport
+
+    @property
     def by_game(self) -> bool:
         """Whether its price is read one game at a time: a player prop, or an alternate
         spread or total. The rest are read for every game of a sport at once."""
@@ -343,10 +350,10 @@ def prop_reads(
         pick = target.pick
         if not target.by_game or pick.event_id is None:
             continue
-        markets = games.setdefault((target.bet.sport, pick.event_id), set())
+        markets = games.setdefault((target.sport, pick.event_id), set())
         markets.add(pick.market)
         main = family(pick.market)
-        if alternate_line(pick.market) and main not in read_already.get(target.bet.sport, ()):
+        if alternate_line(pick.market) and main not in read_already.get(target.sport, ()):
             markets.add(main)
     return [
         PropRead(sport, event_id, tuple(sorted(markets)))
