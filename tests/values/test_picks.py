@@ -234,8 +234,10 @@ LEVELS = {
 def test_a_pick_counts_the_plain_average_over_its_round() -> None:
     pick = RookiePick(2027, 1, 2, "Rival Manager", 1)
 
-    (value,) = value_picks([pick], 8, LEVELS)
+    values = value_picks([pick], 8, LEVELS)
 
+    assert len(values) == 1
+    value = values[0]
     each = [worth.later for worth in pick_worths(range(1, 9), LEVELS).values()]
     assert value.pick is pick
     assert value.later == pytest.approx(sum(each) / 8)
@@ -246,8 +248,10 @@ def test_a_pick_counts_the_plain_average_over_its_round() -> None:
 def test_a_pick_whose_place_is_known_counts_that_place() -> None:
     picks = [RookiePick(2027, 2, 2, "Rival Manager", 1, place=place) for place in (1, 8)]
 
-    first, last = value_picks(picks, 8, LEVELS)
+    values = value_picks(picks, 8, LEVELS)
 
+    assert len(values) == 2
+    first, last = values[0], values[1]
     worths = pick_worths([9, 16], LEVELS)
     assert first.later == first.lowest == first.highest == worths[9].later
     assert last.later == worths[16].later
@@ -255,8 +259,10 @@ def test_a_pick_whose_place_is_known_counts_that_place() -> None:
 
 
 def test_a_later_draft_s_pick_is_worth_as_much_as_the_next_one_s() -> None:
-    near, far = value_picks([RookiePick(year, 1, 2, "X", 1) for year in (2027, 2029)], 8, LEVELS)
+    values = value_picks([RookiePick(year, 1, 2, "X", 1) for year in (2027, 2029)], 8, LEVELS)
 
+    assert len(values) == 2
+    near, far = values[0], values[1]
     assert (near.later, near.lowest, near.highest) == (far.later, far.lowest, far.highest)
 
 
