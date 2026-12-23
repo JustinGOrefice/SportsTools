@@ -232,6 +232,69 @@ def test_the_closing_line_says_how_the_bet_compares() -> None:
     assert closing_line(total).startswith("Closing line: 44.5 at -110, seen")
 
 
+def test_a_bonus_bet_s_closing_line_says_its_worth_in_place_of_an_edge() -> None:
+    cowboys = {"market": "h2h", "selection": "Dallas Cowboys", "point": None, "stake": 25}
+    at_close = {"odds": 400, "closing_odds": 380, "closing_fair": 0.19, "closing_seen": SEEN}
+    bonus = bet(bonus_bet=True, **cowboys, **at_close)
+    start = "Closing price: +380, seen 20 min before kickoff. Your price pays 4.2% more"
+
+    # A win pays $100 on $25, so at 19% it is worth $19, where $25 in cash loses $1.25.
+    assert closing_line(bonus) == (
+        f"{start}. The bonus bet was worth 76% of face value at the closing fair chance."
+    )
+    assert closing_line(bet(**cowboys, **at_close)) == (
+        f"{start}, an edge of -5.0% at the closing fair chance."
+    )
+    # The bet's own line gives the share the Bonus bets section adds up.
+    ended = settled("lost", bonus_bet=True, **cowboys, **at_close)
+    assert "Worth at the closing fair chance: 76% of face value (1 bet)." in render_report(
+        [ended], EVENING
+    )
+    assert closing_line(ended) == closing_line(bonus)
+
+
+def test_a_bonus_bet_is_given_no_worth_without_a_fair_chance_on_its_line() -> None:
+    level = "Closing line: -6.5 at -110, seen 20 min before kickoff. You took the same price."
+
+    assert closing_line(bet(bonus_bet=True, **closed())) == level
+    assert closing_line(bet(bonus_bet=True, **closed(closing_fair=0.5))) == (
+        f"{level} The bonus bet was worth 45% of face value at the closing fair chance."
+    )
+    # The chance read is of the line the game closed at, not of the one taken.
+    assert closing_line(bet(bonus_bet=True, **closed(closing_point=-7.5, closing_fair=0.5))) == (
+        "Closing line: -7.5 at -110, seen 20 min before kickoff. Your line is 1 point better "
+        "than the close."
+    )
+
+
+def test_a_boosted_bonus_bet_counts_its_boost_on_what_a_win_pays_without_the_stake() -> None:
+    boosted = bet(bonus_bet=True, **closed(odds=100, boost=50, closing_fair=0.52))
+    # Half again is $10 on a win of $20, and the cap holds it to $5.
+    capped = bet(bonus_bet=True, **closed(odds=100, boost=50, boost_cap=5, closing_fair=0.52))
+    unread = bet(bonus_bet=True, **closed(odds=100, boost=50))
+    moved = bet(bonus_bet=True, **closed(odds=100, boost=50, closing_point=-7.5))
+    start = (
+        "Closing line: -6.5 at -110, seen 20 min before kickoff. Your price before the boost "
+        "pays 4.8% more."
+    )
+
+    assert closing_line(boosted) == (
+        f"{start} The boost pays 50.0% more on top. With it, the bonus bet was worth 78% of "
+        "face value at the closing fair chance."
+    )
+    assert closing_line(capped) == (
+        f"{start} The boost pays 25.0% more on top. With it, the bonus bet was worth 65% of "
+        "face value at the closing fair chance."
+    )
+    assert closing_line(unread) == f"{start} The boost pays 50.0% more on top."
+    assert closing_line(moved) == (
+        "Closing line: -7.5 at -110, seen 20 min before kickoff. Your line is 1 point better "
+        "than the close. The boost pays 50.0% more on top."
+    )
+    # The report's average counts each boost as the bet's own line does.
+    assert "The boosts paid +50.0% more on average." in render_report([boosted, unread], NOW)
+
+
 def test_the_list_shows_every_bet_newest_first() -> None:
     bets = [
         settled("won", **closed(odds=100)),
@@ -590,3 +653,8 @@ def test_a_parlay_is_listed_with_its_legs_and_its_close_from_them() -> None:
             "+31.0% at the closing fair chance."
         ),
     ]
+    # Both legs win 36% of the time, and a bonus bet's win pays 2.64 times its face.
+    assert closing_line(parlay.model_copy(update={"bonus_bet": True})) == (
+        "Closing price from its 2 legs: +178. Your price pays 31.0% more. The bonus bet was "
+        "worth 95% of face value at the closing fair chance."
+    )

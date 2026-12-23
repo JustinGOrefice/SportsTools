@@ -6,7 +6,8 @@ before the next round of kickoffs, checks every lineup as `sportstools alerts` d
 sends what needs fixing to each device that turned them on in the web app: as one
 notification, or as two when the alerts with no game are held longer than the rest. Which
 alerts go before which round, and how long each is held, is `push/lineup.py`'s to say. A
-round with nothing to fix sends nothing.
+round with nothing to fix sends nothing. Once the regular season is over it says so in one
+line, and reads the week on until there is a week 1 of the next season to watch.
 
 Each check reads the leagues from Sleeper afresh, so a lineup changed a minute before is
 seen as it is now. The injury statuses come from Sleeper's player list, which is fetched at
@@ -112,6 +113,7 @@ from sportstools.push.notify import Notification, Sent
 from sportstools.push.webpush import Subscription
 from sportstools.sleeper import SleeperError
 from sportstools.store import Store, StoreError
+from sportstools.weekly import PastWeek
 
 # How long before a round's first kickoff its lineups are checked: time to read the news,
 # and to make a change in Sleeper.
@@ -140,8 +142,9 @@ class WeekGames:
     schedule: Schedule
 
 
-# The week it is and its games. None between seasons, or in a week with no games.
-ReadWeek = Callable[[], WeekGames | None]
+# The week it is and its games. The season that is over while there is no week to watch, and
+# None in a week with no games.
+ReadWeek = Callable[[], WeekGames | PastWeek | None]
 # Every lineup checked, as `sportstools alerts` checks them, for a week at a time.
 Check = Callable[[WeekGames, datetime], AlertReport]
 
@@ -160,6 +163,15 @@ class SendTo(Protocol):
         to: Sequence[Subscription] | None = None,
     ) -> Sent:
         """Send it, and say what came of it."""
+
+
+def nothing_on(over: PastWeek | None) -> str:
+    """The line while there is no week to watch: the season that is over, or None in a week
+    with no games. It is said once, and the week is read on until there is one."""
+    reason = "There are no NFL games this week."
+    if over is not None:
+        reason = over.reason[:1].upper() + over.reason[1:]
+    return f"{reason} The week is read again every {minutes(RECHECK)}."
 
 
 def why(error: Exception) -> str:
@@ -561,11 +573,8 @@ class AlertWatch:
                 f"in {minutes(RETRY)}."
             )
             return RETRY
-        if games is None:
-            self._tell(
-                f"There are no NFL games this week. The week is read again every "
-                f"{minutes(RECHECK)}."
-            )
+        if games is None or isinstance(games, PastWeek):
+            self._tell(nothing_on(games))
             return RECHECK
         unread = self._start(games)
         rounds = slates(games.schedule, games.season, games.week, self._lead)

@@ -18,7 +18,7 @@ from sportstools.api.login import LEAST_COST, Login, hash_password, parse_hash
 from sportstools.api.reports import BETS_PAGE
 from sportstools.bets.steps import COMMANDS, Steps
 from sportstools.config import Settings
-from sportstools.projections.models import Dataset
+from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.sources import BASELINE
 from sportstools.sleeper import SleeperClient
 from sportstools.store import Store
@@ -33,10 +33,12 @@ NOW = datetime(2026, 12, 17, 12, tzinfo=UTC)
 class Recorder:
     """Counts what an engine asks for, and hands it the made-up league and results."""
 
-    def __init__(self, sleeper: FakeSleeper) -> None:
+    def __init__(self, sleeper: FakeSleeper, schedule: Schedule | None = None) -> None:
         self.sleeper = sleeper
         self.refreshes: list[bool] = []
         self.seasons: list[list[int]] = []
+        self.schedule_reads: list[int] = []
+        self.schedule = schedule or waiver_dataset().schedule
         self.now = NOW
         # When the clients fetch what they fetch, the player list among it. None is the
         # time on the clock of the machine running the tests.
@@ -53,6 +55,12 @@ class Recorder:
         self.seasons.append(seasons)
         return waiver_dataset()
 
+    def schedules(self, season: int) -> Schedule:
+        """The schedule alone, which the engine reads only when Sleeper's week does not say
+        where the season stands."""
+        self.schedule_reads.append(season)
+        return self.schedule
+
     def clock(self) -> datetime:
         return self.now
 
@@ -61,7 +69,7 @@ class ReviewRecorder(Recorder):
     """Hands the engine the results it is given, for a review, in place of the waiver tests'."""
 
     def __init__(self, sleeper: FakeSleeper, dataset: Dataset) -> None:
-        super().__init__(sleeper)
+        super().__init__(sleeper, dataset.schedule)
         self.dataset = dataset
 
     def datasets(self, seasons: list[int]) -> Dataset:
@@ -112,6 +120,7 @@ def make_engine(recorder: Recorder, settings: Settings, **stand_ins: Any) -> Eng
         settings,
         clients=recorder.clients,
         datasets=recorder.datasets,
+        schedules=recorder.schedules,
         clock=recorder.clock,
         **stand_ins,
     )

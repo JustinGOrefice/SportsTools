@@ -248,15 +248,17 @@ def test_the_review_needs_a_sleeper_username(recorder: ReviewRecorder, tmp_path:
 def test_a_season_that_is_over_links_to_its_review(
     recorder: ReviewRecorder, client: TestClient
 ) -> None:
-    # Sleeper's leagues are still last season's while its state has moved on.
-    recorder.sleeper.routes["/state/nfl"] |= {"league_season": "2025"}
-    recorder.sleeper.routes[leagues_path(2025)] = [league_json(season="2025")]
+    recorder.sleeper.routes["/state/nfl"] |= {"season_type": "post", "week": 1}
 
     response = client.get("/api/overview")
 
     assert response.status_code == 404
-    assert response.json()["review"] == {
-        "season": 2025,
+    review = response.json()["review"]
+    assert review == {
+        "season": 2026,
         "week": None,
-        "text": "Review the lineups you set in 2025",
+        "text": "Review the lineups you set in 2026",
     }
+    # The review the link opens has that season's finished weeks.
+    body = client.get(REVIEW, params={"season": review["season"]}).json()
+    assert (body["season"], body["message"]) == (2026, None)

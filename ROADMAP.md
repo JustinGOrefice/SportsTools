@@ -267,9 +267,20 @@ What the baseline leaves out:
   since 2026-12-17, the injury report
   ([#79](https://github.com/JustinGOrefice/SportsTools/issues/79)).
 - Team defences and individual defenders. None of the owner's leagues uses them.
-- Week 1 before a season starts. It asks nflverse for the season's statistics, which are
-  not published until games are played. This has not been tried, and it needs handling
-  before the 2027 season ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)).
+- Week 1, beyond what last season says of a player. nflverse has no statistics of a season
+  until games are played, and before 2026-12-23 the missing file would have stopped every
+  command that reads them. Now a 404 for the newest season's file means there are none yet,
+  as long as the schedule shows none of its games played: projections rest on last season's
+  games, which both sources count at half weight, and a rookie has none. A file missing once
+  the schedule shows a game played, or for a past season, a failing server and no network are
+  still errors, so week 1 stops if the schedule shows the first score before the statistics
+  are out, until they are. The schedule read may be up to a day old, as any download may.
+  Snap counts and injury reports are asked for a season at a time, so a season without them
+  no longer costs last season's. Tests run each weekly command, the web app's pages and the
+  alert and digest watches on made-up data with the statistics missing, and nflverse answered
+  404 for 2027's file on 2026-12-23. The reports do not say yet what week 1 rests on, and the
+  betting lines the owner chose for it are still to come
+  ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)).
 
 Built on 2026-12-10, in `src/sportstools/lineup/`:
 
@@ -1060,6 +1071,31 @@ one showed today's lineup in that week's games, all over, with changes to make t
 because each lineup is read as it is set now. The week picker now lists this week and the
 later ones. The service and the six weekly commands refuse an earlier week, and an earlier
 season, and point to `review`, which grades the lineups that were set.
+
+Since 2026-12-23 the end of the season has an answer too
+([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)). Until then every weekly
+command, page and watch took Sleeper's week as a week of the regular season. What Sleeper
+sends after week 18 is not documented, nor known here before mid-January 2027. With week 1
+again, a trade or a player's value would have been counted over the weeks just played. With
+week 19 or 0, every command would have stopped with an error, and most offered another week
+where none was left. `week_now` in `weekly.py` now reads Sleeper's season type first, and its
+week only during the regular season:
+
+- After week 18 each command and page says that the regular season is over and points to the
+  season's review by its number, also once Sleeper's leagues are 2027's and the owner has none
+  yet. An explicit week or season that is over gets the same answer.
+- In the preseason, whose own weeks Sleeper counts, and once the next season's schedule is
+  out, they look at its week 1. Until the owner has a league in it, the last season is named.
+- It is read before the leagues and the statistics, so the answer never waits for statistics
+  that a new season does not have. During the regular season nothing more is read than before,
+  and week 18 behaves as it did. The season is then the NFL's own, so week 18 still shows
+  2026's leagues if Sleeper's have moved on to 2027's by then.
+- The server's alert and digest watches say it in one line, send nothing, and read the week
+  again every 30 minutes, as they did in a week without games.
+
+It was tried on made-up data for each week Sleeper might send. What it does send is to be
+looked at about 2027-01-12, and again when its season type turns to the offseason. Left are a
+dynasty league's values and trades between seasons, and waivers in week 18.
 
 The Settings page's own install button did not show that evening, though Chrome offered the
 install from the address bar ([#69](https://github.com/JustinGOrefice/SportsTools/issues/69)).
@@ -2981,6 +3017,16 @@ maximum stake counts it, and says that `--game` matches a bet to its game. Match
 words to a game was the other choice, and it would guess. Without a rules file the bet log
 is not read, so the open bets count only under the rules.
 
+A parlay has no id of its own unless it was logged with `--game`, so until 2026-12-23 one
+whose legs were all matched, as the Promotions page logs a same-game parlay, counted on no
+game, and the list said it was logged in the owner's own words. Now its cash stake counts
+whole on each game among its matched legs, once however many legs are on the game. That is
+the cautious choice and the exposure view's: losing any one leg loses the whole stake, and a
+split between the games would let a later stake go higher. The budget and the loss limit
+still count the stake once. A parlay with a leg not matched counts on the games it is matched
+to, and the list names it apart from the bets that name no game and says what it counts
+toward, whatever kickoff it was logged with, since a leg can be on a later game.
+
 `smart-bets` was run against real prices on 2026-12-11, with the owner's bankroll rules
 set. No price at either book beat the fair price by 1% or more, across the games listed,
 which the report calls the usual result. It cost no credits, because the prices `promos`
@@ -3139,6 +3185,13 @@ of the owner's own money, and a bonus bet's win pays without its stake, so it mi
 Its price is still compared with the close like any other bet's, and the closing-line value
 says how many bonus bets the edge leaves out, or that there is no edge to give when only
 bonus bets have a closing fair chance.
+
+Each bonus bet's own closing line still gave a cash bet's edge, so one at +400 with a 19%
+fair chance at the close read as "an edge of -5.0%" though it was worth 76% of its face
+value. Since 2026-12-23 that line gives the worth in the edge's place, boost included, from
+the same sum as the Bonus bets section (`worth` in `bets/bonus.py`). A boost on a bonus bet
+is a share of what a win pays without the stake, so a 50% boost with no cap pays 50% more,
+both on the bet's own line and in the report's average of what the boosts paid.
 
 The owner logged a first real bet on 2026-12-11 and set their bankroll rules the same day.
 The bet was a player prop in a sport other than the NFL, found with the free game lookup

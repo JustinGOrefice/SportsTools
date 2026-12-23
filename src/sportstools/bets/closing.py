@@ -111,8 +111,8 @@ class ClosingValue:
     # moved, or when no fair chance was read.
     fair_edge: float | None
     # A boosted bet is compared with the close at its price before the boost, so the
-    # verdict says whether that price was any good. The boost is worth this much more on
-    # top, as a share of that price: 0.2 pays 20% more. None for a bet without a boost.
+    # verdict says whether that price was any good. A win pays back this much more with
+    # the boost, as a share: 0.2 is 20% more. None for a bet without a boost.
     boost_gain: float | None = None
     # The edge at the closing fair chance once the boost is counted. None as `fair_edge`
     # is, and for a bet without a boost.
@@ -618,6 +618,21 @@ def _settled_without_close(bet: Bet, now: datetime) -> bool:
     return any(leg.kickoff <= now and (leg.closing_odds is None or _moved(leg)) for leg in bet.legs)
 
 
+def _boost_gain(bet: Bet) -> float | None:
+    """How much more a win pays back with the boost, as a share of what it pays without it.
+
+    A win pays back the stake of the owner's own money with the profit, but a bonus bet's
+    pays the profit alone, so the same boost adds a larger share to it. None for a bet
+    without a boost.
+    """
+    if bet.boost is None:
+        return None
+    plain = bet.stake * (bet.price - 1.0) + bet.cash_staked
+    # Odds of -1e18, a slip the log takes, round to a price of 1, and a bonus bet at it pays
+    # nothing with the boost or without.
+    return bet.boost_extra / plain if plain > 0.0 else 0.0
+
+
 def closing_value(bet: Bet) -> ClosingValue | None:
     """How the bet compares with its closing price.
 
@@ -628,7 +643,7 @@ def closing_value(bet: Bet) -> ClosingValue | None:
     logged without its line: the closing price may be for another line, so there is
     nothing to compare. A parlay is compared with the close its legs make.
     """
-    boost_gain = bet.boosted_price / bet.price - 1.0 if bet.boost is not None else None
+    boost_gain = _boost_gain(bet)
     if bet.is_parlay:
         close = parlay_close(bet)
         if close is None:

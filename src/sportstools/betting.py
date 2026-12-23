@@ -506,6 +506,8 @@ def smart_bet_report(  # noqa: PLR0913 - the push chances are a keyword with a d
         for bet in plan.unmatched
         if bet.sport == choices.sport and (bet.kickoff is None or bet.kickoff > now)
     )
+    # So could a parlay's leg not matched yet, whatever kickoff the parlay was logged with.
+    part_counted = tuple(bet.id for bet in plan.part_matched if bet.sport == choices.sport)
     return SmartBetReport(
         now,
         bets,
@@ -523,6 +525,7 @@ def smart_bet_report(  # noqa: PLR0913 - the push chances are a keyword with a d
         props=tuple(props),
         prop_games=len(prop_reads),
         push_error=None if pushes is None else pushes.error,
+        part_counted=part_counted,
     )
 
 

@@ -73,6 +73,17 @@ the week it is now, and refuse an earlier season the same way. `--season 2025` l
 another season with `leagues`, `lineup` and `review`. `uv run sportstools --help` lists
 everything.
 
+After week 18 there is no week left to look at, so each of those ten commands says that the
+regular season is over and names its review, such as `sportstools review --season 2026`, and
+`lineup` says so above your teams. Asking for a week or for that season gets the same answer.
+They look at week 1 of the next season once Sleeper's leagues have moved on to it, its
+schedule is out and you have a league in it. From when Sleeper's leagues have moved on until
+you have one in the new season, `leagues`, `lineup` and `review` say that you have none in it:
+`--season 2026` shows the last one. The commands tell this from the season type Sleeper gives,
+not from its week number, which counts the preseason's own weeks in August and could be any
+number after week 18. A dynasty league's `values` and `trade` give this answer too for now, so
+it has no values between seasons yet.
+
 ## Sleeper
 
 The tool reads Sleeper through its [documented API](https://docs.sleeper.com/), which is
@@ -182,10 +193,18 @@ nflverse's snap counts, which start in 2012, and nflverse's table of players to 
 them, and nflverse's injury reports, which start in 2009. A past week counts the players
 its report listed as out or doubtful before kickoff. The waiver targets read nflverse's
 weekly rosters for this season, to know which week each player on injured reserve went on
-it. If the snap counts, the injury reports or the weekly rosters cannot be loaded, the
+it. If a season's snap counts, injury reports or weekly rosters cannot be loaded, the
 commands carry on without them. The downloads are kept for up to a day in your user cache
 directory, outside the repository, and what is built from them for six hours, so the
 first run after that is slower than the rest.
+
+nflverse publishes a season's statistics once games are played. Until its schedule shows
+one of the season's games played, a file of statistics that is not there yet is no error:
+the commands and the web app work from last season's games, which count at half weight,
+and a player who had none, such as a rookie, has no projection. The reviews say that no
+week is finished yet. Once the schedule shows a game played, statistics still missing are
+an error, as they are at any time when nflverse cannot be reached or a past season's are
+missing.
 
 ## Start/sit
 
@@ -454,6 +473,8 @@ Sent to 1 device.
   one found at a later check comes as a notification of its own, so it does not take the
   place of one sent before. It takes no `--week` or `--season`, and it reads the week again
   every 30 minutes, so it moves on to the next week by itself.
+- Once the regular season is over it says so in one line, sends nothing and reads the week
+  again every 30 minutes until there is a week 1 of the next season to watch.
 - The store keeps what reached a device or is owed to one: each alert, each round once its
   check sent something that did, and, for the week, each device that was sent its alerts
   with no game, each notification a device is owed until it has it, the alerts each
@@ -605,7 +626,8 @@ The week 15 digest was sent at Sun Dec 20, 10:00 AM EST. The week is read again 
   lineup alerts' check at noon has the new list. Either way the list is under a day old, so
   the digest reads it from the cache and never fetches it itself.
 - It follows the week Sleeper says it is and nflverse's schedule, as `alerts --watch` does,
-  and reads the leagues from Sleeper afresh when it builds the digest.
+  and reads the leagues from Sleeper afresh when it builds the digest. Once the regular
+  season is over it says so in one line and waits for the next one, as that watch does.
 - The SQLite store in the data directory keeps which weeks' digests reached a device, and
   each device a week's digest is owed to, until it has it, so a watch started again, as a
   deploy does, never sends one twice, and sends a device it owes the digest to it alone. A
@@ -1964,9 +1986,12 @@ Stakes are 25% of the Kelly amount on a budget of $2,000.00, with at most $40.00
   Your own money on open bets counts toward the maximum stake on their game, so the list
   never takes a game past it. A bet logged with `--game` is matched to its game. One logged
   in your own words with `--event` names no game, so the list names it and says it is not
-  counted. A bonus bet counts toward no game, because none of your money is on it. When the
-  budget is spent or the loss limit is reached, the prices are still listed, with no stake
-  and the reason. `--bankroll` and `--max-stake` can lower a figure for one run
+  counted. A parlay's stake counts whole on each game its legs are matched to, once a game
+  however many legs are on it, since losing any one leg loses it all. A parlay with a leg
+  not matched yet counts on the games it is matched to, and the list names it and says so:
+  `bets leg` matches a leg. A bonus bet counts toward no game, because none of your money is
+  on it. When the budget is spent or the loss limit is reached, the prices are still listed,
+  with no stake and the reason. `--bankroll` and `--max-stake` can lower a figure for one run
   and never raise it. A rules file or a bet log that cannot be read stops the command.
 - **A whole-number line can push.** A spread of 3 or a total of 44 can land exactly on
   the line, and the stake comes back. The books' prices leave that out, so for an NFL
@@ -2272,7 +2297,11 @@ repository.
   closing-line value, a bonus bet's price is compared with the close like any other, but
   it is left out of the average edge, which is worked out for a stake of your own money and
   misstates a bet whose win pays without its stake. When every bet with a closing fair
-  chance is a bonus bet, the report says there is no edge to give.
+  chance is a bonus bet, the report says there is no edge to give. So the bet's own closing
+  line, in `bets close`, `bets list` and the web app, says what the bonus bet was worth at
+  the closing fair chance, boost included, as a share of its face value, where a bet of your
+  own money has its edge: "The bonus bet was worth 76% of face value at the closing fair
+  chance."
 - **Year-end summary.** The winnings, losses and net of the bets that settled in a year,
   overall and at each book, to keep with your tax records. It reports totals from the log
   and does not calculate tax. It is only as complete as the log, so check it against each
@@ -2721,7 +2750,9 @@ and the later weeks of the season that have games, and marks this one. The week 
 stays in the address as you move between pages. A week that is over is not shown, because
 each lineup is read as it is set now. The page links instead to that week's review, which
 grades the lineup you set then, as `sportstools review --week 8` does for week 8. A
-season that is over links to the review of the whole season.
+season that is over links to the review of the whole season. After week 18 that is what each
+of these pages shows, a league's Playoffs tab included, until there is a week 1 of the next
+season to look at and you have a league in it.
 
 "Refresh from Sleeper" on a page asks Sleeper again instead of using the cached answers.
 The first page after the service starts takes longer, because it loads past results and
@@ -3218,7 +3249,8 @@ under `/api`, described at `/api/openapi.json`:
 The Leagues page, the alerts, the exposure and a league's lineup, matchup, waivers, trade
 and values take `?week=15` for a later week, and answer 404 for a week that is over, with
 a `review` link to that week's review; the playoffs always look ahead from the week it is
-now. The reviews take `?season=2025` for another season, and the lineups' `?week=8` for
+now. Once the regular season is over, all of them answer 404 with a link to the season's
+review. The reviews take `?season=2025` for another season, and the lineups' `?week=8` for
 one finished week alone. Each of them takes `?refresh=true` to skip the cache.
 
 Seventeen more paths do something, and answer only a `POST` from the app itself:

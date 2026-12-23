@@ -16,9 +16,10 @@ from sportstools.projections.models import Dataset, Schedule
 from sportstools.promos.models import PENNSYLVANIA
 from sportstools.push import command, notify
 from sportstools.push.command import Leagues
-from sportstools.push.watch import device_name
+from sportstools.push.watch import WeekGames, device_name
 from sportstools.push.webpush import PUSH_KEY, PushKey, Subscription, decode
 from sportstools.store import FILE_NAME, Store, StoreError
+from sportstools.weekly import PastWeek
 from tests.fakes import LEAGUE_ID, FakeSleeper, game, set_week, standard_dataset
 from tests.push.test_webpush import RFC_RECEIVER, RFC_SECRET, decrypt
 
@@ -758,9 +759,14 @@ def test_without_a_dataset_the_week_reads_nflverses_schedule(
 
     found = leagues.week()
 
-    assert found is not None
+    assert isinstance(found, WeekGames)
     assert (found.season, found.week) == (2026, 15)
     assert asked == [(2026, settings.cache_dir / "nflverse")]
-    # A week the schedule has no games in, such as between seasons, is none to watch.
-    set_week(sleeper, 22)
+    # A week the schedule has no games in is none to watch.
+    set_week(sleeper, 16)
     assert Leagues(settings, "test_manager", None, sleeper.client()).week() is None
+    # Past the last week of a season there is none either, and the season is named.
+    set_week(sleeper, 22)
+    over = Leagues(settings, "test_manager", None, sleeper.client()).week()
+    assert isinstance(over, PastWeek)
+    assert over.season == 2026

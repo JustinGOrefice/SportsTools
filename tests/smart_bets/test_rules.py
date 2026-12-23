@@ -12,7 +12,7 @@ from sportstools.smart_bets.rules import (
     StakePlan,
     plan_from_rules,
 )
-from tests.bets.builders import NOW, bet, settled
+from tests.bets.builders import NOW, bet, parlay, settled
 from tests.odds.fakes import EVENT_ID, OTHER_EVENT_ID
 from tests.smart_bets.builders import bet as smart_bet
 
@@ -74,6 +74,63 @@ def test_an_open_bet_in_the_owners_words_names_no_game() -> None:
     assert plan.limits is not None
     assert plan.limits.on_games == {}
     assert [item.id for item in plan.unmatched] == [1]
+
+
+def test_an_open_parlay_counts_whole_and_once_on_each_game_of_its_legs() -> None:
+    now = standing_with(
+        # Three legs on two games, as a same-game parlay with a leg on another game.
+        parlay(EVENT_ID, EVENT_ID, OTHER_EVENT_ID, stake=10),
+        # The first of those games, reached by a bet of its own and a same-game parlay too.
+        bet(stake=5),
+        parlay(EVENT_ID, EVENT_ID, stake=2),
+    )
+
+    plan = plan_from_rules(now)
+
+    assert plan.limits is not None
+    assert plan.limits.on_games == {EVENT_ID: 17.0, OTHER_EVENT_ID: 10.0}
+    assert (plan.unmatched, plan.part_matched) == ((), ())
+    # The parlay's $10 is at risk once, whatever number of games it is on.
+    assert (plan.limits.budget, plan.limits.loss_room) == (483.0, 83.0)
+
+
+def test_a_parlay_that_takes_none_of_the_owners_money_or_has_ended_counts_on_no_game() -> None:
+    now = standing_with(
+        parlay(EVENT_ID, OTHER_EVENT_ID, stake=10, bonus_bet=True),
+        parlay(EVENT_ID, stake=10, bonus_bet=True, leg_count=2),
+        parlay(EVENT_ID, stake=10, leg_count=2, result="won", settled=NOW),
+    )
+
+    plan = plan_from_rules(now)
+
+    assert plan.limits is not None
+    assert plan.limits.on_games == {}
+    assert (plan.unmatched, plan.part_matched) == ((), ())
+
+
+def test_a_parlay_with_a_leg_not_matched_counts_on_its_matched_legs_and_is_kept_apart() -> None:
+    now = standing_with(
+        parlay(EVENT_ID, OTHER_EVENT_ID, stake=10, leg_count=3),
+        # None of its legs is matched, so it names no game at all.
+        parlay(stake=5, leg_count=2),
+        # Logged with --game, so it names one, though how many legs it has is not known.
+        parlay(stake=4, leg_count=None, event_id=EVENT_ID),
+    )
+
+    plan = plan_from_rules(now)
+
+    assert plan.limits is not None
+    assert plan.limits.on_games == {EVENT_ID: 14.0, OTHER_EVENT_ID: 10.0}
+    assert [item.id for item in plan.part_matched] == [1, 3]
+    assert [item.id for item in plan.unmatched] == [2]
+
+
+def test_a_parlay_logged_with_its_game_counts_there_once_with_its_legs() -> None:
+    plan = plan_from_rules(standing_with(parlay(EVENT_ID, EVENT_ID, stake=6, event_id=EVENT_ID)))
+
+    assert plan.limits is not None
+    assert plan.limits.on_games == {EVENT_ID: 6.0}
+    assert plan.part_matched == ()
 
 
 def test_room_before_the_loss_limit_below_the_maximum_stake_holds_each_stake() -> None:

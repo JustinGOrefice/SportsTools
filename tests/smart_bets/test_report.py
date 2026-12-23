@@ -196,6 +196,7 @@ def test_a_stake_held_by_open_bets_on_its_game_says_how_much_is_on_it() -> None:
         ),
     ]
     assert "your open bets on a game count toward its maximum stake" in RULES_NOTE
+    assert "A parlay counts whole on each game its legs are matched to." in RULES_NOTE
 
 
 def test_open_bets_logged_in_words_are_named_as_not_counted() -> None:
@@ -221,6 +222,33 @@ def test_open_bets_logged_in_words_are_named_as_not_counted() -> None:
     # Without stakes, or without a bet listed, there is nothing for them to be counted in.
     assert "own words" not in render_text(replace(report, limits=None, uncounted=[4]))
     assert "own words" not in render_text(replace(report, bets=[], uncounted=[4]))
+
+
+def test_open_parlays_with_a_leg_not_matched_are_named_as_counted_in_part() -> None:
+    limits = StakeLimits(budget=440.0, max_stake=25.0)
+    report = one_bet_report(limits=limits, from_rules=True)
+    report = replace(report, bets=size_stakes(report.bets, limits))
+
+    one = render_text(replace(report, part_counted=[4])).splitlines()
+    two = render_text(replace(report, uncounted=[5], part_counted=[4, 7])).splitlines()
+
+    assert one[3] == (
+        "1 open parlay (number 4) has one or more legs not matched to a game, so it counts "
+        "only toward the maximum stake of the games it is matched to. If a leg not matched is "
+        "on another game listed here, the stakes shown for that game do not allow for it. "
+        "`sportstools bets leg` matches a leg to its game."
+    )
+    # Apart from the bets that name no game, which count toward none.
+    assert two[3].startswith("1 open bet (number 5) was logged in your own words")
+    assert two[4] == (
+        "2 open parlays (numbers 4, 7) have one or more legs not matched to a game, so each "
+        "counts only toward the maximum stake of the games it is matched to. If a leg not "
+        "matched is on another game listed here, the stakes shown for that game do not allow "
+        "for it. `sportstools bets leg` matches a leg to its game."
+    )
+    # Without stakes, or without a bet listed, there is nothing for them to be counted in.
+    assert "open parlay" not in render_text(replace(report, limits=None, part_counted=[4]))
+    assert "open parlay" not in render_text(replace(report, bets=[], part_counted=[4]))
 
 
 def test_when_the_rules_allow_no_stake_the_prices_are_listed_without_one() -> None:
