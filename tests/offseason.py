@@ -45,7 +45,12 @@ PRESEASON: dict[str, Any] = {
     "league_season": "2027",
 }
 # The next season's first week, whose games may still be to come.
-WEEK_1_2027: dict[str, Any] = PRESEASON | {"season_type": "regular", "week": 1}
+WEEK_1_2027: dict[str, Any] = {
+    "season_type": "regular",
+    "week": 1,
+    "season": "2027",
+    "league_season": "2027",
+}
 
 FIRST_GAME = datetime(2026, 9, 13, 18, tzinfo=UTC)
 FIRST_GAME_2027 = datetime(2027, 9, 12, 18, tzinfo=UTC)
