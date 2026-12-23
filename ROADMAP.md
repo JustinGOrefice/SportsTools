@@ -267,9 +267,20 @@ What the baseline leaves out:
   since 2026-12-17, the injury report
   ([#79](https://github.com/JustinGOrefice/SportsTools/issues/79)).
 - Team defences and individual defenders. None of the owner's leagues uses them.
-- Week 1 before a season starts. It asks nflverse for the season's statistics, which are
-  not published until games are played. This has not been tried, and it needs handling
-  before the 2027 season ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)).
+- Week 1, beyond what last season says of a player. nflverse has no statistics of a season
+  until games are played, and before 2026-12-23 the missing file would have stopped every
+  command that reads them. Now a 404 for the newest season's file means there are none yet,
+  as long as the schedule shows none of its games played: projections rest on last season's
+  games, which both sources count at half weight, and a rookie has none. A file missing once
+  the schedule shows a game played, or for a past season, a failing server and no network are
+  still errors, so week 1 stops if the schedule shows the first score before the statistics
+  are out, until they are. The schedule read may be up to a day old, as any download may.
+  Snap counts and injury reports are asked for a season at a time, so a season without them
+  no longer costs last season's. Tests run each weekly command, the web app's pages and the
+  alert and digest watches on made-up data with the statistics missing, and nflverse answered
+  404 for 2027's file on 2026-12-23. The reports do not say yet what week 1 rests on, and the
+  betting lines the owner chose for it are still to come
+  ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)).
 
 Built on 2026-12-10, in `src/sportstools/lineup/`:
 
