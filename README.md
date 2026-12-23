@@ -1766,19 +1766,22 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   games from 2021-22 to mid-March 2026, no link between a game's side and its total held
   up, fitted on earlier seasons and checked on later ones, so they are counted as
   unlinked. Still, over the five seasons together the favourite won with the over a little
-  more often than that. So, by the owner's rule for the college games, a moneyline goes with the
-  total only as the favourite's with the over or the underdog's with the under. Covering a
-  spread leaned neither way, so a spread goes with either total, and so does the
-  favourite's moneyline beside its own spread. The favourite's moneyline with the
-  underdog's spread is not listed, since it cannot be checked without past spreads. The
-  same method was tried on the NFL and both college sports, whose lines are known: in
+  more often than that. So, by the owner's rule for the college games, a moneyline goes
+  with the total only as the favourite's with the over or the underdog's with the under.
+  Covering a spread went the same way, but by too little to tell from unlinked, so a
+  spread goes with either total, and so does the favourite's moneyline beside its own
+  spread. Those may be counted a little too likely: at the figure measured, the
+  favourite's spread with the under, or the underdog's with the over, would land 24.7% of
+  the time where the tool says 25.0%. Two standard errors further it would be 24.0%, or
+  23.6% if seasons really differ as much as these five did. The favourite's moneyline with
+  the underdog's spread is not listed, since it cannot be checked without past spreads.
+  The same method was tried on the NFL and both college sports, whose lines are known: in
   every band of more than 1,000 games its link came within 0.04 of the one the lines give,
-  and it found college football's link past 21 points. What it cannot rule out is a small
-  link: two standard errors the wrong way, a spread with a total counted at 25.0% would
-  land 24.0% of the time. Favourites giving more than 15 points were few, 150 games, and
-  playoff games were not measured but are counted the same. The report and the price check
-  say how the NBA was measured. The closing win chances are from Bet Better
-  (betbetter.world),
+  and past 21 points in college football, where the link is strongest, the two matched. A
+  link looks a little smaller this way than it is. Favourites giving more than 15 points
+  were few, 150 games, and playoff games were not measured but are counted the same. The
+  report and the price check say how the NBA was measured. The closing win chances are
+  from Bet Better (betbetter.world),
   [10.17632/5mygfmbjsj.1](https://doi.org/10.17632/5mygfmbjsj.1),
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), kept outside the repository,
   and `ROADMAP.md` has the figures. To measure it again, and to try the method on a sport

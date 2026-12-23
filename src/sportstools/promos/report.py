@@ -815,10 +815,10 @@ MEASURED_ON = {
     NBA: (
         "The NBA was measured without past spreads and totals, a weaker way than the other "
         "sports had: each game's spread was worked out from its closing win chance, and its "
-        "total from the two teams' other games that season. On the NFL and the college "
-        "sports, whose lines are known, that came close to what the lines gave. Only "
-        "regular-season games were measured, and a playoff game is counted the same. Closing "
-        f"win chances from {BET_BETTER}"
+        "total from the two teams' other games that season. A link would look a little smaller "
+        "that way than it is. On the NFL and the college sports, whose lines are known, it came "
+        "close to what the lines gave. Only regular-season games were measured, and a playoff "
+        f"game is counted the same. Closing win chances from {BET_BETTER}"
     ),
 }
 # What else the measurement found in each sport outside the NFL, said beside its parlays:
@@ -857,8 +857,10 @@ FOUND = {
         "more often than unlinked. The later seasons agreed, but the earlier fit was within "
         "two errors of unlinked, so it is not counted. So a moneyline goes with the total only "
         "as the favourite's with the over or the underdog's with the under, at the unlinked "
-        "chance, which may be a little low but not high. Covering a spread did not lean, so a "
-        "spread goes with either, and so does the favourite's moneyline beside its own spread."
+        "chance, which is likelier to be a little low than high. Covering a spread went the same "
+        "way, but by too little to tell from unlinked, so a spread goes with either total, and "
+        "so does the favourite's moneyline beside its own spread. Their chance may be a little "
+        "high for the favourite's side with the under, or the underdog's with the over."
     ),
 }
 # Why the favourite's moneyline with the underdog's spread is not listed in a sport.

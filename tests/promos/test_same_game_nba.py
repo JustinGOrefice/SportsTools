@@ -75,8 +75,10 @@ FOUND = (
     "often than unlinked. The later seasons agreed, but the earlier fit was within two errors of "
     "unlinked, so it is not counted. So a moneyline goes with the total only as the "
     "favourite's with the over or the underdog's with the under, at the unlinked chance, "
-    "which may be a little low but not high. Covering a spread did not lean, so a spread goes "
-    "with either, and so does the favourite's moneyline beside its own spread."
+    "which is likelier to be a little low than high. Covering a spread went the same way, but "
+    "by too little to tell from unlinked, so a spread goes with either total, and so does the "
+    "favourite's moneyline beside its own spread. Their chance may be a little high for the "
+    "favourite's side with the under, or the underdog's with the over."
 )
 NO_NARROW_WIN = (
     "    In the NBA the favourite's moneyline with the underdog's spread is not listed: that "
@@ -85,9 +87,10 @@ NO_NARROW_WIN = (
 MEASURED = (
     "    The NBA was measured without past spreads and totals, a weaker way than the other "
     "sports had: each game's spread was worked out from its closing win chance, and its total "
-    "from the two teams' other games that season. On the NFL and the college sports, whose "
-    "lines are known, that came close to what the lines gave. Only regular-season games were "
-    "measured, and a playoff game is counted the same. Closing win chances from Bet Better "
+    "from the two teams' other games that season. A link would look a little smaller that way "
+    "than it is. On the NFL and the college sports, whose lines are known, it came close to "
+    "what the lines gave. Only regular-season games were measured, and a playoff game is "
+    "counted the same. Closing win chances from Bet Better "
     "(betbetter.world), https://doi.org/10.17632/5mygfmbjsj.1, CC BY 4.0. The licence is at "
     "https://creativecommons.org/licenses/by/4.0/."
 )
@@ -134,7 +137,7 @@ def test_a_moneyline_goes_only_with_the_total_that_winning_leans_to(
     links = {parlay.link for parlays in found.values() for parlay in parlays}
 
     assert set(found) == LISTED
-    # Each is priced as unrelated, so one listed may be a little likelier, never less.
+    # Each is priced as unrelated, as no link held.
     assert links == {0.0}
     assert chances == pytest.approx({name: chance(pairs[name], 0.0) for name in LISTED})
 
@@ -248,6 +251,37 @@ def test_a_boost_on_three_legs_or_more_says_what_it_gets_in_the_nba() -> None:
     said = notes(report_lines(entry, {NBA: [level()]}))
     assert said[-1] == three_legs_only("the NBA", f"makes {money(worth[0].expected_value)}")
     assert TRY_THE_NEXT not in said
+
+
+def test_three_legs_are_valued_by_the_best_of_them() -> None:
+    entry = or_more(3, boost=25, max_stake=10, parlay_type="same_game")
+    dearer = (moneyline(-240, 198), spread(-118, -102, -6.5), total(-118, -102, 228.5))
+    worse = event(
+        book("fanduel", *dearer), book("draftkings", *dearer), sport=NBA, event_id="nba-worse"
+    )
+    games = [worse, level()]
+    worth = [parlay.expected_value for parlay in one(entry, *games).same_game]
+
+    said = notes(report_lines(entry, {NBA: games}))
+
+    assert len({money(each) for each in worth}) == 2
+    assert said[-1] == three_legs_only("the NBA", f"makes {money(max(worth))}")
+
+
+def test_only_a_moneyline_beside_a_spread_has_another_to_try() -> None:
+    # The NFL's parlay here has no moneyline beside a spread, so the app would not refuse it.
+    entry = boost([NFL, NBA], boost=25, legs=3, max_stake=10)
+    pair = boost(NFL, boost=25, legs=2, markets=["spreads", "totals"])
+    (listed_there,) = recommend([pair], {NFL: [level(sport=NFL)]}, LOCAL_NOW)
+    alone = listed_there.same_game
+    three = one(or_more(3, boost=25, max_stake=10), level()).same_game
+    found = Recommendation(entry, same_game=(*three, *alone))
+
+    said = notes(render_text(PromoReport(LOCAL_NOW, (found,))).splitlines())
+
+    assert alone
+    assert TRY_THE_NEXT not in said
+    assert any(line.startswith("    In the NBA three legs from one game") for line in said)
 
 
 def test_a_boost_too_small_for_three_legs_says_they_lose() -> None:

@@ -2965,9 +2965,9 @@ team's other games, knowing that it is a weaker method:
   0.3 to 0.6 of a point to put half the games over. A game's own score is taken out before
   its total is worked out, and those scales come from the seasons up to 2023-24 other than
   its own, so its score counts in neither figure. That leaves 5,896 of 5,897 games, one
-  having no favourite. The margin comes within 13.4 points
-  of the spread worked out and the points within 18.6 of the typical total (standard
-  deviations); the points alone vary by 20.2.
+  having no favourite. The margin comes within 13.4 points of the spread worked out and the
+  points within 18.6 of the typical total (standard deviations); the points alone vary by
+  20.2.
 - **How far the method can be trusted.** The same script runs it on the NFL and both college
   sports, whose lines are known, and measures each link twice on the same games, on the
   lines and on the figures in their place. The error of the difference is worked out game
@@ -2985,13 +2985,19 @@ team's other games, knowing that it is a weaker method:
   | Football, over 21 | 219 | +0.408 ± 0.095 | +0.398 ± 0.094 | -0.011 ± 0.063 |
 
   Across the three sports, every band, and winning as well as covering, there are 30 such
-  pairs. All are within two errors of each other, and those of more than 1,000 games within
-  0.04. By the rules below the two agree in 25. In four of the other five the figures in
-  their place lean where the lines do not, which lists fewer parlays, and in one the lines
-  held a link that the figures only lean to. So the method finds links the size of college
-  football's and gave the NFL none. It cannot tell a link of a few hundredths from none,
-  nor, in a band of a few hundred games, one of a tenth. None of those sports is the NBA,
-  so that it does as well there is a judgement, not a measurement.
+  pairs. On every season together all are within two errors of each other, and those of
+  more than 1,000 games within 0.04. On half the seasons they can be further apart: to 2015,
+  the seasons the NFL's are fitted on, its covering is +0.048 in their place and +0.008 on
+  the lines, apart by 0.040 ± 0.019, though neither is two errors from 0. By the rules below
+  the two agree in 25. In four of the other five the figures in their place lean where the
+  lines do not, which lists fewer parlays, and in one the lines held a link that the figures
+  only lean to. So the method shows a link the size of college football's past 21 points as
+  the lines do, though on these 219 games both only lean, and it gave the NFL none. A link
+  looks a little smaller this way than it is: on scores made up with one of 0.10, on the
+  NBA's own schedule and win chances, it showed 0.095, where the lines made up with them
+  showed 0.098 (300 runs of a check outside the script). It cannot tell a link of a few
+  hundredths from none, nor, in a band of a few hundred games, one of a tenth. None of those
+  sports is the NBA, so that it does as well there is a judgement, not a measurement.
 - **What was found.** The rules were set before the NBA was read, as the college sports'
   were: bands of the spread with tops at 5, 10 and 15 points, fitted on 2021-22 to 2023-24
   and checked on 2024-25 and 2025-26, Early Win's split. A link within two standard errors
@@ -3012,13 +3018,16 @@ team's other games, knowing that it is a weaker method:
   | Winning, every game | +0.047 ± 0.027 (3,676) | +0.89 (2,220) | +0.047 ± 0.022 | 0, leans |
 
   No link held, so every parlay is counted at the unlinked chance. No band leaned alone
-  either. But the favourite winning with the over is above 0 in every band, and in four
-  seasons of the five (-0.040 in 2022-23), and on every game it leans. Taking that lean was
-  settled after the figures were seen. It is the cautious choice: it only takes parlays off
-  the list. With each total worked out from the games before it alone (`--earlier`, 5,501
-  games), covering is +0.001 ± 0.021 and winning +0.039 ± 0.023, just short of leaning. As
-  counts, the favourite won with the over in 2,058 games where 1,994.7 were expected
-  unlinked, and the underdog in 899 where 953.3 were.
+  either. But the favourite winning with the over is above 0 in every band, and on every
+  game it leans. By season it is +0.080, -0.040, +0.106, +0.027 and +0.073. Taking that
+  lean was settled after the figures were seen. It is the cautious choice: it only takes
+  parlays off the list. Covering went the same way, but by about one error, not two. By
+  season it is +0.087, -0.096, +0.032, +0.018 and +0.079. Chance alone would put them that
+  far apart about one time in 30. With each total worked out from the games before it
+  alone (`--earlier`, 5,501 games), covering is +0.001 ± 0.021 and winning +0.039 ± 0.023,
+  just short of leaning. As counts, the favourite won with the over in 2,058 games and the
+  underdog in 899, where 2,010 and 947 were expected from how often each won and how often
+  games went over.
 - **What is used.** The NBA has one band in `SIDE_TOTAL_LINKS`, with a link of 0, in which
   covering leans no way and winning leans to the over (`Band.winning`). So a spread goes
   with either total; a moneyline goes with the total only as the favourite's with the over
@@ -3028,19 +3037,25 @@ team's other games, knowing that it is a weaker method:
   more. The favourite's moneyline with the underdog's spread is not listed
   (`NARROW_WIN_SPORTS`): the spread worked out from the win chance would only give that
   chance back, so there is nothing to check it on.
-- **What stays uncertain.** By the owner's rule for the college sports, a parlay may be
-  counted less likely than it is but never likelier. A spread with the total is held to it
-  only as far as the data reach: if covering went two standard errors the wrong way on
-  every game, a pair counted at 25.0% would land 24.0% of the time, about 4% less often. A
-  25% boost on two legs at -110 makes about 8% of the stake, which that would cut to about
-  3%, and it would about use up what the same boost makes on three legs.
+- **What stays uncertain.** By the owner's rule for the college sports, where a link leans,
+  a parlay may be counted less likely than it is but never likelier. Covering does not lean
+  by that rule, so a spread is listed with either total, as in the NFL and in the college
+  bands that lean by less than two errors, such as college football's up to 7 points. Three
+  of the nine kinds of parlay listed may then be counted a little too likely: the
+  favourite's spread with the under, the same beside its moneyline, and the underdog's
+  spread with the over. At the +0.022 measured, one counted at 25.0% lands 24.7% of the
+  time. Two standard errors further it lands 24.0%, or 23.6% if seasons really differ as
+  much as these five did, which makes the error ± 0.033. A 25% boost makes about 8% of the
+  stake on two legs at -110 and about 5% on three legs. At 24.7% those are about 6% and
+  3.5%, at 24.0% about 3% and 1%, and at 23.6% two legs make 1.6% and three lose 1%.
   Favourites giving more than 15 points were 150 games, which say little alone. Playoff
   games were not measured and are counted the same, as Early Win's are.
 - **What the report says.** Beside every NBA parlay, and on the price check, it says that
   the NBA was measured without past spreads and totals and that this is weaker, what was
-  found and which parlays are listed for it, that playoff games were not measured, and the
-  credit Bet Better's licence asks for. A boost for same-game parlays alone with none to
-  list says which NBA pairs are left out.
+  found and which parlays are listed for it, which of those may be counted a little too
+  likely, that playoff games were not measured, and the credit Bet Better's licence asks
+  for. A boost for same-game parlays alone with none to list says which NBA pairs are left
+  out.
 - **A boost on 3 legs or more.** The owner is offered boosts for an NBA same-game parlay of
   3 legs or more ([#223](https://github.com/JustinGOrefice/SportsTools/issues/223)). With
   no props measured, three legs from one NBA game are always its moneyline, its spread and

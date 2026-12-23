@@ -209,15 +209,19 @@ def test_the_figures_are_from_the_favourite_s_side(script: ModuleType) -> None:
     # The first game's favourite is the away team, whose loss is a margin below 0.
     games = seasons(script)
     games[0] = replace(games[0], chance=0.2, home_score=120, away_score=100)
+    # Where the lines are known, the home team's expected margin is below 0 too.
+    games[1] = replace(games[1], chance=0.2, spread=-7.5, line=221.5)
 
     found, fitted = script.pairs(games, SPLIT)
-    placed = found[0].placed
+    placed, known = found[0].placed, found[1].known
 
     assert placed.win == pytest.approx(0.8)
     assert placed.margin == -20
     assert placed.spread == pytest.approx(fitted[SPLIT - 2].spread(0.8))
     assert placed.spread > 0.0
     assert found[0].known is None
+    assert (known.spread, known.line) == (7.5, 221.5)
+    assert known.margin == -games[1].margin
 
 
 @pytest.mark.parametrize(("link", "said"), [(0.0, "0"), (0.3, "holds"), (-0.3, "holds")])
@@ -231,6 +235,36 @@ def test_the_method_finds_a_link_that_is_there_and_none_where_there_is_none(
         measured = script.band_link("every game", placed, SPLIT, on)
         assert script.verdict(measured) == said
         assert measured.every == pytest.approx(link, abs=2.5 * measured.every_error + 0.03)
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "held"),
+    [
+        (65, 60, True),
+        # Within two errors of 0 to the split, though the later seasons agree.
+        (53, 60, False),
+        # Far from 0 to the split, but the later seasons go the other way.
+        (65, 30, False),
+    ],
+)
+def test_a_link_holds_only_where_both_halves_say_so(
+    script: ModuleType, before: int, after: int, held: bool
+) -> None:
+    def went(year: int, together: int) -> list[Any]:
+        """A hundred games, half of them over, `together` of them with the favourite covering
+        and the over or neither."""
+        games = []
+        for index in range(100):
+            over = index % 2 == 0
+            covered = over == (index < together)
+            margin, points = 9.0 if covered else 1.0, 230.0 if over else 210.0
+            games.append(script.Game(year, False, 5.0, margin, points, 220.5, 0.7))
+        return games
+
+    found = script.band_link("", went(SPLIT, before) + went(SPLIT + 1, after), SPLIT, script.COVER)
+
+    assert (found.before != 0.0) == held
+    assert (script.verdict(found) == "holds") == held
 
 
 def test_a_link_leans_when_every_season_is_far_from_0_but_it_did_not_hold(
@@ -249,6 +283,22 @@ def test_two_errors_the_wrong_way_make_a_pair_less_likely(script: ModuleType) ->
     # Two even chances linked by a half against each other land together one time in six.
     assert script.at_worst(0.1, 0.2) == pytest.approx(1 / 6)
     assert script.at_worst(-0.1, 0.2) == pytest.approx(1 / 6)
+    # With no error, it is the link measured itself on the legs it makes less likely.
+    assert script.at_worst(0.5, 0.0) == pytest.approx(1 / 6)
+
+
+def test_a_link_s_error_is_larger_where_the_seasons_differ(script: ModuleType) -> None:
+    alike = [(0.02, 0.04), (0.02, 0.04), (0.02, 0.04)]
+    apart = [(-0.08, 0.04), (0.02, 0.04), (0.12, 0.04)]
+    # The last season has a quarter of the others' weight.
+    fewer = [(0.0, 0.04), (0.0, 0.04), (0.09, 0.08)]
+
+    assert script.seasons_error(alike) == pytest.approx(0.0)
+    # Of three seasons alike in weight, a standard deviation of 0.1 over the root of three.
+    assert script.seasons_error(apart) == pytest.approx(0.1 / math.sqrt(3))
+    # The middle is 0.01, which leaves each season 0.01, 0.01 and 0.08 from it.
+    weighed = math.sqrt(1.5 * (0.01**2 + 0.01**2 + (0.08 / 4) ** 2)) / 2.25
+    assert script.seasons_error(fewer) == pytest.approx(weighed)
 
 
 def test_the_error_of_a_difference_is_0_on_the_same_lines(script: ModuleType) -> None:
@@ -265,7 +315,7 @@ def test_the_error_of_a_difference_is_0_on_the_same_lines(script: ModuleType) ->
         assert 0.0 < script.apart(moved, on) < script.whole(games, on)[1]
 
 
-def test_each_side_with_each_total_is_counted_against_the_two_chances(
+def test_each_side_with_each_total_is_counted_against_how_often_each_won(
     script: ModuleType, capsys: pytest.CaptureFixture[str]
 ) -> None:
     def ended(margin: float, points: float) -> Any:
@@ -273,17 +323,20 @@ def test_each_side_with_each_total_is_counted_against_the_two_chances(
 
     script.landed([ended(8, 230), ended(8, 210), ended(2, 230), ended(-4, 230)])
 
-    said = [line.split("(")[0].split() for line in capsys.readouterr().out.splitlines()[1:]]
+    printed = capsys.readouterr().out.splitlines()[1:]
+    said = [line.split("(")[0].split() for line in printed]
     counted = {" ".join(words[:-4]): (words[-4], words[-1]) for words in said}
+    # Half the games by three quarters of them, over four games: a standard error of 0.43.
+    assert printed[0].endswith("(-1.15 standard errors)")
     assert counted == {
-        "favourite covers, over": ("1", "1.0"),
-        "favourite covers, under": ("1", "1.0"),
-        "underdog covers, over": ("2", "1.0"),
-        "underdog covers, under": ("0", "1.0"),
-        "favourite wins, over": ("2", "1.6"),
-        "favourite wins, under": ("1", "1.6"),
-        "underdog wins, over": ("1", "0.4"),
-        "underdog wins, under": ("0", "0.4"),
+        "favourite covers, over": ("1", "1.5"),
+        "favourite covers, under": ("1", "0.5"),
+        "underdog covers, over": ("2", "1.5"),
+        "underdog covers, under": ("0", "0.5"),
+        "favourite wins, over": ("2", "2.2"),
+        "favourite wins, under": ("1", "0.8"),
+        "underdog wins, over": ("1", "0.8"),
+        "underdog wins, under": ("0", "0.2"),
     }
 
 
@@ -394,7 +447,10 @@ def test_the_report_prints_totals_and_no_team(
 
     assert f"The NBA: {len(games):,} games of {len(games):,}" in said
     assert "The same games on the known lines and on the figures in their place" in said
-    assert "together would land" in said
+    assert "at 25.0% together would land" in said
+    assert "as far as the seasons differ" in said
+    # That is of the spread with the total, so it is said of covering and before winning.
+    assert said.index("would land") < said.index("the favourite winning with the over: ")
     assert "holds" in said
     assert "the season's games before it" in earlier
     assert "Team" not in said + earlier

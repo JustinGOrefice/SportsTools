@@ -323,9 +323,23 @@ def whole(games: Sequence[Game], on: Fitted) -> tuple[float, float, int]:
     return (*fit(partial(on.likelihood, counts)), counts.total())
 
 
+def seasons_error(alone: Sequence[tuple[float, float]]) -> float:
+    """A link's standard error as far as the seasons differ, from each season's own link and
+    error. It is larger than the error over all their games where they differ by more than
+    chance would have them."""
+    weights = [1.0 / error**2 for _, error in alone]
+    middle = sum(weight * link for weight, (link, _) in zip(weights, alone, strict=True))
+    middle /= sum(weights)
+    apart = sum(
+        (weight * (link - middle)) ** 2 for weight, (link, _) in zip(weights, alone, strict=True)
+    )
+    return math.sqrt(apart * len(alone) / (len(alone) - 1)) / sum(weights)
+
+
 def at_worst(link: float, error: float) -> float:
     """How often two even chances counted as unrelated, 25% together, would both land if the
-    link were two standard errors from the one measured, whichever way is further from 0."""
+    link were two standard errors from the one measured, whichever way is further from 0.
+    With an error of 0 it is the link measured itself, on the legs it makes less likely."""
     furthest = min(abs(link) + ERRORS * error, 1.0)
     return EVEN * EVEN - math.asin(furthest) / (2.0 * math.pi)
 
@@ -340,39 +354,47 @@ def every_game(games: Sequence[Game], split: int) -> None:
             f"{found.gain:+.2f} after it, {found.every:+.3f} ± {found.every_error:.3f} on every "
             f"season over {found.games_before + found.games_after:,}: {verdict(found)}"
         )
-        alone = []
-        for season in sorted({game.season for game in games}):
-            value, error, _ = whole([game for game in games if game.season == season], on)
-            alone.append(f"{season} {value:+.3f} ± {error:.3f}")
-        print(f"    {', '.join(alone)}")
+        alone = {
+            season: whole([game for game in games if game.season == season], on)[:2]
+            for season in sorted({game.season for game in games})
+        }
+        said = [f"{season} {value:+.3f} ± {error:.3f}" for season, (value, error) in alone.items()]
+        print(f"    {', '.join(said)}")
         if on is COVER:
+            differ = seasons_error(list(alone.values()))
             print(
-                f"    Two standard errors the wrong way, a spread and a total counted at 25.0% "
-                f"together would land {at_worst(found.every, found.every_error):.1%}."
+                f"    Where the link measured makes them less likely, a spread and a total counted "
+                f"at 25.0% together would land {at_worst(found.every, 0.0):.1%}. Two standard "
+                f"errors the wrong way, {at_worst(found.every, found.every_error):.1%}, or "
+                f"{at_worst(found.every, differ):.1%} with an error of ± {differ:.3f}, as far as "
+                "the seasons differ."
             )
 
 
-# The ways a side can win, from the favourite's side: whether it did in a game, and its fair
-# chance, a spread's as an even one.
-SIDES: tuple[tuple[str, Callable[[Game], bool], Callable[[Game], float]], ...] = (
-    ("favourite covers", lambda game: game.margin > game.spread, lambda _: EVEN),
-    ("underdog covers", lambda game: game.margin < game.spread, lambda _: EVEN),
-    ("favourite wins", lambda game: game.margin > 0, lambda game: game.win or 0.0),
-    ("underdog wins", lambda game: game.margin < 0, lambda game: 1.0 - (game.win or 0.0)),
+# The ways a side can win, from the favourite's side.
+SIDES: tuple[tuple[str, Callable[[Game], bool]], ...] = (
+    ("favourite covers", lambda game: game.margin > game.spread),
+    ("underdog covers", lambda game: game.margin < game.spread),
+    ("favourite wins", lambda game: game.margin > 0),
+    ("underdog wins", lambda game: game.margin < 0),
 )
 
 
 def landed(games: Sequence[Game]) -> None:
-    """How often each side won with each total, against its two chances multiplied."""
-    print("Each side with each total, on every season, against the two chances multiplied:")
-    for name, won, chance in SIDES:
+    """How often each side won with each total, against how often each of the two did.
+
+    What is expected comes from how often each won, not from its chance: a favourite that
+    covered in more than half the games did so with both totals, which is not a link.
+    """
+    print("Each side with each total, on every season, against how often each of the two won:")
+    for name, won in SIDES:
+        side = sum(won(game) for game in games) / len(games)
         for total in ("over", "under"):
-            chances = [chance(game) * EVEN for game in games]
-            expected = sum(chances)
-            error = math.sqrt(sum(each * (1.0 - each) for each in chances))
-            both = sum(
-                won(game) and (game.points > game.line) == (total == "over") for game in games
-            )
+            went = [(game.points > game.line) == (total == "over") for game in games]
+            points = sum(went) / len(games)
+            both = sum(won(game) and there for game, there in zip(games, went, strict=True))
+            expected = side * points * len(games)
+            error = math.sqrt(expected * (1.0 - side) * (1.0 - points))
             print(
                 f"  {name + ', ' + total:<24} {both:>6,} games, expected {expected:9,.1f} "
                 f"({(both - expected) / error:+.2f} standard errors)"

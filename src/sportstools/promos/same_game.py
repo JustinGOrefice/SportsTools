@@ -133,10 +133,10 @@ class Band:
 # whose lines are known: there it came within 0.04 of the link on the lines in every band
 # of more than 1,000 games. Fitted on 2021-22 to 2023-24 and checked on 2024-25 to March
 # 2026, no band of the spread held, whether the favourite covered or won. On every game,
-# 5,896 of them, covering with the over is +0.022 ± 0.020, so it is unlinked. Winning with
-# the over is +0.047 ± 0.022 and above 0 in every band, and the later seasons agreed, but
-# the earlier fit was within two errors of 0. So the NBA has one band, unlinked, where only
-# winning leans.
+# 5,896 of them, winning with the over is +0.047 ± 0.022 and above 0 in every band, and the
+# later seasons agreed, but the earlier fit was within two errors of 0, so it leans.
+# Covering with the over went the same way, +0.022 ± 0.020, which is too little to lean. So
+# the NBA has one band, unlinked, where only winning leans.
 SIDE_TOTAL_LINKS: Mapping[str, tuple[Band, ...]] = {
     NFL: (Band(math.inf, 0.0),),
     NCAAB: (
