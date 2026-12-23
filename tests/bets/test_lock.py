@@ -7,9 +7,10 @@ from pathlib import Path
 import pytest
 
 from sportstools.bets import lock
-from sportstools.bets.commands import settle_bet
+from sportstools.bets.commands import LINK, correct_bet, name_player, settle_bet
 from sportstools.bets.lock import changes_log, lock_path, log_lock
 from sportstools.bets.log import BetLogError, read_log, write_log
+from sportstools.config import Settings
 from tests.bets.builders import NOW, bet
 from tests.bets.holder import Holder, held_elsewhere
 
@@ -68,6 +69,24 @@ def test_a_change_to_the_log_waits_its_turn_too(log: Path, monkeypatch: pytest.M
 
     (unchanged,) = read_log(log)
     assert unchanged.is_open
+
+
+def test_correcting_a_bet_and_naming_its_player_wait_their_turn_too(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    log = tmp_path / "bets.csv"
+    settings = Settings(None, tmp_path / "cache", bankroll_file=tmp_path / "bankroll.toml")
+    prop = bet(market="player_pass_yds", selection="Over", point=250.5, player="Quinn Backer")
+    write_log(log, [prop])
+    monkeypatch.setattr(lock, "LOCK_WAIT", 0.3)
+
+    with held_elsewhere(log):
+        with pytest.raises(BetLogError, match=BUSY):
+            correct_bet(log, 1, {"stake": 25}, settings, NOW, fields=LINK)
+        with pytest.raises(BetLogError, match=BUSY):
+            name_player(log, 1, "Other Backer", NOW, fields=LINK)
+
+    assert read_log(log) == [prop]
 
 
 def test_a_change_inside_another_holds_the_log_once(

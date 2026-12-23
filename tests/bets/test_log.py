@@ -350,6 +350,19 @@ def test_a_row_a_bet_was_first_logged_as_is_its_own_whatever_it_became(
     ]
 
 
+def test_a_row_moves_as_few_bets_as_it_needs_and_leaves_none_over() -> None:
+    # The row of 10 can be bet 1's or bet 2's, which the file has as they are now, and either
+    # could be moved on: only one of them has to be.
+    log = [bet(id=number, stake=stake) for number, stake in enumerate((20, 30, 40, 50), 1)]
+    earlier = [bet(id=number, stake=stake) for number, stake in enumerate((5, 6, 20, 30), 1)]
+    earlier += [bet(id=1, stake=10), bet(id=2, stake=10)]
+    file = [bet(id=number, stake=stake) for number, stake in enumerate((20, 30, 10), 1)]
+
+    results = [merge(log, rows, earlier=earlier) for rows in (file, file[::-1])]
+
+    assert [(result.added, result.duplicates) for result in results] == [([], 3)] * 2
+
+
 def test_each_bet_keeps_its_own_first_row_when_another_came_to_read_like_it() -> None:
     log = [bet(id=1, stake=20), bet(id=2, stake=30)]
     earlier = [bet(id=1, stake=10), bet(id=2, stake=20)]

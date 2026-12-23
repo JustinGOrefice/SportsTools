@@ -63,6 +63,13 @@ def test_a_close_goes_once_the_bet_is_on_another_side(change: dict[str, Any]) ->
     assert cleared == bet(**(PROP | change))
 
 
+def test_a_close_stays_when_only_the_capitals_of_the_player_s_name_change() -> None:
+    before = bet(**(PROP | {"player": "quinn backer"}), **CLOSE)
+    after = bet(**PROP, **CLOSE)
+
+    assert without_stale_close(before, after) == after
+
+
 def test_a_parlay_s_legs_keep_their_closes_unless_its_book_changes() -> None:
     before = parlay()
     renamed = parlay(selection="Chiefs and Lions")

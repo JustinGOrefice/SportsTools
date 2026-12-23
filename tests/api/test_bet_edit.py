@@ -232,6 +232,48 @@ def test_the_form_starts_from_each_bet_s_details_as_the_log_writes_them(
     } == {1: (True, True), 2: (False, False), 3: (False, False), 4: (False, True)}
 
 
+def test_the_form_starts_from_the_book_and_the_eastern_time_a_bet_was_placed(
+    client: TestClient, settings: Settings
+) -> None:
+    write_log(settings.bets_file, [bet(book="draftkings")])
+    # As a log edited by hand can have it: 9 PM on the 10th in UTC is 4 PM in Eastern time.
+    log = settings.bets_file.read_text(encoding="utf-8")
+    in_utc = log.replace("2026-12-10T16:00:00-05:00", "2026-12-10T21:00:00+00:00")
+    settings.bets_file.write_text(in_utc, encoding="utf-8")
+
+    shown_as = details(client)[1]
+
+    assert in_utc != log
+    assert shown_as["book"] == "draftkings"
+    assert (shown_as["placed_day"], shown_as["placed_time"]) == ("2026-12-10", "16:00")
+
+
+@pytest.mark.parametrize(
+    ("logged", "hint"),
+    [
+        (
+            {"event_id": None, "kickoff": None},
+            "It will not get a closing price until it is matched to its game. Match it below.",
+        ),
+        (
+            {"event_id": None, "kickoff": None, "market": "parlay", "point": None},
+            "It can get a closing price once each leg is matched to its game. Match them one at a "
+            "time below.",
+        ),
+    ],
+    ids=["a bet", "a parlay"],
+)
+def test_a_price_cleared_names_the_forms_below_that_let_the_bet_get_one(
+    client: TestClient, settings: Settings, logged: dict[str, Any], hint: str
+) -> None:
+    write_log(settings.bets_file, [bet(**logged, closing_odds=-115, closing_seen=THURSDAY)])
+
+    response = edit(client, 1, book="draftkings")
+
+    assert response.status_code == 200
+    assert flat(response.json()["lines"])[-2].endswith(hint)
+
+
 def test_only_the_details_given_change_and_one_given_as_null_is_taken_out(
     client: TestClient, settings: Settings
 ) -> None:

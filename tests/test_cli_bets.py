@@ -2384,6 +2384,52 @@ def test_a_parlay_with_a_price_but_no_legs_says_how_it_can_get_one_again(
     )
 
 
+def test_a_cap_taken_out_leaves_its_boost(bets: Bets, settings: Settings) -> None:
+    write_log(settings.bets_file, [settled_bet("won", odds=150, boost=50, boost_cap=5)])
+
+    code = bets("edit", "1", "--clear", "boost-cap", "--reason", "it had none")
+
+    assert code == 0
+    (after,) = read_log(settings.bets_file)
+    # $20 at +150 wins $30, and half as much again.
+    assert (after.boost, after.boost_cap, after.profit) == (50, None, 45)
+
+
+def test_a_bet_in_your_own_words_keeps_its_pick_as_typed_and_can_go_without_its_line(
+    bets: Bets, settings: Settings
+) -> None:
+    write_log(settings.bets_file, [open_bet(event="Cowboys at Chiefs", event_id=None)])
+
+    code = bets("edit", "1", "--pick", "Dallas", "--clear", "point")
+
+    assert code == 0
+    (after,) = read_log(settings.bets_file)
+    assert (after.selection, after.point) == ("Dallas", None)
+
+
+@pytest.mark.parametrize(
+    "odd",
+    [
+        # Placed in play, as an imported bet or one whose game moved earlier can be.
+        {"placed": SUNDAY.replace(hour=13, minute=5)},
+        {"market": "h2h", "point": 0},
+        {"kickoff": None},
+    ],
+    ids=["placed in play", "a moneyline with a line", "no kickoff"],
+)
+def test_what_a_bet_could_not_be_corrected_to_does_not_stop_it_being_corrected(
+    bets: Bets, settings: Settings, odd: dict[str, Any]
+) -> None:
+    write_log(settings.bets_file, [settled_bet("won", **odd)])
+    bets.at(SUNDAY + timedelta(days=1))
+    placed = ("--placed", "2026-12-10T15:00") if "kickoff" in odd else ()
+
+    code = bets("edit", "1", "--stake", "25", *placed, "--reason", "typed it wrong")
+
+    assert code == 0
+    assert read_log(settings.bets_file)[0].stake == 25
+
+
 def test_an_imported_bet_s_pick_stays_as_typed_when_its_game_names_no_two_teams(
     bets: Bets, settings: Settings
 ) -> None:
@@ -2513,6 +2559,33 @@ def test_a_correction_is_held_against_the_rules_without_the_stake_it_replaces(
     assert "bankroll" not in within
     # The same stake is now the owner's own money, past what the limit leaves.
     assert "This stake is over your bankroll rules: " in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("logged", "correction"),
+    [
+        (open_bet(stake=50), ("--note", "Made up")),
+        (settled_bet("won", stake=5), ("--stake", "50", "--reason", "typed it wrong")),
+    ],
+    ids=["the stake it had", "a settled bet"],
+)
+def test_a_correction_that_puts_nothing_more_at_risk_is_not_held_against_the_rules(
+    bets: Bets,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    logged: Bet,
+    correction: tuple[str, ...],
+) -> None:
+    settings.bankroll_file.write_text(
+        "budget = 100\nmax_stake = 10\nloss_limit = 20\n", encoding="utf-8"
+    )
+    write_log(settings.bets_file, [logged])
+    bets.at(SUNDAY + timedelta(days=1))
+
+    code = bets("edit", "1", *correction)
+
+    assert code == 0
+    assert "bankroll" not in capsys.readouterr().out
 
 
 def test_a_bet_corrected_is_not_added_again_by_importing_the_file_it_came_from(
@@ -3817,14 +3890,17 @@ UNLISTED = {"market": "player_pass_yds", "selection": "Over", "point": 250.5}
         (UNLISTED | {"book": "draftkings", "player": "Quinn Backer"}, ("--book", "fanduel")),
         (UNLISTED | {"player": "Other Backer"}, ("--player", "Quinn Backer")),
         ({"market": "h2h", "selection": "Nobody", "point": None}, ("--pick", "chiefs")),
+        ({"market": "alternate_totals", "selection": "Over", "point": 25.5}, ("--point", "52.5")),
     ],
-    ids=["book", "player", "pick"],
+    ids=["book", "player", "pick", "line"],
 )
 def test_the_watch_reads_a_bet_corrected_to_what_the_book_lists(
     bets: Bets, settings: Settings, logged: dict[str, Any], correction: tuple[str, str]
 ) -> None:
     write_log(settings.bets_file, [open_bet(**logged)])
     bets.at(SUNDAY.replace(minute=50))
+    if logged["market"] == "alternate_totals":
+        bets.odds_api.routes[EVENT_ODDS_PATH] = alternate_totals_json((52.5, 3.3, 1.33))
     watcher = a_watch(bets, settings, bets.odds_api.client(), [], props=True)
 
     # The book has no price for it as it was typed, so the watch is done with it.
@@ -3888,6 +3964,25 @@ class Meantime(AddsABet):
     def odds(self, sport: str, markets: Sequence[str], books: Sequence[str]) -> list[Event]:
         self._change()
         return self.source.odds(sport, markets, books)
+
+
+def test_the_watch_does_not_read_a_parlay_s_leg_again_when_only_the_parlay_is_renamed(
+    bets: Bets, settings: Settings
+) -> None:
+    legs = two_legs(SUNDAY + timedelta(minutes=30), SUNDAY + timedelta(hours=8))
+    write_log(settings.bets_file, [open_bet(**legs)])
+    bets.at(SUNDAY.replace(minute=50))
+    watcher = a_watch(bets, settings, bets.odds_api.client(refresh=True), [])
+
+    # The provider lists neither made-up game, so the watch is done with the leg due.
+    missed = watcher.step()
+    used = bets.odds_api.used
+    code = bets("edit", "1", "--pick", "The two of them")
+    after = watcher.step()
+
+    assert (missed, code) == (timedelta(0), 0)
+    assert after > timedelta(0)
+    assert bets.odds_api.used == used
 
 
 @pytest.mark.parametrize("listing", [True, False], ids=["the games", "the prices"])
