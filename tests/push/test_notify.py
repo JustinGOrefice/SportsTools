@@ -286,6 +286,37 @@ def test_a_device_whose_push_service_takes_no_more_for_now_says_how_long_to_wait
     assert "made-up" not in repr(sent)
 
 
+def test_a_503_asks_the_watch_to_wait_only_with_a_retry_after(store: Store) -> None:
+    store.save_device(PHONE, NOW)
+    store.save_device(LAPTOP, NOW)
+    services = PushServices(phone=503, laptop=503)
+    services.headers = {LAPTOP.endpoint: {"Retry-After": "120"}}
+
+    sent = notifier(store, services).send(NOTE, timedelta(hours=1))
+
+    # Both are to send it to again, and the laptop alone no sooner than 2 minutes on, as
+    # with a 429, as the owner chose on 2026-12-22.
+    unavailable = "its push service answered HTTP 503"
+    assert sent == Sent(
+        f"Not sent: {unavailable}; {unavailable}.",
+        again=True,
+        failed=(PHONE.endpoint, LAPTOP.endpoint),
+        busy=((LAPTOP.endpoint, timedelta(minutes=2)),),
+    )
+
+
+def test_a_401_is_a_refusal_for_good(store: Store) -> None:
+    store.save_device(PHONE, NOW)
+
+    sent = notifier(store, PushServices(phone=401)).send(NOTE, timedelta(hours=1))
+
+    assert sent == Sent(
+        "Not sent: its push service answered HTTP 401, which refused the service's signature: "
+        "if the key was replaced, turn notifications off and on again on that device.",
+        refused=(PHONE.endpoint,),
+    )
+
+
 def test_without_devices_or_a_store_nothing_is_sent(store: Store) -> None:
     services = PushServices()
 

@@ -305,16 +305,19 @@ def test_a_subscription_that_has_ended_is_gone(status: int) -> None:
     ("status", "reason"),
     [
         (500, "its push service answered HTTP 500"),
+        # With no Retry-After it can read, a 503 is a failure like any other.
         (503, "its push service answered HTTP 503"),
         # What another answer means is each push service's own, and some pass, so each is
         # tried again.
         (301, "its push service answered HTTP 301"),
-        (401, "its push service answered HTTP 401"),
         (406, "its push service answered HTTP 406"),
     ],
 )
-def test_an_answer_that_may_pass_is_one_to_try_again(status: int, reason: str) -> None:
-    delivery = deliver(PushService(status))
+@pytest.mark.parametrize("headers", [{}, {"Retry-After": "soon"}])
+def test_an_answer_that_may_pass_is_one_to_try_again(
+    status: int, reason: str, headers: dict[str, str]
+) -> None:
+    delivery = deliver(PushService(status, headers=headers))
 
     assert delivery == Delivery(Outcome.FAILED, reason)
 
@@ -323,6 +326,15 @@ def test_an_answer_that_may_pass_is_one_to_try_again(status: int, reason: str) -
     ("status", "reason"),
     [
         (400, "its push service answered HTTP 400, which could not read the request"),
+        # This sender signs every request, so a 401 is a signature the push service would
+        # not take, as the owner chose on 2026-12-22.
+        (
+            401,
+            (
+                "its push service answered HTTP 401, which refused the service's signature: if "
+                "the key was replaced, turn notifications off and on again on that device"
+            ),
+        ),
         (
             403,
             (
@@ -359,6 +371,31 @@ def test_a_push_service_that_takes_no_more_for_now_says_how_long_to_wait(
     delivery = deliver(PushService(429, headers=headers))
 
     assert delivery == Delivery(Outcome.BUSY, SLOW_DOWN, wait)
+
+
+def test_a_retry_after_is_read_only_with_a_429_or_a_503() -> None:
+    delivery = deliver(PushService(500, headers={"Retry-After": "120"}))
+
+    assert delivery == Delivery(Outcome.FAILED, "its push service answered HTTP 500")
+
+
+@pytest.mark.parametrize(
+    ("retry_after", "wait"),
+    [
+        ("120", timedelta(minutes=2)),
+        ("Fri, 11 Dec 2026 14:50:00 GMT", timedelta(minutes=10)),
+        # A time it names, even now or past, asks the watch to wait until the next try.
+        ("0", timedelta(0)),
+        ("Thu, 10 Dec 2026 14:40:00 GMT", timedelta(0)),
+    ],
+)
+def test_a_push_service_unavailable_for_a_time_it_names_asks_the_watch_to_wait(
+    retry_after: str, wait: timedelta
+) -> None:
+    delivery = deliver(PushService(503, headers={"Retry-After": retry_after}))
+
+    # As a 429 does, as the owner chose on 2026-12-22.
+    assert delivery == Delivery(Outcome.BUSY, "its push service answered HTTP 503", wait)
 
 
 @pytest.mark.parametrize(

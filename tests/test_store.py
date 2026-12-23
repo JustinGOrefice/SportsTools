@@ -221,6 +221,29 @@ def test_a_notification_taken_out_of_those_kept_is_no_longer_found(store: Store)
     assert Store(store.path).sent_tags("lineup-2026-15-") == ["lineup-2026-15-owed-y"]
 
 
+def test_a_tag_kept_in_place_of_others_leaves_it_alone_of_them(store: Store) -> None:
+    store.save_sent("lineup-2026-15-wait-a-100", NOW)
+    store.save_sent("lineup-2026-15-wait-a-200", NOW)
+    store.save_sent("lineup-2026-15-wait-b-100", NOW)
+    # As a pattern, `_` would match any letter.
+    store.save_sent("lineup-2026-15-wait_a-100", NOW)
+
+    later = NOW + timedelta(minutes=5)
+    store.save_sent("lineup-2026-15-wait-a-50", later, replacing="lineup-2026-15-wait-a-")
+
+    found = Store(store.path).sent_tags("lineup-2026-15-")
+    assert found == [
+        "lineup-2026-15-wait-a-50",
+        "lineup-2026-15-wait-b-100",
+        "lineup-2026-15-wait_a-100",
+    ]
+    assert store.sent_at("lineup-2026-15-wait-a-50") == later
+    # Kept again in place of itself, it is kept once, with the later time.
+    store.save_sent("lineup-2026-15-wait-a-50", NOW, replacing="lineup-2026-15-wait-a-")
+    assert store.sent_tags("lineup-2026-15-wait-a-") == ["lineup-2026-15-wait-a-50"]
+    assert store.sent_at("lineup-2026-15-wait-a-50") == NOW
+
+
 def test_the_tags_kept_for_a_week_are_found_by_how_they_begin(store: Store) -> None:
     for tag in [
         "lineup-2026-15-round-1797556500",

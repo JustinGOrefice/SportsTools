@@ -479,7 +479,7 @@ def test_a_device_gone_while_the_store_cannot_be_written_gets_each_alert_sent_on
     def client() -> httpx.Client:
         return httpx.Client(transport=httpx.MockTransport(answer))
 
-    def unwritable(*_: object) -> None:
+    def unwritable(*_: object, **__: object) -> None:
         raise StoreError(UNUSABLE)
 
     monkeypatch.setattr(notify, "open_http", client)

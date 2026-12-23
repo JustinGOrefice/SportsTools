@@ -4,11 +4,11 @@ The devices are kept in the store, so the web service, which adds and removes th
 the watch, which sends to them, can run apart, as they do on the server. A device whose
 push service says its subscription has ended is taken out of the store, or, while the store
 cannot be written, at a later send that can. What came of a send names the devices it
-reached, those whose push service could not take it, so the alerts watch can send those it
-again, alone, those whose push service refused it for good, which it does not, and those
-that had turned notifications off, which it sends nothing more. Of those whose push service
-could not take it, it names apart those whose push service takes no more for now, with how
-long it asked the watch to wait, when it said.
+reached, those whose push service could not take it, so the alerts and digest watches can
+send those it again, alone, those whose push service refused it for good, which they do not,
+and those that had turned notifications off, which they send nothing more. Of those whose
+push service could not take it, it names apart those whose push service asked the watch to
+wait, with how long, when it said.
 """
 
 import json
@@ -88,21 +88,21 @@ class Sent:
     # and the watch keeps each only as a digest.
     endpoints: tuple[str, ...] = field(default=(), repr=False)
     # The endpoints of the devices whose push services could not take it, as when one
-    # answered HTTP 500 or 429, so the alerts watch can send it to them again. A device that
+    # answered HTTP 500 or 429, so the watches can send it to them again. A device that
     # had turned notifications off is not one of them, nor one whose push service refused it
     # for good. Left out of the repr, as above.
     failed: tuple[str, ...] = field(default=(), repr=False)
-    # Of those, the devices whose push services take no more for now (HTTP 429), each with
-    # how long it asked to be left before the next, when its Retry-After said, so the alerts
-    # watch sends them nothing more before then. Left out of the repr, as above.
+    # Of those, the devices whose push services asked to be left for now (HTTP 429, or 503
+    # with a Retry-After), each with how long, when its Retry-After said, so the watches send
+    # them no copy before then. Left out of the repr, as above.
     busy: tuple[tuple[str, timedelta | None], ...] = field(default=(), repr=False)
-    # The endpoints of the devices whose push services refused it for good (HTTP 400, 403 or
-    # 413), as sending it again would get the same answer, so the alerts watch does not.
+    # The endpoints of the devices whose push services refused it for good (HTTP 400, 401,
+    # 403 or 413), as sending it again would get the same answer, so the watches do not.
     # Left out of the repr, as above.
     refused: tuple[str, ...] = field(default=(), repr=False)
     # The endpoints of the devices that had turned notifications off, whether or not they
-    # could be taken out of the store, so the alerts watch sends them nothing more at the
-    # same try. Left out of the repr, as above.
+    # could be taken out of the store, so the watches send them nothing more at the same
+    # try. Left out of the repr, as above.
     gone: tuple[str, ...] = field(default=(), repr=False)
 
 

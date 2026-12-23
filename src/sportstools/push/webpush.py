@@ -79,14 +79,22 @@ MOST_OCTETS = RECORD_SIZE - _HEADER - 1 - _TAG
 GONE = frozenset({404, 410})
 
 # What a push service answers for a request that sending again cannot change, as the owner
-# chose on 2026-12-22: one it cannot read (400), one signed with a key other than the one the
-# device subscribed for (403), or one too long (413). Every request for a notification is
-# made the same way, so the same one sent again gets the same answer.
-REFUSED = frozenset({400, 403, 413})
+# chose on 2026-12-22: one it cannot read (400), one whose signature it refused (401), one
+# signed with a key other than the one the device subscribed for (403), or one too long
+# (413). Every request for a notification is made the same way, so the same one sent again
+# gets the same answer. RFC 8292 has a 401 for a request with no signature, and this sender
+# signs every one, so a 401 here is a push service's own word for a signature it would not
+# take.
+REFUSED = frozenset({400, 401, 403, 413})
 
 # What a push service answers while it takes no more notifications for the device (RFC
 # 8030), with a Retry-After header that may say how long to wait before the next.
 BUSY = 429
+# What a push service answers while it cannot take notifications for now (RFC 9110), with a
+# Retry-After header that may say for how long. With one, it asks the watch to wait, as a 429
+# does, as the owner chose on 2026-12-22; with none, it is a failure like any other, tried
+# again at the next try.
+UNAVAILABLE = 503
 
 # The longest wait a Retry-After is taken to ask for. No notification is of use for longer,
 # so a longer one comes to the same.
@@ -95,6 +103,10 @@ LONGEST_WAIT = timedelta(days=7)
 # What a push service's refusal means, where it says more than its status.
 _REFUSALS = {
     400: "which could not read the request",
+    401: (
+        "which refused the service's signature: if the key was replaced, turn notifications "
+        "off and on again on that device"
+    ),
     403: (
         "which refused the service's key: if the key was replaced, turn notifications off "
         "and on again on that device"
@@ -283,8 +295,9 @@ class Outcome(StrEnum):
     GONE = "gone"
     # The push service refused it for good (REFUSED), so it is not sent to the device again.
     REFUSED = "refused"
-    # The push service takes no more notifications for the device for now (BUSY), so it is
-    # sent nothing more before the time it asked for, if it said.
+    # The push service asked the watch to wait before it sends the device more (BUSY, or
+    # UNAVAILABLE with a Retry-After), so it is sent no copy before the time it asked for, or,
+    # when it said none, before the next try.
     BUSY = "busy"
     # Anything else, such as an HTTP 500 or no answer, which a later try may get past.
     FAILED = "failed"
@@ -296,7 +309,7 @@ class Delivery:
     # Why it failed, as the end of a sentence: "its push service answered HTTP 500".
     reason: str = ""
     # For BUSY, how long the push service asked to be left before the next notification, when
-    # its Retry-After said.
+    # its Retry-After said: always, for an UNAVAILABLE.
     wait: timedelta | None = None
 
 
@@ -365,9 +378,10 @@ def send(  # noqa: PLR0913 - what one request needs, each named
         reason += f", {_REFUSALS[status]}"
     if status in REFUSED:
         return Delivery(Outcome.REFUSED, reason)
-    if status == BUSY:
+    if status in {BUSY, UNAVAILABLE}:
         wait = retry_after(response.headers.get("Retry-After", ""), now)
-        return Delivery(Outcome.BUSY, reason, wait)
+        if status == BUSY or wait is not None:
+            return Delivery(Outcome.BUSY, reason, wait)
     # Any other answer is tried again, as is one that never came: what another 4xx means is
     # each push service's own, and some pass, as Microsoft's 406 for a sender it is holding
     # back, so taking one as final could lose an alert that a later try would get through.

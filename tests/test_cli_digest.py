@@ -28,7 +28,7 @@ from tests.fakes import (
     standard_sleeper,
 )
 from tests.push.test_webpush import decrypt
-from tests.test_cli_alerts_watch import KICKOFF, PHONE, Clock, PushService
+from tests.test_cli_alerts_watch import KICKOFF, PHONE, TABLET, Clock, PushService
 from tests.test_cli_matchups import ATTRIBUTION, FRIDAY, RIVAL_STARTERS, with_rival
 from tests.test_cli_playoffs import BRACKET, FINAL, later_weeks
 
@@ -294,6 +294,46 @@ def test_the_watch_sends_it_before_the_first_kickoff_and_never_twice(
 
     assert f"{HEADING}:" not in capsys.readouterr().out
     assert len(push_service.requests) == 1
+
+
+def test_the_watch_sends_a_device_whose_push_service_failed_it_again_alone(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    store(settings).save_device(PHONE, FRIDAY)
+    store(settings).save_device(TABLET, FRIDAY + timedelta(minutes=1))
+    # The tablet's push service cannot take it at 10:00.
+    push_service.failures = {TABLET.endpoint: 1}
+
+    code = watch(sleeper, settings, monkeypatch)
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert (
+        f"{HEADING}:\n{TITLE}\n{LINE}\n"
+        "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 500. Tried again "
+        "for 1 device in 5 minutes.\n"
+        "Next digest at Sun Dec 20, 10:05 AM EST, before the week's first kickoff at Sun Dec 20, "
+        "1:00 PM EST.\n"
+        "The week 15 digest at Sun Dec 20, 10:05 AM EST, before the first kickoff at Sun Dec 20, "
+        "1:00 PM EST, again, for 1 device whose push service could not take it:\n"
+        f"{TITLE}\n{LINE}\nSent to 1 device.\n"
+    ) in out
+    phone = [request for request in push_service.requests if str(request.url) == PHONE.endpoint]
+    tablet = [request for request in push_service.requests if str(request.url) == TABLET.endpoint]
+    assert len(phone) == 1
+    # The same digest, held until the kickoff, 5 minutes less long.
+    assert [request.headers["TTL"] for request in tablet] == ["10800", "10500"]
+    assert [json.loads(decrypt(request.content))["tag"] for request in tablet] == [
+        "digest-2026-15",
+        "digest-2026-15",
+    ]
+    assert store(settings).sent_at("digest-2026-15") == DUE
+    assert store(settings).sent_tags("digest-2026-15-owed-") == []
+    assert "made-up" not in out
 
 
 def test_without_a_key_the_watch_prints_the_digest(
