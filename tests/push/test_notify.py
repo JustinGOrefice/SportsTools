@@ -106,6 +106,8 @@ def test_a_device_that_turned_notifications_off_is_taken_out(store: Store) -> No
         "Sent to 1 device. 1 device had turned notifications off, so it is no longer sent to.",
         reached=1,
         endpoints=(LAPTOP.endpoint,),
+        # Named, so the alerts watch sends it nothing more at the same try.
+        gone=(PHONE.endpoint,),
     )
     assert store.devices() == [LAPTOP]
 
@@ -118,7 +120,8 @@ def test_with_every_device_gone_nothing_was_sent(store: Store) -> None:
 
     assert sent == Sent(
         "Not sent to any device. 2 devices had turned notifications off, so they are no "
-        "longer sent to."
+        "longer sent to.",
+        gone=(PHONE.endpoint, LAPTOP.endpoint),
     )
     assert store.devices() == []
 
@@ -145,6 +148,8 @@ def test_a_device_gone_while_the_store_cannot_be_written_hides_no_send(tmp_path:
         "notification tries to take it out again.",
         reached=1,
         endpoints=(PHONE.endpoint,),
+        # Named all the same: its subscription has ended, taken out or not.
+        gone=(LAPTOP.endpoint,),
     )
     assert store.devices() == [PHONE, LAPTOP]
 
@@ -160,7 +165,8 @@ def test_devices_gone_that_cannot_be_taken_out_are_not_tried_again(tmp_path: Pat
     assert sent == Sent(
         "Not sent to any device. 2 devices had turned notifications off, but they cannot be "
         "taken out now (the store at /data could not be used (OperationalError)), so the next "
-        "notification tries to take them out again."
+        "notification tries to take them out again.",
+        gone=(PHONE.endpoint, LAPTOP.endpoint),
     )
 
 
@@ -208,8 +214,11 @@ def test_each_device_is_named_by_what_came_of_it(store: Store) -> None:
         "notifications off, so it is no longer sent to.",
         again=True,
         failed=(LAPTOP.endpoint,),
+        gone=(PHONE.endpoint,),
     )
     assert store.devices() == [LAPTOP]
+    # Those gone are left out of the repr too.
+    assert "made-up" not in repr(sent)
 
 
 def test_when_no_device_got_it_a_later_try_may_do_better(store: Store) -> None:

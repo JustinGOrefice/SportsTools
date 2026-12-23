@@ -387,16 +387,20 @@ Sent to 1 device.
 - When a device's push service cannot take a notification, as when it answers with an error
   or cannot be reached, the device is sent it again at the next try, 5 minutes later, to it
   alone, or with the devices that missed the same, as the owner chose on 2026-12-22. The
-  copy has the same title and tag, so on the phone it takes the place of the first if that
-  came after all, and is held until the same time. An alert fixed since is left out, and a
-  notification whose alerts are all fixed is not sent again. A notification of alerts with a
-  game is tried until the round's first kickoff, and one with no game, of use all week, at
-  each try of the round and then at each later check and its tries, until the week's last
-  kickoff. The devices that had it get nothing more, and a device that turned notifications
-  off is not sent it again. Each try's line says what went to how many devices and why some
+  copy has the same tag, and the same title but for the count when an alert was fixed since,
+  so on the phone it takes the place of the first if that came after all, and is held until
+  the same time. An alert fixed since is left out, and a notification whose alerts are all
+  fixed is not sent again. A notification of alerts with a game is tried until the round's
+  first kickoff, and one with no game, of use all week, at each try of the round and then at
+  each later check and its tries, until the week's last kickoff. The devices that had it get
+  nothing more, and a device that turned notifications off is not sent it again, nor
+  anything more at that try. Each try's line says what went to how many devices and why some
   did not, then "Tried again for 1 device in 5 minutes.", "Tried again for 1 device at the
-  next check." or, with no try left, "Not sent to 1 device before this kickoff." A copy's
-  line begins "again, for 1 device whose push service could not take it:".
+  next check." or, with no try left, "Not sent to 1 device before this kickoff." or "Not
+  sent to 1 device, since no check is left this week." A copy's line begins "again, for 1
+  device whose push service could not take it:". While the devices cannot be read, the line
+  shows each copy as not sent, and while the lineups cannot be read, it says "What 1 device
+  is owed is tried again in 5 minutes."
 - The lineups are read from Sleeper again at each check. The injury statuses are as old as
   Sleeper's player list, which is fetched at most once a day. With `refresh --watch`
   running, as on the server, it is fetched at 11:40 AM each day, so the check before the
@@ -404,32 +408,38 @@ Sent to 1 device.
   Check the latest news all the same.
 - When nflverse cannot be reached, the schedule it downloaded last stands in, if it is under
   a week old. When Sleeper cannot be reached, or the devices cannot be read, it tries again
-  5 minutes later, with three tries for each round at most, all before its kickoff. Of a
-  round's two notifications, the second waits for that try when the first could not be sent,
-  or goes anyway if no try is left, and one that went is not sent again. Alerts with no game
-  that no try of the round could send are tried again before the next round, and one found
-  at a later check comes as a notification of its own, so it does not take the place of one
-  sent before. It takes no `--week` or `--season`, and it reads the week again every 30
-  minutes, so it moves on to the next week by itself.
+  5 minutes later, with three tries for each round at most, all before its kickoff. While a
+  device is owed a notification, its tries go on after those, until the kickoff, and read
+  the lineups again, but send only what devices are owed, so the line after the third says
+  "The round's alerts are not tried again before this kickoff." Of a round's two
+  notifications, the second waits for that try when the first could not be sent, or goes
+  anyway if no try is left, and one that went is not sent again. Alerts with no game that no
+  try of the round could send are tried again before the next round, and one found at a
+  later check comes as a notification of its own, so it does not take the place of one sent
+  before. It takes no `--week` or `--season`, and it reads the week again every 30 minutes,
+  so it moves on to the next week by itself.
 - The store keeps what reached a device or is owed to one: each alert, each round once its
   check sent something that did, and, for the week, each device that was sent its alerts
   with no game and each notification a device is owed until it has it, by a digest of the
   device's address at its push service, never the address. So a watch started again, as a
   deploy does, sends no device an alert with no game it was kept as having had, and no
-  round's notification twice, and sends a device what it is owed, to it alone, at once,
-  unless what was sent could not be kept. A starter who is still flagged is sent again
-  before his own game all the same, as above. What reached no device and is owed to none is
-  not kept, as with the digest, so a round that sent nothing, or nothing that reached a
-  device, is checked again by a watch started before its kickoff, which sends only what no
-  device has got. An alert with no game that reached no device, as when none had
+  round's notification twice, and sends a device what it is owed, to it alone, at its next
+  try or check, unless what was sent could not be kept. A starter who is still flagged is
+  sent again before his own game all the same, as above. What reached no device and is owed
+  to none is not kept, as with the digest, so a round that sent nothing, or nothing that
+  reached a device, is checked again by a watch started before its kickoff, which sends only
+  what no device has got. An alert with no game that reached no device, as when none had
   notifications on, is kept once a device turned on since gets it. A watch started between a
   round's tries checks it at once, with its three tries afresh. When what was sent cannot be
   kept, the line it prints says so, and it is kept at the next check that can. What a device
   is owed is kept before the round and the devices, so a store that fails between them
-  leaves the watch started again to send a notification twice, not to lose it. While the
-  store cannot be read, a round due then is checked and printed but not sent, since what was
-  sent before cannot be known, and tried again 5 minutes later, as when the devices cannot
-  be read. While the devices cannot be read, the line says so, one turned on since waits for
+  leaves the watch started again to send a notification twice, not to lose it. A
+  notification sent anew that holds every alert a device is owed settles it, so the device
+  gets no older copy after it, and one under the same tag that holds fewer, as a round sent
+  anew without the alerts kept as sent, is followed by a copy with the rest. While the store
+  cannot be read, a round due then is checked and printed but not sent, since what was sent
+  before cannot be known, and tried again 5 minutes later, as when the devices cannot be
+  read. While the devices cannot be read, the line says so, one turned on since waits for
   the next check, and one owed a notification for the next try.
 - Without a key for notifications it only prints what it would send, and leaves the store
   alone, so one that cannot be read holds nothing back.

@@ -421,19 +421,24 @@ def test_a_device_gone_while_the_store_cannot_be_written_gets_each_alert_sent_on
         "it out again."
     )
     # The phone got both, so neither is tried again: each try's alerts with no game would
-    # have a tag of their own, and stay on the phone beside the last.
+    # have a tag of their own, and stay on the phone beside the last. The tablet, found gone
+    # by the first, is sent nothing more at that check.
     assert (
         "1 lineup alert for week 15\n"
         "Synthetic League, FLEX: Nobody starts here.\n"
         f"Sent to 1 device. {gone}\n"
         "1 lineup alert before Sun 1:00 PM EST\n"
         "Synthetic League, QB: Quinn Backer is listed Out.\n"
-        f"Sent to 1 device. {gone}\n"
+        "Sent to 1 device.\n"
         "What was sent cannot be kept (the store at /data could not be used "
         "(OperationalError)), so the watch started again may send it again.\n"
     ) in out
     assert "Tried again" not in out
-    assert [str(request.url) for request in requests] == [PHONE.endpoint, TABLET.endpoint] * 2
+    assert [str(request.url) for request in requests] == [
+        PHONE.endpoint,
+        TABLET.endpoint,
+        PHONE.endpoint,
+    ]
 
 
 def test_a_watch_started_again_before_the_kickoff_does_not_send_the_round_again(

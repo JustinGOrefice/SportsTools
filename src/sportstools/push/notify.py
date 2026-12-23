@@ -4,8 +4,8 @@ The devices are kept in the store, so the web service, which adds and removes th
 the watch, which sends to them, can run apart, as they do on the server. A device whose
 push service says its subscription has ended is taken out of the store, or, while the store
 cannot be written, at a later send that can. What came of a send names the devices it
-reached and those whose push service could not take it, so the alerts watch can send those
-it again, alone; a device that had turned notifications off is neither.
+reached, those whose push service could not take it, so the alerts watch can send those it
+again, alone, and those that had turned notifications off, which it sends nothing more.
 """
 
 import json
@@ -87,6 +87,10 @@ class Sent:
     # answered HTTP 500, so the alerts watch can send it to them again. A device that had
     # turned notifications off is not one of them. Left out of the repr, as above.
     failed: tuple[str, ...] = field(default=(), repr=False)
+    # The endpoints of the devices that had turned notifications off, whether or not they
+    # could be taken out of the store, so the alerts watch sends them nothing more at the
+    # same try. Left out of the repr, as above.
+    gone: tuple[str, ...] = field(default=(), repr=False)
 
 
 def _devices(count: int) -> str:
@@ -184,6 +188,7 @@ class Notifier:
         gone = _Gone()
         failures: list[str] = []
         failed: list[str] = []
+        ended: list[str] = []
         with self._http() as http:
             for device in devices:
                 delivery = send(
@@ -198,6 +203,7 @@ class Notifier:
                 if delivery.outcome is Outcome.SENT:
                     reached.append(device.endpoint)
                 elif delivery.outcome is Outcome.GONE:
+                    ended.append(device.endpoint)
                     try:
                         self._store.remove_device(device.endpoint)
                     except StoreError as error:
@@ -218,4 +224,5 @@ class Notifier:
             reached=sent,
             endpoints=tuple(reached),
             failed=tuple(failed),
+            gone=tuple(ended),
         )

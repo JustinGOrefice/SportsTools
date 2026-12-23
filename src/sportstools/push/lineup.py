@@ -119,6 +119,11 @@ def due(report: AlertReport, slate: Slate, sent: Collection[Key]) -> list[Due]:
     ]
 
 
+def found(report: AlertReport) -> frozenset[Key]:
+    """Every alert the report lists, by key."""
+    return frozenset(item.key for item in _alerts(report))
+
+
 def still_found(report: AlertReport, keys: Sequence[Key]) -> list[Due]:
     """Those of the alerts `keys` that the report still lists, in their order. One fixed
     since is left out."""

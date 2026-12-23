@@ -17,7 +17,8 @@ When Sleeper, nflverse or the devices cannot be read, the check is tried again 5
 later, up to TRIES tries in all, while the round has yet to kick off. Of a round's two
 notifications, the second waits for that try when the first could not be sent, unless no
 try of the round is left, when it is sent anyway. Alerts with no game that no try could send
-are due again before the next round.
+are due again before the next round. While a device is owed a notification, as below, the
+tries go on after those for what it is owed alone, and the line says so.
 
 A device whose push service cannot take a notification is owed it, whether or not the push
 services of the others took it, as the owner chose on 2026-12-22. At the next try, 5
@@ -28,8 +29,12 @@ the device has it: for a notification of alerts with a game, until the round's f
 kickoff, and for one with no game, which is of use all week, at the round's tries and then
 at each later check and its tries, until the week's last kickoff. One with no alert left,
 or whose device turned notifications off, is owed no more, and the devices that had it get
-nothing more. The line for each try says what went to how many devices, why some did not
-get it, and when they are tried again, or that they are not.
+nothing more. A device found at a try to have turned notifications off is sent nothing more
+at that try. A notification that reaches a device, or that its push service could not take,
+settles what the device was owed of which it holds every alert still found, and one with the
+same tag that holds fewer, which would take the place of the one owed on a phone, is
+followed by a copy with the rest. The line for each try says what went to how many devices,
+why some did not get it, and when they are tried again, or that they are not.
 
 The store keeps the alerts that reached a device or are owed to one, the rounds done with
 once something of theirs did, and what each device is owed until it has it, so the watch
@@ -75,6 +80,7 @@ from sportstools.push.lineup import (
     catch_up,
     due,
     earlier,
+    found,
     notifications,
     resent,
     slates,
@@ -329,11 +335,25 @@ class _Try:
             return "Tried again for {} at the next check."
         return "Not sent to {}, since no check is left this week."
 
+    def waits(self, until: datetime) -> str:
+        """What comes of a notification devices are owed, of use until `until`, that this
+        try could not build, as when the lineups cannot be read: as `fate` says, in a
+        sentence with `{}` for how many devices are owed it."""
+        if self.another:
+            return f"What {{}} owed is tried again in {minutes(RETRY)}."
+        if until <= self.slate.first:
+            return "What {} owed is not sent before this kickoff."
+        if self.slate.last < self.last:
+            return "What {} owed is tried again at the next check."
+        return "What {} owed is not sent, since no check is left this week."
+
 
 @dataclass
 class _Sends:
     """What a try's notifications came to."""
 
+    # Every alert the try's check found, by key.
+    found: frozenset[Key] = frozenset()
     # What to print of each.
     shown: list[str] = field(default_factory=list)
     # The round's notifications that could not be sent and that no device is owed, as when
@@ -351,8 +371,14 @@ class _Sends:
     blocked: Sent | None = None
     unreadable: StoreError | None = None
     said: bool = False
-    # What devices were owed at this try, which it does not send them again.
+    # What devices were owed at this try, which it does not send them again, and what those
+    # that a notification reached are owed still, as when it held fewer alerts than one they
+    # were owed under its tag, which it sends them with what they were owed before.
     owing: list[Owed] = field(default_factory=list)
+    short: list[Owed] = field(default_factory=list)
+    # The endpoints of the devices that had turned notifications off, which this try sends
+    # nothing more.
+    gone: set[str] = field(default_factory=set)
 
 
 class AlertWatch:
@@ -493,7 +519,8 @@ class AlertWatch:
         self._done |= kept.done
         self._sent |= kept.sent
         self._had |= kept.had
-        self._owed += [owed for owed in kept.owed if owed not in self._owed]
+        # Nothing is owed before now: while the store is unread, nothing is sent.
+        self._owed += kept.owed
         self._unread = False
         return None
 
@@ -501,7 +528,7 @@ class AlertWatch:
         """The round to try next, and when: the first yet to kick off that is not done with,
         or, while a device is owed a notification, that is, until its tries are over. None
         when no round of the week is left to try."""
-        owes = any(owed.until > now for owed in self._owed)
+        owes = self._owes(now)
         for slate in rounds:
             if slate.first <= now or (self._finished(slate) and not owes):
                 continue
@@ -561,22 +588,40 @@ class AlertWatch:
         self, sends: _Sends, batch: Batch, at: _Try, reached: Sequence[str], failed: Sequence[str]
     ) -> list[Owed]:
         """After a notification went to devices, by name, before the round now tried: those
-        it `reached` are owed one with its tag no more, and those in `failed`, whose push
-        services could not take it, are owed this one, in place of one with its tag owed
-        before. So a watch started again after a store failed to keep what a check sent, and
-        that sends it to every device anew, sends no device an older copy after it. What
-        they are now owed, which this try does not send them again."""
+        it `reached`, and those in `failed`, whose push services could not take it, are owed
+        no more what they were owed before of which it holds every alert still found, so no
+        copy brings them an alert twice, or one older than this one. One owed under its tag,
+        which this one takes the place of on a phone, is owed no more either, but what of it
+        this one leaves out is added to it: as when a watch started again after a store
+        failed to keep a round sends it anew without the alerts kept as sent. So those in
+        `failed` are owed this one with that, and those it reached are owed this one with
+        that, which this try sends them. What those in `failed` are now owed, which this try
+        does not send them again."""
         tag = batch.notification.tag
-        sent = {*reached, *failed}
-        for owed in [owed for owed in self._owed if owed.tag == tag and owed.device in sent]:
-            self._pay(owed)
-        keys = tuple(item.key for item in batch.alerts)
-        owing = [Owed(name, tag, at.slate.first, batch.until, keys) for name in failed]
-        for owed in owing:
-            self._owed.append(owed)
-            self._hold(owed_tag(*self._week, owed), at.now)
+        keys = [item.key for item in batch.alerts]
+        rest: dict[str, list[Key]] = {}
+        for owed in [owed for owed in self._owed if owed.device in {*reached, *failed}]:
+            left = [key for key in owed.keys if key in sends.found and key not in keys]
+            if owed.tag == tag and left:
+                rest[owed.device] = [*rest.get(owed.device, []), *left]
+            if owed.tag == tag or not left:
+                self._pay(owed)
+        owing = [
+            self._add(name, tag, at, batch.until, [*keys, *rest.pop(name, [])]) for name in failed
+        ]
+        sends.short += [
+            self._add(name, tag, at, batch.until, [*keys, *left]) for name, left in rest.items()
+        ]
         sends.owing += owing
         return owing
+
+    def _add(self, device: str, tag: str, at: _Try, until: datetime, keys: Sequence[Key]) -> Owed:
+        """Owe a device the notification with this tag, of use until `until`, with `keys`,
+        each once, and hold it to keep."""
+        owed = Owed(device, tag, at.slate.first, until, tuple(dict.fromkeys(keys)))
+        self._owed.append(owed)
+        self._hold(owed_tag(*self._week, owed), at.now)
+        return owed
 
     def _pay(self, owed: Owed) -> None:
         """A device is owed a notification no more: it has it, or it is of no more use."""
@@ -622,7 +667,7 @@ class AlertWatch:
                 )
             )
             return
-        sends = _Sends()
+        sends = _Sends(found=found(report))
         # Before the round's notifications go: the alerts with no game found earlier this
         # week, for a device that has not had them.
         missed = earlier(report, self._sent)
@@ -638,10 +683,11 @@ class AlertWatch:
         later = self._tried(at, sends.unsent, last_try=last_try)
         if devices is not None:
             self._catch_up(sends, report, missed, new, at)
-            self._resend(sends, report, owed, devices, at)
-            owed = []
-        unseen = self._unseen(sends, missed, owed, at)
-        notes = self._wrap_up(at, owed)
+        # What devices were owed before this try, and what a notification of it reached them
+        # without.
+        self._resend(sends, report, [*owed, *sends.short], devices, at)
+        unseen = self._unseen(sends, missed, at)
+        notes = self._wrap_up(at, ())
         fresh = sends.targets - self._had
         self._had |= fresh
         kept = self._keep(games, at, sends, fresh, held)
@@ -713,14 +759,16 @@ class AlertWatch:
         service could not take one is owed it. After one that could not be sent, and that
         no device is owed, as when the devices cannot be read, the rest wait for the next
         try, so that what is sent at every try is not sent twice; on the round's last try,
-        with no next one, they go anyway."""
+        with no next one, they go anyway. A device that turned notifications off is sent
+        none after the one that found it so."""
         for batch in batches:
             shown = f"{batch.notification.title}\n{batch.notification.body}"
             if sends.unsent and not last_try:
                 sends.shown.append(f"{shown}\nNot sent, since the notification before it was not.")
                 sends.unsent.append(batch)
                 continue
-            sent = self._deliver(batch, sends, devices)
+            on = None if devices is None else _on(devices, sends.gone)
+            sent = self._deliver(batch, sends, on)
             failed = _named(sent.failed, devices)
             if sent.again and not failed:
                 sends.shown.append(f"{shown}\n{sent.text}")
@@ -752,8 +800,10 @@ class AlertWatch:
         """Send the alerts with no game found earlier this week to the devices that have not
         had them, `new`, such as one that turned notifications on since, and to them alone,
         adding what to print of it, and the devices it went to, to `sends`. A device that
-        has had them gets nothing more, and one whose push service could not take them is
-        owed them."""
+        has had them gets nothing more, nor does one that a notification of this try found to
+        have turned notifications off, and one whose push service could not take them is owed
+        them."""
+        new = _on(new, sends.gone)
         if not missed or not new:
             return
         batch = catch_up(report, missed, at.last)
@@ -775,69 +825,100 @@ class AlertWatch:
         sends: _Sends,
         report: AlertReport,
         owed: Sequence[Owed],
-        devices: Sequence[Subscription],
+        devices: Sequence[Subscription] | None,
         at: _Try,
     ) -> None:
         """Send each device what it was owed before this try, alone, or with the devices
         owed the same, built from the alerts still found, adding what to print of it to
         `sends`. A device that has it is owed it no more, nor is one that has turned
-        notifications off, nor one whose alerts are all fixed."""
-        reachable = {device_name(device.endpoint): device for device in devices}
+        notifications off, nor one whose alerts are all fixed. While the devices cannot be
+        read, `devices` is None, and each is printed as not sent, and owed still."""
+        if devices is None and sends.blocked is None:
+            # With no store, no device is owed anything.
+            return
+        reachable = {device_name(device.endpoint): device for device in devices or ()}
         alike: dict[Owed, list[Owed]] = {}
         # Leaving out what a notification with the same tag got to a device at this try, or
-        # owes it anew.
-        for item in [item for item in owed if item in self._owed and item not in sends.owing]:
-            if item.device in reachable and still_found(report, item.keys):
+        # owes it anew, and each once, as one owed again just as before.
+        for item in [i for i in dict.fromkeys(owed) if i in self._owed and i not in sends.owing]:
+            known = devices is None or item.device in reachable
+            if known and still_found(report, item.keys):
                 alike.setdefault(replace(item, device=""), []).append(item)
             else:
                 self._pay(item)
-        for what, owing in alike.items():
-            # A notification of alerts with a game is owed only before its own round.
-            slate = at.slate if what.first == at.slate.first else Slate((what.first,))
-            batch = resent(report, slate, still_found(report, what.keys), what.until, what.tag)
-            to = [reachable[item.device] for item in owing]
-            sent = self._deliver(batch, sends, to)
-            failed = _missed_by(sent, to)
-            unpaid = [item for item in owing if item.device in failed]
+        for owing in alike.values():
+            if devices is None:
+                self._send_again(sends, report, owing, at, None)
+                continue
+            # Not to a device that a copy before this one found to have turned notifications
+            # off.
+            to = _on([reachable[item.device] for item in owing], sends.gone)
+            names = {device_name(device.endpoint) for device in to}
+            still = [item for item in owing if item.device in names]
             for item in owing:
-                if item not in unpaid:
+                if item not in still:
                     self._pay(item)
-            note = batch.notification
-            lead = _again_for(len(to), first=not sends.shown)
-            text = _joined(sent.text, _fates(unpaid, at))
-            sends.shown.append(f"{lead}\n{note.title}\n{note.body}\n{text}")
+            if still:
+                self._send_again(sends, report, still, at, to)
 
-    def _unseen(
-        self, sends: _Sends, missed: Sequence[Due], untried: Sequence[Owed], at: _Try
-    ) -> str:
-        """While the devices cannot be read and a device may be sent something alone: why,
-        unless a notification's line said so, and when one that has not had the alerts with
-        no game found earlier this week gets them."""
+    def _send_again(
+        self,
+        sends: _Sends,
+        report: AlertReport,
+        owing: Sequence[Owed],
+        at: _Try,
+        to: Sequence[Subscription] | None,
+    ) -> None:
+        """Send the devices in `to` what each of `owing`, one for each, is owed alike, built
+        from its alerts still found, adding what to print of it to `sends`; or, while the
+        devices cannot be read, with `to` None, print it as not sent. A device that has it
+        is owed it no more."""
+        what = owing[0]
+        # A notification of alerts with a game is owed only before its own round.
+        slate = at.slate if what.first == at.slate.first else Slate((what.first,))
+        batch = resent(report, slate, still_found(report, what.keys), what.until, what.tag)
+        # While the devices cannot be read, this says why, and sends nothing.
+        sent = self._deliver(batch, sends, to or [])
+        failed = [item.device for item in owing] if to is None else _missed_by(sent, to)
+        unpaid = [item for item in owing if item.device in failed]
+        for item in owing:
+            if item not in unpaid:
+                self._pay(item)
+        note = batch.notification
+        lead = _again_for(len(owing), first=not sends.shown)
+        text = _joined(sent.text, _fates(unpaid, at))
+        sends.shown.append(f"{lead}\n{note.title}\n{note.body}\n{text}")
+
+    def _unseen(self, sends: _Sends, missed: Sequence[Due], at: _Try) -> str:
+        """While the devices cannot be read and a device that has not had the alerts with no
+        game found earlier this week may be sent them alone: why, unless a notification's
+        line said so, and when it gets them."""
         error = sends.unreadable
-        if error is None or not (missed or untried):
+        if error is None or not missed:
             return ""
-        reason = "" if sends.said else f"The devices cannot be read now ({why(error)})"
-        if not missed:
-            return f"{reason}." if reason else ""
         waits = self._then(at, f"a device that has not had {FOUND_EARLIER}")
-        if not reason:
+        if sends.said:
             return waits[0].upper() + waits[1:]
-        return f"{reason}, so {waits}"
+        return f"The devices cannot be read now ({why(error)}), so {waits}"
+
+    def _owes(self, now: datetime) -> bool:
+        """Whether a device is owed a notification still of use."""
+        return any(owed.until > now for owed in self._owed)
 
     def _wrap_up(self, at: _Try, untried: Sequence[Owed]) -> str:
         """Set when the round is tried next: in RETRY, while it is not done with or a device
         is owed a notification, if that is before its kickoff. With no try of it left, a
         device is owed no more what is of use only until then, nor anything once the week has
         no later round. What to say of `untried`, what devices were owed that this try could
-        not send, unless the line says already that the round is tried again."""
+        not build, as when the lineups cannot be read, unless the line says already that the
+        round is tried again."""
         slate = at.slate
         again = not self._finished(slate)
-        owes = any(owed.until > at.now for owed in self._owed)
-        if at.another and (again or owes):
+        if at.another and (again or self._owes(at.now)):
             self._retry_at[slate.first] = at.now + RETRY
         else:
             self._retry_at[slate.first] = slate.first
-        said = "" if at.another and again else _fates(untried, at)
+        said = "" if at.another and again else _fates(untried, at, waiting=True)
         if not at.another:
             for owed in list(self._owed):
                 if owed.until <= slate.first or slate.last >= at.last:
@@ -848,21 +929,24 @@ class AlertWatch:
         """A sentence on when `device`, which has not had the alerts with no game found
         earlier this week, gets them: at the next check, a try of the round or a later
         round's, or, with no check left this week, not at all."""
-        owes = any(owed.until > at.now for owed in self._owed)
+        owes = self._owes(at.now)
         if not self._finished(at.slate) or (at.another and owes) or at.slate.last < at.last:
             return f"{device} gets them at the next check."
         return f"{device} does not get them, since no check is left this week."
 
     def _deliver(self, batch: Batch, sends: _Sends, to: Sequence[Subscription] | None) -> Sent:
         """Send a notification to the devices in `to`, or to every device when that is None,
-        or say why it was not."""
+        or say why it was not. The devices it finds to have turned notifications off are
+        added to `sends`."""
         if sends.blocked is not None:
             sends.said = True
             return sends.blocked
         try:
-            return self._send(batch.notification, batch.until, to=to)
+            sent = self._send(batch.notification, batch.until, to=to)
         except FAILURES as error:
             return Sent(f"Not sent: the devices cannot be read ({why(error)}).", again=True)
+        sends.gone.update(sent.gone)
+        return sent
 
     def _attempt(self, slate: Slate) -> int:
         """Which try of the round a check of it now is, from 1."""
@@ -882,6 +966,9 @@ class AlertWatch:
             self._retry_at[slate.first] = at.now + RETRY
             return f"Tried again in {minutes(RETRY)}."
         self._done.update(slate.kickoffs)
+        if at.another and self._owes(at.now):
+            # Its tries go on for what devices are owed, which the line says apart.
+            return "The round's alerts are not tried again before this kickoff."
         return "Not tried again before this kickoff."
 
 
@@ -891,6 +978,12 @@ def _named(endpoints: Collection[str], devices: Sequence[Subscription] | None) -
     return [
         device_name(device.endpoint) for device in devices or [] if device.endpoint in endpoints
     ]
+
+
+def _on(devices: Sequence[Subscription], gone: Collection[str]) -> list[Subscription]:
+    """The devices in `devices` but those in `gone`, by endpoint, which had turned
+    notifications off."""
+    return [device for device in devices if device.endpoint not in gone]
 
 
 def _missed_by(sent: Sent, devices: Sequence[Subscription]) -> list[str]:
@@ -906,13 +999,24 @@ def _count(devices: int) -> str:
     return f"{devices} device{'' if devices == 1 else 's'}"
 
 
-def _fates(owed: Iterable[Owed], at: _Try) -> str:
+def _fates(owed: Iterable[Owed], at: _Try, *, waiting: bool = False) -> str:
     """What comes of the notifications in `owed` for their devices, which did not get them
-    at this try: a sentence for each way, with how many devices it is."""
+    at this try: a sentence for each way, with how many devices it is. `waiting` for those
+    the line shows nothing of, as when the lineups cannot be read, which it names as what
+    the devices are owed."""
     devices: dict[str, set[str]] = {}
     for item in owed:
-        devices.setdefault(at.fate(item.until), set()).add(item.device)
-    return " ".join(fate.format(_count(len(names))) for fate, names in devices.items())
+        fate = at.waits(item.until) if waiting else at.fate(item.until)
+        devices.setdefault(fate, set()).add(item.device)
+    return " ".join(
+        fate.format(_owing(len(names)) if waiting else _count(len(names)))
+        for fate, names in devices.items()
+    )
+
+
+def _owing(devices: int) -> str:
+    """How many devices are owed something, before "owed": "1 device is"."""
+    return f"{_count(devices)} {'is' if devices == 1 else 'are'}"
 
 
 def _for_whom(count: int, *, first: bool) -> str:

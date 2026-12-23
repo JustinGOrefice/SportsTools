@@ -1248,16 +1248,23 @@ and its tries, until the week's last kickoff. One whose alerts are all fixed, or
 device turned notifications off, is owed no more, and the devices that had it get nothing
 more. The round's own three tries are left for what could go to no device it names, as while
 the devices cannot be read. The devices are read once a try, so each of its notifications
-goes to the same ones. Each try's line says what went to how many devices and why some did
-not, then that they are tried again in 5 minutes or at the next check, or "Not sent to 1
-device before this kickoff." The store's `push_sent` table keeps what a device is owed until
+goes to the same ones, but none to a device that an earlier one of the try found to have
+turned notifications off. Each try's line says what went to how many devices and why some
+did not, then that they are tried again in 5 minutes or at the next check, or "Not sent to 1
+device before this kickoff.", or that no check is left that week. While the devices cannot
+be read, it shows each notification a device is owed as not sent, and while the lineups
+cannot be read, it says "What 1 device is owed is tried again in 5 minutes." The store's `push_sent` table keeps what a device is owed until
 it has it, by a tag such as
 `lineup-2026-15-owed-3f2a9c41d07e5b68-["lineup-2026-15-1797789600",1797789600,1797789600,[["<league>","QB","<player>","out"]]]`:
 the device's digest, the notification's tag, its round's first kickoff, when it is of no
-more use, and its alerts. So a watch started again sends it to that device alone, at once,
-and to none that had it. It is kept before the round and the devices, so a store that fails
-between them leaves a notification sent twice, not lost, and a notification with the same
-tag that a watch started again sends to every device settles what a device was owed. The
+more use, and its alerts. So a watch started again sends it to that device alone, at its
+next try or check, and to none that had it. It is kept before the round and the devices, so
+a store that fails between them leaves a notification sent twice, not lost. A notification
+that reaches a device, or that its push service could not take, settles what the device was
+owed of which it holds every alert still found, so a watch started again that sends a
+round's notifications anew sends no device an older copy after them. One with the same tag
+that holds fewer, as a round sent anew without its alerts kept as sent, would take the place
+of the one owed on the phone, so it is followed by a copy under that tag with the rest. The
 schema is unchanged. The owner kept four cases as they are: a device turned on after the
 week's last check gets nothing more that week; a device turned on since, at a check that
 finds a new alert with no game, may get two notifications titled for the week; turning
@@ -1270,6 +1277,21 @@ unchanged: they read only a send's line, whether it reached a device, and whethe
 again. It was tested with made-up leagues and devices, a stand-in push service answering for
 each device, a store in a test folder, and the real notifier against a stand-in push service
 answering HTTP 500 to one device.
+
+An end-to-end check and a review of the change found these, fixed the same day:
+- A watch started again after a store failed to keep a round sent it anew under the same tag
+  without the alerts kept as sent, which settled what a device was owed under that tag. So a
+  device whose push service had not taken the first lost those alerts, as an alert with no
+  game in the week's last round, and is now sent a copy with them.
+- A watch started again after a store failed to keep the alerts sent the alerts with no game
+  anew under a tag of its own, and then a device that was owed them got the older copy too.
+- A device found to have turned notifications off was still sent the try's later
+  notifications and copies, since the devices are read once a try.
+- While the devices could not be read, a try for what a device was owed said "nothing to
+  send.", and the round's third failed try said "Not tried again before this kickoff." then
+  that a device was tried again in 5 minutes. Now it says the round's alerts are not tried
+  again, and what a device is owed is. Those later tries read the lineups but send nothing of
+  the round's own, as the three tries stand; whether they should is for the owner.
 
 The player list's daily fetch followed on 2026-12-21
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), so that the alerts' check

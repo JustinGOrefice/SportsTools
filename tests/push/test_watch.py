@@ -130,6 +130,7 @@ def outcome(
         reached=len(reached),
         endpoints=tuple(device.endpoint for device in reached),
         failed=tuple(device.endpoint for device in failed),
+        gone=tuple(device.endpoint for device in gone),
     )
 
 
@@ -1979,6 +1980,57 @@ def test_a_device_that_turned_notifications_off_is_owed_nothing(store: Store) ->
     assert owed_rows(store) == []
 
 
+def test_a_device_found_to_have_turned_notifications_off_is_sent_nothing_more_that_try(
+    store: Store,
+) -> None:
+    store.save_device(PHONE, THURSDAY - timedelta(days=1))
+    store.save_device(LAPTOP, THURSDAY - timedelta(days=1))
+    harness = Harness(THURSDAY - LEAD, THURSDAY)
+    harness.store = store
+    harness.gone = {LAPTOP.endpoint}
+
+    lines = harness.run()
+
+    # The first of Thursday's two notifications finds that the laptop turned notifications
+    # off, so the second goes to the phone alone, and the line says so once.
+    week = f"{THURSDAY_TAG}-week-{int((THURSDAY - LEAD).timestamp())}"
+    assert harness.tagged() == [(week, to(PHONE, LAPTOP)), (THURSDAY_TAG, to(PHONE))]
+    assert lines[1].count("turned notifications off") == 1
+    assert store.devices() == [PHONE]
+
+
+def test_a_device_found_to_have_turned_notifications_off_is_sent_no_more_copies(
+    store: Store,
+) -> None:
+    store.save_device(PHONE, THURSDAY - timedelta(days=1))
+    watched(THURSDAY - LEAD, THURSDAY, store)
+    store.save_device(LAPTOP, FRIDAY)
+    harness = Harness(NOON, SUNDAY)
+    harness.store = store
+    # At noon the laptop cannot take the round's notification or the catch-up, and by 12:05
+    # it has turned notifications off.
+    harness.down = {LAPTOP.endpoint: NOON + timedelta(minutes=1)}
+    harness.events = [(NOON + timedelta(minutes=1), lambda: harness.gone.add(LAPTOP.endpoint))]
+
+    lines = harness.run()
+
+    # The copy of the round's finds it so, and the catch-up's is not sent.
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert checked[1] == (
+        "Checked at Sun Dec 20, 12:05 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+        f"{AGAIN}\n"
+        f"{QB_SLOT}\n"
+        "Not sent to any device. 1 device had turned notifications off, so it is no longer "
+        "sent to."
+    )
+    assert harness.tagged() == [
+        (SUNDAY_TAG, to(PHONE, LAPTOP)),
+        ("lineup-2026-15-missed", to(LAPTOP)),
+        (SUNDAY_TAG, to(LAPTOP)),
+    ]
+    assert owed_rows(store) == []
+
+
 def test_a_new_device_that_turned_notifications_off_is_owed_nothing(store: Store) -> None:
     store.save_device(PHONE, THURSDAY - timedelta(days=1))
     watched(THURSDAY - LEAD, THURSDAY, store)
@@ -2297,6 +2349,93 @@ def test_a_watch_started_again_after_the_store_failed_sends_no_device_an_older_c
     assert owed_rows(Store(path)) == []
 
 
+class RoundsUnkept(Store):
+    """A store that keeps the alerts and what devices are owed, but cannot keep a round, as
+    one that fails after the alerts would."""
+
+    def save_sent(self, tag: str, now: datetime) -> None:
+        if "-round-" in tag:
+            raise StoreError(UNUSABLE)
+        super().save_sent(tag, now)
+
+
+# Sunday's alerts with a game, at a check before which no round sent the WR's.
+QB_AND_WR = (
+    "2 lineup alerts before Sun 1:00 PM EST\n"
+    "Main League, QB: Hurt Passer is listed Out.\n"
+    "Main League, WR: Maybe Wideout is listed Questionable. His game kicks off Sun 8:20 PM "
+    "EST."
+)
+
+
+@pytest.mark.parametrize(
+    ("down", "copies"),
+    [
+        # The laptop takes the round at 12:02, and is sent at once what it holds no more.
+        (NOON + timedelta(minutes=1), [(SUNDAY_TAG, to(LAPTOP))]),
+        # The laptop cannot take it at 12:02 either, and at 12:07 it gets all it is owed.
+        (
+            NOON + timedelta(minutes=3),
+            [(SUNDAY_TAG, to(LAPTOP)), ("lineup-2026-15-missed", to(LAPTOP))],
+        ),
+    ],
+)
+def test_a_watch_started_again_that_sends_a_round_with_fewer_alerts_owes_a_device_the_rest(
+    tmp_path: Path, down: datetime, copies: list[tuple[str, tuple[str, ...]]]
+) -> None:
+    path = tmp_path / FILE_NAME
+    Store(path).save_device(PHONE, THURSDAY - timedelta(days=1))
+    Store(path).save_device(LAPTOP, THURSDAY - timedelta(days=1))
+    # The week's first check is Sunday's. The laptop cannot take either of its
+    # notifications, the round cannot be kept, and the watch is stopped at 12:02.
+    first = Harness(NOON, NOON + timedelta(minutes=2))
+    first.store = RoundsUnkept(path)
+    first.down = {LAPTOP.endpoint: NOON + timedelta(minutes=1)}
+    first.run()
+    harness = Harness(NOON + timedelta(minutes=2), SUNDAY)
+    harness.store = Store(path)
+    harness.down = {LAPTOP.endpoint: down}
+
+    harness.run()
+
+    # Started again, it sends the round anew, without the WR, kept as sent, and under the
+    # same tag, so on the laptop it would take the place of the QB and WR it was owed. So
+    # the laptop is sent both under that tag, and the empty slot once, in the catch-up that
+    # the store's failure sends every device again.
+    assert harness.tagged() == [
+        (SUNDAY_TAG, to(PHONE, LAPTOP)),
+        ("lineup-2026-15-missed", to(PHONE, LAPTOP)),
+        *copies,
+    ]
+    copy = harness.sent[2][0]
+    assert f"{copy.title}\n{copy.body}" == QB_AND_WR
+    assert owed_rows(Store(path)) == []
+
+
+def test_a_watch_started_again_sends_no_device_an_older_copy_of_the_alerts_with_no_game(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / FILE_NAME
+    Store(path).save_device(PHONE, THURSDAY - timedelta(days=1))
+    Store(path).save_device(LAPTOP, THURSDAY - timedelta(days=1))
+    # At Thursday's check the laptop cannot take either notification, no alert can be kept,
+    # and the watch is stopped at 7:17.
+    first = Harness(THURSDAY - LEAD, THURSDAY - LEAD + timedelta(minutes=2))
+    first.store = AlertsUnkept(path)
+    first.down = {LAPTOP.endpoint: THURSDAY - LEAD + timedelta(minutes=1)}
+    first.run()
+    harness = Harness(THURSDAY - LEAD + timedelta(minutes=2), THURSDAY)
+    harness.store = Store(path)
+
+    harness.run()
+
+    # Started again, it sends both anew to every device, the empty slot under a tag of the
+    # check at 7:17. The laptop has every alert it was owed, so it is not sent 7:15's copy.
+    week = f"{THURSDAY_TAG}-week-{int((THURSDAY - LEAD + timedelta(minutes=2)).timestamp())}"
+    assert harness.tagged() == [(week, to(PHONE, LAPTOP)), (THURSDAY_TAG, to(PHONE, LAPTOP))]
+    assert owed_rows(Store(path)) == []
+
+
 def test_a_watch_started_again_after_a_kickoff_sends_only_what_is_still_of_use(
     store: Store,
 ) -> None:
@@ -2350,11 +2489,15 @@ def test_while_the_devices_cannot_be_read_what_a_device_is_owed_waits_for_the_ne
     lines = harness.run()
 
     checked = [line for line in lines if line.startswith("Checked")]
+    # What the laptop is owed is shown, as the round's own notifications are when the devices
+    # cannot be read for them.
     assert checked[1:] == [
         (
             "Checked at Sun Dec 20, 12:05 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
-            f"nothing to send. The devices cannot be read now ({UNUSABLE[:-1]}). Tried again for 1 "
-            "device in 5 minutes."
+            f"{AGAIN}\n"
+            f"{QB_SLOT}\n"
+            f"Not sent: the devices cannot be read ({UNUSABLE[:-1]}). Tried again for 1 device in "
+            "5 minutes."
         ),
         (
             "Checked at Sun Dec 20, 12:10 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
@@ -2385,15 +2528,132 @@ def test_while_the_lineups_cannot_be_read_what_a_device_is_owed_waits_for_the_ne
     checked = [line for line in lines if line.startswith("Checked")]
     assert checked[1] == (
         "Checked at Sun Dec 20, 12:05 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
-        "the lineups cannot be read now (Sleeper answered 503). Tried again for 1 device in 5 "
-        "minutes."
+        "the lineups cannot be read now (Sleeper answered 503). What 1 device is owed is tried "
+        "again in 5 minutes."
     )
     assert checked[-1] == (
         "Checked at Sun Dec 20, 12:55 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
-        "the lineups cannot be read now (Sleeper answered 503). Not sent to 1 device before "
-        "this kickoff."
+        "the lineups cannot be read now (Sleeper answered 503). What 1 device is owed is not "
+        "sent before this kickoff."
     )
     assert owed_rows(store) == []
+
+
+def failing_at(moment: datetime) -> Callable[[datetime], list[tuple[str, TeamLineup]]]:
+    """The lineups, which cannot be read at `moment`."""
+
+    def lineups(now: datetime) -> list[tuple[str, TeamLineup]]:
+        if now == moment:
+            raise SleeperError("Sleeper answered 503")
+        return [("Main League", FIRST)]
+
+    return lineups
+
+
+def test_while_the_lineups_cannot_be_read_at_a_last_try_the_line_says_what_is_owed_later(
+    store: Store,
+) -> None:
+    store.save_device(PHONE, THURSDAY - timedelta(days=1))
+    store.save_device(LAPTOP, THURSDAY - timedelta(days=1))
+    harness = Harness(THURSDAY - LEAD, THURSDAY)
+    harness.store = store
+    harness.down = {LAPTOP.endpoint: SUNDAY}
+    harness.lineups_at = failing_at(THURSDAY - timedelta(minutes=5))
+
+    lines = harness.run()
+
+    # The empty slot waits for Sunday's check, and the alerts with a game are of no more use.
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert checked[-1] == (
+        "Checked at Thu Dec 17, 8:10 PM EST, before the kickoff at Thu Dec 17, 8:15 PM EST: "
+        "the lineups cannot be read now (Sleeper answered 503). What 1 device is owed is tried "
+        "again at the next check. What 1 device is owed is not sent before this kickoff."
+    )
+    assert len(owed_rows(store)) == 1
+
+
+def test_while_the_lineups_cannot_be_read_at_the_weeks_last_try_nothing_owed_waits(
+    store: Store,
+) -> None:
+    store.save_device(PHONE, THURSDAY - timedelta(days=1))
+    watched(THURSDAY - LEAD, THURSDAY, store)
+    store.save_device(LAPTOP, SUNDAY_NIGHT)
+    harness = Harness(MONDAY_EARLY - LEAD, MONDAY)
+    harness.store = store
+    harness.week_at = lambda _: DOUBLEHEADER
+    harness.down = {LAPTOP.endpoint: MONDAY + timedelta(days=1)}
+    harness.lineups_at = failing_at(MONDAY_EARLY - timedelta(minutes=5))
+
+    lines = harness.run()
+
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert checked[-1] == (
+        "Checked at Mon Dec 21, 7:25 PM EST, before the kickoff at Mon Dec 21, 7:30 PM EST: "
+        "the lineups cannot be read now (Sleeper answered 503). What 1 device is owed is not "
+        "sent, since no check is left this week."
+    )
+    assert owed_rows(store) == []
+
+
+def laptop_owed_thursdays(store: Store) -> None:
+    """The phone and the laptop, with notifications on since before the week, and a watch
+    on Thursday whose notifications the laptop's push service cannot take, so on Sunday the
+    laptop is owed the empty slot."""
+    store.save_device(PHONE, THURSDAY - timedelta(days=1))
+    store.save_device(LAPTOP, THURSDAY - timedelta(days=1))
+    first = Harness(THURSDAY - LEAD, THURSDAY)
+    first.store = store
+    first.down = {LAPTOP.endpoint: THURSDAY}
+    first.run()
+
+
+def test_a_round_given_up_on_while_a_device_is_owed_says_what_is_tried_again(
+    store: Store,
+) -> None:
+    laptop_owed_thursdays(store)
+    harness = Harness(NOON, SUNDAY)
+    harness.store = store
+    harness.check_failures = [SleeperError("Sleeper answered 503")] * 3
+
+    lines = harness.run()
+
+    checked = [line for line in lines if line.startswith("Checked")]
+    # The round has had its three tries, but what the laptop is owed has tries of its own.
+    assert checked[2] == (
+        "Checked at Sun Dec 20, 12:10 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+        "the lineups cannot be read now (Sleeper answered 503). The round's alerts are not "
+        "tried again before this kickoff. What 1 device is owed is tried again in 5 minutes."
+    )
+    assert checked[3] == (
+        "Checked at Sun Dec 20, 12:15 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+        f"{AGAIN}\n"
+        f"{EMPTY_SLOT}\n"
+        "Sent to 1 device."
+    )
+
+
+def test_a_round_given_up_on_while_the_devices_cannot_be_read_shows_what_is_owed(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / FILE_NAME
+    laptop_owed_thursdays(Store(path))
+    harness = Harness(NOON, SUNDAY)
+    harness.store = FlakyStore(path, device_reads=3)
+
+    lines = harness.run()
+
+    checked = [line for line in lines if line.startswith("Checked")]
+    unread = f"Not sent: the devices cannot be read ({UNUSABLE[:-1]})."
+    assert checked[2] == (
+        "Checked at Sun Dec 20, 12:10 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+        f"{QB_SLOT}\n"
+        f"{unread}\n"
+        f"A{AGAIN[1:]}\n"
+        f"{EMPTY_SLOT}\n"
+        f"{unread} Tried again for 1 device in 5 minutes.\n"
+        "The round's alerts are not tried again before this kickoff. A device that has not "
+        "had the alerts with no game found earlier this week gets them at the next check."
+    )
 
 
 def test_while_a_device_is_owed_one_turned_on_gets_them_at_the_next_try_in_the_last_round(
@@ -2423,9 +2683,11 @@ def test_while_a_device_is_owed_one_turned_on_gets_them_at_the_next_try_in_the_l
     assert checked[1:] == [
         (
             "Checked at Mon Dec 21, 7:20 PM EST, before the kickoff at Mon Dec 21, 8:15 PM EST: "
-            f"nothing to send. The devices cannot be read now ({UNUSABLE[:-1]}), so a device that "
-            "has not had the alerts with no game found earlier this week gets them at the next "
-            "check. Tried again for 1 device in 5 minutes."
+            f"{AGAIN}\n"
+            f"{EMPTY_SLOT}\n"
+            f"Not sent: the devices cannot be read ({UNUSABLE[:-1]}). Tried again for 1 device in "
+            "5 minutes. A device that has not had the alerts with no game found earlier this "
+            "week gets them at the next check."
         ),
         (
             "Checked at Mon Dec 21, 7:25 PM EST, before the kickoff at Mon Dec 21, 8:15 PM EST: "
