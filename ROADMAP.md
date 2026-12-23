@@ -1607,10 +1607,10 @@ the log was corrected, by hand until then: the history's earlier rows are matche
 bet still standing for one row, with the rows shared out so that none is left over when two
 bets have come to read alike. `bets player`, naming another player in place of one, kept the
 closing price read for the first and no record of the change: it now does as `bets edit`
-does. And a stake under half a cent was taken but written as 0.00, which the log then could
-not be read with: amounts are now kept to the cent from the start, so it is refused. Where
-the answers sent the owner to the log's columns, as for a time placed wrong, they now name
-`bets edit` or Correct bet.
+does. And a stake under half a cent was taken but written as 0.00, which then stopped the
+log from being read: amounts are now kept to the cent from the start, so it is refused.
+Where the answers sent the owner to the log's columns, as for a time placed wrong, they now
+name `bets edit` or Correct bet.
 
 Left out: matching a bet to its game, and naming a prop's player for the first time, also
 change what an import knows a bet by, and keep no earlier row, so importing the file it came
