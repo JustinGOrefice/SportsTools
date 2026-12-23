@@ -90,8 +90,8 @@ The tool reads Sleeper through its [documented API](https://docs.sleeper.com/), 
 read-only and needs no login, so it can never change a lineup or submit a claim. It calls
 only documented endpoints and stays far below Sleeper's limit of 1,000 calls a minute.
 
-Responses are cached in your user cache directory, outside the repository: rosters,
-matchups and playoff brackets for five minutes, transactions for fifteen, leagues and
+Responses are cached in your user cache directory, outside the repository: rosters, traded
+picks, matchups and playoff brackets for five minutes, transactions for fifteen, leagues and
 drafts for up to an hour, and the player list for a day, as Sleeper asks. `--refresh`
 fetches everything again except the player list. If the player list is due to be fetched
 again and Sleeper cannot give it, a copy up to a week old is used instead, and `start-sit`
@@ -1166,7 +1166,8 @@ is sorted by `Total`:
   `-`.
 - `--seasons N` counts at most N seasons after this one, for `values`, `waivers` and
   `trade`. The web app has no such cap: it counts every season.
-  `Seasons` still shows the whole projection.
+  `Seasons` still shows the whole projection. [Rookie picks](#rookie-picks-in-a-dynasty-league)
+  have no value with it.
 
 ```bash
 uv run sportstools values --seasons 3   # count at most three seasons after this one
@@ -1262,7 +1263,9 @@ Everlasting League (2027): Synthetic Squad
   week 1.
 - **Any other league** says that its season is over, from the week after its playoffs, because
   its rosters do not all carry over.
-- Draft picks have no value here yet, and neither has a player who has yet to play in the NFL.
+- A team's [rookie picks](#rookie-picks-in-a-dynasty-league) go on counting. A player who has yet
+  to play in the NFL has no value here, so once a rookie draft is over a rookie has none until he
+  plays.
 
 This season's value goes as the league's last week ends. The later values can move then too: that
 week's games are counted, and its opponent, betting line and injured teammates are no longer in a
@@ -1270,11 +1273,55 @@ player's points a game. They move again at the next season's week 1: week 18's g
 from then on, and everyone is a year older. Naming a week or a season with `--week` or `--season`
 gets the answer the other commands give.
 
+### Rookie picks in a dynasty league
+
+After your players, `values` lists the rookie draft picks you hold, those you traded for
+included, each with its later value on the same scale as a player's `Later`:
+
+```
+      Your rookie picks                           Later   Lowest  Highest
+      2027 1st                                    +29.6    +15.9    +43.3
+      2027 1st from Rival Manager                 +29.6    +15.9    +43.3
+      2027 2nd                                     +7.1     +6.1     +8.1
+      2028 1st                                    +29.6    +15.9    +43.3
+      ...
+      Your 7 picks are worth +139.6 in all.
+```
+
+- **Which picks.** Those of the next three rookie drafts, and of a later one if a pick of it
+  has been traded. The league's draft for its own season counts until it is held, or until
+  that season's first game kicks off, and while it is under way the picks already made are
+  left out.
+- **What each is worth** comes from what past rookies went on to do, as
+  [What a rookie pick is worth](#what-a-rookie-pick-is-worth) says, for the pick's number in
+  the draft and the league's own teams and starting slots.
+- **Where in the round.** Until the draft's order is set a pick could fall anywhere in its
+  round, so it counts the plain average over the round. `Lowest` is the round's last pick and
+  `Highest` its first. Once the order of a linear or snake draft is set, a pick is shown by its
+  place, as `2027 1.03`, and counts that place alone. Whether a weak team's pick is likely to
+  fall early is not looked at.
+- **A later draft's pick** counts like one in the next: later drafts are not discounted, as
+  later seasons are not.
+- **How far to trust it.** It is an average over very different careers: about half of the
+  rookies taken around the 8th pick added nothing in their first five seasons. The first pick
+  is worth what it shows or more, and is the least certain. Beside a quarterback a pick looks
+  too dear and beside the other positions too cheap, and picks from the 13th on went on to add
+  less than players of the same value.
+- **How many rounds** the draft has comes from the league's settings, or from its latest draft
+  of ten rounds or fewer. Where Sleeper gives neither, no pick is valued and `values` says so.
+  It says so too of an auction, which has no picks, and of a new league's first draft, which
+  fills whole rosters and not with rookies alone.
+- The players' values, their order and the list of the league's most valuable stay as they
+  were: picks are listed on their own. Waiver targets do not count them.
+
+[`trade`](#trade-analyzer) takes picks beside players, and the web app's Values and Trade tabs
+show them too. A keeper or single-season league has none.
+
 ### What a rookie pick is worth
 
 A second script measures what a rookie draft pick is worth in a dynasty league, from what
-the rookies of past NFL drafts went on to do. No command shows it yet: `values` and `trade`
-still leave draft picks out.
+the rookies of past NFL drafts went on to do. `values` and `trade` count
+[a team's picks](#rookie-picks-in-a-dynasty-league) by what it found.
 
 ```bash
 uv run python scripts/rookie_picks.py                 # checked on the drafts of 2014 to 2021
@@ -1302,8 +1349,9 @@ takes about a minute once the statistics are cached, and prints only totals.
 `sportstools trade` looks at a trade you name before you make it: what it does for your
 team and for the other team in it. Name each player you give with `--give` and each player
 you get with `--get`, by name, a part of a name or Sleeper id. The players you get must all
-be on one team, which is the other side of the trade. It looks at one league, so pass
-`--league` if you have more than one. With made-up players:
+be on one team, which is the other side of the trade. In a dynasty league either side can
+give [rookie picks](#naming-a-rookie-pick) too. It looks at one league, so pass `--league`
+if you have more than one. With made-up players:
 
 ```bash
 uv run sportstools trade --league Synthetic --give "Rush Carrier" --get "Wire Wonder"
@@ -1353,8 +1401,9 @@ Synthetic League (2026), week 15: Synthetic Squad
 - **Value** is each player's value above a replacement player, from `sportstools values`:
   what he is worth to any team in the league, whatever its roster. The points above are
   what the players are worth to these two teams, which is why the two can differ.
-- **In a dynasty league** the trade also counts what the players are worth after this
-  season: those got and picked up, less those given and dropped. The values gain `Later`
+- **In a dynasty league** the trade also counts what the players and any rookie picks are
+  worth after this season: those got and picked up, less those given and dropped. The values
+  gain `Later`
   and `Total` columns. A trade that does not clearly add points this season is worth
   making when it adds at least 17 points this season and after it together. `--seasons N`
   counts at most N seasons after this one.
@@ -1363,13 +1412,58 @@ Synthetic League (2026), week 15: Synthetic Squad
   over them. No lineup is looked at. A team over its roster limit drops the player worth least,
   never one with no value here, such as a rookie, and a spot the trade frees counts for
   nothing. Without `--league` it looks for a league with something to count.
-- **Left out.** Only players can be named: draft picks have no value here yet, and waiver
-  budget that changes hands is not counted. Sleeper's documented API lists no proposed
-  trades, so the trade is the one you name. Team defences and individual defenders have no
-  projections, so they count in no lineup here.
+- **Left out.** Rookie picks count only in a dynasty league, and waiver budget that changes
+  hands is not counted. Sleeper's documented API lists no proposed trades, so the trade is the
+  one you name. Team defences and individual defenders have no projections, so they count in no
+  lineup here.
+
+### Naming a rookie pick
+
+In a dynasty league `--give` and `--get` take [rookie picks](#rookie-picks-in-a-dynasty-league)
+beside players or on their own:
+
+```bash
+uv run sportstools trade --give "Rush Carrier" --give "2027 1st from Rival" --get "Wire Wonder"
+uv run sportstools trade --give "2028 2nd" --get "2027 1st"
+uv run sportstools trade --give "2027 1.03" --get "Wire Wonder"
+```
+
+| Typed | The pick |
+|-------|----------|
+| `2027 1st`, `2027 1st round` or `2027 round 1` | The team's pick in round 1 of the 2027 draft |
+| `2027 1st from Rival Manager` | The one that began with that team, by its name or a part of it, where the team holds more than one of the round |
+| `2027 1.03` | The 3rd pick of round 1 |
+
+- **Whatever begins with a year and a space is read as a pick**, or refused as one. No player's
+  name or Sleeper id does.
+- **A pick has to be held** by the team that gives it. One that is not, or a name that fits two
+  picks, is refused with the picks there are. The picks you get say which team the trade is
+  with, as players do, and all of what you get must be on one team.
+- **`2027 1.03`** also says where you expect a pick to fall. Until the draft's order is set it
+  names the team's pick in round 1, counted as the 3rd pick of the round and not as the round's
+  average, and is shown as `2027 1st (as 1.03)`. Once the order is set it names the pick with
+  that place and no other.
+- **A pick counts only after this season.** It joins no lineup, takes no roster spot and is
+  never the drop. So a team that gives a player and gets only picks is left with a spot, filled
+  as in any other trade.
+- **With `--seasons N`** a pick is refused: what is known is what a rookie is worth over his
+  whole career, not over N seasons. In a league that is not a dynasty league it is refused too,
+  because its players do not carry over.
+
+Under the values, a line says how far each round's average may be from what the pick turns out
+to be:
+
+```
+  Value above a replacement player                    Value    Later    Total
+    Give   Rush Carrier (RB, DAL)                     +14.9   +181.0   +195.9
+    Give   2027 1st from Rival Manager                    -    +29.6    +29.6
+    Get    Wire Wonder (WR, DET)                      +26.7   +978.3  +1005.0
+    In all you give +225.5 and get +1005.0, a difference of +779.5.
+    A round 1 pick counts the average over its round, from +15.9 to +43.3 by where it falls.
+```
 
 The [web app](#web-app)'s league page has a Trade tab that looks at a trade the same way,
-with the players picked from both rosters.
+with the players and picks chosen from both teams.
 
 The output holds your real league data, so it should not be committed or posted anywhere.
 
@@ -1558,8 +1652,8 @@ Synthetic League (2026): Synthetic Squad
   on IR counts as a week he was not on the roster.
 - **Picks.** A pick of this season's draft is followed to the player taken with it, and
   he counts from the later of the trade and the draft. Any other pick is listed and not
-  valued, because that needs a value for each pick. Waiver budget that changed hands is
-  listed too.
+  valued, because only points scored count here and it has yet to bring any. Waiver budget that
+  changed hands is listed too.
 - **Both measures are results.** An injury after a trade counts as much as a bad choice
   does. The [trade analyzer](#trade-analyzer) looks at a trade before it is made and keeps
   no record of its call, so the review has nothing of its own to compare.
@@ -2755,13 +2849,16 @@ code the command line runs, so the two cannot disagree:
   win the title and the next match on the way, and each team that can still win it with
   its chance to reach the final and to win it. It has no week picker, because it always
   looks ahead from the week it is now. Trade has what `trade` prints: pick the team to
-  trade with, tick your players to give and theirs to get, and **Look at this trade** shows
+  trade with, tick your players to give and theirs to get, with each team's rookie picks after
+  its players in a dynasty league, and **Look at this trade** shows
   what it does for both teams, week by week, with the drops and pickups it makes and the
-  players' values. The players picked stay in the address, as
+  players' values. What is ticked stays in the address, as
   `#/leagues/8001/trade?give=101&get=201`, so a reload or a shared link shows the same trade.
   A trade that cannot be looked at, such as one naming a player who has since changed teams,
-  says why under the form. Values has what `values` prints: your players' values, then the
-  league's 20 most valuable players with who has each, and **Show 20 more** lists more of
+  says why under the form. A pick is in the address by an id of its own, as in
+  `give=pick-2027-1-4`: its draft, its round and the roster it began with. The place you expect
+  a pick to fall can be given only on the command line. Values has what `values` prints: your
+  players' values, in a dynasty league your rookie picks', then the league's 20 most valuable players with who has each, and **Show 20 more** lists more of
   them, as `#/leagues/8001/values?top=40`, until every player with a value is listed. On a
   phone each player is a block, with nothing to scroll sideways: the player, then his
   figures three to a line, each after its title. Trade and Values count every
@@ -3368,8 +3465,8 @@ under `/api`, described at `/api/openapi.json`:
 | `/api/leagues/{league_id}/matchup` | The chance to win one league's matchup |
 | `/api/leagues/{league_id}/waivers` | One league's waiver targets |
 | `/api/leagues/{league_id}/playoffs` | The chance to make one league's playoffs and to win its title |
-| `/api/leagues/{league_id}/trade` | One league's other teams with their players, and what a trade (`?give=` and `?get=`, by Sleeper id, once for each player) does for both teams |
-| `/api/leagues/{league_id}/values` | Each player's value in one league (`?top=` for how many of the most valuable, 20 if left out) |
+| `/api/leagues/{league_id}/trade` | One league's other teams with their players and rookie picks, and what a trade (`?give=` and `?get=`, by Sleeper id or by a pick's `pick_id`, once for each) does for both teams |
+| `/api/leagues/{league_id}/values` | Each player's value in one league (`?top=` for how many of the most valuable, 20 if left out), and your rookie picks' in a dynasty league |
 | `/api/exposure` | What rides on each game, across leagues and open bets |
 | `/api/review` | The lineups you set in one league of a season (`?league=`, the first if left out), against the best and the tool's own |
 | `/api/review/draft` | The picks your teams made in a season's drafts |
@@ -3492,8 +3589,8 @@ src/sportstools/   the package
                     chance to make the playoffs and the chance to win the title
   waivers/          the free-agent pool, the ranked targets with drops and bids
   values/           each player's worth above a replacement player in a league, the age
-                    curves a dynasty league's later seasons use, and what a rookie pick is
-                    worth
+                    curves a dynasty league's later seasons use, and the rookie picks each
+                    team of one holds and what they are worth
   trades/           a trade's worth to both teams in it, from each team's lineups, and
                     its report
   exposure/         what rides on each game across the leagues and the open bets

@@ -3975,9 +3975,9 @@ for the third kind:
   for nobody, by the same reading of Sleeper's matchups as the review of the lineups.
 - A pick of this season's draft is followed to the player taken with it, through the
   draft board's columns as the draft review reads them, and he counts from the later of
-  the trade and the draft. Any other pick is listed and not valued, because that needs a
-  value for a draft pick, which [#1](https://github.com/JustinGOrefice/SportsTools/issues/1)
-  does not give yet.
+  the trade and the draft. Any other pick is listed and not valued. The values and the trade
+  analyzer have counted a dynasty league's rookie picks since 2026-12-23
+  ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)), and the reviews do not yet.
   Waiver budget that changed hands is listed too.
 - A league's trades are added up by the lineup measure, with how many the owner came out
   ahead in, behind in and level in.
@@ -4208,7 +4208,8 @@ had none after week 18:
   games of 2026. The made-up lines and scores vary more than real ones.
 
 What a rookie pick is worth was measured on 2026-12-23, in `values/rookies.py`, with
-`scripts/rookie_picks.py` to fit and check it. No command shows it yet.
+`scripts/rookie_picks.py` to fit and check it. The values and the trade analyzer have used it
+since the same day, as the next part records.
 
 - It takes every quarterback, running back, receiver and tight end drafted from 1999 to 2025
   (63 to 88 a class), whether or not he ever played, and what each added over a replacement
@@ -4292,6 +4293,51 @@ What a rookie pick is worth was measured on 2026-12-23, in `values/rookies.py`, 
   of the same points (too few were given more to say). That was scratch code that is not kept.
   If the rate the tool starts from changes, run the script's check again.
 
+Rookie picks in the values and the trade analyzer were built on 2026-12-23
+([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)), in `values/picks.py` and
+`trades/picks.py`, for dynasty leagues alone:
+
+- **Which picks a team holds.** Sleeper's documented `traded_picks` call lists only the picks
+  that changed hands, each with the roster it began with and the one that has it now, so every
+  other pick is its first owner's. It goes on listing those of drafts already held, which are
+  left out. The next three drafts are counted, and any later one a traded pick is of. The next
+  draft is the league's own season's until that is complete, or until the season's first game
+  has kicked off whatever Sleeper lists. Picks already made in a draft under way are left out,
+  which takes a call for that draft's picks.
+- **How many rounds.** Sleeper sends the number in a league's settings and does not document it,
+  so it is read as something that may be missing. Without it the league's latest draft of ten
+  rounds or fewer gives it, and with neither no pick is valued and the values say why. Ten is a
+  judgement: a league's first draft fills whole rosters, and a rookie draft has a few rounds.
+- **A pick's number** in the draft is known once the draft's order is set, in a linear draft or
+  a snake one, which turns round in the even rounds. Until then it counts the plain average over
+  its round, shown with the least and the most it could be: in an 8-team league with two QB
+  slots a first is worth 49 on average and from 8 to 217 by its place. A weak team's pick is
+  likely to fall early, and nothing here says so. In a trade the owner can say where he expects
+  one to fall instead, as `2027 1.03`.
+- **Later drafts are not discounted**, because later seasons are not. A pick three drafts away
+  counts like one in the next, and the notes say so.
+- **A pick's worth uses the league's own replacement players** by points a game, the ones its
+  players' later values go by, in season and after it. The players' values, their order and the
+  waiver targets are as they were.
+- **In a trade** a pick changes only what is counted after this season. It takes no roster
+  spot, joins no lineup and is never the drop, and the verdict's rules are the ones there were.
+  A trade can be of picks alone. A pick named must be held by the side that gives it.
+- **How a pick is typed.** `2027 1st`, `2027 round 1` or `2027 1.03`, with `from` and a team's
+  name where the team holds more than one of the round. Whatever begins with four digits and a
+  space is read as a pick, which no player's name or Sleeper id does. The web app sends an id,
+  such as `pick-2027-1-4`.
+- **Where there is none.** With `--seasons N` no pick has a value, because what is measured is a
+  whole career. An auction has no picks. The draft that begins a new league is not a rookie
+  draft. Each says so in words. When Sleeper's picks cannot be read the report stops, as it does
+  for the rosters: a team shown without its picks would look as if it had none.
+- It has been checked on made-up leagues only. Not checked: that the board's columns Sleeper
+  gives agree with its draft order in every league, and the snake drafts that turn round a
+  second time in the third round, whose places from that round on would come out reversed.
+
+Left for later: picks in the reviews ("draft day against today"), where in a round a weak team's
+pick is likely to fall, a drafted rookie who has not played yet, who has no value until he does,
+and picks in the waiver targets.
+
 Still to do:
 
 - Later values lean low, most for players near the replacement level, because a season
@@ -4312,9 +4358,8 @@ Still to do:
   some regression to the mean. Fitting each season ahead from now instead overshot the top
   half of the starters on 2016-2020 (134.5 projected against 114.0), so the step is carried
   from season to season.
-- Draft day against today, and picks in the values, the trade analyzer and the reviews. What a
-  pick is worth is measured above, and nothing uses it yet. The trade analyzer, built on
-  2026-12-19, uses the players' values.
+- Draft day against today, and picks in the reviews. The values and the trade analyzer have
+  counted rookie picks since 2026-12-23, and the reviews still list a pick without a value.
 - Team defences and individual defenders, which have no projections.
 
 ## Suggested order against the calendar
@@ -4810,8 +4855,12 @@ rough order of value for the effort:
    2026-12-23 ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)), as "Player
    values" records.
 
-   Left out so far: draft picks and waiver budget, which have no value yet. It has not yet
-   been run against the owner's leagues.
+   A dynasty league's rookie picks can be named and count since 2026-12-23
+   ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)), as "Player values" records
+   too.
+
+   Left out so far: waiver budget, which has no value yet. It has not yet been run against the
+   owner's leagues.
 6. **Draft assistant.** Sleeper's API exposes draft picks as they happen.
 7. **Weekly brief in plain language.** A short written summary of each league's calls,
    generated with the Claude API. The weekly digest
@@ -4838,7 +4887,7 @@ src/sportstools/
                  win the title
   waivers/       free-agent ranking, drop candidates, bid suggestions
   values/        each player's worth above a replacement player in a league, the age curves
-                 a dynasty league's later seasons use, and what a rookie pick is worth
+                 a dynasty league's later seasons use, and the rookie picks its teams hold
   trades/        a trade's worth to both teams in it, from each team's lineups
   exposure/      what rides on each game across the leagues and the open bets
   review/        past lineups graded against the best there were and the tool's own,
