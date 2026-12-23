@@ -210,7 +210,9 @@ def test_a_league_of_one_season_says_the_season_is_over(january: Service, path: 
 
 @pytest.mark.parametrize("path", [values_path(), trade_path()])
 def test_a_week_of_the_season_over_is_not_looked_at(january: Service, path: str) -> None:
-    assert january.get(path, 404, week=18)["detail"] == OVER
+    body = january.get(path, 404, week=18)
+
+    assert body["detail"] == OVER
 
 
 def test_the_leagues_page_links_to_the_leagues_that_go_on(january: Service) -> None:
@@ -227,7 +229,9 @@ def test_the_leagues_page_links_to_the_leagues_that_go_on(january: Service) -> N
 def test_the_leagues_page_links_to_none_where_none_goes_on(january: Service) -> None:
     january.sleeper.routes[LEAGUES_2026][0]["settings"]["type"] = 0
 
-    assert "kept" not in january.get("/api/overview", 404)
+    body = january.get("/api/overview", 404)
+
+    assert "kept" not in body
 
 
 def test_in_week_18_the_week_is_there_and_the_leagues_have_ended(tmp_path: Path) -> None:
@@ -237,10 +241,11 @@ def test_in_week_18_the_week_is_there_and_the_leagues_have_ended(tmp_path: Path)
     dynasty = service.get(values_path())
     redraft = service.get(values_path(OTHER_LEAGUE_ID))
     trade = service.get(trade_path(OTHER_LEAGUE_ID), **RUSH_FOR_WIRE)
+    offer = service.get(trade_path())
 
     assert (dynasty["week"], dynasty["weeks"], dynasty["current_week"]) == (18, [18], 18)
     assert "Values for the seasons from 2027 on" in dynasty["values"]["lead"][0]
-    assert service.get(trade_path())["counted"] is not None
+    assert offer["counted"] is not None
     # The league of one season has nothing left to count, and says so where it said it had
     # no projection.
     assert (redraft["week"], redraft["values"], redraft["notes"]) == (18, None, [])
@@ -291,19 +296,22 @@ def test_once_the_schedule_is_out_a_renewed_league_counts_from_week_1(summer: Se
     renew(summer.sleeper, redraft=True)
     let_go(summer.sleeper, "201")
 
-    for league_id in (RENEWED_ID, LEAGUE_ID):
-        body = summer.get(values_path(league_id))
+    body = summer.get(values_path(RENEWED_ID))
+    # A page of 2026's league, still open or bookmarked.
+    old = summer.get(values_path())
+    offer = summer.get(trade_path())
+    overview = summer.get("/api/overview")
 
-        assert body["league"]["league_id"] == RENEWED_ID
-        assert (body["season"], body["week"], body["current_week"]) == (2027, 1, 1)
-        assert body["weeks"] == list(range(1, 19))
-        assert "Values for weeks 1 to 17 and the seasons" in body["values"]["lead"][0]
-        assert UNSIGNED_NOTE in body["notes"]
+    assert old == body
+    assert body["league"]["league_id"] == RENEWED_ID
+    assert (body["season"], body["week"], body["current_week"]) == (2027, 1, 1)
+    assert body["weeks"] == list(range(1, 19))
+    assert "Values for weeks 1 to 17 and the seasons" in body["values"]["lead"][0]
+    assert UNSIGNED_NOTE in body["notes"]
     # Everyone is a year older than in the values after 2026, which said 9.1 seasons.
     passer = dict(zip(body["values"]["yours"]["header"], quinn(body), strict=True))
     assert (passer["Plays"], passer["Seasons"]) == ("17 wk", "8.9")
-    assert summer.get(trade_path())["counted"] is None
-    assert summer.get("/api/overview")["kept"] is None
+    assert (offer["counted"], overview["kept"]) == (None, None)
 
 
 def test_the_leagues_page_shows_both_when_only_some_are_renewed(summer: Service) -> None:
@@ -320,6 +328,9 @@ def test_the_leagues_page_shows_both_when_only_some_are_renewed(summer: Service)
 
 
 def test_a_league_that_is_nobody_s_is_not_found(january: Service, summer: Service) -> None:
-    assert january.get(values_path("1"), 404)["detail"] == OVER
     renew(summer.sleeper)
-    assert "no league with that id in 2027" in summer.get(values_path("1"), 404)["detail"]
+
+    over, ahead = january.get(values_path("1"), 404), summer.get(values_path("1"), 404)
+
+    assert over["detail"] == OVER
+    assert "no league with that id in 2027" in ahead["detail"]

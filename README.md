@@ -1233,13 +1233,13 @@ Everlasting League (2027): Synthetic Squad
 ```
 
 - **When.** From the week after the league's playoffs end, or after week 18 where its settings
-  do not say when that is, until week 1 of the next season is looked at: Sleeper's leagues have
-  moved on to it, its schedule is out and the league has been renewed for it. From then the
-  values count that season's weeks and the seasons after it, as they do all season.
-- **Per game** is what a player scores in an average game, from his games before the week the
-  league's season was over by. After week 18 that leaves week 18 out, because many starters are
-  rested in it. No opponent, betting line, bye or injury is in it, so injured reserve takes
-  nothing off, and nothing moves from week 18 until the next season's week 1.
+  do not say when that is. It lasts until Sleeper's leagues have moved on to the next season, its
+  schedule is out and the league has been renewed for it. Then the values count that season from
+  week 1 and the seasons after it.
+- **Per game** is what a player scores in an average game, from the season just played and the
+  one before it. Week 18's games are left out, because many starters are rested in it. No
+  opponent, betting line, bye or injury is in it, so injured reserve takes nothing off, and the
+  values stay as they were in week 18 until the next season's week 1.
 - **A player with no NFL team** counts at his points a game, marked `[Unsigned]`, in case he is
   signed. He counts in every week until the next season begins, and nothing after that until he
   has a team. Sleeper does not say who has retired, so check him yourself. One who played no
@@ -1253,10 +1253,10 @@ Everlasting League (2027): Synthetic Squad
   its rosters do not all carry over.
 - Draft picks have no value here yet, and neither has a player who has yet to play in the NFL.
 
-This season's value goes as the league's last week ends, and the later ones can move a little,
-because that week's opponent, betting line and injured teammates are no longer in a player's
-points a game. Naming a week or a season with `--week` or `--season` gets the answer the other
-commands give.
+This season's value goes as the league's last week ends. The later values can move then too: that
+week's games are counted, and its opponent, betting line and injured teammates are no longer in a
+player's points a game. Naming a week or a season with `--week` or `--season` gets the answer the
+other commands give.
 
 ### What a rookie pick is worth
 
@@ -3301,8 +3301,9 @@ a `review` link to that week's review; the playoffs always look ahead from the w
 now. Once the regular season is over, all of them answer 404 with a link to the season's
 review, but for a dynasty league's trade and values, which count the seasons to come, with no
 `week` and no `weeks` to pick. The Leagues page's answer lists those leagues under `kept`,
-until each has a week 1 of the next season. The reviews take `?season=2025` for another season, and the lineups' `?week=8` for
-one finished week alone. Each of them takes `?refresh=true` to skip the cache.
+until each has a week 1 of the next season. The reviews take `?season=2025` for another
+season, and the lineups' `?week=8` for one finished week alone. Each of them takes
+`?refresh=true` to skip the cache.
 
 Seventeen more paths do something, and answer only a `POST` from the app itself:
 `/api/promos/prices` and `/api/smart-bets/prices` read prices, `/api/promos/same-game/log`

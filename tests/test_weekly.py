@@ -332,17 +332,19 @@ def between_seasons(
 
 
 def test_after_a_season_its_dynasty_leagues_go_on_and_the_others_are_over() -> None:
-    fake = dynasty_sleeper()
+    found = between_seasons(dynasty_sleeper(), AFTER_2026)
 
-    assert between_seasons(fake, AFTER_2026) == (2026, [], [LEAGUE_ID], [OTHER_LEAGUE_ID])
+    assert found == (2026, [], [LEAGUE_ID], [OTHER_LEAGUE_ID])
 
 
 def test_a_renewed_dynasty_league_is_the_new_one_and_the_old_one_is_left_out() -> None:
     fake = dynasty_sleeper()
     renew(fake, redraft=True)
 
+    found = between_seasons(fake, AFTER_2026)
+
     # The league of one season has nothing to count in its new season yet.
-    assert between_seasons(fake, AFTER_2026) == (2026, [], [RENEWED_ID], [OTHER_LEAGUE_ID])
+    assert found == (2026, [], [RENEWED_ID], [OTHER_LEAGUE_ID])
 
 
 def test_a_dynasty_league_that_starts_next_season_is_among_them() -> None:
@@ -357,8 +359,10 @@ def test_a_dynasty_league_that_starts_next_season_is_among_them() -> None:
 
 def test_once_the_next_season_has_a_week_1_only_a_league_not_renewed_is_without_one() -> None:
     fake = dynasty_sleeper()
+    before = between_seasons(fake, BEFORE_2027)
+    renew(fake)
+    after = between_seasons(fake, BEFORE_2027)
 
     # Nothing is left to say of the league of one season by then.
-    assert between_seasons(fake, BEFORE_2027) == (2026, [], [LEAGUE_ID], [])
-    renew(fake)
-    assert between_seasons(fake, BEFORE_2027) == (2026, [RENEWED_ID], [], [])
+    assert before == (2026, [], [LEAGUE_ID], [])
+    assert after == (2026, [RENEWED_ID], [], [])

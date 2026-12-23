@@ -392,10 +392,13 @@ def test_with_no_league_renewed_the_dynasty_league_goes_on_until_the_next_season
     assert REDRAFT not in shown.out
 
 
-def test_a_week_the_schedule_does_not_have_is_said(run: Run) -> None:
+@pytest.mark.parametrize("dynasty_renewed", [True, False])
+def test_a_week_the_schedule_does_not_have_is_said(run: Run, dynasty_renewed: bool) -> None:
     """Sleeper's season has moved on to 2027, whose games nflverse does not have yet."""
     fake = dynasty_sleeper(PRESEASON)
-    renew(fake)
+    renew(fake, redraft=True)
+    if not dynasty_renewed:
+        fake.routes[LEAGUES_2027].pop(0)
 
     shown = run(fake, "values")
 
@@ -416,4 +419,6 @@ def test_a_league_you_have_no_team_in_says_so(run: Run) -> None:
     for roster in fake.routes[f"/league/{OTHER_LEAGUE_ID}/rosters"]:
         roster["owner_id"] = "1"
 
-    assert "You have no team in this league." in run(fake, "values").league(REDRAFT)
+    shown = run(fake, "values")
+
+    assert "You have no team in this league." in shown.league(REDRAFT)
