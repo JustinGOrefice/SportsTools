@@ -5,9 +5,9 @@ preparer, and it is the format bets are imported in. `bets.example.csv` shows th
 
 The log holds the owner's real bets, so it stays out of the repository: `bets.csv` is
 ignored by git. The file is rewritten whole and swapped into place, so a failed write
-leaves the old log as it was. A bet taken out of the log, or corrected in it, keeps its row
-as it was in the log's history beside it (`bets/history.py`), which is read and written as
-the log is.
+leaves the old log as it was. A bet taken out of the log, or matched to its game, given its
+player, corrected or given another result in it, keeps its row as it was in the log's
+history beside it (`bets/history.py`), which is read and written as the log is.
 """
 
 import contextlib
@@ -219,7 +219,7 @@ def merge(
     earlier: Iterable[Bet] = (),
 ) -> Imported:
     """Add imported bets to the log, leaving out any bet the log already holds, or held
-    before it was corrected or removed.
+    before it was changed or removed.
 
     Two bets are the same when they were placed at the same moment at the same book, on
     the same side at the same odds for the same stake. Each bet in the log accounts for
@@ -231,9 +231,9 @@ def merge(
 
     A bet accounts for its row as it is now, or as any of `earlier`, the rows the history
     keeps of it from before a change. So importing the file a bet came from, after its stake
-    was corrected, does not add it again with the wrong one. The rows are shared out among
-    the bets so that as many as can be are left out, and each bet's own first row always is
-    (`_accounted`).
+    was corrected, does not add it again with the wrong one, nor in the owner's own words
+    after it was matched to its game. The rows are shared out among the bets so that as many
+    as can be are left out, and each bet's own first row always is (`_accounted`).
 
     Each bet added is numbered after the log's and `retired`, the numbers of bets taken out.
     """
@@ -305,7 +305,7 @@ def _share(
     """Find a bet for the row at `place`, if the rows can be shared out among the bets so
     that it has one and none loses its own.
 
-    Two bets can come to read alike once one is corrected, so each bet's first match could
+    Two bets can come to read alike once one is changed, so each bet's first match could
     leave a row over that another choice would not: a stake of 10 corrected to 20 beside
     another bet of 20. So a row with no bet left asks the bets it could be whether their rows
     can move to another, and theirs in turn: one row's step of a maximum matching.

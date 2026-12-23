@@ -11,6 +11,8 @@ from sportstools.bets.history import (
     history_ids,
     history_path,
     kept,
+    matching,
+    naming,
     parse_history,
     read_history,
     removal,
@@ -83,13 +85,15 @@ def test_a_bet_s_whole_row_is_kept_and_read_back_unchanged(tmp_path: Path) -> No
     assert HISTORY_COLUMNS[3:] == COLUMNS
 
 
-def test_a_settled_bet_s_earlier_row_is_kept_beside_its_removals(tmp_path: Path) -> None:
+def test_a_changed_bet_s_earlier_row_is_kept_beside_its_removal(tmp_path: Path) -> None:
     log = tmp_path / "bets.csv"
     lost = settled("lost")
     changes = [
         resettlement(lost, "picked the wrong result", NOW),
         correction(settled("won", stake=2), "", NOW),
         removal(settled("won"), "logged twice", NOW),
+        matching(bet(event_id=None), NOW),
+        naming(bet(market="player_pass_yds", selection="Over"), NOW),
     ]
 
     for change in changes:
@@ -102,6 +106,9 @@ def test_a_settled_bet_s_earlier_row_is_kept_beside_its_removals(tmp_path: Path)
     assert lines[1] == f"2026-12-13T12:30:00-05:00,resettled,picked the wrong result,{row}"
     # An open bet can be corrected without a reason.
     assert lines[2].startswith("2026-12-13T12:30:00-05:00,corrected,,1,")
+    # Matching a bet to its game and naming its player ask for none.
+    assert lines[4].startswith("2026-12-13T12:30:00-05:00,matched,,1,")
+    assert lines[5].startswith("2026-12-13T12:30:00-05:00,named,,1,")
     assert earlier_rows(changes) == [change.bet for change in changes]
     # The same bet has a row for each change, and its number is taken once.
     assert history_ids(log) == {1}
@@ -248,7 +255,10 @@ def test_every_problem_in_a_history_is_reported_with_its_line() -> None:
     assert str(caught.value).splitlines() == [
         "the made-up history has problems:",
         "  line 3: changed: Input should be a valid datetime or date, input is too short",
-        "  line 4: change: Input should be 'removed', 'resettled' or 'corrected'",
+        (
+            "  line 4: change: Input should be 'removed', 'resettled', 'corrected', 'matched' "
+            "or 'named'"
+        ),
         "  line 5: book: Input should be 'fanduel' or 'draftkings'",
     ]
 

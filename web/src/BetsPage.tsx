@@ -16,9 +16,9 @@ import { useReport } from "./useReport";
 // matched to its game, given its player and settled, a settled one's result changed, any
 // bet's details corrected, any bet logged by mistake removed, and the closing prices due
 // read, as the `bets add`, `bets link`, `bets leg`, `bets player`, `bets settle`, `bets edit`,
-// `bets remove` and `bets close` commands do. A bet corrected or removed, or a result changed,
-// keeps its earlier row in the log's history, which the service says. Everything else about
-// the log, such as importing a file of bets, stays with the command line.
+// `bets remove` and `bets close` commands do. A bet matched, named, corrected or removed, or
+// a result changed, keeps its earlier row in the log's history, which the service says.
+// Everything else about the log, such as importing a file of bets, stays with the command line.
 
 /** What the service said a change to a bet did, in the bet's place. */
 function Said({ changed }: { changed: BetChanged }) {

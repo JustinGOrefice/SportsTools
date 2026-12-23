@@ -41,6 +41,7 @@ const matched: BetChanged = {
       "Dallas Cowboys at Kansas City Chiefs, Sun Dec 13, 1:00 PM EST",
     ),
     item("Press Read closing prices within an hour of kickoff to read its closing price."),
+    item("Its earlier row is kept in bets.history.csv, with when it was changed."),
   ],
 };
 
@@ -100,6 +101,7 @@ describe("matching a bet to its game", () => {
 
     const said = await card(SPREAD).findByText(/^Matched bet #6 to its game/);
     expect(said.closest("[role=status]")?.textContent).toContain("Dallas Cowboys at Kansas City Chiefs");
+    expect(said.closest("[role=status]")?.textContent).toContain("Its earlier row is kept in");
     expect(asked).toEqual(["/api/bets", "POST /api/bets/6/link", "/api/bets"]);
     // A pick left empty is left out, so the bet keeps its own.
     expect(sent(1)).toEqual({ game: "chiefs", kickoff: "2026-12-13" });
@@ -208,6 +210,7 @@ describe("naming a prop's player", () => {
     lines: [
       item("Bet #7 is now on Quinn Backer: Quinn Backer over 250.5 (player_pass_yds) -115 at FanDuel, $5.00"),
       item("Press Read all closing prices within an hour of kickoff to read its closing price."),
+      item("Its earlier row is kept in bets.history.csv, with when it was changed."),
     ],
   };
 
@@ -244,6 +247,7 @@ describe("naming a prop's player", () => {
 
     const said = await card(MATCHED_PROP).findByText(/^Bet #7 is now on Quinn Backer/);
     expect(said.closest("[role=status]")?.textContent).toContain("Read all closing prices");
+    expect(said.closest("[role=status]")?.textContent).toContain("Its earlier row is kept in");
     expect(asked).toEqual(["/api/bets", "POST /api/bets/7/player", "/api/bets"]);
     expect(sent(1)).toEqual({ player: "Quinn Backer" });
     expect(card(MATCHED_PROP).queryByText("Name its player")).toBeNull();
