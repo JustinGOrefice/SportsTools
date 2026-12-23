@@ -20,6 +20,7 @@ from sportstools import cli
 from sportstools.api.engine import Engine, sentence
 from sportstools.api.login import NOT_LOGGED_IN
 from sportstools.api.reports import LEG_FORM, LINK_FORM
+from sportstools.bets.history import history_path, read_history
 from sportstools.bets.log import read_log, version
 from sportstools.cli import main
 from sportstools.config import Settings
@@ -189,13 +190,18 @@ def test_a_bet_in_your_own_words_is_matched_as_the_command_line_matches_it(
         "Matched bet #1 to its game: Kansas City Chiefs -6.5 -110 at FanDuel, $10.00",
         "    Dallas Cowboys at Kansas City Chiefs, Sun Dec 13, 1:00 PM EST",
         "Press Read closing prices within an hour of kickoff to read its closing price.",
+        f"Its earlier row is kept in {history_path(settings.bets_file)}, with when it was changed.",
     ]
     printed = command_line("link", "2", "--game", "chiefs", "--pick", "kansas")
     assert [on_the_page(line) for line in printed] == [line.replace("#1", "#2") for line in lines]
     first, _ = read_log(settings.bets_file)
     assert (first.event_id, first.selection) == (EVENT_ID, "Kansas City Chiefs")
-    # Matched, the bets ask for nothing more.
+    # Matched, the bets ask for nothing more, and each is kept as it was.
     assert matches(client) == {1: None, 2: None}
+    kept = [
+        (each.change, each.bet.id, each.bet.selection) for each in read_history(settings.bets_file)
+    ]
+    assert kept == [("matched", 1, "KC"), ("matched", 2, "KC")]
     # Matching is free: only the list of games was read.
     assert odds_api.used == 0
 
@@ -209,7 +215,7 @@ def test_a_prop_is_matched_with_the_player_and_line_it_was_logged_without(
     response = link(client, 1, game="chiefs", player="Quinn Backer", point=250.5)
 
     assert response.status_code == 200
-    assert flat(response.json()["lines"])[-1].startswith(
+    assert flat(response.json()["lines"])[-2].startswith(
         "Press Read all closing prices within an hour of kickoff"
     )
     (linked,) = read_log(settings.bets_file)

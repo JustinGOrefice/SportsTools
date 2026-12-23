@@ -5,7 +5,8 @@ The log is the record a tax return may rest on, since losses offset winnings onl
 can be substantiated. So a bet taken out of it, such as one logged by mistake, is not lost:
 its whole row moves to the history, a CSV file beside the log (`bets.history.csv` beside
 `bets.csv`), with when it was taken out and the reason given. Nor is a settled bet's result
-when it is changed, nor a detail typed wrong, such as the stake, when it is corrected: the
+when it is changed, nor a detail typed wrong, such as the stake, when it is corrected, nor
+the owner's own words for a bet when it is matched to its game or given its player: the
 bet's row as it was goes there the same way. Together the log and its history keep every bet
 and every result in full, the nightly backup takes both, and a bet's number is never given
 to another bet (`log.next_id`).
@@ -13,8 +14,13 @@ to another bet (`log.next_id`).
 Each row of the history is one change to the log: the bet's row as it was before the
 change, after `changed`, `change` and `reason`, which say when, what and why. A bet taken
 out is `removed`, a settled bet settled again, such as with another result, is `resettled`,
-and a bet with another of its details corrected is `corrected`. The same bet can have more
-than one row.
+and a bet with another of its details corrected is `corrected`. A bet matched to its game is
+`matched`, and a prop given its missing player with `bets player` is `named`. The same bet
+can have more than one row.
+
+An import reads those rows too (`log.merge`), so a file is known to hold a bet as it was
+before any of these. Settling an open bet, keeping its closing price and matching a parlay's
+leg keep no row: none of them changes anything an import knows the bet by.
 
 The history is only added to. It is changed under the log's lock (`bets/lock.py`), with the
 log, and written whole and swapped into place as the log is, so a failed write leaves it as
@@ -51,9 +57,10 @@ OWN_COLUMNS = ("changed", "change", "reason")
 HISTORY_COLUMNS = (*OWN_COLUMNS, *COLUMNS)
 
 # What became of the bet whose row is kept. `removed` is a bet taken out of the log,
-# `resettled` a settled bet settled again, which the log keeps with its new result, and
-# `corrected` a bet, open or settled, that the log keeps with a detail changed.
-ChangeKind = Literal["removed", "resettled", "corrected"]
+# `resettled` a settled bet settled again, which the log keeps with its new result,
+# `corrected` a bet, open or settled, that the log keeps with a detail changed, `matched` one
+# in the owner's own words matched to its game, and `named` a prop given its missing player.
+ChangeKind = Literal["removed", "resettled", "corrected", "matched", "named"]
 
 
 class Change(BaseModel):
@@ -168,6 +175,18 @@ def correction(bet: Bet, reason: str, now: datetime) -> Change:
     """The change that corrects a detail of `bet` now, such as its stake, for `reason`, which
     can be blank for an open bet: `bet` is its row as it was."""
     return Change(changed=now.replace(microsecond=0), change="corrected", reason=reason, bet=bet)
+
+
+def matching(bet: Bet, now: datetime) -> Change:
+    """The change that matches `bet`, logged in the owner's own words, to its game now: `bet`
+    is its row as it was."""
+    return Change(changed=now.replace(microsecond=0), change="matched", bet=bet)
+
+
+def naming(bet: Bet, now: datetime) -> Change:
+    """The change that names the player of `bet`, a prop logged without one, now: `bet` is
+    its row as it was."""
+    return Change(changed=now.replace(microsecond=0), change="named", bet=bet)
 
 
 def _change(values: dict[str, str], _before: int) -> Change:

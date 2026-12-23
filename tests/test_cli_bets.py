@@ -285,6 +285,7 @@ def test_an_older_prop_is_given_its_player(
         == 0
     )
     capsys.readouterr()
+    (before,) = read_log(settings.bets_file)
 
     assert bets("player", "1", "Made-up Passer") == 0
     # Named, the open prop says how it gets its closing price, as one logged with it does.
@@ -298,9 +299,11 @@ def test_an_older_prop_is_given_its_player(
             "closing price. A prop is read one game at a time, at up to a credit for each "
             "prop market on the game."
         ),
+        kept_row(settings),
     ]
     (bet,) = read_log(settings.bets_file)
     assert (bet.player, bet.selection, bet.notes) == ("Made-up Passer", "Over", "Made-up Passer")
+    assert corrections(settings) == [("named", "", before)]
 
     assert bets("player", "1", "Made-up Passer") == 0
     assert capsys.readouterr().out.startswith("Bet #1 is already on Made-up Passer: ")
@@ -323,10 +326,7 @@ def test_an_older_prop_is_given_its_player(
             "Bet #1 is now on Made-up Passer in place of Other Passer: Made-up Passer Over "
             "249.5 (player_pass_yds) -115 at FanDuel, $5.00"
         ),
-        (
-            f"Its earlier row is kept in {history_path(settings.bets_file)}, with when it was "
-            "changed."
-        ),
+        kept_row(settings),
     ]
 
 
@@ -2609,6 +2609,182 @@ def test_a_bet_corrected_is_not_added_again_by_importing_the_file_it_came_from(
     assert [(bet.id, bet.stake) for bet in read_log(settings.bets_file)] == [(1, 51)]
 
 
+@dataclass(frozen=True)
+class Imported:
+    """A bet imported in the owner's own words, by its market, side and line in the file, the
+    commands then run on it, and the changes its history keeps."""
+
+    side: str
+    commands: tuple[tuple[str, ...], ...]
+    kinds: tuple[str, ...]
+
+
+# Matching a bet placed a while ago takes the day of its game.
+TO_CHIEFS = ("link", "1", "--game", "chiefs", "--kickoff", "2026-12-13")
+NAMED = ("player", "1", "Quinn Backer")
+PASSING = ("--market", "player_pass_yds", "--pick", "over", "--point", "250.5")
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        pytest.param(
+            Imported("h2h,KC,", ((*TO_CHIEFS, "--pick", "kansas"),), ("matched",)), id="matched"
+        ),
+        pytest.param(Imported("player_pass_yds,Over,250.5", (NAMED,), ("named",)), id="named"),
+        pytest.param(
+            Imported(
+                "player_pass_yds,Over,250.5",
+                (NAMED, TO_CHIEFS, ("edit", "1", "--stake", "25")),
+                ("named", "matched", "corrected"),
+            ),
+            id="named, matched and corrected",
+        ),
+        pytest.param(
+            Imported(
+                "player_pass_yds,Over,250.5",
+                (
+                    (*TO_CHIEFS, "--player", "Quinn Backer"),
+                    ("remove", "1", "--reason", "logged twice", "--yes"),
+                ),
+                ("matched", "removed"),
+            ),
+            id="matched and removed",
+        ),
+    ],
+)
+def test_a_bet_matched_or_named_is_not_added_again_by_importing_the_file_it_came_from(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str], case: Imported
+) -> None:
+    source = settings.bets_file.with_name("from-a-spreadsheet.csv")
+    source.write_text(
+        "Placed,Book,Event,Market,Selection,Point,Odds,Stake\n"
+        f"12/9/2026 8:15 PM,FanDuel,Sunday's early game,{case.side},-108,15\n",
+        encoding="utf-8",
+    )
+    codes = [bets("import", str(source)), *(bets(*command) for command in case.commands)]
+    log = settings.bets_file.read_bytes()
+    capsys.readouterr()
+
+    codes.append(bets("import", str(source)))
+
+    assert set(codes) == {0}
+    assert capsys.readouterr().out.startswith(
+        f"Added 0 bets from {source} to {settings.bets_file}. Left out 1 bet "
+    )
+    assert settings.bets_file.read_bytes() == log
+    changes = read_history(settings.bets_file)
+    assert tuple(change.change for change in changes) == case.kinds
+    # Each says when the bet was changed, not when it was placed.
+    assert {change.changed for change in changes} == {bets.now}
+
+
+def test_a_settled_prop_given_its_missing_player_keeps_its_earlier_row_too(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = settings.bets_file.with_name("from-a-spreadsheet.csv")
+    source.write_text(
+        "Placed,Book,Event,Market,Selection,Point,Odds,Stake\n"
+        "12/9/2026 8:15 PM,FanDuel,Sunday's early game,player_pass_yds,Over,250.5,-108,15\n",
+        encoding="utf-8",
+    )
+    codes = [bets("import", str(source)), bets("settle", "1", "won")]
+    (before,) = read_log(settings.bets_file)
+    capsys.readouterr()
+
+    codes.append(bets(*NAMED))
+
+    # Settled, it has no closing price to come, so nothing is said of one.
+    assert capsys.readouterr().out.splitlines() == [
+        (
+            "Bet #1 is now on Quinn Backer: Quinn Backer Over 250.5 (player_pass_yds) -108 at "
+            "FanDuel, $15.00"
+        ),
+        kept_row(settings),
+    ]
+    assert corrections(settings) == [("named", "", before)]
+    codes.append(bets("import", str(source)))
+    assert capsys.readouterr().out.startswith("Added 0 bets ")
+    assert set(codes) == {0}
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        pytest.param(((*TO_CHIEFS, "--player", "Quinn Backer"),), id="matched"),
+        pytest.param((NAMED,), id="named"),
+        pytest.param((("player", "1", "Other Backer"), NAMED), id="another player"),
+        pytest.param((NAMED, TO_CHIEFS), id="named, then matched"),
+    ],
+)
+def test_a_match_or_a_player_that_cannot_be_written_leaves_the_log_and_its_history_as_they_were(
+    bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    changes: tuple[tuple[str, ...], ...],
+) -> None:
+    *written, unwritten = changes
+    codes = [bets("add", *OWN_WORDS, *PASSING), *(bets(*command) for command in written)]
+    history = history_path(settings.bets_file)
+    before = (settings.bets_file.read_bytes(), history.read_bytes() if written else None)
+    capsys.readouterr()
+
+    def fail(path: Path, bets: Sequence[Bet]) -> None:
+        raise BetLogError(f"the bet log at {path} could not be written (PermissionError)")
+
+    monkeypatch.setattr(commands, "write_log", fail)
+    code = bets(*unwritten)
+
+    assert (set(codes), code) == ({0}, 1)
+    assert "could not be written (PermissionError)" in capsys.readouterr().err
+    after = (settings.bets_file.read_bytes(), history.read_bytes() if history.exists() else None)
+    assert after == before
+
+
+def test_a_match_keeps_the_earlier_row_only_while_it_holds_the_log(
+    bets: Bets,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    added = bets("add", *OWN_WORDS, *PASSING)
+    log = settings.bets_file.read_bytes()
+    capsys.readouterr()
+    written: list[Path] = []
+    monkeypatch.setattr(history, "write_file", lambda path, text, *, what: written.append(path))
+    monkeypatch.setattr(lock, "LOCK_WAIT", 0.3)
+
+    with held_elsewhere(settings.bets_file):
+        code = bets(*TO_CHIEFS, "--player", "Quinn Backer")
+
+    assert (added, code) == (0, 1)
+    assert "the bet log is being changed elsewhere" in capsys.readouterr().err
+    assert settings.bets_file.read_bytes() == log
+    assert written == []
+
+
+@pytest.mark.parametrize("command", [TO_CHIEFS, NAMED])
+def test_a_bet_is_not_matched_or_named_when_its_earlier_row_cannot_be_kept(
+    bets: Bets,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    command: tuple[str, ...],
+) -> None:
+    added = bets("add", *OWN_WORDS, *PASSING)
+    history = history_path(settings.bets_file)
+    history.write_text("not a history\n", encoding="utf-8")
+    log = settings.bets_file.read_bytes()
+    capsys.readouterr()
+
+    code = bets(*command, *(("--player", "Quinn Backer") if command == TO_CHIEFS else ()))
+
+    assert (added, code) == (0, 1)
+    assert f"error: the bet log's history at {history} has problems:" in capsys.readouterr().err
+    assert settings.bets_file.read_bytes() == log
+    assert history.read_text(encoding="utf-8") == "not a history\n"
+
+
 def test_a_prop_given_another_player_loses_the_closing_price_read_for_the_first(
     bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -2979,6 +3155,7 @@ def test_a_bet_in_your_own_words_is_linked_to_its_game_later(
         "It will not get a closing price until it is matched to its game: "
         "`sportstools bets link 1 --game TEAM`."
     )
+    (before,) = read_log(settings.bets_file)
 
     assert bets("link", "1", "--game", "chiefs", "--point", "-7") == 1
     assert capsys.readouterr().err.strip() == "error: bet #1 has its line already: -6.5"
@@ -2987,12 +3164,15 @@ def test_a_bet_in_your_own_words_is_linked_to_its_game_later(
         "error: KC does not pick one side of Dallas Cowboys at Kansas City Chiefs. Name one "
         "of the teams with --pick."
     )
+    # Refused, the bet is as it was, so its history has nothing to keep.
+    assert not history_path(settings.bets_file).exists()
     assert bets("link", "1", "--game", "chiefs", "--pick", "kansas") == 0
 
     assert capsys.readouterr().out.splitlines() == [
         "Matched bet #1 to its game: Kansas City Chiefs -6.5 -110 at FanDuel, $10.00",
         "    Dallas Cowboys at Kansas City Chiefs, Sun Dec 13, 1:00 PM EST",
         "Run `sportstools bets close` within an hour of kickoff to read its closing price.",
+        kept_row(settings),
     ]
     (linked,) = read_log(settings.bets_file)
     assert (linked.event_id, linked.event, linked.selection) == (
@@ -3000,6 +3180,7 @@ def test_a_bet_in_your_own_words_is_linked_to_its_game_later(
         "Dallas Cowboys at Kansas City Chiefs",
         "Kansas City Chiefs",
     )
+    assert corrections(settings) == [("matched", "", before)]
     assert bets("link", "1", "--game", "chiefs") == 1
     assert capsys.readouterr().err.strip() == (
         "error: bet #1 is matched to its game already: Dallas Cowboys at Kansas City Chiefs"
@@ -3025,7 +3206,7 @@ def test_a_link_can_add_the_line_and_the_player_a_prop_needs(
     assert code == 0
     assert (
         capsys.readouterr()
-        .out.splitlines()[-1]
+        .out.splitlines()[-2]
         .startswith("Run `sportstools bets close --props` within an hour of kickoff")
     )
     (linked,) = read_log(settings.bets_file)
@@ -3252,6 +3433,8 @@ def test_a_parlay_s_legs_are_matched_one_at_a_time(
         (EVENT_ID, "Kansas City Chiefs"),
         (OTHER_EVENT_ID, "Detroit Lions"),
     ]
+    # A leg only adds to the parlay: an import still knows it by its own words.
+    assert not history_path(settings.bets_file).exists()
     assert bets("list") == 0
     assert capsys.readouterr().out.splitlines()[2:5] == [
         (
@@ -4673,6 +4856,7 @@ def test_a_link_is_refused_if_the_bet_changed_while_its_game_was_looked_up(
     assert capsys.readouterr().err.strip() == CHANGED
     (settled,) = read_log(settings.bets_file)
     assert (settled.result, settled.event_id) == ("won", None)
+    assert not history_path(settings.bets_file).exists()
 
 
 def test_two_legs_matched_at_once_are_both_kept_or_one_is_refused(

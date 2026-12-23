@@ -20,6 +20,7 @@ from sportstools import cli
 from sportstools.api.engine import Engine, sentence
 from sportstools.api.login import NOT_LOGGED_IN
 from sportstools.api.reports import BETS_PAGE, MAIN_REUSED, NO_KEY, REUSED
+from sportstools.bets.history import history_path, read_history
 from sportstools.bets.log import read_log, write_log
 from sportstools.bets.models import Bet
 from sportstools.cli import main
@@ -481,10 +482,15 @@ def test_a_prop_matched_without_its_player_is_given_one_as_bets_player_gives_it(
             "price. A prop is read one game at a time, at up to a credit for each prop market "
             "on the game."
         ),
+        f"Its earlier row is kept in {history_path(settings.bets_file)}, with when it was changed.",
     ]
     printed = command_line("player", "2", PASSER)
     assert printed == [line.replace("#1", "#2") for line in lines]
     assert [each.player for each in read_log(settings.bets_file)] == [PASSER, PASSER]
+    kept = [
+        (each.change, each.bet.id, each.bet.player) for each in read_history(settings.bets_file)
+    ]
+    assert kept == [("named", 1, None), ("named", 2, None)]
     named = client.get(BETS).json()
     assert [item["name_player"] for item in named["bets"]] == [False, False]
 
