@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { address, ApiError, get, LOGGED_OUT, paths, post } from "./api";
+import { kept } from "./fixtures";
 
 function answer(body: unknown, status = 200): Response {
   return new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
@@ -75,6 +76,28 @@ describe("get", () => {
     const error = await get(paths.overview).catch((caught: unknown) => caught);
 
     expect(error).toMatchObject({ message: "Week 8 is over.", review: null });
+  });
+
+  it("keeps the dynasty leagues that go on once a season is over", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(answer({ detail: "It is over.", kept }, 404));
+
+    const error = await get(paths.overview).catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({ message: "It is over.", kept });
+  });
+
+  it.each([
+    ["no text", { leagues: kept.leagues }],
+    ["no list", { text: kept.text, leagues: "Everlasting League" }],
+    ["a league without a name", { text: kept.text, leagues: [{ league_id: "1" }] }],
+    ["not an object", "Everlasting League"],
+  ])("leaves out the leagues that go on with %s", async (_, found) => {
+    const body = { detail: "It is over.", kept: found };
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(answer(body, 404));
+
+    const error = await get(paths.overview).catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({ message: "It is over.", kept: null });
   });
 
   it.each([

@@ -7,10 +7,11 @@ import pytest
 
 from sportstools.projections.base import PointsProjection, StatProjection
 from sportstools.projections.baseline import BaselineConfig
+from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.outlook import QUESTIONABLE_SCORE, PlayerOutlook, Projector
 from sportstools.projections.spread import BASELINE_SPREAD_SCALE, DEFAULT_SPREAD
 from sportstools.sleeper.models import League, Player, ScoringSettings
-from tests.fakes import league_json, players_json, standard_dataset
+from tests.fakes import game, league_json, players_json, standard_dataset
 
 # Plain averages, so the expected points can be worked out by hand.
 PLAIN = BaselineConfig(decay=1.0, last_season=1.0, prior_games=0.0)
@@ -290,3 +291,129 @@ def test_the_questionable_reason_says_how_much_was_cut() -> None:
     )
     assert replace(receiver, questionable_cut=0.04).questionable_reason() is None
     assert replace(receiver, questionable_cut=0.0).questionable_reason() is None
+
+
+def averages(
+    player_ids: list[str],
+    dataset: Dataset | None = None,
+    changes: Mapping[str, Mapping[str, object]] | None = None,
+    week: int = WEEK,
+) -> dict[str, PlayerOutlook]:
+    """The synthetic players at their rates, after any `changes` to Sleeper's rows."""
+    rows = players_json()
+    for player_id, change in (changes or {}).items():
+        rows[player_id] |= change
+    players = {key: Player.model_validate(row) for key, row in rows.items()}
+    league = League.model_validate(league_json())
+    projector = Projector(dataset or standard_dataset(), PLAIN)
+    return projector.averages(league, player_ids, players, 2026, week)
+
+
+def test_a_rate_is_a_player_s_points_in_an_average_game() -> None:
+    found = averages(["101", "107", "108"])
+
+    # His 257.5 passing yards at 0.04 and 2 touchdowns at 4, against nobody in particular.
+    assert found["101"].points == pytest.approx(18.3)
+    assert (found["101"].opponent, found["101"].kickoff, found["101"].games) == (None, None, 14)
+    assert found["101"].spread is not None
+    # A bye, injured reserve and a questionable status say nothing of the seasons to come.
+    assert found["107"].points == pytest.approx(0.0)
+    assert (found["107"].bye, found["107"].injury_status) == (False, "IR")
+    assert found["108"].points == pytest.approx(5.0 + 5.5)
+    assert not any(outlook.unsigned for outlook in found.values())
+
+
+def test_a_player_with_no_nfl_team_keeps_the_rate_he_last_played_at() -> None:
+    signed = averages(["103"])["103"]
+    released = averages(["103"], changes={"103": {"team": None}})["103"]
+
+    assert released.points == pytest.approx(signed.points)
+    assert released == replace(signed, team=None, unsigned=True)
+
+
+def test_a_player_with_no_nfl_team_who_missed_the_whole_season_has_no_rate() -> None:
+    """Sleeper does not say who has retired. One who sat out the season most likely has."""
+    standard = standard_dataset()
+    logs = {
+        **standard.logs,
+        "103": [replace(played, season=2025) for played in standard.logs["103"]],
+    }
+    dataset = replace(standard, logs=logs)
+
+    gone = averages(["103"], dataset, {"103": {"team": None}})["103"]
+    hurt = averages(["103"], dataset)["103"]
+
+    assert (gone.points, gone.games, gone.unsigned, gone.missed) == (None, 0, False, 2026)
+    # With a team he is coming back, so he keeps his rate from the season before.
+    assert hurt.points is not None
+    assert hurt.missed is None
+
+
+@pytest.mark.parametrize("opened", [False, True])
+@pytest.mark.parametrize("week", [1, 5])
+def test_a_season_with_no_statistics_yet_is_not_one_a_player_has_missed(
+    week: int, opened: bool
+) -> None:
+    """Whichever week of it is looked at, and in the hours after its first game too, when the
+    score is in and the statistics are not."""
+    standard = standard_dataset()
+    opener = game(1, "KC", "DAL", season=2027, played=opened)
+    dataset = replace(standard, schedule=Schedule([*standard.schedule.games, opener]))
+    rows = players_json()
+    rows["103"] |= {"team": None}
+    players = {key: Player.model_validate(row) for key, row in rows.items()}
+    league = League.model_validate(league_json())
+
+    found = Projector(dataset, PLAIN).averages(league, ["103"], players, 2027, week)["103"]
+
+    assert (found.unsigned, found.missed) == (True, None)
+    assert found.points == pytest.approx(17.5)
+
+
+def test_a_season_is_not_missed_by_the_games_of_the_week_looked_at() -> None:
+    """Only the games before a week count in it, another player's among them."""
+    standard = standard_dataset()
+    opener = replace(standard.logs["101"][0], season=2027, week=1)
+    dataset = replace(standard, logs={**standard.logs, "101": [*standard.logs["101"], opener]})
+    rows = players_json()
+    rows["103"] |= {"team": None}
+    players = {key: Player.model_validate(row) for key, row in rows.items()}
+    league = League.model_validate(league_json())
+    projector = Projector(dataset, PLAIN)
+
+    before, after = (
+        projector.averages(league, ["103"], players, 2027, week)["103"] for week in (1, 2)
+    )
+
+    assert (before.unsigned, before.missed) == (True, None)
+    assert (after.unsigned, after.missed) == (False, 2027)
+
+
+def test_players_without_past_games_have_no_rate() -> None:
+    found = averages(["110", "DET", "999"])
+
+    assert [found[player_id].points for player_id in ("110", "DET", "999")] == [None] * 3
+    assert found["999"] == PlayerOutlook("999", "Unknown player 999")
+    assert not found["110"].unsigned
+
+
+def test_the_rates_are_worked_out_once_for_each_week() -> None:
+    class Counting(FixedSource):
+        def __init__(self) -> None:
+            super().__init__()
+            self.asked: list[tuple[int, int]] = []
+
+        def project_average(self, season: int, week: int) -> Mapping[str, StatProjection]:
+            self.asked.append((season, week))
+            return {"103": StatProjection("103", "WR", {"rec": 4.0}, games=3)}
+
+    source = Counting()
+    players = {key: Player.model_validate(row) for key, row in players_json().items()}
+    league = League.model_validate(league_json())
+    projector = Projector(standard_dataset(), source=source)
+
+    found = [projector.averages(league, ["103"], players, 2026, 15) for _ in range(2)]
+    projector.averages(league, ["103"], players, 2026, 14)
+
+    assert [each["103"].points for each in found] == [4.0, 4.0]
+    assert source.asked == [(2026, 15), (2026, 14)]

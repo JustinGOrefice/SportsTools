@@ -2,12 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 
 import { address, ApiError, get, post } from "./api";
 import type { Params } from "./api";
-import type { ReviewLink } from "./types";
+import type { KeptLeagues, ReviewLink } from "./types";
 
 export type Report<T> =
   | { status: "loading" }
-  /** `review` is where to look back instead, when the week asked for is over. */
-  | { status: "error"; message: string; review: ReviewLink | null }
+  /** `review` is where to look back instead, when the week asked for is over, and `kept` the
+   * dynasty leagues whose values and trades go on once a season is. */
+  | { status: "error"; message: string; review: ReviewLink | null; kept: KeptLeagues | null }
   | { status: "ready"; data: T };
 
 interface Held<T> {
@@ -26,10 +27,10 @@ function failure(error: unknown): string {
   return error instanceof Error ? error.message : "Something went wrong.";
 }
 
-/** A report that failed, with the link to the review the service may have given. */
+/** A report that failed, with where else to go that the service may have given. */
 function errorReport<T>(error: unknown): Report<T> {
-  const review = error instanceof ApiError ? error.review : null;
-  return { status: "error", message: failure(error), review };
+  const { review, kept } = error instanceof ApiError ? error : { review: null, kept: null };
+  return { status: "error", message: failure(error), review, kept };
 }
 
 /**

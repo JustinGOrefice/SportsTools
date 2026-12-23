@@ -11,6 +11,10 @@ from datetime import datetime
 # The positions the projections cover. Team defences and individual defenders are not yet.
 POSITIONS = ("QB", "RB", "WR", "TE", "K")
 
+# The opponent in a game that stands for any other: no team, so none that has allowed more
+# or less than another.
+NO_OPPONENT = ""
+
 
 @dataclass(frozen=True)
 class GameLog:
@@ -47,6 +51,11 @@ class Game:
 
     def implied_for(self, team: str) -> float | None:
         return self.home_implied if team == self.home else self.away_implied
+
+
+def average_game(season: int, week: int, team: str) -> Game:
+    """A game that stands for any other: against nobody in particular, with no betting line."""
+    return Game(season, week, team, NO_OPPONENT)
 
 
 class Schedule:

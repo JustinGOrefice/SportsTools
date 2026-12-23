@@ -227,18 +227,27 @@ def _add_refusal_handler(app: FastAPI) -> None:
         return _error(422, refused_values(error))
 
 
+def _week_over(error: WeekOverError) -> dict[str, Any]:
+    """What a page is told of a week that is over, with where to go from it."""
+    # The week is still there to look back at, in its review.
+    review = {
+        "season": error.season,
+        "week": error.week,
+        "text": review_report.review_link(error.season, error.week),
+    }
+    body: dict[str, Any] = {"detail": str(error), "review": review}
+    kept = schemas.kept_out(error.offseason)
+    if kept is not None:
+        # The dynasty leagues whose values and trades go on all the same.
+        body["kept"] = kept.model_dump()
+    return body
+
+
 def _add_error_handlers(app: FastAPI) -> None:
     @app.exception_handler(EngineError)
     def engine_error(_: Request, error: EngineError) -> JSONResponse:
         if isinstance(error, WeekOverError):
-            # A week that is over is still there to look back at, in its review.
-            review = {
-                "season": error.season,
-                "week": error.week,
-                "text": review_report.review_link(error.season, error.week),
-            }
-            body = {"detail": str(error), "review": review}
-            return JSONResponse(body, status_code=error.status)
+            return JSONResponse(_week_over(error), status_code=error.status)
         return _error(error.status, str(error))
 
     @app.exception_handler(SleeperError)
