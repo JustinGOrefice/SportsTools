@@ -32,6 +32,13 @@ TWO_WEEK_ROUNDS = 2
 # bracket as it was drawn.
 RESEEDED = 1
 
+# What Sleeper's season type says before, during and after the regular season. Between
+# seasons it says another word, "off". Its week is a week of the regular season only during
+# it: before it counts the preseason's own weeks, and what it is after is not documented.
+PRESEASON = "pre"
+REGULAR_SEASON = "regular"
+POSTSEASON = "post"
+
 # The status of a draft in which every pick has been made, and the type of a draft in
 # which players are bought and not picked in turn.
 DRAFT_COMPLETE = "complete"

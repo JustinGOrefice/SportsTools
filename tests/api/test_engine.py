@@ -6,7 +6,7 @@ import pytest
 
 from sportstools.api import engine as engine_module
 from sportstools.api.engine import Engine, NotConfiguredError, NotFoundError, current_time
-from sportstools.projections.models import Dataset
+from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.nflverse import DATASET_MAX_AGE
 from sportstools.sleeper import SleeperClient
 from sportstools.smart_bets.pushes import PushChances
@@ -115,7 +115,13 @@ def test_the_engine_reads_sleeper_and_nflverse_itself(
         return standard_dataset()
 
     monkeypatch.setattr(engine_module, "SleeperClient", OfflineClient)
+
+    def load_games(season: int, cache_dir: Path, cache: object) -> Schedule:
+        loaded.append(([season], cache_dir))
+        return standard_dataset().schedule
+
     monkeypatch.setattr(engine_module, "load_dataset", load)
+    monkeypatch.setattr(engine_module, "load_schedule", load_games)
     engine = Engine(make_settings(tmp_path))
 
     with engine._open_client(True) as first, engine._open_client(False) as second:
@@ -124,7 +130,9 @@ def test_the_engine_reads_sleeper_and_nflverse_itself(
         # Every client waits on the same limiter, so requests share Sleeper's allowance.
         assert first.kwargs["limiter"] is second.kwargs["limiter"]
     assert engine._load_dataset([2025, 2026]).logs
-    assert loaded == [([2025, 2026], tmp_path / "cache" / "nflverse")]
+    assert engine._load_schedule(2026).has_games(2026, 15)
+    nflverse = tmp_path / "cache" / "nflverse"
+    assert loaded == [([2025, 2026], nflverse), ([2026], nflverse)]
     assert len(made) == 2
 
 

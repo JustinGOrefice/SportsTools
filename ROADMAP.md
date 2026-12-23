@@ -1072,6 +1072,31 @@ because each lineup is read as it is set now. The week picker now lists this wee
 later ones. The service and the six weekly commands refuse an earlier week, and an earlier
 season, and point to `review`, which grades the lineups that were set.
 
+Since 2026-12-23 the end of the season has an answer too
+([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)). Until then every weekly
+command, page and watch took Sleeper's week as a week of the regular season. What Sleeper
+sends after week 18 is not documented, nor known here before mid-January 2027. With week 1
+again, a trade or a player's value would have been counted over the weeks just played. With
+week 19 or 0, every command would have stopped with an error, and most offered another week
+where none was left. `week_now` in `weekly.py` now reads Sleeper's season type first, and its
+week only during the regular season:
+
+- After week 18 each command and page says that the regular season is over and points to the
+  season's review by its number, also once Sleeper's leagues are 2027's and the owner has none
+  yet. An explicit week or season that is over gets the same answer.
+- In the preseason, whose own weeks Sleeper counts, and once the next season's schedule is
+  out, they look at its week 1. Until the owner has a league in it, the last season is named.
+- It is read before the leagues and the statistics, so the answer never waits for statistics
+  that a new season does not have. During the regular season nothing more is read than before,
+  and week 18 behaves as it did. The season is then the NFL's own, so week 18 still shows
+  2026's leagues if Sleeper's have moved on to 2027's by then.
+- The server's alert and digest watches say it in one line, send nothing, and read the week
+  again every 30 minutes, as they did in a week without games.
+
+It was tried on made-up data for each week Sleeper might send. What it does send is to be
+looked at about 2027-01-12, and again when its season type turns to the offseason. Left are a
+dynasty league's values and trades between seasons, and waivers in week 18.
+
 The Settings page's own install button did not show that evening, though Chrome offered the
 install from the address bar ([#69](https://github.com/JustinGOrefice/SportsTools/issues/69)).
 What held it back that evening was not pinned down. Chrome's rule that held a page's offer

@@ -85,8 +85,8 @@ from sportstools.odds.metered import MeteredSource, Spent
 from sportstools.odds.pa_markets import PaMarkets, load_pa_markets
 from sportstools.odds.the_odds_api import ODDS_MAX_AGE, credit_cost
 from sportstools.places import WEB_APP
-from sportstools.projections.models import Dataset
-from sportstools.projections.nflverse import DATASET_MAX_AGE, load_dataset
+from sportstools.projections.models import Dataset, Schedule
+from sportstools.projections.nflverse import DATASET_MAX_AGE, load_dataset, load_schedule
 from sportstools.projections.outlook import Projector
 from sportstools.projections.sources import build_source
 from sportstools.promos.entry import PromoEntryError, add_promotion, remove_promotion
@@ -117,17 +117,22 @@ from sportstools.trades.analysis import TradeError
 from sportstools.values.report import DEFAULT_TOP, ValuesReport
 from sportstools.waivers.report import WaiverReport
 from sportstools.weekly import (
+    LAST_WEEK,
+    PastWeek,
+    ReadSchedule,
     TradeOffer,
     Week,
     exposure,
     lineup_alerts,
     matchup_chances,
+    no_leagues_yet,
     player_values,
     start_sit,
     team_trade,
     title_chances,
     trade_teams,
     waiver_targets,
+    week_now,
     week_over,
 )
 
@@ -143,9 +148,6 @@ PushLoader = Callable[[date], PushChances]
 # Opens the odds provider over the cache its answers are kept in. Reading from it can
 # cost credits, so only a request the owner made by hand opens one.
 OddsFactory = Callable[[Cache], AbstractContextManager[OddsSource]]
-
-# The latest week of an NFL regular season.
-LAST_WEEK = 18
 
 # Why a same-game price cannot be checked: the prices it is checked against are not kept.
 PRICES_NOT_KEPT = (
@@ -365,6 +367,12 @@ def sentence(message: str) -> str:
     return message[:1].upper() + message[1:]
 
 
+def week_is_over(over: PastWeek) -> WeekOverError:
+    """The refusal of a week that is over. The page links to the review of the week, or of
+    the whole season, under it."""
+    return WeekOverError(sentence(over.reason), over.season, over.week)
+
+
 def current_time() -> datetime:
     """The time now, in the local time zone."""
     return datetime.now(UTC).astimezone()
@@ -379,6 +387,7 @@ class Engine:
         *,
         clients: ClientFactory | None = None,
         datasets: DatasetLoader | None = None,
+        schedules: ReadSchedule | None = None,
         clock: Callable[[], datetime] = current_time,
         prices: Cache | None = None,
         odds: OddsFactory | None = None,
@@ -388,6 +397,7 @@ class Engine:
         self.settings = settings
         self._clients = clients or self._open_client
         self._datasets = datasets or self._load_dataset
+        self._schedules = schedules or self._load_schedule
         self._pushes = pushes or self._load_pushes
         self._clock = clock
         # Where the odds provider's answers are kept: the cache the command line shares.
@@ -1080,20 +1090,24 @@ class Engine:
         """What a request needs to look at one week, for every league or for one."""
         username = self._username()
         with self._lock, self._clients(refresh) as client:
-            user, season, leagues = fetch_leagues(client, username)
+            # The calendar is read before the leagues and the statistics: once a season is
+            # over, what is said of it needs none of the next one's, which may not be there.
+            now = week_now(client.state(), self._schedules)
+            if isinstance(now, PastWeek):
+                raise week_is_over(now)
+            year = now.season
+            user, season, leagues = fetch_leagues(client, username, str(year))
+            if not leagues and (before := no_leagues_yet(now, user)) is not None:
+                raise week_is_over(before)
             if league_id is not None:
                 leagues = [league for league in leagues if league.league_id == league_id]
                 if not leagues:
                     raise NotFoundError(f"{user.name} has no league with that id in {season}.")
-            year = int(season)
+            week = week or now.week
+            if (over := week_over(now, year, week)) is not None:
+                raise week_is_over(over)
             projector = self._projector(year)
             schedule = projector.dataset.schedule
-            state = client.state()
-            week = week or state.week
-            over = week_over(state, year, week)
-            if over is not None:
-                # The page links to the review of the week, or of the whole season, under it.
-                raise WeekOverError(sentence(over.reason), over.season, over.week)
             if not schedule.has_games(year, week):
                 raise NotFoundError(
                     f"The schedule has no regular-season games in week {week} of {season}."
@@ -1102,15 +1116,15 @@ class Engine:
                 [
                     number
                     for number in range(1, LAST_WEEK + 1)
-                    if schedule.has_games(year, number) and week_over(state, year, number) is None
+                    if schedule.has_games(year, number) and week_over(now, year, number) is None
                 ],
-                state.week,
+                now.week,
             )
             lineups = fetch_lineups(client, user, leagues)
-            now = self._clock()
+            moment = self._clock()
             players = client.players()
             max_age = self.settings.status_max_age
-            context = Week(client, user, projector, players, year, week, now, max_age)
+            context = Week(client, user, projector, players, year, week, moment, max_age)
             yield context, lineups, weeks
 
     def _username(self) -> str:
@@ -1154,3 +1168,7 @@ class Engine:
     def _load_dataset(self, seasons: list[int]) -> Dataset:
         cache_dir = self.settings.cache_dir
         return load_dataset(seasons, cache_dir / "nflverse", FileCache(cache_dir))
+
+    def _load_schedule(self, season: int) -> Schedule:
+        cache_dir = self.settings.cache_dir
+        return load_schedule(season, cache_dir / "nflverse", FileCache(cache_dir))

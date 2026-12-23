@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from sportstools.api.command import ENV_FILE, SHADOWED, write_env
 from sportstools.config import Settings
 from sportstools.lineup.alerts import AlertReport, GameWeek
-from sportstools.projections.models import Dataset
+from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.nflverse import ATTRIBUTION, load_dataset, load_schedule
 from sportstools.projections.outlook import Projector
 from sportstools.projections.sources import build_source
@@ -28,7 +28,7 @@ from sportstools.sleeper import SleeperClient
 from sportstools.sleeper.cache import FileCache
 from sportstools.sleeper.lineup import LeagueLineup, fetch_leagues, fetch_lineups, select_leagues
 from sportstools.store import StoreError, open_store
-from sportstools.weekly import Week, lineup_alerts
+from sportstools.weekly import PastWeek, Week, lineup_alerts, week_now
 
 KEY_SAVED = (
     "Saved a new key for notifications in {file}. Start the service and the alerts and digest "
@@ -200,20 +200,24 @@ class Leagues:
         with SleeperClient(cache=FileCache(self.settings.cache_dir), refresh=refresh) as opened:
             yield opened
 
-    def week(self) -> WeekGames | None:
-        """The week it is, as Sleeper says, and the season's games. None in a week without
-        games, such as between seasons."""
+    def _schedule(self, season: int) -> Schedule:
+        if self.dataset is not None:
+            return self.dataset.schedule
+        cache_dir = self.settings.cache_dir
+        return load_schedule(season, cache_dir / "nflverse", FileCache(cache_dir))
+
+    def week(self) -> WeekGames | PastWeek | None:
+        """The week it is, as Sleeper says, and the season's games. The season that is over
+        while there is no week to watch, and None in a week without games."""
         with self._sleeper(refresh=False) as client:
             state = client.state()
-        season = int(state.current_league_season)
-        if self.dataset is not None:
-            schedule = self.dataset.schedule
-        else:
-            cache_dir = self.settings.cache_dir
-            schedule = load_schedule(season, cache_dir / "nflverse", FileCache(cache_dir))
-        if not schedule.has_games(season, state.week):
+        now = week_now(state, self._schedule)
+        if isinstance(now, PastWeek):
+            return now
+        schedule = self._schedule(now.season)
+        if not schedule.has_games(now.season, now.week):
             return None
-        return WeekGames(season, state.week, schedule)
+        return WeekGames(now.season, now.week, schedule)
 
     def check(self, games: WeekGames, now: datetime) -> AlertReport:
         """Every lineup's alerts, read afresh, so a change made since the last check is seen."""

@@ -73,6 +73,17 @@ the week it is now, and refuse an earlier season the same way. `--season 2025` l
 another season with `leagues`, `lineup` and `review`. `uv run sportstools --help` lists
 everything.
 
+After week 18 there is no week left to look at, so each of those ten commands says that the
+regular season is over and names its review, such as `sportstools review --season 2026`, and
+`lineup` says so above your teams. Asking for a week or for that season gets the same answer.
+They look at week 1 of the next season once Sleeper's leagues have moved on to it, its
+schedule is out and you have a league in it. From when Sleeper's leagues have moved on until
+you have one in the new season, `leagues`, `lineup` and `review` say that you have none in it:
+`--season 2026` shows the last one. The commands tell this from the season type Sleeper gives,
+not from its week number, which counts the preseason's own weeks in August and could be any
+number after week 18. A dynasty league's `values` and `trade` give this answer too for now, so
+it has no values between seasons yet.
+
 ## Sleeper
 
 The tool reads Sleeper through its [documented API](https://docs.sleeper.com/), which is
@@ -462,6 +473,8 @@ Sent to 1 device.
   one found at a later check comes as a notification of its own, so it does not take the
   place of one sent before. It takes no `--week` or `--season`, and it reads the week again
   every 30 minutes, so it moves on to the next week by itself.
+- Once the regular season is over it says so in one line, sends nothing and reads the week
+  again every 30 minutes until there is a week 1 of the next season to watch.
 - The store keeps what reached a device or is owed to one: each alert, each round once its
   check sent something that did, and, for the week, each device that was sent its alerts
   with no game, each notification a device is owed until it has it, the alerts each
@@ -613,7 +626,8 @@ The week 15 digest was sent at Sun Dec 20, 10:00 AM EST. The week is read again 
   lineup alerts' check at noon has the new list. Either way the list is under a day old, so
   the digest reads it from the cache and never fetches it itself.
 - It follows the week Sleeper says it is and nflverse's schedule, as `alerts --watch` does,
-  and reads the leagues from Sleeper afresh when it builds the digest.
+  and reads the leagues from Sleeper afresh when it builds the digest. Once the regular
+  season is over it says so in one line and waits for the next one, as that watch does.
 - The SQLite store in the data directory keeps which weeks' digests reached a device, and
   each device a week's digest is owed to, until it has it, so a watch started again, as a
   deploy does, never sends one twice, and sends a device it owes the digest to it alone. A
@@ -2693,7 +2707,9 @@ and the later weeks of the season that have games, and marks this one. The week 
 stays in the address as you move between pages. A week that is over is not shown, because
 each lineup is read as it is set now. The page links instead to that week's review, which
 grades the lineup you set then, as `sportstools review --week 8` does for week 8. A
-season that is over links to the review of the whole season.
+season that is over links to the review of the whole season. After week 18 that is what each
+of these pages shows, a league's Playoffs tab included, until there is a week 1 of the next
+season to look at and you have a league in it.
 
 "Refresh from Sleeper" on a page asks Sleeper again instead of using the cached answers.
 The first page after the service starts takes longer, because it loads past results and
@@ -3190,7 +3206,8 @@ under `/api`, described at `/api/openapi.json`:
 The Leagues page, the alerts, the exposure and a league's lineup, matchup, waivers, trade
 and values take `?week=15` for a later week, and answer 404 for a week that is over, with
 a `review` link to that week's review; the playoffs always look ahead from the week it is
-now. The reviews take `?season=2025` for another season, and the lineups' `?week=8` for
+now. Once the regular season is over, all of them answer 404 with a link to the season's
+review. The reviews take `?season=2025` for another season, and the lineups' `?week=8` for
 one finished week alone. Each of them takes `?refresh=true` to skip the cache.
 
 Seventeen more paths do something, and answer only a `POST` from the app itself:

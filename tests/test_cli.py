@@ -381,7 +381,7 @@ def test_projections_load_this_season_and_the_last_from_nflverse(
     assert isinstance(cache, FileCache)
 
 
-def test_projections_follow_the_season_asked_for(
+def test_projections_for_an_earlier_season_load_nothing(
     sleeper: FakeSleeper,
     settings: Settings,
     monkeypatch: pytest.MonkeyPatch,
@@ -398,9 +398,9 @@ def test_projections_follow_the_season_asked_for(
 
     code = main(["projections", "--season", "2025"], settings=settings, client=sleeper.client())
 
-    # The 2025 season is over, so there is nothing to project.
+    # The 2025 season is over, so there is nothing to project and nothing to load for it.
     assert code == 1
-    assert loaded == [[2024, 2025]]
+    assert loaded == []
     assert capsys.readouterr().err.startswith("error: the 2025 season is over. ")
 
 
