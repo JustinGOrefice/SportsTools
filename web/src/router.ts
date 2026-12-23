@@ -3,14 +3,16 @@ import { useSyncExternalStore } from "react";
 // The app's pages live after the # in the address, so the service only ever serves one
 // file and a reload or a home-screen launch lands on the same page. A week other than
 // this one rides along as "?week=14", after the page: "#/leagues/8001/waivers?week=14".
-// A trade's players ride along by Sleeper id: "#/leagues/8001/trade?give=101&get=201", and
-// how many of a league's most valuable players to list as a number: "?top=40".
+// A trade's players ride along by Sleeper id and its rookie picks by their own:
+// "#/leagues/8001/trade?give=101&get=pick-2027-1-5". How many of a league's most valuable
+// players to list rides along as a number: "?top=40".
 
 export type BetsTab = "log" | "bankroll" | "year";
 
 export type LeagueTab = "lineup" | "matchup" | "waivers" | "playoffs" | "trade" | "values";
 
-/** The players a trade names, by Sleeper id: yours to give, and another team's to get. */
+/** What a trade names, players by Sleeper id and rookie picks by their own: yours to give, and
+ * another team's to get. */
 export interface Picks {
   give: string[];
   get: string[];
@@ -66,10 +68,11 @@ function weekIn(query: string): number | undefined {
   return week >= FIRST_WEEK && week <= LAST_WEEK ? week : undefined;
 }
 
-// More players than any roster holds, so a longer list is not an address the app made.
+// More players and rookie picks than a trade is made of, so a longer list is not an address the
+// app made.
 const MOST_PICKS = 60;
 
-/** The players an address names for one side of a trade, by Sleeper id. */
+/** The players and rookie picks an address names for one side of a trade, by id. */
 function playersIn(query: string, side: keyof Picks): string[] {
   const found = new URLSearchParams(query).getAll(side).filter((id) => /^[\w-]{1,64}$/.test(id));
   return found.slice(0, MOST_PICKS);
@@ -187,7 +190,7 @@ export const links = {
   // going back to that tab keeps it.
   playoffs: (leagueId: string, week?: number) =>
     `#/leagues/${encodeURIComponent(leagueId)}/playoffs${withWeek(week)}`,
-  // The players a trade names ride along, so a reload or a shared link shows the trade.
+  // The players and rookie picks a trade names ride along, so a reload or a shared link shows the trade.
   trade: (leagueId: string, week?: number, picks: Picks = { give: [], get: [] }) => {
     const query = new URLSearchParams();
     if (week !== undefined) query.set("week", String(week));

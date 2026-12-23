@@ -302,6 +302,27 @@ def test_a_league_without_drafts(sleeper: FakeSleeper) -> None:
     assert sleeper.client().drafts(LEAGUE_ID) == []
 
 
+def test_the_picks_that_changed_hands(sleeper: FakeSleeper) -> None:
+    sleeper.routes[f"/league/{LEAGUE_ID}/traded_picks"] = [
+        # Traded twice: listed once, with the roster it began with and the one that has it.
+        {"season": "2027", "round": 1, "roster_id": 2, "previous_owner_id": 3, "owner_id": 1},
+        {"season": 2028, "round": 2, "roster_id": 1, "previous_owner_id": 1, "owner_id": None},
+    ]
+
+    first, second = sleeper.client().traded_picks(LEAGUE_ID)
+
+    assert (first.season, first.round, first.roster_id) == ("2027", 1, 2)
+    assert (first.previous_owner_id, first.owner_id) == (3, 1)
+    assert (second.season, second.owner_id) == ("2028", None)
+    assert sleeper.requests == [f"/league/{LEAGUE_ID}/traded_picks"]
+
+
+def test_a_league_whose_picks_all_stayed_where_they_were(sleeper: FakeSleeper) -> None:
+    sleeper.routes[f"/league/{LEAGUE_ID}/traded_picks"] = None
+
+    assert sleeper.client().traded_picks(LEAGUE_ID) == []
+
+
 def test_draft_picks(sleeper: FakeSleeper) -> None:
     sleeper.routes["/draft/700000000000000001/picks"] = [
         {

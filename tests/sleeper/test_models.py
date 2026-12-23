@@ -7,6 +7,7 @@ from sportstools.sleeper.models import (
     Draft,
     DraftPick,
     League,
+    LeagueSettings,
     LeagueUser,
     Matchup,
     NflState,
@@ -184,6 +185,19 @@ def test_a_draft_in_a_list_does_not_say_who_began_where() -> None:
 
     assert listed.slot_to_roster_id == {}
     assert listed.first_owner(1) is None
+
+
+def test_a_draft_s_order_is_empty_until_it_is_set() -> None:
+    waiting = Draft.model_validate({"draft_id": "1", "draft_order": None})
+    ordered = Draft.model_validate({"draft_id": "1", "draft_order": {"900": 2}})
+
+    assert waiting.draft_order == Draft.model_validate({"draft_id": "1"}).draft_order == {}
+    assert ordered.draft_order == {"900": 2}
+
+
+def test_a_league_may_not_say_how_many_rounds_its_rookie_draft_has() -> None:
+    assert LeagueSettings.model_validate({}).draft_rounds is None
+    assert LeagueSettings.model_validate({"draft_rounds": 4}).draft_rounds == 4
 
 
 def test_a_pick_tolerates_what_sleeper_leaves_out() -> None:

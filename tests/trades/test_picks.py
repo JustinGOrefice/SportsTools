@@ -1,0 +1,195 @@
+"""Rookie picks as a trade names them, in a made-up league. Nothing here is real league data."""
+
+import pytest
+
+from sportstools.trades.analysis import TradeError
+from sportstools.trades.picks import Giver, find_pick, names_pick
+from sportstools.values.picks import NO_ROUNDS, LeaguePicks, RookiePick
+
+NAMES = {1: "Synthetic Squad", 2: "Rival Manager", 3: "Third Team", 4: "Rival"}
+
+
+def pick(season: int, number: int, first: int, holder: int, place: int | None = None) -> RookiePick:
+    return RookiePick(season, number, first, NAMES[first], holder, place)
+
+
+OWN_FIRST = pick(2027, 1, 1, 1)
+RIVAL_FIRST = pick(2027, 1, 2, 1)
+OWN_SECOND = pick(2027, 2, 1, 1)
+OWN_NEXT = pick(2028, 1, 1, 1)
+THIRD_FIRST = pick(2027, 1, 3, 3)
+LEAGUE = LeaguePicks(NAMES, (OWN_FIRST, RIVAL_FIRST, OWN_SECOND, OWN_NEXT, THIRD_FIRST))
+YOURS = Giver(LEAGUE.held_by(1), "of yours", "Your picks")
+OTHERS = Giver((THIRD_FIRST,), "on another team in Everlasting League", None)
+HELD = "Your picks: 2027 1st; 2027 1st from Rival Manager; 2027 2nd; 2028 1st."
+
+
+@pytest.mark.parametrize(
+    "wanted",
+    [
+        "2027 1st",
+        "2027 round 1",
+        " 2027  1ST round pick ",
+        "2027 1.03",
+        "2027 1st from Rival Manager",
+        "pick-2027-1-2",
+        # What only looks like one is refused as one, not looked for among the players.
+        "2027 first",
+        "2027 Rush Carrier",
+    ],
+)
+def test_whatever_begins_with_a_season_is_a_pick(wanted: str) -> None:
+    assert names_pick(wanted)
+
+
+@pytest.mark.parametrize(
+    "wanted",
+    ["Rush Carrier", "102", "4046", "2027", "1st", "Nick Pick-Six", "pick-six", "DET", " ", ""],
+)
+def test_a_player_s_name_or_id_is_no_pick(wanted: str) -> None:
+    assert not names_pick(wanted)
+
+
+@pytest.mark.parametrize(
+    ("wanted", "found"),
+    [
+        ("2027 2nd", OWN_SECOND),
+        ("2027 2ND ROUND", OWN_SECOND),
+        ("2027 2nd round pick", OWN_SECOND),
+        ("2027 round 2", OWN_SECOND),
+        ("2027 Round 2 pick", OWN_SECOND),
+        ("  2028   1st  ", OWN_NEXT),
+        ("2027 1st from Rival Manager", RIVAL_FIRST),
+        ("2027 round 1 from rival", RIVAL_FIRST),
+        ("2027 1st pick from  synthetic", OWN_FIRST),
+        ("pick-2027-1-2", RIVAL_FIRST),
+        ("pick-2027-1-1", OWN_FIRST),
+    ],
+)
+def test_a_pick_is_found_by_its_draft_its_round_and_its_team(
+    wanted: str, found: RookiePick
+) -> None:
+    assert find_pick(wanted, YOURS, LEAGUE) == found
+
+
+def test_a_name_typed_for_every_team_finds_the_one_that_has_the_pick() -> None:
+    assert find_pick("2027 1st", OTHERS, LEAGUE) == THIRD_FIRST
+
+
+def test_a_team_s_whole_name_goes_before_a_part_of_one() -> None:
+    short, long = pick(2027, 1, 4, 1), RIVAL_FIRST
+
+    found = find_pick("2027 1st from Rival", Giver((long, short), "of yours", None), LEAGUE)
+
+    assert found is short
+
+
+def test_two_picks_of_a_round_need_their_team() -> None:
+    with pytest.raises(TradeError) as error:
+        find_pick("2027 1st", YOURS, LEAGUE)
+
+    assert str(error.value) == (
+        "'2027 1st' matches more than one pick of yours: 2027 1st from Synthetic Squad; 2027 1st "
+        "from Rival Manager. Give the team it began with too."
+    )
+
+
+def test_picks_of_two_teams_with_one_name_are_told_apart_by_id() -> None:
+    twins = [RookiePick(2027, 1, first, "Twin Team", 1) for first in (5, 6)]
+
+    with pytest.raises(TradeError) as error:
+        find_pick("2027 1st from Twin", Giver(twins, "of yours", "Your picks"), LEAGUE)
+
+    assert str(error.value) == (
+        "'2027 1st from Twin' matches more than one pick of yours: 2027 1st from Twin Team "
+        "(pick-2027-1-5); 2027 1st from Twin Team (pick-2027-1-6). Give the pick's id, in "
+        "brackets here."
+    )
+    assert find_pick("pick-2027-1-6", Giver(twins, "of yours", "Your picks"), LEAGUE) is twins[1]
+
+
+@pytest.mark.parametrize(
+    ("wanted", "message"),
+    [
+        ("2027 3rd", f"No pick of yours matches '2027 3rd'. {HELD}"),
+        ("2030 1st", f"No pick of yours matches '2030 1st'. {HELD}"),
+        (
+            "2027 1st from Third",
+            f"No pick of yours matches '2027 1st from Third'. Third Team has the 2027 1st. {HELD}",
+        ),
+        (
+            "pick-2027-1-3",
+            f"No pick of yours matches 'pick-2027-1-3'. Third Team has the 2027 1st. {HELD}",
+        ),
+    ],
+)
+def test_a_pick_the_team_does_not_have_lists_those_it_has(wanted: str, message: str) -> None:
+    with pytest.raises(TradeError) as error:
+        find_pick(wanted, YOURS, LEAGUE)
+
+    assert str(error.value) == message
+
+
+def test_a_pick_the_owner_has_already_is_said_to_be_his() -> None:
+    with pytest.raises(TradeError) as error:
+        find_pick("2027 1st from Rival Manager", OTHERS, LEAGUE)
+
+    # Every other team's picks are too many to list.
+    assert str(error.value) == (
+        "No pick on another team in Everlasting League matches '2027 1st from Rival Manager'. "
+        "Synthetic Squad has the 2027 1st from Rival Manager."
+    )
+
+
+def test_a_team_with_no_pick_says_so_with_why_any_are_missing() -> None:
+    league = LeaguePicks(NAMES, missing=(NO_ROUNDS,))
+
+    with pytest.raises(TradeError) as error:
+        find_pick("2027 1st", Giver((), "of yours", "Your picks"), league)
+
+    assert str(error.value) == (
+        f"No pick of yours matches '2027 1st'. Your picks: none. {NO_ROUNDS}"
+    )
+
+
+@pytest.mark.parametrize(
+    "wanted", ["2027 first", "2027 1", "2027 1.3.2", "2027 Rush Carrier", "2027 1st to Rival"]
+)
+def test_what_only_begins_like_a_pick_is_refused_with_how_to_type_one(wanted: str) -> None:
+    with pytest.raises(TradeError) as error:
+        find_pick(wanted, YOURS, LEAGUE)
+
+    assert str(error.value) == (
+        f'\'{wanted}\' is not a pick as a trade names one: "2027 1st", "2027 round 1" or '
+        '"2027 1.03", with "from" and a team\'s name after it.'
+    )
+
+
+def test_the_place_the_owner_expects_stands_in_for_an_order_not_set() -> None:
+    found = find_pick("2027 1.03 from Rival Manager", YOURS, LEAGUE)
+
+    assert (found.pick_id, found.place, found.expected) == (RIVAL_FIRST.pick_id, 3, True)
+    assert found.described == "2027 1st from Rival Manager (as 1.03)"
+    assert list(found.numbers(4)) == [3]
+
+
+@pytest.mark.parametrize("wanted", ["2027 2.05", "2027 2.00", "2027 2.0"])
+def test_a_place_past_the_teams_of_the_league_is_no_pick(wanted: str) -> None:
+    with pytest.raises(TradeError, match="is not a pick here: a round has 4 picks, one for each"):
+        find_pick(wanted, YOURS, LEAGUE)
+
+
+def test_once_the_order_is_set_a_place_names_the_pick_that_has_it() -> None:
+    placed = (pick(2027, 1, 1, 1, place=4), pick(2027, 1, 2, 1, place=3))
+    giver = Giver(placed, "of yours", "Your picks")
+    league = LeaguePicks(NAMES, (*placed, pick(2027, 1, 3, 3, place=1)))
+
+    assert find_pick("2027 1.3", giver, league) is placed[1]
+    assert find_pick("2027 1st from Synthetic", giver, league) is placed[0]
+    with pytest.raises(TradeError) as error:
+        find_pick("2027 1.01", giver, league)
+
+    assert str(error.value) == (
+        "No pick of yours matches '2027 1.01'. Third Team has the 2027 1.01. "
+        "Your picks: 2027 1.04; 2027 1.03 from Rival Manager."
+    )

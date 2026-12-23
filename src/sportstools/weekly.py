@@ -90,9 +90,18 @@ from sportstools.trades.analysis import (
     find_player,
     members,
 )
+from sportstools.trades.picks import Giver, find_pick, names_pick
 from sportstools.trades.report import TradeReport
 from sportstools.values.ages import age_on
 from sportstools.values.curves import fitted_curves
+from sportstools.values.picks import (
+    LeaguePicks,
+    RookiePick,
+    TeamPicks,
+    capped,
+    league_picks,
+    value_picks,
+)
 from sportstools.values.report import TeamValues, ValuesReport, estimates_note
 from sportstools.values.worth import Ended, Later, LeagueValues, later_values, league_values
 from sportstools.waivers.pool import (
@@ -610,20 +619,58 @@ def team_values(context: Week, entry: LeagueLineup) -> TeamValues:
     return TeamValues(entry, values, mine, taken, outlooks=outlooks[0])
 
 
+def _begun(context: Week, league: League) -> bool:
+    """Whether a game of the league's season has kicked off."""
+    season = int(league.season)
+    return any(
+        game.season == season
+        and (game.played or (game.kickoff is not None and game.kickoff <= context.now))
+        for game in context.projector.dataset.schedule.games
+    )
+
+
+def _rookie_picks(context: Week, league: League, rosters: Sequence[Roster]) -> LeaguePicks | None:
+    """The rookie picks each team of a dynasty league has. None in any other league, whose
+    players do not carry over, so that no rookie is worth more than his first season."""
+    if not is_dynasty(league):
+        return None
+    if context.later_cap is not None:
+        return LeaguePicks({}, missing=(capped(context.later_cap),))
+    names = team_names(context.client, league, rosters)
+    return league_picks(context.client, league, names, begun=_begun(context, league))
+
+
+def with_picks(context: Week, team: TeamValues) -> TeamValues:
+    """A team's values with its rookie picks', in a dynasty league."""
+    league, values = team.entry.league, team.values
+    if values is None:
+        return team
+    rosters = context.client.rosters(league.league_id)
+    mine = find_roster(rosters, context.user.user_id)
+    picks = _rookie_picks(context, league, rosters)
+    if picks is None or mine is None:
+        return team
+    valued = value_picks(picks.held_by(mine.roster_id), picks.teams, values.rates)
+    return replace(team, picks=TeamPicks(valued, picks.missing))
+
+
 def _held_by(roster: Roster) -> list[str]:
     """Every player on a roster, the reserve and taxi lists included."""
     found = [*roster.players, *roster.starters, *roster.reserve, *roster.taxi]
     return [player_id for player_id in dict.fromkeys(found) if player_id != EMPTY_SLOT]
 
 
-def _named_once(player_ids: Sequence[str], players: Mapping[str, Player]) -> None:
+def _named_once(
+    player_ids: Sequence[str], players: Mapping[str, Player], picks: Sequence[RookiePick] = ()
+) -> None:
+    names = {pick.pick_id: f"The {pick.name}" for pick in picks}
     seen: set[str] = set()
-    for player_id in player_ids:
-        if player_id in seen:
-            player = players.get(player_id)
-            name = player.name if player is not None else player_id
+    for item in (*player_ids, *(pick.pick_id for pick in picks)):
+        if item in seen:
+            player = players.get(item)
+            name = player.name if player is not None else names.get(item, item)
             raise TradeError(f"{name} is named more than once.")
-        seen.add(player_id)
+        seen.add(item)
 
 
 @dataclass(frozen=True)
@@ -631,13 +678,24 @@ class TradeTeams:
     """The teams of a league the owner can trade with, for him to pick the players from."""
 
     entry: LeagueLineup
-    # Every other team in the league that has a player, by its roster's number. None of
-    # them when the owner has no team in the league, or when no trade can be looked at.
+    # Every other team in the league that has a player or a rookie pick, by its roster's
+    # number. None of them when the owner has no team in the league, or when no trade can be
+    # looked at.
     others: Sequence[tuple[int, TeamLineup]]
     # The season that is over, when a trade counts only the ones after it.
     ended: Ended | None = None
     # Why no trade can be looked at: the league has nothing left to count.
     over: str | None = None
+    # The rookie picks each team has, by its roster's number, and the owner's roster. No picks
+    # outside a dynasty league.
+    picks: LeaguePicks | None = None
+    mine: int | None = None
+
+    def picks_of(self, roster_id: int | None) -> tuple[RookiePick, ...]:
+        """The rookie picks a trade can get from a team, or can give when it is the owner's."""
+        if self.picks is None or roster_id is None:
+            return ()
+        return self.picks.held_by(roster_id)
 
 
 @dataclass(frozen=True)
@@ -650,7 +708,8 @@ class TradeOffer:
     # The weeks the page can pick from, and the week it is now: none once the season is over.
     weeks: Sequence[int]
     current_week: int | None
-    # The players asked about, by Sleeper id: the owner's to give and another team's to get.
+    # What was asked about: the owner's players to give and another team's to get, by Sleeper
+    # id, and picks by their own.
     give: Sequence[str] = ()
     get: Sequence[str] = ()
     # What the trade does for both teams. None when no trade was asked about, or when it
@@ -660,7 +719,8 @@ class TradeOffer:
 
 
 def trade_teams(context: Week, entry: LeagueLineup) -> TradeTeams:
-    """Each other team in the owner's league, with its players, as a trade reads them."""
+    """Each other team in the owner's league, with its players and its rookie picks, as a
+    trade reads them."""
     league = entry.league
     if entry.lineup is None:
         return TradeTeams(entry, ())
@@ -669,12 +729,119 @@ def trade_teams(context: Week, entry: LeagueLineup) -> TradeTeams:
     rosters = context.client.rosters(league.league_id)
     mine = find_roster(rosters, context.user.user_id)
     names = team_names(context.client, league, rosters)
+    picks = _rookie_picks(context, league, rosters)
     others = tuple(
         (roster.roster_id, build_lineup(league, roster, context.players, names[roster.roster_id]))
         for roster in rosters
-        if (mine is None or roster.roster_id != mine.roster_id) and _held_by(roster)
+        if (mine is None or roster.roster_id != mine.roster_id)
+        and (_held_by(roster) or (picks is not None and picks.held_by(roster.roster_id)))
     )
-    return TradeTeams(entry, others, _ended(context, league))
+    return TradeTeams(
+        entry,
+        others,
+        _ended(context, league),
+        picks=picks,
+        mine=mine.roster_id if mine is not None else None,
+    )
+
+
+@dataclass(frozen=True)
+class _Named:
+    """A trade as it was named: who and what change hands, before anything is valued."""
+
+    give: tuple[str, ...]
+    get: tuple[str, ...]
+    # The other team in it, and its name.
+    theirs: Roster
+    their_name: str
+    give_picks: tuple[RookiePick, ...] = ()
+    get_picks: tuple[RookiePick, ...] = ()
+    # How many picks a round of the league's rookie draft has.
+    teams: int = 0
+
+    def valued(self, values: LeagueValues) -> Trade:
+        """The trade with what each pick in it is worth in the league."""
+        picks = value_picks((*self.give_picks, *self.get_picks), self.teams, values.rates)
+        given = len(self.give_picks)
+        return Trade(self.give, self.get, picks[:given], picks[given:])
+
+
+def _picks_to_trade(context: Week, league: League, rosters: Sequence[Roster]) -> LeaguePicks:
+    """The league's rookie picks, for a trade that names one. Raises `TradeError` with the
+    reason where none has a value."""
+    picks = _rookie_picks(context, league, rosters)
+    if picks is None:
+        raise TradeError(
+            f"Rookie picks count only in a dynasty league, and {league.name} is not one."
+        )
+    if not picks.picks and picks.missing:
+        raise TradeError(" ".join(picks.missing))
+    return picks
+
+
+def _named_trade(
+    context: Week,
+    league: League,
+    lineup: TeamLineup,
+    give: Sequence[str],
+    get: Sequence[str],
+) -> _Named:
+    """The players and picks a trade names, each found among those of the team that gives it.
+
+    Raises `TradeError` with the reason when one is not, or when what is got is on more than
+    one team.
+    """
+    rosters = context.client.rosters(league.league_id)
+    mine = find_roster(rosters, context.user.user_id)
+    others = [roster for roster in rosters if mine is None or roster.roster_id != mine.roster_id]
+    yours = [player.player_id for player in members(lineup)]
+    holders = {player_id: roster.roster_id for roster in others for player_id in _held_by(roster)}
+    where = f"on another team in {league.name}"
+    give_ids = _players(give, yours, context.players, "on your team")
+    get_ids = _players(get, holders, context.players, where)
+    partners = dict.fromkeys(holders[player_id] for player_id in get_ids)
+    names = team_names(context.client, league, rosters)
+    give_picks: tuple[RookiePick, ...] = ()
+    get_picks: tuple[RookiePick, ...] = ()
+    if any(names_pick(name) for name in (*give, *get)):
+        picks = _picks_to_trade(context, league, rosters)
+        mine_id = mine.roster_id if mine is not None else None
+        own = Giver(tuple(picks.held_by(mine_id)), "of yours", "Your picks")
+        theirs = tuple(pick for pick in picks.picks if pick.holder != mine_id)
+        other = Giver(theirs, where, None)
+        if len(partners) == 1:
+            # The players to get say which team the picks come from too.
+            (partner,) = partners
+            whose = f"{names[partner]}'s"
+            other = Giver(picks.held_by(partner), f"of {whose}", f"{whose} picks")
+        give_picks = tuple(find_pick(name, own, picks) for name in give if names_pick(name))
+        get_picks = tuple(find_pick(name, other, picks) for name in get if names_pick(name))
+        partners |= dict.fromkeys(pick.holder for pick in get_picks)
+    _named_once([*give_ids, *get_ids], context.players, (*give_picks, *get_picks))
+    if len(partners) > 1:
+        what = "players and picks" if get_picks else "players"
+        raise TradeError(
+            f"A trade here is between two teams, and the {what} to get are on "
+            f"{len(partners)}: {', '.join(names[partner] for partner in partners)}."
+        )
+    (partner,) = partners
+    return _Named(
+        give_ids,
+        get_ids,
+        next(roster for roster in others if roster.roster_id == partner),
+        names[partner],
+        give_picks,
+        get_picks,
+        len(rosters),
+    )
+
+
+def _players(
+    named: Sequence[str], candidates: Iterable[str], players: Mapping[str, Player], where: str
+) -> tuple[str, ...]:
+    """The players named for one side of a trade, by Sleeper id, the picks left out."""
+    ids = list(candidates)
+    return tuple(find_player(name, ids, players, where) for name in named if not names_pick(name))
 
 
 def team_trade(
@@ -682,8 +849,9 @@ def team_trade(
 ) -> TradeReport:
     """What a trade does for the owner's team and for the other team in it.
 
-    `give` names the owner's players and `get` the other team's, each by name, part of a
-    name or Sleeper id. The players to get must all be on one team. A trade that cannot be
+    `give` names what the owner gives and `get` what the other team does: players, each by
+    name, part of a name or Sleeper id, and in a dynasty league rookie picks, as
+    `trades/picks.py` reads them. What is got must all be on one team. A trade that cannot be
     looked at raises `TradeError` with the reason: among them, a league whose season is over
     and that is no dynasty league, in which nothing is left to count.
     """
@@ -692,40 +860,19 @@ def team_trade(
         raise TradeError(f"You have no team in {league.name}.")
     if (over := _nothing_left(context, league)) is not None:
         raise TradeError(over)
+    named = _named_trade(context, league, lineup, give, get)
+    their_lineup = build_lineup(league, named.theirs, context.players, named.their_name)
     rosters = context.client.rosters(league.league_id)
-    mine = find_roster(rosters, context.user.user_id)
-    yours = [player.player_id for player in members(lineup)]
-    give_ids = [find_player(name, yours, context.players, "on your team") for name in give]
-    holders = {
-        player_id: roster
-        for roster in rosters
-        if mine is None or roster.roster_id != mine.roster_id
-        for player_id in _held_by(roster)
-    }
-    where = f"on another team in {league.name}"
-    get_ids = [find_player(name, holders, context.players, where) for name in get]
-    _named_once([*give_ids, *get_ids], context.players)
-    names = {
-        roster_id: team_name(context.client, league, rosters, roster_id)
-        for roster_id in dict.fromkeys(holders[player_id].roster_id for player_id in get_ids)
-    }
-    if len(names) > 1:
-        raise TradeError(
-            "A trade here is between two teams, and the players to get are on "
-            f"{len(names)}: {', '.join(names.values())}."
-        )
-    theirs = holders[get_ids[0]]
-    their_lineup = build_lineup(league, theirs, context.players, names[theirs.roster_id])
-    trade = Trade(tuple(give_ids), tuple(get_ids))
     later = later_seasons(context, league)
     if later is not None and _ended(context, league) is not None:
+        values = _later_values(context, league, rosters, later)
         analysis = analyze_trade(
             lineup,
             their_lineup,
-            trade,
+            named.valued(values),
             (),
             context.now,
-            values=_later_values(context, league, rosters, later),
+            values=values,
             limits=Limits.of(league),
         )
         return TradeReport(entry, context.shown, analysis)
@@ -733,13 +880,14 @@ def team_trade(
     # The free agents a spot the trade frees can go to, whom the values count among others.
     pool = free_agents(league, rosters, context.players)
     outlooks = _league_outlooks(context, league, _valued_players(context, league, rosters), ahead)
+    values = _league_values(context, league, rosters, ahead, outlooks)
     analysis = analyze_trade(
         lineup,
         their_lineup,
-        trade,
+        named.valued(values),
         [WeekOutlooks(week, found) for week, found in zip(ahead, outlooks, strict=True)],
         context.now,
-        values=_league_values(context, league, rosters, ahead, outlooks),
+        values=values,
         limits=Limits.of(league),
         free_agents=pool,
         returns=returning(context, pool),
@@ -779,7 +927,7 @@ def season_ages(players: Mapping[str, Player], season: int) -> dict[str, int]:
 
 
 def player_values(context: Week, lineups: Sequence[LeagueLineup], top: int) -> ValuesReport:
-    teams = [team_values(context, entry) for entry in lineups]
+    teams = [with_picks(context, team_values(context, entry)) for entry in lineups]
     return ValuesReport(context.season, context.shown, teams, top, context.season_notes)
 
 

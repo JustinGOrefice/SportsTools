@@ -28,7 +28,8 @@ NOTES = (
     "Both measures are results. An injury after a trade counts as much as a bad choice "
     "does. The tool gave no advice on the trade, so it has nothing of its own to compare.",
     "A pick of this season's draft is followed to the player taken with it. Any other pick "
-    "is listed and not valued, because that needs a value for each pick.",
+    "is listed and not valued, because only points scored count here and it has yet to bring "
+    "any.",
     "Team defences and individual defenders have no statistics here, so they count only in "
     "the lineup.",
     "Weeks started counts the weeks he was in the lineup out of the weeks he was on the "

@@ -31,6 +31,7 @@ from sportstools.sleeper.models import (
     NflState,
     Player,
     Roster,
+    TradedPick,
     Transaction,
     TrendingPlayer,
     User,
@@ -61,6 +62,8 @@ BRACKET_MAX_AGE = 5 * MINUTE
 TRENDING_MAX_AGE = HOUR
 DRAFTS_MAX_AGE = HOUR
 DRAFT_PICKS_MAX_AGE = HOUR
+# As short as the rosters', because a trade moves both.
+TRADED_PICKS_MAX_AGE = 5 * MINUTE
 TRANSACTIONS_MAX_AGE = 15 * MINUTE
 # Sleeper: the player list "is intended only to be used once per day at most".
 PLAYERS_PATH = f"/players/{SPORT}"
@@ -95,6 +98,7 @@ _TRENDING = TypeAdapter(list[TrendingPlayer])
 _DRAFT = TypeAdapter(Draft)
 _DRAFTS = TypeAdapter(list[Draft])
 _DRAFT_PICKS = TypeAdapter(list[DraftPick])
+_TRADED_PICKS = TypeAdapter(list[TradedPick])
 _TRANSACTIONS = TypeAdapter(list[Transaction])
 
 # JSON text that holds an object begins with "{", after any whitespace.
@@ -223,6 +227,16 @@ class SleeperClient:
         """The league's drafts, the latest first. A dynasty league can have several."""
         path = f"{self._league_path(league_id)}/drafts"
         return _parse(_DRAFTS, self._get(path, max_age=DRAFTS_MAX_AGE) or [], "drafts")
+
+    def traded_picks(self, league_id: str) -> list[TradedPick]:
+        """Each of the league's picks that has changed hands, with the roster that has it now.
+
+        A pick not listed is still its first owner's. Picks of drafts already held are listed
+        too.
+        """
+        path = f"{self._league_path(league_id)}/traded_picks"
+        data = self._get(path, max_age=TRADED_PICKS_MAX_AGE) or []
+        return _parse(_TRADED_PICKS, data, "traded picks")
 
     def draft(self, draft_id: str) -> Draft:
         """One draft, with the roster each column of its board began with."""

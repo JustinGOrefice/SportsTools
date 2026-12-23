@@ -25,6 +25,7 @@ import type {
   SmartBetsPage,
   SummaryPage,
   TradePage,
+  TradeTeam,
   Values,
   ValuesPage,
   WaiversPage,
@@ -201,6 +202,23 @@ export const lineupPage: LineupPage = {
   projections_as_of: "2026-12-17T11:30:00Z",
 };
 
+/** The two other teams of the made-up league, as its Trade tab lists them. */
+const rival: TradeTeam = {
+  roster_id: 2,
+  name: "Rival Manager",
+  players: [
+    { player_id: "202", text: "Spare Back (RB, GB)" },
+    { player_id: "201", text: "Wire Wonder (WR, DET)" },
+  ],
+  picks: [],
+};
+const third: TradeTeam = {
+  roster_id: 3,
+  name: "Third Team",
+  players: [{ player_id: "301", text: "Far Away (WR, BUF)" }],
+  picks: [],
+};
+
 /** The made-up league's Trade tab before a trade is picked: your players and the rival's. */
 export const tradeTeams: TradePage = {
   league,
@@ -214,21 +232,9 @@ export const tradeTeams: TradePage = {
     { player_id: "108", text: "Flex Option (WR, GB) [Questionable]" },
     { player_id: "107", text: "Hurt Runner (RB, SEA) [IR]" },
   ],
-  teams: [
-    {
-      roster_id: 2,
-      name: "Rival Manager",
-      players: [
-        { player_id: "202", text: "Spare Back (RB, GB)" },
-        { player_id: "201", text: "Wire Wonder (WR, DET)" },
-      ],
-    },
-    {
-      roster_id: 3,
-      name: "Third Team",
-      players: [{ player_id: "301", text: "Far Away (WR, BUF)" }],
-    },
-  ],
+  your_picks: [],
+  teams: [rival, third],
+  missing_picks: [],
   give: [],
   get: [],
   trade: null,
@@ -277,6 +283,69 @@ export const tradePage: TradePage = {
   ],
 };
 
+/**
+ * The Trade tab of a dynasty league, where rookie picks change hands too. Your first-round pick
+ * of 2027 went to the rival, who has the third team's besides its own.
+ */
+export const dynastyTrade: TradePage = {
+  ...tradeTeams,
+  your_picks: [
+    { pick_id: "pick-2027-2-1", text: "2027 2nd" },
+    { pick_id: "pick-2028-1-1", text: "2028 1st" },
+  ],
+  teams: [
+    {
+      ...rival,
+      picks: [
+        { pick_id: "pick-2027-1-2", text: "2027 1st" },
+        { pick_id: "pick-2027-1-1", text: "2027 1st from Synthetic Squad" },
+        { pick_id: "pick-2027-1-3", text: "2027 1st from Third Team" },
+      ],
+    },
+    third,
+  ],
+};
+
+/** That tab once Rush Carrier and a pick are picked to give, and a pick alone to get. */
+export const picksTrade: TradePage = {
+  ...dynastyTrade,
+  give: ["102", "pick-2027-2-1"],
+  get: ["pick-2027-1-3"],
+  trade: {
+    lead: [
+      "A trade with Rival Manager, counted over weeks 15 to 17.",
+      "You give Rush Carrier (RB, DAL) and the 2027 2nd.",
+      "You get the 2027 1st from Third Team.",
+    ],
+    verdict:
+      "Worth making for the seasons after this one: it adds at least 17 points this season and " +
+      "after it together.",
+    yours: {
+      heading: "For you: -7.6 points, 12% to add points; +41.3 after this season.",
+      lines: [],
+    },
+    theirs: {
+      heading:
+        "For Rival Manager: +2.0 points, 55% to add points; -41.3 after this season. By these " +
+        "projections it costs them.",
+      lines: [],
+    },
+    values_title: "Value above a replacement player",
+    values: {
+      header: ["", "Player or pick", "Value", "Later", "Total"],
+      rows: [
+        ["Give", "Rush Carrier (RB, DAL)", "+14.9", "+3.6", "+18.5"],
+        ["Give", "2027 2nd", "-", "+4.3", "+4.3"],
+        ["Get", "2027 1st from Third Team", "-", "+49.2", "+49.2"],
+      ],
+    },
+    values_lines: [
+      "In all you give +22.8 and get +49.2, a difference of +26.4.",
+      "A round 1 pick counts the average over its round, from +8.2 to +216.5 by where it falls.",
+    ],
+  },
+};
+
 /** The made-up league's values as a dynasty league, its 3 most valuable players listed. */
 export const dynastyValues: Values = {
   lead: [
@@ -294,6 +363,17 @@ export const dynastyValues: Values = {
     ],
   },
   unvalued: "Not valued: 2 with no projection or no slot to start in.",
+  picks: {
+    title: "Your rookie picks",
+    table: {
+      header: ["Pick", "Later", "Lowest", "Highest"],
+      rows: [
+        ["2027 1.03", "+37.4", "-", "-"],
+        ["2028 1st from Rival Manager", "+49.2", "+8.2", "+216.5"],
+      ],
+    },
+    lines: ["Your 2 picks are worth +86.6 in all."],
+  },
   best_title: "The 3 most valuable in the league",
   best: {
     header: ["", "Player", "Points", "Value", "Plays", "Seasons", "Later", "Total", "Roster"],
@@ -374,6 +454,11 @@ export const endedValues: ValuesPage = {
       ],
     },
     unvalued: null,
+    picks: {
+      title: "Your rookie picks",
+      table: null,
+      lines: ["You have no pick in the next 3 rookie drafts."],
+    },
     best_title: "The 1 most valuable in the league",
     best: {
       header: ["", "Player", "Per game", "Seasons", "Later", "Roster"],
@@ -381,7 +466,7 @@ export const endedValues: ValuesPage = {
     },
     valued: 1,
   },
-  notes: ["Draft picks have no value here yet, and neither has a player who has yet to play."],
+  notes: ["A player who has yet to play in the NFL has no value here."],
 };
 
 /** The Trade tab then, before a trade is picked. */
@@ -390,9 +475,7 @@ export const endedTrade: TradePage = {
   week: null,
   weeks: [],
   current_week: null,
-  counted:
-    "This league's 2026 season is over, so a trade counts the seasons from 2027 on. Draft picks " +
-    "have no value here yet.",
+  counted: "This league's 2026 season is over, so a trade counts the seasons from 2027 on.",
 };
 
 /** The dynasty leagues with no week to look at between seasons, as the service lists them. */

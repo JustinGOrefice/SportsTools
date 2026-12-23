@@ -56,9 +56,13 @@ its review, a new season loads before it has any statistics, on opening night to
 dynasty league's values and trades go on between seasons
 ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)); a bonus bet's closing
 line gives its worth, and an open parlay counts toward the maximum stake of its legs' games
-([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)); what a rookie pick is
-worth was measured, with nothing showing it yet
-([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)); the promotions list
+([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)); a dynasty league's
+rookie picks count in its values and its trades
+([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)); `waivers` says
+that a league is over once its playoffs are, with only stashes for later seasons in a dynasty
+league ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)); the
+review of the waiver moves shows what each claim in the league went for
+([#82](https://github.com/JustinGOrefice/SportsTools/issues/82)); the promotions list
 same-game parlays of NBA games
 ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)); and a bet the promotions
 recommend can be logged from their page
@@ -3993,9 +3997,9 @@ for the third kind:
   for nobody, by the same reading of Sleeper's matchups as the review of the lineups.
 - A pick of this season's draft is followed to the player taken with it, through the
   draft board's columns as the draft review reads them, and he counts from the later of
-  the trade and the draft. Any other pick is listed and not valued, because that needs a
-  value for a draft pick, which [#1](https://github.com/JustinGOrefice/SportsTools/issues/1)
-  does not give yet.
+  the trade and the draft. Any other pick is listed and not valued. The values and the trade
+  analyzer have counted a dynasty league's rookie picks since 2026-12-23
+  ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)), and the reviews do not yet.
   Waiver budget that changed hands is listed too.
 - A league's trades are added up by the lineup measure, with how many the owner came out
   ahead in, behind in and level in.
@@ -4257,7 +4261,8 @@ had none after week 18:
   games of 2026. The made-up lines and scores vary more than real ones.
 
 What a rookie pick is worth was measured on 2026-12-23, in `values/rookies.py`, with
-`scripts/rookie_picks.py` to fit and check it. No command shows it yet.
+`scripts/rookie_picks.py` to fit and check it. The values and the trade analyzer have used it
+since the same day, as the next part records.
 
 - It takes every quarterback, running back, receiver and tight end drafted from 1999 to 2025
   (63 to 88 a class), whether or not he ever played, and what each added over a replacement
@@ -4341,6 +4346,53 @@ What a rookie pick is worth was measured on 2026-12-23, in `values/rookies.py`, 
   of the same points (too few were given more to say). That was scratch code that is not kept.
   If the rate the tool starts from changes, run the script's check again.
 
+Rookie picks in the values and the trade analyzer were built on 2026-12-23
+([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)), in `values/picks.py` and
+`trades/picks.py`, for dynasty leagues alone:
+
+- **Which picks a team holds.** Sleeper's documented `traded_picks` call lists only the picks
+  that changed hands, each with the roster it began with and the one that has it now, so every
+  other pick is its first owner's. It goes on listing those of drafts already held, which are
+  left out. The next three drafts are counted, and any later one a traded pick is of. The next
+  draft is the league's own season's until that is complete, or until the season's first game
+  has kicked off whatever Sleeper lists. Picks already made in a draft under way are left out,
+  which takes a call for that draft's picks.
+- **How many rounds.** Sleeper sends the number in a league's settings and does not document it,
+  so it is read as something that may be missing. Without it the league's latest draft of ten
+  rounds or fewer gives it, and with neither no pick is valued and the values say why. Ten is a
+  judgement: a league's first draft fills whole rosters, and a rookie draft has a few rounds.
+- **A pick's number** in the draft is known once the draft's order is set, in a linear draft or
+  a snake one, which turns round in the even rounds. Until then it counts the plain average over
+  its round, shown with the least and the most it could be: in an 8-team league with two QB
+  slots a first is worth 49 on average and from 8 to 217 by its place. A weak team's pick is
+  likely to fall early, and nothing here says so. In a trade the owner can say where they
+  expect one to fall instead, as `2027 1.03`.
+- **Later drafts are not discounted**, because later seasons are not. A pick three drafts away
+  counts like one in the next, and the notes say so.
+- **A pick's worth uses the league's own replacement players** by points a game, the ones its
+  players' later values go by, in season and after it. The players' values, their order and the
+  waiver targets are as they were.
+- **In a trade** a pick changes only what is counted after this season. It takes no roster
+  spot, joins no lineup and is never the drop, and the verdict's rules are the ones there were.
+  A trade can be of picks alone. A pick named must be held by the side that gives it.
+- **How a pick is typed.** `2027 1st`, `2027 round 1` or `2027 1.03`, with `from` and a team's
+  name where the team holds more than one of the round. Whatever begins with four digits and a
+  space is read as a pick, which no player's name or Sleeper id does. The web app sends an id,
+  such as `pick-2027-1-4`.
+- **Where there is none.** With `--seasons N` no pick has a value, because what is measured is a
+  whole career. An auction has no picks. The draft that begins a new league is not a rookie
+  draft. Each says so in words. When Sleeper's picks cannot be read the report stops, as it does
+  for the rosters: a team shown without its picks would look as if it had none.
+- It was run against the owner's dynasty league the same day, in season with no draft order
+  set, and the holder of each pick traded this season is the one its trades give. Not checked: a
+  draft whose order is set, for which the board's columns Sleeper gives are taken to agree with
+  its draft order, and the snake drafts that turn round a second time in the third round, whose
+  places from that round on would come out reversed.
+
+Left for later: picks in the reviews ("draft day against today"), where in a round a weak team's
+pick is likely to fall, a drafted rookie who has not played yet, who has no value until he does,
+and picks in the waiver targets.
+
 Still to do:
 
 - Later values lean low, most for players near the replacement level, because a season
@@ -4361,9 +4413,8 @@ Still to do:
   some regression to the mean. Fitting each season ahead from now instead overshot the top
   half of the starters on 2016-2020 (134.5 projected against 114.0), so the step is carried
   from season to season.
-- Draft day against today, and picks in the values, the trade analyzer and the reviews. What a
-  pick is worth is measured above, and nothing uses it yet. The trade analyzer, built on
-  2026-12-19, uses the players' values.
+- Draft day against today, and picks in the reviews. The values and the trade analyzer have
+  counted rookie picks since 2026-12-23, and the reviews still list a pick without a value.
 - Team defences and individual defenders, which have no projections.
 
 ## Suggested order against the calendar
@@ -4410,10 +4461,9 @@ is built:
   the projections is left: the closing-price watch went to the server on 2026-12-21, and
   the lineup alerts, the weekly digest and the player list's daily fetch were built for it
   the same day. What is left of the player values of
-  [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) includes showing what a
-  draft pick is worth, measured on 2026-12-23, in the values, the trade analyzer and the
-  reviews, "draft day against today", and values for team defences and individual defenders,
-  which need projections first. Week 1 of 2027
+  [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) includes picks in
+  the reviews, "draft day against today", and values for team defences and individual
+  defenders, which need projections first. Week 1 of 2027
   ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) has been tried only on a
   made-up schedule, so it is to be tried again once the NFL's is out. The owner chose betting
   lines for it on 2026-12-21, and which lines and the weekly odds credit budget wait for the
@@ -4428,15 +4478,15 @@ owner. Merged is not deployed: Phase 4 records what went to the server.
 
 | Issue | Merged | Left | Parked, or waiting for the owner |
 |-------|--------|------|-----------------------------------|
-| [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) | Each player's value over a replacement player to the league's last playoff week, from its scoring, starting slots, size and injuries, with later seasons in dynasty leagues, which the waiver wire and the trade analyzer use (#108, #113, #115, #179, #180); what a rookie pick is worth, measured on past drafts, and the check of later values from the rate the tool really uses, neither shown anywhere yet (#234); a dynasty league's values and trades between seasons, with a player who has no NFL team kept and marked as unsigned (#238) | Picks in the values, the trade analyzer and the reviews, and draft day against today, which can now be built on what a pick is worth; the reviews' use of a dynasty player's later value; team defences and individual defenders, which need projections first; a spread for later values that keeps the stash and drop calls as good as now | Nothing. Keeper leagues count this season alone, as the owner chose on 2026-12-17, and later values keep starting from the usage model's rate, as the owner chose on 2026-12-23 |
+| [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) | Each player's value over a replacement player to the league's last playoff week, from its scoring, starting slots, size and injuries, with later seasons in dynasty leagues, which the waiver wire and the trade analyzer use (#108, #113, #115, #179, #180); what a rookie pick is worth, measured on past drafts, and the check of later values from the rate the tool really uses (#234); a dynasty league's values and trades between seasons, with a player who has no NFL team kept and marked as unsigned (#238); a dynasty league's rookie picks in its values and in the trade analyzer (#243) | Picks in the reviews, and draft day against today, which can now be built on what a pick is worth; where in a round a weak team's pick is likely to fall; a drafted rookie who has not played yet; the reviews' use of a dynasty player's later value; team defences and individual defenders, which need projections first; a spread for later values that keeps the stash and drop calls as good as now | Nothing. Keeper leagues count this season alone, as the owner chose on 2026-12-17, and later values keep starting from the usage model's rate, as the owner chose on 2026-12-23 |
 | [#6](https://github.com/JustinGOrefice/SportsTools/issues/6) | The service, the installable app, its screens, the login, CI and hosting (#29, #35, #84, #146, #181), with the tests on Windows a required check (#225); adding, settling and closing bets, matching them, and the promotions form (#150, #155, #164, #166, #167, #168); removing a bet logged by mistake, which the command line asks about first, removing it only on `y` or `yes` then Enter, or with `--yes`, changing a settled bet's result, correcting a bet's details, matching it to its game and naming its player, each keeping the earlier row in the log's history (#213, #217, #218, #221, #228, #229); logging a bet the promotions recommend, or its hedge, from the Promotions page (#239); the pre-kickoff alert (#196, #208), whose alerts with no game last until the week's last kickoff, are kept as sent across restarts and reach a device turned on mid-week, and which sends a notification again to any device whose push service could not take it (#214, #215, #224); the weekly digest (#201), which follows the same rules for each device (#224); and the player list's daily fetch (#209) | A job that refreshes the projections; a league's own page on a phone, and an iPhone | Whether the projections job is needed, since they are rebuilt when a command needs them. The owner settled the other two on 2026-12-22: the bet log and the promotions stay in their files, which meets the SQLite box as worded, and no setting is changed in the app |
 | [#7](https://github.com/JustinGOrefice/SportsTools/issues/7) | The odds client and maths, promotion entry and its form, a valuation for each kind and the optimizer (#17, #20, #166); Pennsylvania's markets only (#111, #186); a boost for a sport other than the NFL says why no same-game parlay is listed (#204); Early Win on NBA moneylines (#216); same-game parlays of college games (#219) and of NBA games (#236); a recommended bet logged from the page (#239) | The real API's error format, seen only when a real error comes; the promotion kinds of #190 and #223 | As for #188, #190 and #223 |
 | [#10](https://github.com/JustinGOrefice/SportsTools/issues/10) | Lineup alerts (#40, #60), the chance to win a matchup and the playoff odds (#56, #57, #61, #62, #63, #64, #67, #87), the exposure view (#58, #59) and the trade analyzer (#147, #177) | The draft assistant, for August 2027; the daily fantasy optimizer, once the CSV exchange and Pennsylvania's contest rules are confirmed (#11); Yahoo leagues through its documented API, as ESPN's is undocumented; a weekly brief written with the Claude API, whose terms are to be read first | Prop lines as projection input wait for an odds credit budget or a paid plan; whether the weekly digest (#201) makes the written brief not needed |
 | [#11](https://github.com/JustinGOrefice/SportsTools/issues/11) | Sleeper's, The Odds API's and the books' Pennsylvania terms, the projection licences, the notice, the login, the tax rules and the log's fields (#12, #15, #17, #22, #44, #146, #181); the official text of 58 Pa. Code §§ 1401a.7 and 1408a.4 ("Pennsylvania's sports wagering regulations") | Pennsylvania's fantasy contest rules and the sites' rules on CSV files, before the daily fantasy optimizer; the yearly re-read before each season, which now takes in CollegeBasketballData's, CollegeFootballData's, Bet Better's and SportsDataverse's terms and the two sections of the Pennsylvania Code, and each August the Gaming Control Board's records on college player props (#188) | Where to track the yearly re-read, since a yearly box cannot stay ticked |
-| [#75](https://github.com/JustinGOrefice/SportsTools/issues/75) | A season with no statistics yet, which loads from the season before, with a test of each weekly command, the reviews, the pages and the alert and digest watches in week 1 (#231); the end of the season, where each of them says that it is over and points to its review, and looks at week 1 of the next one once its schedule is out (#232); opening night, where last season's games stand in until the new season has statistics, with a note in each report saying so (#237); a dynasty league's values and trades between seasons (#238); waivers in week 18, which suggest only stashes for later seasons, and those only in a dynasty league, once a league's playoffs are over | How far week 1's projections miss, which is not measured yet, so that its confidence figures are honest; a try on the 2027 schedule and lines | Box 2: the owner chose betting lines on 2026-12-21. Which lines, player props or season win totals, and the weekly odds credit budget wait for the owner |
+| [#75](https://github.com/JustinGOrefice/SportsTools/issues/75) | A season with no statistics yet, which loads from the season before, with a test of each weekly command, the reviews, the pages and the alert and digest watches in week 1 (#231); the end of the season, where each of them says that it is over and points to its review, and looks at week 1 of the next one once its schedule is out (#232); opening night, where last season's games stand in until the new season has statistics, with a note in each report saying so (#237); a dynasty league's values and trades between seasons (#238); waivers in week 18, which suggest only stashes for later seasons, and those only in a dynasty league, once a league's playoffs are over (#241) | How far week 1's projections miss, which is not measured yet, so that its confidence figures are honest; a try on the 2027 schedule and lines | Box 2: the owner chose betting lines on 2026-12-21. Which lines, player props or season win totals, and the weekly odds credit budget wait for the owner |
 | [#76](https://github.com/JustinGOrefice/SportsTools/issues/76) | A two-week playoff round (#87), its score so far and projected total (#106), kept in view in both weeks (#198), and start/sit's words for a team without a playoff game (#211) | The game against the median; best-ball leagues; a check against past seasons, which needs opponents in the backtest; a run of the round's lines against the owner's leagues | Nothing |
 | [#77](https://github.com/JustinGOrefice/SportsTools/issues/77) | Sleeper's documentation read: it names no tiebreaker, division or seeding, so points stay the only tiebreaker and a league with divisions stays left out, with its reason (#205). The owner struck seeding a league with divisions from the issue on 2026-12-22, since nothing documents it | A check of a league that plays a median game against Sleeper's standings, once one is at hand: none of the owner's leagues plays one | Whether to wait for such a league or look for one sooner |
-| [#82](https://github.com/JustinGOrefice/SportsTools/issues/82) | The league's last playoff week (#103), injured free agents worth stashing (#144), moves made together with no shared drop or open spot (#203), and bids held to a dollar over the richest rival with a manager, lifted in the last week, each from the whole budget, with the order Sleeper settles claims in (#199, #210, #212) | Depth, a player's worth as injury cover; how the league bids beyond the rivals' budgets; what a waiver priority is worth without a budget. Whether a free agent is on waivers stays out while Sleeper's API does not say | Nothing |
+| [#82](https://github.com/JustinGOrefice/SportsTools/issues/82) | The league's last playoff week (#103), injured free agents worth stashing (#144), moves made together with no shared drop or open spot (#203), and bids held to a dollar over the richest rival with a manager, lifted in the last week, each from the whole budget, with the order Sleeper settles claims in (#199, #210, #212); what every waiver claim in a league went for, with the next bid, in the review of the waiver moves (#242) | Depth, a player's worth as injury cover; the use of what claims have gone for in the bids suggested; what a waiver priority is worth without a budget. Whether a free agent is on waivers stays out while Sleeper's API does not say | Nothing |
 | [#83](https://github.com/JustinGOrefice/SportsTools/issues/83) | The one-sided prop estimate measured again and held to 20 points from the main line (#109, #112); what the logged bonus bets returned and were worth at the close, with counts and margins (#206), and each one's own closing line in the same terms (#233) | Nothing to build | Parked by the owner: the 70% stays until the log holds enough bonus bets, and the owner first settles what counts as enough |
 | [#188](https://github.com/JustinGOrefice/SportsTools/issues/188) | A boost for a sport other than the NFL says why no same-game parlay is listed (#204); the sources the owner accepted for college sides and totals, and SportsDataverse's box scores (#207); same-game parlays of college basketball and college football games, two or three legs from a game's moneyline, spread and total, measured on those sources, listing only the sides with the total that a band's lean makes likelier (#219); same-game parlays of NBA games, measured on Bet Better's win chances and a typical total for want of past lines, a weaker method the owner agreed to, and what a boost on 3 legs of one game is worth (#236) | Nothing to build now. SGP+ and SGPx moved to their own issue, #223, as the owner chose on 2026-12-22 | NBA player props need past lines, or a measurement of their own, and paid data is parked by the owner. Measuring the NBA's links, and the college links as the owner said yes to on 2026-12-22, again on closing lines waits for a documented source of them to be allowed: the one found is paid. College player props are not offered in Pennsylvania, so none are planned ("Pennsylvania and college player props") |
 | [#189](https://github.com/JustinGOrefice/SportsTools/issues/189) | The data sources recorded: SportsDataverse's play-by-play and Bet Better's pre-game win chance, NBA 2021-22 to mid-March 2026 (#207); Early Win on NBA moneylines, `kind = "early_win"` with a lead of 5 to 20 points, valued from the measured chance of leading by it and still losing, with its hedge, its report lines and the Promotions form (#216) | Nothing to build now. Other sports were not measured, so none is valued, and a lead under 5 or over 20 points is refused | Paid play-by-play, parked by the owner. Should Early Win be measured again once SportsDataverse's rollback copy of the NBA play-by-play is gone, what replaces it is the owner's to pick |
@@ -4857,8 +4907,12 @@ rough order of value for the effort:
    2026-12-23 ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)), as "Player
    values" records.
 
-   Left out so far: draft picks and waiver budget, which have no value yet. It has not yet
-   been run against the owner's leagues.
+   A dynasty league's rookie picks can be named and count since 2026-12-23
+   ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)), as "Player values" records
+   too.
+
+   Left out so far: waiver budget, which has no value yet. The command was first run against the
+   owner's leagues on 2026-12-23, for trades with rookie picks in them.
 6. **Draft assistant.** Sleeper's API exposes draft picks as they happen.
 7. **Weekly brief in plain language.** A short written summary of each league's calls,
    generated with the Claude API. The weekly digest
@@ -4885,7 +4939,7 @@ src/sportstools/
                  win the title
   waivers/       free-agent ranking, drop candidates, bid suggestions
   values/        each player's worth above a replacement player in a league, the age curves
-                 a dynasty league's later seasons use, and what a rookie pick is worth
+                 a dynasty league's later seasons use, and the rookie picks its teams hold
   trades/        a trade's worth to both teams in it, from each team's lineups
   exposure/      what rides on each game across the leagues and the open bets
   review/        past lineups graded against the best there were and the tool's own,

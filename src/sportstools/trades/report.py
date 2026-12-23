@@ -23,6 +23,8 @@ from sportstools.trades.analysis import (
     TradeWeek,
     Verdict,
 )
+from sportstools.values.pick_report import TRADE_NOTES, range_lines
+from sportstools.values.picks import PickValue
 from sportstools.values.report import (
     UNSIGNED_NOTE,
     estimates_note,
@@ -41,8 +43,8 @@ _MARGIN_POINTS = f"{COIN_FLIP_MARGIN * 100:.0f} percentage points"
 
 # What a trade leaves out. The last of the notes on how one is worked out.
 _LEFT_OUT = (
-    "Only players can be named. Draft picks have no value here yet, and waiver budget that "
-    "changes hands is not counted."
+    "Rookie picks count only in a dynasty league, and waiver budget that changes hands is not "
+    "counted."
 )
 
 _HOW = (
@@ -86,11 +88,11 @@ KEEPER_NOTE = (
 def dynasty_note(cap: int | None) -> str:
     """How a dynasty league's trade counts the seasons after this one."""
     note = (
-        "This is a dynasty league, so the trade also counts what the players are worth after "
-        "this season, from `sportstools values`: those got and picked up, less those given "
-        "and dropped. A trade that does not clearly add points this season is worth making "
-        f"when it adds at least {LATER_MARGIN:.0f} points this season and after it together, "
-        "a point a game over a 17-game season."
+        "This is a dynasty league, so the trade also counts what the players and any rookie "
+        "picks are worth after this season, from `sportstools values`: those got and picked up, "
+        "less those given and dropped. A trade that does not clearly add points this season is "
+        f"worth making when it adds at least {LATER_MARGIN:.0f} points this season and after it "
+        "together, a point a game over a 17-game season."
     )
     if cap is None:
         return note
@@ -102,7 +104,7 @@ def ended_line(ended: Ended) -> str:
     """What the page says over the players to pick from once only the seasons to come count."""
     return (
         f"This league's {ended.season} season is over, so a trade counts "
-        f"{seasons_label(ended.season, None)}. Draft picks have no value here yet."
+        f"{seasons_label(ended.season, None)}."
     )
 
 
@@ -110,11 +112,12 @@ def ended_note(ended: Ended, cap: int | None) -> str:
     """How a dynasty league's trade is worked out once only the seasons to come count."""
     return (
         f"This is a dynasty league whose {ended.season} season is over, so a trade's points are "
-        f"what the players are worth in {seasons_label(ended.season, cap)}, from `sportstools "
-        "values`: those got, less those given and dropped. Nothing of either team's lineup is "
-        f"in them. A trade is worth making when it adds at least {LATER_MARGIN:.0f} points, a "
-        "point a game over a 17-game season. A team left with more players than its roster "
-        "holds drops the one worth least, and a roster spot the trade frees counts for nothing."
+        f"what the players and any rookie picks are worth in {seasons_label(ended.season, cap)}, "
+        "from `sportstools values`: those got, less those given and dropped. Nothing of either "
+        "team's lineup is in them. A trade is worth making when it adds at least "
+        f"{LATER_MARGIN:.0f} points, a point a game over a 17-game season. A team left with more "
+        "players than its roster holds drops the one worth least, and a roster spot the trade "
+        "frees counts for nothing."
     )
 
 
@@ -129,8 +132,9 @@ class TradeReport:
     season_notes: Sequence[str] = ()
 
 
-def _names(players: Sequence[Traded]) -> str:
+def _names(players: Sequence[Traded], picks: Sequence[PickValue] = ()) -> str:
     names = [named(player.outlook) for player in players]
+    names += [f"the {value.pick.described}" for value in picks]
     if len(names) == 1:
         return names[0]
     return f"{', '.join(names[:-1])} and {names[-1]}"
@@ -196,7 +200,8 @@ def _why_close(side: Side, *, counts_later: bool) -> str:
             return f"no week of this season is left, and it adds less than {margin} after it"
         return "no week of this season is left to count it in"
     if side.gain == 0 and all(not week.joins and not week.leaves for week in side.weeks):
-        return "it changes none of your best lineups"
+        later = f", and adds or costs less than {margin} points after this season"
+        return f"it changes none of your best lineups{later if side.picks else ''}"
     if side.clear and side.gain > 0:
         return "it adds points this season, but costs as many or more after it"
     if side.clear and side.gain < 0:
@@ -268,8 +273,8 @@ def lead_lines(report: TradeReport) -> list[str]:
     analysis = report.analysis
     return [
         f"A trade with {analysis.theirs.team_name}, {_counted(analysis)}.",
-        f"You give {_names(analysis.yours.gives)}.",
-        f"You get {_names(analysis.yours.gets)}.",
+        f"You give {_names(analysis.yours.gives, analysis.yours.gives_picks)}.",
+        f"You get {_names(analysis.yours.gets, analysis.yours.gets_picks)}.",
     ]
 
 
@@ -344,32 +349,45 @@ def _value_cells(label: str, player: Traded, analysis: TradeAnalysis) -> list[st
     return cells
 
 
+def _pick_cells(label: str, value: PickValue, analysis: TradeAnalysis) -> list[str]:
+    """A pick's row: it has no value this season, so its total is its later value."""
+    later = f"{value.later:+.1f}"
+    figures = [later] if analysis.ended is not None else ["-", later, later]
+    return [label, value.pick.described, *figures]
+
+
 def value_table(analysis: TradeAnalysis) -> tuple[list[str], list[list[str]]]:
-    """The players' values as a table: its header, and a row for each player given and got,
-    with "-" for a value there is none of."""
+    """The values as a table: its header, and a row for each player and each pick given and
+    got, with "-" for a value there is none of."""
     side = analysis.yours
     figures = ("Value", "Later", "Total") if analysis.counts_later else ("Value",)
-    header = ["", "Player", *(("Later",) if analysis.ended is not None else figures)]
+    first = "Player or pick" if side.picks else "Player"
+    header = ["", first, *(("Later",) if analysis.ended is not None else figures)]
     rows = [_value_cells("Give", player, analysis) for player in side.gives]
+    rows += [_pick_cells("Give", value, analysis) for value in side.gives_picks]
     rows += [_value_cells("Get", player, analysis) for player in side.gets]
+    rows += [_pick_cells("Get", value, analysis) for value in side.gets_picks]
     return header, rows
 
 
-def _worth(players: Sequence[Traded]) -> float:
-    return sum(player.value.total for player in players if player.value is not None)
+def _worth(players: Sequence[Traded], picks: Sequence[PickValue]) -> float:
+    valued = sum(player.value.total for player in players if player.value is not None)
+    return valued + sum(value.later for value in picks)
 
 
 def value_summary(analysis: TradeAnalysis) -> list[str]:
-    """What the players given and got are worth in all, and which have no value."""
+    """What the players and the picks given and got are worth in all, which players have no
+    value, and how far a pick may be from the average it counts."""
     side, ended = analysis.yours, analysis.ended
-    given, got = _worth(side.gives), _worth(side.gets)
+    given = _worth(side.gives, side.gives_picks)
+    got = _worth(side.gets, side.gets_picks)
     difference = got - given
     lines = [f"In all you give {given:+.1f} and get {got:+.1f}, a difference of {difference:+.1f}."]
     unvalued = [player for player in (*side.gives, *side.gets) if player.value is None]
     if unvalued:
         why = why_unvalued(ended, [player.outlook for player in unvalued])
         lines.append(f"Not valued: {_names(unvalued)}, with {why}.")
-    return lines
+    return [*lines, *range_lines(side.picks)]
 
 
 def _value_lines(analysis: TradeAnalysis) -> list[str]:
@@ -413,12 +431,13 @@ def notes_for(report: TradeReport, places: Places) -> list[str]:
     """The notes, with how the league counts the seasons after this one, and the backtest
     named as `places` names it."""
     analysis = report.analysis
-    unsigned = [UNSIGNED_NOTE] if _names_unsigned(analysis) else []
+    extra = [UNSIGNED_NOTE] if _names_unsigned(analysis) else []
+    extra += TRADE_NOTES if analysis.yours.picks else ()
     if analysis.ended is not None:
         how = ended_note(analysis.ended, analysis.later_cap)
-        return [how, *unsigned, _LEFT_OUT, estimates_note(places)]
+        return [how, *extra, _LEFT_OUT, estimates_note(places)]
     notes = list(_notes(places))
-    notes[3:3] = unsigned
+    notes[3:3] = extra
     if analysis.counts_later:
         notes.insert(3, dynasty_note(analysis.later_cap))
     elif report.entry.league.settings.type in KEEPER_TYPES:

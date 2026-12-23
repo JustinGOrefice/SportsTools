@@ -10,14 +10,13 @@ from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LeagueLineup
 from sportstools.sleeper.models import League
+from sportstools.values.pick_report import PICKS_NOTE
 from sportstools.values.report import (
     ENDED_HOW,
-    PICKS_NOTE,
     THIS_SEASON_NOTE,
     UNSIGNED_NOTE,
     TeamValues,
     ValuesReport,
-    _ordinal,
     covers_line,
     ended_note,
     estimates_note,
@@ -30,15 +29,6 @@ from sportstools.values.report import (
 )
 from sportstools.values.worth import Ended, LeagueValues, PlayerValue, Replacement
 from tests.lineup.builders import player, team_lineup
-
-ORDINALS = [(1, "1st"), (2, "2nd"), (3, "3rd"), (4, "4th"), (11, "11th"), (12, "12th")]
-ORDINALS += [(13, "13th"), (21, "21st"), (22, "22nd"), (23, "23rd"), (101, "101st")]
-
-
-@pytest.mark.parametrize(("number", "text"), [*ORDINALS, (111, "111th")])
-def test_ordinals(number: int, text: str) -> None:
-    assert _ordinal(number) == text
-
 
 RUNNER = player("Rush Carrier", "RB", 12.0, team="DAL")
 CATCHER = player("Wire Wonder", "WR", 14.0, team=None, unsigned=True)

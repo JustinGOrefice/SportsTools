@@ -22,6 +22,7 @@ from sportstools.trades.analysis import (
     traded,
     verdict,
 )
+from sportstools.values.picks import PickValue, RookiePick
 from sportstools.values.worth import Ended, LeagueValues, PlayerValue
 from sportstools.waivers.targets import WeekOutlooks
 from tests.lineup.builders import AFTER, BEFORE, player, team_lineup
@@ -72,6 +73,10 @@ GOOD_RB = player("Good Back", "RB", 14.0)
 THEIR_WR = player("Their Wide", "WR", 6.0)
 BACKUP_RB = player("Backup Back", "RB", 10.0)
 EVERYONE = (WEAK_RB, STAR_WR, SPARE_WR, GOOD_RB, THEIR_WR, BACKUP_RB)
+
+# A first-round pick and a third-round one, worth a lot and next to nothing.
+FIRST = PickValue(RookiePick(2027, 1, 2, "Rival Squad", 2), 56.0, 10.0, 223.0)
+THIRD = PickValue(RookiePick(2028, 3, 1, "Synthetic Squad", 1), 2.0, 1.0, 3.0)
 
 
 def ours(bench: Sequence[PlayerOutlook] = (SPARE_WR,)) -> TeamLineup:
@@ -546,13 +551,15 @@ def test_the_limits_come_from_the_league(settings: dict[str, int], limits: Limit
 @pytest.mark.parametrize(
     ("trade", "message"),
     [
-        (Trade((), ("Good Back",)), "a trade needs a player on each side"),
+        (Trade((), ("Good Back",)), "a trade needs a player or a pick on each side"),
         (Trade(("Good Back",), ("Good Back",)), "a player named is not on yours"),
         (Trade(("Spare Wide",), ("Spare Wide",)), "a player named is not on theirs"),
         (Trade(("Spare Wide", "Spare Wide"), ("Good Back",)), "named more than once"),
+        (Trade(("Spare Wide",), (), get_picks=(FIRST,)), "worth something only after this season"),
+        (Trade((), (), give_picks=(FIRST,)), "a trade needs a player or a pick on each side"),
     ],
 )
-def test_a_trade_must_name_players_on_each_team(trade: Trade, message: str) -> None:
+def test_a_trade_must_name_what_each_team_has(trade: Trade, message: str) -> None:
     with pytest.raises(ValueError, match=message):
         analyze_trade(
             ours(), theirs(), trade, weeks(EVERYONE), BEFORE, values=valued(), limits=ROOMY
@@ -790,3 +797,92 @@ def test_players_worth_the_same_are_dropped_by_their_points_a_game() -> None:
 
     # Star Wide scores 15 a game and Weak Back 5.
     assert [drop.outlook for drop in analysis.yours.drops] == [WEAK_RB]
+
+
+def test_a_player_for_a_pick_leaves_a_spot_that_goes_to_a_free_agent() -> None:
+    """The pick takes no spot and joins no lineup, and counts only after this season."""
+    wire = player("Wire Wide", "WR", 13.0)
+    lineup = ours([])
+
+    analysis = analyze_trade(
+        lineup,
+        theirs([]),
+        Trade(("Star Wide",), (), get_picks=(FIRST,)),
+        weeks([*EVERYONE, wire]),
+        BEFORE,
+        values=valued(*EVERYONE, wire, later={"Star Wide": 20.0, "Wire Wide": 4.0}),
+        limits=Limits(roster=held(lineup)),
+        free_agents=["Wire Wide"],
+    )
+
+    yours, other = analysis.yours, analysis.theirs
+    assert (yours.freed, yours.open_before) == (1, 0)
+    assert [target.player for target in yours.adds] == [wire]
+    # Wire Wide's 13 points for Star Wide's 15, and his 4 and the pick's 56 for the 20.
+    assert yours.gain == pytest.approx(-2.0)
+    assert yours.later == pytest.approx(40.0)
+    assert yours.verdict is Verdict.MAKE
+    assert (yours.gives_picks, yours.gets_picks, yours.picks) == ((), (FIRST,), (FIRST,))
+    # The other team gives no player for the one it gets, and has to make room for him.
+    assert (other.gives_picks, other.gets_picks) == ((FIRST,), ())
+    assert [drop.outlook for drop in other.drops] == [THEIR_WR]
+    assert other.later == pytest.approx(20.0 - 56.0)
+
+
+def test_a_pick_for_a_player_changes_no_lineup_of_the_team_that_gives_it() -> None:
+    without, beside = (
+        analyze_trade(
+            ours(),
+            theirs(),
+            Trade(("Spare Wide",), ("Good Back",), give_picks=picks),
+            weeks(EVERYONE),
+            BEFORE,
+            values=valued(*EVERYONE, later={}),
+            limits=ROOMY,
+        )
+        for picks in ((), (FIRST, THIRD))
+    )
+
+    for one, other in ((without.yours, beside.yours), (without.theirs, beside.theirs)):
+        assert (one.gain, one.chance, one.weeks) == (other.gain, other.chance, other.weeks)
+        assert (one.drops, one.adds, one.freed) == (other.drops, other.adds, other.freed)
+    assert (without.yours.later, without.theirs.later) == (0.0, 0.0)
+    assert (beside.yours.later, beside.theirs.later) == (-58.0, 58.0)
+
+
+@pytest.mark.parametrize("over", [False, True])
+def test_a_trade_of_picks_alone_is_what_they_differ_by(over: bool) -> None:
+    """In season and after it. A full roster has nobody to drop for a pick."""
+    lineup = ours()
+
+    analysis = analyze_trade(
+        lineup,
+        theirs(),
+        Trade((), (), give_picks=(THIRD,), get_picks=(FIRST,)),
+        () if over else weeks(EVERYONE),
+        AFTER if over else BEFORE,
+        values=after(*EVERYONE, later=LATER) if over else valued(*EVERYONE, later=LATER),
+        limits=Limits(roster=held(lineup)),
+        free_agents=["Nobody"],
+    )
+
+    yours, other = analysis.yours, analysis.theirs
+    assert (yours.gain, yours.later, yours.verdict) == (0.0, 54.0, Verdict.MAKE)
+    assert (other.gain, other.later, other.verdict) == (0.0, -54.0, Verdict.DECLINE)
+    assert (yours.drops, yours.adds, yours.freed, yours.gives, yours.gets) == ((), (), 0, (), ())
+
+
+def test_after_the_season_a_pick_makes_up_what_a_player_is_worth_less() -> None:
+    analysis = analyze_trade(
+        ours(),
+        theirs(),
+        Trade(("Spare Wide",), ("Their Wide",), get_picks=(FIRST,)),
+        (),
+        AFTER,
+        values=after(*EVERYONE, later=LATER),
+        limits=ROOMY,
+    )
+
+    # Their Wide's 10 and the pick's 56 for Spare Wide's 60: not the 17 a trade needs.
+    assert analysis.yours.later == pytest.approx(6.0)
+    assert analysis.yours.verdict is Verdict.CLOSE

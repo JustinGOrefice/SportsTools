@@ -17,9 +17,10 @@ from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.projections.outlook import no_statistics_note
 from sportstools.projections.sources import BASELINE, MODEL
 from sportstools.trades import report as trade_report
+from sportstools.values.pick_report import PICKS_NOTE
+from sportstools.values.picks import NO_ROUNDS
 from sportstools.values.report import (
     ENDED_HOW,
-    PICKS_NOTE,
     THIS_SEASON_NOTE,
     UNSIGNED_NOTE,
     ended_note,
@@ -112,7 +113,7 @@ def test_after_the_season_a_dynasty_league_s_values_count_the_seasons_to_come(ru
     shown = run(dynasty_sleeper(), "values", "--top", "4")
 
     assert (shown.code, shown.err) == (0, "")
-    assert shown.out.splitlines()[:24] == [
+    assert shown.out.splitlines()[:27] == [
         f"{DYNASTY} (2026): Synthetic Squad",
         (
             "  Values for the seasons from 2027 on, with 2 teams. This league's 2026 season is "
@@ -136,6 +137,9 @@ def test_after_the_season_a_dynasty_league_s_values_count_the_seasons_to_come(ru
             "      Not valued: 1 with no games to go by, no slot to start in, or no NFL team and "
             "no game in 2026."
         ),
+        "",
+        "      Your rookie picks",
+        f"      {NO_ROUNDS}",
         "",
         "      The 4 most valuable in the league         Per game  Seasons    Later",
         "   1. Quinn Backer (QB, KC)                         18.2      9.1  +1171.3  yours",
@@ -356,7 +360,8 @@ def test_after_the_season_a_trade_counts_the_seasons_to_come(run: Run) -> None:
         "    Get    Wire Wonder (WR, DET)                     +668.2",
     ]
     assert trade_report.ended_note(Ended(2026, 18), None) in shown.out
-    assert "Draft picks have no value here yet" in shown.out
+    # No pick is in it, so nothing is said of what one is worth.
+    assert "A rookie pick" not in shown.out
 
 
 def test_after_the_season_a_full_team_drops_a_player_for_one_more(run: Run) -> None:
@@ -624,6 +629,7 @@ def test_before_the_season_a_trade_s_values_are_the_ones_values_lists(run: Run) 
 def test_the_unsigned_count_in_a_renewed_league_beside_one_not_renewed(run: Run) -> None:
     fake = dynasty_sleeper(PRESEASON)
     fake.routes[LEAGUES_2026][1]["settings"]["type"] = 2
+    fake.routes |= {f"/league/{OTHER_LEAGUE_ID}/{part}": [] for part in ("traded_picks", "drafts")}
     renew(fake)
     let_go(fake, "103")
 

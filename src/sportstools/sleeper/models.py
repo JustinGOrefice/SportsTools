@@ -44,6 +44,11 @@ POSTSEASON = "post"
 DRAFT_COMPLETE = "complete"
 AUCTION_DRAFT = "auction"
 
+# The types of a draft whose picks go in a set order: the same in every round, or turned
+# round in each even one.
+LINEAR_DRAFT = "linear"
+SNAKE_DRAFT = "snake"
+
 # The type of a transaction in which teams swap players, picks or budget, and the status
 # of one that went through.
 TRADE = "trade"
@@ -173,6 +178,9 @@ class LeagueSettings(SleeperModel):
     taxi_slots: int | None = None
     waiver_type: int | None = None
     waiver_budget: int | None = None
+    # How many rounds a dynasty league's rookie draft has. Sleeper sends it and does not
+    # document it, so it may be missing.
+    draft_rounds: int | None = None
 
     @property
     def uses_waiver_budget(self) -> bool:
@@ -339,6 +347,10 @@ class Draft(SleeperModel):
     slot_to_roster_id: Annotated[dict[str, int | None], BeforeValidator(_none_to_empty_dict)] = (
         Field(default_factory=dict)
     )
+    # The column each user drafts from, by user id. Empty until the order is set.
+    draft_order: Annotated[dict[str, int | None], BeforeValidator(_none_to_empty_dict)] = Field(
+        default_factory=dict
+    )
 
     def first_owner(self, slot: int | None) -> int | None:
         """The roster a column of the board began with. None when Sleeper does not say."""
@@ -392,14 +404,14 @@ class DraftPick(SleeperModel):
 
 
 class TradedPick(SleeperModel):
-    """A future draft pick that changed hands."""
+    """A draft pick that changed hands: in one trade, or as a league lists them now."""
 
     # The season of the draft the pick belongs to, and its round.
     season: str
     round: int
     # The roster the pick began with: it is that team's place in each round.
     roster_id: int
-    # The roster that gave it up in this trade, and the one that got it.
+    # The roster that gave it up in the trade, or in the last one, and the one that got it.
     previous_owner_id: int | None = None
     owner_id: int | None = None
 

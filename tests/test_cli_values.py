@@ -7,6 +7,7 @@ from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.projections.sources import BASELINE
+from sportstools.values.picks import NO_ROUNDS
 from sportstools.values.report import NOTES, THIS_SEASON_NOTE, later_note
 from sportstools.waivers.report import dynasty_note
 from tests.fakes import LEAGUE_ID, USER_ID, FakeSleeper
@@ -120,7 +121,7 @@ def test_a_dynasty_league_adds_the_next_seasons(
     assert run(sleeper, settings, "--league", "Synthetic", "--top", "5") == 0
 
     out = capsys.readouterr().out
-    assert out.splitlines()[:21] == [
+    assert out.splitlines()[:24] == [
         "Synthetic League (2026): Synthetic Squad",
         "  Values for weeks 15 to 17 and the seasons after this one, with 2 teams.",
         (
@@ -162,6 +163,9 @@ def test_a_dynasty_league_adds_the_next_seasons(
             "   -     +0.0"
         ),
         "      Not valued: 2 with no projection or no slot to start in.",
+        "",
+        "      Your rookie picks",
+        f"      {NO_ROUNDS}",
         "",
         (
             "      The 5 most valuable in the league        Points   Value  Plays Seasons   "

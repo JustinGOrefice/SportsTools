@@ -14,7 +14,8 @@ from sportstools.cli import main
 from sportstools.places import WEB_APP
 from sportstools.projections.models import Dataset
 from sportstools.projections.nflverse import ATTRIBUTION
-from sportstools.values.report import PICKS_NOTE, UNSIGNED_NOTE, ended_note, estimates_note
+from sportstools.values.pick_report import PICKS_NOTE
+from sportstools.values.report import UNSIGNED_NOTE, ended_note, estimates_note
 from sportstools.values.worth import Ended
 from sportstools.waivers.report import NO_BID
 from tests.api.builders import ReviewRecorder, make_client, make_engine, make_settings
@@ -168,8 +169,7 @@ def test_the_trade_tab_says_which_seasons_count_before_a_trade_is_named(january:
     assert (body["season"], body["week"], body["weeks"]) == (2026, None, [])
     assert body["current_week"] is None
     assert body["counted"] == (
-        "This league's 2026 season is over, so a trade counts the seasons from 2027 on. Draft "
-        "picks have no value here yet."
+        "This league's 2026 season is over, so a trade counts the seasons from 2027 on."
     )
     assert len(body["yours"]) == 9
     assert [team["name"] for team in body["teams"]] == ["Rival Manager"]

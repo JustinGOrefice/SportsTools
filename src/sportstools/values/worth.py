@@ -45,7 +45,7 @@ average, and is worked out as above.
 """
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 from sportstools.lineup.advice import is_ruled_out
 from sportstools.projections.models import POSITIONS
@@ -153,6 +153,8 @@ class LeagueValues:
     # every player's value this season is zero, and the replacement players' points are
     # points a game.
     ended: Ended | None = None
+    # The replacement players by points a game, which the later seasons go by.
+    rates: Mapping[str, Replacement] = field(default_factory=dict)
 
     def get(self, player_id: str) -> PlayerValue | None:
         return next((value for value in self.values if value.player_id == player_id), None)
@@ -325,7 +327,9 @@ def league_values(
         values.append(found)
     cap = later.cap if later is not None else None
     ranked = tuple(sorted(values, key=_best_first))
-    return LeagueValues(tuple(weeks), teams, ranked, replacements, later is not None, cap)
+    return LeagueValues(
+        tuple(weeks), teams, ranked, replacements, later is not None, cap, rates=rates
+    )
 
 
 def later_values(
@@ -350,7 +354,7 @@ def later_values(
     ]
     ranked = tuple(sorted(values, key=_best_first))
     ended = Ended(later.season, week)
-    return LeagueValues((), teams, ranked, rates, True, later.cap, ended)
+    return LeagueValues((), teams, ranked, rates, True, later.cap, ended, rates)
 
 
 def _startable(slots: Iterable[str]) -> set[str]:

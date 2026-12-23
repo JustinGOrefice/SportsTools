@@ -40,7 +40,14 @@ describe("parse", () => {
       week: 16,
       picks: { give: ["101", "KC"], get: ["201"] },
     });
-    // Anything that cannot be a Sleeper id is not a player.
+    // A rookie pick rides along by its own id.
+    expect(parse("#/leagues/8001/trade?give=pick-2027-1-5&get=pick-2028-2-12")).toEqual({
+      page: "league",
+      leagueId: "8001",
+      tab: "trade",
+      picks: { give: ["pick-2027-1-5"], get: ["pick-2028-2-12"] },
+    });
+    // Anything that cannot be an id is not a player or a pick.
     expect(parse("#/leagues/8001/trade?give=a%20b&give=101&get=")).toEqual({
       page: "league",
       leagueId: "8001",
