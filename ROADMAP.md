@@ -48,10 +48,10 @@ the promotions value Early Win on NBA moneylines
 ([#189](https://github.com/JustinGOrefice/SportsTools/issues/189)) and list same-game
 parlays of college basketball and college football games
 ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)); and CI runs the tests
-on Windows too. All but that CI job is on the server since 2026-12-23. Since then a bet's
-details can be corrected too, from the Bets page and the command line, and matching a bet to
-its game or naming its player keeps the earlier row as well, neither of which is on the
-server yet. "Open issues on 2026-12-23" has what is left on each open issue.
+on Windows too. A bet's details can be corrected as well, from the Bets page and the command
+line, and matching a bet to its game or naming its player keeps the earlier row too. All but
+that CI job is on the server since 2026-12-23. "Open issues on 2026-12-23" has what is left
+on each open issue.
 
 On 2026-12-10 the template was initialized as `sportstools`, and the facts the first draft
 could not check were read from the providers' own pages. The owner chose the projection
@@ -1635,6 +1635,11 @@ Left out: matching a parlay's leg (`bets leg`), settling an open bet and keeping
 price keep no row, since none of them changes anything an import knows the bet by. A bet
 matched or named before this has no earlier row, so importing its file again can still add
 it. It was tested with made-up bets.
+
+These earlier rows and the corrections above went to the server together on 2026-12-23, a few
+hours after #204 to #226 and after another backup. No service or setting was added. Once a
+bet there is corrected, matched or named, the server can't go back to a version from before
+them.
 
 ### Phase 5: Odds and promotion maximizer
 
