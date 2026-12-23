@@ -15,7 +15,7 @@ from sportstools.odds.consensus import TRUSTED_BOOKS, TYPICAL_ESTIMATE_MISS, Fai
 from sportstools.odds.maths import EVEN_MONEY, Hedge, american_from_decimal
 from sportstools.odds.metered import Spent
 from sportstools.odds.models import BOOK_NAMES, MONEYLINE, OUTRIGHTS, SPREADS, Usage
-from sportstools.odds.the_odds_api import NCAAB, NCAAF, NFL
+from sportstools.odds.the_odds_api import NBA, NCAAB, NCAAF, NFL
 from sportstools.promos.early_win import (
     GAMES_MEASURED,
     LONG_UNDERDOG,
@@ -48,9 +48,11 @@ from sportstools.promos.optimizer import (
 )
 from sportstools.promos.same_game import (
     NARROW_WIN_SPORTS,
+    PROP_SPORTS,
     SIDE_TOTAL_LINKS,
     SameGameCheck,
     SameGameParlay,
+    at_likely_price,
     boost_for,
 )
 from sportstools.promos.valuation import both_paid, parlay_price, parlay_probability
@@ -65,15 +67,18 @@ NOTES = (
     "Every bet is placed by you, by hand, in your own account, while in Pennsylvania.",
 )
 
-# The sources Early Win's figures were fitted on, credited as their licences ask: by name,
-# with a link to Bet Better's dataset and to the licence.
+# Bet Better's closing win chances, credited as their licence asks: by name, with a link to
+# the dataset and to the licence.
+BET_BETTER = (
+    "Bet Better (betbetter.world), https://doi.org/10.17632/5mygfmbjsj.1, CC BY 4.0. The "
+    "licence is at https://creativecommons.org/licenses/by/4.0/."
+)
+# The sources Early Win's figures were fitted on, credited as their licences ask.
 EARLY_WIN_NOTE = (
     "Early Win's chances of leading and losing come from a model fitted on regular-season NBA "
     "games, and a playoff game is valued with the same figure. The model was fitted on "
     "play-by-play from SportsDataverse's ESPN release (Data: SportsDataverse "
-    "(sportsdataverse.org), CC BY 4.0) and closing win chances from Bet Better "
-    "(betbetter.world), https://doi.org/10.17632/5mygfmbjsj.1, CC BY 4.0. The licence is at "
-    "https://creativecommons.org/licenses/by/4.0/."
+    f"(sportsdataverse.org), CC BY 4.0) and closing win chances from {BET_BETTER}"
 )
 
 # What an Early Win's play on a long underdog says beside it, and one under a tenth more.
@@ -729,7 +734,7 @@ def _same_game(recommendation: Recommendation, now: datetime) -> list[str]:
                 "favourite's moneyline with the underdog's spread it is the chance the "
                 "favourite wins by less than the points."
             ),
-            "    If the app will not combine a moneyline with a spread, try the next one.",
+            *_if_not_combined(recommendation),
         ]
     if any(parlay.linked and parlay.has_prop for parlay in recommendation.same_game):
         lines.append(
@@ -754,8 +759,48 @@ def _same_game(recommendation: Recommendation, now: datetime) -> list[str]:
     return lines
 
 
-# Where each college sport's sides and totals were measured, and the credit its data asks
-# for. The NFL's were measured on nflverse's schedules, as the README credits.
+def _if_not_combined(recommendation: Recommendation) -> list[str]:
+    """What to do when the app will not put a moneyline and a spread in one parlay.
+
+    The next parlay may do. But a boost on three legs or more, in a sport whose player
+    props were not measured, has only one kind of parlay from a game: its moneyline, its
+    spread and its total. Then no other listed for the sport would do either, so this says
+    so, with what the boost is worth there.
+    """
+    promotion = recommendation.promotion
+    linked: dict[str, list[SameGameParlay]] = {}
+    for parlay in recommendation.same_game:
+        if parlay.linked:
+            linked.setdefault(parlay.event.sport, []).append(parlay)
+    lines = []
+    if isinstance(promotion, ParlayBoost) and promotion.boost_for(2) is None:
+        for sport in [sport for sport in linked if sport not in PROP_SPORTS]:
+            lines.append(_only_three_legs(promotion, sport, linked.pop(sport)))
+    if linked:
+        lines.append("    If the app will not combine a moneyline with a spread, try the next one.")
+    return lines
+
+
+def _only_three_legs(promotion: ParlayBoost, sport: str, parlays: Sequence[SameGameParlay]) -> str:
+    """What a boost on three legs or more gets in a sport where every parlay from a game has
+    its moneyline beside its spread."""
+    where = SPORT_NAMES.get(sport, sport)
+    best = max(parlays, key=lambda parlay: parlay.expected_value)
+    found = at_likely_price(promotion, best)
+    made = "makes" if found.expected_value > 0.0 else "loses"
+    return (
+        f"    In {where} three legs from one game are always its moneyline, its spread and its "
+        "total, since no player prop was measured there. The moneyline and the spread count as "
+        "two legs but pay about what one does, so three legs pay about what two do: at the "
+        f"price expected, the best of these {made} {money(abs(found.expected_value))} on "
+        f"average on a {money(found.stake)} stake. If the app will not combine a moneyline with "
+        f"a spread, the tool has no other same-game parlay for this boost in {where}: it prices "
+        "none with a player prop there, and none across several games (SGP+ or SGPx)."
+    )
+
+
+# Where each sport's sides and totals were measured, and the credit its data asks for. The
+# NFL's were measured on nflverse's schedules, as the README credits.
 MEASURED_ON = {
     NCAAB: (
         "College basketball was measured on CollegeBasketballData's betting lines, which are "
@@ -767,10 +812,18 @@ MEASURED_ON = {
         "unknown timing: they may not be the closing lines. Data provided by "
         "CollegeFootballData.com."
     ),
+    NBA: (
+        "The NBA was measured without past spreads and totals, a weaker way than the other "
+        "sports had: each game's spread was worked out from its closing win chance, and its "
+        "total from the two teams' other games that season. A link would look a little smaller "
+        "that way than it is. On the NFL and the college sports, whose lines are known, it came "
+        "close to what the lines gave. Only regular-season games were measured, and a playoff "
+        f"game is counted the same. Closing win chances from {BET_BETTER}"
+    ),
 }
-# What else the measurement found in each college sport, said beside its parlays: where
-# the data lean from the links counted, and which parlays are listed for it, as the bands
-# of `SIDE_TOTAL_LINKS` lean.
+# What else the measurement found in each sport outside the NFL, said beside its parlays:
+# where the data lean from the links counted, and which parlays are listed for it, as the
+# bands of `SIDE_TOTAL_LINKS` lean.
 FOUND = {
     NCAAB: (
         "On every season, though, a favourite giving more than 5 points and up to 15 "
@@ -799,6 +852,24 @@ FOUND = {
         "the over, or the underdog's with the under, is listed, at the unlinked chance, which "
         "may be a little low but not high."
     ),
+    NBA: (
+        "Over all five seasons together, though, the favourite won with the over a little "
+        "more often than unlinked. The later seasons agreed, but the earlier fit was within "
+        "two errors of unlinked, so it is not counted. So a moneyline goes with the total only "
+        "as the favourite's with the over or the underdog's with the under, at the unlinked "
+        "chance, which is likelier to be a little low than high. Covering a spread went the same "
+        "way, but by too little to tell from unlinked, so a spread goes with either total, and "
+        "so does the favourite's moneyline beside its own spread. Their chance may be a little "
+        "high for the favourite's side with the under, or the underdog's with the over."
+    ),
+}
+# Why the favourite's moneyline with the underdog's spread is not listed in a sport.
+NO_NARROW_WIN = {
+    NCAAF: (
+        "on past games the favourite won by less than the points less often than the two "
+        "legs' chances said"
+    ),
+    NBA: "that could not be checked without past spreads",
 }
 
 
@@ -832,8 +903,7 @@ def _link_notes(parlays: Sequence[SameGameParlay]) -> list[str]:
         if sport not in NARROW_WIN_SPORTS:
             lines.append(
                 f"    In {where} the favourite's moneyline with the underdog's spread is not "
-                "listed: on past games the favourite won by less than the points less often "
-                "than the two legs' chances said."
+                f"listed: {NO_NARROW_WIN[sport]}."
             )
         if sport in MEASURED_ON:
             lines.append(f"    {MEASURED_ON[sport]}")
@@ -846,7 +916,7 @@ def _unlinked(sport: str) -> tuple[str, str]:
 
     A sport's bands of the spread are unlinked throughout, or unlinked up to some number of
     points and linked past it, as college football's are. The NFL's were measured near 0,
-    and the college sports' are 0 where no link held up, fitted on earlier seasons and
+    and the other sports' are 0 where no link held up, fitted on earlier seasons and
     checked on later ones. The link past them is said even when no parlay listed is
     there, since what else was found there (`FOUND`) follows it.
     """

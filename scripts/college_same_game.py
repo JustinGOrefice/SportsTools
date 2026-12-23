@@ -630,37 +630,36 @@ class BandLink:
     games_after: int
 
 
+def band_link(name: str, part: Sequence[Game], split: int, on: Fitted = COVER) -> BandLink:
+    """One band's link, fitted on `on` before the split and checked after it."""
+    before = on.counts([game for game in part if game.season <= split])
+    after = on.counts([game for game in part if game.season > split])
+    if not before or not after:
+        return BandLink(name, 0, math.inf, 0, 0, 0, math.inf, 0, 0, 0)
+    value, error = fit(partial(on.likelihood, before))
+    gain = on.likelihood(after, value) - on.likelihood(after, 0.0)
+    held = abs(value) >= 2.0 * error and gain > 0.0
+    every = before + after
+    again, again_error = fit(partial(on.likelihood, every))
+    return BandLink(
+        name,
+        value,
+        error,
+        value if held else 0.0,
+        gain,
+        again,
+        again_error,
+        round(again, 3) if held else 0.0,
+        sum(before.values()),
+        sum(after.values()),
+    )
+
+
 def links(
     games: Sequence[Game], edges: Sequence[float], split: int, on: Fitted = COVER
 ) -> list[BandLink]:
     """Each band's link, fitted on `on` before the split and checked after it."""
-    found = []
-    for index, (name, part) in enumerate(_bands(games, edges)):
-        before = on.counts([game for game in part if game.season <= split])
-        after = on.counts([game for game in part if game.season > split])
-        if not before or not after:
-            found.append(BandLink(band_name(index, edges), 0, math.inf, 0, 0, 0, math.inf, 0, 0, 0))
-            continue
-        value, error = fit(partial(on.likelihood, before))
-        gain = on.likelihood(after, value) - on.likelihood(after, 0.0)
-        held = abs(value) >= 2.0 * error and gain > 0.0
-        every = before + after
-        again, again_error = fit(partial(on.likelihood, every))
-        found.append(
-            BandLink(
-                name,
-                value,
-                error,
-                value if held else 0.0,
-                gain,
-                again,
-                again_error,
-                round(again, 3) if held else 0.0,
-                sum(before.values()),
-                sum(after.values()),
-            )
-        )
-    return found
+    return [band_link(name, part, split, on) for name, part in _bands(games, edges)]
 
 
 def print_links(

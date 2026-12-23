@@ -264,23 +264,23 @@ def test_a_parlay_boost_names_the_props_it_does_not_pair() -> None:
 
 
 def test_a_parlay_boost_in_a_sport_not_measured_says_why_once() -> None:
-    nba = "basketball_nba"
-    entry = boost(markets=["totals", "player_points"], sport=nba)
-    games = [replace(prop_game(), sport=nba)]
+    nhl = "icehockey_nhl"
+    entry = boost(markets=["totals", "player_points"], sport=nhl)
+    games = [replace(prop_game(), sport=nhl)]
 
     # With the players or without, its props are not paired for the one reason.
     for players in (PLAYERS, None):
-        (found,) = recommend([entry], {nba: games}, NOW, players=players)
+        (found,) = recommend([entry], {nhl: games}, NOW, players=players)
 
         assert not any("paired" in remark for remark in found.remarks)
         assert (
-            "The tool lists no same-game parlays for the NBA: the links between a same-game "
-            "parlay's legs were measured only for the NFL, college football and college "
-            "basketball."
+            "The tool lists no same-game parlays for the NHL: the links between a same-game "
+            "parlay's legs were measured only for the NFL, college football, the NBA and "
+            "college basketball."
         ) in found.remarks
 
 
-@pytest.mark.parametrize("sport", [NFL, "basketball_nba"])
+@pytest.mark.parametrize("sport", [NFL, "icehockey_nhl"])
 def test_a_boost_for_parlays_across_games_says_nothing_of_pairing_its_props(sport: str) -> None:
     # It takes no same-game parlay, so there is none to pair a prop in, with the players or
     # without, in a sport that was measured or one that was not.

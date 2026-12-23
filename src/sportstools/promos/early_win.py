@@ -24,8 +24,9 @@ on seasons the fit did not see.
 import math
 from statistics import NormalDist
 
+from sportstools.odds.the_odds_api import NBA
+
 # The sport it was measured for, by The Odds API's key.
-NBA = "basketball_nba"
 MEASURED_SPORTS = frozenset({NBA})
 
 # The margins measured, in whole points. Past 20 too few games went that way to check.

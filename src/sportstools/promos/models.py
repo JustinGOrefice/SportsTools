@@ -37,12 +37,11 @@ from sportstools.odds.models import (
     OUTRIGHTS,
     Event,
 )
-from sportstools.odds.the_odds_api import NFL
+from sportstools.odds.the_odds_api import NBA, NFL
 from sportstools.promos.early_win import (
     FEWEST_POINTS,
     MEASURED_SPORTS,
     MOST_POINTS,
-    NBA,
     measured,
 )
 
