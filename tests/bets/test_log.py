@@ -320,6 +320,17 @@ def test_rows_are_shared_out_among_bets_corrected_into_one_another() -> None:
     assert (len(more.added), more.duplicates) == (2, 4)
 
 
+def test_a_row_that_either_of_two_bets_could_make_room_for_is_given_one_of_them() -> None:
+    # Bets 1 and 3 are at 10 now and were logged as the 40 and the 20 in the file, which bets
+    # 2 and 4 are too. So either could leave its own row to another, and have the 10.
+    log = [bet(id=number, stake=stake) for number, stake in enumerate([10, 40, 10, 20], 1)]
+    file = [bet(id=number, stake=stake) for number, stake in enumerate([10, 40, 20], 1)]
+
+    result = merge(log, file, earlier=[bet(id=1, stake=40), bet(id=3, stake=20)])
+
+    assert (result.added, result.duplicates) == ([], 3)
+
+
 @pytest.mark.parametrize(
     ("stakes", "last"),
     [

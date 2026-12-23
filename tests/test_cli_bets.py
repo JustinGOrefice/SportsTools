@@ -3940,6 +3940,31 @@ def test_the_watch_reads_again_once_a_bet_is_corrected_to_another_side_and_back(
     assert last == first
 
 
+def test_the_watch_reads_again_a_bet_put_back_to_a_side_the_book_lists_by_then(
+    bets: Bets, settings: Settings
+) -> None:
+    write_log(
+        settings.bets_file, [open_bet(market="alternate_totals", selection="Over", point=52.5)]
+    )
+    bets.odds_api.routes[EVENT_ODDS_PATH] = alternate_totals_json((40.5, 1.4, 2.9))
+    bets.at(SUNDAY.replace(minute=50))
+    watcher = a_watch(bets, settings, bets.odds_api.client(refresh=True), [], props=True)
+
+    # The book lists neither line, so the watch is done with each in turn.
+    steps = [watcher.step()]
+    codes = [bets("edit", "1", "--point", "53.5")]
+    steps.append(watcher.step())
+    done = watcher.step()
+    bets.odds_api.routes[EVENT_ODDS_PATH] = alternate_totals_json((52.5, 3.3, 1.33))
+    codes.append(bets("edit", "1", "--point", "52.5"))
+    steps.append(watcher.step())
+
+    assert (codes, steps) == ([0, 0], [timedelta(0)] * 3)
+    assert done > timedelta(0)
+    (after,) = read_log(settings.bets_file)
+    assert (after.point, after.closing_odds) == (52.5, 230)
+
+
 class Meantime(AddsABet):
     """Passes calls on, and makes a change of its own to the log once, as the list of games
     or the prices are being read."""
