@@ -348,8 +348,10 @@ def test_a_player_with_no_nfl_team_who_missed_the_whole_season_has_no_rate() -> 
     assert hurt.points is not None
 
 
-def test_before_a_season_begins_the_last_one_played_is_the_season_before() -> None:
-    """A schedule of the next season with no results is not one a player has missed."""
+@pytest.mark.parametrize("week", [1, 5])
+def test_before_a_season_begins_the_last_one_played_is_the_season_before(week: int) -> None:
+    """A schedule of the next season with no results is not one a player has missed, whichever
+    week of it is looked at."""
     standard = standard_dataset()
     dataset = replace(
         standard,
@@ -360,7 +362,7 @@ def test_before_a_season_begins_the_last_one_played_is_the_season_before() -> No
     players = {key: Player.model_validate(row) for key, row in rows.items()}
     league = League.model_validate(league_json())
 
-    found = Projector(dataset, PLAIN).averages(league, ["103"], players, 2027, 1)["103"]
+    found = Projector(dataset, PLAIN).averages(league, ["103"], players, 2027, week)["103"]
 
     assert found.unsigned
     assert found.points == pytest.approx(17.5)
