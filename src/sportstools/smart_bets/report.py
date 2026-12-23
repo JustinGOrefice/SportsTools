@@ -55,8 +55,9 @@ RESULTS_NOTE = "Past results for the chance of a push: nflverse (CC BY 4.0)."
 
 RULES_NOTE = (
     "The stakes are held to your bankroll rules as they stand now, with your bet log "
-    "counted in, and your open bets on a game count toward its maximum stake. "
-    "`sportstools bets bankroll` shows the rules."
+    "counted in, and your open bets on a game count toward its maximum stake. A parlay "
+    "counts whole on each game its legs are matched to. `sportstools bets bankroll` shows "
+    "the rules."
 )
 
 
@@ -98,6 +99,9 @@ class SmartBetReport:
     push_error: str | None = None
     # The credits the read used, when they were counted.
     spent: Spent | None = None
+    # The numbers of the open parlays in the log with a leg that could be on a game listed
+    # here but is not matched to one. Only the games they are matched to count them.
+    part_counted: Sequence[int] = ()
 
 
 def percent(share: float) -> str:
@@ -215,6 +219,25 @@ def _uncounted(report: SmartBetReport) -> str | None:
         "with no game at the odds provider, so they are not counted toward any game's maximum "
         "stake. If one is on a game listed here, the stakes shown for that game do not allow "
         "for it. A bet logged with --game is matched to its game."
+    )
+
+
+def _part_counted(report: SmartBetReport) -> str | None:
+    """The open parlays that count only on some of their legs' games, when stakes are set."""
+    if report.limits is None or not report.bets or not report.part_counted:
+        return None
+    numbers = ", ".join(str(number) for number in report.part_counted)
+    if len(report.part_counted) == 1:
+        who = f"1 open parlay (number {numbers}) has one or more legs not matched to a game, so it"
+    else:
+        who = (
+            f"{len(report.part_counted)} open parlays (numbers {numbers}) have one or more legs "
+            "not matched to a game, so each"
+        )
+    return (
+        f"{who} counts only toward the maximum stake of the games it is matched to. If a leg "
+        "not matched is on another game listed here, the stakes shown for that game do not "
+        "allow for it. `sportstools bets leg` matches a leg to its game."
     )
 
 
@@ -406,6 +429,7 @@ def summary(report: SmartBetReport) -> list[str]:
         _push_error(report),
         _unlisted(report),
         _uncounted(report),
+        _part_counted(report),
     ):
         if line is not None:
             lines.append(line)

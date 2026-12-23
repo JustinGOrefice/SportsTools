@@ -16,7 +16,7 @@ from sportstools.config import Settings
 from sportstools.odds.consensus import CONSENSUS_BOOKS
 from sportstools.sleeper.cache import MemoryCache
 from sportstools.smart_bets.pushes import PastGame, PushChances
-from tests.bets.builders import bet, settled
+from tests.bets.builders import bet, parlay, settled
 from tests.markets import entry, write_markets
 from tests.odds.fakes import (
     API_KEY,
@@ -311,6 +311,42 @@ def test_smart_bets_counts_an_open_bet_toward_its_games_maximum_stake(
         "1 open bet (number 3) was logged in your own words, with no game at the odds "
         "provider, so it is not counted toward any game's maximum stake."
     ) in out
+
+
+def test_smart_bets_counts_an_open_parlay_toward_each_of_its_games_maximum_stake(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings.bankroll_file.write_text(RULES, encoding="utf-8")
+    started = NOW.replace(hour=13)
+    write_log(
+        settings.bets_file,
+        [
+            # $39 of the $40 maximum is on the game the list finds a price in: $20 on it alone,
+            # $12 on a same-game parlay and $7 on a parlay with a leg in another game.
+            bet(id=1, stake=20),
+            parlay(EVENT_ID, EVENT_ID, id=2, stake=12),
+            parlay(EVENT_ID, OTHER_EVENT_ID, id=3, stake=7),
+            # Its other leg could be on a game still to come, though its first has started.
+            parlay(OTHER_EVENT_ID, id=4, stake=5, leg_count=2, kickoff=started),
+            # Another sport's cannot be on the list, and a bonus bet is none of the owner's money.
+            parlay(OTHER_EVENT_ID, id=5, stake=5, leg_count=2, sport="basketball_nba"),
+            parlay(OTHER_EVENT_ID, id=6, stake=5, leg_count=2, bonus_bet=True),
+        ],
+    )
+
+    code = main(["smart-bets"], settings=settings, odds=odds_api.client())
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert (
+        "     Stake: $1.00, because bets on one game share one maximum stake, and you have "
+        "$39.00 on this game in open bets."
+    ) in out
+    assert (
+        "1 open parlay (number 4) has one or more legs not matched to a game, so it counts "
+        "only toward the maximum stake of the games it is matched to."
+    ) in out
+    assert "own words" not in out
 
 
 def test_smart_bets_figures_for_one_run_can_only_lower_the_rules(

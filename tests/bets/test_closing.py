@@ -297,6 +297,28 @@ def test_a_boosted_bet_on_a_moved_line_keeps_the_boost_apart() -> None:
     assert closing_value(moved) == ClosingValue(1.0, None, None, 0.25)
 
 
+def test_a_bonus_bet_s_boost_is_a_share_of_what_a_win_pays_without_the_stake() -> None:
+    # $20 at +100 pays back $40 with its stake and $20 without, and the boost adds $10.
+    odds = {"odds": 100, "boost": 50, "closing_odds": -110, "closing_seen": SEEN}
+    cash, bonus = (closing_value(bet(bonus_bet=bonus, **odds)) for bonus in (False, True))
+
+    assert cash is not None
+    assert bonus is not None
+    assert (cash.boost_gain, bonus.boost_gain) == (0.25, 0.5)
+    # The price is compared with the close the same way for both.
+    assert cash.price_gain == bonus.price_gain
+
+
+def test_a_boosted_bonus_bet_at_odds_that_pay_nothing_can_still_be_read() -> None:
+    # So one slip in the odds does not stop the whole log from being listed.
+    slip = bet(odds=-1e18, boost=50, bonus_bet=True, closing_odds=-110, closing_seen=SEEN)
+    value = closing_value(slip)
+
+    assert (slip.price, slip.to_win) == (1.0, 0.0)
+    assert value is not None
+    assert value.boost_gain == 0.0
+
+
 def test_a_bet_without_a_boost_has_no_boost_to_show() -> None:
     value = closing_value(bet(odds=100, closing_odds=-110, closing_fair=0.51, closing_seen=SEEN))
 

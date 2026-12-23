@@ -3017,6 +3017,16 @@ maximum stake counts it, and says that `--game` matches a bet to its game. Match
 words to a game was the other choice, and it would guess. Without a rules file the bet log
 is not read, so the open bets count only under the rules.
 
+A parlay has no id of its own unless it was logged with `--game`, so until 2026-12-23 one
+whose legs were all matched, as the Promotions page logs a same-game parlay, counted on no
+game, and the list said it was logged in the owner's own words. Now its cash stake counts
+whole on each game among its matched legs, once however many legs are on the game. That is
+the cautious choice and the exposure view's: losing any one leg loses the whole stake, and a
+split between the games would let a later stake go higher. The budget and the loss limit
+still count the stake once. A parlay with a leg not matched counts on the games it is matched
+to, and the list names it apart from the bets that name no game and says what it counts
+toward, whatever kickoff it was logged with, since a leg can be on a later game.
+
 `smart-bets` was run against real prices on 2026-12-11, with the owner's bankroll rules
 set. No price at either book beat the fair price by 1% or more, across the games listed,
 which the report calls the usual result. It cost no credits, because the prices `promos`
@@ -3175,6 +3185,13 @@ of the owner's own money, and a bonus bet's win pays without its stake, so it mi
 Its price is still compared with the close like any other bet's, and the closing-line value
 says how many bonus bets the edge leaves out, or that there is no edge to give when only
 bonus bets have a closing fair chance.
+
+Each bonus bet's own closing line still gave a cash bet's edge, so one at +400 with a 19%
+fair chance at the close read as "an edge of -5.0%" though it was worth 76% of its face
+value. Since 2026-12-23 that line gives the worth in the edge's place, boost included, from
+the same sum as the Bonus bets section (`worth` in `bets/bonus.py`). A boost on a bonus bet
+is a share of what a win pays without the stake, so a 50% boost with no cap pays 50% more,
+both on the bet's own line and in the report's average of what the boosts paid.
 
 The owner logged a first real bet on 2026-12-11 and set their bankroll rules the same day.
 The bet was a player prop in a sport other than the NFL, found with the free game lookup

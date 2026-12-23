@@ -32,6 +32,33 @@ def bet(**overrides: Any) -> Bet:
     return Bet.model_validate(values | overrides)
 
 
+def parlay(*games: str, **overrides: Any) -> Bet:
+    """An open parlay with a leg matched to each game given, by the provider's id for it, and
+    no leg left to match unless `leg_count` says so."""
+    legs = [
+        {
+            "event": "A made-up game",
+            "event_id": game,
+            "kickoff": KICKOFF,
+            "market": "h2h",
+            "selection": f"Made-up Team {number}",
+        }
+        for number, game in enumerate(games, 1)
+    ]
+    values: dict[str, Any] = {
+        "event": "Made-up parlay",
+        "event_id": None,
+        "kickoff": None,
+        "market": "parlay",
+        "selection": "Made-up legs",
+        "point": None,
+        "odds": 260,
+        "leg_count": len(games),
+        "legs": legs,
+    }
+    return bet(**values | overrides)
+
+
 def settled(result: str, **overrides: Any) -> Bet:
     """A bet that ended at the final whistle, three hours after kickoff."""
     values = {"result": result, "settled": KICKOFF.replace(hour=16)} | overrides

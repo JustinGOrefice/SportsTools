@@ -1950,9 +1950,12 @@ Stakes are 25% of the Kelly amount on a budget of $2,000.00, with at most $40.00
   Your own money on open bets counts toward the maximum stake on their game, so the list
   never takes a game past it. A bet logged with `--game` is matched to its game. One logged
   in your own words with `--event` names no game, so the list names it and says it is not
-  counted. A bonus bet counts toward no game, because none of your money is on it. When the
-  budget is spent or the loss limit is reached, the prices are still listed, with no stake
-  and the reason. `--bankroll` and `--max-stake` can lower a figure for one run
+  counted. A parlay's stake counts whole on each game its legs are matched to, once a game
+  however many legs are on it, since losing any one leg loses it all. A parlay with a leg
+  not matched yet counts on the games it is matched to, and the list names it and says so:
+  `bets leg` matches a leg. A bonus bet counts toward no game, because none of your money is
+  on it. When the budget is spent or the loss limit is reached, the prices are still listed,
+  with no stake and the reason. `--bankroll` and `--max-stake` can lower a figure for one run
   and never raise it. A rules file or a bet log that cannot be read stops the command.
 - **A whole-number line can push.** A spread of 3 or a total of 44 can land exactly on
   the line, and the stake comes back. The books' prices leave that out, so for an NFL
@@ -2258,7 +2261,11 @@ repository.
   closing-line value, a bonus bet's price is compared with the close like any other, but
   it is left out of the average edge, which is worked out for a stake of your own money and
   misstates a bet whose win pays without its stake. When every bet with a closing fair
-  chance is a bonus bet, the report says there is no edge to give.
+  chance is a bonus bet, the report says there is no edge to give. So the bet's own closing
+  line, in `bets close`, `bets list` and the web app, says what the bonus bet was worth at
+  the closing fair chance, boost included, as a share of its face value, where a bet of your
+  own money has its edge: "The bonus bet was worth 76% of face value at the closing fair
+  chance."
 - **Year-end summary.** The winnings, losses and net of the bets that settled in a year,
   overall and at each book, to keep with your tax records. It reports totals from the log
   and does not calculate tax. It is only as complete as the log, so check it against each

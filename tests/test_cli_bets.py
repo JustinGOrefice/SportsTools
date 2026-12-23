@@ -3009,16 +3009,27 @@ def test_the_report_says_what_the_bonus_bets_returned_and_were_worth_at_the_clos
         *("--book", "fanduel", "--event", "A made-up game", "--market", "h2h"),
         *("--pick", "Made-up Team", "--odds", "+250", "--stake", "5", "--bonus-bet"),
     )
+    capsys.readouterr()
     bets.at(SUNDAY)
     closed = bets("close")
+    read = capsys.readouterr().out.splitlines()
     bets.at(SUNDAY.replace(hour=16, minute=20))
     won = bets("settle", "1", "won")
     lost = bets("settle", "2", "lost")
     capsys.readouterr()
+    listed = bets("list")
+    listing = capsys.readouterr().out.splitlines()
     reported = bets("report")
     report = capsys.readouterr().out
 
-    assert (looked_up, own_words, closed, won, lost, reported) == (0, 0, 0, 0, 0, 0)
+    assert (looked_up, own_words, closed, won, lost, listed, reported) == (0,) * 7
+    # The bet's own line gives its worth too, where a cash bet's gives its edge.
+    line = (
+        "    Closing price: +180, seen 30 min before kickoff. You took the same price. The "
+        "bonus bet was worth 62% of face value at the closing fair chance."
+    )
+    assert line in read
+    assert line in listing
     sections = report.split("\n\n")
     # The cash edge at the close misstates a bonus bet, so it is left out, and with no cash
     # bet at the closing fair chance there is no edge to give.

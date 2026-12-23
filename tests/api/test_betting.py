@@ -38,10 +38,11 @@ from tests.api.builders import (
     network_client,
     on_the_page,
 )
-from tests.bets.builders import bet, settled
+from tests.bets.builders import bet, parlay, settled
 from tests.markets import entry, write_markets
 from tests.odds.fakes import (
     API_KEY,
+    EVENT_ID,
     EVENT_ODDS_PATH,
     EVENTS_PATH,
     ODDS_PATH,
@@ -628,13 +629,21 @@ def test_the_smart_bets_page_counts_open_bets_as_the_command_line_does(
 ) -> None:
     settings.bankroll_file.write_text(RULES, encoding="utf-8")
     words = {"event": "Cowboys at Chiefs", "event_id": None}
-    write_log(settings.bets_file, [bet(id=1, stake=39), bet(id=2, stake=5, **words)])
+    write_log(
+        settings.bets_file,
+        [
+            bet(id=1, stake=30),
+            bet(id=2, stake=5, **words),
+            parlay(EVENT_ID, id=3, stake=9, leg_count=2),
+        ],
+    )
 
     page = client.post("/api/smart-bets/prices", headers=FROM_APP).json()
 
     lines = [page["heading"], *page["summary"], *flat(page["bets"]), *page["notes"]]
     assert lines == command_line("smart-bets")
     assert page["summary"][2].startswith("1 open bet (number 2) was logged in your own words")
+    assert page["summary"][3].startswith("1 open parlay (number 3) has one or more legs not ")
     assert (
         "Stake: $1.00, because bets on one game share one maximum stake, and you have $39.00 "
         "on this game in open bets."
