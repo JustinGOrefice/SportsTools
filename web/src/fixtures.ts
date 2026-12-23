@@ -18,7 +18,6 @@ import type {
   Player,
   PromosPage,
   SameGameCheck,
-  SameGameLogged,
   ReviewPage,
   RosterReviewPage,
   Settings,
@@ -689,7 +688,7 @@ export const promosRead: PromosPage = {
     per_game: 0,
   },
   same_game: [
-    { section: 2, promotion: "Two-leg boost", number: 1, pair: "Kansas City Chiefs -6.5 + Under 47.5" },
+    { section: 2, promotion: "Two-leg boost", number: 1, pair: "Kansas City Chiefs -6.5 + Under 47.5", logged: null },
   ],
   plays: [
     {
@@ -751,12 +750,19 @@ export const sameGameWorth: SameGameCheck = {
   log: {
     text: "If you place it, log it with:",
     command:
-      "uv run sportstools bets add --book fanduel --event 'Dallas Cowboys at Kansas City Chiefs' --kickoff 2026-12-20T13:00 --market parlay --legs 2 --pick 'Kansas City Chiefs -6.5 + Under 47.5' --odds +300 --boost 50 --boost-cap 10 --stake 6.67 --note 'same-game parlay'",
+      "uv run sportstools bets add --book fanduel --event 'Dallas Cowboys at Kansas City Chiefs' --kickoff 2026-12-20T13:00 --market parlay --legs 2 --pick 'Kansas City Chiefs -6.5 + Under 47.5' --odds +300 --boost 50 --boost-cap 10 --stake 6.67 --note 'same-game parlay for Two-leg boost'",
+    odds: "+300",
+    stake: "6.67",
+    says: [
+      RECORDS_ONLY,
+      "It is logged with its 50% profit boost (at most $10.00 extra), so give the odds as they are before the boost.",
+    ],
   },
+  logged: null,
 };
 
 /** The parlay above, logged from the page. */
-export const sameGameLogged: SameGameLogged = {
+export const sameGameLogged: BetChanged = {
   lines: [
     item(
       "Logged bet #4: Kansas City Chiefs -6.5 + Under 47.5 (parlay) +300 with a 50% profit boost (at most $10.00 extra) at FanDuel, $6.67 to win $30.01",
@@ -779,6 +785,7 @@ export const sameGameShort: SameGameCheck = {
   ],
   worth_taking: false,
   log: null,
+  logged: null,
 };
 
 export const smartBetsUnread: SmartBetsPage = {

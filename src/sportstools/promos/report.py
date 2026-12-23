@@ -1023,11 +1023,14 @@ def log_command(found: SameGameCheck, promotion: ParlayBoost) -> str:
     if event.sport != NFL:
         # The log takes a bet for the NFL unless told otherwise.
         words.append(f"--sport {shlex.quote(event.sport)}")
-    words.append(f"--note {shlex.quote(SAME_GAME_NOTE)}")
+    words.append(f"--note {shlex.quote(same_game_note(promotion))}")
     return " ".join(words)
 
 
-SAME_GAME_NOTE = "same-game parlay"
+def same_game_note(promotion: ParlayBoost) -> str:
+    """What the log notes beside a same-game parlay. It names the promotion, since two at one
+    book can list the same parlay, each with a boost of its own."""
+    return f"same-game parlay for {' '.join(promotion.name.split())}"
 
 
 def log_values(found: SameGameCheck, promotion: ParlayBoost) -> dict[str, object]:
@@ -1064,7 +1067,7 @@ def log_values(found: SameGameCheck, promotion: ParlayBoost) -> dict[str, object
         "boost": boost_for(promotion, parlay) or None,
         "boost_cap": promotion.max_extra,
         "stake": round(found.stake, 2),
-        "notes": SAME_GAME_NOTE,
+        "notes": same_game_note(promotion),
     }
 
 

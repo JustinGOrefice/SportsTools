@@ -197,8 +197,9 @@ def _add_headers(app: FastAPI) -> None:
         return response
 
 
-# The path that logs a bet the Promotions page recommends.
+# The paths that log a bet the Promotions page recommends, and a same-game parlay it lists.
 PLAY_PATH = "/api/promos/log"
+SAME_GAME_PATH = "/api/promos/same-game/log"
 
 # The paths that take a bet, or details of one, as typed in. A refusal there says what is
 # wrong in the plain words the command line uses (`bets/checks.py`), which name none of the
@@ -212,6 +213,7 @@ BET_PATHS = frozenset(
         "/api/bets/{bet_id}/settle",
         "/api/bets/{bet_id}/edit",
         PLAY_PATH,
+        SAME_GAME_PATH,
     }
 )
 
@@ -431,13 +433,14 @@ def _add_promo_routes(app: FastAPI, engine: Engine, acted: Sequence[Any]) -> Non
         """
         return engine.check_same_game(promotion, number, price, pair)
 
-    @app.post("/api/promos/same-game/log", dependencies=acted)
-    def log_same_game(placed: reports.SameGameLogIn) -> reports.SameGameLoggedOut:
-        """Log a same-game parlay placed at a price checked as worth taking, with its legs.
+    @app.post(SAME_GAME_PATH, dependencies=acted)
+    def log_same_game(placed: reports.SameGameLogIn) -> reports.BetChangedOut:
+        """Log a same-game parlay as the owner placed it by hand, with its legs.
 
-        The price is checked again first, so a price not worth taking is not logged.
+        Its odds are checked again first, so a price not worth taking is not logged, and nor
+        is one in the log already. It records a bet, and places none.
         """
-        return engine.log_same_game(placed.promotion, placed.number, placed.price, placed.pair)
+        return engine.log_same_game(placed)
 
     @app.post(PLAY_PATH, dependencies=acted)
     def log_play(placed: reports.PlayLogIn) -> reports.BetChangedOut:

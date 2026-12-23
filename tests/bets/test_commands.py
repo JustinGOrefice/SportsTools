@@ -112,6 +112,40 @@ def test_a_line_the_book_now_shows_in_the_other_market_is_the_same_bet(
     assert logged_already([logged], fields(logged, market=alternate)) == logged
 
 
+def test_a_parlay_typed_in_is_found_by_its_words_until_its_legs_are_matched() -> None:
+    whole = parlay(EVENT_ID, OTHER_EVENT_ID, notes="same-game parlay for Boost")
+    typed = whole.model_copy(update={"legs": ()})
+    half = whole.model_copy(update={"legs": whole.legs[:1]})
+
+    assert logged_already([typed], fields(whole)) == typed
+    assert logged_already([half], fields(whole, odds=300, stake=5)) == half
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"book": "draftkings"},
+        {"notes": "same-game parlay for Another boost"},
+        {"selection": "Other words"},
+        {"event": "Other teams"},
+        {"kickoff": KICKOFF + timedelta(days=21)},
+    ],
+)
+def test_a_parlay_typed_in_with_other_words_is_not_that_parlay(change: dict[str, Any]) -> None:
+    whole = parlay(EVENT_ID, OTHER_EVENT_ID, notes="same-game parlay for Boost")
+    typed = whole.model_copy(update={"legs": (), **change})
+
+    assert logged_already([typed], fields(whole)) is None
+
+
+def test_a_parlay_with_all_its_legs_goes_by_them_and_not_by_its_words() -> None:
+    whole = parlay(EVENT_ID, OTHER_EVENT_ID, notes="Parlay boost")
+    other = parlay(EVENT_ID, "a-third-game", notes="Parlay boost")
+    assert (whole.event, whole.selection) == (other.event, other.selection)
+
+    assert logged_already([whole], fields(other)) is None
+
+
 def test_values_that_make_no_bet_are_in_no_log() -> None:
     assert logged_already([bet()], fields(bet(), odds=50)) is None
 

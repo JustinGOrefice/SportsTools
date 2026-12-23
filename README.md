@@ -2696,9 +2696,12 @@ code the command line runs, so the two cannot disagree:
   offers. Checking it says what `promos --same-game N --price ODDS` says, with the `bets add`
   command that logs it when it is worth taking. A check uses the prices the page shows and
   reads none, so it costs no credits, and a pair that has changed since the page loaded is
-  not checked. Once you have placed a price worth taking, **Log this bet** adds it to the
-  bet log as that command would, at the stake the check gives, with its legs matched to the
-  game. It checks the price again first, so a price not worth taking is not logged.
+  not checked. Under a price worth taking is the same **Log this bet** form, which opens with
+  the price checked and its stake, for you to change to what the app gave you. It adds the
+  bet to the log as that command would, with its legs matched to the game. It checks the odds
+  you give again first, so a price not worth taking is not logged. Once the parlay is in your
+  log for that promotion, from the form or the command, the page says so and does not log it
+  again, though you can still check its price.
 
   **Add a promotion** adds one to `promos.toml`, with a box for each setting its kind
   takes, and makes the file when there is none yet. It goes at the end of the file as a

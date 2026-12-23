@@ -32,6 +32,7 @@ from sportstools.promos.models import (
 )
 from sportstools.promos.optimizer import Recommendation
 from sportstools.promos.report import bet_name, money, over_many_bets
+from sportstools.promos.same_game import SameGameCheck
 from sportstools.promos.valuation import parlay_price
 
 # Which of a promotion's bets one is: its best play, the first bet of the hedged use when
@@ -282,6 +283,13 @@ def _recommended(recommendation: Recommendation) -> Iterator[Play]:
     if best is None or best.legs != hedged.legs:
         yield Play(promotion, "first", hedged.legs, hedged.stake)
     yield Play(promotion, "hedge", (hedged.hedge_leg,), hedged.hedge.stake)
+
+
+def same_game_play(promotion: ParlayBoost, found: SameGameCheck) -> Play:
+    """A same-game parlay at a price checked, for what the form that logs it says and for the
+    promotion's limits. What it is logged as is `report.log_values`: its legs are on one
+    game, which the log names once."""
+    return Play(promotion, "play", found.parlay.legs, found.stake)
 
 
 def not_logged(recommendation: Recommendation) -> str | None:

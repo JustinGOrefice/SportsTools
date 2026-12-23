@@ -950,13 +950,33 @@ def logged_already(bets: Iterable[Bet], values: Mapping[str, object]) -> Bet | N
 
     Its odds and its stake can differ, since the owner may give them another way the second
     time. So can when its games start, and whether the book shows its line as the main one or
-    an alternate. None when the log has no such bet, and for values that make no bet.
+    an alternate. A parlay in the log without all its legs, as one typed in is until they are
+    matched, is known by its words. None when the log has no such bet, and for values that
+    make no bet.
     """
     try:
-        wanted = _side_taken(_new_bet({"id": 1, **values}))
+        wanted = _new_bet({"id": 1, **values})
     except BetLogError:
         return None
-    return next((bet for bet in bets if _side_taken(bet) == wanted), None)
+    side, words = _side_taken(wanted), _in_words(wanted)
+    return next(
+        (
+            bet
+            for bet in bets
+            if _side_taken(bet) == side or (_legs_missing(bet) and _in_words(bet) == words)
+        ),
+        None,
+    )
+
+
+def _legs_missing(bet: Bet) -> bool:
+    """Whether a parlay's legs are not all matched to their games."""
+    return bet.is_parlay and (bet.leg_count is None or len(bet.legs) < bet.leg_count)
+
+
+def _in_words(bet: Bet) -> tuple[object, ...]:
+    """What a parlay is on by its words alone, with the book it is at and its note."""
+    return (bet.book, bet.is_parlay, bet.notes, bet.event, bet.kickoff, bet.selection)
 
 
 def _side_taken(bet: Bet) -> tuple[object, ...]:

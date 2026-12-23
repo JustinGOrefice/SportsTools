@@ -457,6 +457,8 @@ export interface SameGamePair {
   number: number;
   /** The pair as the report names it. */
   pair: string;
+  /** That it is in the log already for this promotion, or null when it is not. */
+  logged: string | null;
 }
 
 /** A bet recommended for a promotion, with what the form that logs it starts from. */
@@ -508,17 +510,17 @@ export interface PromosPage {
 export interface SameGameCheck {
   lines: Item[];
   worth_taking: boolean;
-  /** When it is worth taking, the command that logs it once placed. */
-  log: { text: string; command: string } | null;
+  /**
+   * When it is worth taking and not in the log yet, the command that logs it once placed, with
+   * the price checked, its stake and what the form says above its boxes.
+   */
+  log: { text: string; command: string; odds: string; stake: string; says: string[] } | null;
+  /** That it is in the log already for this promotion, or null when it is not. */
+  logged: string | null;
 }
 
 /** A promotion added to the promotions file or taken out of it, in the engine's words. */
 export interface PromoChanged {
-  lines: Item[];
-}
-
-/** A same-game parlay logged from the page, in the words `bets add` prints. */
-export interface SameGameLogged {
   lines: Item[];
 }
 

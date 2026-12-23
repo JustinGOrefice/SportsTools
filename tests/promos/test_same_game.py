@@ -574,7 +574,8 @@ def test_the_log_command_logs_the_parlay_as_placed() -> None:
     assert log_command(found, entry) == (
         "uv run sportstools bets add --book fanduel --event 'Away Team at Home Team' "
         "--kickoff 2026-12-13T16:00 --market parlay --legs 2 --pick 'Away Team +3.5 + Under 44.5' "
-        "--odds +250 --boost 50 --boost-cap 10 --stake 8.00 --note 'same-game parlay'"
+        "--odds +250 --boost 50 --boost-cap 10 --stake 8.00 "
+        "--note 'same-game parlay for Test promotion'"
     )
     uncapped = boost()
     _, plain = checked(uncapped, 250)
