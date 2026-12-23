@@ -344,9 +344,9 @@ def test_a_three_leg_price_is_checked_with_the_three_leg_boost() -> None:
 
 
 def test_a_sport_the_link_was_not_measured_in_has_no_pairs() -> None:
-    entry = boost(sport="basketball_nba")
-    games = [replace_sport(each, "basketball_nba") for each in slate()]
-    (found,) = recommend([entry], {"basketball_nba": games}, NOW)
+    entry = boost(sport="icehockey_nhl")
+    games = [replace_sport(each, "icehockey_nhl") for each in slate()]
+    (found,) = recommend([entry], {"icehockey_nhl": games}, NOW)
 
     assert found.same_game == ()
 

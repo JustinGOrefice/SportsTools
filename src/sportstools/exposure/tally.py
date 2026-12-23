@@ -206,10 +206,12 @@ class Exposure:
     left_out: tuple[LeftOut, ...]
     # Every open bet. None when the bets were not read.
     open_bets: tuple[Bet, ...] | None
-    # The last note: what the source of the projections does not know.
+    # The note after the report's own: what the source of the projections does not know.
     source_note: str = ""
     # The players in no lineup with props on them, by game, the earliest first.
     unstarted: tuple[Unstarted, ...] = ()
+    # What to say of the projections while nflverse has no statistics of the season yet.
+    season_notes: Sequence[str] = ()
 
     @property
     def other_bets(self) -> tuple[Bet, ...]:
@@ -520,4 +522,5 @@ def tally(report: MatchupReport, schedule: Schedule, bets: Sequence[Bet] | None)
         open_bets,
         report.source_note,
         tuple(alone),
+        report.season_notes,
     )

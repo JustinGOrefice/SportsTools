@@ -12,6 +12,7 @@ from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.projections.models import Dataset
+from sportstools.projections.outlook import no_statistics_note
 from sportstools.projections.sources import BASELINE, MODEL
 from sportstools.trades import report as trade_report
 from sportstools.values.report import (
@@ -539,6 +540,20 @@ def test_a_dynasty_league_not_renewed_yet_goes_on_beside_the_next_season_s(run: 
     assert "+1171.3" in shown.league(DYNASTY)
     assert alone.code == 0
     assert "For you: +508.3 points." in alone.out
+    # Only the next season's leagues rest on last season's games alone.
+    assert shown.out.count(no_statistics_note(2027)) == 1
+    assert f"For the 2027 leagues: {no_statistics_note(2027)}" in shown.out
+    assert no_statistics_note(2027) not in alone.out
+
+
+def test_leagues_of_one_season_need_no_word_on_which_the_note_is_for(run: Run) -> None:
+    fake = dynasty_sleeper(PRESEASON)
+    renew(fake, redraft=True)
+
+    shown = run(fake, "values", data=with_2027(season_dataset()))
+
+    assert shown.out.count(no_statistics_note(2027)) == 1
+    assert "For the 2027 leagues" not in shown.out
 
 
 def test_with_no_league_renewed_the_dynasty_league_goes_on_until_the_next_season(run: Run) -> None:

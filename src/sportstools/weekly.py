@@ -170,6 +170,11 @@ class Week:
         """The week as the lineup alerts check it: its games, without projections."""
         return GameWeek(self.projector.dataset.schedule, self.season, self.week, self.now)
 
+    @property
+    def season_notes(self) -> tuple[str, ...]:
+        """What every report of the week that rests on its projections says of them all."""
+        return self.projector.season_notes(self.season)
+
 
 @dataclass(frozen=True)
 class PastWeek:
@@ -439,7 +444,7 @@ def waiver_targets(context: Week, lineups: Sequence[LeagueLineup], places: Place
     trending = {player.player_id: player.count for player in adds}
     teams = [TeamWaivers(entry, team_waivers(context, entry, trending)) for entry in lineups]
     notes = footnotes_for(context.projector.source, places)
-    return WaiverReport(context.season, context.week, teams, notes)
+    return WaiverReport(context.season, context.week, teams, notes, context.season_notes)
 
 
 def _last_week(league: League) -> int:
@@ -706,7 +711,7 @@ def team_trade(
         free_agents=pool,
         returns=returning(context, pool),
     )
-    return TradeReport(entry, context.week, analysis)
+    return TradeReport(entry, context.week, analysis, context.season_notes)
 
 
 def later_seasons(context: Week, league: League) -> Later | None:
@@ -742,7 +747,7 @@ def season_ages(players: Mapping[str, Player], season: int) -> dict[str, int]:
 
 def player_values(context: Week, lineups: Sequence[LeagueLineup], top: int) -> ValuesReport:
     teams = [team_values(context, entry) for entry in lineups]
-    return ValuesReport(context.season, context.shown, teams, top)
+    return ValuesReport(context.season, context.shown, teams, top, context.season_notes)
 
 
 def data_age(context: Week) -> DataAge:
@@ -803,7 +808,15 @@ def start_sit(context: Week, lineups: Sequence[LeagueLineup], places: Places) ->
     ages = data_age(context)
     teams = [team_advice(context, entry, ages.statuses_uncertain) for entry in lineups]
     notes = notes_for(context.projector.source, places)
-    return Report(context.season, context.week, context.now, teams, notes=notes, data_age=ages)
+    return Report(
+        context.season,
+        context.week,
+        context.now,
+        teams,
+        notes=notes,
+        data_age=ages,
+        season_notes=context.season_notes,
+    )
 
 
 def lineup_alerts(
@@ -1017,7 +1030,9 @@ def matchup_chances(
         team_matchup(context, entry, locked=locked, whole_round=whole_round) for entry in lineups
     ]
     note = source_note(context.projector.source)
-    return MatchupReport(context.season, context.week, context.now, teams, note)
+    return MatchupReport(
+        context.season, context.week, context.now, teams, note, context.season_notes
+    )
 
 
 class _LeagueWeeks:
@@ -1430,7 +1445,9 @@ def title_chances(context: Week, lineups: Sequence[LeagueLineup]) -> PlayoffsRep
     """The chance to win each league's title, through its playoff bracket."""
     teams = [team_playoffs(context, entry) for entry in lineups]
     note = source_note(context.projector.source)
-    return PlayoffsReport(context.season, context.week, context.now, teams, note)
+    return PlayoffsReport(
+        context.season, context.week, context.now, teams, note, context.season_notes
+    )
 
 
 def exposure(

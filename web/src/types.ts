@@ -95,6 +95,8 @@ export interface Overview {
   teams: TeamSummary[];
   /** Before a season begins, the dynasty leagues not renewed for it yet. Null without any. */
   kept: KeptLeagues | null;
+  /** What to say of the figures while nflverse has no statistics of the season yet. */
+  notes: string[];
 }
 
 export interface LineupPage {

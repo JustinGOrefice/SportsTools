@@ -192,8 +192,10 @@ class PlayoffsReport:
     week: int
     generated: datetime
     teams: Sequence[TeamPlayoffs]
-    # The last note: what the source of the projections does not know.
+    # The note after the report's own: what the source of the projections does not know.
     source_note: str = ""
+    # What to say of the projections while nflverse has no statistics of the season yet.
+    season_notes: Sequence[str] = ()
 
 
 def chance_text(chance: float) -> str:
@@ -484,7 +486,8 @@ def _text_team(team: TeamPlayoffs) -> str:
 
 
 def notes(report: PlayoffsReport, places: Places) -> list[str]:
-    return [*_notes(places), *([report.source_note] if report.source_note else []), ATTRIBUTION]
+    source = [report.source_note] if report.source_note else []
+    return [*_notes(places), *source, *report.season_notes, ATTRIBUTION]
 
 
 def heading(report: PlayoffsReport) -> str:

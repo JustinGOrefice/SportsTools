@@ -125,6 +125,8 @@ class TradeReport:
     # None once the regular season is over.
     week: int | None
     analysis: TradeAnalysis
+    # What to say of the projections while nflverse has no statistics of the season yet.
+    season_notes: Sequence[str] = ()
 
 
 def _names(players: Sequence[Traded]) -> str:
@@ -421,7 +423,7 @@ def notes_for(report: TradeReport, places: Places) -> list[str]:
         notes.insert(3, dynasty_note(analysis.later_cap))
     elif report.entry.league.settings.type in KEEPER_TYPES:
         notes.insert(3, KEEPER_NOTE)
-    return notes
+    return [*notes, *report.season_notes]
 
 
 def render_text(report: TradeReport) -> str:

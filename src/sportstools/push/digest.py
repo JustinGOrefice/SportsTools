@@ -138,7 +138,7 @@ def digest(
         return None
     return Notification(
         title_line(report.week, changes, flagged),
-        "\n".join([STALE, *lines] if stale(report) else lines),
+        "\n".join([*([STALE] if stale(report) else []), *report.season_notes, *lines]),
         LEAGUES_PAGE,
         tag(report.season, report.week),
     )

@@ -1,4 +1,5 @@
-"""The first week of the 2027 season, before nflverse has any statistics of it.
+"""The first week of the 2027 season, before nflverse has any statistics of it: with no game
+played yet, and on the morning after the first one.
 
 It has a stand-in for nflverse's download server, which the real `nflreadpy` asks, so a file
 that is not there fails as it does at nflverse, and a made-up league in week 1. Nothing here
@@ -34,8 +35,10 @@ SEASON = 2027
 # The seasons before it whose files nflverse has, the last one's at the end.
 EARLIER = (2025, 2026)
 LAST = EARLIER[-1]
-# Every game of week 1 kicks off at 1:00 PM in Pennsylvania on Sunday 12 September 2027.
+# Every game of week 1 kicks off at 1:00 PM in Pennsylvania on Sunday 12 September 2027,
+# but for the season's first one, once `opening_night_rows` puts it on the Thursday night.
 KICKOFF = datetime(2027, 9, 12, 13, tzinfo=PENNSYLVANIA)
+OPENER = datetime(2027, 9, 9, 20, 20, tzinfo=PENNSYLVANIA)
 FRIDAY = KICKOFF - timedelta(days=2, hours=1)
 
 SCHEDULE = "games.parquet"
@@ -49,6 +52,14 @@ PLAYERS = "players.parquet"
 # A player with no games behind him: a rookie on the made-up team's bench.
 ROOKIE = "301"
 TEAMS = [("KC", "DAL"), ("MIA", "BUF"), ("DET", "GB"), ("SEA", "NYJ")]
+# What the made-up team's starters scored in the first game, as Sleeper has it.
+OPENER_POINTS = {"101": 31.5, "102": 6.4}
+
+# What every report that rests on the projections says while the season has no statistics.
+NOTE = (
+    "nflverse has no statistics of the 2027 season yet, so the projections rest on last "
+    "season's games, and a player without any, such as a rookie, has no projection."
+)
 
 
 # What the server does in place of sending a file: answer with a status, send something else
@@ -161,6 +172,20 @@ def schedule_rows(played: int = 0) -> list[dict[str, Any]]:
     ]
 
 
+def opening_night_rows(played: int = 1) -> list[dict[str, Any]]:
+    """The schedule once the season's first game, on the Thursday night, has a score: with it,
+    the first `played` of the season's games have been played."""
+    rows = schedule_rows(played)
+    opener = next(row for row in rows if row["season"] == SEASON)
+    opener |= {"gameday": OPENER.date().isoformat(), "gametime": f"{OPENER:%H:%M}"}
+    return rows
+
+
+def opener_stats() -> list[dict[str, Any]]:
+    """The season's statistics as they first come out: those of its first game alone."""
+    return [row for row in stat_rows(SEASON) if row["week"] == 1 and row["team"] in TEAMS[0]]
+
+
 def frame(rows: list[dict[str, Any]]) -> pl.DataFrame:
     return pl.DataFrame(rows, infer_schema_length=None)
 
@@ -243,4 +268,12 @@ def new_season_sleeper() -> FakeSleeper:
             }
             for roster in (mine, rival)
         ]
+    return fake
+
+
+def opening_night_sleeper() -> FakeSleeper:
+    """The league the morning after the season's first game, with its points in."""
+    fake = new_season_sleeper()
+    mine, _rival = fake.routes[f"/league/{LEAGUE_ID}/matchups/1"]
+    mine |= {"players_points": dict(OPENER_POINTS), "points": sum(OPENER_POINTS.values())}
     return fake

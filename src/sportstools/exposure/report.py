@@ -285,7 +285,7 @@ def notes(exposure: Exposure, pointers: Pointers) -> list[str]:
     lines = list(_notes(pointers))
     if exposure.source_note:
         lines.append(exposure.source_note)
-    lines.append(ATTRIBUTION)
+    lines += [*exposure.season_notes, ATTRIBUTION]
     if exposure.open_bets:
         lines.append(HELPLINE)
     return lines

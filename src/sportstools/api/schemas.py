@@ -161,6 +161,9 @@ class OverviewOut(Schema):
     teams: list[TeamSummary]
     # Before a season begins, the dynasty leagues not renewed for it yet. None without any.
     kept: KeptOut | None
+    # What to say of the figures while nflverse has no statistics of the season yet. Each
+    # league's own page has every note.
+    notes: list[str]
 
 
 class LineupPage(Schema):
@@ -660,6 +663,7 @@ def overview_out(
             team_summary(team, counts.get(team.entry.league.league_id, 0)) for team in report.teams
         ],
         kept=kept_out(weeks.offseason),
+        notes=list(report.season_notes),
     )
 
 
@@ -796,7 +800,7 @@ def lineup_page(report: Report, weeks: Weeks) -> LineupPage:
         generated=report.generated,
         lineup=lineup,
         skipped=lineup_report.remark(team),
-        notes=[*report.notes, ATTRIBUTION],
+        notes=[*report.notes, *report.season_notes, ATTRIBUTION],
         # The warning under a team is about its calls, so a team without them has none.
         data_age=[
             *report.freshness,
@@ -856,7 +860,7 @@ def waivers_page(report: waiver_report.WaiverReport, weeks: Weeks) -> WaiversPag
         current_week=weeks.current,
         waivers=waivers_out(team),
         # The notes the command line prints, in its order. One of them credits Sleeper.
-        notes=[*report.notes, ATTRIBUTION],
+        notes=[*report.notes, *report.season_notes, ATTRIBUTION],
     )
 
 

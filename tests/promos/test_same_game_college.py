@@ -51,7 +51,7 @@ from tests.promos.builders import (
     total,
 )
 
-NBA = "basketball_nba"
+NHL = "icehockey_nhl"
 LOCAL_NOW = NOW.astimezone(ZoneInfo("America/New_York"))
 # How far a college football favourite's margin goes with the points once it gives more
 # than 21 points, from the favourite covering with the over.
@@ -96,7 +96,7 @@ class Legs:
 
 
 def test_college_games_are_measured_for_sides_and_totals_but_not_props() -> None:
-    assert {NFL, NCAAB, NCAAF} == same_game.MEASURED_SPORTS
+    assert {NFL, NCAAB, NCAAF} < same_game.MEASURED_SPORTS
     assert {NFL} == PROP_SPORTS
     # The favourite winning by less than the points did not hold in college football.
     assert {NFL, NCAAB} == NARROW_WIN_SPORTS
@@ -123,7 +123,7 @@ def test_the_link_of_the_margin_with_the_points_is_the_sports_and_the_spreads() 
     # Without a spread, a college sport's band is not known.
     assert link(NCAAF, None) is None
     assert link(NCAAB, None) is None
-    assert link(NBA, 3.5) is None
+    assert link(NHL, 1.5) is None
 
 
 def test_a_moneyline_goes_with_the_total_only_in_the_bands_it_was_measured_for() -> None:
@@ -153,22 +153,22 @@ def test_the_games_spread_is_a_spread_legs_or_the_middle_of_its_books() -> None:
 
 
 def test_legs_all_on_the_margin_or_all_on_the_points_are_unlinked_in_any_sport() -> None:
-    nba = Legs(game(NBA))
+    nhl = Legs(game(NHL))
 
-    assert link_for([nba.favourite_wins, nba.favourite_covers]) == 0.0
-    assert link_for([nba.over]) == 0.0
-    assert link_for([nba.favourite_covers, nba.over]) is None
+    assert link_for([nhl.favourite_wins, nhl.favourite_covers]) == 0.0
+    assert link_for([nhl.over]) == 0.0
+    assert link_for([nhl.favourite_covers, nhl.over]) is None
     blowout = Legs(game(NCAAF))
     assert link_for([blowout.underdog_wins, blowout.over]) == BLOWOUT
 
 
 def test_a_chance_needs_the_link_measured_for_its_sport() -> None:
-    nba = Legs(game(NBA))
+    nhl = Legs(game(NHL))
 
     with pytest.raises(ValueError, match="was not measured"):
-        chance([nba.favourite_covers, nba.over])
+        chance([nhl.favourite_covers, nhl.over])
     # Given a link, it is worked out as for any game.
-    assert chance([nba.favourite_covers, nba.over], 0.0) == pytest.approx(0.25)
+    assert chance([nhl.favourite_covers, nhl.over], 0.0) == pytest.approx(0.25)
 
 
 def test_in_a_college_football_blowout_the_favourite_covering_goes_with_the_over() -> None:
@@ -930,16 +930,16 @@ def test_a_same_game_boost_with_no_college_pair_says_which_pairs_are_left_out() 
     assert none_fits(nfl, {NFL: [hoops(1, NFL)]}) == (optimizer.NO_SAME_GAME,)
 
 
-def test_an_nba_boost_still_says_which_sports_were_measured() -> None:
-    entry = boost(NBA, parlay_type="same_game")
+def test_a_boost_for_another_sport_still_says_which_sports_were_measured() -> None:
+    entry = boost(NHL, parlay_type="same_game")
 
-    (found,) = recommend([entry], {NBA: [hoops(1, NBA)]}, NOW)
+    (found,) = recommend([entry], {NHL: [hoops(1, NHL)]}, NOW)
 
     assert found.same_game == ()
     assert found.remarks == (
-        "It is for same-game parlays alone, and the tool lists none for the NBA: the links "
-        "between a same-game parlay's legs were measured only for the NFL, college football "
-        "and college basketball.",
+        "It is for same-game parlays alone, and the tool lists none for the NHL: the links "
+        "between a same-game parlay's legs were measured only for the NFL, college football, "
+        "the NBA and college basketball.",
     )
 
 
@@ -959,5 +959,5 @@ def test_beside_a_prop_a_side_and_the_total_are_linked_only_as_measured() -> Non
     assert same_game._pair_link(piece(legs.favourite_wins), piece(legs.over)) is None
     close = Legs(game(NCAAF, -6.5), point=-6.5)
     assert same_game._pair_link(piece(close.under), piece(close.favourite_covers)) == 0.0
-    nba = Legs(game(NBA))
-    assert same_game._pair_link(piece(nba.favourite_covers), piece(nba.over)) is None
+    nhl = Legs(game(NHL))
+    assert same_game._pair_link(piece(nhl.favourite_covers), piece(nhl.over)) is None

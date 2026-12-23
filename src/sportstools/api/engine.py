@@ -87,7 +87,7 @@ from sportstools.odds.pa_markets import PaMarkets, load_pa_markets
 from sportstools.odds.the_odds_api import ODDS_MAX_AGE, credit_cost
 from sportstools.places import WEB_APP
 from sportstools.projections.models import Dataset, Schedule
-from sportstools.projections.nflverse import DATASET_MAX_AGE, load_dataset, load_schedule
+from sportstools.projections.nflverse import dataset_max_age, load_dataset, load_schedule
 from sportstools.projections.outlook import Projector
 from sportstools.projections.sources import build_source
 from sportstools.promos.entry import PromoEntryError, add_promotion, remove_promotion
@@ -599,7 +599,7 @@ class Engine:
             empty = SeasonReview(year, past.weeks, source, [])
             finished = list(past.finished)
             if not past.finished:
-                message = sentence(review_report.nothing_finished(year))
+                message = sentence(review_report.nothing_finished(past))
                 return LineupsReview(empty, seasons, finished, week, leagues, league, message)
             if week is not None and not past.weeks:
                 message = sentence(review_report.not_finished(year, week))
@@ -666,7 +666,7 @@ class Engine:
             source = self.settings.projection_source
             past = past_weeks(self._projector(year).dataset, year, source)
             if not past.finished:
-                message = sentence(review_report.nothing_finished(year))
+                message = sentence(review_report.nothing_finished(past))
                 return RosterReview(None, year, seasons, message)
             lineups = fetch_lineups(client, user, client.leagues(user.user_id, str(year)))
             return RosterReview(grade(client, user, lineups, past), year, seasons)
@@ -1335,8 +1335,10 @@ class Engine:
         """The projector for a season, built again once its data is due to be read again."""
         now = self._clock()
         kept = self._projectors.get(season)
-        if kept is not None and now - kept[0] < timedelta(seconds=DATASET_MAX_AGE):
-            return kept[1]
+        if kept is not None:
+            max_age = timedelta(seconds=dataset_max_age(kept[1].dataset, season))
+            if now - kept[0] < max_age:
+                return kept[1]
         dataset = self._datasets([season - 1, season])
         source = build_source(self.settings.projection_source, dataset)
         projector = Projector(dataset, source=source)
