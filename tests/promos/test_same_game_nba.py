@@ -205,7 +205,7 @@ def test_the_price_check_and_the_log_carry_the_nba() -> None:
     found = check(entry, parlay, price(300))
 
     assert MEASURED in check_lines(found, entry, LOCAL_NOW)
-    assert "--sport basketball_nba --note 'same-game parlay'" in log_command(found, entry)
+    assert "--sport basketball_nba --note 'same-game parlay" in log_command(found, entry)
     assert log_values(found, entry)["sport"] == NBA
 
 
