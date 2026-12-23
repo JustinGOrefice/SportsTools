@@ -32,7 +32,7 @@ from sportstools.values.report import TeamValues, ValuesReport
 from sportstools.waivers import report as waiver_report
 from sportstools.waivers.report import TeamWaivers
 from sportstools.waivers.targets import Target, WaiverAdvice, Watched
-from sportstools.weekly import TradeOffer
+from sportstools.weekly import Offseason, TradeOffer
 
 
 class Schema(BaseModel):
@@ -48,6 +48,9 @@ class Weeks:
     choices: Sequence[int]
     # The week it is now, by Sleeper. It may have no games, as in the offseason.
     current: int
+    # Before a season begins, the user's leagues by what is left to count in each, for the
+    # page that lists them.
+    offseason: Offseason | None = None
 
 
 class PlayerOut(Schema):
@@ -134,6 +137,19 @@ class TeamSummary(Schema):
     alerts: int
 
 
+class KeptLeague(Schema):
+    league_id: str
+    name: str
+
+
+class KeptOut(Schema):
+    """The dynasty leagues with no week to look at between seasons, whose values and trades
+    count the seasons to come."""
+
+    text: str
+    leagues: list[KeptLeague]
+
+
 class OverviewOut(Schema):
     user: str
     season: int
@@ -143,6 +159,8 @@ class OverviewOut(Schema):
     current_week: int
     generated: datetime
     teams: list[TeamSummary]
+    # Before a season begins, the dynasty leagues not renewed for it yet. None without any.
+    kept: KeptOut | None
 
 
 class LineupPage(Schema):
@@ -357,9 +375,13 @@ class TradeOut(Schema):
 class TradePage(Schema):
     league: LeagueOut
     season: int
-    week: int
+    # The week shown and the week it is now. Neither, and no week to pick, once the regular
+    # season is over, when a dynasty league's trade counts the seasons to come.
+    week: int | None
     weeks: list[int]
-    current_week: int
+    current_week: int | None
+    # Which seasons a trade counts, once no week of the league's season is left. None before.
+    counted: str | None
     # Your players, any of whom a trade can give. None when you have no team in the league.
     yours: list[TradePlayerOut] | None
     # Every other team in the league that has a player.
@@ -395,13 +417,16 @@ class ValuesOut(Schema):
 class ValuesPage(Schema):
     league: LeagueOut
     season: int
-    week: int
+    # The week shown and the week it is now, as `TradePage` gives them.
+    week: int | None
     weeks: list[int]
-    current_week: int
+    current_week: int | None
     # How many of the league's most valuable players the address asks for.
     top: int
-    # None when you have no team in the league.
+    # None when you have no team in the league, or when nothing is left to count, and
+    # `skipped` says why.
     values: ValuesOut | None
+    skipped: str | None
     # The command line's notes for the values, or none when no values are shown.
     notes: list[str]
 
@@ -604,6 +629,19 @@ def team_summary(team: TeamAdvice, alerts: int = 0) -> TeamSummary:
     )
 
 
+def kept_out(offseason: Offseason | None) -> KeptOut | None:
+    """The dynasty leagues with no week to look at, and what is counted in them. None when
+    there are none."""
+    if offseason is None or not offseason.kept:
+        return None
+    return KeptOut(
+        text=values_report.kept_line(offseason.season),
+        leagues=[
+            KeptLeague(league_id=league.league_id, name=league.name) for league in offseason.kept
+        ],
+    )
+
+
 def overview_out(
     user: str, report: Report, weeks: Weeks, alerts: AlertReport | None = None
 ) -> OverviewOut:
@@ -621,6 +659,7 @@ def overview_out(
         teams=[
             team_summary(team, counts.get(team.entry.league.league_id, 0)) for team in report.teams
         ],
+        kept=kept_out(weeks.offseason),
     )
 
 
@@ -634,34 +673,34 @@ def _trade_players(lineup: TeamLineup) -> list[TradePlayerOut]:
 
 def trade_out(report: TradeReport) -> TradeOut:
     analysis = report.analysis
-    later = analysis.counts_later
-    header, rows = trade_report.value_table(analysis.yours, counts_later=later)
+    header, rows = trade_report.value_table(analysis)
     return TradeOut(
         lead=trade_report.lead_lines(report),
-        verdict=trade_report.verdict_line(analysis.yours, counts_later=later),
+        verdict=trade_report.verdict_line(analysis),
         yours=TradeSideOut(
-            heading=trade_report.side_heading(analysis.yours, yours=True, counts_later=later),
-            lines=trade_report.side_lines(analysis.yours, yours=True, counts_later=later),
+            heading=trade_report.side_heading(analysis, yours=True),
+            lines=trade_report.side_lines(analysis, yours=True),
         ),
         theirs=TradeSideOut(
-            heading=trade_report.side_heading(analysis.theirs, yours=False, counts_later=later),
-            lines=trade_report.side_lines(analysis.theirs, yours=False, counts_later=later),
+            heading=trade_report.side_heading(analysis, yours=False),
+            lines=trade_report.side_lines(analysis, yours=False),
         ),
         values_title=trade_report.VALUE_TITLE,
         values=TableOut(header=header, rows=rows),
-        values_lines=trade_report.value_summary(analysis.yours),
+        values_lines=trade_report.value_summary(analysis),
     )
 
 
 def trade_page(offer: TradeOffer) -> TradePage:
     """The teams to trade with in one league, and the trade asked about, if one was."""
-    entry, report = offer.teams.entry, offer.report
+    entry, report, ended = offer.teams.entry, offer.report, offer.teams.ended
     return TradePage(
         league=league_out(entry),
         season=int(entry.league.season),
         week=offer.week,
         weeks=list(offer.weeks),
         current_week=offer.current_week,
+        counted=trade_report.ended_line(ended) if ended is not None else None,
         yours=_trade_players(entry.lineup) if entry.lineup is not None else None,
         teams=[
             TradeTeamOut(roster_id=roster_id, name=team.team_name, players=_trade_players(team))
@@ -670,7 +709,7 @@ def trade_page(offer: TradeOffer) -> TradePage:
         give=list(offer.give),
         get=list(offer.get),
         trade=trade_out(report) if report is not None else None,
-        refused=offer.refused,
+        refused=offer.teams.over or offer.refused,
         notes=[*trade_report.notes_for(report, WEB_APP), ATTRIBUTION] if report else [],
     )
 
@@ -717,12 +756,14 @@ def values_page(report: ValuesReport, weeks: Weeks) -> ValuesPage:
     values = values_out(team, report.top)
     return ValuesPage(
         league=league_out(team.entry),
-        season=report.season,
+        # The league's own, as `TradePage` has it: a renewed league's is the season to come.
+        season=int(team.entry.league.season),
         week=report.week,
         weeks=list(weeks.choices),
-        current_week=weeks.current,
+        current_week=weeks.current if report.week is not None else None,
         top=report.top,
         values=values,
+        skipped=team.over,
         notes=[*values_report.notes_for(report, WEB_APP), ATTRIBUTION] if values else [],
     )
 

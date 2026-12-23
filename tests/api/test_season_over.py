@@ -20,7 +20,7 @@ from tests.api.builders import (
     make_settings,
 )
 from tests.fakes import LEAGUE_ID, game, league_json
-from tests.waivers.builders import waiver_dataset
+from tests.waivers.builders import waiver_dataset, waiver_sleeper
 
 LEAGUE_PAGES = ("lineup", "waivers", "values", "trade", "matchup", "playoffs")
 PAGES = [
@@ -36,6 +36,14 @@ UNTIL_2027 = (
     "The 2026 regular season is over, and there is no week to look at until the 2027 schedule "
     "is out."
 )
+
+
+@pytest.fixture
+def recorder() -> Recorder:
+    """The made-up league with free agents, not renewed for 2027 yet."""
+    found = Recorder(waiver_sleeper())
+    found.sleeper.routes[leagues_path(2027)] = []
+    return found
 
 
 @pytest.fixture

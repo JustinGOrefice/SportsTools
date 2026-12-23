@@ -125,15 +125,18 @@ from sportstools.waivers import report as waiver_report
 from sportstools.waivers.report import WaiverReport
 from sportstools.weekly import (
     LAST_WEEK,
+    Offseason,
     PastWeek,
     ReadSchedule,
     Week,
     WeekNow,
+    between,
     exposure,
     first_week,
     lineup_alerts,
     matchup_chances,
     no_leagues_yet,
+    offseason,
     places,
     player_values,
     roster_outlooks,
@@ -154,6 +157,9 @@ NAME_WIDTH = 44
 
 # The commands that look from the week it is now, and so take no --week.
 THIS_WEEK_ONLY = {"playoffs", "digest"}
+
+# The commands that go on between seasons for a dynasty league, counting the seasons to come.
+COUNT_LATER = {"values", "trade"}
 
 # The commands that read Sleeper and look at no week that is still to come.
 NO_WEEK = {"leagues", "lineup", "review"}
@@ -477,7 +483,8 @@ def format_outlook(place: str, outlook: PlayerOutlook) -> str:
     )
     start = f"  {place:<{SLOT_WIDTH}}{format_player(player):<{NAME_WIDTH}}"
     if outlook.points is None or outlook.spread is None:
-        return start + ("bye" if outlook.bye else "no projection")
+        why = "no NFL team" if outlook.teamless else "no projection"
+        return start + ("bye" if outlook.bye else why)
     opponent = f"{'' if outlook.home else '@'}{outlook.opponent}"
     return f"{start}{opponent:<6}{outlook.points:>6.1f}{outlook.spread:>6.1f}{outlook.games:>7}"
 
@@ -561,6 +568,8 @@ class ChosenWeek:
     season: int
     week: int
     first: int
+    # Whether the season has yet to begin.
+    ahead: bool = False
 
 
 def say_over(over: PastWeek) -> int:
@@ -579,7 +588,8 @@ def chosen_week(
     if over is not None:
         say_over(over)
         return None
-    return ChosenWeek(season, week, first)
+    ahead = isinstance(now, WeekNow) and now.ahead and season == now.season
+    return ChosenWeek(season, week, first, ahead)
 
 
 def has_games(args: argparse.Namespace, schedule: Schedule, chosen: ChosenWeek) -> bool:
@@ -692,8 +702,26 @@ def run_with_dataset(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passe
         return show_alerts(args, client, user, lineups, dataset.schedule, chosen)
     if not has_games(args, dataset.schedule, chosen):
         return 1
+    context = week_context(args, client, settings, user, dataset, chosen)
+    if args.command == "trade":
+        return show_trade(context, lineups[0], args.give, args.get)
+    return run_week(args, context, lineups, settings)
+
+
+def week_context(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passed on whole
+    args: argparse.Namespace,
+    client: SleeperClient,
+    settings: Settings,
+    user: User,
+    dataset: Dataset,
+    chosen: ChosenWeek,
+    *,
+    over: bool = False,
+) -> Week:
+    """What a command that looks at one week shares. `over` says that no week of the season
+    is left."""
     source = build_source(args.source or settings.projection_source, dataset)
-    context = Week(
+    return Week(
         client,
         user,
         Projector(dataset, source=source),
@@ -703,10 +731,9 @@ def run_with_dataset(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passe
         current_time(),
         status_max_age=settings.status_max_age,
         later_cap=getattr(args, "seasons", None),
+        over=over,
+        ahead=chosen.ahead,
     )
-    if args.command == "trade":
-        return show_trade(context, lineups[0], args.give, args.get)
-    return run_week(args, context, lineups, settings)
 
 
 def week_heading(state: NflState, schedule: ReadSchedule) -> str:
@@ -785,10 +812,27 @@ def run_weekly(
     """The commands that look at one week, this one or a later one."""
     # The calendar is read before the leagues and the statistics: once a season is over,
     # what is said of it needs none of the next one's, which may not be there yet.
-    read_schedule = schedule_reader(settings, dataset)
-    now = week_now(client.state(), read_schedule)
+    now = week_now(client.state(), schedule_reader(settings, dataset))
+    # A week or a season asked for is looked at as any other command does.
+    if args.command in COUNT_LATER and between(now) and args.week is None and args.season is None:
+        user = client.user(username)
+        leagues = offseason(client, user, now)
+        if leagues.kept:
+            return run_offseason(args, client, settings, dataset, user, leagues)
     if isinstance(now, PastWeek) and args.season is None:
         return say_over(now)
+    return run_one_week(args, client, settings, dataset, username, now)
+
+
+def run_one_week(  # noqa: PLR0913, PLR0917 - what `run_weekly` has gathered, passed on whole
+    args: argparse.Namespace,
+    client: SleeperClient,
+    settings: Settings,
+    dataset: Dataset | None,
+    username: str,
+    now: WeekNow | PastWeek,
+) -> int:
+    """A command that looks at one week, in the season asked for or the one it is."""
     user, season, leagues = fetch_leagues(client, username, args.season or str(now.season))
     if not leagues:
         before = no_leagues_yet(now, user) if season == str(now.season) else None
@@ -803,6 +847,7 @@ def run_weekly(
         return 1
     # Between seasons the next one can be asked for by name. Its schedule says whether it has
     # a week to look at yet, before its statistics, which it has none of.
+    read_schedule = schedule_reader(settings, dataset)
     if isinstance(now, PastWeek) and not has_games(args, read_schedule(year), week):
         return 1
     lineups = fetch_lineups(client, user, chosen)
@@ -1324,6 +1369,50 @@ def watch_closes(args: argparse.Namespace, settings: Settings, odds: OddsSource 
         return 1
     except KeyboardInterrupt:
         print("Stopped watching.", flush=True)
+    return 0
+
+
+def run_offseason(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passed on whole
+    args: argparse.Namespace,
+    client: SleeperClient,
+    settings: Settings,
+    dataset: Dataset | None,
+    user: User,
+    found: Offseason,
+) -> int:
+    """The values, or a trade, while some of the leagues count only the seasons to come."""
+    leagues = [*found.ahead, *found.kept, *found.over]
+    if args.command == "trade" and args.league is None:
+        # Unless one is named, a trade is looked for in the leagues with something to count.
+        leagues = [*found.ahead, *found.kept]
+    chosen = select_leagues(leagues, args.league)
+    if found.past is not None and all(league in found.over for league in chosen):
+        return say_over(found.past)
+    if (reason := one_league_only(args.command, chosen)) is not None:
+        print(f"error: {reason}", file=sys.stderr)
+        return 2
+    parts: list[tuple[Week, list[LeagueLineup]]] = []
+    for year, week, over in (
+        (found.season + 1, ChosenWeek(found.season + 1, 1, 1, ahead=True), False),
+        (found.season, ChosenWeek(found.season, LAST_WEEK, LAST_WEEK), True),
+    ):
+        part = [league for league in chosen if (league not in found.ahead) is over]
+        if not part:
+            continue
+        data = read_dataset(settings, dataset, year)
+        if not over and not has_games(args, data.schedule, week):
+            return 1
+        context = week_context(args, client, settings, user, data, week, over=over)
+        parts.append((context, fetch_lineups(client, user, part)))
+    context, lineups = parts[0]
+    if args.command == "trade":
+        return show_trade(context, lineups[0], args.give, args.get)
+    report = player_values(context, lineups, args.top)
+    for others, teams in parts[1:]:
+        report = replace(
+            report, teams=[*report.teams, *player_values(others, teams, args.top).teams]
+        )
+    print(render_values(report))
     return 0
 
 

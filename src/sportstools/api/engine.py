@@ -120,14 +120,18 @@ from sportstools.values.report import DEFAULT_TOP, ValuesReport
 from sportstools.waivers.report import WaiverReport
 from sportstools.weekly import (
     LAST_WEEK,
+    Offseason,
     PastWeek,
     ReadSchedule,
     TradeOffer,
     Week,
+    WeekNow,
+    between,
     exposure,
     lineup_alerts,
     matchup_chances,
     no_leagues_yet,
+    offseason,
     player_values,
     start_sit,
     team_trade,
@@ -235,11 +239,16 @@ class NotFoundError(EngineError):
 class WeekOverError(NotFoundError):
     """A week, or a season, that is over: its review is where to look back at it."""
 
-    def __init__(self, message: str, season: int, week: int | None) -> None:
+    def __init__(
+        self, message: str, season: int, week: int | None, offseason: Offseason | None = None
+    ) -> None:
         super().__init__(message)
         self.season = season
         # None when the whole season is over.
         self.week = week
+        # The user's leagues between seasons, for the page that lists them: a dynasty
+        # league's values and trades go on.
+        self.offseason = offseason
 
 
 class ForbiddenError(EngineError):
@@ -404,10 +413,25 @@ def _decimal(price: str) -> float:
         raise BadRequestError(f"{price!r} is not American odds, such as +250 or -120.") from None
 
 
-def week_is_over(over: PastWeek) -> WeekOverError:
+def week_is_over(over: PastWeek, offseason: Offseason | None = None) -> WeekOverError:
     """The refusal of a week that is over. The page links to the review of the week, or of
-    the whole season, under it."""
-    return WeekOverError(sentence(over.reason), over.season, over.week)
+    the whole season, under it, and to the leagues in `offseason` with more to count."""
+    return WeekOverError(sentence(over.reason), over.season, over.week, offseason)
+
+
+def _same_league(leagues: Sequence[League], league_id: str | None) -> League | None:
+    """The league with an id, or the one a league with that id was renewed as: a page of the
+    season before may be open or bookmarked still."""
+    if league_id is None:
+        return None
+    return next(
+        (
+            league
+            for league in leagues
+            if league_id in (league.league_id, league.previous_league_id)
+        ),
+        None,
+    )
 
 
 def current_time() -> datetime:
@@ -455,8 +479,12 @@ class Engine:
         self._projectors: dict[int, tuple[datetime, Projector]] = {}
 
     def overview(self, week: int | None = None, *, refresh: bool = False) -> WeekReport:
-        """The start/sit calls for every league the user is in, and the alerts on each."""
-        with self._week(week, refresh) as (context, lineups, weeks):
+        """The start/sit calls for every league the user is in, and the alerts on each.
+
+        Between seasons it names the dynasty leagues with no week to look at too, whose
+        values and trades go on, in the refusal while no league has one.
+        """
+        with self._week(week, refresh, later=True) as (context, lineups, weeks):
             alerts = lineup_alerts(context.client, context.user, context.game_week(), lineups)
             return WeekReport(context.user, start_sit(context, lineups, WEB_APP), weeks, alerts)
 
@@ -512,11 +540,12 @@ class Engine:
         both teams in it, as `sportstools trade` says. `give` and `get` name the players by
         Sleeper id. A trade that cannot be looked at is not an error: the page keeps its
         rosters to pick from, and says why."""
-        with self._week(week, refresh, league_id) as (context, lineups, weeks):
+        with self._week(week, refresh, league_id, later=True) as (context, lineups, weeks):
             entry = lineups[0]
             teams = trade_teams(context, entry)
-            offer = TradeOffer(teams, context.week, weeks.choices, weeks.current, give, get)
-            if not give and not get:
+            current = weeks.current if context.shown is not None else None
+            offer = TradeOffer(teams, context.shown, weeks.choices, current, give, get)
+            if (not give and not get) or teams.over is not None:
                 return offer
             if not give or not get:
                 return replace(offer, refused=ONE_SIDED)
@@ -536,7 +565,7 @@ class Engine:
         """The player values of one league, with its `top` most valuable players, as
         `sportstools values` lists them. They count every season each player is projected
         to play, as the command does without `--seasons`."""
-        with self._week(week, refresh, league_id) as (context, lineups, weeks):
+        with self._week(week, refresh, league_id, later=True) as (context, lineups, weeks):
             return ValuesWeek(player_values(context, lineups, top), weeks)
 
     def exposure(self, week: int | None = None, *, refresh: bool = False) -> ExposureWeek:
@@ -1205,47 +1234,92 @@ class Engine:
 
     @contextmanager
     def _week(
-        self, week: int | None, refresh: bool, league_id: str | None = None
+        self,
+        week: int | None,
+        refresh: bool,
+        league_id: str | None = None,
+        *,
+        later: bool = False,
     ) -> Iterator[tuple[Week, list[LeagueLineup], Weeks]]:
-        """What a request needs to look at one week, for every league or for one."""
+        """What a request needs to look at one week, for every league or for one.
+
+        `later` is for the pages that go on between seasons. A dynasty league with no week
+        to look at then gives the week its season ended with, and that it is over, for the
+        seasons after it to count. The page of every league gets their names.
+        """
         username = self._username()
         with self._lock, self._clients(refresh) as client:
             # The calendar is read before the leagues and the statistics: once a season is
             # over, what is said of it needs none of the next one's, which may not be there.
             now = week_now(client.state(), self._schedules)
-            if isinstance(now, PastWeek):
-                raise week_is_over(now)
-            year = now.season
-            user, season, leagues = fetch_leagues(client, username, str(year))
-            if not leagues and (before := no_leagues_yet(now, user)) is not None:
-                raise week_is_over(before)
-            if league_id is not None:
-                leagues = [league for league in leagues if league.league_id == league_id]
-                if not leagues:
-                    raise NotFoundError(f"{user.name} has no league with that id in {season}.")
-            week = week or now.week
-            if (over := week_over(now, year, week)) is not None:
-                raise week_is_over(over)
-            projector = self._projector(year)
-            schedule = projector.dataset.schedule
-            if not schedule.has_games(year, week):
-                raise NotFoundError(
-                    f"The schedule has no regular-season games in week {week} of {season}."
-                )
-            weeks = Weeks(
-                [
-                    number
-                    for number in range(1, LAST_WEEK + 1)
-                    if schedule.has_games(year, number) and week_over(now, year, number) is None
-                ],
-                now.week,
+            found = None
+            if later and week is None and between(now):
+                found = offseason(client, client.user(username), now)
+            kept = _same_league(found.kept, league_id) if found is not None else None
+            if found is not None and kept is not None:
+                yield self._after(client, client.user(username), kept, found.season)
+            else:
+                yield self._at_week(client, now, week, league_id, found)
+
+    def _at_week(
+        self,
+        client: SleeperClient,
+        now: WeekNow | PastWeek,
+        week: int | None,
+        league_id: str | None,
+        found: Offseason | None,
+    ) -> tuple[Week, list[LeagueLineup], Weeks]:
+        """The week asked for, or this one, in every league or in one. `found` are the user's
+        leagues between seasons, for the pages that go on then."""
+        listed = found if league_id is None else None
+        if isinstance(now, PastWeek):
+            raise week_is_over(now, listed)
+        year = now.season
+        user, season, leagues = fetch_leagues(client, self._username(), str(year))
+        if not leagues and (before := no_leagues_yet(now, user)) is not None:
+            raise week_is_over(before, listed)
+        if league_id is not None:
+            renewed = _same_league(found.ahead, league_id) if found is not None else None
+            wanted = renewed.league_id if renewed is not None else league_id
+            leagues = [league for league in leagues if league.league_id == wanted]
+            if not leagues:
+                raise NotFoundError(f"{user.name} has no league with that id in {season}.")
+        week = week or now.week
+        if (over := week_over(now, year, week)) is not None:
+            raise week_is_over(over)
+        schedule = self._projector(year).dataset.schedule
+        if not schedule.has_games(year, week):
+            raise NotFoundError(
+                f"The schedule has no regular-season games in week {week} of {season}."
             )
-            lineups = fetch_lineups(client, user, leagues)
-            moment = self._clock()
-            players = client.players()
-            max_age = self.settings.status_max_age
-            context = Week(client, user, projector, players, year, week, moment, max_age)
-            yield context, lineups, weeks
+        choices = [
+            number
+            for number in range(1, LAST_WEEK + 1)
+            if schedule.has_games(year, number) and week_over(now, year, number) is None
+        ]
+        lineups = fetch_lineups(client, user, leagues)
+        context = replace(self._context(client, user, year, week), ahead=now.ahead)
+        return context, lineups, Weeks(choices, now.week, listed)
+
+    def _context(self, client: SleeperClient, user: User, season: int, week: int) -> Week:
+        return Week(
+            client,
+            user,
+            self._projector(season),
+            client.players(),
+            season,
+            week,
+            self._clock(),
+            self.settings.status_max_age,
+        )
+
+    def _after(
+        self, client: SleeperClient, user: User, league: League, season: int
+    ) -> tuple[Week, list[LeagueLineup], Weeks]:
+        """What a request needs to look at a league with only the seasons after `season` to
+        count: it has no week to pick."""
+        context = replace(self._context(client, user, season, LAST_WEEK), over=True)
+        return context, fetch_lineups(client, user, [league]), Weeks((), LAST_WEEK)
 
     def _username(self) -> str:
         """The Sleeper user whose leagues the service reads."""

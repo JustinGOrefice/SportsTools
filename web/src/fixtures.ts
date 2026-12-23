@@ -10,6 +10,7 @@ import type {
   BetsPage,
   ExposurePage,
   Item,
+  KeptLeagues,
   LineupPage,
   MatchupPage,
   Notice,
@@ -93,6 +94,7 @@ export const overview: Overview = {
       alerts: 0,
     },
   ],
+  kept: null,
 };
 
 const quarterback = player("Quinn Backer", { position: "QB", team: "KC", game: "DAL" });
@@ -204,6 +206,7 @@ export const tradeTeams: TradePage = {
   season: 2026,
   week: 15,
   ...weeks,
+  counted: null,
   yours: [
     { player_id: "101", text: "Quinn Backer (QB, KC)" },
     { player_id: "102", text: "Rush Carrier (RB, DAL)" },
@@ -340,11 +343,63 @@ export const valuesPage: ValuesPage = {
   ...weeks,
   top: 3,
   values: dynastyValues,
+  skipped: null,
   notes: [
     "These figures are estimates from the projections, which the Backtest page checks against " +
       "past seasons.",
     "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). Player ids: DynastyProcess.",
   ],
+};
+
+/** The league's Values tab once its season is over, when only the seasons to come count. */
+export const endedValues: ValuesPage = {
+  ...valuesPage,
+  week: null,
+  weeks: [],
+  current_week: null,
+  top: 20,
+  values: {
+    lead: [
+      "Values for the seasons from 2027 on, with 2 teams. This league's 2026 season is over, so " +
+        "nothing of it counts.",
+      "Replacement level, in points a game: QB 0.0 (the 3rd best); WR 10.3 (the 5th best).",
+    ],
+    yours_title: "Your players",
+    yours: {
+      header: ["Player", "Per game", "Seasons", "Later"],
+      rows: [
+        ["Quinn Backer (QB, KC)", "18.2", "8.9", "+1124.3"],
+        ["Rush Carrier (RB) [Unsigned]", "14.9", "5.5", "+181.0"],
+      ],
+    },
+    unvalued: null,
+    best_title: "The 1 most valuable in the league",
+    best: {
+      header: ["", "Player", "Per game", "Seasons", "Later", "Roster"],
+      rows: [["1", "Quinn Backer (QB, KC)", "18.2", "8.9", "+1124.3", "yours"]],
+    },
+    valued: 1,
+  },
+  notes: ["Draft picks have no value here yet, and neither has a player who has yet to play."],
+};
+
+/** The Trade tab then, before a trade is picked. */
+export const endedTrade: TradePage = {
+  ...tradeTeams,
+  week: null,
+  weeks: [],
+  current_week: null,
+  counted:
+    "This league's 2026 season is over, so a trade counts the seasons from 2027 on. Draft picks " +
+    "have no value here yet.",
+};
+
+/** The dynasty leagues with no week to look at between seasons, as the service lists them. */
+export const kept: KeptLeagues = {
+  text:
+    "With no week of 2026 left, a dynasty league's values and trades count the seasons from " +
+    "2027 on:",
+  leagues: [{ league_id: league.league_id, name: "Everlasting League" }],
 };
 
 export const waiversPage: WaiversPage = {

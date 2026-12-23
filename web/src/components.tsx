@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { details, plural, points } from "./format";
 import { go, links } from "./router";
-import type { Item, Player, Prices, Table } from "./types";
+import type { Item, KeptLeagues, Player, Prices, Table } from "./types";
 import type { Report } from "./useReport";
 
 // Text between two backticks, which the engine's sentences use to name a command. The text
@@ -118,6 +118,24 @@ export function ReloadButton({ reloading, reload }: { reloading: boolean; reload
 const SLOW_LOAD =
   "Loading. The first load of the day reads two seasons of results and can take a minute.";
 
+/** The dynasty leagues with no week to look at between seasons, each with a link to its values. */
+export function KeptList({ kept }: { kept: KeptLeagues }) {
+  return (
+    <section aria-label="Between seasons">
+      <p>
+        <Prose text={kept.text} />
+      </p>
+      <ul>
+        {kept.leagues.map((league) => (
+          <li key={league.league_id}>
+            <a href={links.values(league.league_id)}>{league.name}</a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** A report once it has loaded, and what to say while it has not or when it failed. */
 export function Loaded<T>({
   report,
@@ -144,6 +162,7 @@ export function Loaded<T>({
         <p className="error" role="alert">
           <Prose text={report.message} />
         </p>
+        {report.kept !== null && <KeptList kept={report.kept} />}
         {report.review !== null && (
           <p>
             <a href={links.review(report.review.season, report.review.week ?? undefined)}>
