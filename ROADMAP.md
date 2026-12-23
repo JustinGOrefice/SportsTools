@@ -6,7 +6,7 @@ confidence figure. It also works out the best use of FanDuel and DraftKings prom
 finds bets priced better than the market. It runs from the command line and as one web app
 that installs on a phone.
 
-**Status on 2026-12-21:** Phases 0 and 1 are done. Phases 2 to 7 each have a first version
+**Status on 2026-12-23:** Phases 0 and 1 are done. Phases 2 to 7 each have a first version
 built and merged: the projections and the start/sit engine, the waiver targets, the web
 app, installed on a phone over https, the odds client
 and the promotion maximizer, the smart bets and the bet log, and the backtest with a second
@@ -39,7 +39,16 @@ evening a test reached the owner's Android phone. The weekly digest goes the sam
 before each week's first game, and has so far been tried only with made-up leagues and a
 stand-in push service ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). Not
 built yet are a job that refreshes the projections, and the other extras; the player list's
-daily fetch, `refresh --watch`, was built on 2026-12-21 (#209).
+daily fetch, `refresh --watch`, was built on 2026-12-21 (#209). Merged on 2026-12-22 and
+2026-12-23: a bet logged by mistake can be removed, and a settled bet's result changed,
+from the Bets page and the command line, each keeping the earlier row in the log's
+history; the lineup alerts and the digest send a notification again to a device whose push
+service could not take it, and the alerts with no game reach a device turned on mid-week;
+the promotions value Early Win on NBA moneylines
+([#189](https://github.com/JustinGOrefice/SportsTools/issues/189)) and list same-game
+parlays of college basketball and college football games
+([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)); and CI runs the tests
+on Windows too. "Open issues on 2026-12-23" has what is left on each open issue.
 
 On 2026-12-10 the template was initialized as `sportstools`, and the facts the first draft
 could not check were read from the providers' own pages. The owner chose the projection
@@ -152,13 +161,13 @@ Sizes are rough, for part-time work: S is a few days, M is one to two weeks, L i
 |---|-------|------|-----------|-------|--------|
 | 0 | Foundations and decisions | S | Template initialized, projection source and odds provider chosen, unchecked facts confirmed | [#2](https://github.com/JustinGOrefice/SportsTools/issues/2) | Done |
 | 1 | Sleeper connection | S | One command lists every league and current lineup for a username | [#3](https://github.com/JustinGOrefice/SportsTools/issues/3) | Done |
-| 2 | Start/sit engine | M | A weekly report per league gives the recommended lineup with a confidence for each call | [#4](https://github.com/JustinGOrefice/SportsTools/issues/4) | In progress |
-| 3 | Waiver wire | S | Each league gets ranked pickups with a drop for each, or "no move this week" | [#5](https://github.com/JustinGOrefice/SportsTools/issues/5) | In progress |
-| 4 | Web app | L | The same reports are usable from a phone browser and install to the home screen | [#6](https://github.com/JustinGOrefice/SportsTools/issues/6) | In progress |
-| 5 | Odds and promotion maximizer | M | Each active promotion gets a recommended play and its expected value in dollars | [#7](https://github.com/JustinGOrefice/SportsTools/issues/7) | In progress |
-| 6 | Smart bets and tracking | M | A list of bets priced better than fair value, with stakes, and a log that scores past bets | [#8](https://github.com/JustinGOrefice/SportsTools/issues/8) | In progress |
-| 7 | Model quality | L | Confidence figures are calibrated against past seasons and the results are published in the app | [#9](https://github.com/JustinGOrefice/SportsTools/issues/9) | In progress |
-| 8 | Extras | — | See "Other features worth building" | [#10](https://github.com/JustinGOrefice/SportsTools/issues/10) | In progress |
+| 2 | Start/sit engine | M | A weekly report per league gives the recommended lineup with a confidence for each call | [#4](https://github.com/JustinGOrefice/SportsTools/issues/4) | First version built, some left |
+| 3 | Waiver wire | S | Each league gets ranked pickups with a drop for each, or "no move this week" | [#5](https://github.com/JustinGOrefice/SportsTools/issues/5) | First version built, some left |
+| 4 | Web app | L | The same reports are usable from a phone browser and install to the home screen | [#6](https://github.com/JustinGOrefice/SportsTools/issues/6) | First version built, some left |
+| 5 | Odds and promotion maximizer | M | Each active promotion gets a recommended play and its expected value in dollars | [#7](https://github.com/JustinGOrefice/SportsTools/issues/7) | First version built, some left |
+| 6 | Smart bets and tracking | M | A list of bets priced better than fair value, with stakes, and a log that scores past bets | [#8](https://github.com/JustinGOrefice/SportsTools/issues/8) | First version built, some left |
+| 7 | Model quality | L | Confidence figures are calibrated against past seasons and the results are published in the app | [#9](https://github.com/JustinGOrefice/SportsTools/issues/9) | First version built, some left |
+| 8 | Extras | — | See "Other features worth building" | [#10](https://github.com/JustinGOrefice/SportsTools/issues/10) | Some built, the rest left |
 
 Phases 1 to 3 build on each other. Phases 5 and 6 depend only on Phase 0, so they can start
 whenever betting is more useful than fantasy work.
@@ -734,7 +743,9 @@ writes the login was waiting on:
   the checks and the words are the command line's. A game named by a team is looked up at
   The Odds API, which costs no credits, as `bets add --game` does.
 - The page settles only a bet that is still open, so a page loaded before a bet settled
-  cannot change it again. `bets settle` can still correct one.
+  cannot change it again. `bets settle` can still correct one. Since 2026-12-22 the page
+  changes a settled bet's result too, with a reason, against the version of the bet it
+  showed, as the end of this phase records.
 - A value the service cannot use, such as odds typed in words, is refused in words that
   say which and why, on every path, where FastAPI's list of errors used to go back.
 
@@ -1132,8 +1143,10 @@ playoffs ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)):
   has games on Christmas Day and the Saturday, which a Sunday digest would come after. It
   rests on the news as it stands then, and the lineup alerts carry what comes after.
 - The store keeps which weeks' digests reached a device, so a restart or a deploy never
-  sends one twice. Its new table holds only each digest's tag, such as `digest-2026-16`,
-  and when it went. The schema moved to version 4.
+  sends one twice. Its new table held only each digest's tag, such as `digest-2026-16`,
+  and when it went. The schema moved to version 4. Since 2026-12-22 the same table, with
+  the schema unchanged, also keeps what the lineup alerts sent and the devices the digest
+  is owed to, as below.
 - On the server, `digest-watch` runs it from the same image and volume, held to 768 MB:
   twice the most it was measured to use, 337 MB, as it built the projections from
   nflverse's data on the owner's computer.
@@ -1160,7 +1173,10 @@ in a round that starts at the week's last kickoff, both kinds last as long and g
 together. When the first of the two reaches no device, the second waits for the next try,
 since the round's own starters are sent at every try and would otherwise go twice. At the
 round's last try, with no next one, it goes anyway, so an alert on a starter whose game is
-about to start is not lost to a failure of the other notification. Alerts with no game
+about to start is not lost to a failure of the other notification. Since the general retry
+below, a first notification that a device's push service could not take is owed to that
+device, and the second goes all the same: it waits only when the first could go to no
+device at all, as while the devices or the store cannot be read. Alerts with no game
 found at a later check of the round go with a tag that names the time of that check, so on
 a phone they do not take the place of those an earlier check sent, which are not sent
 again. When anything is sent, its urgency and the once-a-week rule are unchanged, and the
@@ -1413,6 +1429,19 @@ notifier and web push against stand-in push services answering HTTP 401, 429 and
 and without a `Retry-After`, two waits in both orders, and, for the digest, each answer
 the lineup alerts were tested with.
 
+On 2026-12-23 the owner kept four cases as built
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)): a 429 that asks for no time
+leaves a longer wait asked for before as it is, while a wait with a time, `0` included,
+replaces it; the digest is tried every 5 minutes until the week's first kickoff, 36 tries at
+most at the default lead of 3 hours, with no smaller limit; a device turned on after the
+digest went to the devices gets nothing that week; and a device turned on between a round's
+tries gets the week's alerts with no game at the next try, but not the round's alerts with a
+game that went before it was on, which the Alerts page lists. Three older behaviours stay as
+they are, with nothing to follow: an alert first found at a later try of a round whose
+notifications have gone waits for the next round's check; the advice for a 401 or a 403 is
+said once for each device refused; and a round sent again after a store failure can show
+twice on a phone, since its notification of alerts with no game takes a tag of its own.
+
 The player list's daily fetch followed on 2026-12-21
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), so that the alerts' check
 before the 1 PM games reads injury statuses minutes old:
@@ -1492,9 +1521,10 @@ command line:
 - The bet's whole row moves to the log's history, `bets.history.csv` beside `bets.csv`,
   with when it was removed and the reason. So the log and its history together keep every
   bet in full, as the legal rule above now says. Each row of the history is one change, a
-  `change` column saying which, so a later `bets edit` or settling again can keep a bet's
-  earlier versions there the same way. The history is only added to, under the log's lock,
-  and goes back to as it was if the log cannot be written.
+  `change` column saying which, so a changed result keeps a bet's earlier row there as
+  `resettled` (below), and a later `bets edit` can keep its earlier versions the same way.
+  The history is only added to, under the log's lock, and goes back to as it was if the
+  log cannot be written.
 - The page sends the version of the bet it showed, a short hash of its row, and the
   service refuses with 409, changing nothing, when the bet has changed since, such as by
   settling from the command line or a closing price read. The page then shows the bet as
@@ -1505,9 +1535,10 @@ command line:
   read.
 - The nightly backup takes the history with the log.
 
-Left out: settling a bet again from the page, which stays with `bets settle`, and
+Left out: settling a bet again from the page, which followed on 2026-12-22 (below), and
 correcting a bet's other fields, planned as `bets edit`, which is to keep the row it
-replaces in the history. It was tested with made-up bets.
+replaces in the history: the first pull request of the next set, with its defaults to go
+to the owner first. It was tested with made-up bets.
 
 Changing a settled bet's result followed on 2026-12-22
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), since settling is two taps
@@ -2431,9 +2462,11 @@ five legs:
 - **Across games.** A boost for parlays across games alone no longer says its player props
   are not paired in same-game parlays, in the NFL or another sport: it takes none to pair
   them in. Its alternate lines were already left unsaid that way.
-- **Left out.** Measuring another sport, and same-game parlays across several games (SGP+
-  and SGPx), which stay open in #188. Nothing new is read. It was tested on made-up prices
-  only.
+- **Left out.** Measuring another sport, which followed for college games on 2026-12-22
+  (below), and same-game parlays across several games (SGP+ and SGPx), which have had an
+  issue of their own since that day,
+  [#223](https://github.com/JustinGOrefice/SportsTools/issues/223). Nothing new is read. It
+  was tested on made-up prices only.
 
 Early Win, which FanDuel and DraftKings both run, was measured for the NBA on 2026-12-21
 and built as a kind of promotion, `early_win`, on 2026-12-22
@@ -2766,7 +2799,9 @@ chose for them under "Phase 0 findings":
 - **Left out.** Player props in college games: how a prop goes with its game was measured
   only for the NFL, and Pennsylvania's licensed books may not offer college player props
   at all ("Pennsylvania and college player props"). The NBA, which waits for closing
-  lines. Same-game parlays across several games (SGP+ and SGPx), which stay open in #188.
+  lines. Same-game parlays across several games (SGP+ and SGPx), which the owner moved to
+  an issue of their own on 2026-12-22,
+  [#223](https://github.com/JustinGOrefice/SportsTools/issues/223).
 - **Decided by the owner.** The checks left at 0 three links the data lean away from:
   college football's for 14 to 21 points, +0.166 on every season and +0.16 to +0.30 on
   every provider; college basketball's for 5 to 10 and 10 to 15 points, -0.031 and -0.059
@@ -2790,12 +2825,15 @@ chose for them under "Phase 0 findings":
   the NFL, or the NBA for an Early Win, so a boost for college games alone says which; and
   a promotion whose same-game parlays could pair a college moneyline with the total reads
   the spreads for a credit more, as above. None of these stays open.
-- **Open for the owner.** In the leaning bands the favourite winning by less than the
-  points is not listed with the total ("What is used"). That was chosen in review as a
-  reading of the owner's rule that such a parlay is never counted likelier, not decided by
-  the owner: winning and covering, measured apart, put the pair one link would list a
-  little less likely than unlinked, but the gap is within the errors, so the owner may
-  prefer it listed again. #219 asks.
+- **Decided by the owner, later that day.** In the leaning bands the favourite winning by
+  less than the points is not listed with the total ("What is used"). That was chosen in
+  review, as a reading of the owner's rule that such a parlay is never counted likelier:
+  winning and covering, measured apart, put the pair one link would list a little less
+  likely than unlinked, though the gap is within the errors. On 2026-12-22 the owner chose
+  to keep it out, as built, rather than list it again. The same day the owner said yes to
+  measuring the college links again on closing lines, should a documented source of them
+  be allowed. That waits: the one found, The Odds API's historical odds, is paid, and paid
+  data is parked ("Paid data: parked").
 
 ### Phase 6: Smart bets and tracking
 
@@ -3834,17 +3872,16 @@ is built:
 - **August 2027.** Draft tools from the extras list.
 - **September 2027.** The first full season on the complete tool.
 
-### Open issues on 2026-12-22
+### Open issues on 2026-12-23
 
 Each open issue, with what has merged, what is left and what is parked or waits for the
-owner. Merged is not deployed: Phase 4 records what went to the server. Work being built
-that day is not listed.
+owner. Merged is not deployed: Phase 4 records what went to the server.
 
 | Issue | Merged | Left | Parked, or waiting for the owner |
 |-------|--------|------|-----------------------------------|
 | [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) | Each player's value over a replacement player to the league's last playoff week, from its scoring, starting slots, size and injuries, with later seasons in dynasty leagues, which the waiver wire and the trade analyzer use (#108, #113, #115, #179, #180) | A value for a draft pick, which draft day against today and picks in the trade analyzer and the reviews wait on; the reviews' use of a dynasty player's later value; team defences and individual defenders, which need projections first; a spread for later values that keeps the stash and drop calls as good as now | Nothing. Keeper leagues count this season alone, as the owner chose on 2026-12-17 |
-| [#6](https://github.com/JustinGOrefice/SportsTools/issues/6) | The service, the installable app, its screens, the login, CI and hosting (#29, #35, #84, #146, #181); adding, settling and closing bets, matching them, and the promotions form (#150, #155, #164, #166, #167, #168); the pre-kickoff alert (#196, #208), the weekly digest (#201) and the player list's daily fetch (#209) | A job that refreshes the projections; correcting a bet's details (`bets edit` and a form), planned, with its defaults to go to the owner first; a league's own page on a phone, and an iPhone | Whether the projections job is needed, since they are rebuilt when a command needs them. The owner settled the other two on 2026-12-22: the bet log and the promotions stay in their files, which meets the SQLite box as worded, and no setting is changed in the app |
-| [#7](https://github.com/JustinGOrefice/SportsTools/issues/7) | The odds client and maths, promotion entry and its form, a valuation for each kind and the optimizer (#17, #20, #166); Pennsylvania's markets only (#111, #186); a boost for a sport other than the NFL says why no same-game parlay is listed (#204) | The real API's error format, seen only when a real error comes; #11's reading of 58 Pa. Code §§ 1401a.7 and 1408a.4; the promotion kinds of #188 and #190 (below) | As for #188 and #190 |
+| [#6](https://github.com/JustinGOrefice/SportsTools/issues/6) | The service, the installable app, its screens, the login, CI and hosting (#29, #35, #84, #146, #181), with the tests on Windows a required check (#225); adding, settling and closing bets, matching them, and the promotions form (#150, #155, #164, #166, #167, #168); removing a bet logged by mistake, which the command line asks about first, removing it only on `y` or `yes` then Enter, or with `--yes`, and changing a settled bet's result, each keeping the earlier row in the log's history (#213, #217, #218, #221); the pre-kickoff alert (#196, #208), whose alerts with no game last until the week's last kickoff, are kept as sent across restarts and reach a device turned on mid-week, and which sends a notification again to any device whose push service could not take it (#214, #215, #224); the weekly digest (#201), which follows the same rules for each device (#224); and the player list's daily fetch (#209) | A job that refreshes the projections; correcting a bet's details (`bets edit` and a form), planned as the first pull request of the next set, with its defaults to go to the owner first; a league's own page on a phone, and an iPhone | Whether the projections job is needed, since they are rebuilt when a command needs them. The owner settled the other two on 2026-12-22: the bet log and the promotions stay in their files, which meets the SQLite box as worded, and no setting is changed in the app |
+| [#7](https://github.com/JustinGOrefice/SportsTools/issues/7) | The odds client and maths, promotion entry and its form, a valuation for each kind and the optimizer (#17, #20, #166); Pennsylvania's markets only (#111, #186); a boost for a sport other than the NFL says why no same-game parlay is listed (#204); Early Win on NBA moneylines (#216) and same-game parlays of college games (#219) | The real API's error format, seen only when a real error comes; #11's reading of 58 Pa. Code §§ 1401a.7 and 1408a.4; the promotion kinds of #190 and #223, and #188's NBA parlays (below) | As for #188, #190 and #223 |
 | [#10](https://github.com/JustinGOrefice/SportsTools/issues/10) | Lineup alerts (#40, #60), the chance to win a matchup and the playoff odds (#56, #57, #61, #62, #63, #64, #67, #87), the exposure view (#58, #59) and the trade analyzer (#147, #177) | The draft assistant, for August 2027; the daily fantasy optimizer, once the CSV exchange and Pennsylvania's contest rules are confirmed (#11); Yahoo leagues through its documented API, as ESPN's is undocumented; a weekly brief written with the Claude API, whose terms are to be read first | Prop lines as projection input wait for an odds credit budget or a paid plan; whether the weekly digest (#201) makes the written brief not needed |
 | [#11](https://github.com/JustinGOrefice/SportsTools/issues/11) | Sleeper's, The Odds API's and the books' Pennsylvania terms, the projection licences, the notice, the login, the tax rules and the log's fields (#12, #15, #17, #22, #44, #146, #181) | The current text of 58 Pa. Code §§ 1401a.7 and 1408a.4, read from the official code and recorded; Pennsylvania's fantasy contest rules and the sites' rules on CSV files, before the daily fantasy optimizer; the yearly re-read before each season, which now takes in CollegeBasketballData's, CollegeFootballData's, Bet Better's and SportsDataverse's terms, and each August the Gaming Control Board's records on college player props (#188) | Where to track the yearly re-read, since a yearly box cannot stay ticked |
 | [#75](https://github.com/JustinGOrefice/SportsTools/issues/75) | Nothing yet | A test of each weekly command with no statistics for the season, now with `digest`, `trade`, `values` and the server's alert and digest watches, which try again; saying in the output what week 1 rests on; a try on the 2027 schedule and lines | Box 2: the owner chose betting lines on 2026-12-21. Which lines, player props or season win totals, and the weekly odds credit budget wait for the owner |
@@ -3852,9 +3889,10 @@ that day is not listed.
 | [#77](https://github.com/JustinGOrefice/SportsTools/issues/77) | Sleeper's documentation read: it names no tiebreaker, division or seeding, so points stay the only tiebreaker and a league with divisions stays left out, with its reason (#205). The owner struck seeding a league with divisions from the issue on 2026-12-22, since nothing documents it | A check of a league that plays a median game against Sleeper's standings, once one is at hand: none of the owner's leagues plays one | Whether to wait for such a league or look for one sooner |
 | [#82](https://github.com/JustinGOrefice/SportsTools/issues/82) | The league's last playoff week (#103), injured free agents worth stashing (#144), moves made together with no shared drop or open spot (#203), and bids held to a dollar over the richest rival with a manager, lifted in the last week, each from the whole budget, with the order Sleeper settles claims in (#199, #210, #212) | Depth, a player's worth as injury cover; how the league bids beyond the rivals' budgets; what a waiver priority is worth without a budget. Whether a free agent is on waivers stays out while Sleeper's API does not say | Nothing |
 | [#83](https://github.com/JustinGOrefice/SportsTools/issues/83) | The one-sided prop estimate measured again and held to 20 points from the main line (#109, #112); what the logged bonus bets returned and were worth at the close, with counts and margins (#206) | Nothing to build | Parked by the owner: the 70% stays until the log holds enough bonus bets, and the owner first settles what counts as enough |
-| [#188](https://github.com/JustinGOrefice/SportsTools/issues/188) | A boost for a sport other than the NFL says why no same-game parlay is listed (#204); the sources the owner accepted for college sides and totals, and SportsDataverse's box scores (#207) | SGP+ (FanDuel) and SGPx (DraftKings), on the NFL games already measured | NBA sides, totals and props need past closing lines, and paid data is parked by the owner. College player props are not offered in Pennsylvania, so none are planned ("Pennsylvania and college player props") |
-| [#189](https://github.com/JustinGOrefice/SportsTools/issues/189) | The data sources recorded: SportsDataverse's play-by-play and Bet Better's pre-game win chance, NBA 2021-22 to mid-March 2026 (#207) | — | Paid play-by-play, parked by the owner |
+| [#188](https://github.com/JustinGOrefice/SportsTools/issues/188) | A boost for a sport other than the NFL says why no same-game parlay is listed (#204); the sources the owner accepted for college sides and totals, and SportsDataverse's box scores (#207); same-game parlays of college basketball and college football games, two or three legs from a game's moneyline, spread and total, measured on those sources, listing only the sides with the total that a band's lean makes likelier (#219) | Nothing to build now. SGP+ and SGPx moved to their own issue, #223, as the owner chose on 2026-12-22 | NBA sides, totals and props need past closing lines, and paid data is parked by the owner. Measuring the college links again on closing lines, which the owner said yes to on 2026-12-22, waits for a documented source of them to be allowed: the one found is paid. College player props are not offered in Pennsylvania, so none are planned ("Pennsylvania and college player props") |
+| [#189](https://github.com/JustinGOrefice/SportsTools/issues/189) | The data sources recorded: SportsDataverse's play-by-play and Bet Better's pre-game win chance, NBA 2021-22 to mid-March 2026 (#207); Early Win on NBA moneylines, `kind = "early_win"` with a lead of 5 to 20 points, valued from the measured chance of leading by it and still losing, with its hedge, its report lines and the Promotions form (#216) | Early Win in other sports, and for a lead under 5 or over 20 points, which were not measured | Paid play-by-play, parked by the owner. Two questions #216 asked wait for the owner: what replaces SportsDataverse's rollback copy of the NBA play-by-play, should it go, for measuring again, and whether anything follows from Bet Better's close being taken about 30 minutes before tip-off, while the tool reads the books' prices whenever it is run |
 | [#190](https://github.com/JustinGOrefice/SportsTools/issues/190) | Nothing yet | A promotion kind with its reward's worth; if the reward turns on leading the night, that chance across the night's games; its report line and form | King of the Court's terms, copied from See Details the next time it runs: everything waits on them |
+| [#223](https://github.com/JustinGOrefice/SportsTools/issues/223) | Nothing yet. The owner split SGP+ and SGPx from #188 on 2026-12-22 | First, each book's rules for SGP+ and SGPx, how many games and legs one holds, how a promotion's leg count reads them and how a void or pushed leg settles, and whether each promotion that names them counts one as a parlay. Then a way for a promotion to take them, beside `parlay_type`'s `any`, `same_game` and `across_games`; each game's same-game parlay priced as now, from its sport's links, multiplied across games, which are unlinked; a rule for which to list, with a cap on the games; the report, the price check, and a logged bet that keeps its legs by game | NBA games wait for the NBA's same-game links, and so for the paid data the owner parked (#188). Nothing else waits on the owner, though the books' Pennsylvania terms and house rules refused an automated reader on 2026-12-10, when the owner read them in a browser ("Sportsbook terms"), so reading their SGP+ and SGPx rules may need the owner too |
 
 ## Other features worth building
 
@@ -4745,7 +4783,9 @@ From the sources accepted or allowed, without paid data:
   from Bet Better's set, and built on 2026-12-22: see its entry under Phase 5.
 - College sides and totals (#188) can be measured on CollegeBasketballData's and
   CollegeFootballData's results and lines, as lines taken at an unknown time. They were on
-  2026-12-22: Phase 5 has the figures.
+  2026-12-22: Phase 5 has the figures. The owner said yes that day to measuring them again
+  on closing lines once a documented source of them is allowed, which waits with the paid
+  data.
 - NBA same-game parlays (#188) have box scores from SportsDataverse but no documented
   closing spreads and totals, which wait for the paid data.
 
