@@ -20,6 +20,7 @@ from sportstools.bets.checks import cannot_save
 from sportstools.bets.closing import (
     CLOSING_WINDOW,
     MARKET_KEY,
+    TWO_ON_ONE_GAME,
     WATCH_LEAD,
     Capture,
     Missed,
@@ -610,7 +611,7 @@ OPTIONS = Fields(
     ),
     match_legs=(
         "It can get a closing price once each leg is matched to its game with "
-        "`sportstools bets leg {id}`."
+        f"`sportstools bets leg {{id}}`. {TWO_ON_ONE_GAME}"
     ),
     name_player=(
         "It will not get a closing price until its player is named: "

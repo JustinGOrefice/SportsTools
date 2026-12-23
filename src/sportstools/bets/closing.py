@@ -215,6 +215,11 @@ def leg_without_close(bet: Bet) -> bool:
     return bet.leg_count is not None and len(bet.legs) == bet.leg_count and not complete(bet)
 
 
+# Said wherever a parlay's legs are still to be matched so it can get a closing price: until
+# they are, the log cannot tell a same-game parlay from one across games.
+TWO_ON_ONE_GAME = "A parlay with two legs on one game gets none."
+
+
 def same_game(bet: Bet) -> bool:
     """Whether two legs of a parlay are on one game.
 
@@ -596,7 +601,7 @@ def parlay_waiting(bet: Bet, now: datetime | None = None, *, steps: Steps) -> st
     if len(bet.legs) < bet.leg_count:
         return (
             f"{len(bet.legs)} of its {bet.leg_count} legs are matched to a game. "
-            f"{steps.match_rest} so it can get a closing price."
+            f"{steps.match_rest} so it can get a closing price. {TWO_ON_ONE_GAME}"
         )
     moved = [str(number) for number, leg in enumerate(bet.legs, 1) if _moved(leg)]
     if moved:

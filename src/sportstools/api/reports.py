@@ -21,7 +21,7 @@ from sportstools.backtest.page import BacktestRun
 from sportstools.bets import report as bets_report
 from sportstools.bets import summary as bets_summary
 from sportstools.bets.bankroll import Standing
-from sportstools.bets.closing import Target
+from sportstools.bets.closing import TWO_ON_ONE_GAME, Target
 from sportstools.bets.commands import (
     Due,
     Fields,
@@ -441,7 +441,7 @@ BET_FORM = Fields(
     ),
     match_legs=(
         "It can get a closing price once each leg is matched to its game. Match them one at "
-        "a time under the bet, in the list below."
+        f"a time under the bet, in the list below. {TWO_ON_ONE_GAME}"
     ),
     name_player=(
         "It will not get a closing price until its player is named. Name the player under "
@@ -707,7 +707,7 @@ EDIT_FORM = replace(
     match_bet="It will not get a closing price until it is matched to its game. Match it below.",
     match_legs=(
         "It can get a closing price once each leg is matched to its game. Match them one at "
-        "a time below."
+        f"a time below. {TWO_ON_ONE_GAME}"
     ),
 )
 

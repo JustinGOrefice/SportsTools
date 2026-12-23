@@ -258,7 +258,7 @@ def test_the_form_starts_from_the_book_and_the_eastern_time_a_bet_was_placed(
         (
             {"event_id": None, "kickoff": None, "market": "parlay", "point": None},
             "It can get a closing price once each leg is matched to its game. Match them one at a "
-            "time below.",
+            "time below. A parlay with two legs on one game gets none.",
         ),
     ],
     ids=["a bet", "a parlay"],

@@ -595,13 +595,13 @@ def test_a_parlay_whose_leg_s_line_moved_has_no_closing_price() -> None:
 def test_a_parlay_still_to_be_matched_says_how_many_legs_are_in() -> None:
     assert parlay_waiting(parlay(leg(), count=3), steps=COMMANDS) == (
         "1 of its 3 legs are matched to a game. Add the rest with `sportstools bets leg` so "
-        "it can get a closing price."
+        "it can get a closing price. A parlay with two legs on one game gets none."
     )
     # Where the legs are matched on a page, the line names the page's step instead.
     on_a_page = replace(COMMANDS, match_rest="Match the rest under the bet")
     assert parlay_waiting(parlay(leg(), count=3), steps=on_a_page) == (
         "1 of its 3 legs are matched to a game. Match the rest under the bet so it can get a "
-        "closing price."
+        "closing price. A parlay with two legs on one game gets none."
     )
     assert parlay_waiting(parlay(leg_count=None), steps=COMMANDS) is None
     assert parlay_waiting(bet(), steps=COMMANDS) is None

@@ -551,8 +551,10 @@ def test_the_form_says_what_a_boost_is_logged_with() -> None:
 
     assert capped.says() == [
         RECORDS_ONLY,
-        "It is logged with its 30% profit boost (at most $15.00 extra), so give the odds as they "
-        "are before the boost.",
+        (
+            "It is logged with its 30% profit boost (at most $15.00 extra), so give the odds as "
+            "they are before the boost."
+        ),
     ]
     assert bonus.says()[1] == (
         "It is logged as a bonus bet, so none of your own money is counted on it."

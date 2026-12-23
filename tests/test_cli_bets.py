@@ -183,7 +183,7 @@ def test_a_bet_in_your_own_words_needs_no_lookup_and_gets_no_closing_price(
         "    Three-leg parlay, Sun Dec 13, 4:25 PM EST",
         (
             "It can get a closing price once each leg is matched to its game with "
-            "`sportstools bets leg 1`."
+            "`sportstools bets leg 1`. A parlay with two legs on one game gets none."
         ),
     ]
     (bet,) = read_log(settings.bets_file)
@@ -2380,7 +2380,7 @@ def test_a_parlay_with_a_price_but_no_legs_says_how_it_can_get_one_again(
     assert code == 0
     assert capsys.readouterr().out.splitlines()[2] == (
         f"{CLEARED} It can get a closing price once each leg is matched to its game with "
-        "`sportstools bets leg 1`."
+        "`sportstools bets leg 1`. A parlay with two legs on one game gets none."
     )
 
 
@@ -3416,7 +3416,7 @@ def test_a_parlay_s_legs_are_matched_one_at_a_time(
     assert bets("add", *PARLAY) == 0
     assert capsys.readouterr().out.splitlines()[-1] == (
         "It can get a closing price once each leg is matched to its game with "
-        "`sportstools bets leg 1`."
+        "`sportstools bets leg 1`. A parlay with two legs on one game gets none."
     )
 
     assert bets("leg", "1", *chiefs) == 1
