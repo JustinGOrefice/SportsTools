@@ -756,7 +756,8 @@ def values_page(report: ValuesReport, weeks: Weeks) -> ValuesPage:
     values = values_out(team, report.top)
     return ValuesPage(
         league=league_out(team.entry),
-        season=report.season,
+        # The league's own, as `TradePage` has it: a renewed league's is the season to come.
+        season=int(team.entry.league.season),
         week=report.week,
         weeks=list(weeks.choices),
         current_week=weeks.current if report.week is not None else None,

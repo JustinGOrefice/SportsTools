@@ -737,6 +737,25 @@ def test_after_the_season_a_player_with_no_value_is_never_the_drop() -> None:
     assert [drop.outlook for drop in analysis.yours.drops] == [WEAK_RB]
 
 
+def test_after_the_season_a_player_whose_age_is_not_known_is_never_the_drop() -> None:
+    """He scores, but with no age he has no value in the seasons to come."""
+    lineup = ours()
+    known = {name: worth for name, worth in LATER.items() if name != "Weak Back"}
+
+    analysis = analyze_trade(
+        lineup,
+        theirs(),
+        Trade(("Spare Wide",), ("Good Back", "Backup Back")),
+        (),
+        AFTER,
+        values=after(*EVERYONE, later=known),
+        limits=Limits(roster=held(lineup)),
+    )
+
+    # Star Wide is worth 90, and is the only other player on the team who is valued.
+    assert [drop.outlook.name for drop in analysis.yours.drops] == ["Star Wide"]
+
+
 def test_after_the_season_a_player_with_no_value_can_be_traded() -> None:
     rookie = player("Rookie Wide", "WR", None)
 

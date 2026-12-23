@@ -2801,7 +2801,8 @@ each lineup is read as it is set now. The page links instead to that week's revi
 grades the lineup you set then, as `sportstools review --week 8` does for week 8. A
 season that is over links to the review of the whole season. After week 18 that is what each
 of these pages shows, a league's Playoffs tab included, until there is a week 1 of the next
-season to look at and you have a league in it.
+season to look at and you have a league in it. Only a dynasty league's Trade and Values tabs
+[go on](#between-seasons).
 
 "Refresh from Sleeper" on a page asks Sleeper again instead of using the cached answers.
 The first page after the service starts takes longer, because it loads past results and

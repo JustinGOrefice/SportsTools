@@ -179,6 +179,37 @@ def test_a_dynasty_league_s_last_week_still_counts_and_the_next_one_does_not(run
     assert REDRAFT_OVER in after.out
 
 
+def test_a_league_that_does_not_say_when_its_playoffs_end_goes_on_after_week_18(run: Run) -> None:
+    """Its week 18 may count, so its season is over once the regular season is."""
+    before, after = dynasty_sleeper(WEEK_18), dynasty_sleeper()
+    for fake in (before, after):
+        for league in fake.routes[LEAGUES_2026]:
+            del league["settings"]["playoff_teams"]
+
+    last = run(before, "values", data=season_dataset(17))
+    over = run(after, "values")
+
+    assert "Values for week 18 and the seasons after this one" in last.league(DYNASTY)
+    assert "Values for week 18, with 2 teams." in last.league(REDRAFT)
+    assert "Values for the seasons from 2027 on" in over.league(DYNASTY)
+    assert (
+        "  The 2026 season is over. Only a dynasty league counts the seasons after it.\n"
+    ) in over.league(REDRAFT)
+
+
+def test_a_league_whose_playoffs_end_in_week_16_goes_on_from_the_games_before_week_17(
+    run: Run,
+) -> None:
+    fake = dynasty_sleeper(WEEK_17)
+    fake.routes[LEAGUES_2026][0]["settings"]["playoff_teams"] = 4
+    # Some of week 17's games are played by then, and count no more than the others.
+    before, during = (run(fake, "values", data=season_dataset(played)) for played in (16, 17))
+
+    assert "Values for the seasons from 2027 on" in before.league(DYNASTY)
+    assert during.league(DYNASTY) == before.league(DYNASTY)
+    assert ended_note(Ended(2026, 17), None) in during.out
+
+
 def later_column(shown: Shown) -> dict[str, float]:
     """The later value of each of the owner's players, as the table lists it."""
     header, *rows = shown.league(DYNASTY).split("\n\n")[1].splitlines()
@@ -317,6 +348,24 @@ def test_after_the_season_a_trade_counts_the_seasons_to_come(run: Run) -> None:
     assert "Draft picks have no value here yet" in shown.out
 
 
+def test_after_the_season_a_full_team_drops_a_player_for_one_more(run: Run) -> None:
+    """The league has eight spots, and the owner's team eight players and one on reserve."""
+    shown = run(dynasty_sleeper(), "trade", "--give", "Receiver", "--get", "Wire", "--get", "Spare")
+
+    assert shown.out.split("\n\n")[1].splitlines() == [
+        "  For you: +343.1 points.",
+        (
+            "    - Drop Last Man (WR, DAL) to make room. Losing him costs nothing, which the "
+            "figures count; nobody costs less."
+        ),
+        "  For Rival Manager: -343.1 points. By these projections it costs them.",
+        (
+            "    - The trade frees a roster spot, which the figures count as nothing: room for a "
+            "rookie or a free agent."
+        ),
+    ]
+
+
 def test_in_week_18_a_trade_in_a_league_whose_playoffs_are_over_says_so(run: Run) -> None:
     fake = dynasty_sleeper(WEEK_18)
 
@@ -360,6 +409,40 @@ def test_once_the_schedule_is_out_a_renewed_league_counts_from_week_1(run: Run) 
     assert UNSIGNED_NOTE in shown.out
     assert "You get Wire Wonder (WR) [Unsigned]." in trade.out
     assert UNSIGNED_NOTE in trade.out
+
+
+def test_before_the_season_a_trade_s_values_are_the_ones_values_lists(run: Run) -> None:
+    """A free agent of the league with no NFL team is among the players a replacement is found
+    from in both."""
+    fake = dynasty_sleeper(PRESEASON)
+    renew(fake)
+    let_go(fake, "204")
+    data = with_2027(season_dataset())
+
+    values = run(fake, "values", data=data).league(DYNASTY)
+    trade = run(fake, "trade", "--give", "Ender", "--get", "Wire", data=data).out
+
+    assert "Sore Catcher (WR) [Out] [Unsigned]" in values
+    for name in ("Tad Ender (TE, DET)", "Wire Wonder (WR, DET)"):
+        listed, traded = (
+            next(line for line in text.splitlines() if name in line and "+" in line)
+            for text in (values.split("most valuable")[1], trade.split("Value above")[1])
+        )
+        assert re.findall(r"[+-]\d+\.\d", listed) == re.findall(r"[+-]\d+\.\d", traded)
+
+
+def test_the_unsigned_count_in_a_renewed_league_beside_one_not_renewed(run: Run) -> None:
+    fake = dynasty_sleeper(PRESEASON)
+    fake.routes[LEAGUES_2026][1]["settings"]["type"] = 2
+    renew(fake)
+    let_go(fake, "103")
+
+    shown = run(fake, "values", data=with_2027(season_dataset()))
+
+    assert "Values for weeks 1 to 17 and the seasons" in shown.league(DYNASTY)
+    assert "Wade Receiver (WR) [Unsigned]" in shown.league(DYNASTY)
+    assert "Values for the seasons from 2027 on" in shown.league(REDRAFT)
+    assert "Wade Receiver (WR) [Unsigned]" in shown.league(REDRAFT)
 
 
 def test_a_dynasty_league_not_renewed_yet_goes_on_beside_the_next_season_s(run: Run) -> None:

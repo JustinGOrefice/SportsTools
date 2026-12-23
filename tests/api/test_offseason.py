@@ -271,9 +271,13 @@ def test_an_old_address_follows_the_league_to_its_new_one(march: Service) -> Non
     values = march.get(values_path())
     trade = march.get(trade_path(), **RUSH_FOR_WIRE)
 
-    assert values["league"]["league_id"] == RENEWED_ID
+    for body in (values, trade):
+        assert (body["league"]["league_id"], body["season"], body["week"]) == (
+            RENEWED_ID,
+            2027,
+            None,
+        )
     assert UNSIGNED_NOTE in values["notes"]
-    assert trade["league"]["league_id"] == RENEWED_ID
     assert trade["trade"]["lead"][-1] == "You get Wire Wonder (WR) [Unsigned]."
     assert UNSIGNED_NOTE in trade["notes"]
     kept = march.get("/api/overview", 404)["kept"]

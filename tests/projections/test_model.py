@@ -579,12 +579,14 @@ def test_an_average_game_leaves_out_the_opponent_the_line_and_the_absences() -> 
     games = [*weeks(2, home_implied=21.0), game(1, "SEA", "NYJ"), game(2, "SEA", "NYJ")]
     games.append(game(3, "KC", "DAL", home_implied=35.0))
     config = replace(PLAIN, yards_total=0.5, score_total=0.5, defence_prior=1.0)
-    model = UsageModel(dataset(logs, games), config)
+    # The injury report has his teammate out in week 3.
+    found = replace(dataset(logs, games), absences={(2026, 3): frozenset({"2"})})
+    model = UsageModel(found, config)
 
-    week = model.project_week(2026, 3, absent={"2"})["1"]
+    week = model.project_week(2026, 3)["1"]
     average = model.project_average(2026, 3)
 
-    # In week 3 his teammate is out and his team is expected to score a lot.
+    # In week 3 he gets some of his teammate's chances, and his team is expected to score a lot.
     assert week.stats["rec_yd"] > 80.0
     assert week.covering == ("2",)
     # In an average game he has his own third of the team's 30 targets, at 8 yards each.

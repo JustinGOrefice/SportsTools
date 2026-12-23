@@ -3978,7 +3978,9 @@ had none after week 18:
   week of playoffs, or after week 18 where its settings do not say when that is. They end once
   the next season's week 1 is the week looked at, for the leagues renewed by then. A dynasty
   league not renewed yet is still read as its season left it. A renewed one is read as the new
-  league, where its trades are made from then on. Any other league says that its season is over.
+  league, where its trades are made from then on. That takes it that Sleeper carries the rosters
+  over as a league is renewed, which could not be checked before one is: with empty rosters
+  every player would show as a free agent. Any other league says that its season is over.
 - Each player starts from the rate the owner decided that day to keep, the usage model's, from
   his games before week 18, against an average opponent, with no betting line and nobody
   absent. Leaving week 18 out was measured on nflverse's seasons, on players near the starters
@@ -3991,9 +3993,10 @@ had none after week 18:
   | 2020-2024 | 804 | 3.65 | 3.60 | 3.69 |
   | Starters rested in the last week, 2013-2024 | 103 | 4.11 | 3.68 | 3.97 |
 
-  The last week's games made the squared miss worse by 0.24 in all (90% range 0.07 to 0.44).
-  Most of that is the starters rested in it: with that week counted they were put 1.6 points a
-  game too low. That was scratch code that is not kept.
+  The last week's games made the squared miss worse by 0.24 in all (90% range 0.07 to 0.44),
+  though on 2013-2019 alone the range takes in zero. Most of that is the starters rested in it:
+  with that week counted they were put 1.6 points a game too low. That was scratch code that is
+  not kept.
 - A player with no NFL team keeps his rate, marked as unsigned, as the owner decided, until the
   next season begins. Sleeper's list does not tell a player who has retired from one who is
   unsigned, so one who played no game in the last season either is given no value. The league's

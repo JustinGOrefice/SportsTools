@@ -294,7 +294,7 @@ def side_lines(analysis: TradeAnalysis, *, yours: bool) -> list[str]:
         count = f"{side.undropped} more player{'' if side.undropped == 1 else 's'}"
         why = (
             "each has no projection, is ruled out by injury or has played this week"
-            if analysis.ended is None
+            if analysis.weeks
             else "each has no value here"
         )
         lines.append(

@@ -270,6 +270,18 @@ def test_drops_the_tool_cannot_choose_are_said(count: int, yours: bool, said: st
     assert said in render_team(report(trade))
 
 
+def test_with_no_week_left_a_drop_is_not_chosen_for_want_of_a_later_value() -> None:
+    """A player in the trade has played in the dynasty league's last week, so nobody's
+    projection is looked at."""
+    found = analysis(
+        weeks=(), played=17, counts_later=True, yours=side(weeks=(), undropped=1, later=20.0)
+    )
+
+    text = render_team(report(found, league(type=2)))
+
+    assert "nobody else on the team can be judged: each has no value here." in text
+
+
 def test_a_pickup_for_a_spot_the_trade_frees_is_given() -> None:
     wire = player("Spare Back", "RB", 9.0, team="GB")
     pickup = Target(wire, None, 6.0, 0.88, (), None, None, ())
