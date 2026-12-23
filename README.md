@@ -1195,6 +1195,28 @@ opposite orders and how often the season-long rate was right. The usage model re
 counts, so with it the first season is 2013, and the seasons after 2019, which it was not
 fitted on, are the ones held out.
 
+### What a rookie pick is worth
+
+A second script measures what a rookie draft pick is worth in a dynasty league, from what
+the rookies of past NFL drafts went on to do. No command shows it yet: `values` and `trade`
+still leave draft picks out.
+
+```bash
+uv run python scripts/rookie_picks.py                 # checked on the drafts of 2013 to 2021
+uv run python scripts/rookie_picks.py --split 2009    # fitted on fewer classes, checked on more
+```
+
+The league's Nth pick is worth what the Nth best prospect of an average class goes on to
+add over a replacement player in his career, where the best prospect is told by position
+and NFL draft pick alone, as known on draft day. Rookies who never played count, as having
+added nothing. Because a player's `Later` leans low against what he goes on to score, each
+pick is also put on that scale: it gets the `Later` of the players who went on to add as
+much as its rookies did. The script checks both on classes the fit did not see, trades of a
+pick for a player included, then fits on every class since 1999 and prints each pick's worth
+for three sizes of league with its 90% range, and the rows that
+`src/sportstools/values/rookies.py` holds. It takes about half a minute once the statistics
+are cached, and prints only totals.
+
 ## Trade analyzer
 
 `sportstools trade` looks at a trade you name before you make it: what it does for your

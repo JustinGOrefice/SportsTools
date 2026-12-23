@@ -3899,6 +3899,64 @@ Then, also on 2026-12-17, worth in later seasons for the dynasty league:
 The web app's Values tab followed on 2026-12-20
 ([#178](https://github.com/JustinGOrefice/SportsTools/issues/178)), as Phase 4 records.
 
+What a rookie pick is worth was measured on 2026-12-23, in `values/rookies.py`, with
+`scripts/rookie_picks.py` to fit and check it. No command shows it yet.
+
+- It takes every quarterback, running back, receiver and tight end drafted from 1999 to 2025
+  (63 to 88 a class), whether or not he ever played, and what each added over a replacement
+  player in every season to 2025. At each position that falls away with the NFL pick he was
+  taken with. The league's Nth pick is the Nth best prospect of an average class by position
+  and NFL pick, so how many players the league starts at each position decides both who
+  goes first and what he adds.
+- Fitted on the seasons to 2012 and checked on the drafts of 2013 to 2021, five seasons each,
+  it was close on average: with 8 teams and two QB slots the first two picks were said to
+  add 143 points and added 147 (90% range 92 to 199), the 3rd and 4th 85 and 76, the 5th to
+  8th 58 and 64, the 9th to 16th 33 and 45, and the 17th to 32nd 15 and 13. The top of the
+  draft moves most with the classes it is fitted on: fitted to 2006, the first two were put
+  at 197 and added 129.
+- Later values lean low, so a pick at the points it adds would look too dear beside a player.
+  Players valued as a season ended at 0, 11, 46, 105, 201 and 392 points went on to add 29,
+  96, 171, 264, 338 and 371 in their careers, so a pick gets the later value of the players who
+  added as much as its rookies do. On the held-out drafts, with a pick and a player within
+  17 points of each other on that scale, the pick went on to add 12 to 19 points more on
+  average in the three leagues tried, which cannot be told from none (8 teams: -14 to 44).
+  Off the scale it added 29 to 74 points less. Giving a player for a pick put 17 to 50 points
+  above him paid off 62% to 75% of the time, and giving a pick for a player put 17 to 50
+  above it 65% to 71%.
+- Each pick's worth as a later value, with its 90% range from drawing the classes and seasons
+  again:
+
+  | Pick | 8 teams, two QB slots | 12 teams, one QB slot | 12 teams, SUPER_FLEX |
+  | --- | --- | --- | --- |
+  | 1 | 119 (76 to 206) | 339 (138 to 406) | 392 (181 to 417) |
+  | 2 | 61 (40 to 93) | 99 (74 to 162) | 169 (109 to 356) |
+  | 3 | 39 (27 to 61) | 66 (49 to 89) | 109 (83 to 186) |
+  | 4 | 28 (19 to 41) | 46 (36 to 65) | 85 (65 to 123) |
+  | 6 | 13 (9 to 21) | 30 (21 to 40) | 52 (39 to 72) |
+  | 8 | 8 (7 to 11) | 19 (11 to 27) | 34 (26 to 45) |
+  | 12 | 4 (3 to 6) | 9 (7 to 11) | 13 (10 to 19) |
+  | 16 | 2 (1 to 3) | 6 (5 to 7) | 8 (6 to 9) |
+  | 24 | 0 (0 to 1) | 2 (1 to 3) | 3 (2 to 5) |
+
+  In an 8-team league the picks after the second round are worth next to nothing. The ranges
+  are for the average and not for one rookie: 54% of those taken around the 8th pick there
+  added nothing in their first five seasons, and 20% of those around the first. The first
+  pick is the least sure, because players valued at 200 and at 390 went on to add about the
+  same.
+- What it cannot say. nflverse's player table lacks about one drafted player in nine from
+  1999 to 2007, at every position: none of the first 32 picks, 4% of the 33rd to 128th and more
+  after that. They most likely never played, so late picks may be worth a little less. A
+  manager who knows more than position and NFL pick may do better, which would take a source
+  of rookie rankings to measure, and none is approved. Quarterbacks rest on a few long
+  careers: over a quarter of what they added came after their tenth season, which matters
+  most in a league that starts two. Scoring is half a point a catch, and the worth is for a
+  whole career, so it does not go with `--seasons N`.
+- The scale was fitted on players valued from a season-long rate as the season ended. Valued
+  at week 8 from the usage model's rate instead, on 2013-2024, players given about the same
+  later value, up to 300 points, went on to add within about 15% of the same points (too few
+  were given more to say). That was scratch code that is not kept. If the rate the tool
+  starts from changes, run the script's check again.
+
 Still to do:
 
 - Later values lean low, most for players near the replacement level, because a season
@@ -3919,8 +3977,9 @@ Still to do:
   some regression to the mean. Fitting each season ahead from now instead overshot the top
   half of the starters on 2016-2020 (134.5 projected against 114.0), so the step is carried
   from season to season.
-- Draft day against today, and a value for a draft pick, which the trade analyzer and the
-  reviews leave out. The trade analyzer, built on 2026-12-19, uses these values.
+- Draft day against today, and picks in the values, the trade analyzer and the reviews. What a
+  pick is worth is measured above, and nothing uses it yet. The trade analyzer, built on
+  2026-12-19, uses the players' values.
 - Team defences and individual defenders, which have no projections.
 
 ## Suggested order against the calendar
