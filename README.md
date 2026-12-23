@@ -1066,6 +1066,14 @@ Synthetic League (2026), week 15: Synthetic Squad
   is back. A player with no later value (no birth date or age from Sleeper, or a position
   the age curves do not cover) counts as 0 after this season, and the reason says so. With `--seasons N` the note says how many seasons are
   counted. The HTML page and the web app show the same verdict as the terminal.
+- **Once a league's season is over**, after the last week of its playoffs, the report says so
+  and suggests no pickup for the weeks left. In a dynasty league it then lists stashes, which
+  count only the seasons to come: the free agent worth most after this season
+  goes with the player on your roster worth least then, and open roster spots are filled
+  first. Each move has to add at least 17 points, and a player with no later value is never
+  the drop. No bid is suggested, because a bid goes by the points a move adds this season. In
+  most leagues this is week 18. After it, every weekly command says that the regular season
+  is over. Where a league's settings don't say when its playoffs end, week 18 still counts.
 - **A free agent on injured reserve** is counted from the first week he may play. Since
   2022 a player on injured reserve has to miss four of his team's games, and nflverse's
   weekly rosters say which week he went on it. No documented source says when he will
