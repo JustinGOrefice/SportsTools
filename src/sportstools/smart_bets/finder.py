@@ -79,7 +79,7 @@ class StakeLimits:
     lost, which the stakes of one list never add up to more than either; it is None when
     there is no loss limit. `on_games` is the owner's own money already on open bets, by
     the odds provider's id for each game, which counts toward that game's maximum stake. A
-    parlay is there whole on each game its legs are on.
+    parlay is there whole on each game its legs are matched to.
     `smart_bets/rules.py` builds one of these from the bankroll rules of the bet log;
     nothing here reads a file or a setting.
     """
