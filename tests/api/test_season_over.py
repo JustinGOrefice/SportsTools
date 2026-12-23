@@ -151,13 +151,17 @@ def test_before_a_season_begins_its_weeks_are_offered_from_week_1(
     assert loaded == [[2026, 2027]]
 
 
+@pytest.mark.parametrize("leagues", ["2026", "2027"])
 @pytest.mark.parametrize("week", [15, 17])
 def test_in_the_regular_season_no_schedule_is_read_apart(
-    recorder: Recorder, tmp_path: Path, week: int
+    recorder: Recorder, tmp_path: Path, week: int, leagues: str
 ) -> None:
+    """The pages show 2026's leagues to its last week, also when Sleeper's are 2027's by then."""
     recorder.sleeper.routes[f"/league/{LEAGUE_ID}/matchups/17"] = []
-    recorder.sleeper.routes["/state/nfl"] |= {"week": week}
+    says(recorder, week=week, league_season=leagues)
     client = make_client(make_engine(recorder, make_settings(tmp_path)))
 
-    assert client.get("/api/alerts").json()["week"] == week
+    body = client.get("/api/alerts").json()
+
+    assert (body["season"], body["week"]) == (2026, week)
     assert recorder.schedule_reads == []

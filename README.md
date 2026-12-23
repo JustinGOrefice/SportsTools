@@ -77,10 +77,12 @@ After week 18 there is no week left to look at, so each of those ten commands sa
 regular season is over and names its review, such as `sportstools review --season 2026`, and
 `lineup` says so above your teams. Asking for a week or for that season gets the same answer.
 They look at week 1 of the next season once Sleeper's leagues have moved on to it, its
-schedule is out and you have a league in it. The commands tell this from the season type
-Sleeper gives, not from its week number, which counts the preseason's own weeks in August and
-could be any number after week 18. A dynasty league's `values` and `trade` give this answer
-too for now, so they say nothing between seasons.
+schedule is out and you have a league in it. From when Sleeper's leagues have moved on until
+you have one in the new season, `leagues`, `lineup` and `review` say that you have none in it:
+`--season 2026` shows the last one. The commands tell this from the season type Sleeper gives,
+not from its week number, which counts the preseason's own weeks in August and could be any
+number after week 18. A dynasty league's `values` and `trade` give this answer too for now, so
+it has no values between seasons yet.
 
 ## Sleeper
 

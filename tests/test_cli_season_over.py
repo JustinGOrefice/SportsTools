@@ -30,6 +30,7 @@ from tests.fakes import (
     FakeSleeper,
     game,
     league_json,
+    set_week,
     standard_dataset,
 )
 from tests.test_cli_alerts_watch import WATCHING as WATCHING_ALERTS
@@ -199,6 +200,27 @@ def test_a_season_and_a_week_asked_for_together_are_over_too(
     )
 
 
+@pytest.mark.usefixtures("games")
+@pytest.mark.parametrize("state", [{"season_type": "post"}, {"league_season": "2027"}])
+def test_the_next_season_asked_for_before_its_schedule_is_out_has_no_week_yet(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    state: dict[str, object],
+) -> None:
+    """With a league renewed for 2027 already. No other week is offered, as none has games."""
+    sleeper.routes[LEAGUES_2027] = [league_json(season="2027")]
+    says(sleeper, **({"season_type": "off", "week": 0} | state))
+
+    for argv in (["values", "--season", "2027"], ["values", "--season", "2027", "--week", "3"]):
+        week = argv[-1] if "--week" in argv else "1"
+        assert run(argv, sleeper, settings, capsys) == (
+            1,
+            "",
+            f"error: the schedule has no regular-season games in week {week} of 2027.\n",
+        )
+
+
 def test_a_failed_download_of_the_next_schedule_does_not_hide_that_the_season_is_over(
     sleeper: FakeSleeper,
     settings: Settings,
@@ -245,6 +267,23 @@ def test_before_a_season_with_no_league_of_yours_the_last_one_is_named(  # noqa:
         "",
         "error: the 2026 season is over, and Test Manager has no NFL leagues in 2027 yet. "
         f"{REVIEW}",
+    )
+
+
+def test_a_season_past_the_next_with_no_league_of_yours_is_not_called_over(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    games: dict[int, Schedule],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    games[2027] = schedule_2027()
+    sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2028"] = []
+    says(sleeper, season_type="pre", week=2, season="2027", league_season="2027")
+
+    assert run(["values", "--season", "2028"], sleeper, settings, capsys) == (
+        0,
+        "Test Manager has no NFL leagues in 2028.\n",
+        "",
     )
 
 
@@ -337,6 +376,48 @@ def test_another_week_is_offered_only_where_one_would_work(
         assert said(name, "--season", "2027") == (
             "error: the schedule has no regular-season games in week 1 of 2027.\n"
         )
+
+
+def test_a_week_without_games_offers_another_only_while_one_is_left(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Weeks 1 to 15 have games, and it is week 16: the weeks that are over are no choice."""
+    set_week(sleeper, 16)
+    played = standard_dataset()
+    with_18 = Schedule([*played.schedule.games, game(18, "KC", "DAL")])
+    none_there = "error: the schedule has no regular-season games in week 16 of 2026."
+
+    def said(name: str, dataset: Dataset) -> str:
+        assert main([name], settings=settings, client=sleeper.client(), dataset=dataset) == 1
+        return capsys.readouterr().err
+
+    for name in ("projections", "alerts", "playoffs", "digest"):
+        assert said(name, played) == f"{none_there}\n"
+        # The last two take no --week.
+        hint = "" if name in {"playoffs", "digest"} else " Pass --week to choose another."
+        assert said(name, replace(played, schedule=with_18)) == f"{none_there}{hint}\n"
+
+
+def test_in_the_regular_season_no_schedule_is_read_apart(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def fail(season: int, _cache_dir: Path, _cache: object) -> Schedule:
+        raise NflverseError(f"Could not load nflverse's schedule: {season}")
+
+    monkeypatch.setattr(cli, "load_schedule", fail)
+    monkeypatch.setattr(cli, "load_dataset", lambda *_: standard_dataset())
+
+    code, out, err = run(["alerts"], sleeper, settings, capsys)
+    assert (code, err) == (0, "")
+    assert out.startswith("Lineup alerts for week 15 of 2026")
+
+    # `lineup` gives the week Sleeper shows, which can be ahead of the week it is.
+    sleeper.routes["/state/nfl"] |= {"display_week": 16}
+    _, out, _ = run(["lineup"], sleeper, settings, capsys)
+    assert out.startswith("Week 16 of the 2026 season\n")
 
 
 @pytest.mark.usefixtures("games")

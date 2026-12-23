@@ -1066,9 +1066,9 @@ Since 2026-12-23 the end of the season has an answer too
 command, page and watch took Sleeper's week as a week of the regular season. What Sleeper
 sends after week 18 is not documented, nor known here before mid-January 2027. With week 1
 again, a trade or a player's value would have been counted over the weeks just played. With
-week 19 or 0, every command would have stopped with an error that offered another week where
-none was left. `week_now` in `weekly.py` now reads Sleeper's season type first, and its week
-only during the regular season:
+week 19 or 0, every command would have stopped with an error, and most offered another week
+where none was left. `week_now` in `weekly.py` now reads Sleeper's season type first, and its
+week only during the regular season:
 
 - After week 18 each command and page says that the regular season is over and points to the
   season's review by its number, also once Sleeper's leagues are 2027's and the owner has none
@@ -4397,9 +4397,9 @@ rough order of value for the effort:
    ([#178](https://github.com/JustinGOrefice/SportsTools/issues/178)).
 
    Left out so far: draft picks and waiver budget, which have no value yet; and the
-   offseason, when the command says that the season is over, as `values` does, because the
-   schedule has no week left to count from, so a dynasty trade then cannot be judged on its
-   later values alone ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)). It has
+   offseason, when the command stops with an error as `values` does, because the schedule
+   has no week left to count from, so a dynasty trade then cannot be judged on its later
+   values alone ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)). It has
    not yet been run against the owner's leagues.
 6. **Draft assistant.** Sleeper's API exposes draft picks as they happen.
 7. **Weekly brief in plain language.** A short written summary of each league's calls,

@@ -127,6 +127,9 @@ def test_a_season_sleeper_has_moved_on_to_early_is_not_over() -> None:
     assert isinstance(found, PastWeek)
     assert found.season == 2026
     assert week_now(moved_on, schedules(2026, 2027)) == WeekNow(2027, 1, ahead=True)
+    # The results of the season before, in the same schedule, do not end it.
+    whole = [*schedules(2026, played=18)(2026).games, *schedules(2027)(2027).games]
+    assert week_now(moved_on, lambda _: Schedule(whole)) == WeekNow(2027, 1, ahead=True)
     # Its first game has been played, and Sleeper says what it said before it.
     assert week_now(moved_on, schedules(2027, played=1)) == WeekNow(2027, 1, ahead=True)
     assert week_now(moved_on, schedules(2027, played=18)) == PastWeek(

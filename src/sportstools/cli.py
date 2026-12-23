@@ -785,7 +785,8 @@ def run_weekly(
     """The commands that look at one week, this one or a later one."""
     # The calendar is read before the leagues and the statistics: once a season is over,
     # what is said of it needs none of the next one's, which may not be there yet.
-    now = week_now(client.state(), schedule_reader(settings, dataset))
+    read_schedule = schedule_reader(settings, dataset)
+    now = week_now(client.state(), read_schedule)
     if isinstance(now, PastWeek) and args.season is None:
         return say_over(now)
     user, season, leagues = fetch_leagues(client, username, args.season or str(now.season))
@@ -799,6 +800,10 @@ def run_weekly(
     year = int(season)
     week = chosen_week(args, now, year)
     if week is None:
+        return 1
+    # Between seasons the next one can be asked for by name. Its schedule says whether it has
+    # a week to look at yet, before its statistics, which it has none of.
+    if isinstance(now, PastWeek) and not has_games(args, read_schedule(year), week):
         return 1
     lineups = fetch_lineups(client, user, chosen)
     found = read_dataset(settings, dataset, year)
