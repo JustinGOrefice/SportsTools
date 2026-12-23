@@ -287,10 +287,12 @@ What the baseline leaves out:
     matchups and exposure were the same before the statistics came out and after, with both
     sources. Without them a finished week 1 would grade every player as absent, so the
     reviews and the backtest wait for them.
-  - A built dataset is kept for six hours. One that waits for the statistics of a game played
-    is not kept, so each command asks for them again, which took a second on the owner's
-    computer with the other files kept. The web app holds it in memory for five minutes, so
-    that pages opened together do not each build it.
+  - A built dataset is kept for six hours. One whose schedule shows a game played and that has
+    no statistics of the season is not kept, so each command builds it again and asks for
+    them. Building one took about a second on the owner's computer with the downloads kept.
+    The web app holds it in memory for five minutes, so that pages opened together do not
+    each build it. While the copy of the schedule is from before the game, a dataset is kept
+    for its six hours as before.
   - Tests run each weekly command and the web app's pages on made-up data with the
     statistics missing, before the first game and the morning after it, and the alert and
     digest watches before it. nflverse answered 404 for 2027's file on 2026-12-23. How far

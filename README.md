@@ -205,10 +205,11 @@ web app work from last season's games, which count at half weight, and a player 
 none, such as a rookie, has no projection. Each report and page that rests on the
 projections has a note that says so, until the season has statistics. What a player has
 already scored in week 1 comes from Sleeper, as in any other week. The reviews say that
-there is nothing to review yet. Once the season's first game has been played, each command
-asks nflverse for the statistics again, and the web app does when a page is opened, at most
-every five minutes. Once a game of a later week has been played, statistics still missing
-are an error, as they are at any time when nflverse cannot be reached or a past season's are
+there is nothing to review yet. Once the schedule shows the season's first game played, each
+command asks nflverse for the statistics again, and the web app does when a page is opened,
+at most every five minutes. The schedule is one of the downloads kept, so it can be a day or
+so behind. Once it shows a game of a later week played, statistics still missing are an
+error, as they are at any time when nflverse cannot be reached or a past season's are
 missing.
 
 ## Start/sit

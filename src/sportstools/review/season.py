@@ -111,7 +111,7 @@ class Past:
 
     dataset: Dataset
     season: int
-    # Every finished week of the season, in order. None until its statistics are out.
+    # Every finished week of the season, in order. Empty until its statistics are out.
     finished: Sequence[int]
     # The weeks to review: all of them, or the one asked for. Empty when there is none.
     weeks: Sequence[int]
