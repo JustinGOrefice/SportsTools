@@ -7,12 +7,13 @@ other reports. The figures here are results, so they keep Sleeper's two.
 
 from collections.abc import Sequence
 
+from sportstools.backtest.replay import finished_weeks
 from sportstools.lineup.report import percent
 from sportstools.places import COMMANDS, Places
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.projections.sources import DESCRIPTIONS
 from sportstools.review.lineups import Calls, Scored, Summary, Swap, WeekReview, summarize
-from sportstools.review.season import SeasonReview, TeamReview
+from sportstools.review.season import Past, SeasonReview, TeamReview
 from sportstools.waivers.report import weeks_label
 
 _RESULTS = (
@@ -68,9 +69,11 @@ def source_line(report: SeasonReview) -> str:
     return f"Projections: {DESCRIPTIONS[report.source]}."
 
 
-def nothing_finished(season: int) -> str:
+def nothing_finished(past: Past) -> str:
     """Why a season has nothing to review yet, as a clause: the command puts "error:" first."""
-    return f"no week of {season} is finished yet, so there is nothing to review."
+    if finished_weeks(past.dataset.schedule, past.season):
+        return f"no statistics of {past.season} are out yet, so there is nothing to review."
+    return f"no week of {past.season} is finished yet, so there is nothing to review."
 
 
 def not_finished(season: int, week: int) -> str:

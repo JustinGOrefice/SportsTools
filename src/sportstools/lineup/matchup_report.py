@@ -110,8 +110,10 @@ class MatchupReport:
     week: int
     generated: datetime
     teams: Sequence[TeamMatchup]
-    # The last note: what the source of the projections does not know.
+    # The note after the report's own: what the source of the projections does not know.
     source_note: str = ""
+    # What to say of the projections while nflverse has no statistics of the season yet.
+    season_notes: Sequence[str] = ()
 
 
 def _plural(count: int, word: str) -> str:
@@ -389,8 +391,7 @@ def notes(report: MatchupReport, places: Places) -> list[str]:
     lines = list(_notes(places))
     if report.source_note:
         lines.append(report.source_note)
-    lines.append(ATTRIBUTION)
-    return lines
+    return [*lines, *report.season_notes, ATTRIBUTION]
 
 
 def render_text(report: MatchupReport) -> str:

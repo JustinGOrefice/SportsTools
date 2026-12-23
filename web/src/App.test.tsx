@@ -96,6 +96,24 @@ describe("the dashboard", () => {
     expect(done.querySelector(".tags")).toBeNull();
   });
 
+  it("ends with what the figures rest on when the service says it", async () => {
+    const note = "nflverse has no statistics of the 2027 season yet.";
+    serve({ "/api/overview": { ...overview, notes: [note] } });
+
+    open("");
+
+    expect((await screen.findByText(note)).closest("main footer")).toBeTruthy();
+  });
+
+  it("ends with the leagues when there is nothing to say of the figures", async () => {
+    serve({ "/api/overview": overview });
+
+    open("");
+
+    await screen.findByRole("link", { name: /Synthetic League/ });
+    expect(document.querySelector("main footer")).toBeNull();
+  });
+
   it("says when there are no leagues", async () => {
     serve({ "/api/overview": { ...overview, teams: [] } });
 
@@ -1053,13 +1071,18 @@ describe("the week picker", () => {
   });
 
   it("lists the dynasty leagues not renewed yet under the ones with a week 1", async () => {
-    serve({ "/api/overview": { ...overview, kept } });
+    const note = "nflverse has no statistics of the 2027 season yet.";
+    serve({ "/api/overview": { ...overview, kept, notes: [note] } });
 
     open("");
 
     await screen.findByText(/^Test Manager · week 15/);
     const between = screen.getByRole("region", { name: "Between seasons" });
     expect(within(between).getAllByRole("link")).toHaveLength(1);
+    // The leagues come before the page's notes, not among them.
+    expect(between.compareDocumentPosition(screen.getByText(note))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
   });
 
   it("offers no way back when no week was chosen", async () => {

@@ -9,11 +9,20 @@ import pytest
 import requests
 
 from sportstools.projections.models import Dataset
-from sportstools.projections.nflverse import NflverseError, dataset_to_json, load_dataset
+from sportstools.projections.nflverse import (
+    DATASET_MAX_AGE,
+    DUE_MAX_AGE,
+    NflverseError,
+    dataset_max_age,
+    dataset_to_json,
+    load_dataset,
+)
+from sportstools.projections.outlook import Projector
 from sportstools.sleeper.cache import MemoryCache
 from tests.new_season import (
     INJURIES,
     LAST,
+    NOTE,
     PLAYERS,
     ROSTERS,
     SCHEDULE,
@@ -25,6 +34,8 @@ from tests.new_season import (
     frame,
     injury_row,
     new_season_files,
+    opener_stats,
+    opening_night_rows,
     schedule_rows,
 )
 
@@ -33,6 +44,11 @@ NO_NETWORK = requests.exceptions.ConnectionError("Failed to resolve 'github.com'
 UNREADABLE = b"not a parquet file"
 NEW_FILES = tuple(name.format(SEASON) for name in (SNAPS, INJURIES, ROSTERS))
 KEY = f"nflverse-dataset:4:{LAST},{SEASON}"
+# What is said, to the log alone, of a season with nothing to read yet.
+NONE_YET = [
+    ("INFO", f"nflverse has no {name} for {SEASON} yet")
+    for name in ("player statistics", "snap counts", "injury reports", "weekly rosters")
+]
 
 
 @pytest.fixture
@@ -84,9 +100,82 @@ def test_a_season_with_no_statistics_yet_has_its_schedule_and_the_season_before(
     assert len(games) == 17 * 4
     assert not any(game.played for game in games)
     # Nothing has failed, so nothing is warned about.
-    assert [(record.levelname, record.message) for record in caplog.records] == [
-        ("INFO", f"nflverse has no {name} for {SEASON} yet")
-        for name in ("player statistics", "snap counts", "injury reports", "weekly rosters")
+    assert [(record.levelname, record.message) for record in caplog.records] == NONE_YET
+
+
+@pytest.mark.parametrize("played", [1, 4], ids=["one game", "every game"])
+def test_after_a_game_of_week_1_the_season_before_still_stands_in(
+    played: int,
+    nflverse: NflverseServer,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    nflreadpy_season(monkeypatch, SEASON)
+    nflverse.files[SCHEDULE] = frame(opening_night_rows(played))
+
+    with caplog.at_level("INFO"):
+        dataset = load(tmp_path)
+
+    logs = [log for player_logs in dataset.logs.values() for log in player_logs]
+    assert {log.season for log in logs} == {LAST}
+    games = [game for game in dataset.schedule.games if game.season == SEASON and game.played]
+    assert [game.week for game in games] == [1] * played
+    assert Projector(dataset).season_notes(SEASON) == (NOTE,)
+    assert [(record.levelname, record.message) for record in caplog.records] == NONE_YET
+
+
+def test_statistics_that_are_due_are_read_on_the_first_run_after_they_come_out(
+    nflverse: NflverseServer, tmp_path: Path
+) -> None:
+    nflverse.files[SCHEDULE] = frame(opening_night_rows())
+    cache = MemoryCache()
+
+    waiting = load(tmp_path, cache)
+
+    # It is not kept, so the next run asks nflverse again, but for the missing file alone.
+    assert cache.get(KEY, 60) is None
+    assert dataset_max_age(waiting, SEASON) == DUE_MAX_AGE
+    nflverse.files[STATS.format(SEASON)] = frame(opener_stats())
+    dataset = load(tmp_path, cache)
+    assert [log.when for log in dataset.logs["101"]][-2:] == [(LAST, 14), (SEASON, 1)]
+    assert nflverse.asked.count(STATS.format(LAST)) == 1
+    # From then on it is a dataset like any other, and says nothing of the season.
+    assert cache.get(KEY, 60) is not None
+    assert dataset_max_age(dataset, SEASON) == DATASET_MAX_AGE
+    assert Projector(dataset).season_notes(SEASON) == ()
+
+
+def test_a_dataset_kept_from_before_the_first_game_is_used_until_it_is_too_old(
+    nflverse: NflverseServer, tmp_path: Path
+) -> None:
+    cache = MemoryCache()
+    before = load(tmp_path, cache)
+    nflverse.files[SCHEDULE] = frame(opening_night_rows())
+    asked = len(nflverse.asked)
+
+    kept = load(tmp_path, cache)
+
+    assert len(nflverse.asked) == asked
+    assert dataset_max_age(before, SEASON) == DATASET_MAX_AGE
+    assert Projector(kept).season_notes(SEASON) == (NOTE,)
+
+
+def test_the_season_s_other_files_are_warned_about_once_its_statistics_are_out(
+    nflverse: NflverseServer,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    nflreadpy_season(monkeypatch, SEASON)
+    nflverse.files[SCHEDULE] = frame(opening_night_rows())
+    nflverse.files[STATS.format(SEASON)] = frame(opener_stats())
+
+    load(tmp_path)
+
+    assert [record.message.split(", so ")[0] for record in caplog.records] == [
+        f"Could not load nflverse's {name} for {SEASON}"
+        for name in ("snap counts", "injury reports", "weekly rosters")
     ]
 
 
@@ -118,6 +207,7 @@ def test_a_season_whose_schedule_is_not_out_yet_has_no_games_and_no_statistics(
     assert len(dataset.logs["101"]) == 14
 
 
+@pytest.mark.parametrize("played", [0, 1], ids=["before the first game", "after it"])
 @pytest.mark.parametrize(
     ("missing", "failure", "said"),
     [
@@ -134,9 +224,15 @@ def test_a_season_whose_schedule_is_not_out_yet_has_no_games_and_no_statistics(
         (SCHEDULE, NO_NETWORK, "Failed to resolve"),
     ],
 )
-def test_any_other_failure_before_the_first_game_is_reported_and_not_kept(
-    missing: str, failure: Failure, said: str, nflverse: NflverseServer, tmp_path: Path
+def test_any_other_failure_in_week_1_is_reported_and_not_kept(  # noqa: PLR0913, PLR0917 - the fixtures and the cases' parts
+    missing: str,
+    failure: Failure,
+    said: str,
+    played: int,
+    nflverse: NflverseServer,
+    tmp_path: Path,
 ) -> None:
+    nflverse.files[SCHEDULE] = frame(opening_night_rows(played))
     nflverse.failures[missing] = failure
     cache = MemoryCache()
 
@@ -151,13 +247,14 @@ def test_any_other_failure_before_the_first_game_is_reported_and_not_kept(
 
 
 @pytest.mark.parametrize("home_score", [24, 0])
-def test_statistics_missing_once_a_game_has_been_played_are_reported(
+def test_statistics_missing_once_a_game_of_week_2_has_been_played_are_reported(
     home_score: int, nflverse: NflverseServer, tmp_path: Path
 ) -> None:
-    rows = schedule_rows(played=1)
-    [first] = [row for row in rows if row["season"] == SEASON and row["home_score"] is not None]
+    rows = opening_night_rows(played=5)
+    played = [row for row in rows if row["season"] == SEASON and row["home_score"] is not None]
+    assert [row["week"] for row in played] == [1, 1, 1, 1, 2]
     # A game the home team did not score in has been played like any other.
-    first["home_score"] = home_score
+    played[-1]["home_score"] = home_score
     nflverse.files[SCHEDULE] = frame(rows)
     cache = MemoryCache()
 

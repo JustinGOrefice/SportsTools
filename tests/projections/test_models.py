@@ -1,4 +1,4 @@
-from sportstools.projections.models import Schedule
+from sportstools.projections.models import Dataset, Schedule
 from tests.fakes import game, log
 
 
@@ -39,3 +39,18 @@ def test_the_schedule_knows_which_weeks_have_games() -> None:
     assert schedule.has_games(2026, 1)
     assert not schedule.has_games(2026, 2)
     assert not schedule.has_games(2025, 1)
+
+
+def test_a_season_s_statistics_are_due_once_a_game_of_it_has_been_played() -> None:
+    last_season = {"1": [log(17, "KC", "DAL", season=2025)]}
+    with_first = {"1": [*last_season["1"], log(1, "KC", "DAL")]}
+    to_come = Schedule([game(17, "KC", "DAL", season=2025, played=True), game(1, "KC", "DAL")])
+    played = Schedule([game(1, "KC", "DAL", played=True), game(1, "DET", "GB")])
+
+    before = Dataset(last_season, {"1": "WR"}, to_come)
+    waiting = Dataset(last_season, {"1": "WR"}, played)
+    out = Dataset(with_first, {"1": "WR"}, played)
+
+    found = [(one.has_statistics(2026), one.statistics_due(2026)) for one in (before, waiting, out)]
+    assert found == [(False, False), (False, True), (True, False)]
+    assert before.has_statistics(2025)

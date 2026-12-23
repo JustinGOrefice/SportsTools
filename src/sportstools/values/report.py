@@ -182,6 +182,8 @@ class ValuesReport:
     week: int | None
     teams: Sequence[TeamValues]
     top: int = DEFAULT_TOP
+    # What to say of the projections while nflverse has no statistics of the season yet.
+    season_notes: Sequence[str] = ()
 
 
 def _ordinal(number: int) -> str:
@@ -368,7 +370,7 @@ def notes_for(report: ValuesReport, places: Places) -> list[str]:
         notes.append(UNSIGNED_NOTE)
     if over:
         notes.append(PICKS_NOTE)
-    return [*notes, estimates]
+    return [*notes, estimates, *report.season_notes]
 
 
 def render_text(report: ValuesReport) -> str:

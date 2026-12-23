@@ -1,5 +1,5 @@
 """Every weekly command, and the server's two watches, in week 1 of a season nflverse has no
-statistics of yet: what each one answers.
+statistics of yet: what each one answers, before the first game and the morning after it.
 
 Each command loads its data as it does for the owner, through the real `nflreadpy`, with only
 Sleeper and nflverse's download server stood in for. Nothing here is real league data.
@@ -8,6 +8,7 @@ Sleeper and nflverse's download server stood in for. Nothing here is real league
 import json
 from dataclasses import replace
 from datetime import datetime, timedelta
+from html import escape
 from pathlib import Path
 
 import pytest
@@ -25,6 +26,7 @@ from tests.new_season import (
     FRIDAY,
     KICKOFF,
     LAST,
+    NOTE,
     SCHEDULE,
     SEASON,
     STATS,
@@ -32,6 +34,9 @@ from tests.new_season import (
     frame,
     new_season_files,
     new_season_sleeper,
+    opener_stats,
+    opening_night_rows,
+    opening_night_sleeper,
     schedule_rows,
 )
 from tests.push.test_webpush import decrypt
@@ -135,6 +140,31 @@ ANSWERS = [
         ],
     ),
 ]
+COMMANDS = [argv for argv, _ in ANSWERS]
+# The commands whose answers rest on no projection, so say nothing of what those rest on.
+NO_PROJECTIONS = {"lineup", "alerts"}
+# What changes in an answer once the season's first game is over. Every other line stands.
+AFTER_THE_OPENER = {
+    "start-sit": [
+        "    QB          Quinn Backer (QB, KC)                       DAL     18.0   1.1  locked",
+        "                  - His game has started, so this slot is locked.",
+    ],
+    "trade": [
+        "Synthetic League (2027), week 1: Synthetic Squad",
+        (
+            "  A trade with Rival Manager, counted over weeks 2 to 15, because a player in it has "
+            "played in week 1."
+        ),
+        "  Worth making: it clearly adds points to your lineups.",
+    ],
+    "matchups": [
+        # Sleeper's points for the two who have played, and nothing more to come from them.
+        "  Projected score: 70.2 ± 1.8 as set and 80.3 ± 2.3 with the changes, against 30.4 ± 1.9.",
+        "    QB          Quinn Backer (QB, KC)                       DAL     31.5        scored",
+        "    RB          Rush Carrier (RB, DAL)                      @KC      6.4        scored",
+        "    WR          Wade Receiver (WR, MIA)                     BUF     17.2   1.5",
+    ],
+}
 
 
 @pytest.fixture
@@ -187,17 +217,75 @@ def test_each_weekly_command_answers_from_last_season_s_games(  # noqa: PLR0913,
     printed = capsys.readouterr()
     lines = printed.out.splitlines()
     assert [line for line in expected if line not in lines] == []
+    assert lines.count(NOTE) == (0 if argv[0] in NO_PROJECTIONS else 1)
     assert printed.err == ""
 
 
-@pytest.mark.parametrize("argv", [argv for argv, _ in ANSWERS], ids=lambda argv: argv[0])
-def test_each_weekly_command_answers_with_the_usage_model_too(
+@pytest.mark.parametrize(("argv", "expected"), ANSWERS, ids=[argv[0] for argv in COMMANDS])
+def test_each_weekly_command_still_answers_after_the_first_game(
     argv: list[str],
+    expected: list[str],
+    nflverse: NflverseServer,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    nflverse.files[SCHEDULE] = frame(opening_night_rows())
+
+    code = run(opening_night_sleeper(), settings, *argv)
+    assert code == 0
+
+    printed = capsys.readouterr()
+    lines = printed.out.splitlines()
+    now = AFTER_THE_OPENER.get(argv[0], expected)
+    assert [line for line in now if line not in lines] == []
+    assert lines.count(NOTE) == (0 if argv[0] in NO_PROJECTIONS else 1)
+    # Nothing rides on a game that is over.
+    assert "DAL at KC" not in printed.out
+    assert printed.err == ""
+
+
+@pytest.mark.parametrize("argv", COMMANDS, ids=lambda argv: argv[0])
+def test_the_note_goes_once_the_season_has_statistics(
+    argv: list[str],
+    nflverse: NflverseServer,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    nflverse.files[SCHEDULE] = frame(opening_night_rows())
+    nflverse.files[STATS.format(SEASON)] = frame(opener_stats())
+
+    code = run(opening_night_sleeper(), settings, *argv)
+    assert code == 0
+
+    out = capsys.readouterr().out
+    assert out
+    assert "no statistics" not in out
+
+
+def test_the_page_with_the_calls_and_the_waivers_says_the_note_once(
+    nflverse: NflverseServer, sleeper: FakeSleeper, settings: Settings, tmp_path: Path
+) -> None:
+    page = tmp_path / "week.html"
+
+    code = run(sleeper, settings, "start-sit", "--html", str(page))
+    assert code == 0
+
+    written = page.read_text(encoding="utf-8")
+    assert "Waiver targets" in written
+    assert written.count(escape(NOTE)) == 1
+
+
+@pytest.mark.parametrize("argv", COMMANDS, ids=lambda argv: argv[0])
+@pytest.mark.parametrize("played", [0, 1], ids=["before the first game", "after it"])
+def test_each_weekly_command_answers_with_the_usage_model_too(  # noqa: PLR0913, PLR0917 - the fixtures and the case's parts
+    argv: list[str],
+    played: int,
     nflverse: NflverseServer,
     sleeper: FakeSleeper,
     settings: Settings,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    nflverse.files[SCHEDULE] = frame(opening_night_rows(played))
     # The model is the default, and reads last season's snap counts and injury reports too.
     code = run(sleeper, replace(settings, projection_source=MODEL), *argv)
     assert code == 0
@@ -245,12 +333,34 @@ def test_a_review_of_the_new_season_says_no_week_is_finished(
     )
 
 
+@pytest.mark.parametrize("kind", [[], ["draft"], ["trades"], ["waivers"]])
+def test_a_review_waits_for_the_statistics_of_a_finished_week(
+    kind: list[str],
+    nflverse: NflverseServer,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Every game of week 1 is over. With no statistics each player would count as absent.
+    nflverse.files[SCHEDULE] = frame(opening_night_rows(played=4))
+
+    code = run(opening_night_sleeper(), settings, "review", *kind)
+    assert code == 1
+
+    assert capsys.readouterr() == (
+        "",
+        "error: no statistics of 2027 are out yet, so there is nothing to review.\n",
+    )
+
+
+@pytest.mark.parametrize("played", [0, 4], ids=["no game played", "week 1 played"])
 def test_the_backtest_replays_the_season_before(
+    played: int,
     nflverse: NflverseServer,
     sleeper: FakeSleeper,
     settings: Settings,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
+    nflverse.files[SCHEDULE] = frame(opening_night_rows(played))
     # From September its default seasons take in the new one.
     options = ["--league", LEAGUE_ID, "--leagues", "5"]
 
@@ -288,10 +398,12 @@ def test_before_the_nfl_sets_its_schedule_the_week_has_no_games(
     [
         (requests.exceptions.ConnectionError("no network"), 0, "no network"),
         (500, 0, "500 Server Error"),
-        # The first game has been played, so its statistics are not still to come.
-        (404, 1, "404 Client Error"),
+        # The same once the first game is over: only a missing file is one still to come.
+        (500, 1, "500 Server Error"),
+        # A game of week 2 has been played, so the statistics are not still to come.
+        (404, 5, "404 Client Error"),
     ],
-    ids=["no network", "a failing server", "a game played"],
+    ids=["no network", "a failing server", "a failing server after a game", "week 2 played"],
 )
 def test_any_other_failure_stops_a_command_and_says_why(  # noqa: PLR0913, PLR0917 - the fixtures and the cases' parts
     failure: int | Exception,
@@ -360,7 +472,12 @@ def test_the_digest_watch_sends_week_1_s_digest(  # noqa: PLR0913, PLR0917 - the
     assert "The week 1 digest was sent at Sun Sep 12, 10:00 AM EDT." in out
     assert "cannot be read" not in out
     [request] = push_service.requests
-    assert json.loads(decrypt(request.content))["tag"] == "digest-2027-1"
+    sent = json.loads(decrypt(request.content))
+    assert sent["tag"] == "digest-2027-1"
+    # The note comes before the leagues, so a phone that shows only the start shows it.
+    first, second = sent["body"].split("\n")
+    assert first == NOTE
+    assert second.startswith("Synthetic League: 1 change to make")
 
 
 def test_the_digest_watch_tries_again_while_nflverse_cannot_be_reached(  # noqa: PLR0913, PLR0917 - the fixtures

@@ -46,6 +46,14 @@ def finished_weeks(schedule: Schedule, season: int, first_week: int = 1) -> list
     return sorted(week for week, games in played.items() if all(games))
 
 
+def graded_weeks(dataset: Dataset, season: int, first_week: int = 1) -> list[int]:
+    """The finished weeks of a season that can be graded: none while nflverse has no
+    statistics of it, when every player would count as not having played."""
+    if not dataset.has_statistics(season):
+        return []
+    return finished_weeks(dataset.schedule, season, first_week)
+
+
 def _results(dataset: Dataset, season: int) -> dict[int, dict[str, GameLog]]:
     """What each player did in each week of a season, by week and player id."""
     results: dict[int, dict[str, GameLog]] = defaultdict(dict)
@@ -69,7 +77,7 @@ def replay_season(
     projector = Projector(window, source=source(window) if source else None)
     results = _results(window, season)
     weeks = []
-    for week in finished_weeks(window.schedule, season, first_week):
+    for week in graded_weeks(window, season, first_week):
         played = results.get(week, {})
         teams: dict[str, str | None] = {player_id: log.team for player_id, log in played.items()}
         projections = projector.source.project_week(season, week, teams)

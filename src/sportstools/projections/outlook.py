@@ -44,6 +44,15 @@ QUESTIONABLE_NOTE = (
 )
 
 
+def no_statistics_note(season: int) -> str:
+    """What each report that rests on the projections says while nflverse has no statistics of
+    its season: before the season's first game, and until they are out after it."""
+    return (
+        f"nflverse has no statistics of the {season} season yet, so the projections rest on "
+        "last season's games, and a player without any, such as a rookie, has no projection."
+    )
+
+
 @dataclass(frozen=True)
 class PlayerOutlook:
     player_id: str
@@ -132,6 +141,11 @@ class Projector:
         self.source: ProjectionSource = source or Baseline(dataset, config)
         self._spreads: dict[tuple[object, ...], SpreadModel] = {}
         self._averages: dict[tuple[int, int], Mapping[str, StatProjection]] = {}
+
+    def season_notes(self, season: int) -> tuple[str, ...]:
+        """What to say of every projection for a season: that nflverse has no statistics of it
+        yet, until it has. None after that."""
+        return () if self.dataset.has_statistics(season) else (no_statistics_note(season),)
 
     def spread_model(self, scoring: ScoringSettings, season: int, week: int) -> SpreadModel:
         """How far past projections missed under this scoring, measured before this week."""

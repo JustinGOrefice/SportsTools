@@ -95,6 +95,7 @@ export const overview: Overview = {
     },
   ],
   kept: null,
+  notes: [],
 };
 
 const quarterback = player("Quinn Backer", { position: "QB", team: "KC", game: "DAL" });

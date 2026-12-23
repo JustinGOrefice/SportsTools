@@ -100,6 +100,8 @@ class Report:
     # When the injury statuses and the projections' data were read. None when not known
     # to the caller, as in a test that has no client.
     data_age: DataAge | None = None
+    # What to say of the projections while nflverse has no statistics of the season yet.
+    season_notes: Sequence[str] = ()
 
     @property
     def freshness(self) -> list[str]:
@@ -281,7 +283,7 @@ def _text_team(team: TeamAdvice, week: int) -> str:
 def render_text(report: Report) -> str:
     """The report for the terminal, with the age of its data first."""
     sections = [_text_team(team, report.week) for team in report.teams]
-    notes = "\n".join((*report.notes, ATTRIBUTION))
+    notes = "\n".join((*report.notes, *report.season_notes, ATTRIBUTION))
     ages = report.freshness
     if ages and report.stale:
         ages[0] = f"WARNING: {ages[0]}"
@@ -432,7 +434,7 @@ def render_html(report: Report) -> str:
     """The report as one self-contained HTML page."""
     title = f"{report.title}: week {report.week} of {report.season}"
     teams = "\n".join(_html_team(team, report.week) for team in report.teams)
-    every_note = (*report.notes, *report.extra_notes, ATTRIBUTION)
+    every_note = (*report.notes, *report.extra_notes, *report.season_notes, ATTRIBUTION)
     kind = "stale" if report.stale else "soft"
     ages = "".join(
         f'<p class="{kind if place == 0 else "soft"}">{html_prose(line)}</p>'
