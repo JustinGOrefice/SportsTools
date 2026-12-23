@@ -453,13 +453,16 @@ def test_load_dataset_downloads_and_caches(tmp_path: Path, monkeypatch: pytest.M
 
     dataset = load_dataset([2025, 2026], tmp_path / "nflverse", cache)
 
+    # Snap counts and injury reports are asked for a season at a time.
     assert nflverse.calls == [
-        ("stats", [2025, 2026]),
         ("schedules", [2025, 2026]),
+        ("stats", [2025, 2026]),
         ("ids", None),
-        ("snaps", [2025, 2026]),
+        ("snaps", [2025]),
+        ("snaps", [2026]),
         ("players", None),
-        ("injuries", [2025, 2026]),
+        ("injuries", [2025]),
+        ("injuries", [2026]),
         ("rosters", [2026]),
     ]
     # nflreadpy keeps its downloads in the user's cache directory, not in memory.
@@ -475,7 +478,7 @@ def test_load_dataset_downloads_and_caches(tmp_path: Path, monkeypatch: pytest.M
     again = load_dataset([2025, 2026], tmp_path / "nflverse", cache)
 
     assert same(again, dataset)
-    assert len(nflverse.calls) == 7
+    assert len(nflverse.calls) == 9
 
 
 @pytest.mark.parametrize("failure", FAILURES)
@@ -492,7 +495,10 @@ def test_the_projections_load_without_snap_counts_when_those_fail(
 
     assert dataset.logs["101"][0].stats == {"pass_yd": 240.0}
     assert dataset.logs["101"][0].snap_share is None
-    assert f"Could not load nflverse's snap counts, so none are used: {failure}" in caplog.text
+    assert (
+        f"Could not load nflverse's snap counts for 2026, so they are left out: {failure}"
+        in caplog.text
+    )
 
 
 def test_snap_counts_are_asked_for_only_where_nflverse_has_them(
@@ -584,7 +590,7 @@ def test_a_dataset_cached_before_snap_shares_is_not_read(
 
     dataset = load_dataset([2025, 2026], tmp_path, cache)
 
-    assert len(nflverse.calls) == 7
+    assert len(nflverse.calls) == 9
     assert dataset.logs["101"][0].snap_share == 1.0
 
 
@@ -599,7 +605,7 @@ def test_a_dataset_cached_before_absences_is_not_read(
 
     dataset = load_dataset([2025, 2026], tmp_path, cache)
 
-    assert len(nflverse.calls) == 7
+    assert len(nflverse.calls) == 9
     assert dataset.absences == {(2026, 2): frozenset({"102"})}
     assert dataset_from_json(older) is None
 
@@ -618,7 +624,10 @@ def test_the_projections_load_without_injury_reports_when_those_fail(
 
     assert dataset.logs["101"][0].stats == {"pass_yd": 240.0}
     assert dataset.absences == {}
-    assert f"Could not load nflverse's injury reports, so none are used: {failure}" in caplog.text
+    assert (
+        f"Could not load nflverse's injury reports for 2026, so they are left out: {failure}"
+        in caplog.text
+    )
 
 
 def test_injury_reports_without_a_date_as_nflverse_publishes_them_from_2025_are_read(
@@ -718,7 +727,7 @@ def test_a_dataset_cached_before_injured_reserve_is_not_read(
 
     dataset = load_dataset([2025, 2026], tmp_path, cache)
 
-    assert len(nflverse.calls) == 7
+    assert len(nflverse.calls) == 9
     assert dataset.reserve == {"103": Placement(2026, 1)}
     assert dataset_from_json(older) is None
 
@@ -737,7 +746,10 @@ def test_the_projections_load_without_weekly_rosters_when_those_fail(
 
     assert dataset.logs["101"][0].stats == {"pass_yd": 240.0}
     assert dataset.reserve == {}
-    assert f"Could not load nflverse's weekly rosters, so none are used: {failure}" in caplog.text
+    assert (
+        f"Could not load nflverse's weekly rosters for 2026, so they are left out: {failure}"
+        in caplog.text
+    )
 
 
 def test_injured_reserve_dates_from_the_first_week_of_the_current_stay() -> None:

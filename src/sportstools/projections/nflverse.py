@@ -8,9 +8,10 @@ committed or passed on: it is cached in the user's cache directory, outside the 
 import logging
 import time
 from collections import defaultdict
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
+from http import HTTPStatus
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -466,62 +467,156 @@ def _download_errors() -> tuple[type[Exception], ...]:
     return (OSError, ValueError, PolarsError)
 
 
-def _load_snap_shares(nflreadpy: ModuleType, seasons: list[int]) -> dict[SnapKey, float]:
-    """The snap shares for these seasons. Empty, with a warning, when they cannot be read.
+def _not_published(error: BaseException) -> bool:
+    """Whether a download failed because nflverse has no such file: its server said 404.
+
+    nflreadpy raises the same ConnectionError for that as for a server it cannot reach,
+    from the error underneath, which holds the server's answer when there was one.
+    """
+    cause: BaseException | None = error
+    while cause is not None:
+        answer = getattr(cause, "response", None)
+        if getattr(answer, "status_code", None) == HTTPStatus.NOT_FOUND:
+            return True
+        cause = cause.__cause__
+    return False
+
+
+def _none_yet(error: Exception) -> bool:
+    """Whether a season's file could not be read because there is none to read yet.
+
+    Beside a 404, nflreadpy refuses to ask for some files of a season after its own current
+    one, which changes on the Thursday after Labor Day. That ValueError is raised on its
+    own, where the one for a file it cannot read comes from another error.
+    """
+    return _not_published(error) or (isinstance(error, ValueError) and error.__cause__ is None)
+
+
+def _not_started(schedule_rows: Iterable[Row], season: int) -> bool:
+    """Whether the schedule shows none of the season's games played, as before its first
+    game, or before the NFL has set its schedule."""
+    return not any(
+        row.get("season") == season and row.get("home_score") is not None for row in schedule_rows
+    )
+
+
+def _load_stats(nflreadpy: ModuleType, seasons: list[int], not_started: int | None) -> Any:
+    """nflverse's frame of player statistics for these seasons, the newest last.
+
+    nflverse publishes a season's statistics once games are played, so the newest season has
+    no rows yet, and the earlier ones are all there is, when its file is missing and it is
+    `not_started`. Every other failure is raised: a file missing once a game has been played,
+    or for an earlier season, is not one that is still to come.
+    """
+    earlier = seasons[:-1]
+    try:
+        return nflreadpy.load_player_stats(seasons)
+    except ConnectionError as error:
+        if not earlier or seasons[-1] != not_started or not _not_published(error):
+            raise
+    # nflreadpy keeps each season's file as it reads it, so the earlier ones are not downloaded
+    # again. This fails if the one missing was one of them.
+    stats = nflreadpy.load_player_stats(earlier)
+    logger.info("nflverse has no player statistics for %d yet", not_started)
+    return stats
+
+
+def _load_each_season(
+    name: str, load: Callable[[list[int]], Any], seasons: Iterable[int], not_started: int | None
+) -> list[Any]:
+    """What `load` reads of nflverse's `name` for each season that can be read.
+
+    nflreadpy refuses the whole call when one season cannot be read, so each season is asked
+    for alone and the others are kept. A season left out is warned about, unless it has not
+    started and there is nothing to read yet.
+    """
+    frames = []
+    for season in seasons:
+        try:
+            frames.append(load([season]))
+        except _download_errors() as error:
+            if season == not_started and _none_yet(error):
+                logger.info("nflverse has no %s for %d yet", name, season)
+                continue
+            logger.warning(
+                "Could not load nflverse's %s for %d, so they are left out: %s", name, season, error
+            )
+    return frames
+
+
+def _rows(frames: Iterable[Any]) -> Iterator[Row]:
+    """The rows of several of nflverse's frames, one after another."""
+    for frame in frames:
+        yield from frame.iter_rows(named=True)
+
+
+def _load_snap_shares(
+    nflreadpy: ModuleType, seasons: list[int], not_started: int | None
+) -> dict[SnapKey, float]:
+    """The snap shares for these seasons, without those of a season that cannot be read.
 
     Only the usage model reads snap shares, and it works without them, so a season
     without snap counts does not stop the projections.
     """
-    wanted = [season for season in seasons if season >= SNAP_FIRST_SEASON]
-    if not wanted:
+    frames = _load_each_season(
+        "snap counts",
+        lambda asked: nflreadpy.load_snap_counts(asked).select(SNAP_COLUMNS),
+        [season for season in seasons if season >= SNAP_FIRST_SEASON],
+        not_started,
+    )
+    if not frames:
         return {}
     try:
-        snap_counts = nflreadpy.load_snap_counts(wanted).select(SNAP_COLUMNS)
         players = nflreadpy.load_players().select(PLAYER_COLUMNS)
     except _download_errors() as error:
-        logger.warning("Could not load nflverse's snap counts, so none are used: %s", error)
+        logger.warning(
+            "Could not load nflverse's table of players, so no snap counts are used: %s", error
+        )
         return {}
-    return snap_shares(snap_counts.iter_rows(named=True), players.iter_rows(named=True))
+    return snap_shares(_rows(frames), players.iter_rows(named=True))
 
 
-def _load_injuries(nflreadpy: ModuleType, seasons: list[int]) -> list[Row]:
-    """The injury reports for these seasons. Empty, with a warning, when they cannot be read.
+def _load_injuries(nflreadpy: ModuleType, seasons: list[int], not_started: int | None) -> list[Row]:
+    """The injury reports for these seasons, without those of a season that cannot be read.
 
     Only the usage model reads them, to hand an absent player's chances to his
     teammates, and it works without them.
     """
-    wanted = [season for season in seasons if season >= INJURY_FIRST_SEASON]
-    if not wanted:
-        return []
-    try:
-        loaded = nflreadpy.load_injuries(wanted)
+
+    def load(asked: list[int]) -> Any:
+        loaded = nflreadpy.load_injuries(asked)
         changed = [INJURY_CHANGED] if INJURY_CHANGED in loaded.columns else []
-        reports = loaded.select([*INJURY_COLUMNS, *changed])
-    except _download_errors() as error:
-        logger.warning("Could not load nflverse's injury reports, so none are used: %s", error)
-        return []
-    return list(reports.iter_rows(named=True))
+        return loaded.select([*INJURY_COLUMNS, *changed])
+
+    wanted = [season for season in seasons if season >= INJURY_FIRST_SEASON]
+    return list(_rows(_load_each_season("injury reports", load, wanted, not_started)))
 
 
-def _load_rosters(nflreadpy: ModuleType, seasons: list[int]) -> list[Row]:
+def _load_rosters(nflreadpy: ModuleType, seasons: list[int], not_started: int | None) -> list[Row]:
     """The weekly rosters for the latest of these seasons, the only one whose injured
-    reserve the commands use. Empty, with a warning, when they cannot be read.
+    reserve the commands use. Empty when they cannot be read.
     """
-    try:
-        rosters = nflreadpy.load_rosters_weekly(seasons[-1:]).select(ROSTER_COLUMNS)
-    except _download_errors() as error:
-        logger.warning("Could not load nflverse's weekly rosters, so none are used: %s", error)
-        return []
-    return list(rosters.iter_rows(named=True))
+    return list(
+        _rows(
+            _load_each_season(
+                "weekly rosters",
+                lambda asked: nflreadpy.load_rosters_weekly(asked).select(ROSTER_COLUMNS),
+                seasons[-1:],
+                not_started,
+            )
+        )
+    )
 
 
 def load_dataset(
     seasons: list[int], cache_dir: Path, cache: Cache, *, clock: Callable[[], float] = time.time
 ) -> Dataset:
-    """Download, or read from the cache, what the projections need for these seasons.
+    """Download, or read from the cache, what the projections need for these seasons, in
+    order.
 
-    The dataset says when it was built. Raises NflverseError if a download fails or
-    cannot be read.
+    The dataset says when it was built. Until the latest season's first game it may have no
+    statistics, and the dataset then holds its schedule and the seasons before. Raises
+    NflverseError if a download fails otherwise or cannot be read.
     """
     # The 4 marks the cached shape that holds snap shares, absences and injured reserve.
     key = f"nflverse-dataset:4:{','.join(str(season) for season in seasons)}"
@@ -536,8 +631,10 @@ def load_dataset(
 
     update_config(cache_mode="filesystem", cache_dir=cache_dir)
     try:
-        stats = nflreadpy.load_player_stats(seasons).select(STAT_FRAME_COLUMNS)
         schedules = nflreadpy.load_schedules(seasons).select(SCHEDULE_COLUMNS)
+        schedule_rows = list(schedules.iter_rows(named=True))
+        not_started = seasons[-1] if _not_started(schedule_rows, seasons[-1]) else None
+        stats = _load_stats(nflreadpy, seasons, not_started).select(STAT_FRAME_COLUMNS)
         ids = nflreadpy.load_ff_playerids().select("gsis_id", "sleeper_id")
     except _download_errors() as error:
         # The page or command says why in words, where an error of polars' own would
@@ -545,11 +642,11 @@ def load_dataset(
         raise NflverseError(f"Could not load the nflverse data: {error}") from error
     dataset = build_dataset(
         stats.iter_rows(named=True),
-        schedules.iter_rows(named=True),
+        schedule_rows,
         ids.iter_rows(named=True),
-        _load_snap_shares(nflreadpy, seasons),
-        injury_rows=_load_injuries(nflreadpy, seasons),
-        roster_rows=_load_rosters(nflreadpy, seasons),
+        _load_snap_shares(nflreadpy, seasons, not_started),
+        injury_rows=_load_injuries(nflreadpy, seasons, not_started),
+        roster_rows=_load_rosters(nflreadpy, seasons, not_started),
     )
     cache.set(key, dataset_to_json(dataset))
     return replace(dataset, fetched_at=datetime.fromtimestamp(fetched_at, UTC))

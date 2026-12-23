@@ -1,0 +1,240 @@
+"""The first week of the 2027 season, before nflverse has any statistics of it.
+
+It has a stand-in for nflverse's download server, which the real `nflreadpy` asks, so a file
+that is not there fails as it does at nflverse, and a made-up league in week 1. Nothing here
+is real league data or a real result, and nothing calls an outside service.
+"""
+
+import io
+from collections.abc import Mapping
+from datetime import datetime, timedelta
+from http import HTTPStatus
+from pathlib import PurePosixPath
+from typing import Any
+from urllib.parse import urlsplit
+
+import polars as pl
+import pytest
+from nflreadpy.downloader import get_downloader
+from requests import PreparedRequest, Response, Session
+from requests.adapters import BaseAdapter
+
+from sportstools.projections.nflverse import (
+    INJURY_COLUMNS,
+    ROSTER_COLUMNS,
+    SNAP_COLUMNS,
+    STAT_COLUMNS,
+    STAT_FRAME_COLUMNS,
+)
+from sportstools.promos.models import PENNSYLVANIA
+from tests.fakes import LEAGUE_ID, USER_ID, FakeSleeper, league_json, set_week
+from tests.waivers.builders import waiver_dataset, waiver_sleeper
+
+SEASON = 2027
+# The seasons before it whose files nflverse has, the last one's at the end.
+EARLIER = (2025, 2026)
+LAST = EARLIER[-1]
+# Every game of week 1 kicks off at 1:00 PM in Pennsylvania on Sunday 12 September 2027.
+KICKOFF = datetime(2027, 9, 12, 13, tzinfo=PENNSYLVANIA)
+FRIDAY = KICKOFF - timedelta(days=2, hours=1)
+
+SCHEDULE = "games.parquet"
+PLAYER_IDS = "db_playerids.csv"
+STATS = "stats_player_week_{}.parquet"
+SNAPS = "snap_counts_{}.parquet"
+INJURIES = "injuries_{}.parquet"
+ROSTERS = "roster_weekly_{}.parquet"
+PLAYERS = "players.parquet"
+
+# A player with no games behind him: a rookie on the made-up team's bench.
+ROOKIE = "301"
+TEAMS = [("KC", "DAL"), ("MIA", "BUF"), ("DET", "GB"), ("SEA", "NYJ")]
+
+
+class NflverseServer(BaseAdapter):
+    """nflverse's download server. It answers 404 for a file it does not have."""
+
+    def __init__(self, files: Mapping[str, pl.DataFrame]) -> None:
+        super().__init__()
+        # Each file by the last part of its address.
+        self.files = dict(files)
+        # The status to answer a file's request with, or the error to fail it with.
+        self.failures: dict[str, int | Exception] = {}
+        self.asked: list[str] = []
+
+    def send(self, request: PreparedRequest, *_: Any, **__: Any) -> Response:
+        name = PurePosixPath(urlsplit(str(request.url)).path).name
+        self.asked.append(name)
+        failure = self.failures.get(name)
+        if isinstance(failure, Exception):
+            raise failure
+        response = Response()
+        response.request, response.url = request, str(request.url)
+        found = HTTPStatus.OK if name in self.files else HTTPStatus.NOT_FOUND
+        status = HTTPStatus(failure or found)
+        response.status_code, response.reason = status, status.phrase
+        body = io.BytesIO()
+        if status == HTTPStatus.OK:
+            frame = self.files[name]
+            (frame.write_csv if name.endswith(".csv") else frame.write_parquet)(body)
+            body.seek(0)
+        response.raw = body
+        return response
+
+    def close(self) -> None:
+        """A stand-in has no connection to close."""
+
+    def install(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Have nflreadpy ask this server in place of nflverse's."""
+        session = Session()
+        session.mount("https://", self)
+        monkeypatch.setattr(get_downloader(), "session", session)
+
+
+def gsis(player_id: str) -> str:
+    """The made-up nflverse id of a player, by his Sleeper id."""
+    return f"00-0000{player_id}"
+
+
+def pfr(player_id: str) -> str:
+    return f"Player{player_id}"
+
+
+def stat_rows(season: int) -> list[dict[str, Any]]:
+    """What each player of the waiver tests did in 14 weeks of a season, the same in each.
+
+    He has the passes, carries and targets the usage model reads as well.
+    """
+    dataset = waiver_dataset()
+    rows = []
+    for player_id, logs in dataset.logs.items():
+        for log in logs:
+            stats = {STAT_COLUMNS[name]: amount for name, amount in log.stats.items()}
+            chances = {
+                "attempts": stats.get("passing_yards", 0.0) / 7,
+                "carries": stats.get("rushing_yards", 0.0) / 4.5,
+                "targets": stats.get("receptions", 0.0) * 1.5,
+            }
+            game = {
+                "player_id": gsis(player_id),
+                "position": dataset.positions[player_id],
+                "season": season,
+                "week": log.week,
+                "season_type": "REG",
+                "team": log.team,
+                "opponent_team": log.opponent,
+            }
+            rows.append(dict.fromkeys(STAT_FRAME_COLUMNS, 0.0) | stats | chances | game)
+    return rows
+
+
+def schedule_row(season: int, week: int, home: str, away: str, *, played: bool) -> dict[str, Any]:
+    start = KICKOFF + timedelta(weeks=week - 1) - timedelta(days=364 * (SEASON - season))
+    # The books have lines for the games played and for week 1, not for the weeks after it.
+    lined = played or week == 1
+    return {
+        "season": season,
+        "week": week,
+        "game_type": "REG",
+        "gameday": start.date().isoformat(),
+        "gametime": "13:00",
+        "home_team": home,
+        "away_team": away,
+        "home_score": 24 if played else None,
+        "spread_line": 3.0 if lined else None,
+        "total_line": 45.0 if lined else None,
+    }
+
+
+def schedule_rows(played: int = 0) -> list[dict[str, Any]]:
+    """The earlier seasons' games, all played, and the new one's, the first `played` of them."""
+    games = [(week, home, away) for week in range(1, 18) for home, away in TEAMS]
+    rows = [schedule_row(season, *game, played=True) for season in EARLIER for game in games]
+    return rows + [
+        schedule_row(SEASON, *game, played=number < played) for number, game in enumerate(games)
+    ]
+
+
+def frame(rows: list[dict[str, Any]]) -> pl.DataFrame:
+    return pl.DataFrame(rows, infer_schema_length=None)
+
+
+def snap_rows(season: int) -> list[dict[str, Any]]:
+    """Every player on the field for four plays in five of each of his games."""
+    return [
+        dict(zip(SNAP_COLUMNS, (season, log.week, "REG", pfr(player_id), 0.8), strict=True))
+        for player_id, logs in waiver_dataset().logs.items()
+        for log in logs
+    ]
+
+
+def injury_row(season: int, week: int, player_id: str) -> dict[str, Any]:
+    """A player the week's injury report lists as out."""
+    values = (season, week, "REG", "DAL", gsis(player_id), "Out")
+    return dict(zip(INJURY_COLUMNS, values, strict=True))
+
+
+def new_season_files() -> dict[str, pl.DataFrame]:
+    """nflverse's files before the season's first game: its schedule is out, and nothing
+    else of it is."""
+    files = {SCHEDULE: frame(schedule_rows())}
+    for season in EARLIER:
+        files[STATS.format(season)] = frame(stat_rows(season))
+        files[SNAPS.format(season)] = frame(snap_rows(season))
+        # Rush Carrier missed week 15 hurt, and Hurt Runner ended on injured reserve.
+        files[INJURIES.format(season)] = frame([injury_row(season, 15, "102")])
+        reserve = (season, 17, "REG", gsis("107"), "RES", "R01")
+        files[ROSTERS.format(season)] = frame([dict(zip(ROSTER_COLUMNS, reserve, strict=True))])
+    players = sorted({*waiver_dataset().logs, ROOKIE})
+    ids = [{"gsis_id": gsis(one), "sleeper_id": int(one), "pfr_id": pfr(one)} for one in players]
+    return files | {PLAYER_IDS: frame(ids), PLAYERS: frame(ids)}
+
+
+def new_season_sleeper() -> FakeSleeper:
+    """The waiver tests' league in week 1 of the new season.
+
+    The rival has three of its free agents. The user has a rookie on the bench and nobody
+    at FLEX. Nobody has played, so every record is 0-0.
+    """
+    fake = waiver_sleeper()
+    routes = fake.routes
+    set_week(fake, 1)
+    routes["/state/nfl"] |= {
+        "season": str(SEASON),
+        "league_season": str(SEASON),
+        "league_create_season": str(SEASON),
+        "previous_season": str(LAST),
+        "season_start_date": "2027-09-09",
+    }
+    routes["/players/nfl"][ROOKIE] = routes["/players/nfl"]["202"] | {
+        "player_id": ROOKIE,
+        "first_name": "Rookie",
+        "last_name": "Runner",
+        "full_name": "Rookie Runner",
+        "team": "DET",
+        "years_exp": 0,
+    }
+    league = league_json(season=str(SEASON))
+    league["settings"] = league["settings"] | {"playoff_teams": 2}
+    routes[f"/user/{USER_ID}/leagues/nfl/{SEASON}"] = [league]
+    routes[f"/league/{LEAGUE_ID}"] = league
+    routes[f"/league/{LEAGUE_ID}/winners_bracket"] = [{"r": 1, "m": 1, "t1": 1, "t2": 2, "p": 1}]
+    mine, rival = routes[f"/league/{LEAGUE_ID}/rosters"]
+    mine["starters"][3] = "0"
+    mine["players"].append(ROOKIE)
+    rival |= {"players": ["201", "202", "203"], "starters": ["0", "202", "201", "203", "0"]}
+    for roster in (mine, rival):
+        roster["settings"] = dict.fromkeys(roster["settings"], 0)
+    for week in range(1, 15):
+        routes[f"/league/{LEAGUE_ID}/matchups/{week}"] = [
+            {
+                "roster_id": roster["roster_id"],
+                "matchup_id": 1,
+                "points": 0.0,
+                "starters": roster["starters"],
+                "players": roster["players"],
+                "players_points": {},
+            }
+            for roster in (mine, rival)
+        ]
+    return fake

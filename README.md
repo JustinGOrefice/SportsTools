@@ -182,10 +182,17 @@ nflverse's snap counts, which start in 2012, and nflverse's table of players to 
 them, and nflverse's injury reports, which start in 2009. A past week counts the players
 its report listed as out or doubtful before kickoff. The waiver targets read nflverse's
 weekly rosters for this season, to know which week each player on injured reserve went on
-it. If the snap counts, the injury reports or the weekly rosters cannot be loaded, the
+it. If a season's snap counts, injury reports or weekly rosters cannot be loaded, the
 commands carry on without them. The downloads are kept for up to a day in your user cache
 directory, outside the repository, and what is built from them for six hours, so the
 first run after that is slower than the rest.
+
+nflverse publishes a season's statistics once games are played. Until its schedule shows
+one of the season's games played, a file of statistics that is not there yet is no error:
+the commands and the web app work from last season's games, which count at half weight,
+and a player who had none, such as a rookie, has no projection. The reviews say that no
+week is finished yet. Once a game has been played, statistics still missing are an error,
+as they are at any time when nflverse cannot be reached or a past season's are missing.
 
 ## Start/sit
 
