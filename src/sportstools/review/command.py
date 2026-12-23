@@ -47,7 +47,8 @@ def add_review_command(
         help=f"what to review: {LINEUPS}, the lineup you set each week against the best there "
         f"was and the tool's own, or {DRAFT}, each pick your team made against the going rate and "
         f"what was still on the board, {TRADES}, what each side of your trades got afterwards, or "
-        f"{WAIVERS}, what the players you picked up and dropped did next (default: %(default)s)",
+        f"{WAIVERS}, what the players you picked up and dropped did next, and what the waiver "
+        "claims in each league went for (default: %(default)s)",
     )
     review.add_argument(
         "--week",

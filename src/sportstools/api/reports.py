@@ -994,7 +994,7 @@ class RosterTableOut(Schema):
 
 
 class RosterSectionOut(Schema):
-    """One draft, trade or waiver move, as the command prints it."""
+    """One draft, trade or waiver move, or a league's claims, as the command prints it."""
 
     heading: str
     # What it came to, in sentences, before its tables.

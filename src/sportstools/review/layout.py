@@ -3,15 +3,17 @@
 `sportstools review draft`, `review trades` and `review waivers` print each league's
 drafts, trades or moves as indented text with tables in it. A page shows the same words
 in parts: a section for each draft, trade or move, with its sentences, its tables and what
-else it brought. The web app and the HTML report both show this layout, and its words are
-the report modules' own.
+else it brought. A league with a waiver budget has a section before its moves for what every
+claim in it went for. The web app and the HTML report both show this layout, and its words
+are the report modules' own.
 """
 
 from collections.abc import Sequence
 from dataclasses import dataclass
 
 from sportstools.projections.nflverse import ATTRIBUTION
-from sportstools.review import draft_report, trade_report, waiver_report
+from sportstools.review import claim_report, draft_report, trade_report, waiver_report
+from sportstools.review.claims import summarize_claims
 from sportstools.review.draft_review import DraftReview, DraftsReview, TeamDrafts
 from sportstools.review.report import graded_line
 from sportstools.review.trade_review import TeamTrades, TradesReview
@@ -34,7 +36,7 @@ class Table:
 
 @dataclass(frozen=True)
 class Section:
-    """One draft, trade or waiver move."""
+    """One draft, trade or waiver move, or what a league's waiver claims went for."""
 
     heading: str
     # What it came to, in sentences, before its tables.
@@ -156,7 +158,20 @@ def _move_section(move: Move, roster: int, team: TeamWaivers) -> Section:
         rows = [list(waiver_report.pickup_cells(pickup)) for pickup in move.adds]
         tables.append(Table(None, list(waiver_report.PICKUP_COLUMNS), rows))
     dropped = waiver_report.drops_line(move)
-    return Section(heading, [], tables, [dropped] if dropped else [])
+    lines = waiver_report.next_bid_lines(move, roster, team.names)
+    return Section(heading, lines, tables, [dropped] if dropped else [])
+
+
+def _claims_sections(team: TeamWaivers, roster: int) -> list[Section]:
+    """What every claim in the league went for: one section, or none without a claim."""
+    summary = summarize_claims(team.claims, roster)
+    if summary is None:
+        return []
+    rows = [list(cells) for cells in claim_report.rows(team.claims, roster, team.names)]
+    table = Table(None, list(claim_report.CLAIM_COLUMNS), rows)
+    rest = claim_report.rest_line(team.claims)
+    lines = claim_report.summary_lines(summary)
+    return [Section(claim_report.TITLE, lines, [table], [rest] if rest else [])]
 
 
 def _waiver_team(team: TeamWaivers) -> TeamLayout:
@@ -167,7 +182,10 @@ def _waiver_team(team: TeamWaivers) -> TeamLayout:
         team.entry,
         None,
         waiver_report.team_lines(summary, team.out_after),
-        [_move_section(move, roster, team) for move in team.moves],
+        [
+            *_claims_sections(team, roster),
+            *(_move_section(move, roster, team) for move in team.moves),
+        ],
         _closing(waiver_report.KEEPER_NOTE, team.entry),
     )
 

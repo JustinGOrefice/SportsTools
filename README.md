@@ -51,7 +51,7 @@ uv run sportstools age-curves    # fit again the age curves a dynasty league's v
 uv run sportstools review        # how the lineups you set did, week by week
 uv run sportstools review draft  # how the picks you drafted have turned out
 uv run sportstools review trades # what each side of your trades got afterwards
-uv run sportstools review waivers  # what the players you picked up and dropped did next
+uv run sportstools review waivers  # what your pickups and drops did next, and what claims went for
 uv run sportstools promos        # the best play for each sportsbook promotion you have
 uv run sportstools smart-bets    # the prices at your books that beat the fair price
 uv run sportstools check-estimate  # measure the estimate for a line with one side (spends credits)
@@ -1046,7 +1046,8 @@ Synthetic League (2026), week 15: Synthetic Squad
   a team each week, is not counted, and neither is a team nobody manages, with no owner
   and no co-owner, since it cannot bid. Each team's budget left is the league's budget
   less what Sleeper says the team has used. Beyond that the bid knows nothing about how
-  your league bids, or about the seasons after this one.
+  your league bids, or about the seasons after this one. [`review waivers`](#waiver-moves)
+  shows what your league's claims have gone for.
 - **Sleeper's trending adds** are not mixed into the points. They settle ties and are given
   as a reason. The most-added free agents the projections do not rate are listed apart,
   because a wave of adds is often the first sign of a change in a player's role.
@@ -1386,7 +1387,8 @@ The output holds your real league data, so it should not be committed or posted 
 `sportstools review` looks back at your own decisions: the lineups you set, with
 `review draft` the picks your team made in [the draft](#the-draft), with `review trades`
 what each side of [your trades](#trades) got afterwards, and with `review waivers` what
-the players you [picked up and dropped](#waiver-moves) did next.
+the players you [picked up and dropped](#waiver-moves) did next, and what the waiver claims
+in each league went for.
 
 For every finished week of the season it sets your lineup beside two others made from the
 same players: the best lineup there was, picked with the results in hand, and the lineup
@@ -1581,8 +1583,9 @@ output holds your real league data, so it should not be committed or posted anyw
 ### Waiver moves
 
 `sportstools review waivers` grades each waiver claim and free-agent move your team made
-on what the players did next, and lists the claims that failed. With made-up players, and
-some rows left out:
+on what the players did next, and lists the claims that failed. In a league with a waiver
+budget it also shows what every team's claims went for, so you can see how the league bids.
+With made-up players, and some rows left out:
 
 ```
 Review of your teams' waiver claims and free-agent moves in 2026
@@ -1592,6 +1595,13 @@ Synthetic League (2026): Synthetic Squad
   Your team made 2 moves that went through, picking up 2 players and dropping 1, for $15 of waiver budget. 1 claim failed.
   The players you picked up scored 86.00 points in your lineup. Since the moves, wherever they played, the players you picked up scored 123.00 and the players you dropped 0.00: +123.00 to you.
   With the results in hand, 1 of your 2 graded pickups was the best free agent at his position, and a free agent of the same position outscored the other 1.
+
+  What the waiver claims in the league went for
+    2 waiver claims went through in the league, 1 of them yours. The median winning bid was $25, and the highest $35.
+    Sleeper lists another team's bid for the same player on 1 of them, and the gap between the winning bid and the next was $5.
+      Player             Week  Winning bid  Who won him, and the next bid
+      Sore Catcher (WR)     9          $35  Rival Manager, over $30 by you
+      Deep Reserve (TE)     3          $15  you, with no other bid listed
 
   Week 6 free-agent move, graded on weeks 6 to 14.
       Pickup                              In the lineup  Weeks started  Since the move  Best free agent at his position since
@@ -1620,6 +1630,22 @@ Synthetic League (2026): Synthetic Squad
   putting him there. Hindsight again.
 - **Failed claims** are listed with the bid, the claim that took the player where another
   did and whose it was, Sleeper's note on why, and what the player scored since.
+- **What the claims went for** counts every waiver claim that went through in the league, in
+  the weeks read, yours among them: the median winning bid, the highest, where the middle
+  half lies and how many went for $0. It says how many had another team bidding for the same
+  player and the median gap to that bid, and gives the median for each position with at
+  least 5 claims. The table has the 15 dearest. A league without a waiver budget has no bids,
+  so it has none of this.
+- **The next bid** is the highest one Sleeper lists from another team for the same player,
+  settled at the same time, that was no higher than the winning bid. On a claim of yours
+  that went through, the review says what would have been enough: "The next bid was Rival
+  Manager's $12, so $13 would have won him." That is hindsight, and a lower bid could also
+  have changed which of your claims was settled first. When the next bid was the same as
+  yours, Sleeper's own order decided, and its transactions do not give that, so nothing is
+  said about what would have won him. A higher bid can fail too, for want of a roster spot or
+  of budget: it is named apart, with what Sleeper says about it. Sleeper can list a bid under
+  the week after the claim it lost to, so on the latest week read a next bid can be missing
+  until the following week is over.
 - **Which weeks.** A week counts when its first game kicked off after the move went
   through. A week of the playoffs without a game counts for nothing. Once your team is out
   of the league, as in a league that cuts a team each week, nothing later counts on any
@@ -2873,9 +2899,9 @@ code the command line runs, so the two cannot disagree:
   falls back to the season's first. Draft, Trades and Waivers have what `review draft`,
   `review trades` and `review waivers` print, for every league: each pick against its
   going rate and what was still on the board, what each side of a trade got, and what
-  each pickup and drop did next. Each tab reviews the latest season you have leagues in,
-  and keeps the season you pick as you change tabs. Lineups also reviews one finished
-  week alone.
+  each pickup and drop did next, with what the waiver claims in the league went for. Each
+  tab reviews the latest season you have leagues in, and keeps the season you pick as you
+  change tabs. Lineups also reviews one finished week alone.
 - **Backtest.** The last backtest run, from this page or from the command line, with its
   calibration chart and tables. "Run the backtest" runs it with the defaults, which takes
   a few minutes.
@@ -3382,7 +3408,7 @@ under `/api`, described at `/api/openapi.json`:
 | `/api/review` | The lineups you set in one league of a season (`?league=`, the first if left out), against the best and the tool's own |
 | `/api/review/draft` | The picks your teams made in a season's drafts |
 | `/api/review/trades` | What each side of your teams' trades got afterwards |
-| `/api/review/waivers` | What the players your teams picked up and dropped did next |
+| `/api/review/waivers` | What the players your teams picked up and dropped did next, and what each league's waiver claims went for |
 | `/api/promos` | The promotions, from the prices last read |
 | `/api/promos/same-game` | What a price is worth for a listed same-game parlay (`?promotion=`, `number=`, `price=` and `pair=`), from the prices last read |
 | `/api/smart-bets` | The smart bets, from the prices last read |
