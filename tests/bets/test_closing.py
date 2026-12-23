@@ -500,6 +500,29 @@ def test_a_same_game_parlay_gets_no_closing_price_from_its_legs() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "dead",
+    [
+        # Who wins the first half, and a spread logged without its line.
+        {"market": "h2h_h1"},
+        {"market": "spreads", "point": None},
+    ],
+)
+def test_a_parlay_with_a_leg_no_close_is_read_for_has_no_leg_read(dead: dict[str, Any]) -> None:
+    held = parlay(leg(), lions(**dead))
+
+    assert not capturable(held)
+    # Its other leg's close would cost credits and count for nothing.
+    assert targets(held) == []
+    assert parlay_waiting(held, steps=COMMANDS) == (
+        "No closing price is read for one of its legs: that needs a moneyline, a spread, a "
+        "total, an alternate line or a player prop, with its line."
+    )
+    # With a leg still to match, the parlay waits for it as before.
+    waiting = parlay(leg(), count=2)
+    assert [target.leg for target in targets(waiting)] == [0]
+
+
 def test_a_capture_of_a_leg_keeps_its_close_on_the_leg() -> None:
     two = parlay(leg(), lions())
     events = [game(book("fanduel", chiefs(moneyline(-170, 150))))]
@@ -572,13 +595,13 @@ def test_a_parlay_whose_leg_s_line_moved_has_no_closing_price() -> None:
 def test_a_parlay_still_to_be_matched_says_how_many_legs_are_in() -> None:
     assert parlay_waiting(parlay(leg(), count=3), steps=COMMANDS) == (
         "1 of its 3 legs are matched to a game. Add the rest with `sportstools bets leg` so "
-        "it can get a closing price."
+        "it can get a closing price. A parlay with two legs on one game gets none."
     )
     # Where the legs are matched on a page, the line names the page's step instead.
     on_a_page = replace(COMMANDS, match_rest="Match the rest under the bet")
     assert parlay_waiting(parlay(leg(), count=3), steps=on_a_page) == (
         "1 of its 3 legs are matched to a game. Match the rest under the bet so it can get a "
-        "closing price."
+        "closing price. A parlay with two legs on one game gets none."
     )
     assert parlay_waiting(parlay(leg_count=None), steps=COMMANDS) is None
     assert parlay_waiting(bet(), steps=COMMANDS) is None
@@ -808,6 +831,16 @@ def test_an_alternate_line_is_read_with_its_game_s_main_line_unless_that_is_read
     assert prop_reads(wanted[3:], {"americanfootball_nfl": ["h2h", "totals"]}) == [
         PropRead("americanfootball_nfl", OTHER_GAME, ("alternate_totals",))
     ]
+
+
+def test_a_leg_in_another_sport_is_read_in_its_own() -> None:
+    scorer = {"market": "player_points", "selection": "Over", "player": "Made-up Scorer"}
+    mixed = parlay(leg(), lions(**scorer, point=9.5, sport="basketball_nba"))
+
+    found = targets(mixed)
+
+    assert [target.sport for target in found] == ["americanfootball_nfl", "basketball_nba"]
+    assert prop_reads(found) == [PropRead("basketball_nba", OTHER_GAME, ("player_points",))]
 
 
 @pytest.mark.parametrize(

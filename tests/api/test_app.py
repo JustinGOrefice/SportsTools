@@ -1007,7 +1007,7 @@ def test_exposure_sends_a_parlay_still_to_match_to_the_bets_page(
     # The legs are matched on the Bets page, which this page names in place of a command.
     assert parlay["items"][-1]["text"] == (
         "0 of its 2 legs are matched to a game. Match the rest on the Bets page so it can get "
-        "a closing price."
+        "a closing price. A parlay with two legs on one game gets none."
     )
 
 
@@ -1214,6 +1214,7 @@ def test_the_openapi_description_lists_the_reports(client: TestClient) -> None:
         "/api/promos/prices",
         "/api/promos/same-game",
         "/api/promos/same-game/log",
+        "/api/promos/log",
         "/api/smart-bets",
         "/api/smart-bets/prices",
         "/api/bets",

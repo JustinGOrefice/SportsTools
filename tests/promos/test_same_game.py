@@ -1,6 +1,7 @@
 """Same-game parlays to look up for a parlay boost. Every game and price here is made up."""
 
 import math
+import shlex
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
@@ -19,6 +20,7 @@ from sportstools.promos.report import (
     check_lines,
     how_to_check,
     log_command,
+    log_values,
     render_text,
     sections,
 )
@@ -574,11 +576,25 @@ def test_the_log_command_logs_the_parlay_as_placed() -> None:
     assert log_command(found, entry) == (
         "uv run sportstools bets add --book fanduel --event 'Away Team at Home Team' "
         "--kickoff 2026-12-13T16:00 --market parlay --legs 2 --pick 'Away Team +3.5 + Under 44.5' "
-        "--odds +250 --boost 50 --boost-cap 10 --stake 8.00 --note 'same-game parlay'"
+        "--odds +250 --boost 50 --boost-cap 10 --stake 8.00 "
+        "--note 'same-game parlay for Test promotion'"
     )
     uncapped = boost()
     _, plain = checked(uncapped, 250)
     assert "--boost-cap" not in log_command(plain, uncapped)
+
+
+def test_a_promotion_s_name_is_noted_on_one_line_whatever_is_in_it() -> None:
+    # As promos.toml escapes a line break and quotation marks.
+    entry = boost(name=r"The app's\n  $5 \"any game\" boost")
+    _, found = checked(entry, 250)
+    note = 'same-game parlay for The app\'s $5 "any game" boost'
+
+    command = log_command(found, entry)
+
+    assert "\n" not in command
+    assert shlex.split(command)[-2:] == ["--note", note]
+    assert log_values(found, entry)["notes"] == note
 
 
 def test_a_three_leg_parlay_is_reported_and_logged_with_its_three_legs() -> None:

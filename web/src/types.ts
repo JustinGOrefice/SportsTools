@@ -474,6 +474,37 @@ export interface SameGamePair {
   number: number;
   /** The pair as the report names it. */
   pair: string;
+  /** That it is in the log already for this promotion, or null when it is not. */
+  logged: string | null;
+}
+
+/** A bet recommended for a promotion, with what the form that logs it starts from. */
+export interface Play {
+  /** Where the promotion it is for is in the page's `promotions`. */
+  section: number;
+  /** Which of the lines right under that card's first the form goes beneath. */
+  line: number;
+  promotion: string;
+  /** The best play, the hedge, or the bet the hedge is for when that is another one. */
+  kind: "play" | "first" | "hedge";
+  /** The bet in words, without its price. */
+  bet: string;
+  /** Sent back with the bet, so one no longer recommended is not logged. */
+  version: string;
+  /** The report's odds and stake, each as the text of its box. */
+  odds: string;
+  stake: string;
+  /** What the form says above its boxes. */
+  says: string[];
+  /** That the bet is in the log already, in place of the form, or null when it is not. */
+  logged: string | null;
+}
+
+/** Why a promotion's play has no form to log it, and where to say so. */
+export interface NotLogged {
+  section: number;
+  line: number;
+  text: string;
 }
 
 export interface PromosPage {
@@ -486,23 +517,27 @@ export interface PromosPage {
   prices: Prices;
   /** The same-game parlays whose price can be checked. Empty when there are none. */
   same_game: SameGamePair[];
+  /** The bets recommended that can be logged once placed. Empty before prices are read. */
+  plays: Play[];
+  /** The plays that cannot be logged from the page, and why. */
+  not_logged: NotLogged[];
 }
 
 /** What the price typed is worth for a same-game parlay, in the engine's words. */
 export interface SameGameCheck {
   lines: Item[];
   worth_taking: boolean;
-  /** When it is worth taking, the command that logs it once placed. */
-  log: { text: string; command: string } | null;
+  /**
+   * When it is worth taking and not in the log yet, the command that logs it once placed, with
+   * the price checked, its stake and what the form says above its boxes.
+   */
+  log: { text: string; command: string; odds: string; stake: string; says: string[] } | null;
+  /** That it is in the log already for this promotion, or null when it is not. */
+  logged: string | null;
 }
 
 /** A promotion added to the promotions file or taken out of it, in the engine's words. */
 export interface PromoChanged {
-  lines: Item[];
-}
-
-/** A same-game parlay logged from the page, in the words `bets add` prints. */
-export interface SameGameLogged {
   lines: Item[];
 }
 

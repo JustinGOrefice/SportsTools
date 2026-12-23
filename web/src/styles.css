@@ -394,7 +394,7 @@ footer {
   padding-top: 0.6rem;
 }
 
-.price-check input {
+.price-check > form > input {
   width: 6rem;
 }
 
@@ -505,6 +505,21 @@ footer {
   border-top: 1px solid var(--line);
   margin: 0.6rem 0 0;
   padding: 0.6rem 0 0;
+}
+
+/* The form under a promotion's play, its hedge or a same-game parlay that logs the bet, and
+   the button that opens it. */
+.bet-form.log-play {
+  font-size: 0.9rem;
+  margin: 0.6rem 0;
+}
+
+.bet-form.log-play p {
+  margin: 0.4rem 0;
+}
+
+button.log-play {
+  margin: 0.4rem 0.4rem 0.4rem 0;
 }
 
 .bet-form.match summary {

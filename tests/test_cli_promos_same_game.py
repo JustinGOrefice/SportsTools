@@ -149,7 +149,7 @@ def test_a_price_worth_taking_comes_with_the_command_that_logs_it(
             "  uv run sportstools bets add --book fanduel --event 'Dallas Cowboys at Kansas "
             "City Chiefs' --kickoff 2026-12-13T13:00 --market parlay --legs 2 --pick 'Kansas "
             "City Chiefs -6.5 + Under 47.5' --odds +300 --boost 50 --boost-cap 10 --stake 6.67 "
-            "--note 'same-game parlay'"
+            "--note 'same-game parlay for Two-leg boost'"
         ),
     ]
     # Only the promotion asked for is in it.
@@ -166,7 +166,7 @@ def test_the_command_logs_the_parlay(
 
     (bet,) = read_log(settings.bets_file)
     assert bet.selection == "Kansas City Chiefs -6.5 + Under 47.5"
-    assert bet.notes == "same-game parlay"
+    assert bet.notes == "same-game parlay for Two-leg boost"
     # The two legs are known, so `bets leg` can match each one without being told.
     assert bet.leg_count == 2
 

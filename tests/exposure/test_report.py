@@ -21,7 +21,15 @@ from sportstools.exposure.tally import tally
 from sportstools.lineup.matchup import Basis
 from sportstools.lineup.matchup_report import NO_OPPONENT
 from tests.exposure.builders import LATE, SCHEDULE, report, skipped, starter, team
-from tests.exposure.test_tally import prop, wager
+from tests.exposure.test_tally import (
+    CHIEFS_LEG,
+    COLLEGE_LEG,
+    DOLPHINS_LEG,
+    HOOPS_LEG,
+    matched,
+    prop,
+    wager,
+)
 from tests.lineup.builders import KICKOFF
 
 ATTRIBUTION = (
@@ -276,3 +284,26 @@ def test_without_the_bet_log_the_bets_go_unmentioned() -> None:
 
     assert remarks(found) == []
     assert "bets" not in render_text(found).split("\n\n")[1]
+
+
+def test_a_parlay_says_how_many_of_its_legs_are_on_no_game_above() -> None:
+    legs = {"selection": "Its legs", "leg_count": 2}
+    bets = [
+        matched(CHIEFS_LEG, HOOPS_LEG, id=1, **legs),
+        matched(CHIEFS_LEG, DOLPHINS_LEG, HOOPS_LEG, COLLEGE_LEG, id=2, selection="Its legs"),
+        matched(CHIEFS_LEG, id=3, **legs),
+    ]
+
+    text = render_text(tally(report(), SCHEDULE, bets))
+
+    lines = [line.strip() for line in text.splitlines()]
+    start = "Its legs (parlay) +250 at FanDuel, $10.00, across DAL at KC"
+    assert lines[lines.index("DAL at KC, Sun Dec 20, 1:00 PM EST") :][1:5] == [
+        (
+            "Bets across more than one game: $30.00 of your own money, to win $75.00 if every "
+            "leg wins"
+        ),
+        f"#1 {start} and 1 leg on no NFL game this week",
+        f"#2 {start}, BUF at MIA and 2 legs on no NFL game this week",
+        f"#3 {start} and 1 leg not matched to a game",
+    ]

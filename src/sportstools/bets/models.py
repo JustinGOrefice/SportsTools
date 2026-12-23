@@ -127,6 +127,8 @@ class Leg(BaseModel):
     closing_point: Annotated[float, Field(allow_inf_nan=False)] | None = None
     closing_fair: Annotated[float, Field(gt=0, lt=1)] | None = None
     closing_seen: Moment | None = None
+    # The leg's own sport, when it is not the parlay's: a parlay can be on games in two.
+    sport: Text | None = None
 
     @field_validator("closing_odds")
     @classmethod

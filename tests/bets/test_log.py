@@ -601,6 +601,19 @@ def test_a_parlay_s_legs_are_written_in_one_cell_and_read_back(tmp_path: Path) -
     assert render_csv([bet()]).splitlines()[1].endswith(",,")
 
 
+def test_a_leg_in_another_sport_keeps_it_in_the_cell(tmp_path: Path) -> None:
+    path = tmp_path / "bets.csv"
+    first, second = a_parlay().legs
+    elsewhere = second.model_copy(update={"sport": "basketball_nba"})
+    parlay = a_parlay().model_copy(update={"legs": (first, elsewhere)})
+
+    write_log(path, [parlay])
+
+    assert read_log(path) == [parlay]
+    # A leg in the parlay's own sport names none, as every leg logged before this did.
+    assert path.read_text(encoding="utf-8").count('""sport""') == 1
+
+
 def test_a_legs_cell_that_is_not_a_list_is_reported_with_its_line() -> None:
     header = ",".join(COLUMNS)
     row = render_csv([a_parlay()]).splitlines()[1].replace('[{""', '{""', 1)

@@ -3,12 +3,13 @@ import type { SubmitEvent } from "react";
 
 import { get, paths, post } from "./api";
 import { Lines, Loaded, Notes, Outline, PricesBar, Prose } from "./components";
+import { LogForm, LogPlay } from "./LogPlay";
 import { AddPromotion, RemovePromotion } from "./PromoForm";
 import type {
+  BetChanged,
   PromoChanged,
   PromosPage as Promos,
   SameGameCheck,
-  SameGameLogged,
   SameGamePair,
 } from "./types";
 import { useReport } from "./useReport";
@@ -20,9 +21,12 @@ import { useReport } from "./useReport";
  * A promotion can be added to the file with the form at the top, and one that has been used
  * taken out of it with the button under it. Neither reads prices.
  *
+ * Under each promotion's best play, and under its hedge, a button opens a form that adds the
+ * bet to the bet log once it is placed. It records the bet and places nothing.
+ *
  * Under a parlay boost, each same-game parlay listed has a form to check the price the
  * book's app offers for it. A check reads no prices, so it costs nothing. A price worth
- * taking can be logged, once placed, with a press.
+ * taking has the same form to log it, once placed, unless it is in the log already.
  */
 export function PromosPage() {
   const { report, acting, actionError, act, again } = useReport<Promos>(paths.promos);
@@ -58,6 +62,20 @@ export function PromosPage() {
               // Each card is keyed by its promotion, so a question asked under one stays with
               // it when another is added or taken out.
               keyOf={(index) => page.entered[index] ?? `at ${String(index)}`}
+              under={(index, line) => (
+                <>
+                  {page.plays
+                    .filter((play) => play.section === index && play.line === line)
+                    .map((play) => (
+                      <LogPlay key={play.version} play={play} />
+                    ))}
+                  {page.not_logged
+                    .filter((play) => play.section === index && play.line === line)
+                    .map((play) => (
+                      <Lines key={play.text} lines={[play.text]} soft />
+                    ))}
+                </>
+              )}
               after={(index) => {
                 const name = page.entered[index];
                 return (
@@ -94,10 +112,13 @@ export function PromosPage() {
 type Checked =
   | { status: "idle" }
   | { status: "checking" }
-  | { status: "done"; check: SameGameCheck; price: string }
+  | { status: "done"; check: SameGameCheck }
   | { status: "error"; message: string };
 
-/** A form to type the price the app offers for one same-game parlay, and what it is worth. */
+/**
+ * A form to type the price the app offers for one same-game parlay, what it is worth, and the
+ * button that logs it once placed.
+ */
 function PriceCheck({ pair }: { pair: SameGamePair }) {
   const [price, setPrice] = useState("");
   const [checked, setChecked] = useState<Checked>({ status: "idle" });
@@ -115,7 +136,7 @@ function PriceCheck({ pair }: { pair: SameGamePair }) {
       pair: pair.pair,
     }).then(
       (check) => {
-        setChecked({ status: "done", check, price: typed });
+        setChecked({ status: "done", check });
       },
       (error: unknown) => {
         const message = error instanceof Error ? error.message : "Something went wrong.";
@@ -125,100 +146,68 @@ function PriceCheck({ pair }: { pair: SameGamePair }) {
   }
 
   const checking = checked.status === "checking";
+  const check = checked.status === "done" ? checked.check : null;
+  // A check says whether the parlay is in the log now. Until there is one, the page does.
+  const logged = check === null ? pair.logged : check.logged;
   return (
-    <form className="price-check" onSubmit={submit}>
-      <label htmlFor={id}>
-        Price the app offers for {pair.number}. {pair.pair}
-      </label>{" "}
-      <input
-        id={id}
-        type="text"
-        inputMode="text"
-        placeholder="+250"
-        autoComplete="off"
-        value={price}
-        onChange={(event) => {
-          setPrice(event.target.value);
-        }}
-      />{" "}
-      <button type="submit" disabled={checking || price.trim() === ""} aria-busy={checking}>
-        {checking ? "Checking…" : "Check price"}
-      </button>
+    <div className="price-check">
+      <form onSubmit={submit}>
+        <label htmlFor={id}>
+          Price the app offers for {pair.number}. {pair.pair}
+        </label>{" "}
+        <input
+          id={id}
+          type="text"
+          inputMode="text"
+          placeholder="+250"
+          autoComplete="off"
+          value={price}
+          onChange={(event) => {
+            setPrice(event.target.value);
+          }}
+        />{" "}
+        <button type="submit" disabled={checking || price.trim() === ""} aria-busy={checking}>
+          {checking ? "Checking…" : "Check price"}
+        </button>
+      </form>
       {checked.status === "error" && (
         <p className="error" role="alert">
           <Prose text={checked.message} />
         </p>
       )}
-      {checked.status === "done" && (
+      {check !== null && (
         <div role="status">
-          <Outline items={checked.check.lines} />
-          {checked.check.log !== null && (
+          <Outline items={check.lines} />
+          {check.log !== null && (
             <>
               <p>
-                <Prose text={checked.check.log.text} />
+                <Prose text={check.log.text} />
               </p>
               <pre>
-                <code>{checked.check.log.command}</code>
+                <code>{check.log.command}</code>
               </pre>
-              <LogBet pair={pair} price={checked.price} />
             </>
           )}
         </div>
       )}
-    </form>
-  );
-}
-
-type Logging =
-  | { status: "idle" }
-  | { status: "logging" }
-  | { status: "done"; logged: SameGameLogged }
-  | { status: "error"; message: string };
-
-/**
- * A button that adds the parlay, placed at the price just checked, to the bet log. The
- * service checks the price again and logs only one worth taking. Once logged, the button
- * goes, so one press cannot become two bets.
- */
-function LogBet({ pair, price }: { pair: SameGamePair; price: string }) {
-  const [logging, setLogging] = useState<Logging>({ status: "idle" });
-
-  function press() {
-    setLogging({ status: "logging" });
-    post<SameGameLogged>(paths.promoSameGameLog, {
-      promotion: pair.promotion,
-      number: pair.number,
-      price,
-      pair: pair.pair,
-    }).then(
-      (logged) => {
-        setLogging({ status: "done", logged });
-      },
-      (error: unknown) => {
-        const message = error instanceof Error ? error.message : "Something went wrong.";
-        setLogging({ status: "error", message });
-      },
-    );
-  }
-
-  if (logging.status === "done") {
-    return (
-      <div role="status">
-        <Outline items={logging.logged.lines} />
-      </div>
-    );
-  }
-  const busy = logging.status === "logging";
-  return (
-    <>
-      <button type="button" onClick={press} disabled={busy} aria-busy={busy}>
-        {busy ? "Logging…" : "Log this bet"}
-      </button>
-      {logging.status === "error" && (
-        <p className="error" role="alert">
-          <Prose text={logging.message} />
-        </p>
+      {logged !== null && <Lines lines={[logged]} soft />}
+      {check !== null && check.log !== null && (
+        <LogForm
+          id={`${id}-log`}
+          opens="Log this bet"
+          bet={pair.pair}
+          report={check.log}
+          send={(odds, stake) =>
+            post<BetChanged>(paths.promoSameGameLog, {
+              promotion: pair.promotion,
+              number: pair.number,
+              pair: pair.pair,
+              odds,
+              stake,
+            })
+          }
+        />
       )}
-    </>
+    </div>
   );
 }

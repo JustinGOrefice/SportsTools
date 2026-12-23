@@ -1706,6 +1706,46 @@ hours after #204 to #226 and after another backup. No service or setting was add
 bet there is corrected, matched or named, the server can't go back to a version from before
 them.
 
+Logging a bet the promotions recommend, from the Promotions page, followed on 2026-12-23
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), as the owner chose, with the
+odds and the stake theirs to change:
+
+- Under each best play is **Log this bet**, and under its hedge **Log the hedge**. When the
+  hedge is for a bet other than the best play, that bet has **Log the first bet**. The form
+  opens with the report's odds and stake. It says first that the owner places the bet
+  themselves in the sportsbook's app, and that this only records it: it places no bet and
+  reaches no sportsbook.
+- `promos/plays.py` turns each recommended bet into the log's fields: its game by the odds
+  provider's id, so `bets close` and its watch read its close, the promotion's name as its
+  note, and the boost with its cap or the bonus-bet mark. A parlay across games is logged
+  with every leg matched. A leg in another sport than the first keeps its own (`sport` on a
+  leg), so each close is read in the right sport. A version of the tool from before this
+  can't read a log that holds such a leg.
+- Every kind that recommends one bet has the button, futures and props among them. A deposit
+  match and a bet-and-get over several bets have none, since their wagering is no one bet,
+  and the page says so. A futures bet gets no closing price, as before. A boosted price is
+  logged at the boosted odds, since the promotion gives no price before the boost, so its
+  closing-line value counts the boost.
+- `POST /api/promos/log` works the promotion out again from the prices kept and finds the bet
+  by a hash of its game, side, line, book, promotion and boost. It leaves the price, the
+  stake and the kickoff out of the hash, since the owner gives the first two and a moved game
+  is the same game. So is a line the book now shows as an alternate one, and a parlay whose
+  legs kick off in another order. A bet no longer recommended is refused, in words that say
+  how to log it by hand.
+- A play with a negative expected value is logged too, since the log should hold every bet
+  placed, and the page still says it isn't worth using. A boosted or bonus bet over the
+  promotion's stake, or outside its odds, is logged with a line to check that the app applied
+  the promotion.
+- A bet in the log already for the same promotion is refused with its number, so a double
+  press logs it once, and the page says so in place of the button.
+- A parlay with a leg no closing price is read for, such as who wins the first half, says it
+  gets none. Its other legs are then not read, since those reads would cost credits for
+  nothing.
+
+Left out: a refund or a reward earned (a no-sweat bet's, parlay insurance's or a
+bet-and-get's), which the log has no place for. It was tested with made-up prices and a
+stand-in for The Odds API, and has not yet been used against the owner's promotions.
+
 ### Phase 5: Odds and promotion maximizer
 
 - An odds client for the chosen provider. To stay inside a free quota, odds are fetched on
@@ -2238,8 +2278,11 @@ That was built the same day:
   `POST /api/promos/same-game/log`: the bet the command logs, with its legs matched to
   the game as well, so the log knows they are on one game and that it gets no closing
   price, and nothing waits for `bets leg`. It checks the price again and logs only a price
-  worth taking, at the check's stake; a bet placed at another stake is logged with the
-  command.
+  worth taking. Since 2026-12-23 it opens the same form as a promotion's play, so the odds
+  and the stake are the owner's to change. The bet is noted with its promotion's name, so
+  the page knows it is in the log and does not log it twice. One logged with the command is
+  known by its words and the day of its game, since its legs are not matched yet. One logged
+  by a version of the tool from before this has another note, and is not known.
 
 A moneyline with a spread from one game
 ([#128](https://github.com/JustinGOrefice/SportsTools/issues/128)) was added on 2026-12-17:
@@ -4705,6 +4748,15 @@ rough order of value for the effort:
    Left out so far: a prop in the owner's own words, naming no team, on a player in no
    lineup, which cannot be tied to a game without his team; and a parlay with a prop leg
    that names a player but no team, which spans no game it can find.
+
+   Since 2026-12-23 a parlay whose legs are matched to games goes by its legs, as those
+   logged from the Promotions page do: each by its own game, kickoff and sport. Its words
+   join the games of every leg under the first leg's sport, so a parlay on an NFL game and a
+   college team named the Nittany Lions counted on the Detroit Lions' game, and one whose
+   first leg was in the NBA counted on no NFL game. It counts on each NFL game of the week a
+   leg is on, once, and its line says how many legs are on none or not matched yet. It is
+   among the bets on one game alone only when every leg is on that game. The words are used
+   only for a parlay with no leg matched.
 
    It was run against the owner's leagues and bet log on 2026-12-11, the Friday of week 14,
    on the command line and on the web page at a phone's width. The Thursday game, which

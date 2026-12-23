@@ -7,6 +7,8 @@ import { bodiesSent, headersSent, open, Refusal, serve } from "./testing";
 
 /** The box for the price the app offers for the first same-game parlay listed. */
 const PRICE_BOX = "Price the app offers for 1. Kansas City Chiefs -6.5 + Under 47.5";
+/** The button that opens the form to log it, under a price worth taking. */
+const LOG_BUTTON = "Log this bet: Kansas City Chiefs -6.5 + Under 47.5";
 
 describe("the promotions page", () => {
   it("opens without reading a price", async () => {
@@ -76,7 +78,7 @@ describe("the promotions page", () => {
     expect(asked).toEqual(["/api/promos", check]);
   });
 
-  it("logs a price worth taking with a press, once, and says what was logged", async () => {
+  it("logs a price worth taking from the same form as a play, once, and says what was logged", async () => {
     const check =
       "/api/promos/same-game?promotion=Two-leg+boost&number=1&price=%2B300&pair=Kansas+City+Chiefs+-6.5+%2B+Under+47.5";
     const asked = serve({
@@ -87,15 +89,22 @@ describe("the promotions page", () => {
     open(links.promos);
     fireEvent.change(await screen.findByLabelText(PRICE_BOX), { target: { value: " +300 " } });
     fireEvent.click(screen.getByRole("button", { name: "Check price" }));
-    // The price is edited after the check: the bet is logged at the price checked.
+    // The price is edited after the check: the form starts from the price checked.
     fireEvent.change(await screen.findByLabelText(PRICE_BOX), { target: { value: "+400" } });
 
-    fireEvent.click(await screen.findByRole("button", { name: "Log this bet" }));
+    fireEvent.click(await screen.findByRole("button", { name: LOG_BUTTON }));
+    expect(screen.getByLabelText("Odds")).toHaveProperty("value", "+300");
+    expect(screen.getByLabelText("Stake")).toHaveProperty("value", "6.67");
+    expect(screen.getByText(/it places no bet and reaches no sportsbook\./)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Odds"), { target: { value: "+290" } });
+    fireEvent.change(screen.getByLabelText("Stake"), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Log it" }));
 
     expect(await screen.findByText(/^Logged bet #4: Kansas City Chiefs -6.5 \+ Under 47.5/)).toBeTruthy();
     expect(screen.getByText(/^It will not get a closing price/)).toBeTruthy();
-    // The button goes once the bet is logged, so it cannot be logged twice.
-    expect(screen.queryByRole("button", { name: "Log this bet" })).toBeNull();
+    // The form goes once the bet is logged, so it cannot be logged twice.
+    expect(screen.queryByRole("button", { name: LOG_BUTTON })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Log it" })).toBeNull();
     expect(asked).toEqual(["/api/promos", check, "POST /api/promos/same-game/log"]);
     expect(headersSent()[2]).toEqual({
       Accept: "application/json",
@@ -105,12 +114,49 @@ describe("the promotions page", () => {
     expect(JSON.parse(bodiesSent()[2] as string)).toEqual({
       promotion: "Two-leg boost",
       number: 1,
-      price: "+300",
       pair: "Kansas City Chiefs -6.5 + Under 47.5",
+      odds: 290,
+      stake: 5,
     });
   });
 
-  it("says why in the service's words when a bet cannot be logged, and keeps the button", async () => {
+  it("says that a parlay is in the log when the page is opened, and still checks its price", async () => {
+    const logged = "This bet is in your log, as bet #4.";
+    serve({
+      "/api/promos": { ...promosRead, same_game: promosRead.same_game.map((pair) => ({ ...pair, logged })) },
+      "/api/promos/same-game?promotion=Two-leg+boost&number=1&price=%2B300&pair=Kansas+City+Chiefs+-6.5+%2B+Under+47.5":
+        { ...sameGameWorth, log: null, logged },
+    });
+    open(links.promos);
+
+    expect(await screen.findByText(logged)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(PRICE_BOX), { target: { value: "+300" } });
+    fireEvent.click(screen.getByRole("button", { name: "Check price" }));
+
+    expect(await screen.findByText("Worth taking at this price.")).toBeTruthy();
+    // It is said once, with nothing left to log.
+    expect(screen.getAllByText(logged)).toHaveLength(1);
+    expect(screen.queryByText("If you place it, log it with:")).toBeNull();
+    expect(screen.queryByRole("button", { name: LOG_BUTTON })).toBeNull();
+  });
+
+  it("offers the form again for a parlay taken out of the log since the page was opened", async () => {
+    const logged = "This bet is in your log, as bet #4.";
+    serve({
+      "/api/promos": { ...promosRead, same_game: promosRead.same_game.map((pair) => ({ ...pair, logged })) },
+      "/api/promos/same-game?promotion=Two-leg+boost&number=1&price=%2B300&pair=Kansas+City+Chiefs+-6.5+%2B+Under+47.5":
+        sameGameWorth,
+    });
+    open(links.promos);
+
+    fireEvent.change(await screen.findByLabelText(PRICE_BOX), { target: { value: "+300" } });
+    fireEvent.click(screen.getByRole("button", { name: "Check price" }));
+
+    expect(await screen.findByRole("button", { name: LOG_BUTTON })).toBeTruthy();
+    expect(screen.queryByText(logged)).toBeNull();
+  });
+
+  it("says why in the service's words when a bet cannot be logged, and keeps the form", async () => {
     serve({
       "/api/promos": promosRead,
       "/api/promos/same-game?promotion=Two-leg+boost&number=1&price=%2B300&pair=Kansas+City+Chiefs+-6.5+%2B+Under+47.5":
@@ -124,10 +170,11 @@ describe("the promotions page", () => {
     fireEvent.change(await screen.findByLabelText(PRICE_BOX), { target: { value: "+300" } });
     fireEvent.click(screen.getByRole("button", { name: "Check price" }));
 
-    fireEvent.click(await screen.findByRole("button", { name: "Log this bet" }));
+    fireEvent.click(await screen.findByRole("button", { name: LOG_BUTTON }));
+    fireEvent.click(screen.getByRole("button", { name: "Log it" }));
 
     expect((await screen.findByRole("alert")).textContent).toMatch(/^The same-game parlays listed have changed/);
-    expect(screen.getByRole("button", { name: "Log this bet" })).toHaveProperty("disabled", false);
+    expect(screen.getByRole("button", { name: "Log it" })).toHaveProperty("disabled", false);
   });
 
   it("shows no command for a price that is not worth taking", async () => {
@@ -143,7 +190,7 @@ describe("the promotions page", () => {
 
     expect(await screen.findByText(/^Not worth taking/)).toBeTruthy();
     expect(screen.queryByText("If you place it, log it with:")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Log this bet" })).toBeNull();
+    expect(screen.queryByRole("button", { name: LOG_BUTTON })).toBeNull();
   });
 
   it("says why in the service's words when a price cannot be checked", async () => {

@@ -17,6 +17,11 @@ each of them: every team its game names must play in one of the week's games, an
 kick off on the day of one of them. It is counted on each game still to finish, whole,
 since losing any one leg loses it all, and apart from the bets on that game alone.
 
+A parlay with legs matched to games is placed by its legs instead of its words: each leg by
+its own game, kickoff and sport. Its words join the games of every leg, and in another sport
+a team can share an NFL team's nickname. It rides on each NFL game of the week that a leg is
+on, whatever its other legs are on, and is on one game alone only when every leg is.
+
 A prop logged with its player rides on him as well, when he starts in one of the week's
 lineups: his name must match the starter's, and his game must be the bet's. An NFL prop
 whose game is in the owner's own words, naming no team, is tied to the game through him,
@@ -78,10 +83,20 @@ class Stake:
 
 @dataclass(frozen=True)
 class Spanning:
-    """A bet that spans more than one game, with the games it spans, the earliest first."""
+    """A bet that spans more than one game, with those of the week it spans, the earliest
+    first."""
 
     bet: Bet
     games: tuple[Game, ...]
+    # How many of a parlay's matched legs are on none of the week's NFL games, such as one in
+    # another sport.
+    elsewhere: int = 0
+
+    @property
+    def unmatched(self) -> int:
+        """How many legs are still to match, of a parlay with some matched to their games."""
+        bet = self.bet
+        return bet.leg_count - len(bet.legs) if bet.legs and bet.leg_count is not None else 0
 
 
 @dataclass(frozen=True)
@@ -231,11 +246,28 @@ def game_of(bet: Bet, games: Sequence[Game]) -> Game | None:
     """The game a bet is on, among `games`. None when it is on none of them, or on several.
 
     Every team the bet's game names must play in the one game, so a parlay with a leg in
-    another game is on more than one, whatever day that game is.
+    another game is on more than one, whatever day that game is. One with legs matched is on
+    a game when all its legs are in and on it.
     """
-    kickoff = bet.kickoff
-    named = teams_named(bet.event)
-    if bet.sport != NFL or kickoff is None or not named:
+    if not bet.legs:
+        return _named_game(bet.event, bet.kickoff, bet.sport, games)
+    on = set(_leg_games(bet, games))
+    return on.pop() if len(on) == 1 and len(bet.legs) == bet.leg_count else None
+
+
+def _leg_games(bet: Bet, games: Sequence[Game]) -> list[Game | None]:
+    """The game each matched leg of a parlay is on, among `games`, by what the leg itself
+    says. None for a leg on none of them, such as one in another sport."""
+    return [_named_game(leg.event, leg.kickoff, leg.sport or bet.sport, games) for leg in bet.legs]
+
+
+def _named_game(
+    event: str, kickoff: datetime | None, sport: str, games: Sequence[Game]
+) -> Game | None:
+    """The game among `games` that kicks off on the day given and in which every NFL team
+    that `event` names plays. None when there is not one alone, and in another sport."""
+    named = teams_named(event)
+    if sport != NFL or kickoff is None or not named:
         return None
     found = [
         game
@@ -251,8 +283,15 @@ def games_spanned(bet: Bet, games: Sequence[Game]) -> tuple[Game, ...]:
     """The games among `games` that a bet spans, when it spans more than one, else none.
 
     Each team the bet's game names must play in one of them, and the bet must kick off on
-    the day of one of them, which keeps an open bet of another week out.
+    the day of one of them, which keeps an open bet of another week out. A parlay with legs
+    matched spans the games its legs are on. That can be one of `games`, when another leg is
+    on none of them or is still to be matched.
     """
+    if bet.legs:
+        if game_of(bet, games) is not None:
+            return ()
+        on = {game: None for game in _leg_games(bet, games) if game is not None}
+        return tuple(sorted(on, key=_kickoff_order))
     kickoff = bet.kickoff
     named = teams_named(bet.event)
     if bet.sport != NFL or kickoff is None or not named:
@@ -415,10 +454,10 @@ def _place(
         if game in placed.on_game:
             placed.on_game[game].append(bet)
         elif game is None:
-            spanned = games_spanned(bet, week)
-            for each in spanned:
+            spanned = Spanning(bet, games_spanned(bet, week), _leg_games(bet, week).count(None))
+            for each in spanned.games:
                 if each in placed.spanning:
-                    placed.spanning[each].append(Spanning(bet, spanned))
+                    placed.spanning[each].append(spanned)
     return placed
 
 

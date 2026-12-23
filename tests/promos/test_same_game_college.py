@@ -790,7 +790,9 @@ def test_a_college_parlay_is_logged_under_its_sport() -> None:
     ((parlay, *_),) = [found.same_game for found in recommend([entry], {NCAAB: [hoops()]}, NOW)]
     found = check(entry, parlay, price(600))
 
-    assert "--sport basketball_ncaab --note 'same-game parlay'" in log_command(found, entry)
+    assert "--sport basketball_ncaab --note 'same-game parlay for Test promotion'" in log_command(
+        found, entry
+    )
     # The price check says where the chance was measured, as the list does.
     assert CBB_CREDIT in check_lines(found, entry, LOCAL_NOW)
     assert log_values(found, entry)["sport"] == NCAAB

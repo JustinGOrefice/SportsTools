@@ -1,0 +1,187 @@
+import { fireEvent, screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+
+import { playLogged, promosRead } from "./fixtures";
+import { links } from "./router";
+import { bodiesSent, headersSent, open, Refusal, serve } from "./testing";
+import type { Play, PromosPage } from "./types";
+
+const LOG = "POST /api/promos/log";
+const PLAY_BUTTON = "Log this bet: Dallas Cowboys moneyline at FanDuel";
+const HEDGE_BUTTON = "Log the hedge: Kansas City Chiefs moneyline at DraftKings";
+
+/** The page with its first promotion's bets changed. */
+function withPlays(change: (play: Play) => Partial<Play>): PromosPage {
+  return { ...promosRead, plays: promosRead.plays.map((play) => ({ ...play, ...change(play) })) };
+}
+
+/** Open the page and the form under the first promotion's best play. */
+async function openForm(button = PLAY_BUTTON) {
+  open(links.promos);
+  fireEvent.click(await screen.findByRole("button", { name: button }));
+}
+
+describe("logging a recommended bet", () => {
+  it("puts a button under the play and another under its hedge", async () => {
+    serve({ "/api/promos": promosRead });
+
+    open(links.promos);
+
+    const play = await screen.findByRole("button", { name: PLAY_BUTTON });
+    expect(play.textContent).toBe("Log this bet");
+    // Each is within its own line of the card, not at the card's foot.
+    expect(play.closest("li")?.textContent).toMatch(/^Best play:/);
+    const hedge = screen.getByRole("button", { name: HEDGE_BUTTON });
+    expect(hedge.textContent).toBe("Log the hedge");
+    expect(hedge.closest("li")?.textContent).toMatch(/^With a hedge, on the same bet:/);
+    expect(screen.queryByLabelText("Odds")).toBeNull();
+  });
+
+  it("opens filled in with the report's odds and stake, and says it only records the bet", async () => {
+    const asked = serve({ "/api/promos": promosRead });
+
+    await openForm();
+
+    expect(screen.getByLabelText("Odds")).toHaveProperty("value", "+150");
+    expect(screen.getByLabelText("Stake")).toHaveProperty("value", "25.00");
+    expect(screen.getByText(/it places no bet and reaches no sportsbook\./)).toBeTruthy();
+    // Whether the odds are those before a boost is for the service's words to say, not the hint.
+    expect(screen.getByText("American odds, such as -110 or +150.")).toBeTruthy();
+    expect(screen.getByText(/^It is logged with its 50% profit boost/)).toBeTruthy();
+    // Opening the form asks the service for nothing.
+    expect(asked).toEqual(["/api/promos"]);
+  });
+
+  it("logs the bet at the odds and the stake typed, once, and says what was logged", async () => {
+    const asked = serve({ "/api/promos": promosRead, [LOG]: playLogged });
+    await openForm();
+    fireEvent.change(screen.getByLabelText("Odds"), { target: { value: " +145 " } });
+    fireEvent.change(screen.getByLabelText("Stake"), { target: { value: "20" } });
+
+    const press = screen.getByRole("button", { name: "Log it" });
+    fireEvent.click(press);
+    // A second press while the first is on its way does nothing.
+    expect(screen.getByRole("button", { name: "Logging…" })).toHaveProperty("disabled", true);
+    fireEvent.click(press);
+
+    expect(await screen.findByText(/^Logged bet #5: Dallas Cowboys moneyline \+145/)).toBeTruthy();
+    expect(asked).toEqual(["/api/promos", LOG]);
+    expect(headersSent()[1]).toMatchObject({ "X-SportsTools": "1" });
+    expect(JSON.parse(bodiesSent()[1] as string)).toEqual({
+      promotion: "Sunday boost",
+      version: "0123456789abcdef",
+      odds: 145,
+      stake: 20,
+    });
+    // The form goes once the bet is logged. The hedge can still be logged.
+    expect(screen.queryByRole("button", { name: "Log it" })).toBeNull();
+    expect(screen.queryByRole("button", { name: PLAY_BUTTON })).toBeNull();
+    expect(screen.getByRole("button", { name: HEDGE_BUTTON })).toBeTruthy();
+  });
+
+  it("logs the hedge from its own form", async () => {
+    serve({ "/api/promos": promosRead, [LOG]: playLogged });
+    await openForm(HEDGE_BUTTON);
+
+    fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+
+    await screen.findByText(/^Logged bet #5/);
+    expect(JSON.parse(bodiesSent()[1] as string)).toEqual({
+      promotion: "Sunday boost",
+      version: "fedcba9876543210",
+      odds: -160,
+      stake: 31.25,
+    });
+  });
+
+  it("says why in the service's words when a bet is not logged, and keeps what was typed", async () => {
+    serve({
+      "/api/promos": promosRead,
+      [LOG]: new Refusal(409, "This is no longer a bet the page recommends, so it was not logged."),
+    });
+    await openForm();
+    fireEvent.change(screen.getByLabelText("Odds"), { target: { value: "+145" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(/^This is no longer a bet/);
+    expect(screen.getByLabelText("Odds")).toHaveProperty("value", "+145");
+    expect(screen.getByRole("button", { name: "Log it" })).toHaveProperty("disabled", false);
+  });
+
+  it("sends an empty box as nothing, for the service to say what the bet needs", async () => {
+    serve({
+      "/api/promos": promosRead,
+      [LOG]: new Refusal(422, "The bet cannot be saved:\n  The bet needs its odds."),
+    });
+    await openForm();
+    fireEvent.change(screen.getByLabelText("Odds"), { target: { value: " " } });
+    fireEvent.change(screen.getByLabelText("Stake"), { target: { value: "ten" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Log it" }));
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(/The bet needs its odds\.$/);
+    expect(JSON.parse(bodiesSent()[1] as string)).toMatchObject({ odds: null, stake: "ten" });
+  });
+
+  it("closes without logging, and starts from the report's figures again", async () => {
+    const asked = serve({ "/api/promos": promosRead });
+    await openForm();
+    fireEvent.change(screen.getByLabelText("Stake"), { target: { value: "5" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    fireEvent.click(screen.getByRole("button", { name: PLAY_BUTTON }));
+
+    expect(screen.getByLabelText("Stake")).toHaveProperty("value", "25.00");
+    expect(asked).toEqual(["/api/promos"]);
+  });
+
+  it("says a bet is in the log already in place of its button", async () => {
+    const page = withPlays((play) =>
+      play.kind === "play" ? { logged: "This bet is in your log, as bet #5." } : {},
+    );
+    serve({ "/api/promos": page });
+
+    open(links.promos);
+
+    expect(await screen.findByText("This bet is in your log, as bet #5.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: PLAY_BUTTON })).toBeNull();
+    expect(screen.getByRole("button", { name: HEDGE_BUTTON })).toBeTruthy();
+  });
+
+  it("puts the first bet of a hedge on another bet beside the hedge", async () => {
+    const other: Play = {
+      ...promosRead.plays[0],
+      line: 2,
+      kind: "first",
+      bet: "Dallas Cowboys +3.5 at FanDuel",
+      version: "00112233445566aa",
+    } as Play;
+    const [play, hedge] = promosRead.plays as [Play, Play];
+    serve({ "/api/promos": { ...promosRead, plays: [play, other, hedge] } });
+
+    open(links.promos);
+
+    const first = await screen.findByRole("button", {
+      name: "Log the first bet: Dallas Cowboys +3.5 at FanDuel",
+    });
+    const line = first.closest("li") as HTMLElement;
+    expect(within(line).getAllByRole("button").map((button) => button.textContent)).toEqual([
+      "Log the first bet",
+      "Log the hedge",
+    ]);
+  });
+
+  it("says why a play has no form, under the play", async () => {
+    const why = "There is no one bet to log here.";
+    serve({
+      "/api/promos": { ...promosRead, plays: [], not_logged: [{ section: 0, line: 1, text: why }] },
+    });
+
+    open(links.promos);
+
+    const said = await screen.findByText(why);
+    expect(said.closest("li")?.textContent).toMatch(/^Best play:/);
+    expect(screen.queryByRole("button", { name: /^Log/ })).toBeNull();
+  });
+});

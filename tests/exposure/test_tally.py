@@ -396,6 +396,115 @@ def test_a_parlay_spans_games_on_another_day_than_its_kickoff() -> None:
     assert games_spanned(parlay("Chiefs and Dolphins", sport="basketball_nba"), GAMES) == ()
 
 
+NBA = "basketball_nba"
+NCAAB = "basketball_ncaab"
+CHIEFS_LEG = {"event": "Dallas Cowboys at Kansas City Chiefs"}
+DOLPHINS_LEG = {"event": "Buffalo Bills at Miami Dolphins", "kickoff": LATE}
+HOOPS_LEG = {"event": "Made-up Hoops at Sample City", "sport": NBA}
+# A college team that has an NFL team's nickname in its own.
+COLLEGE_LEG = {"event": "Penn State Nittany Lions at Made-up State", "sport": NCAAB}
+
+
+def matched(*legs: dict[str, Any], **fields: Any) -> Bet:
+    """An open parlay with these legs matched to their games, as the Promotions page logs one:
+    its game is every leg's in words, and its sport and its kickoff are the first leg's."""
+    each: list[dict[str, Any]] = [
+        {"event_id": f"game-{number}", "kickoff": KICKOFF, "market": "h2h", "selection": "A side"}
+        | leg
+        for number, leg in enumerate(legs)
+    ]
+    text = fields.pop("event", " + ".join(dict.fromkeys(leg["event"] for leg in each)))
+    values = {"leg_count": len(legs), "legs": each, "event_id": None}
+    return parlay(text, **(values | fields))
+
+
+def rides(*bets: Bet) -> dict[str, tuple[list[int], list[int]]]:
+    """Each game with a bet on it, by its home team: the bets on it alone and those across it
+    and others, by number."""
+    found = tally(report(), SCHEDULE, list(bets))
+    return {
+        stakes.game.home: (
+            [bet.id for bet in stakes.bets],
+            [item.bet.id for item in stakes.spanning],
+        )
+        for stakes in found.games
+    }
+
+
+def test_a_college_team_that_shares_a_nickname_does_not_name_the_nfl_team() -> None:
+    college = matched(CHIEFS_LEG, COLLEGE_LEG)
+
+    # Green Bay at Detroit is on this week, and the parlay has nothing to do with it.
+    assert rides(college) == {"KC": ([], [1])}
+    (game,) = tally(report(), SCHEDULE, [college]).games
+    assert game.spanning == (Spanning(college, (KC_GAME,), elsewhere=1),)
+
+
+@pytest.mark.parametrize("other", [HOOPS_LEG, COLLEGE_LEG], ids=["nba", "shared nickname"])
+def test_a_parlay_whose_first_leg_is_another_sport_is_on_its_nfl_game(
+    other: dict[str, Any],
+) -> None:
+    # Its sport and its kickoff are the first leg's, on the Saturday. The NFL leg has its own.
+    saturday = KICKOFF - timedelta(days=1)
+    first = other | {"kickoff": saturday, "sport": None}
+    second = DOLPHINS_LEG | {"sport": "americanfootball_nfl"}
+    mixed = matched(first, second, sport=other["sport"], kickoff=saturday)
+
+    assert rides(mixed) == {"MIA": ([], [1])}
+
+
+def test_a_parlay_on_other_sports_alone_is_on_no_game() -> None:
+    hoops = matched(HOOPS_LEG, COLLEGE_LEG, sport=NBA)
+
+    found = tally(report(), SCHEDULE, [hoops])
+
+    assert found.games == ()
+    assert found.other_bets == (hoops,)
+
+
+def test_a_parlay_on_two_nfl_games_rides_on_each_and_its_money_counts_once() -> None:
+    three = matched(CHIEFS_LEG, CHIEFS_LEG | {"market": "totals"}, DOLPHINS_LEG)
+
+    found = tally(report(), SCHEDULE, [three])
+
+    first, late = found.games
+    assert first.spanning == late.spanning == (Spanning(three, (KC_GAME, LATE_GAME)),)
+    # Two of its legs are on one game, which counts its stake once.
+    assert (first.spanning_staked, late.spanning_staked) == (10.0, 10.0)
+    assert (first.staked, late.staked) == (0.0, 0.0)
+    assert found.open_bets == (three,)
+    assert found.other_bets == ()
+
+
+def test_a_same_game_parlay_is_on_its_game_alone() -> None:
+    same_game = matched(CHIEFS_LEG, CHIEFS_LEG | {"market": "totals"})
+
+    assert rides(same_game) == {"KC": ([1], [])}
+
+
+def test_a_parlay_with_a_leg_in_another_week_is_on_this_week_s_game() -> None:
+    next_week = DOLPHINS_LEG | {"kickoff": LATE + timedelta(weeks=1)}
+    # The Cardinals play in none of the week's games.
+    unlisted = {"event": "Arizona Cardinals at Denver Broncos"}
+
+    # The kickoff the parlay was logged with is not looked at: each leg has its own.
+    later = matched(CHIEFS_LEG, next_week, unlisted, kickoff=KICKOFF - timedelta(weeks=1))
+
+    (game,) = tally(report(), SCHEDULE, [later]).games
+    assert game.spanning == (Spanning(later, (KC_GAME,), elsewhere=2),)
+    assert rides(matched(next_week, unlisted)) == {}
+
+
+def test_a_parlay_with_some_legs_matched_is_on_the_games_they_are_on() -> None:
+    # The words name the Dolphins too, but only the words of a parlay with no leg matched count.
+    partly = matched(CHIEFS_LEG, event="Parlay: Chiefs and Dolphins", leg_count=3)
+
+    assert rides(partly) == {"KC": ([], [1])}
+    (game,) = tally(report(), SCHEDULE, [partly]).games
+    (item,) = game.spanning
+    assert (item.games, item.elsewhere, item.unmatched) == ((KC_GAME,), 0, 2)
+
+
 def test_a_bet_on_two_games_with_a_player_is_not_tied_to_him() -> None:
     # A prop in the owner's own words over two games, such as his yards in both. A parlay
     # has no player of its own: each of its legs names one.

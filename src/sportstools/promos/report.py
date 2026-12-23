@@ -102,6 +102,16 @@ EARLY_WIN_FEW_MEASURED = (
 # past it: name its games, or allow more with --max-credits.
 DEFAULT_MAX_GAME_CREDITS = 20
 
+# What the lines on a promotion's play and on its hedge are headed. The web app puts the
+# form that logs each bet under them.
+BEST_PLAY = "Best play:"
+BEST_PARLAY = "Best parlay, one leg from each game:"
+BOOSTED_BET = "The bet, at its boosted price:"
+PLAY_HEADINGS = frozenset({BEST_PLAY, BEST_PARLAY, BOOSTED_BET})
+HEDGE_SAME_BET = "With a hedge, on the same bet:"
+HEDGE_OTHER_BET = "With a hedge, on a different bet:"
+HEDGE_HEADINGS = frozenset({HEDGE_SAME_BET, HEDGE_OTHER_BET})
+
 HOUR = 60
 DAY = 24 * HOUR
 NOON = 12
@@ -185,6 +195,12 @@ def pick(leg: Leg) -> str:
         spread = family(leg.market) == SPREADS
         side += f" {outcome.point:+g}" if spread else f" {outcome.point:g}"
     return f"{side} {american(leg.price)} at {BOOK_NAMES.get(leg.book, leg.book)}"
+
+
+def bet_name(leg: Leg) -> str:
+    """A bet without its price or its book, and for a prop with its market's name, as the bet
+    log names a parlay's legs: Chiefs -3.5, or Pat Passer passing yards: Over 265.5."""
+    return _named(leg)
 
 
 def game(leg: Leg, zone: tzinfo | None, now: datetime | None = None) -> str:
@@ -501,7 +517,7 @@ def _hedge_warning(
     before the hedge is placed, so the two together are held to the budget and the loss
     limit. A bonus bet's stake is not the owner's money and takes nothing from either.
     """
-    if standing is None or _spread(promotion):
+    if standing is None or over_many_bets(promotion):
         return []
     if isinstance(promotion, BonusBet):
         return _over_the_rules("This hedge", hedge_stake, standing)
@@ -512,12 +528,12 @@ def _hedge_warning(
 def _stake_warning(promotion: AnyPromotion, option: Option, standing: Standing | None) -> list[str]:
     # A bonus bet is not the owner's money, and a deposit match's wagering is spread over
     # many bets, as a bet-and-get's can be, so none is one stake to hold against the rules.
-    if isinstance(promotion, BonusBet) or _spread(promotion):
+    if isinstance(promotion, BonusBet) or over_many_bets(promotion):
         return []
     return _over_the_rules("This stake", option.stake, standing)
 
 
-def _spread(promotion: AnyPromotion) -> bool:
+def over_many_bets(promotion: AnyPromotion) -> bool:
     """Whether the promotion's stake is wagering that may be spread over many bets."""
     return isinstance(promotion, DepositMatch) or (
         isinstance(promotion, BetAndGet) and promotion.over_several_bets
@@ -527,7 +543,7 @@ def _spread(promotion: AnyPromotion) -> bool:
 def _stake(promotion: AnyPromotion, option: Option) -> str:
     if isinstance(promotion, BonusBet):
         return f"Stake: the whole {money(option.stake)} bonus bet"
-    if _spread(promotion):
+    if over_many_bets(promotion):
         return f"Stake: the {money(option.stake)} of wagering, on bets priced like this one"
     return f"Stake: {money(option.stake)}"
 
@@ -566,10 +582,10 @@ def _unhedged(
     promotion: AnyPromotion, option: Option, now: datetime, standing: Standing | None
 ) -> list[str]:
     parlay = len(option.legs) > 1
-    lines = ["  Best parlay, one leg from each game:" if parlay else "  Best play:"]
+    lines = [f"  {BEST_PARLAY if parlay else BEST_PLAY}"]
     if isinstance(promotion, BoostedPrice):
         # There is one bet and the promotion names it, so nothing was chosen.
-        lines = ["  The bet, at its boosted price:"]
+        lines = [f"  {BOOSTED_BET}"]
     for leg in option.legs:
         lines += _leg_lines(leg, now)
         lines += _early_win_lines(promotion, leg)
@@ -637,7 +653,7 @@ def _hedged(recommendation: Recommendation, now: datetime, standing: Standing | 
         return [f"  No hedge: {other} does not price the other side of a bet that fits."]
     unhedged = recommendation.unhedged
     same = unhedged is not None and unhedged.legs == option.legs
-    lines = ["  With a hedge, on the same bet:" if same else "  With a hedge, on a different bet:"]
+    lines = [f"  {HEDGE_SAME_BET if same else HEDGE_OTHER_BET}"]
     if not same:
         lines += _leg_lines(option.legs[0], now)
         lines += _early_win_lines(promotion, option.legs[0])
@@ -1077,11 +1093,14 @@ def log_command(found: SameGameCheck, promotion: ParlayBoost) -> str:
     if event.sport != NFL:
         # The log takes a bet for the NFL unless told otherwise.
         words.append(f"--sport {shlex.quote(event.sport)}")
-    words.append(f"--note {shlex.quote(SAME_GAME_NOTE)}")
+    words.append(f"--note {shlex.quote(same_game_note(promotion.name))}")
     return " ".join(words)
 
 
-SAME_GAME_NOTE = "same-game parlay"
+def same_game_note(promotion: str) -> str:
+    """What the log notes beside a same-game parlay. It names the promotion, since two at one
+    book can list the same parlay, each with a boost of its own."""
+    return f"same-game parlay for {' '.join(promotion.split())}"
 
 
 def log_values(found: SameGameCheck, promotion: ParlayBoost) -> dict[str, object]:
@@ -1118,7 +1137,7 @@ def log_values(found: SameGameCheck, promotion: ParlayBoost) -> dict[str, object
         "boost": boost_for(promotion, parlay) or None,
         "boost_cap": promotion.max_extra,
         "stake": round(found.stake, 2),
-        "notes": SAME_GAME_NOTE,
+        "notes": same_game_note(promotion.name),
     }
 
 
