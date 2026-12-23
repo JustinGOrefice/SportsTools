@@ -28,19 +28,26 @@ def rostered(rosters: Iterable[Roster]) -> frozenset[str]:
 
 
 def free_agents(
-    league: League, rosters: Iterable[Roster], players: Mapping[str, Player]
+    league: League,
+    rosters: Iterable[Roster],
+    players: Mapping[str, Player],
+    *,
+    unsigned: bool = False,
 ) -> list[str]:
     """The ids of the players nobody in the league has, in the order Sleeper lists them.
 
-    Players without a team are left out, and so are players at a position the league has
-    no starting slot for, because neither can score for a team in this league.
+    Players without an NFL team are left out, and so are players at a position the league
+    has no starting slot for, because neither can score for a team in this league. With
+    `unsigned` the players without a team are kept: between seasons one may be signed yet.
     """
     taken = rostered(rosters)
     positions = startable_positions(league)
     return [
         player_id
         for player_id, player in players.items()
-        if player_id not in taken and player.team is not None and player.position in positions
+        if player_id not in taken
+        and (unsigned or player.team is not None)
+        and player.position in positions
     ]
 
 

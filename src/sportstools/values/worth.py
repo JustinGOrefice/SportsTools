@@ -37,6 +37,11 @@ player's rate is found as above, from every player's points a game. His projecte
 are the sum of those chances: the seasons he is expected to play after this one, up to the
 oldest age at which a player at his position has had a season that counts. A cap on the
 seasons counted, where one is set, limits the value and not the projected seasons.
+
+Once no week of the season is left for a dynasty league, after its playoffs and until the next
+season has a week 1 to start from, only the later seasons count (`later_values`). Each starts
+from the player's points in an average game at the season's end, in place of the weeks'
+average, and is worked out as above.
 """
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -124,6 +129,15 @@ class PlayerValue:
 
 
 @dataclass(frozen=True)
+class Ended:
+    """The season that is over for a league, when only the ones after it count."""
+
+    season: int
+    # A player's points a game are from his games before this week of it.
+    week: int
+
+
+@dataclass(frozen=True)
 class LeagueValues:
     """Every valued player in a league, the most valuable first, and how they were valued."""
 
@@ -135,6 +149,10 @@ class LeagueValues:
     # Whether the values count the seasons after this one, and the most they count.
     counts_later: bool = False
     later_cap: int | None = None
+    # The season that is over, when only the ones after it count. The weeks are then empty,
+    # every player's value this season is zero, and the replacement players' points are
+    # points a game.
+    ended: Ended | None = None
 
     def get(self, player_id: str) -> PlayerValue | None:
         return next((value for value in self.values if value.player_id == player_id), None)
@@ -290,13 +308,10 @@ def league_values(
     replacement level is found among: a whole league's worth, free agents included.
     """
     totals = season_points(outlooks).values()
-    startable = {position for slot in slots for position in _valued_positions(slot)}
     replacements = replacement_levels(
-        slots, teams, _by_position(totals, startable, lambda item: item.points)
+        slots, teams, _by_position(totals, _startable(slots), lambda item: item.points)
     )
-    rates = replacement_levels(
-        slots, teams, _by_position(totals, startable, lambda item: item.rate)
-    )
+    rates = _rate_levels(slots, teams, totals)
     values = []
     for item in totals:
         position = item.outlook.position
@@ -306,11 +321,59 @@ def league_values(
             item.outlook, item.points, item.weeks, replacements[position].points, item.rate
         )
         if later is not None:
-            age, curve = later.ages.get(found.player_id), later.curves.get(position)
-            if age is not None and curve is not None:
-                worth = later_value(item.rate, age, curve, rates[position].points, later)
-                found = replace(found, later=worth.points, seasons=worth.seasons)
+            found = _with_later(found, rates[position], later)
         values.append(found)
-    values.sort(key=lambda found: (-found.total, found.outlook.name, found.player_id))
     cap = later.cap if later is not None else None
-    return LeagueValues(tuple(weeks), teams, tuple(values), replacements, later is not None, cap)
+    ranked = tuple(sorted(values, key=_best_first))
+    return LeagueValues(tuple(weeks), teams, ranked, replacements, later is not None, cap)
+
+
+def later_values(
+    slots: Sequence[str],
+    teams: int,
+    week: int,
+    averages: Mapping[str, PlayerOutlook],
+    later: Later,
+) -> LeagueValues:
+    """Each player's value in the seasons after `later.season`, when no week of it is left.
+
+    `averages` holds each player at his points in an average game from his games before
+    `week`, as `Projector.averages` gives them, for a whole league's worth of players, free
+    agents included.
+    """
+    rated = season_points([averages]).values()
+    rates = _rate_levels(slots, teams, rated)
+    values = [
+        _with_later(PlayerValue(item.outlook, 0.0, 0, 0.0, item.rate), rates[position], later)
+        for item in rated
+        if (position := item.outlook.position) in rates
+    ]
+    ranked = tuple(sorted(values, key=_best_first))
+    ended = Ended(later.season, week)
+    return LeagueValues((), teams, ranked, rates, True, later.cap, ended)
+
+
+def _startable(slots: Iterable[str]) -> set[str]:
+    return {position for slot in slots for position in _valued_positions(slot)}
+
+
+def _rate_levels(
+    slots: Sequence[str], teams: int, found: Iterable[SeasonPoints]
+) -> dict[str, Replacement]:
+    """The replacement player at each position by points a game, which later seasons go by."""
+    by_position = _by_position(found, _startable(slots), lambda item: item.rate)
+    return replacement_levels(slots, teams, by_position)
+
+
+def _with_later(found: PlayerValue, replacement: Replacement, later: Later) -> PlayerValue:
+    """A player's value with what he adds after this season, over a replacement player whose
+    points are points a game. Left as it is without an age, or a curve at his position."""
+    age, curve = later.ages.get(found.player_id), later.curves.get(replacement.position)
+    if age is None or curve is None:
+        return found
+    worth = later_value(found.rate, age, curve, replacement.points, later)
+    return replace(found, later=worth.points, seasons=worth.seasons)
+
+
+def _best_first(found: PlayerValue) -> tuple[float, str, str]:
+    return -found.total, found.outlook.name, found.player_id

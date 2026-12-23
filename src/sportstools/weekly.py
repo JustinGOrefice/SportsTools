@@ -19,6 +19,7 @@ from sportstools.lineup.alerts import (
     has_lineup_players,
     in_playoffs,
     no_game,
+    season_over,
     team_alerts,
 )
 from sportstools.lineup.freshness import DEFAULT_STATUS_MAX_AGE, DataAge
@@ -93,7 +94,7 @@ from sportstools.trades.report import TradeReport
 from sportstools.values.ages import age_on
 from sportstools.values.curves import fitted_curves
 from sportstools.values.report import TeamValues, ValuesReport
-from sportstools.values.worth import Later, LeagueValues, league_values
+from sportstools.values.worth import Ended, Later, LeagueValues, later_values, league_values
 from sportstools.waivers.pool import (
     budget_left,
     free_agents,
@@ -152,6 +153,18 @@ class Week:
     # The most seasons after this one a dynasty league's values count. None: as many as
     # each player is projected to play.
     later_cap: int | None = None
+    # Whether the regular season is over, so that no week of it is left to count. `week` is
+    # then its last one, before which the players' games give what they score.
+    over: bool = False
+    # Whether the season has yet to begin, so that `week` is its week 1 and a player may be
+    # signed before it.
+    ahead: bool = False
+
+    @property
+    def shown(self) -> int | None:
+        """The week a report on the values or a trade is headed with. None once the season
+        is over."""
+        return None if self.over else self.week
 
     def game_week(self) -> GameWeek:
         """The week as the lineup alerts check it: its games, without projections."""
@@ -247,6 +260,52 @@ def no_leagues_yet(now: WeekNow | PastWeek, user: User) -> PastWeek | None:
         f"the {now.season - 1} season is over, and {user.name} has no NFL leagues in "
         f"{now.season} yet.",
     )
+
+
+@dataclass(frozen=True)
+class Offseason:
+    """The user's leagues between two seasons, by what is left to count in each."""
+
+    # The season that is over.
+    season: int
+    # The next season's leagues, once it has a week 1 to count from. Empty until then.
+    ahead: Sequence[League]
+    # The dynasty leagues with no week to count from, whose values and trades count only the
+    # seasons after the one that is over.
+    kept: Sequence[League]
+    # The other leagues of the season that is over, with nothing left to count. Empty once
+    # the next season has a week 1.
+    over: Sequence[League]
+    # Why no week is looked at, until the next season has a week 1.
+    past: PastWeek | None = None
+
+
+def between(now: WeekNow | PastWeek) -> bool:
+    """Whether one season is over and the next has not begun."""
+    return isinstance(now, PastWeek) or now.ahead
+
+
+def offseason(client: SleeperClient, user: User, now: WeekNow | PastWeek) -> Offseason:
+    """The user's leagues between two seasons, which `now` has to be.
+
+    A dynasty league renewed for the next season is read as the new league, where its trades
+    and pickups are made from then on, and one not renewed yet as the season left it. Once
+    the next season has a week 1, only the leagues not renewed for it are left without one.
+    """
+    season = now.season if isinstance(now, PastWeek) else now.season - 1
+    last = client.leagues(user.user_id, str(season))
+    following = client.leagues(user.user_id, str(season + 1))
+    renewed = {league.previous_league_id for league in following}
+    kept = [league for league in last if is_dynasty(league) and league.league_id not in renewed]
+    if isinstance(now, WeekNow):
+        return Offseason(season, following, kept, ())
+    kept = [*(league for league in following if is_dynasty(league)), *kept]
+    return Offseason(season, (), kept, [found for found in last if not is_dynasty(found)], now)
+
+
+def is_dynasty(league: League) -> bool:
+    """Whether a league's rosters carry over whole, so that the seasons to come count."""
+    return league.settings.type == DYNASTY_LEAGUE_TYPE
 
 
 def first_week(now: WeekNow | PastWeek, season: int) -> int:
@@ -398,7 +457,18 @@ def _ahead(context: Week, league: League) -> tuple[int, ...]:
 def _league_outlooks(
     context: Week, league: League, wanted: Sequence[str], ahead: Sequence[int]
 ) -> list[dict[str, PlayerOutlook]]:
-    """Each week's outlooks for the players wanted, by id."""
+    """Each week's outlooks for the players wanted, by id.
+
+    Before a season begins, a player with no NFL team counts in a dynasty league's every week
+    at his rate, as he has since the season before ended. Elsewhere, and once the season has
+    begun, he counts nothing.
+    """
+    unsigned = {}
+    if _counts_unsigned(context, league):
+        teamless = [pid for pid in wanted if _teamless(context.players.get(pid))]
+        unsigned = context.projector.averages(
+            league, teamless, context.players, context.season, context.week
+        )
     return [
         {
             outlook.player_id: outlook
@@ -406,7 +476,29 @@ def _league_outlooks(
                 league, wanted, context.players, context.season, week
             )
         }
+        | unsigned
         for week in ahead
+    ]
+
+
+def _counts_unsigned(context: Week, league: League) -> bool:
+    """Whether a player with no NFL team counts at his rate: in a dynasty league between
+    seasons, because he may be signed again."""
+    return is_dynasty(league) and (context.ahead or _ended(context, league) is not None)
+
+
+def _teamless(player: Player | None) -> bool:
+    return player is not None and player.team is None
+
+
+def _valued_players(context: Week, league: League, rosters: Sequence[Roster]) -> list[str]:
+    """Everyone who could start in a league: its teams' players and its free agents. The free
+    agents with no NFL team are among them where such players count: without them what a
+    replacement player scores would fall as the NFL's teams let players go each March."""
+    unsigned = _counts_unsigned(context, league)
+    return [
+        *rostered(rosters),
+        *free_agents(league, rosters, context.players, unsigned=unsigned),
     ]
 
 
@@ -422,17 +514,59 @@ def _league_values(
     return league_values(league.roster_slots.starting, teams, ahead, outlooks, later)
 
 
+def _ended(context: Week, league: League) -> Ended | None:
+    """The season, when none of its weeks is left to count in a league: the regular season is
+    over, or the league's playoffs are. None while one is left. Where the settings do not say
+    when the playoffs end, the week it is still counts."""
+    last = last_playoff_week(league.settings)
+    if context.over or (last is not None and context.week > last):
+        return Ended(context.season, context.week)
+    return None
+
+
+def _nothing_left(context: Week, league: League) -> str | None:
+    """Why a league has nothing to count: its season is over, and it is no dynasty league,
+    whose players are worth something in the seasons after it. None when it has."""
+    if is_dynasty(league) or _ended(context, league) is None:
+        return None
+    last = last_playoff_week(league.settings)
+    over = f"The {context.season} season is over." if last is None else season_over(last)
+    return f"{over} Only a dynasty league counts the seasons after it."
+
+
+def _later_values(
+    context: Week, league: League, rosters: Sequence[Roster], later: Later
+) -> LeagueValues:
+    """Each player's value in the seasons after this one alone, from what he scores in an
+    average game."""
+    wanted = _valued_players(context, league, rosters)
+    averages = context.projector.averages(
+        league, wanted, context.players, context.season, context.week
+    )
+    teams = league.total_rosters or len(rosters)
+    return later_values(league.roster_slots.starting, teams, context.week, averages, later)
+
+
 def team_values(context: Week, entry: LeagueLineup) -> TeamValues:
     """Each player's value in a league for the rest of the season, and in a dynasty league
-    the seasons after it, the owner's marked."""
+    the seasons after it, the owner's marked.
+
+    Once no week of the season is left, a dynasty league's values are those of the seasons
+    after it alone, and any other league has none, with the reason.
+    """
     league, lineup = entry.league, entry.lineup
     if lineup is None:
         return TeamValues(entry, None)
-    ahead = _ahead(context, league)
+    if (over := _nothing_left(context, league)) is not None:
+        return TeamValues(entry, None, over=over)
     rosters = context.client.rosters(league.league_id)
     taken = rostered(rosters)
-    # Everyone who could start in the league: the rostered players and the free agents.
-    wanted = [*taken, *free_agents(league, rosters, context.players)]
+    later = later_seasons(context, league)
+    if later is not None and _ended(context, league) is not None:
+        values = _later_values(context, league, rosters, later)
+        return TeamValues(entry, values, frozenset(places(entry)), taken)
+    ahead = _ahead(context, league)
+    wanted = _valued_players(context, league, rosters)
     outlooks = _league_outlooks(context, league, wanted, ahead)
     values = _league_values(context, league, rosters, ahead, outlooks)
     return TeamValues(entry, values, frozenset(places(entry)), taken)
@@ -460,8 +594,12 @@ class TradeTeams:
 
     entry: LeagueLineup
     # Every other team in the league that has a player, by its roster's number. None of
-    # them when the owner has no team in the league.
+    # them when the owner has no team in the league, or when no trade can be looked at.
     others: Sequence[tuple[int, TeamLineup]]
+    # The season that is over, when a trade counts only the ones after it.
+    ended: Ended | None = None
+    # Why no trade can be looked at: the league has nothing left to count.
+    over: str | None = None
 
 
 @dataclass(frozen=True)
@@ -469,10 +607,11 @@ class TradeOffer:
     """The teams of a league to trade with, and the trade asked about, if one was."""
 
     teams: TradeTeams
-    week: int
-    # The weeks the page can pick from, and the week it is now.
+    # None once the regular season is over.
+    week: int | None
+    # The weeks the page can pick from, and the week it is now: none once the season is over.
     weeks: Sequence[int]
-    current_week: int
+    current_week: int | None
     # The players asked about, by Sleeper id: the owner's to give and another team's to get.
     give: Sequence[str] = ()
     get: Sequence[str] = ()
@@ -487,6 +626,8 @@ def trade_teams(context: Week, entry: LeagueLineup) -> TradeTeams:
     league = entry.league
     if entry.lineup is None:
         return TradeTeams(entry, ())
+    if (over := _nothing_left(context, league)) is not None:
+        return TradeTeams(entry, (), over=over)
     rosters = context.client.rosters(league.league_id)
     mine = find_roster(rosters, context.user.user_id)
     names = team_names(context.client, league, rosters)
@@ -495,7 +636,7 @@ def trade_teams(context: Week, entry: LeagueLineup) -> TradeTeams:
         for roster in rosters
         if (mine is None or roster.roster_id != mine.roster_id) and _held_by(roster)
     )
-    return TradeTeams(entry, others)
+    return TradeTeams(entry, others, _ended(context, league))
 
 
 def team_trade(
@@ -505,11 +646,14 @@ def team_trade(
 
     `give` names the owner's players and `get` the other team's, each by name, part of a
     name or Sleeper id. The players to get must all be on one team. A trade that cannot be
-    looked at raises `TradeError` with the reason.
+    looked at raises `TradeError` with the reason: among them, a league whose season is over
+    and that is no dynasty league, in which nothing is left to count.
     """
     league, lineup = entry.league, entry.lineup
     if lineup is None:
         raise TradeError(f"You have no team in {league.name}.")
+    if (over := _nothing_left(context, league)) is not None:
+        raise TradeError(over)
     rosters = context.client.rosters(league.league_id)
     mine = find_roster(rosters, context.user.user_id)
     yours = [player.player_id for player in members(lineup)]
@@ -534,13 +678,27 @@ def team_trade(
         )
     theirs = holders[get_ids[0]]
     their_lineup = build_lineup(league, theirs, context.players, names[theirs.roster_id])
+    trade = Trade(tuple(give_ids), tuple(get_ids))
+    later = later_seasons(context, league)
+    if later is not None and _ended(context, league) is not None:
+        analysis = analyze_trade(
+            lineup,
+            their_lineup,
+            trade,
+            (),
+            context.now,
+            values=_later_values(context, league, rosters, later),
+            limits=Limits.of(league),
+        )
+        return TradeReport(entry, context.shown, analysis)
     ahead = _ahead(context, league)
+    # The free agents a spot the trade frees can go to, whom the values count among others.
     pool = free_agents(league, rosters, context.players)
-    outlooks = _league_outlooks(context, league, [*rostered(rosters), *pool], ahead)
+    outlooks = _league_outlooks(context, league, _valued_players(context, league, rosters), ahead)
     analysis = analyze_trade(
         lineup,
         their_lineup,
-        Trade(tuple(give_ids), tuple(get_ids)),
+        trade,
         [WeekOutlooks(week, found) for week, found in zip(ahead, outlooks, strict=True)],
         context.now,
         values=_league_values(context, league, rosters, ahead, outlooks),
@@ -554,7 +712,7 @@ def team_trade(
 def later_seasons(context: Week, league: League) -> Later | None:
     """What a dynasty league's values need to count the seasons after this one. None in
     any other league, whose rosters do not all carry over."""
-    if league.settings.type != DYNASTY_LEAGUE_TYPE:
+    if not is_dynasty(league):
         return None
     return Later(
         context.season,
@@ -584,7 +742,7 @@ def season_ages(players: Mapping[str, Player], season: int) -> dict[str, int]:
 
 def player_values(context: Week, lineups: Sequence[LeagueLineup], top: int) -> ValuesReport:
     teams = [team_values(context, entry) for entry in lineups]
-    return ValuesReport(context.season, context.week, teams, top)
+    return ValuesReport(context.season, context.shown, teams, top)
 
 
 def data_age(context: Week) -> DataAge:

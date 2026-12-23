@@ -14,11 +14,11 @@ only helped when it was kept small.
 """
 
 from collections import defaultdict
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 from sportstools.projections.base import StatProjection
-from sportstools.projections.models import Dataset, Game, GameLog
+from sportstools.projections.models import Dataset, Game, GameLog, average_game
 from sportstools.projections.spread import BASELINE_SPREAD_SCALE
 
 # Statistics that do not grow with the points a team is expected to score.
@@ -40,6 +40,10 @@ class BaselineConfig:
     # The limits on the adjustment for the team's expected points.
     matchup_low: float = 0.9
     matchup_high: float = 1.1
+
+
+# Finds the game a team plays, or None when it has none.
+FindGame = Callable[[str], Game | None]
 
 
 class Baseline:
@@ -73,17 +77,35 @@ class Baseline:
         if teams is None and (season, week) in self._cache:
             return self._cache[(season, week)]
         priors = self._position_averages(season, week)
+
+        def find_game(team: str) -> Game | None:
+            return self.dataset.schedule.game_for(season, week, team)
+
         projections = {}
         for player_id in self.dataset.logs:
             team = teams.get(player_id) if teams is not None else None
             if teams is not None and player_id in teams and team is None:
                 continue  # a free agent has no game
-            projection = self._project_player(player_id, season, week, team, priors)
+            projection = self._project_player(player_id, (season, week), team, find_game, priors)
             if projection is not None:
                 projections[player_id] = projection
         if teams is None:
             self._cache[(season, week)] = projections
         return projections
+
+    def project_average(self, season: int, week: int) -> dict[str, StatProjection]:
+        """What each player with past games would do in an average game, on the team he last
+        played for: see `ProjectionSource`."""
+        priors = self._position_averages(season, week)
+
+        def find_game(team: str) -> Game:
+            return average_game(season, week, team)
+
+        found = {
+            player_id: self._project_player(player_id, (season, week), None, find_game, priors)
+            for player_id in self.dataset.logs
+        }
+        return {player_id: average for player_id, average in found.items() if average is not None}
 
     def _history(self, player_id: str, season: int, week: int) -> list[GameLog]:
         """A player's games before the week, latest first, back to the season before."""
@@ -109,16 +131,17 @@ class Baseline:
     def _project_player(
         self,
         player_id: str,
-        season: int,
-        week: int,
+        when: tuple[int, int],
         team: str | None,
+        find_game: FindGame,
         priors: Mapping[str, Mapping[str, float]],
     ) -> StatProjection | None:
+        season, week = when
         history = self._history(player_id, season, week)
         if not history:
             return None
         team = team or history[0].team
-        game = self.dataset.schedule.game_for(season, week, team)
+        game = find_game(team)
         if game is None:
             return None  # a bye week
         config = self.config
@@ -143,7 +166,7 @@ class Baseline:
             position=position,
             stats=stats,
             games=len(history),
-            opponent=game.opponent_of(team),
+            opponent=game.opponent_of(team) or None,
             matchup=matchup,
         )
 

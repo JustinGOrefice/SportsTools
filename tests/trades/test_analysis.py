@@ -22,7 +22,7 @@ from sportstools.trades.analysis import (
     traded,
     verdict,
 )
-from sportstools.values.worth import LeagueValues, PlayerValue
+from sportstools.values.worth import Ended, LeagueValues, PlayerValue
 from sportstools.waivers.targets import WeekOutlooks
 from tests.lineup.builders import AFTER, BEFORE, player, team_lineup
 
@@ -629,3 +629,145 @@ def test_players_without_details_are_listed_by_name_or_id() -> None:
         find_player("e", ["5", "6", "7e"], found, "here")
 
     assert "Same Name; 7e." in str(error.value)
+
+
+def after(
+    *outlooks: PlayerOutlook, later: Mapping[str, float], cap: int | None = None
+) -> LeagueValues:
+    """Values with no week of the season left: only what `later` gives each player counts."""
+    values = tuple(
+        PlayerValue(item, 0.0, 0, 0.0, item.points or 0.0, later=later.get(item.player_id))
+        for item in outlooks
+    )
+    return LeagueValues((), 2, values, {}, True, cap, Ended(2026, 18))
+
+
+# What everyone in the two teams is worth in the seasons to come.
+LATER = {
+    "Weak Back": 40.0,
+    "Star Wide": 90.0,
+    "Spare Wide": 60.0,
+    "Good Back": 80.0,
+    "Their Wide": 10.0,
+    "Backup Back": 5.0,
+}
+
+
+def test_after_the_season_a_trade_is_what_the_players_are_worth_in_the_ones_to_come() -> None:
+    analysis = analyze_trade(
+        ours(),
+        theirs(),
+        Trade(("Spare Wide",), ("Good Back",)),
+        (),
+        AFTER,
+        values=after(*EVERYONE, later=LATER, cap=3),
+        limits=ROOMY,
+        free_agents=["Their Wide"],
+    )
+
+    assert (analysis.weeks, analysis.played, analysis.ended) == ((), None, Ended(2026, 18))
+    assert (analysis.counts_later, analysis.later_cap) == (True, 3)
+    yours, other = analysis.yours, analysis.theirs
+    # Good Back would win the running back slot from Weak Back, but no lineup is looked at.
+    assert (yours.gain, yours.later, yours.verdict) == (0.0, 20.0, Verdict.MAKE)
+    assert (other.gain, other.later, other.verdict) == (0.0, -20.0, Verdict.DECLINE)
+    assert yours.weeks == ()
+    assert [item.outlook for item in yours.gets] == [GOOD_RB]
+
+
+@pytest.mark.parametrize(
+    ("worth", "verdict"),
+    [
+        (60.0 + LATER_MARGIN, Verdict.MAKE),
+        (60.0 + LATER_MARGIN - 0.1, Verdict.CLOSE),
+        (60.0 - LATER_MARGIN + 0.1, Verdict.CLOSE),
+        (60.0 - LATER_MARGIN, Verdict.DECLINE),
+    ],
+)
+def test_after_the_season_the_margin_decides(worth: float, verdict: Verdict) -> None:
+    analysis = analyze_trade(
+        ours(),
+        theirs(),
+        Trade(("Spare Wide",), ("Good Back",)),
+        (),
+        AFTER,
+        values=after(*EVERYONE, later=LATER | {"Good Back": worth}),
+        limits=ROOMY,
+    )
+
+    assert analysis.yours.verdict is verdict
+
+
+def test_after_the_season_a_full_team_drops_the_player_worth_least() -> None:
+    lineup = ours()
+
+    analysis = analyze_trade(
+        lineup,
+        theirs(),
+        Trade(("Spare Wide",), ("Good Back", "Backup Back")),
+        (),
+        AFTER,
+        values=after(*EVERYONE, later=LATER),
+        limits=Limits(roster=held(lineup)),
+    )
+
+    yours, other = analysis.yours, analysis.theirs
+    assert [(drop.outlook, drop.cost, drop.later) for drop in yours.drops] == [(WEAK_RB, 0.0, 40.0)]
+    # Good Back's 80 and Backup Back's 5 for Spare Wide's 60, less the 40 dropped.
+    assert yours.later == pytest.approx(-15.0)
+    # The other team has a spot open, which nobody is picked up for.
+    assert (other.freed, other.adds) == (1, ())
+
+
+def test_after_the_season_a_player_with_no_value_is_never_the_drop() -> None:
+    """A rookie who has yet to play is worth something nobody here can tell."""
+    rookie = player("Rookie Wide", "WR", None)
+    lineup = ours([SPARE_WR, rookie])
+
+    analysis = analyze_trade(
+        lineup,
+        theirs(),
+        Trade(("Spare Wide",), ("Good Back", "Backup Back")),
+        (),
+        AFTER,
+        values=after(*EVERYONE, later=LATER),
+        limits=Limits(roster=held(lineup)),
+    )
+
+    assert [drop.outlook for drop in analysis.yours.drops] == [WEAK_RB]
+
+
+def test_after_the_season_a_player_with_no_value_can_be_traded() -> None:
+    rookie = player("Rookie Wide", "WR", None)
+
+    analysis = analyze_trade(
+        ours([SPARE_WR, rookie]),
+        theirs(),
+        Trade(("Rookie Wide",), ("Good Back",)),
+        (),
+        AFTER,
+        values=after(*EVERYONE, later=LATER),
+        limits=ROOMY,
+    )
+
+    (given,) = analysis.yours.gives
+    assert (given.outlook.name, given.value) == ("Rookie Wide", None)
+    assert analysis.yours.later == pytest.approx(80.0)
+
+
+def test_players_worth_the_same_are_dropped_by_their_points_a_game() -> None:
+    lineup = ours()
+    worthless = LATER | {"Weak Back": 0.0, "Star Wide": 0.0}
+
+    analysis = analyze_trade(
+        lineup,
+        theirs(),
+        Trade(("Spare Wide",), ("Good Back", "Backup Back")),
+        (),
+        AFTER,
+        values=after(*EVERYONE, later=worthless),
+        limits=Limits(roster=held(lineup)),
+    )
+
+    # Star Wide scores 15 a game and Weak Back 5.
+    assert [drop.outlook for drop in analysis.yours.drops] == [WEAK_RB]

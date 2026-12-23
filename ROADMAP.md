@@ -1101,8 +1101,13 @@ week only during the regular season:
   again every 30 minutes, as they did in a week without games.
 
 It was tried on made-up data for each week Sleeper might send. What it does send is to be
-looked at about 2027-01-12, and again when its season type turns to the offseason. Left are a
-dynasty league's values and trades between seasons, and waivers in week 18.
+looked at about 2027-01-12, and again when its season type turns to the offseason.
+
+A dynasty league's values and trades followed the same day, on the command line and on the
+league page's Values and Trade tabs: they go on between seasons, and count only the seasons to
+come, as "Player values" records. Every page that has no week to look at still says so. The
+Leagues page then links to the dynasty leagues, and an address from before a league was renewed
+shows the renewed one. Left are waivers in week 18.
 
 The Settings page's own install button did not show that evening, though Chrome offered the
 install from the address bar ([#69](https://github.com/JustinGOrefice/SportsTools/issues/69)).
@@ -3965,6 +3970,49 @@ Then, also on 2026-12-17, worth in later seasons for the dynasty league:
 The web app's Values tab followed on 2026-12-20
 ([#178](https://github.com/JustinGOrefice/SportsTools/issues/178)), as Phase 4 records.
 
+Values and trades between seasons were built on 2026-12-23
+([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)). Until then a dynasty league
+had none after week 18:
+
+- They count only the seasons after the one just played, from the week after the league's last
+  week of playoffs, or after week 18 where its settings do not say when that is. They end once
+  the next season's week 1 is the week looked at, for the leagues renewed by then. A dynasty
+  league not renewed yet is still read as its season left it. A renewed one is read as the new
+  league, where its trades are made from then on. Any other league says that its season is over.
+- Each player starts from the rate the owner decided that day to keep, the usage model's, from
+  his games before week 18, against an average opponent, with no betting line and nobody
+  absent. Leaving week 18 out was measured on nflverse's seasons, on players near the starters
+  of a 12-team league, by how far the rate was from the points a game each scored the next
+  season (the root of the mean square, in half-PPR points):
+
+  | Seasons | Player-seasons | After every game | Before week 18 (17 until 2020) | Before it, with its opponent and line |
+  | --- | --- | --- | --- | --- |
+  | 2013-2019, which the model was fitted on | 1,055 | 3.59 | 3.57 | 3.73 |
+  | 2020-2024 | 804 | 3.65 | 3.60 | 3.69 |
+  | Starters rested in the last week, 2013-2024 | 103 | 4.11 | 3.68 | 3.97 |
+
+  The last week's games made the squared miss worse by 0.24 in all (90% range 0.07 to 0.44).
+  Most of that is the starters rested in it: with that week counted they were put 1.6 points a
+  game too low. That was scratch code that is not kept.
+- A player with no NFL team keeps his rate, marked as unsigned, as the owner decided, until the
+  next season begins. Sleeper's list does not tell a player who has retired from one who is
+  unsigned, so one who played no game in the last season either is given no value. The league's
+  free agents with no NFL team count toward the replacement player too: without them his points
+  would fall as teams let players go in March, and everyone's value would rise.
+- Ages stay those of the season just played until the next one's weeks are counted. Injured
+  reserve takes nothing off.
+- A trade is worth making when it adds at least 17 points over the seasons counted. No lineup is
+  looked at, a player with no value here is never the drop, and a spot a trade frees counts for
+  nothing.
+- Values are not to jump for no reason, so the steps were measured on three made-up seasons, on
+  the 100 most valuable players of a 12-team league, whose later value was 44 points on average.
+  From week 17 to week 18 it moved by 17 on average, and up in all by 2. Most of that, 13, is
+  that week 17's opponent, betting line and absences are no longer in the rate, and 11 is week
+  17's own games, the two partly against each other. From week 18 to the day after it, through a
+  renewal and with one player in 29 let go by his NFL team, nothing moved. With week 1 of 2027
+  as the start, the total moved by 50: the new season's weeks and ages count, and so do the last
+  games of 2026. The made-up lines and scores vary more than real ones.
+
 What a rookie pick is worth was measured on 2026-12-23, in `values/rookies.py`, with
 `scripts/rookie_picks.py` to fit and check it. No command shows it yet.
 
@@ -4551,11 +4599,12 @@ rough order of value for the effort:
    and its Values tab the same day
    ([#178](https://github.com/JustinGOrefice/SportsTools/issues/178)).
 
-   Left out so far: draft picks and waiver budget, which have no value yet; and the
-   offseason, when the command stops with an error as `values` does, because the schedule
-   has no week left to count from, so a dynasty trade then cannot be judged on its later
-   values alone ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)). It has
-   not yet been run against the owner's leagues.
+   Between seasons a dynasty league's trade is judged on its later values alone since
+   2026-12-23 ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)), as "Player
+   values" records.
+
+   Left out so far: draft picks and waiver budget, which have no value yet. It has not yet
+   been run against the owner's leagues.
 6. **Draft assistant.** Sleeper's API exposes draft picks as they happen.
 7. **Weekly brief in plain language.** A short written summary of each league's calls,
    generated with the Claude API. The weekly digest

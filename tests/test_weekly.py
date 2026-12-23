@@ -7,20 +7,32 @@ from sportstools.projections.models import Placement, Schedule
 from sportstools.projections.nflverse import NflverseError
 from sportstools.projections.outlook import Projector
 from sportstools.sleeper.lineup import fetch_leagues
-from sportstools.sleeper.models import NflState, Player, User
+from sportstools.sleeper.models import League, NflState, Player, User
 from sportstools.weekly import (
     PastWeek,
     ReadSchedule,
     Week,
     WeekNow,
+    between,
     first_week,
+    is_dynasty,
     no_leagues_yet,
+    offseason,
     returning,
     season_ages,
     week_now,
     week_over,
 )
-from tests.fakes import FakeSleeper, game, standard_dataset
+from tests.fakes import (
+    LEAGUE_ID,
+    OTHER_LEAGUE_ID,
+    USER_ID,
+    FakeSleeper,
+    game,
+    league_json,
+    standard_dataset,
+)
+from tests.offseason import LEAGUES_2026, LEAGUES_2027, RENEWED_ID, dynasty_sleeper, renew
 
 THIS_WEEK = WeekNow(2026, 15)
 NO_WEEK_LEFT = "the 2026 regular season is over, so there is no week left to look at."
@@ -277,3 +289,76 @@ def test_free_agents_on_injured_reserve_this_season_get_their_return(
     # SEA's games in weeks 11 to 14 are the four he misses.
     assert (found["107"].placed, found["107"].earliest) == (11, 16)
     assert found["107"].chances[16] == pytest.approx(0.19)
+
+
+@pytest.mark.parametrize(
+    ("now", "found"),
+    [
+        (WeekNow(2026, 1), False),
+        (WeekNow(2026, 18), False),
+        (PastWeek(2026, None, "over"), True),
+        (WeekNow(2027, 1, ahead=True), True),
+    ],
+)
+def test_between_seasons_is_from_the_last_week_to_the_next_season_s_first(
+    now: WeekNow | PastWeek, found: bool
+) -> None:
+    assert between(now) is found
+
+
+@pytest.mark.parametrize(("kind", "found"), [(None, False), (0, False), (1, False), (2, True)])
+def test_only_a_dynasty_league_s_rosters_carry_over_whole(kind: int | None, found: bool) -> None:
+    league = League.model_validate(league_json(settings={"type": kind}))
+
+    assert is_dynasty(league) is found
+
+
+AFTER_2026 = PastWeek(2026, None, "over")
+BEFORE_2027 = WeekNow(2027, 1, ahead=True)
+
+
+def between_seasons(
+    fake: FakeSleeper, now: WeekNow | PastWeek
+) -> tuple[int, list[str], list[str], list[str]]:
+    """The season that is over, and the ids of the leagues ahead, kept and over."""
+    with fake.client() as client:
+        found = offseason(client, User(user_id=USER_ID, username="u", display_name="U"), now)
+    assert found.past is (now if isinstance(now, PastWeek) else None)
+    ahead, kept, over = (
+        [league.league_id for league in leagues]
+        for leagues in (found.ahead, found.kept, found.over)
+    )
+    return found.season, ahead, kept, over
+
+
+def test_after_a_season_its_dynasty_leagues_go_on_and_the_others_are_over() -> None:
+    fake = dynasty_sleeper()
+
+    assert between_seasons(fake, AFTER_2026) == (2026, [], [LEAGUE_ID], [OTHER_LEAGUE_ID])
+
+
+def test_a_renewed_dynasty_league_is_the_new_one_and_the_old_one_is_left_out() -> None:
+    fake = dynasty_sleeper()
+    renew(fake, redraft=True)
+
+    # The league of one season has nothing to count in its new season yet.
+    assert between_seasons(fake, AFTER_2026) == (2026, [], [RENEWED_ID], [OTHER_LEAGUE_ID])
+
+
+def test_a_dynasty_league_that_starts_next_season_is_among_them() -> None:
+    fake = dynasty_sleeper()
+    settings = fake.routes[LEAGUES_2026][0]["settings"]
+    fake.routes[LEAGUES_2027] = [league_json(league_id="77", season="2027", settings=settings)]
+
+    _, _, kept, _ = between_seasons(fake, AFTER_2026)
+
+    assert kept == ["77", LEAGUE_ID]
+
+
+def test_once_the_next_season_has_a_week_1_only_a_league_not_renewed_is_without_one() -> None:
+    fake = dynasty_sleeper()
+
+    # Nothing is left to say of the league of one season by then.
+    assert between_seasons(fake, BEFORE_2027) == (2026, [], [LEAGUE_ID], [])
+    renew(fake)
+    assert between_seasons(fake, BEFORE_2027) == (2026, [RENEWED_ID], [], [])

@@ -4,7 +4,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 
-from sportstools.projections.base import PointsProjection, ProjectionSource
+from sportstools.projections.base import PointsProjection, ProjectionSource, StatProjection
 from sportstools.projections.baseline import Baseline, BaselineConfig
 from sportstools.projections.models import Dataset
 from sportstools.projections.scoring import score
@@ -67,6 +67,8 @@ class PlayerOutlook:
     covering_points: float = 0.0
     # The points taken off his projection because he is listed questionable.
     questionable_cut: float = 0.0
+    # Whether he has no NFL team and counts at his rate all the same: see `averages`.
+    unsigned: bool = False
 
     @property
     def projection(self) -> PointsProjection | None:
@@ -121,6 +123,7 @@ class Projector:
         self.dataset = dataset
         self.source: ProjectionSource = source or Baseline(dataset, config)
         self._spreads: dict[tuple[object, ...], SpreadModel] = {}
+        self._averages: dict[tuple[int, int], Mapping[str, StatProjection]] = {}
 
     def spread_model(self, scoring: ScoringSettings, season: int, week: int) -> SpreadModel:
         """How far past projections missed under this scoring, measured before this week."""
@@ -202,6 +205,63 @@ class Projector:
                 )
             )
         return outlooks
+
+    def averages(
+        self,
+        league: League,
+        player_ids: Iterable[str],
+        players: Mapping[str, Player],
+        season: int,
+        week: int,
+    ) -> dict[str, PlayerOutlook]:
+        """Each of the given players at the points he scores in an average game, from his games
+        before `week`: his rate between seasons, when no week of one is left to count.
+
+        Nothing of one week is in it: no opponent, no betting line, no bye and no injury, his
+        own or a teammate's.
+
+        A player with no NFL team keeps his rate too, and is marked as unsigned, if he played
+        in the season last played, because he may be signed again. One who played no game in
+        it either has most likely stopped playing, which Sleeper's list does not say, so he
+        gets no points.
+        """
+        if (season, week) not in self._averages:
+            self._averages[(season, week)] = self.source.project_average(season, week)
+        projections = self._averages[(season, week)]
+        spreads = self.spread_model(league.scoring, season, week)
+        latest = max(
+            (
+                game.season
+                for game in self.dataset.schedule.games
+                if game.played and (game.season, game.week) < (season, week)
+            ),
+            default=season,
+        )
+        found = {}
+        for player_id in player_ids:
+            player = players.get(player_id)
+            if player is None:
+                found[player_id] = PlayerOutlook(player_id, f"Unknown player {player_id}")
+                continue
+            projection = projections.get(player_id)
+            if player.team is None and not self._played_in(player_id, latest):
+                projection = None
+            scored = score(projection, league.scoring, spreads) if projection else None
+            found[player_id] = PlayerOutlook(
+                player_id=player_id,
+                name=player.name,
+                position=player.position,
+                team=player.team,
+                injury_status=player.injury_status,
+                points=scored.mean if scored else None,
+                spread=scored.sd if scored else None,
+                games=projection.games if projection else 0,
+                unsigned=player.team is None and projection is not None,
+            )
+        return found
+
+    def _played_in(self, player_id: str, season: int) -> bool:
+        return any(log.season == season for log in self.dataset.logs.get(player_id, ()))
 
     def absent(self, players: Mapping[str, Player], season: int, week: int) -> frozenset[str]:
         """The players not expected to play in `week`, from their injury statuses."""

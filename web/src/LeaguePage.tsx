@@ -329,14 +329,28 @@ function RaceSection({ race }: { race: Race }) {
   );
 }
 
-function Team({ league, week }: { league: League; week: number }) {
+/** Your team, with its record and the week shown, if the page is of one. */
+function Team({ league, week }: { league: League; week: number | null }) {
   if (league.team_name === null) return <p>You have no team in this league.</p>;
   return (
     <p className="soft">
       {league.team_name}
-      {league.record && ` · ${league.record}`} · week {week}
+      {league.record && ` · ${league.record}`}
+      {week !== null && ` · week ${String(week)}`}
     </p>
   );
+}
+
+/** Chooses the week, unless the season is over and there is none to choose. */
+function PageWeek({
+  page,
+  to,
+}: {
+  page: { week: number | null; weeks: number[]; current_week: number | null };
+  to: (week?: number) => string;
+}) {
+  if (page.week === null || page.current_week === null) return null;
+  return <WeekPicker weeks={page.weeks} current={page.current_week} week={page.week} to={to} />;
 }
 
 /** How old the injury statuses and projections are, as a warning when the statuses are not current. */
@@ -649,12 +663,12 @@ function TradeTab({ leagueId, week, picks }: TabProps & { picks: Picks }) {
             <ReloadButton reloading={reloading} reload={reload} />
           </div>
           <Team league={page.league} week={page.week} />
-          <WeekPicker
-            weeks={page.weeks}
-            current={page.current_week}
-            week={page.week}
-            to={(chosen) => links.trade(leagueId, chosen, picks)}
-          />
+          <PageWeek page={page} to={(chosen) => links.trade(leagueId, chosen, picks)} />
+          {page.counted !== null && (
+            <p>
+              <Prose text={page.counted} />
+            </p>
+          )}
           {page.yours !== null && page.teams.length > 0 && (
             <TradeForm
               key={`${page.give.join(",")}/${page.get.join(",")}`}
@@ -726,12 +740,13 @@ function ValuesTab({ leagueId, week, top }: TabProps & { top: number | undefined
             <ReloadButton reloading={reloading} reload={reload} />
           </div>
           <Team league={page.league} week={page.week} />
-          <WeekPicker
-            weeks={page.weeks}
-            current={page.current_week}
-            week={page.week}
-            to={(chosen) => links.values(leagueId, chosen, top)}
-          />
+          <PageWeek page={page} to={(chosen) => links.values(leagueId, chosen, top)} />
+          {/* Without a team, the line under the heading has said so already. */}
+          {page.skipped !== null && (
+            <p>
+              <Prose text={page.skipped} />
+            </p>
+          )}
           {page.values !== null && (
             <ValuesSection
               values={page.values}

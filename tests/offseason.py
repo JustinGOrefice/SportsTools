@@ -1,0 +1,161 @@
+"""A made-up dynasty league, and one of a single season, as the season ends and until the next
+one begins. Nothing here is real league data.
+"""
+
+from collections.abc import Mapping
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from sportstools.projections.models import Dataset, GameLog, Schedule
+from tests.fakes import (
+    LEAGUE_ID,
+    OTHER_LEAGUE_ID,
+    USER_ID,
+    FakeSleeper,
+    game,
+    league_json,
+    roster_json,
+)
+from tests.waivers.builders import waiver_dataset, waiver_sleeper
+
+# The dynasty league as it is renewed for 2027.
+RENEWED_ID = "800000000000000003"
+
+DYNASTY = "Everlasting League"
+REDRAFT = "One Year League"
+
+LEAGUES_2026 = f"/user/{USER_ID}/leagues/nfl/2026"
+LEAGUES_2027 = f"/user/{USER_ID}/leagues/nfl/2027"
+
+# The dynasty league's playoffs end in week 17, and the other's in week 16.
+DYNASTY_SETTINGS = {"type": 2, "playoff_week_start": 15, "playoff_teams": 6}
+REDRAFT_SETTINGS = {"type": 0, "playoff_week_start": 15, "playoff_teams": 4}
+
+# What Sleeper says of the calendar at each point from the season's last week to the next
+# season's first.
+WEEK_17: dict[str, Any] = {"season_type": "regular", "week": 17}
+WEEK_18: dict[str, Any] = {"season_type": "regular", "week": 18}
+POSTSEASON: dict[str, Any] = {"season_type": "post", "week": 1}
+OFFSEASON: dict[str, Any] = {"season_type": "off", "week": 0, "league_season": "2027"}
+PRESEASON: dict[str, Any] = {
+    "season_type": "pre",
+    "week": 2,
+    "season": "2027",
+    "league_season": "2027",
+}
+
+FIRST_GAME = datetime(2026, 9, 13, 18, tzinfo=UTC)
+FIRST_GAME_2027 = datetime(2027, 9, 12, 18, tzinfo=UTC)
+PAIRS = [("KC", "DAL"), ("MIA", "BUF"), ("DET", "GB"), ("SEA", "NYJ")]
+
+
+def says(fake: FakeSleeper, calendar: Mapping[str, Any]) -> None:
+    """Make Sleeper say it is this point of the calendar."""
+    week = calendar["week"]
+    fake.routes["/state/nfl"] |= {"leg": week, "display_week": week} | calendar
+
+
+def dynasty_sleeper(calendar: Mapping[str, Any] = POSTSEASON) -> FakeSleeper:
+    """The owner's team in a dynasty league and in one of a single season, with a rival in
+    the first who has three of the waiver tests' free agents. Neither is renewed yet."""
+    fake = waiver_sleeper()
+    dynasty, redraft = fake.routes[LEAGUES_2026]
+    dynasty |= {"name": DYNASTY, "settings": dynasty["settings"] | DYNASTY_SETTINGS}
+    redraft |= {
+        "name": REDRAFT,
+        "total_rosters": 2,
+        "settings": redraft["settings"] | REDRAFT_SETTINGS,
+    }
+    fake.routes[LEAGUES_2027] = []
+    rosters = fake.routes[f"/league/{LEAGUE_ID}/rosters"]
+    rosters[1] |= {"players": ["201", "202", "203"], "starters": ["0", "202", "201", "203", "0"]}
+    fake.routes[f"/league/{OTHER_LEAGUE_ID}/rosters"] = [
+        roster_json(league_id=OTHER_LEAGUE_ID),
+        roster_json(roster_id=2, league_id=OTHER_LEAGUE_ID, owner_id="1", players=["201"]),
+    ]
+    fake.routes[f"/league/{OTHER_LEAGUE_ID}/users"] = fake.routes[f"/league/{LEAGUE_ID}/users"]
+    for row in fake.routes["/players/nfl"].values():
+        # Every player's birthday is on 1 October, after a season starts.
+        row["birth_date"] = "2000-10-01"
+    says(fake, calendar)
+    return fake
+
+
+def renew(fake: FakeSleeper, *, redraft: bool = False) -> None:
+    """Renew the dynasty league for 2027 with its rosters, as its commissioner does, and the
+    other league as well when asked."""
+    leagues = [
+        league_json(
+            league_id=RENEWED_ID,
+            name=DYNASTY,
+            season="2027",
+            previous_league_id=LEAGUE_ID,
+            settings=fake.routes[LEAGUES_2026][0]["settings"],
+        )
+    ]
+    if redraft:
+        settings = fake.routes[LEAGUES_2026][1]["settings"]
+        leagues.append(
+            league_json(
+                league_id="800000000000000004",
+                name=REDRAFT,
+                season="2027",
+                previous_league_id=OTHER_LEAGUE_ID,
+                settings=settings,
+            )
+        )
+    fake.routes[LEAGUES_2027] = leagues
+    for league in leagues:
+        before, after = league["previous_league_id"], league["league_id"]
+        for part in ("rosters", "users"):
+            fake.routes[f"/league/{after}/{part}"] = fake.routes[f"/league/{before}/{part}"]
+        # Sleeper answers an empty list for a week whose matchups are not set yet.
+        fake.routes[f"/league/{after}/matchups/1"] = []
+
+
+def let_go(fake: FakeSleeper, player_id: str) -> None:
+    """A player's NFL team lets him go."""
+    fake.routes["/players/nfl"][player_id]["team"] = None
+
+
+def season_dataset(played: int = 18) -> Dataset:
+    """The waiver tests' players with 2026 played through a week, and no bye in it.
+
+    Each did in weeks 15 to 17 what he did in week 14, and nothing in week 18, when his
+    team rested him.
+    """
+    before = waiver_dataset()
+
+    def through(logs: list[GameLog]) -> list[GameLog]:
+        more = [
+            replace(logs[-1], week=week, stats=logs[-1].stats if week < 18 else {})
+            for week in range(15, played + 1)
+        ]
+        return [*logs, *more]
+
+    games = [
+        game(
+            week,
+            home,
+            away,
+            kickoff=FIRST_GAME + timedelta(weeks=week - 1),
+            home_implied=24.0,
+            away_implied=21.0,
+            played=week <= played,
+        )
+        for week in range(1, 19)
+        for home, away in PAIRS
+    ]
+    logs = {player_id: through(list(found)) for player_id, found in before.logs.items()}
+    return replace(before, logs=logs, schedule=Schedule(games))
+
+
+def with_2027(dataset: Dataset) -> Dataset:
+    """The same with 2027's schedule out, no game of it played and no line on any."""
+    games = [
+        game(week, home, away, season=2027, kickoff=FIRST_GAME_2027 + timedelta(weeks=week - 1))
+        for week in range(1, 19)
+        for home, away in PAIRS
+    ]
+    return replace(dataset, schedule=Schedule([*dataset.schedule.games, *games]))

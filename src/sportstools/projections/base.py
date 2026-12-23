@@ -67,3 +67,13 @@ class ProjectionSource(Protocol):
         expected to play; a source may hand their chances to their teammates. Without it
         the source goes by its own data, and an absent player is still projected.
         """
+
+    def project_average(self, season: int, week: int) -> Mapping[str, StatProjection]:
+        """What each player with past games would do in an average game, by Sleeper player id.
+
+        It is his projection from his games before `week`, as `project_week` makes it, but
+        for a game against an average opponent with no betting line, with all his teammates
+        there, and on the team he last played for. It is his rate with nothing of one week
+        in it, for the seasons after this one. The schedule is not looked at, so a player
+        whose team has no game, or who has no team, has one too.
+        """

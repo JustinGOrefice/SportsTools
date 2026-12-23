@@ -81,8 +81,8 @@ schedule is out and you have a league in it. From when Sleeper's leagues have mo
 you have one in the new season, `leagues`, `lineup` and `review` say that you have none in it:
 `--season 2026` shows the last one. The commands tell this from the season type Sleeper gives,
 not from its week number, which counts the preseason's own weeks in August and could be any
-number after week 18. A dynasty league's `values` and `trade` give this answer too for now, so
-it has no values between seasons yet.
+number after week 18. A dynasty league's `values` and `trade` go on in place of this answer,
+and count [the seasons to come](#between-seasons).
 
 ## Sleeper
 
@@ -1217,6 +1217,47 @@ opposite orders and how often the season-long rate was right. The usage model re
 counts, so with it the first season is 2013, and the seasons after 2019, which it was not
 fitted on, are the ones held out.
 
+### Between seasons
+
+A dynasty league's values, and its [trades](#trade-analyzer), go on once its season is over.
+They then count only the seasons after the one just played. With made-up players:
+
+```
+Everlasting League (2027): Synthetic Squad
+  Values for the seasons from 2027 on, with 2 teams. This league's 2026 season is over, so nothing of it counts.
+  Replacement level, in points a game: QB 0.0 (the 3rd best); RB 0.5 (the 3rd best); TE 0.0 (the 3rd best); WR 3.4 (the 5th best).
+
+      Your players                              Per game  Seasons    Later
+      Quinn Backer (QB, KC)                         18.2      9.1  +1171.3
+      Wade Receiver (WR) [Unsigned]                 17.8      8.3   +629.3
+```
+
+- **When.** From the week after the league's playoffs end, or after week 18 where its settings
+  do not say when that is, until week 1 of the next season is looked at: Sleeper's leagues have
+  moved on to it, its schedule is out and the league has been renewed for it. From then the
+  values count that season's weeks and the seasons after it, as they do all season.
+- **Per game** is what a player scores in an average game, from his games before the week the
+  league's season was over by. After week 18 that leaves week 18 out, because many starters are
+  rested in it. No opponent, betting line, bye or injury is in it, so injured reserve takes
+  nothing off, and nothing moves from week 18 until the next season's week 1.
+- **A player with no NFL team** counts at his points a game, marked `[Unsigned]`, in case he is
+  signed. He counts in every week until the next season begins, and nothing after that until he
+  has a team. Sleeper does not say who has retired, so check him yourself. One who played no
+  game in the last season either has no value.
+- **Ages** stay those of the season just played, and everyone is a year older once the next
+  season's weeks are counted.
+- **A renewed league** is read in place of the old one, so trades made since then count. One not
+  renewed yet is read as its season left it, beside the next season's leagues once those have a
+  week 1.
+- **Any other league** says that its season is over, from the week after its playoffs, because
+  its rosters do not all carry over.
+- Draft picks have no value here yet, and neither has a player who has yet to play in the NFL.
+
+This season's value goes as the league's last week ends, and the later ones can move a little,
+because that week's opponent, betting line and injured teammates are no longer in a player's
+points a game. Naming a week or a season with `--week` or `--season` gets the answer the other
+commands give.
+
 ### What a rookie pick is worth
 
 A second script measures what a rookie draft pick is worth in a dynasty league, from what
@@ -1305,6 +1346,11 @@ Synthetic League (2026), week 15: Synthetic Squad
   and `Total` columns. A trade that does not clearly add points this season is worth
   making when it adds at least 17 points this season and after it together. `--seasons N`
   counts at most N seasons after this one.
+- **Between seasons** a dynasty league's trade counts only
+  [the seasons to come](#between-seasons), and is worth making when it adds at least 17 points
+  over them. No lineup is looked at. A team over its roster limit drops the player worth least,
+  never one with no value here, such as a rookie, and a spot the trade frees counts for
+  nothing. Without `--league` it looks for a league with something to count.
 - **Left out.** Only players can be named: draft picks have no value here yet, and waiver
   budget that changes hands is not counted. Sleeper's documented API lists no proposed
   trades, so the trade is the one you name. Team defences and individual defenders have no
@@ -2659,6 +2705,9 @@ code the command line runs, so the two cannot disagree:
   phone each player is a block, with nothing to scroll sideways: the player, then his
   figures three to a line, each after its title. Trade and Values count every
   season a dynasty league's players are projected to play: the pages have no `--seasons`.
+  Between seasons both go on for a dynasty league, without a week to pick, and say which
+  seasons they count. The Leagues page links to them under its line that the season is over,
+  and an address from before the league was renewed shows the renewed one.
   Where the command line's notes name
   `sportstools backtest`, `start-sit` or `waivers`, the notes on these tabs, the alerts and
   the review name the Backtest page and the league's Lineup and Waivers tabs.
@@ -3250,7 +3299,9 @@ The Leagues page, the alerts, the exposure and a league's lineup, matchup, waive
 and values take `?week=15` for a later week, and answer 404 for a week that is over, with
 a `review` link to that week's review; the playoffs always look ahead from the week it is
 now. Once the regular season is over, all of them answer 404 with a link to the season's
-review. The reviews take `?season=2025` for another season, and the lineups' `?week=8` for
+review, but for a dynasty league's trade and values, which count the seasons to come, with no
+`week` and no `weeks` to pick. The Leagues page's answer lists those leagues under `kept`,
+until each has a week 1 of the next season. The reviews take `?season=2025` for another season, and the lineups' `?week=8` for
 one finished week alone. Each of them takes `?refresh=true` to skip the cache.
 
 Seventeen more paths do something, and answer only a `POST` from the app itself:
