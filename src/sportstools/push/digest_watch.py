@@ -65,11 +65,13 @@ from sportstools.push.watch import (
     fate,
     flush,
     minutes,
+    nothing_on,
     ready_after,
     refusal,
     why,
 )
 from sportstools.store import Store, StoreError
+from sportstools.weekly import PastWeek
 
 # How long before the week's first kickoff the digest is sent: time to read it and act on
 # it before the first game.
@@ -184,11 +186,8 @@ class DigestWatch:
                 f"in {minutes(RETRY)}."
             )
             return RETRY
-        if games is None:
-            self._tell(
-                f"There are no NFL games this week. The week is read again every "
-                f"{minutes(RECHECK)}."
-            )
+        if games is None or isinstance(games, PastWeek):
+            self._tell(nothing_on(games))
             return RECHECK
         self._start(games)
         times = kickoffs(games.schedule, games.season, games.week)

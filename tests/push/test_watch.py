@@ -32,6 +32,7 @@ from sportstools.push.webpush import PushKey, Subscription
 from sportstools.sleeper import SleeperError
 from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
 from sportstools.store import FILE_NAME, Store, StoreError
+from sportstools.weekly import PastWeek
 from tests.fakes import LEAGUE_ID
 from tests.lineup.builders import player, team_lineup
 from tests.lineup.test_alerts import league
@@ -162,7 +163,7 @@ class Harness:
         # the notifier, as with no store.
         self.sent_to: list[tuple[str, ...] | None] = []
         # The week it is at a time: week 15 unless a test says otherwise.
-        self.week_at: Callable[[datetime], WeekGames | None] = lambda _: WeekGames(
+        self.week_at: Callable[[datetime], WeekGames | PastWeek | None] = lambda _: WeekGames(
             2026, 15, SCHEDULE
         )
         self.lineups: list[tuple[str, TeamLineup]] = [("Main League", FIRST)]
@@ -204,7 +205,7 @@ class Harness:
             raise KeyboardInterrupt
         self.now = moment
 
-    def read_week(self) -> WeekGames | None:
+    def read_week(self) -> WeekGames | PastWeek | None:
         while self.turned_on and self.turned_on[0][0] <= self.now:
             at, device = self.turned_on.pop(0)
             assert self.store is not None, "a device is kept in the store"
@@ -812,6 +813,18 @@ def test_without_games_it_waits_and_says_so_once() -> None:
         "There are no NFL games this week. The week is read again every 30 minutes.",
     ]
     assert harness.sleeps == [30 * 60] * 5
+
+
+def test_once_the_season_is_over_it_waits_and_says_so_once() -> None:
+    harness = Harness(eastern(17, 12), eastern(17, 14))
+    harness.week_at = lambda _: PastWeek(2026, None, "the 2026 regular season is over.")
+
+    assert harness.run() == [
+        WATCHING,
+        "The 2026 regular season is over. The week is read again every 30 minutes.",
+    ]
+    assert harness.sleeps == [30 * 60] * 5
+    assert harness.sent == []
 
 
 def test_a_week_whose_games_have_no_kickoff_time_yet_says_so() -> None:
