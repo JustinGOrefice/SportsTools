@@ -256,7 +256,8 @@ def test_a_parlay_s_legs_are_matched_one_at_a_time_as_on_the_command_line(
         "    Dallas Cowboys at Kansas City Chiefs, Sun Dec 13, 1:00 PM EST",
         (
             "Press Read closing prices within an hour of each leg's kickoff to read its "
-            "closing price. 1 more leg to match before the parlay can get one."
+            "closing price. 1 more leg to match before the parlay can get one. A parlay with two "
+            "legs on one game gets none."
         ),
     ]
     options = ("--game", "chiefs", "--market", "h2h", "--pick", "chiefs", "--legs", "2")

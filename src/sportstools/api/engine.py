@@ -53,6 +53,7 @@ from sportstools.bets.commands import (
 )
 from sportstools.bets.log import BetLogError, read_log
 from sportstools.bets.models import Bet
+from sportstools.bets.report import pick
 from sportstools.bets.summary import summarize, year_of
 from sportstools.betting import (
     SmartBetChoices,
@@ -100,7 +101,7 @@ from sportstools.promos.models import (
 from sportstools.promos.players import Players
 from sportstools.promos.plays import Play, plays, same_game_play
 from sportstools.promos.prune import Pruned, prune_promotions
-from sportstools.promos.report import log_values, pair_name
+from sportstools.promos.report import log_values, pair_name, same_game_note
 from sportstools.promos.same_game import SameGameCheck
 from sportstools.review import report as review_report
 from sportstools.review.draft_review import DraftsReview, Results, review_drafts, rookie_years
@@ -786,9 +787,9 @@ class Engine:
             )
         except (CannotError, PromoFileError) as error:
             why = sentence(str(error)).removesuffix(".")
-            raise CannotError(f"{why}. {IF_PLACED}") from None
+            raise CannotError(self._logged_in_words(placed) or f"{why}. {IF_PLACED}") from None
         if not checked.worth_taking:
-            raise CannotError(NOT_WORTH_LOGGING)
+            raise CannotError(self._logged_in_words(placed) or NOT_WORTH_LOGGING)
         bet = {
             "placed": now.replace(microsecond=0),
             **log_values(checked, boost),
@@ -798,6 +799,20 @@ class Engine:
         text = self._log_once(bet, now)
         limits = same_game_play(boost, checked)
         return reports.play_logged(text, limits.outside_limits(placed.odds, placed.stake))
+
+    def _logged_in_words(self, placed: reports.SameGameLogIn) -> str | None:
+        """That a same-game parlay that cannot be logged is an open bet in the log already.
+        None when it is not.
+
+        It may not be listed any more, so it is known by its name on the page and its
+        promotion's. Without this, a page left open from before it was logged would say to
+        add it to the log by hand, a second time.
+        """
+        wanted = (same_game_note(placed.promotion), placed.pair)
+        for bet in self._logged_bets():
+            if bet.is_open and (bet.notes, bet.selection) == wanted:
+                return sentence(PLAY_LOGGED.format(id=bet.id, bet=pick(bet)))
+        return None
 
     def _log_once(self, bet: Mapping[str, object], now: datetime) -> str:
         """Add a bet from the Promotions page to the log, unless it is there already, and say

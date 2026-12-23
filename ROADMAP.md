@@ -2252,8 +2252,8 @@ That was built the same day:
   worth taking. Since 2026-12-23 it opens the same form as a promotion's play, so the odds
   and the stake are the owner's to change. The bet is noted with its promotion's name, so
   the page knows it is in the log and does not log it twice. One logged with the command is
-  known by its words, since its legs are not matched yet. One logged by a version of the
-  tool from before this has another note, and is not known.
+  known by its words and the day of its game, since its legs are not matched yet. One logged
+  by a version of the tool from before this has another note, and is not known.
 
 A moneyline with a spread from one game
 ([#128](https://github.com/JustinGOrefice/SportsTools/issues/128)) was added on 2026-12-17:

@@ -21,7 +21,7 @@ from sportstools.api.engine import (
 )
 from sportstools.api.login import NOT_LOGGED_IN
 from sportstools.bets.closing import same_game
-from sportstools.bets.log import read_log
+from sportstools.bets.log import read_log, write_log
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.promos.plays import RECORDS_ONLY
@@ -402,6 +402,32 @@ def test_a_parlay_in_the_log_is_not_logged_again(client: TestClient, settings: S
         "$30.01. If you placed it twice, log the second with Add a bet, on the Bets page."
     )
     assert [bet.id for bet in read_log(settings.bets_file)] == [1]
+
+
+def test_a_parlay_in_the_log_that_cannot_be_checked_now_is_not_said_to_need_logging(
+    client: TestClient, settings: Settings, recorder: Recorder
+) -> None:
+    kickoff = datetime.fromisoformat(event_json()["commence_time"])
+    recorder.now = kickoff - timedelta(minutes=5)
+    read_prices(client)
+    log(client)
+    wanted = f"This bet is in your log already, as bet #1, so it was not logged again: {PAIR} "
+
+    # A page left open from before it was logged, with a price typed that is not worth taking.
+    short = log(client, odds=-110)
+    # The same page once the game has started, when the parlay is not listed.
+    recorder.now = kickoff + timedelta(minutes=1)
+    started = log(client)
+    another = log(client, pair="Dallas Cowboys +6.5 + Over 47.5")
+
+    assert (short.status_code, started.status_code) == (409, 409)
+    assert short.json()["detail"].startswith(wanted)
+    assert started.json()["detail"].startswith(wanted)
+    assert another.json()["detail"].endswith(IF_PLACED)
+    # Once it is settled, the same words can be another game's.
+    (bet,) = read_log(settings.bets_file)
+    write_log(settings.bets_file, [bet.model_copy(update={"result": "lost"})])
+    assert log(client).json()["detail"].endswith(IF_PLACED)
 
 
 def test_a_parlay_logged_with_the_printed_command_is_known_too(

@@ -3286,11 +3286,11 @@ one finished week alone. Each of them takes `?refresh=true` to skip the cache.
 
 Eighteen more paths do something, and answer only a `POST` from the app itself:
 `/api/promos/prices` and `/api/smart-bets/prices` read prices, `/api/promos/same-game/log`
-logs a same-game parlay checked as worth taking, `/api/promos/log` logs a bet the promotions
-recommend at the odds and the stake it was placed at (`{"promotion": "Sunday bonus",
-"version": "...", "odds": 180, "stake": 25}`, all required, with the `version`
-`/api/promos` gave the bet, answering 409 if it is no longer recommended or is in the log
-already), `/api/promos` adds a promotion, with its
+logs a same-game parlay at the odds and the stake it was placed at, when those odds are
+worth taking, `/api/promos/log` logs a bet the promotions recommend at the odds and the
+stake it was placed at (`{"promotion": "Sunday bonus", "version": "...", "odds": 180,
+"stake": 25}`, all required, with the `version` `/api/promos` gave the bet, answering 409 if
+it is no longer recommended or is in the log already), `/api/promos` adds a promotion, with its
 settings named as in `promos.toml`, `/api/promos/remove` takes one out by its name
 (`{"name": "Sunday bonus"}`), `/api/bets` logs a bet placed, with the fields of `bets add`
 as JSON, `/api/bets/{bet_id}/link` matches a bet to its game with those of `bets link`

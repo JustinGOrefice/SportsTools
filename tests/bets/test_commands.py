@@ -113,12 +113,16 @@ def test_a_line_the_book_now_shows_in_the_other_market_is_the_same_bet(
 
 
 def test_a_parlay_typed_in_is_found_by_its_words_until_its_legs_are_matched() -> None:
-    whole = parlay(EVENT_ID, OTHER_EVENT_ID, notes="same-game parlay for Boost")
+    whole = parlay(EVENT_ID, OTHER_EVENT_ID, kickoff=KICKOFF, notes="same-game parlay for Boost")
     typed = whole.model_copy(update={"legs": ()})
     half = whole.model_copy(update={"legs": whole.legs[:1]})
 
     assert logged_already([typed], fields(whole)) == typed
     assert logged_already([half], fields(whole, odds=300, stake=5)) == half
+    # The game moved to later that day after the parlay was typed in.
+    later = fields(whole, kickoff=KICKOFF + timedelta(hours=3))
+    assert logged_already([typed], later) == typed
+    assert logged_already([half], later) == half
 
 
 @pytest.mark.parametrize(
@@ -128,11 +132,12 @@ def test_a_parlay_typed_in_is_found_by_its_words_until_its_legs_are_matched() ->
         {"notes": "same-game parlay for Another boost"},
         {"selection": "Other words"},
         {"event": "Other teams"},
-        {"kickoff": KICKOFF + timedelta(days=21)},
+        {"kickoff": KICKOFF + timedelta(days=1)},
+        {"kickoff": None},
     ],
 )
 def test_a_parlay_typed_in_with_other_words_is_not_that_parlay(change: dict[str, Any]) -> None:
-    whole = parlay(EVENT_ID, OTHER_EVENT_ID, notes="same-game parlay for Boost")
+    whole = parlay(EVENT_ID, OTHER_EVENT_ID, kickoff=KICKOFF, notes="same-game parlay for Boost")
     typed = whole.model_copy(update={"legs": (), **change})
 
     assert logged_already([typed], fields(whole)) is None

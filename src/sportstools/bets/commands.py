@@ -951,8 +951,8 @@ def logged_already(bets: Iterable[Bet], values: Mapping[str, object]) -> Bet | N
     Its odds and its stake can differ, since the owner may give them another way the second
     time. So can when its games start, and whether the book shows its line as the main one or
     an alternate. A parlay in the log without all its legs, as one typed in is until they are
-    matched, is known by its words. None when the log has no such bet, and for values that
-    make no bet.
+    matched, is known by its words and the day of its game. None when the log has no such
+    bet, and for values that make no bet.
     """
     try:
         wanted = _new_bet({"id": 1, **values})
@@ -975,8 +975,13 @@ def _legs_missing(bet: Bet) -> bool:
 
 
 def _in_words(bet: Bet) -> tuple[object, ...]:
-    """What a parlay is on by its words alone, with the book it is at and its note."""
-    return (bet.book, bet.is_parlay, bet.notes, bet.event, bet.kickoff, bet.selection)
+    """What a parlay is on by its words alone, with the book it is at and its note.
+
+    Its game is known by its day, since it can move to another time of the day after the
+    parlay was typed in, and two teams meet once in a day.
+    """
+    day = None if bet.kickoff is None else _day(bet.kickoff)
+    return (bet.book, bet.is_parlay, bet.notes, bet.event, day, bet.selection)
 
 
 def _side_taken(bet: Bet) -> tuple[object, ...]:
@@ -2327,7 +2332,10 @@ def match_leg(  # noqa: PLR0913 - `fields` names the caller's fields in a refusa
         )
         if not complete(changed):
             left = legs - number
-            text += f" {count(left, 'more leg')} to match before the parlay can get one."
+            text += (
+                f" {count(left, 'more leg')} to match before the parlay can get one. "
+                f"{TWO_ON_ONE_GAME}"
+            )
         lines.append(text)
     return "\n".join(lines)
 
