@@ -37,8 +37,8 @@ from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from sportstools.projections.base import StatProjection
-from sportstools.projections.baseline import Baseline
-from sportstools.projections.models import Dataset, Game, GameLog
+from sportstools.projections.baseline import Baseline, FindGame
+from sportstools.projections.models import Dataset, Game, GameLog, average_game
 from sportstools.projections.spread import MODEL_SPREAD_SCALE
 
 # The first and last seasons the settings were fitted on. A backtest of these seasons
@@ -295,16 +295,48 @@ class UsageModel:
             return self._cache[(season, week)]
         if absent is None:
             absent = self.dataset.absences.get((season, week), ())
-        out = frozenset(absent)
+
+        def find_game(team: str) -> Game | None:
+            return self.dataset.schedule.game_for(season, week, team)
+
+        # The baseline projects exactly the players with past games and a game this week.
+        simple = self._baseline.project_week(season, week, teams)
+        projections = self._modelled(
+            simple, (season, week), find_game, teams or {}, frozenset(absent)
+        )
+        if cached:
+            self._cache[(season, week)] = projections
+        return projections
+
+    def project_average(self, season: int, week: int) -> dict[str, StatProjection]:
+        """What each player with past games would do in an average game, on the team he last
+        played for: see `ProjectionSource`."""
+
+        def find_game(team: str) -> Game:
+            return average_game(season, week, team)
+
+        simple = self._baseline.project_average(season, week)
+        return self._modelled(simple, (season, week), find_game, {}, frozenset())
+
+    def _modelled(
+        self,
+        baseline: Mapping[str, StatProjection],
+        when: tuple[int, int],
+        find_game: FindGame,
+        teams: Mapping[str, str | None],
+        out: frozenset[str],
+    ) -> dict[str, StatProjection]:
+        """The model's projection for each player the baseline projects, in the game
+        `find_game` finds for his team, with the chances of the players in `out` handed on."""
+        season, week = when
         averages = self._averages(season, week)
         team_weeks: dict[str, TeamWeek] = {}
         projections: dict[str, StatProjection] = {}
         usages: dict[str, _Usage] = {}
-        # The baseline projects exactly the players with past games and a game this week.
-        for player_id, simple in self._baseline.project_week(season, week, teams).items():
+        for player_id, simple in baseline.items():
             history = self._history(player_id, season, week)
-            team = (teams or {}).get(player_id) or history[0].team
-            game = self.dataset.schedule.game_for(season, week, team)
+            team = teams.get(player_id) or history[0].team
+            game = find_game(team)
             if game is None or simple.position not in MODELLED_POSITIONS:
                 projections[player_id] = simple
                 continue
@@ -315,8 +347,6 @@ class UsageModel:
             usages[player_id] = usages[player_id].with_extra(*extra)
         for player_id, usage in usages.items():
             projections[player_id] = self._project(usage, averages)
-        if cached:
-            self._cache[(season, week)] = projections
         return projections
 
     def _handed(

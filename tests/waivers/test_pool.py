@@ -51,6 +51,12 @@ def test_free_agents_are_every_player_nobody_has() -> None:
     assert free_agents(LEAGUE, [roster()], PLAYERS) == ["201", "202", "203", "204", "205"]
 
 
+def test_between_seasons_players_with_no_nfl_team_are_free_agents_too() -> None:
+    found = free_agents(LEAGUE, [roster()], PLAYERS, unsigned=True)
+
+    assert found == ["110", "201", "202", "203", "204", "205"]
+
+
 def test_a_player_on_another_team_s_roster_is_not_a_free_agent() -> None:
     rosters = [roster(), roster(roster_id=2, starters=None, players=["201"], reserve=["204"])]
 

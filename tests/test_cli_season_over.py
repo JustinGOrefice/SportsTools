@@ -32,6 +32,7 @@ from tests.fakes import (
     league_json,
     set_week,
     standard_dataset,
+    standard_sleeper,
 )
 from tests.test_cli_alerts_watch import WATCHING as WATCHING_ALERTS
 from tests.test_cli_alerts_watch import Clock
@@ -70,6 +71,14 @@ AFTER = {
     "offseason, week 1": {"season_type": "off", "week": 1},
     "week 19 of the season": {"season_type": "regular", "week": 19},
 }
+
+
+@pytest.fixture
+def sleeper() -> FakeSleeper:
+    """The standard fake Sleeper, where no league has been renewed for 2027 yet."""
+    fake = standard_sleeper()
+    fake.routes[LEAGUES_2027] = []
+    return fake
 
 
 @pytest.fixture
@@ -157,11 +166,12 @@ def test_every_weekly_command_names_the_last_season_once_the_leagues_are_2027_s(
     season_type: str,
     argv: list[str],
 ) -> None:
-    """With no league of 2027 yet, whose route is not even there to read."""
+    """With no league of 2027 yet. Only the commands that go on for a dynasty league look for
+    one, because it would be read in place of its 2026 league."""
     says(sleeper, season_type=season_type, week=0, league_season="2027")
 
     assert run(argv, sleeper, settings, capsys) == (1, "", UNTIL_2027)
-    assert LEAGUES_2027 not in sleeper.requests
+    assert (LEAGUES_2027 in sleeper.requests) is (argv[0] in cli.COUNT_LATER)
 
 
 @pytest.mark.usefixtures("games")

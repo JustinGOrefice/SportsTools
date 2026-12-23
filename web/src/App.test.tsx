@@ -13,6 +13,9 @@ import {
   racePage,
   settings,
   dynastyValues,
+  endedTrade,
+  endedValues,
+  kept,
   valuesPage,
   waiversPage,
 } from "./fixtures";
@@ -726,6 +729,16 @@ describe("a league's trade", () => {
     expect(box("You give", "Rush Carrier (RB, DAL)").checked).toBe(true);
   });
 
+  it("says over the form which seasons a trade counts, once the season is over", async () => {
+    serve({ [TRADE]: endedTrade });
+
+    open(links.trade(LEAGUE));
+
+    expect(await screen.findByText(/a trade counts the seasons from 2027 on/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Look at this trade" })).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: /Week/ })).toBeNull();
+  });
+
   it("offers no form in a league you have no team in", async () => {
     const league = { ...tradeTeams.league, team_name: null, record: null };
     serve({ [TRADE]: { ...tradeTeams, league, yours: null, teams: [] } });
@@ -820,6 +833,31 @@ describe("a league's values", () => {
     await waitFor(() => {
       expect(asked).toEqual([`${VALUES}?top=12`, `${VALUES}?week=16&top=12`]);
     });
+  });
+
+  it("shows the seasons to come, and no week to pick, once the season is over", async () => {
+    serve({ [VALUES]: endedValues });
+
+    open(links.values(LEAGUE));
+
+    expect(await screen.findByText(/^Values for the seasons from 2027 on/)).toBeTruthy();
+    expect(screen.getByText("Synthetic Squad · 8-5-1")).toBeTruthy();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(rows("Your players")).toEqual([
+      "PlayerPer gameSeasonsLater",
+      "Quinn Backer (QB, KC)18.28.9+1124.3",
+      "Rush Carrier (RB) [Unsigned]14.95.5+181.0",
+    ]);
+  });
+
+  it("says why a league whose season is over has no values", async () => {
+    const skipped = "This league's season is over: its playoffs ended in week 17.";
+    serve({ [VALUES]: { ...valuesPage, week: 18, values: null, skipped, notes: [] } });
+
+    open(links.values(LEAGUE));
+
+    expect(await screen.findByText(skipped)).toBeTruthy();
+    expect(screen.queryByRole("table")).toBeNull();
   });
 
   it("shows no values in a league you have no team in", async () => {
@@ -1010,6 +1048,36 @@ describe("the week picker", () => {
     expect(
       screen.getByRole("link", { name: "Review the lineups you set in 2025" }).getAttribute("href"),
     ).toBe("#/review?season=2025");
+    expect(screen.queryByRole("region", { name: "Between seasons" })).toBeNull();
+  });
+
+  it("links the dynasty leagues that go on to their values once a season is over", async () => {
+    serve({
+      "/api/overview": new Refusal(404, "The 2026 regular season is over.", {
+        review: { season: 2026, week: null, text: "Review the lineups you set in 2026" },
+        kept,
+      }),
+    });
+
+    open("");
+
+    await screen.findByRole("alert");
+    const between = screen.getByRole("region", { name: "Between seasons" });
+    expect(within(between).getByText(kept.text)).toBeTruthy();
+    expect(
+      within(between).getByRole("link", { name: "Everlasting League" }).getAttribute("href"),
+    ).toBe(links.values(LEAGUE));
+    expect(screen.getByRole("link", { name: "Review the lineups you set in 2026" })).toBeTruthy();
+  });
+
+  it("lists the dynasty leagues not renewed yet under the ones with a week 1", async () => {
+    serve({ "/api/overview": { ...overview, kept } });
+
+    open("");
+
+    await screen.findByText(/^Test Manager · week 15/);
+    const between = screen.getByRole("region", { name: "Between seasons" });
+    expect(within(between).getAllByRole("link")).toHaveLength(1);
   });
 
   it("offers no way back when no week was chosen", async () => {

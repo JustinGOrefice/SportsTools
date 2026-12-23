@@ -1,5 +1,5 @@
 import { paths } from "./api";
-import { Loaded, Notes, Prose, ReloadButton, Tag, WeekPicker } from "./components";
+import { KeptList, Loaded, Notes, Prose, ReloadButton, Tag, WeekPicker } from "./components";
 import { plural } from "./format";
 import { links } from "./router";
 import type { Overview, TeamSummary } from "./types";
@@ -70,6 +70,7 @@ function Leagues({ overview, week }: { overview: Overview; week: number | undefi
           {overview.notes.length > 0 && <Notes notes={overview.notes} />}
         </>
       )}
+      {overview.kept !== null && <KeptList kept={overview.kept} />}
     </>
   );
 }

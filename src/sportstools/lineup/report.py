@@ -222,9 +222,11 @@ def remark(team: TeamAdvice) -> str | None:
     return None if has_players(team.advice) else NO_PLAYERS
 
 
-def team_title(entry: LeagueLineup, week: int) -> str:
+def team_title(entry: LeagueLineup, week: int | None) -> str:
+    """A team's heading: its league and the week looked at, when there is one, and its name."""
     team = f": {entry.lineup.team_name}" if entry.lineup else ""
-    return f"{entry.league.name} ({entry.league.season}), week {week}{team}"
+    when = f", week {week}" if week is not None else ""
+    return f"{entry.league.name} ({entry.league.season}){when}{team}"
 
 
 def _figures(player: PlayerOutlook) -> str:

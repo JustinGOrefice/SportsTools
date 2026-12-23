@@ -77,6 +77,13 @@ export interface TeamSummary {
   alerts: number;
 }
 
+/** The dynasty leagues with no week to look at between seasons, whose values and trades count
+ * the seasons to come, in the service's words. */
+export interface KeptLeagues {
+  text: string;
+  leagues: { league_id: string; name: string }[];
+}
+
 export interface Overview {
   user: string;
   season: number;
@@ -86,6 +93,8 @@ export interface Overview {
   current_week: number;
   generated: string;
   teams: TeamSummary[];
+  /** Before a season begins, the dynasty leagues not renewed for it yet. Null without any. */
+  kept: KeptLeagues | null;
   /** What to say of the figures while nflverse has no statistics of the season yet. */
   notes: string[];
 }
@@ -181,9 +190,13 @@ export interface Trade {
 export interface TradePage {
   league: League;
   season: number;
-  week: number;
+  /** The week shown and the week it is now. Null, with no week to pick, once the regular
+   * season is over, when a dynasty league's trade counts the seasons to come. */
+  week: number | null;
   weeks: number[];
-  current_week: number;
+  current_week: number | null;
+  /** Which seasons a trade counts, once no week of the league's season is left. Null before. */
+  counted: string | null;
   /** Your players, any of whom a trade can give. Null when you have no team in the league. */
   yours: TradePlayer[] | null;
   /** Every other team in the league that has a player. */
@@ -217,13 +230,15 @@ export interface Values {
 export interface ValuesPage {
   league: League;
   season: number;
-  week: number;
+  /** The week shown and the week it is now, null once the season is over, as on `TradePage`. */
+  week: number | null;
   weeks: number[];
-  current_week: number;
+  current_week: number | null;
   /** How many of the league's most valuable players the address asks for. */
   top: number;
-  /** Null when you have no team in the league. */
+  /** Null when you have no team in the league, or nothing is left to count: `skipped` says so. */
   values: Values | null;
+  skipped: string | null;
   notes: string[];
 }
 

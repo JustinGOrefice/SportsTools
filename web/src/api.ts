@@ -1,17 +1,25 @@
 // Reads from the service. Every address is under /api on the app's own origin.
 
-import type { ReviewLink } from "./types";
+import type { KeptLeagues, ReviewLink } from "./types";
 
 export class ApiError extends Error {
   readonly status: number;
   /** Where to look back instead, when the week asked for is over. */
   readonly review: ReviewLink | null;
+  /** The dynasty leagues whose values and trades go on, when a season is over. */
+  readonly kept: KeptLeagues | null;
 
-  constructor(status: number, message: string, review: ReviewLink | null = null) {
+  constructor(
+    status: number,
+    message: string,
+    review: ReviewLink | null = null,
+    kept: KeptLeagues | null = null,
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.review = review;
+    this.kept = kept;
   }
 }
 
@@ -68,6 +76,29 @@ function isReviewLink(value: unknown): value is ReviewLink {
   );
 }
 
+function isNamedLeague(value: unknown): boolean {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "league_id" in value &&
+    typeof value.league_id === "string" &&
+    "name" in value &&
+    typeof value.name === "string"
+  );
+}
+
+function isKeptLeagues(value: unknown): value is KeptLeagues {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "text" in value &&
+    typeof value.text === "string" &&
+    "leagues" in value &&
+    Array.isArray(value.leagues) &&
+    value.leagues.every(isNamedLeague)
+  );
+}
+
 /** The error the service answered with, in its words. */
 async function refusal(response: Response): Promise<ApiError> {
   try {
@@ -75,7 +106,8 @@ async function refusal(response: Response): Promise<ApiError> {
     if (typeof body === "object" && body !== null && "detail" in body) {
       if (typeof body.detail === "string") {
         const review = "review" in body && isReviewLink(body.review) ? body.review : null;
-        return new ApiError(response.status, body.detail, review);
+        const kept = "kept" in body && isKeptLeagues(body.kept) ? body.kept : null;
+        return new ApiError(response.status, body.detail, review, kept);
       }
     }
   } catch {
