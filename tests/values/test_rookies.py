@@ -4,7 +4,7 @@ import pytest
 
 from sportstools.values.rookies import (
     FITTED_DRAFTED,
-    FITTED_SCALE,
+    FITTED_SCALES,
     FITTED_WORTH,
     NFL_PICKS,
     PROSPECTS,
@@ -12,13 +12,15 @@ from sportstools.values.rookies import (
     RookiePosition,
     fitted_rookies,
     pick_worth,
+    pick_worths,
 )
 from sportstools.values.worth import Replacement, replacement_levels
 
 # One player taken with the first NFL pick of every class, and nobody after him.
 ONE_TAKEN = (1.0,) * len(NFL_PICKS)
-# A scale on which a later value is what the players given it added, less 10 points.
-LEVEL_SCALE = ((0.0, 10.0), (990.0, 1000.0))
+# One scale for every league, on which a later value is what the players given it added, less
+# 10 points.
+LEVEL_SCALE = {72: ((0.0, 10.0), (990.0, 1000.0))}
 
 EIGHT_TEAMS = {"QB": 16, "RB": 24, "WR": 24, "TE": 8}
 
@@ -69,9 +71,31 @@ def test_the_chance_of_each_nfl_pick_adds_up_to_the_players_drafted() -> None:
 def test_a_pick_gets_the_later_value_of_players_who_added_as_much(
     added: float, later: float
 ) -> None:
-    fit = RookieFit({}, ((0.0, 30.0), (20.0, 100.0), (100.0, 200.0)))
+    fit = RookieFit({}, {72: ((0.0, 30.0), (20.0, 100.0), (100.0, 200.0))})
 
-    assert fit.later_value(added) == pytest.approx(later)
+    assert fit.later_value(added, 72) == pytest.approx(later)
+
+
+@pytest.mark.parametrize(
+    ("starters", "later"),
+    # Between two leagues a value between theirs, and past either end the nearest league's.
+    [(70, 80.0), (80, 60.0), (90, 40.0), (40, 80.0), (120, 40.0)],
+)
+def test_a_league_between_two_scales_takes_a_value_between_theirs(
+    starters: int, later: float
+) -> None:
+    fit = RookieFit({}, {90: ((0.0, 0.0), (80.0, 200.0)), 70: ((0.0, 0.0), (160.0, 200.0))})
+
+    assert fit.later_value(100.0, starters) == pytest.approx(later)
+
+
+def test_a_pick_is_put_on_the_scale_of_a_league_of_its_size() -> None:
+    backs = {"RB": RookiePosition({24: (200.0, 0.0)}, ONE_TAKEN)}
+    fit = RookieFit(backs, {24: ((0.0, 0.0), (400.0, 400.0)), 36: ((0.0, 0.0), (100.0, 400.0))})
+
+    # Kickers are not counted among the starters: no rookie is valued at the position.
+    worth = pick_worth(1, league(RB=24, K=12), fit)
+    assert worth.later == pytest.approx(worth.added)
 
 
 def test_a_pick_is_worth_the_average_over_classes_that_vary() -> None:
@@ -114,8 +138,17 @@ def test_picks_are_counted_from_one(pick: int) -> None:
         pick_worth(pick, league(RB=24))
 
 
+def test_several_picks_are_each_worth_what_they_are_alone() -> None:
+    levels = league(**EIGHT_TEAMS)
+
+    assert pick_worths([12, 3], levels) == {
+        12: pick_worth(12, levels),
+        3: pick_worth(3, levels),
+    }
+
+
 def test_each_fitted_pick_is_worth_less_than_the_one_before() -> None:
-    worths = [pick_worth(pick, league(**EIGHT_TEAMS)) for pick in range(1, 33)]
+    worths = list(pick_worths(range(1, 33), league(**EIGHT_TEAMS)).values())
 
     added = [worth.added for worth in worths]
     assert added == sorted(added, reverse=True)
@@ -164,7 +197,18 @@ def test_the_fitted_rows_can_be_read() -> None:
     # One pick takes one player.
     for nfl_pick in range(1, NFL_PICKS[-1] + 1):
         assert sum(found.chance(nfl_pick) for found in fit.positions.values()) <= 1
-    values, added = zip(*FITTED_SCALE, strict=True)
-    assert values[0] == 0
-    assert list(values) == sorted(set(values))
-    assert list(added) == sorted(set(added))
+    for scale in FITTED_SCALES.values():
+        values, added = zip(*scale, strict=True)
+        assert values[0] == 0
+        assert list(values) == sorted(set(values))
+        assert list(added) == sorted(set(added))
+
+
+def test_the_first_pick_is_worth_the_best_players_and_no_more() -> None:
+    twelve_teams = {"QB": 12, "RB": 30, "WR": 42, "TE": 12}
+    for starters in (EIGHT_TEAMS, twelve_teams, twelve_teams | {"QB": 24}):
+        best, reached = FITTED_SCALES[sum(starters.values())][-1]
+        first, second = (pick_worth(pick, league(**starters)) for pick in (1, 2))
+        assert first.added > reached
+        assert first.later == best
+        assert second.later < best

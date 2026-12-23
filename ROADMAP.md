@@ -3885,7 +3885,7 @@ Then, also on 2026-12-17, worth in later seasons for the dynasty league:
   The held-out seasons are too few to confirm the 17-point margin with the usage model's rate.
   Of the 13 free agents, 7 did better than most of the players they were set against, and
   drawing the free agents again in place of the seasons gives 35% to 78%. Valued at weeks 4 and
-  13, 60% of 905 pairs and 79% of 881 paid off on 2020-2022, from 19 and 17 free agents.
+  13, 60% of 905 pairs and 79% of 881 paid off three seasons on, from 19 and 17 free agents.
 
   Where the two put a pair of players in opposite orders, the season-long rate was right 54%
   of the time on 2013-2019 (48% to 59%, 1,164 pairs) and 56% on 2020-2022 (46% to 65%, 647),
@@ -3914,41 +3914,68 @@ What a rookie pick is worth was measured on 2026-12-23, in `values/rookies.py`, 
   taken with. The league's Nth pick is the Nth best prospect of an average class by position
   and NFL pick, so how many players the league starts at each position decides both who
   goes first and what he adds.
-- Fitted on the seasons to 2012 and checked on the drafts of 2013 to 2021, five seasons each,
-  it was close on average: with 8 teams and two QB slots the first two picks were said to
-  add 143 points and added 147 (90% range 92 to 199), the 3rd and 4th 85 and 76, the 5th to
-  8th 58 and 64, the 9th to 16th 33 and 45, and the 17th to 32nd 15 and 13. The top of the
-  draft moves most with the classes it is fitted on: fitted to 2006, the first two were put
-  at 197 and added 129.
-- Later values lean low, so a pick at the points it adds would look too dear beside a player.
-  Players valued as a season ended at 0, 11, 46, 105, 201 and 392 points went on to add 29,
-  96, 171, 264, 338 and 371 in their careers, so a pick gets the later value of the players who
-  added as much as its rookies do. On the held-out drafts, with a pick and a player within
-  17 points of each other on that scale, the pick went on to add 12 to 19 points more on
-  average in the three leagues tried, which cannot be told from none (8 teams: -14 to 44).
-  Off the scale it added 29 to 74 points less. Giving a player for a pick put 17 to 50 points
-  above him paid off 62% to 75% of the time, and giving a pick for a player put 17 to 50
-  above it 65% to 71%.
+- Fitted on the seasons to 2013 and checked on the drafts of 2014 to 2021, five seasons each:
+  with 8 teams and two QB slots the first two picks were said to add 140 points and added 170
+  (90% range 115 to 223), the 3rd and 4th 82 and 51, the 5th to 8th 56 and 55, the 9th to 16th
+  32 and 53, and the 17th to 32nd 14 and 14. The top of the draft moves most with the classes
+  it is fitted on. With the first draft held out moved from 2007 to 2018, what the first two
+  picks were said to add came out from 29% too low to 56% too high with 8 teams, and from 28%
+  too low to 43% too high with 12.
+- Later values lean low, so a pick at the points it adds would look too dear beside a player:
+  level with one on the held-out drafts, it went on to add 52 to 64 points less. So a pick gets
+  the later value of the players who added as much as its rookies do. Players valued as a
+  season ended went on to add this much in their careers:
+
+  | League | Later value, and the points added |
+  | --- | --- |
+  | 8 teams, two QB slots | 0: 29, 10: 95, 45: 175, 102: 234, 217: 272 |
+  | 12 teams, one QB slot | 0: 29, 11: 89, 47: 147, 105: 252, 224: 326 |
+  | 12 teams, SUPER_FLEX | 0: 29, 11: 102, 47: 189, 105: 286, 225: 386 |
+
+- Each league has a scale of its own. One scale for the three together put the first pick with
+  8 teams at 119, where that league's own players say 217. Tried on the drafts held out from
+  each year from 2010 to 2017, the league's own scale was off by about 7% less with 8 teams, by
+  the square of the miss, and by about as much as the shared one with 12. A group needs 40
+  player-seasons, as an age does in the age curves, so the last one is everyone given more than
+  150 points: 65 player-seasons with 8 teams, and 143 and 178 with 12. This was chosen on the
+  same held-out drafts, with scratch code that is not kept, so the checks of the scale flatter
+  it a little.
+- The scale held least well for the best players. On the drafts of 2014 to 2021 those given 150
+  to 300 points added 56 to 75 less than it says, so the first picks may be worth more than
+  shown. Quarterbacks given more than 10 points added 21 to 58 more than it says, and running
+  backs, receivers and tight ends 16 to 53 less. So a pick looks too dear beside a quarterback
+  and too cheap beside the others, most of all with SUPER_FLEX.
+- A pick and a player within 17 points of each other on the scale came out about level on
+  average: the pick added 6 less with 8 teams (-26 to 18), and 16 more (-7 to 41) and 22 more
+  (-11 to 57) with 12. That average hides two leans. Picks from the 13th on added 33 to 56 less
+  than the player in every league, clear of none. In part that is because they were 12 to 13
+  points behind him in later value, which is a lot of points added at the bottom of the scale.
+  Picks 5 to 12 added 39 more (3 to 81) and 60 more (4 to 120) with 12 teams. Set against
+  players said to add as much as they do, picks 5 to 12 are no longer clear of none, and picks
+  from the 13th on are with SUPER_FLEX only (21 less, -40 to -2).
+- Giving a player for a pick put 17 to 50 points above him paid off 63% to 68% of the time, and
+  giving a pick for a player put 17 to 50 above it 62% to 71%.
 - Each pick's worth as a later value, with its 90% range from drawing the classes and seasons
-  again:
+  1,000 times:
 
   | Pick | 8 teams, two QB slots | 12 teams, one QB slot | 12 teams, SUPER_FLEX |
   | --- | --- | --- | --- |
-  | 1 | 119 (76 to 206) | 339 (138 to 406) | 392 (181 to 417) |
-  | 2 | 61 (40 to 93) | 99 (74 to 162) | 169 (109 to 356) |
-  | 3 | 39 (27 to 61) | 66 (49 to 89) | 109 (83 to 186) |
-  | 4 | 28 (19 to 41) | 46 (36 to 65) | 85 (65 to 123) |
-  | 6 | 13 (9 to 21) | 30 (21 to 40) | 52 (39 to 72) |
-  | 8 | 8 (7 to 11) | 19 (11 to 27) | 34 (26 to 45) |
-  | 12 | 4 (3 to 6) | 9 (7 to 11) | 13 (10 to 19) |
-  | 16 | 2 (1 to 3) | 6 (5 to 7) | 8 (6 to 9) |
-  | 24 | 0 (0 to 1) | 2 (1 to 3) | 3 (2 to 5) |
+  | 1 | 217 or more (from 86) | 224 or more (from 160) | 225 or more (from 150) |
+  | 2 | 64 (37 to 135) | 108 (84 to 192) | 138 (90 to 224) |
+  | 3 | 37 (24 to 65) | 77 (60 to 98) | 94 (66 to 147) |
+  | 4 | 27 (16 to 41) | 60 (45 to 76) | 73 (49 to 101) |
+  | 6 | 13 (9 to 22) | 39 (28 to 53) | 43 (32 to 58) |
+  | 8 | 8 (6 to 11) | 26 (16 to 38) | 29 (20 to 37) |
+  | 12 | 4 (3 to 6) | 10 (8 to 16) | 11 (9 to 16) |
+  | 16 | 2 (1 to 3) | 7 (5 to 8) | 7 (6 to 9) |
+  | 24 | 0 (0 to 0) | 2 (1 to 3) | 3 (2 to 4) |
 
   In an 8-team league the picks after the second round are worth next to nothing. The ranges
   are for the average and not for one rookie: 54% of those taken around the 8th pick there
-  added nothing in their first five seasons, and 20% of those around the first. The first
-  pick is the least sure, because players valued at 200 and at 390 went on to add about the
-  same.
+  added nothing in their first five seasons, and 20% of those around the first. The first pick
+  is the least sure. Its rookies add as much as the best players do or more, and the scale
+  can't say how much more they are worth: with the players over 300 points kept apart it came
+  out at 236 with 8 teams, and anywhere from about 84 to 427, on 7 player-seasons.
 - What it cannot say. nflverse's player table lacks about one drafted player in nine from
   1999 to 2007, at every position: none of the first 32 picks, 4% of the 33rd to 128th and more
   after that. They most likely never played, so late picks may be worth a little less. A
@@ -3957,11 +3984,11 @@ What a rookie pick is worth was measured on 2026-12-23, in `values/rookies.py`, 
   careers: over a quarter of what they added came after their tenth season, which matters
   most in a league that starts two. Scoring is half a point a catch, and the worth is for a
   whole career, so it does not go with `--seasons N`.
-- The scale was fitted on players valued from a season-long rate as the season ended. Valued
-  at week 8 from the usage model's rate instead, on 2013-2024, players given about the same
-  later value, up to 300 points, went on to add within about 15% of the same points (too few
-  were given more to say). That was scratch code that is not kept. If the rate the tool
-  starts from changes, run the script's check again.
+- The scales were fitted on players valued from a season-long rate as the season ended. Valued
+  at week 8 from the usage model's rate instead, on 2013-2024, players of the three leagues
+  together given about the same later value, up to 300 points, went on to add within about 15%
+  of the same points (too few were given more to say). That was scratch code that is not kept.
+  If the rate the tool starts from changes, run the script's check again.
 
 Still to do:
 

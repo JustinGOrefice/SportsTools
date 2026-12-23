@@ -267,7 +267,8 @@ def test_one_season_has_no_range(script: ModuleType) -> None:
     [
         (["--rate", "usage", "--first", "2012"], "--first must be 2013 or later"),
         (["--rate", "both", "--week", "16"], "--week must leave a week to project"),
-        (["--rate", "both", "--held-out-from", "2019"], "--held-out-from must be after 2019"),
+        (["--rate", "both", "--held-out-from", "2019"], "--held-out-from is always 2020"),
+        (["--rate", "usage", "--held-out-from", "2021"], "--held-out-from is always 2020"),
         (["--first", "2010", "--last", "2009"], "--last must not be before --first"),
         (["--ahead", "0"], "--ahead must be at least 1"),
         (["--first", "1999"], "--first must be after 1999"),

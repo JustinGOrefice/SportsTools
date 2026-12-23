@@ -23,7 +23,9 @@ draft day decides who the Nth best is: his position and the NFL pick he was take
   they are, a pick would look too dear. So the fit also takes what players went on to add,
   by the later value they were given, and a pick gets the later value of the players who
   went on to add as much as its rookies do. A pick whose rookies add no more than players
-  with no later value do is worth nothing.
+  with no later value do is worth nothing. Each league measured has a scale of its own, by
+  how many players its lineups start in all, because the players given most go on to add
+  less in a small league. A league between two of them takes a value between theirs.
 
 Later seasons are not discounted, as in `worth.py`, so a pick two drafts away counts like
 the next one.
@@ -33,8 +35,13 @@ and prints how sure they are. What they cannot say:
 
 - They are averages over very different careers. About half of the rookies taken around the
   8th pick, and most of those taken later, added nothing in their first five seasons.
-- The first pick or two are the least sure on the scale of a later value: the players
-  valued highest went on to add much the same whether they were given 200 points or 400.
+- The scale stops at the average of the players given more than 150 points, about 220: too
+  few were given far more to tell them apart. The first pick reaches it in every league
+  measured, so read it as that much or more.
+- On drafts the fit did not see, the players given more than 150 points added less than the
+  scale says, so the first picks may be worth more beside them. Quarterbacks added more than
+  the scale says, and players at the other positions less, so a pick looks too dear beside a
+  quarterback and too cheap beside the others.
 - The Nth pick is the Nth best by position and NFL pick alone. A manager who knows more
   about the prospects may do better than this, and one who drafts for need worse.
 - nflverse's player table leaves out some players drafted before 2008, most of them late
@@ -50,7 +57,7 @@ The statistics and draft picks are nflverse's (CC BY 4.0).
 
 import bisect
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from sportstools.values.worth import Replacement
@@ -63,6 +70,28 @@ NFL_PICKS = (1, 2, 4, 8, 12, 16, 24, 32, 48, 64, 96, 128, 160, 192, 224, 256)
 
 # The rest of the prospects are left out once the pick is this sure to be filled.
 CERTAIN = 1.0 - 1e-9
+
+
+def _around(known: Iterable[int], starters: int) -> tuple[int, int, float]:
+    """The fitted numbers of starters either side of `starters`, and how far it is from the
+    first to the second. Outside the numbers fitted, the nearest one twice."""
+    ordered = sorted(known)
+    above = min(bisect.bisect_left(ordered, starters), len(ordered) - 1)
+    below = above if starters >= ordered[above] else max(above - 1, 0)
+    width = ordered[above] - ordered[below]
+    return ordered[below], ordered[above], (starters - ordered[below]) / width if width else 0.0
+
+
+def _read_back(scale: Sequence[tuple[float, float]], added: float) -> float:
+    """The later value of the players who went on to add `added` points."""
+    values, reached = zip(*scale, strict=True)
+    above = bisect.bisect_left(reached, added)
+    if above == 0:
+        return 0.0
+    if above == len(reached):
+        return float(values[-1])
+    share = (added - reached[above - 1]) / (reached[above] - reached[above - 1])
+    return float(values[above - 1] + share * (values[above] - values[above - 1]))
 
 
 @dataclass(frozen=True)
@@ -81,16 +110,11 @@ class RookiePosition:
 
         Outside the numbers fitted, the nearest one is used.
         """
-        known = sorted(self.worth)
-        above = min(bisect.bisect_left(known, starters), len(known) - 1)
-        below = above if starters >= known[above] else max(above - 1, 0)
+        below, above, share = _around(self.worth, starters)
         low, high = (
             scale * math.exp(-fall * math.sqrt(nfl_pick))
-            for scale, fall in (self.worth[known[below]], self.worth[known[above]])
+            for scale, fall in (self.worth[below], self.worth[above])
         )
-        if above == below:
-            return low
-        share = (starters - known[below]) / (known[above] - known[below])
         return low + share * (high - low)
 
     def chance(self, nfl_pick: int) -> float:
@@ -107,24 +131,22 @@ class RookieFit:
     """Everything a pick's worth is worked out from."""
 
     positions: Mapping[str, RookiePosition]
-    # Later values as `worth.later_value` gives them, each with what the players given it
-    # went on to add on average, both rising. The first is a later value of nothing.
-    scale: Sequence[tuple[float, float]]
+    # By how many players the league's lineups start at the positions together: later values
+    # as `worth.later_value` gives them, each with what the players given it went on to add on
+    # average, both rising. The first is a later value of nothing.
+    scales: Mapping[int, Sequence[tuple[float, float]]]
 
-    def later_value(self, added: float) -> float:
-        """The later value of the players who went on to add `added` points.
+    def later_value(self, added: float, starters: int) -> float:
+        """The later value of the players who went on to add `added` points, in a league that
+        starts `starters` players in all.
 
         Nothing when players with no later value add as much, and no more than the best
-        players fitted were given.
+        players fitted were given on average. Outside the numbers fitted, the nearest one is
+        used.
         """
-        values, reached = zip(*self.scale, strict=True)
-        above = bisect.bisect_left(reached, added)
-        if above == 0:
-            return 0.0
-        if above == len(reached):
-            return float(values[-1])
-        share = (added - reached[above - 1]) / (reached[above] - reached[above - 1])
-        return float(values[above - 1] + share * (values[above] - values[above - 1]))
+        below, above, share = _around(self.scales, starters)
+        low, high = (_read_back(self.scales[one], added) for one in (below, above))
+        return low + share * (high - low)
 
 
 @dataclass(frozen=True)
@@ -132,7 +154,7 @@ class PickWorth:
     """What one rookie pick is worth in a league."""
 
     # On the scale of a player's later value, `PlayerValue.later`: what it can be set
-    # against a player with.
+    # against a player with. It stops at the top of the scale, however much `added` is.
     later: float
     # The points over a replacement player that the rookies taken there go on to add on
     # average. More than `later`, because a player's later value leans low.
@@ -149,41 +171,56 @@ def _filled(pick: int, expected: float) -> float:
     return 1.0 - fewer
 
 
-def pick_worth(
-    pick: int, replacements: Mapping[str, Replacement], fit: RookieFit | None = None
-) -> PickWorth:
-    """What a league's `pick`th rookie pick, counted from 1 through every round, is worth.
+def pick_worths(
+    picks: Iterable[int], replacements: Mapping[str, Replacement], fit: RookieFit | None = None
+) -> dict[int, PickWorth]:
+    """What each of a league's rookie `picks`, counted from 1 through every round, is worth.
 
     `replacements` is the league's replacement player at each position, as
     `worth.replacement_levels` gives them: how many players its lineups start decides both
     who the best prospects are and what they add. `fit` is the fitted rows below unless
     another is given.
 
-    The figure is for a rookie's whole career, so it goes with later values that count every
+    The figures are for a rookie's whole career, so they go with later values that count every
     season, not with ones cut short by a cap on the seasons.
     """
-    if pick < 1:
-        raise ValueError("a rookie pick is counted from 1")
     fit = fit or fitted_rookies()
+    starters = {
+        position: replacements[position].starters
+        for position in fit.positions
+        if position in replacements
+    }
     prospects = sorted(
         (
-            (found.added(replacements[position].starters, nfl_pick), found.chance(nfl_pick))
+            (found.added(starters[position], nfl_pick), found.chance(nfl_pick))
             for position, found in fit.positions.items()
-            if position in replacements
+            if position in starters
             for nfl_pick in range(1, NFL_PICKS[-1] + 1)
         ),
         reverse=True,
     )
-    added = expected = filled = 0.0
-    for worth, chance in prospects:
-        # The pick is spent on this prospect when he is the one who makes up the number.
-        expected += chance
-        reached = _filled(pick, expected)
-        added += worth * (reached - filled)
-        filled = reached
-        if filled >= CERTAIN:
-            break
-    return PickWorth(fit.later_value(added), added)
+    worths = {}
+    for pick in picks:
+        if pick < 1:
+            raise ValueError("a rookie pick is counted from 1")
+        added = expected = filled = 0.0
+        for worth, chance in prospects:
+            # The pick is spent on this prospect when he is the one who makes up the number.
+            expected += chance
+            reached = _filled(pick, expected)
+            added += worth * (reached - filled)
+            filled = reached
+            if filled >= CERTAIN:
+                break
+        worths[pick] = PickWorth(fit.later_value(added, sum(starters.values())), added)
+    return worths
+
+
+def pick_worth(
+    pick: int, replacements: Mapping[str, Replacement], fit: RookieFit | None = None
+) -> PickWorth:
+    """What a league's `pick`th rookie pick is worth, as `pick_worths` gives it."""
+    return pick_worths((pick,), replacements, fit)[pick]
 
 
 # The rows below were fitted on 2026-12-23 by `scripts/rookie_picks.py`, on the classes and
@@ -234,16 +271,15 @@ FITTED_DRAFTED: dict[str, tuple[float, ...]] = {
     ),
 }
 
-# A later value, and what the players given about that went on to add. The groups are those
-# with none, then up to 25, 75, 150 and 300 points, then more.
-FITTED_SCALE: tuple[tuple[float, float], ...] = (
-    (0.0, 28.9),
-    (10.8, 95.5),
-    (46.2, 170.7),
-    (104.6, 263.5),
-    (200.6, 338.4),
-    (392.0, 371.1),
-)
+# By how many players a league's lineups start at the positions together: a later value, and
+# what the players given about that went on to add. The groups are those with none, then up to
+# 25, 75 and 150 points, then more, which rests on 65, 143 and 178 player-seasons. The leagues
+# are 8 teams with two QB slots, 12 with one, and 12 with one and a SUPER_FLEX.
+FITTED_SCALES: dict[int, tuple[tuple[float, float], ...]] = {
+    72: ((0.0, 28.8), (10.4, 94.7), (45.0, 175.0), (102.4, 234.3), (216.5, 271.6)),
+    96: ((0.0, 29.3), (10.7, 88.7), (46.7, 147.2), (105.1, 252.4), (223.5, 325.9)),
+    108: ((0.0, 28.7), (11.0, 102.1), (46.5, 188.7), (105.4, 286.2), (224.8, 385.8)),
+}
 
 
 def fitted_rookies() -> RookieFit:
@@ -256,5 +292,5 @@ def fitted_rookies() -> RookieFit:
             position: RookiePosition(rows, FITTED_DRAFTED[position])
             for position, rows in worth.items()
         },
-        FITTED_SCALE,
+        FITTED_SCALES,
     )

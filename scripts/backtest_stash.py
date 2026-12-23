@@ -426,10 +426,10 @@ def _seasons(parser: argparse.ArgumentParser, args: argparse.Namespace) -> tuple
             f"--first must be {USAGE_FIRST_SEASON} or later with the usage model's rate, which "
             f"reads snap counts: nflverse has them from {SNAP_FIRST_SEASON}"
         )
-    if args.rate != SEASON and held_out <= FITTED_SEASONS[1]:
+    if args.rate != SEASON and held_out != USAGE_SEASONS[2]:
         parser.error(
-            f"--held-out-from must be after {FITTED_SEASONS[1]} with the usage model's rate, "
-            f"which was fitted on {FITTED_SEASONS[0]} to {FITTED_SEASONS[1]}"
+            f"--held-out-from is always {USAGE_SEASONS[2]} with the usage model's rate, which was "
+            f"fitted on {FITTED_SEASONS[0]} to {FITTED_SEASONS[1]}"
         )
     if args.rate != SEASON and not 1 <= args.week < season_games(first):
         parser.error("--week must leave a week to project with the usage model's rate")

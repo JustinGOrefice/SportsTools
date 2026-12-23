@@ -5,13 +5,13 @@ It fits the rows that `src/sportstools/values/rookies.py` holds, which says what
 means, and prints them. First it checks them on classes the fit did not see: it fits on
 the seasons before --split alone, puts each later class in order as it stood on draft day,
 and sets what each pick was said to be worth against what the player taken there did add in
-his first five seasons. It does the same with every trade of a pick for a player, valued with
-the later-value code `sportstools values` uses as the season before the draft ended. Then it
-fits on every season, and prints each pick's worth with a 90% range from drawing the classes and
-seasons again.
+his first five seasons. It does the same with the players a pick could be traded for, valued
+with the later-value code `sportstools values` uses as the season before the draft ended, and
+with every trade of a pick for one of them. Then it fits on every season, and prints each
+pick's worth with a 90% range from drawing the classes and seasons again.
 
     uv run python scripts/rookie_picks.py
-    uv run python scripts/rookie_picks.py --split 2015 --resamples 50
+    uv run python scripts/rookie_picks.py --split 2016 --resamples 100
 
 It reads nflverse's public player statistics and player table (CC BY 4.0), which
 `sportstools age-curves` downloads too, into the tool's cache directory. It reads no
@@ -29,22 +29,27 @@ added by then.
 To put a pick on the scale of a player's later value, every player near the starters is
 valued as each season ends with the later-value code `sportstools values` uses, from his
 points a game that season blended with the season before, worth four games. The players
-are put in groups by that value, and each group has what its players went on to add.
+are put in groups by that value, and each group has what its players went on to add. Each
+league has groups of its own. One with fewer than 40 player-seasons, or whose players added
+no more than the group's below, is joined to that one.
 """
 
 import argparse
+import bisect
 import math
 import random
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from itertools import zip_longest
 from pathlib import Path
 
 from sportstools.config import load_settings
 from sportstools.projections.nflverse import STAT_FRAME_COLUMNS, Row
 from sportstools.values.ages import (
     MIN_GAMES,
+    MIN_PLAYERS,
     AgeCurve,
     SeasonLine,
     birth_dates,
@@ -60,7 +65,7 @@ from sportstools.values.rookies import (
     PickWorth,
     RookieFit,
     RookiePosition,
-    pick_worth,
+    pick_worths,
 )
 from sportstools.values.worth import Later, Replacement, later_value
 
@@ -92,7 +97,8 @@ PRIOR_GAMES = 4.0
 SCALE_EDGES = (0.0, 25.0, 75.0, 150.0, 300.0)
 # The groups of trades, by how far the pick is ahead of the player in later value: 17 points
 # is the stash margin.
-EDGES = (-50.0, -17.0, 17.0, 50.0)
+CLOSE = 17.0
+EDGES = (-50.0, -CLOSE, CLOSE, 50.0)
 EDGE_NAMES = (
     "player by 50 or more",
     "player by 17 to 50",
@@ -100,8 +106,16 @@ EDGE_NAMES = (
     "pick by 17 to 50",
     "pick by 50 or more",
 )
+# The picks the close trades are split by, because early and late ones can lean opposite ways.
+TRADED_PICKS = ((1, 4), (5, 12), (13, 32))
 # A pair with less later value than this on both sides says nothing about the scale.
 LEAST_WORTH = 10.0
+
+# Later values, each with what the players given it went on to add, both rising.
+Scale = tuple[tuple[float, float], ...]
+# Each rookie's NFL pick and what he added in each season so far, by his position and how many
+# start at it, then by the year of his class.
+Careers = Mapping[tuple[str, int], Mapping[int, Sequence[tuple[int, Sequence[float]]]]]
 
 
 @dataclass(frozen=True)
@@ -253,13 +267,13 @@ def fit_worth(rookies: Sequence[tuple[int, Sequence[float]]]) -> tuple[float, fl
 
 @dataclass(frozen=True)
 class Valued:
-    """A player valued as a season ended, and how many start at his position."""
+    """A player valued as a season ended, and what he went on to add."""
 
     season: int
     position: str
-    player_id: str
-    starters: int
     later: float
+    # What he added in each season after it that is counted.
+    added: tuple[float, ...]
 
 
 def value_players(
@@ -267,13 +281,13 @@ def value_players(
     seasons: Iterable[int],
     starters: Mapping[str, int],
     found: Mapping[str, AgeCurve],
-    ahead: int | None,
+    span: Span,
 ) -> list[Valued]:
     """The players near the starters of a league as each season ended, with the later value
     the code `sportstools values` uses gives them from `History.rate`."""
     valued = []
     for season in seasons:
-        later = Later(season, {}, found, cap=ahead)
+        later = Later(season, {}, found, cap=span.ahead)
         for position, count in starters.items():
             pool = sorted(
                 ((history.rate(line), line) for line in history.by_season[(season, position)]),
@@ -284,72 +298,106 @@ def value_players(
             replacement = pool[count][0]
             for rate, line in pool[: 2 * count]:
                 worth = later_value(rate, line.age, found[position], replacement, later)
-                valued.append(Valued(season, position, line.player_id, count, worth.points))
+                added = tuple(
+                    history.added(line.player_id, after, position, count)
+                    for after in span.seasons(season + 1)
+                )
+                valued.append(Valued(season, position, worth.points, added))
     return valued
 
 
-def fit_scale(
-    history: History, valued: Sequence[Valued], span: Span
-) -> tuple[tuple[float, float], ...]:
-    """Later values and what the players given them went on to add, by groups of the first.
+def scale_group(later: float) -> int:
+    """Which group of later values `later` falls in, from 0 for none."""
+    return bisect.bisect_left(SCALE_EDGES, later)
+
+
+def went_on_to_add(group: Sequence[Valued]) -> float:
+    """What players went on to add on average.
 
     Each season after the one they were valued in is averaged over the players who have
     reached it, and the averages added up.
     """
-    groups: defaultdict[int, list[Valued]] = defaultdict(list)
+    seasons = zip_longest(*(item.added for item in group))
+    reached = ([points for points in season if points is not None] for season in seasons)
+    return sum(sum(found) / len(found) for found in reached)
+
+
+def scale_groups(valued: Iterable[Valued]) -> list[tuple[list[Valued], float]]:
+    """The players by later value, in groups big enough to go by, each with what its players
+    went on to add: more than the group below's."""
+    by_value: defaultdict[int, list[Valued]] = defaultdict(list)
     for item in valued:
-        groups[sum(item.later > edge for edge in SCALE_EDGES)].append(item)
-    scale: list[tuple[float, float]] = []
-    for _, group in sorted(groups.items()):
-        by_season: defaultdict[int, list[float]] = defaultdict(list)
-        for item in group:
-            for season in span.seasons(item.season + 1):
-                by_season[season - item.season].append(
-                    history.added(item.player_id, season, item.position, item.starters)
-                )
-        added = sum(sum(found) / len(found) for found in by_season.values())
-        # The scale has to rise to be read backwards.
-        if by_season and (not scale or added > scale[-1][1]):
-            scale.append((sum(item.later for item in group) / len(group), added))
-    return tuple(scale)
+        by_value[scale_group(item.later)].append(item)
+    groups = [group for _, group in sorted(by_value.items())]
+    for number in range(len(groups) - 1, 0, -1):
+        if len(groups[number]) < MIN_PLAYERS:
+            groups[number - 1] += groups.pop(number)
+    rising: list[tuple[list[Valued], float]] = []
+    for group in groups:
+        joined, added = group, went_on_to_add(group)
+        while rising and added <= rising[-1][1]:
+            joined = rising.pop()[0] + joined
+            added = went_on_to_add(joined)
+        rising.append((joined, added))
+    return rising
 
 
-def fit_rookies(
-    history: History,
-    classes: Sequence[RookieClass],
-    scale: tuple[tuple[float, float], ...],
-    span: Span,
-    grid: Mapping[str, Iterable[int]],
-) -> RookieFit:
-    """The rows of `rookies.py`, from the classes and a scale, for the numbers of starters in
+def fit_scale(valued: Iterable[Valued]) -> Scale:
+    """Later values and what the players given them went on to add, by groups of the first."""
+    return tuple(
+        (mean([item.later for item in group]), added) for group, added in scale_groups(valued)
+    )
+
+
+def read_scale(scale: Scale, later: float) -> float:
+    """What a scale says players given `later` go on to add."""
+    values, added = zip(*scale, strict=True)
+    above = bisect.bisect_left(values, later)
+    if above in (0, len(values)):
+        return float(added[min(above, len(values) - 1)])
+    share = (later - values[above - 1]) / (values[above] - values[above - 1])
+    return float(added[above - 1] + share * (added[above] - added[above - 1]))
+
+
+def rookie_careers(
+    history: History, classes: Sequence[RookieClass], span: Span, grid: Mapping[str, Iterable[int]]
+) -> Careers:
+    """What each rookie has added in each season so far, for the numbers of starters in
     `grid`."""
-    positions = {}
-    for position in PROSPECTS:
-        found = [
-            (one.year, rookie)
-            for one in classes
-            for rookie in one.rookies
-            if rookie.position == position
-        ]
-        worth = {}
-        for starters in grid[position]:
-            careers = [
+    return {
+        (position, starters): {
+            one.year: [
                 (
                     rookie.nfl_pick,
                     [
                         history.added(rookie.player_id, season, position, starters)
-                        for season in span.seasons(year)
+                        for season in span.seasons(one.year)
                     ],
                 )
-                for year, rookie in found
+                for rookie in one.rookies
+                if rookie.position == position
             ]
-            worth[starters] = fit_worth(careers)
-        drafted = [
-            sum(rookie.nfl_pick <= nfl_pick for _, rookie in found) / len(classes)
-            for nfl_pick in NFL_PICKS
+            for one in classes
+        }
+        for position in PROSPECTS
+        for starters in grid[position]
+    }
+
+
+def fit_rookies(careers: Careers, years: Sequence[int], scales: Mapping[int, Scale]) -> RookieFit:
+    """The rows of `rookies.py`, from the classes of `years` and the leagues' scales."""
+    worth: defaultdict[str, dict[int, tuple[float, float]]] = defaultdict(dict)
+    drafted: dict[str, list[float]] = {}
+    for (position, starters), by_year in careers.items():
+        found = [rookie for year in years for rookie in by_year[year]]
+        worth[position][starters] = fit_worth(found)
+        drafted[position] = [
+            sum(taken <= nfl_pick for taken, _ in found) / len(years) for nfl_pick in NFL_PICKS
         ]
-        positions[position] = RookiePosition(worth, drafted)
-    return RookieFit(positions, scale)
+    return RookieFit(
+        {position: RookiePosition(rows, drafted[position]) for position, rows in worth.items()},
+        scales,
+    )
 
 
 def replacements(starters: Mapping[str, int]) -> dict[str, Replacement]:
@@ -373,22 +421,51 @@ def in_order(
 
 @dataclass(frozen=True)
 class Result:
-    """What a pick was said to be worth, or how far ahead of a player, and what followed."""
+    """What was said to be added, and what was."""
 
     year: int
     said: float
     actual: float
 
 
+@dataclass(frozen=True)
+class Trade:
+    """A pick against a player, and how many more points the rookie taken with it added."""
+
+    year: int
+    pick: int
+    worth: PickWorth
+    # The player's later value, and what the scale says such players go on to add.
+    later: float
+    expected: float
+    actual: float
+
+    @property
+    def ahead(self) -> float:
+        """How far the pick is ahead in later value."""
+        return self.worth.later - self.later
+
+    @property
+    def points_ahead(self) -> float:
+        """How many more points the pick was said to add."""
+        return self.worth.added - self.expected
+
+    @property
+    def off_scale(self) -> float:
+        """How far the points the pick was said to add are ahead of the player's later value."""
+        return self.worth.added - self.later
+
+
 def mean(values: Sequence[float]) -> float:
     return sum(values) / len(values)
 
 
-def drawn_range(results: Sequence[Result], resamples: int) -> str:
-    """A 90% range for the average of what followed, from drawing whole years again."""
+def drawn_range(results: Iterable[tuple[int, float]], resamples: int) -> str:
+    """A 90% range for the average of what followed, each with its year, from drawing whole
+    years again."""
     by_year: defaultdict[int, list[float]] = defaultdict(list)
-    for result in results:
-        by_year[result.year].append(result.actual)
+    for year, actual in results:
+        by_year[year].append(actual)
     years = sorted(by_year)
     rng = random.Random(0)  # noqa: S311 - resampling, not security
     averages = []
@@ -411,10 +488,10 @@ class Checked:
 
     # Each pick's worth against what the rookie taken there added, by pick.
     picks: Mapping[int, Sequence[Result]]
-    # Each pick against each player, in later value, and the pick's points less his.
-    trades: Sequence[Result]
-    # The same with each pick at what it adds, not put on the scale of a later value.
-    unscaled: Sequence[Result]
+    # The players as the season before each draft ended, and the scale they are set against.
+    players: Sequence[Valued]
+    scale: Scale
+    trades: Sequence[Trade]
 
 
 def check_league(
@@ -425,48 +502,125 @@ def check_league(
     found: Mapping[str, AgeCurve],
 ) -> Checked:
     league = replacements(starters)
+    scale = tuple(fitted.scales[sum(starters.values())])
+    span = Span(held_out[-1].year + CHECK_AHEAD - 1, CHECK_AHEAD)
     last_pick = PICK_GROUPS[-1][1]
-    worth = {pick: pick_worth(pick, league, fitted) for pick in range(1, last_pick + 1)}
+    worth = pick_worths(range(1, last_pick + 1), league, fitted)
     picks: defaultdict[int, list[Result]] = defaultdict(list)
-    trades: list[Result] = []
-    unscaled: list[Result] = []
-
-    def added(player_id: str, year: int, position: str, count: int) -> float:
-        seasons = range(year, year + CHECK_AHEAD)
-        return sum(history.added(player_id, season, position, count) for season in seasons)
-
+    players = value_players(history, [one.year - 1 for one in held_out], starters, found, span)
+    trades: list[Trade] = []
     for one in held_out:
-        valued = value_players(history, [one.year - 1], starters, found, CHECK_AHEAD)
-        players = [
-            (item.later, added(item.player_id, one.year, item.position, item.starters))
-            for item in valued
+        against = [
+            (item.later, read_scale(scale, item.later), sum(item.added))
+            for item in players
+            if item.season == one.year - 1
         ]
         ordered = in_order(one, fitted, starters)[:last_pick]
         for pick, (rookie, count) in enumerate(ordered, start=1):
-            actual = added(rookie.player_id, one.year, rookie.position, count)
+            actual = sum(
+                history.added(rookie.player_id, season, rookie.position, count)
+                for season in span.seasons(one.year)
+            )
             picks[pick].append(Result(one.year, worth[pick].added, actual))
-            for later, scored in players:
-                for said, into in ((worth[pick].later, trades), (worth[pick].added, unscaled)):
-                    if max(said, later) >= LEAST_WORTH:
-                        into.append(Result(one.year, said - later, actual - scored))
-    return Checked(picks, trades, unscaled)
+            trades.extend(
+                Trade(one.year, pick, worth[pick], later, expected, actual - scored)
+                for later, expected, scored in against
+            )
+    return Checked(picks, players, scale, trades)
 
 
-def report_trades(title: str, trades: Sequence[Result], resamples: int) -> None:
+def report_players(checked: Checked, resamples: int) -> None:
+    """How the scale did on the players themselves, by later value and by position."""
+    print("  Players, by the later value they were given:")
+    print("    Later value         Players  Said to add  Added  Added - said  90% range")
+    edges = [f"{edge:.0f}" for edge in SCALE_EDGES]
+    names = ["none", *(f"up to {edge}" for edge in edges[1:]), f"over {edges[-1]}"]
+    rows = [
+        (name, [item for item in checked.players if scale_group(item.later) == number])
+        for number, name in enumerate(names)
+    ]
+    rows += [
+        (f"{position}, over {LEAST_WORTH:.0f}", kept)
+        for position in PROSPECTS
+        if (
+            kept := [
+                item
+                for item in checked.players
+                if item.position == position and item.later > LEAST_WORTH
+            ]
+        )
+    ]
+    for name, kept in rows:
+        if not kept:
+            continue
+        results = [
+            Result(item.season, read_scale(checked.scale, item.later), sum(item.added))
+            for item in kept
+        ]
+        missed = [(one.year, one.actual - one.said) for one in results]
+        print(
+            f"    {name:18}  {len(kept):7}  {mean([one.said for one in results]):11.1f}"
+            f"  {mean([one.actual for one in results]):5.1f}"
+            f"  {mean([miss for _, miss in missed]):+12.1f}  {drawn_range(missed, resamples)}"
+        )
+
+
+def by_picks(name: str, trades: Sequence[Trade]) -> list[tuple[str, Sequence[Trade]]]:
+    """Some trades, and then the same split by how early the pick is."""
+    split = [
+        (f"  picks {first} to {last}", [trade for trade in trades if first <= trade.pick <= last])
+        for first, last in TRADED_PICKS
+    ]
+    return [(name, trades), *split]
+
+
+def show_trades(
+    title: str,
+    rows: Iterable[tuple[str, Sequence[Trade]]],
+    ahead: Callable[[Trade], float],
+    resamples: int,
+) -> None:
     print(f"  {title}")
     print(
-        "    Worth more                Pairs  Pick added more  Player did  Pick - player  90% range"
+        "    Worth more                Pairs  Pick ahead by  Pick added more  Player did"
+        "  Pick - player  90% range"
     )
-    groups: defaultdict[int, list[Result]] = defaultdict(list)
+    for name, kept in rows:
+        if kept:
+            followed = [trade.actual for trade in kept]
+            print(
+                f"    {name:22}  {len(kept):7}  {mean([ahead(trade) for trade in kept]):+13.1f}"
+                f"  {mean([more > 0 for more in followed]):15.0%}"
+                f"  {mean([more < 0 for more in followed]):10.0%}  {mean(followed):+13.1f}"
+                f"  {drawn_range(((trade.year, trade.actual) for trade in kept), resamples)}"
+            )
+
+
+def report_trades(trades: Sequence[Trade], resamples: int) -> None:
+    groups: defaultdict[int, list[Trade]] = defaultdict(list)
     for trade in trades:
-        groups[sum(trade.said >= edge for edge in EDGES)].append(trade)
-    for group, kept in sorted(groups.items()):
-        ahead = mean([trade.actual > 0 for trade in kept])
-        behind = mean([trade.actual < 0 for trade in kept])
-        print(
-            f"    {EDGE_NAMES[group]:22}  {len(kept):7}  {ahead:15.0%}  {behind:10.0%}"
-            f"  {mean([trade.actual for trade in kept]):+13.1f}  {drawn_range(kept, resamples)}"
-        )
+        if max(trade.worth.later, trade.later) >= LEAST_WORTH:
+            groups[bisect.bisect_right(EDGES, trade.ahead)].append(trade)
+    rows: list[tuple[str, Sequence[Trade]]] = []
+    for group, name in enumerate(EDGE_NAMES):
+        kept = groups[group]
+        rows += by_picks(name, kept) if group == EDGES.index(CLOSE) else [(name, kept)]
+    show_trades(
+        "A pick against a player, both in later value:", rows, lambda trade: trade.ahead, resamples
+    )
+    valued = [trade for trade in trades if trade.later > 0]
+    show_trades(
+        "A pick against a player with a later value, by the points each was said to add:",
+        by_picks("within 17", [trade for trade in valued if abs(trade.points_ahead) < CLOSE]),
+        lambda trade: trade.points_ahead,
+        resamples,
+    )
+    show_trades(
+        "The points a pick was said to add against a player's later value, off the scale:",
+        [("within 17", [trade for trade in valued if abs(trade.off_scale) < CLOSE])],
+        lambda trade: trade.off_scale,
+        resamples,
+    )
 
 
 def report_check(name: str, checked: Checked, resamples: int) -> None:
@@ -478,14 +632,11 @@ def report_check(name: str, checked: Checked, resamples: int) -> None:
             continue
         print(
             f"  {first:2} to {last:<2}  {len(kept):9}  {mean([one.said for one in kept]):11.1f}"
-            f"  {mean([one.actual for one in kept]):5.1f}  {drawn_range(kept, resamples)}"
+            f"  {mean([one.actual for one in kept]):5.1f}"
+            f"  {drawn_range(((one.year, one.actual) for one in kept), resamples)}"
         )
-    report_trades("A pick against a player, both in later value:", checked.trades, resamples)
-    report_trades(
-        "The same with each pick at the points it adds, off that scale:",
-        checked.unscaled,
-        resamples,
-    )
+    report_players(checked, resamples)
+    report_trades(checked.trades, resamples)
 
 
 def nothing_added(
@@ -508,7 +659,9 @@ def nothing_added(
     return shares
 
 
-def report_fit(fitted: RookieFit, first: int, last: int) -> None:
+def report_fit(
+    fitted: RookieFit, valued: Mapping[int, Sequence[Valued]], first: int, last: int
+) -> None:
     """The rows `rookies.py` holds, ready to be copied there."""
     print(f"\nFitted on the classes and seasons from {first} to {last}.")
     print("Position, starters, scale, fall:")
@@ -518,52 +671,74 @@ def report_fit(fitted: RookieFit, first: int, last: int) -> None:
     print("Players at each position taken by each of NFL_PICKS in an average class:")
     for position, found in fitted.positions.items():
         print(f'    "{position}": ({", ".join(f"{count:.2f}" for count in found.drafted)}),')
-    print("Later value, and what the players given it went on to add:")
-    for later, added in fitted.scale:
-        print(f"    ({later:.1f}, {added:.1f}),")
+    print("Starters in all, then each later value and what the players given it went on to add:")
+    for starters, steps in fitted.scales.items():
+        points = ", ".join(f"({later:.1f}, {added:.1f})" for later, added in steps)
+        best, _ = scale_groups(valued[starters])[-1]
+        print(f"    {starters}: ({points}),  # the last on {len(best)} player-seasons")
 
 
 def every_league(
-    history: History, seasons: Iterable[int], found: Mapping[str, AgeCurve], ahead: int | None
-) -> list[Valued]:
-    """The players valued as each season ended, in each of `LEAGUES`."""
+    history: History, seasons: Iterable[int], found: Mapping[str, AgeCurve], span: Span
+) -> dict[int, list[Valued]]:
+    """The players valued as each season ended, in each of `LEAGUES`, by the starters in all."""
     seasons = list(seasons)
-    return [
-        item
+    return {
+        sum(starters.values()): value_players(history, seasons, starters, found, span)
         for starters in LEAGUES.values()
-        for item in value_players(history, seasons, starters, found, ahead)
-    ]
+    }
 
 
-def drawn_worths(
-    history: History,
-    classes: Sequence[RookieClass],
-    valued: Sequence[Valued],
-    span: Span,
-    count: int,
-) -> dict[str, dict[int, list[PickWorth]]]:
-    """Each pick's worth in each league, fitted again on classes and seasons drawn at random."""
-    grid = {
+def fit_before(
+    history: History, classes: Sequence[RookieClass], split: int
+) -> tuple[RookieFit, dict[str, AgeCurve]]:
+    """The fit on what was known before the draft of `split`, and the age curves behind it."""
+    known = Span(split - 1, CHECK_AHEAD)
+    found = curves(fit([line for line in history.lines if line.season < split]))
+    # The last season valued needs one after it that was known.
+    valued = every_league(history, range(FIRST_SEASON + 1, split - 1), found, known)
+    before = [one for one in classes if one.year < split]
+    fitted = fit_rookies(
+        rookie_careers(history, before, known, GRID),
+        [one.year for one in before],
+        {starters: fit_scale(players) for starters, players in valued.items()},
+    )
+    return fitted, found
+
+
+def league_grid() -> dict[str, list[int]]:
+    """The numbers of starters `LEAGUES` have at each position."""
+    return {
         position: sorted({starters[position] for starters in LEAGUES.values()})
         for position in PROSPECTS
     }
-    by_season: defaultdict[int, list[Valued]] = defaultdict(list)
-    for item in valued:
-        by_season[item.season].append(item)
-    seasons = sorted(by_season)
+
+
+def drawn_worths(
+    careers: Careers, valued: Mapping[int, Sequence[Valued]], count: int
+) -> dict[str, dict[int, list[PickWorth]]]:
+    """Each pick's worth in each league, fitted again on classes and seasons drawn at random."""
+    years = sorted(next(iter(careers.values())))
+    by_season: dict[int, defaultdict[int, list[Valued]]] = {}
+    for starters_in_all, players in valued.items():
+        by_season[starters_in_all] = defaultdict(list)
+        for item in players:
+            by_season[starters_in_all][item.season].append(item)
+    seasons = sorted({season for found in by_season.values() for season in found})
     rng = random.Random(0)  # noqa: S311 - resampling, not security
     worths: dict[str, dict[int, list[PickWorth]]] = {
         name: {pick: [] for pick in PICKS_SHOWN} for name in LEAGUES
     }
     for _ in range(count):
-        drawn = [
-            item for season in rng.choices(seasons, k=len(seasons)) for item in by_season[season]
-        ]
-        scale = fit_scale(history, drawn, span)
-        again = fit_rookies(history, rng.choices(classes, k=len(classes)), scale, span, grid)
+        drawn = rng.choices(seasons, k=len(seasons))
+        scales = {
+            starters_in_all: fit_scale([item for season in drawn for item in found[season]])
+            for starters_in_all, found in by_season.items()
+        }
+        again = fit_rookies(careers, rng.choices(years, k=len(years)), scales)
         for name, starters in LEAGUES.items():
-            for pick in PICKS_SHOWN:
-                worths[name][pick].append(pick_worth(pick, replacements(starters), again))
+            for pick, worth in pick_worths(PICKS_SHOWN, replacements(starters), again).items():
+                worths[name][pick].append(worth)
     return worths
 
 
@@ -577,14 +752,14 @@ def report_worths(
         "\nAdds: points over a replacement player in a career, on average. The ranges are for the"
         "\naverage, not for one rookie. Added nothing: the share of the rookies taken there, or a"
         f"\npick either side, who added nothing in their first {CHECK_AHEAD} seasons."
+        "\n+: the top of the scale, for rookies who add as much as the best players do, or more."
     )
     finished = [one for one in classes if one.year + CHECK_AHEAD - 1 <= classes[-1].year]
     for name, starters in LEAGUES.items():
         print(f"\nWhat each pick is worth: {name}")
         print("  Pick  Adds  90% range    As a later value  90% range    Added nothing")
         blanks = nothing_added(history, finished, starters, fitted)
-        for pick in PICKS_SHOWN:
-            worth = pick_worth(pick, replacements(starters), fitted)
+        for pick, worth in pick_worths(PICKS_SHOWN, replacements(starters), fitted).items():
             ranges = [
                 shown_range(figures)
                 for figures in (
@@ -592,17 +767,18 @@ def report_worths(
                     [one.later for one in drawn[name][pick]],
                 )
             ]
+            top = "+" if worth.later >= fitted.scales[sum(starters.values())][-1][0] else " "
             print(
-                f"  {pick:4}  {worth.added:4.0f}  {ranges[0]:11}  {worth.later:16.0f}"
+                f"  {pick:4}  {worth.added:4.0f}  {ranges[0]:11}  {worth.later:15.0f}{top}"
                 f"  {ranges[1]:11}  {blanks[pick]:.0%}"
             )
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--split", type=int, default=2013, help="the first draft held out")
+    parser.add_argument("--split", type=int, default=2014, help="the first draft held out")
     parser.add_argument("--last", type=int, help="the last season read (default: the last played)")
-    parser.add_argument("--resamples", type=int, default=200, help="draws behind each range")
+    parser.add_argument("--resamples", type=int, default=1000, help="draws behind each range")
     parser.add_argument("--cache-dir", type=Path, help="where nflverse's files are kept")
     args = parser.parse_args()
     finished = last_finished_season(datetime.now(UTC).astimezone().date())
@@ -623,28 +799,32 @@ def main() -> None:
     history, classes = load(
         FIRST_SEASON, last, args.cache_dir or load_settings().cache_dir / "nflverse"
     )
-    known = Span(args.split - 1, CHECK_AHEAD)
-    found = curves(fit([line for line in history.lines if line.season < args.split]))
-    earlier = every_league(history, range(FIRST_SEASON + 1, args.split - 1), found, CHECK_AHEAD)
-    before = [one for one in classes if one.year < args.split]
-    fitted = fit_rookies(history, before, fit_scale(history, earlier, known), known, GRID)
+    fitted, found = fit_before(history, classes, args.split)
     held_out = [one for one in classes if args.split <= one.year <= last - CHECK_AHEAD + 1]
     print(
         f"Fitted on the seasons from {FIRST_SEASON} to {args.split - 1}, and checked on the "
         f"drafts of {held_out[0].year} to {held_out[-1].year},\n{CHECK_AHEAD} seasons each. "
         "Points over a replacement player, half a point a catch."
     )
+    if missing := [position for position in PROSPECTS if position not in found]:
+        print(
+            f"No player at {' or '.join(missing)} is valued: the seasons before {args.split} are "
+            "too few for an age curve there."
+        )
     for name, starters in LEAGUES.items():
         report_check(name, check_league(history, held_out, starters, fitted, found), args.resamples)
 
     span = Span(last)
     found = curves(fit(history.lines))
-    valued = every_league(history, range(FIRST_SEASON + 1, last), found, None)
-    fitted = fit_rookies(history, classes, fit_scale(history, valued, span), span, GRID)
-    report_fit(fitted, FIRST_SEASON, last)
-    report_worths(
-        history, classes, fitted, drawn_worths(history, classes, valued, span, args.resamples)
+    valued = every_league(history, range(FIRST_SEASON + 1, last), found, span)
+    fitted = fit_rookies(
+        rookie_careers(history, classes, span, GRID),
+        [one.year for one in classes],
+        {starters: fit_scale(players) for starters, players in valued.items()},
     )
+    report_fit(fitted, valued, FIRST_SEASON, last)
+    careers = rookie_careers(history, classes, span, league_grid())
+    report_worths(history, classes, fitted, drawn_worths(careers, valued, args.resamples))
     print("\nPlayer statistics and draft picks: nflverse (CC BY 4.0).")
 
 

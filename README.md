@@ -1184,9 +1184,8 @@ For each season from `--first` to `--last` it values the players near the starte
 12-team league at `--week`, sets the later value projected for the `--ahead` seasons after
 against what they added, and for each margin prints how often a stash of at least that much
 paid off and how many free agents that rests on, on the seasons before `--held-out-from` and
-on the ones from it. `--last` plus
-`--ahead` has to be a season played in full, so a season still being played is refused. It
-takes about half a minute once the statistics are cached.
+on the ones from it. `--last` plus `--ahead` has to be a season played in full, so a season
+still being played is refused. It takes about half a minute once the statistics are cached.
 
 `--rate` says which points a game the players are valued from. `season`, the default, blends
 a player's games so far with last season's rate. `usage` is what `sportstools values` starts
@@ -1203,8 +1202,8 @@ the rookies of past NFL drafts went on to do. No command shows it yet: `values` 
 still leave draft picks out.
 
 ```bash
-uv run python scripts/rookie_picks.py                 # checked on the drafts of 2013 to 2021
-uv run python scripts/rookie_picks.py --split 2009    # fitted on fewer classes, checked on more
+uv run python scripts/rookie_picks.py                 # checked on the drafts of 2014 to 2021
+uv run python scripts/rookie_picks.py --split 2016    # fitted on more classes, checked on fewer
 ```
 
 The league's Nth pick is worth what the Nth best prospect of an average class goes on to
@@ -1212,11 +1211,16 @@ add over a replacement player in his career, where the best prospect is told by 
 and NFL draft pick alone, as known on draft day. Rookies who never played count, as having
 added nothing. Because a player's `Later` leans low against what he goes on to score, each
 pick is also put on that scale: it gets the `Later` of the players who went on to add as
-much as its rookies did. The script checks both on classes the fit did not see, trades of a
-pick for a player included, then fits on every class since 1999 and prints each pick's worth
-for three sizes of league with its 90% range, and the rows that
-`src/sportstools/values/rookies.py` holds. It takes about half a minute once the statistics
-are cached, and prints only totals.
+much as its rookies did, in a league of the same size. The scale stops at the average of the
+best players, those worth more than 150 points, so the first pick is shown as that much or
+more.
+
+The script checks the picks, the scale and every trade of a pick for a player on drafts the
+fit did not see. Then it fits on every class since 1999, and prints each pick's worth for
+three leagues with its 90% range, and the rows that `src/sportstools/values/rookies.py`
+holds. A `--split` before 2014 leaves too few seasons for an age curve at tight end, and one
+before 2010 at quarterback too, so those players are left out of the check and it says so. It
+takes about a minute once the statistics are cached, and prints only totals.
 
 ## Trade analyzer
 
