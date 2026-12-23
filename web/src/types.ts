@@ -161,11 +161,19 @@ export interface TradePlayer {
   text: string;
 }
 
-/** Another team in the league, with the players a trade can get from it. */
+/** A rookie pick a dynasty league's trade can give or get, named as `sportstools trade` names it. */
+export interface TradePick {
+  pick_id: string;
+  text: string;
+}
+
+/** Another team in the league, with the players and rookie picks a trade can get from it. */
 export interface TradeTeam {
   roster_id: number;
   name: string;
   players: TradePlayer[];
+  /** Empty outside a dynasty league. */
+  picks: TradePick[];
 }
 
 /** What a trade does for one team: in figures, then week by week, with drops and pickups. */
@@ -199,15 +207,28 @@ export interface TradePage {
   counted: string | null;
   /** Your players, any of whom a trade can give. Null when you have no team in the league. */
   yours: TradePlayer[] | null;
-  /** Every other team in the league that has a player. */
+  /** Your rookie picks, which a trade can give too. Empty outside a dynasty league. */
+  your_picks: TradePick[];
+  /** Every other team in the league that has a player or a rookie pick. */
   teams: TradeTeam[];
-  /** The players the address asks about, by Sleeper id. */
+  /** Why some of a dynasty league's rookie picks, or all of them, are not listed. */
+  missing_picks: string[];
+  /** What the address asks about: players by Sleeper id, and picks by their own. */
   give: string[];
   get: string[];
   /** Null when no trade is asked about, or when it cannot be looked at and `refused` says why. */
   trade: Trade | null;
   refused: string | null;
   notes: string[];
+}
+
+/** Your rookie picks in a dynasty league, as `sportstools values` lists them. */
+export interface RookiePicks {
+  title: string;
+  /** Null when you have none with a value. */
+  table: Table | null;
+  /** What they are worth in all, and why any have no value. */
+  lines: string[];
 }
 
 /** A league's player values, as `sportstools values` lists them. */
@@ -220,6 +241,8 @@ export interface Values {
   yours: Table;
   /** How many of your players have none. Null when all have one. */
   unvalued: string | null;
+  /** Your rookie picks. Null outside a dynasty league. */
+  picks: RookiePicks | null;
   best_title: string;
   /** The league's most valuable players, with who has each. */
   best: Table;

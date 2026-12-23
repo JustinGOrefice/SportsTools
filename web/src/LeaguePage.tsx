@@ -35,6 +35,7 @@ import type {
   Starter,
   Trade,
   TradePage,
+  TradePick,
   TradePlayer,
   TradeSide,
   Values,
@@ -503,39 +504,53 @@ function PlayoffsTab({ leagueId }: { leagueId: string }) {
   );
 }
 
-/** The ids of the players picked, in the order their team lists them. */
-function picked(players: TradePlayer[], chosen: Set<string>): string[] {
-  return players.filter((player) => chosen.has(player.player_id)).map((player) => player.player_id);
+/** What a trade can give or get, by the id the address and the service know it by. */
+interface Item {
+  id: string;
+  text: string;
 }
 
-/** A box for each player of one side of a trade, ticked when he is in it. */
-function PlayerChecks({
+/** What one team can put in a trade: its players, then its rookie picks. */
+function items(players: TradePlayer[], picks: TradePick[]): Item[] {
+  return [
+    ...players.map((player) => ({ id: player.player_id, text: player.text })),
+    ...picks.map((pick) => ({ id: pick.pick_id, text: pick.text })),
+  ];
+}
+
+/** The ids of those ticked, in the order their team lists them. */
+function ticked(listed: Item[], chosen: Set<string>): string[] {
+  return listed.filter((item) => chosen.has(item.id)).map((item) => item.id);
+}
+
+/** A box for each player and each rookie pick of one side of a trade, ticked when it is in it. */
+function TradeChecks({
   legend,
-  players,
+  listed,
   chosen,
   set,
 }: {
   legend: string;
-  players: TradePlayer[];
+  listed: Item[];
   chosen: Set<string>;
   set: (chosen: Set<string>) => void;
 }) {
   return (
     <fieldset className="trade-side">
       <legend>{legend}</legend>
-      {players.map((player) => (
-        <label key={player.player_id} className="check">
+      {listed.map((item) => (
+        <label key={item.id} className="check">
           <input
             type="checkbox"
-            checked={chosen.has(player.player_id)}
+            checked={chosen.has(item.id)}
             onChange={(event) => {
               const next = new Set(chosen);
-              if (event.target.checked) next.add(player.player_id);
-              else next.delete(player.player_id);
+              if (event.target.checked) next.add(item.id);
+              else next.delete(item.id);
               set(next);
             }}
           />{" "}
-          {player.text}
+          {item.text}
         </label>
       ))}
     </fieldset>
@@ -543,8 +558,8 @@ function PlayerChecks({
 }
 
 /**
- * Picks a trade: the team to trade with, the players of yours to give and the players of
- * theirs to get. Looking at it puts the players in the address, which asks the service for
+ * Picks a trade: the team to trade with, the players and rookie picks of yours to give and
+ * those of theirs to get. Looking at it puts them in the address, which asks the service for
  * the trade, so a reload or a shared link shows the same one.
  */
 function TradeForm({
@@ -558,16 +573,18 @@ function TradeForm({
   leagueId: string;
   week: number | undefined;
 }) {
-  // The team the address's players are got from, or the only other team there is.
+  // The team that has what the address asks to get, or the only other team there is.
   const asked = page.teams.find((team) =>
-    team.players.some((player) => page.get.includes(player.player_id)),
+    items(team.players, team.picks).some((item) => page.get.includes(item.id)),
   );
   const only = page.teams.length === 1 ? page.teams[0] : undefined;
   const [teamId, setTeamId] = useState<number | null>((asked ?? only)?.roster_id ?? null);
   const [give, setGive] = useState(() => new Set(page.give));
   const [get, setGet] = useState(() => new Set(page.get));
   const team = page.teams.find((found) => found.roster_id === teamId);
-  const picks: Picks = { give: picked(yours, give), get: team ? picked(team.players, get) : [] };
+  const mine = items(yours, page.your_picks);
+  const theirs = team ? items(team.players, team.picks) : [];
+  const picks: Picks = { give: ticked(mine, give), get: ticked(theirs, get) };
   return (
     <form
       className="bet-form"
@@ -582,7 +599,7 @@ function TradeForm({
           value={teamId ?? ""}
           onChange={(event) => {
             setTeamId(Number(event.target.value));
-            // The players to get are on the team picked, so a new team starts with none.
+            // What is got comes from the team picked, so a new team starts with none of it.
             setGet(new Set());
           }}
         >
@@ -598,11 +615,11 @@ function TradeForm({
           ))}
         </select>
       </Field>
-      <PlayerChecks legend="You give" players={yours} chosen={give} set={setGive} />
+      <TradeChecks legend="You give" listed={mine} chosen={give} set={setGive} />
       {team && (
-        <PlayerChecks
+        <TradeChecks
           legend={`You get from ${team.name}`}
-          players={team.players}
+          listed={theirs}
           chosen={get}
           set={setGet}
         />
@@ -640,8 +657,8 @@ function TradeSection({ trade }: { trade: Trade }) {
 }
 
 /**
- * Looks at a trade, as `sportstools trade` does: pick the players, then the service says
- * what the trade does for both teams. The players picked stay in the address.
+ * Looks at a trade, as `sportstools trade` does: pick the players and any rookie picks, then
+ * the service says what the trade does for both teams. What is picked stays in the address.
  */
 function TradeTab({ leagueId, week, picks }: TabProps & { picks: Picks }) {
   const { report, reloading, reload } = useReport<TradePage>(paths.trade(leagueId), {
@@ -678,6 +695,7 @@ function TradeTab({ leagueId, week, picks }: TabProps & { picks: Picks }) {
               week={week}
             />
           )}
+          {page.missing_picks.length > 0 && <Lines lines={page.missing_picks} soft />}
           {page.refused !== null && (
             <p className="error" role="alert">
               <Prose text={page.refused} />
@@ -704,6 +722,19 @@ function ValuesSection({ values, more }: { values: Values; more: (top: number) =
       <h2>{values.yours_title}</h2>
       <DataTable table={values.yours} label={values.yours_title} className="values" />
       {values.unvalued !== null && <p className="soft">{values.unvalued}</p>}
+      {values.picks !== null && (
+        <>
+          <h2>{values.picks.title}</h2>
+          {values.picks.table !== null && (
+            <DataTable
+              table={values.picks.table}
+              label={values.picks.title}
+              className="values"
+            />
+          )}
+          <Lines lines={values.picks.lines} soft />
+        </>
+      )}
       <h2>{values.best_title}</h2>
       <DataTable table={values.best} label={values.best_title} className="values ranked" />
       {left > 0 && (

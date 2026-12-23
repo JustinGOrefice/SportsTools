@@ -8,6 +8,8 @@ import {
   notice,
   overview,
   playoffsPage,
+  dynastyTrade,
+  picksTrade,
   tradePage,
   tradeTeams,
   racePage,
@@ -715,6 +717,58 @@ describe("a league's trade", () => {
     expect(screen.queryByRole("table")).toBeNull();
   });
 
+  it("ticks a dynasty league's rookie picks beside its players, and asks for them by id", async () => {
+    const wanted = `${TRADE}?give=102&give=pick-2027-2-1&get=pick-2027-1-3`;
+    const asked = serve({ [TRADE]: dynastyTrade, [wanted]: picksTrade });
+    open(links.trade(LEAGUE));
+    const team = await screen.findByRole<HTMLSelectElement>("combobox", { name: "Trade with" });
+
+    const boxes = within(screen.getByRole("group", { name: "You give" })).getAllByRole("checkbox");
+    // The players come first, then the picks.
+    expect(boxes).toHaveLength(6);
+    expect(boxes.slice(4)).toEqual([box("You give", "2027 2nd"), box("You give", "2028 1st")]);
+    fireEvent.click(box("You give", "2027 2nd"));
+    fireEvent.click(box("You give", "Rush Carrier (RB, DAL)"));
+    fireEvent.change(team, { target: { value: "2" } });
+    fireEvent.click(box("You get from Rival Manager", "2027 1st from Third Team"));
+    fireEvent.click(screen.getByRole("button", { name: "Look at this trade" }));
+
+    const picks = { give: ["102", "pick-2027-2-1"], get: ["pick-2027-1-3"] };
+    expect(window.location.hash).toBe(links.trade(LEAGUE, undefined, picks));
+    expect(await screen.findByText("You get the 2027 1st from Third Team.")).toBeTruthy();
+    expect(asked).toEqual([TRADE, wanted]);
+  });
+
+  it("shows a trade for a pick alone again from its address, with the picks ticked", async () => {
+    const wanted = { give: picksTrade.give, get: picksTrade.get };
+    serve({ [`${TRADE}?give=102&give=pick-2027-2-1&get=pick-2027-1-3`]: picksTrade });
+
+    open(links.trade(LEAGUE, undefined, wanted));
+
+    const table = await screen.findByRole("table", { name: "Value above a replacement player" });
+    expect(within(table).getAllByRole("row").map((row) => row.textContent)).toEqual([
+      "Player or pickValueLaterTotal",
+      "GiveRush Carrier (RB, DAL)+14.9+3.6+18.5",
+      "Give2027 2nd-+4.3+4.3",
+      "Get2027 1st from Third Team-+49.2+49.2",
+    ]);
+    // The team is the one that has the pick, whose pick it was at first.
+    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Trade with" }).value).toBe("2");
+    expect(box("You give", "2027 2nd").checked).toBe(true);
+    expect(box("You give", "2028 1st").checked).toBe(false);
+    expect(box("You get from Rival Manager", "2027 1st from Third Team").checked).toBe(true);
+    expect(box("You get from Rival Manager", "2027 1st").checked).toBe(false);
+  });
+
+  it("says why a dynasty league's rookie picks are not listed", async () => {
+    const reason = "No rookie pick is listed for 2027: the rookie draft is an auction.";
+    serve({ [TRADE]: { ...tradeTeams, missing_picks: [reason] } });
+
+    open(links.trade(LEAGUE));
+
+    expect(await screen.findByText(reason)).toBeTruthy();
+  });
+
   it("starts a new team with none of its players picked", async () => {
     serve({ [RUSH_FOR_WIRE]: tradePage });
     open(links.trade(LEAGUE, undefined, picks));
@@ -792,6 +846,12 @@ describe("a league's values", () => {
       "Last Man (WR, DAL)10.3+0.03 wk--+0.0",
     ]);
     expect(screen.getByText("Not valued: 2 with no projection or no slot to start in.")).toBeTruthy();
+    expect(rows("Your rookie picks")).toEqual([
+      "PickLaterLowestHighest",
+      "2027 1.03+37.4--",
+      "2028 1st from Rival Manager+49.2+8.2+216.5",
+    ]);
+    expect(screen.getByText("Your 2 picks are worth +86.6 in all.")).toBeTruthy();
     expect(rows("The 3 most valuable in the league")).toEqual([
       "PlayerPointsValuePlaysSeasonsLaterTotalRoster",
       "1Quinn Backer (QB, KC)54.5+54.53 wk8.9+1124.3+1178.8yours",
@@ -848,6 +908,19 @@ describe("a league's values", () => {
       "Quinn Backer (QB, KC)18.28.9+1124.3",
       "Rush Carrier (RB) [Unsigned]14.95.5+181.0",
     ]);
+    // A team with no picks says so, with no table of them.
+    expect(screen.getByRole("heading", { name: "Your rookie picks" })).toBeTruthy();
+    expect(screen.getByText("You have no pick in the next 3 rookie drafts.")).toBeTruthy();
+    expect(screen.queryByRole("table", { name: "Your rookie picks" })).toBeNull();
+  });
+
+  it("has nothing on rookie picks outside a dynasty league", async () => {
+    serve({ [VALUES]: { ...valuesPage, values: { ...dynastyValues, picks: null } } });
+
+    open(links.values(LEAGUE));
+
+    await screen.findByRole("heading", { name: "Your players" });
+    expect(screen.queryByRole("heading", { name: "Your rookie picks" })).toBeNull();
   });
 
   it("says why a league whose season is over has no values", async () => {
