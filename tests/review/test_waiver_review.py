@@ -290,13 +290,26 @@ def test_a_failed_claim_nobody_else_won(sleeper: FakeSleeper) -> None:
     assert (failed.winning_bid, failed.winner) == (None, None)
 
 
-def test_a_failed_claim_without_a_week_has_no_winner(sleeper: FakeSleeper) -> None:
+def test_a_failed_claim_listed_under_the_week_after_the_one_it_lost_to(
+    sleeper: FakeSleeper,
+) -> None:
+    sleeper.routes[transactions_path(9)] = [rival_claim_json()]
+    sleeper.routes[transactions_path(10)] = [failed_json(leg=10)]
+
+    team = my_team(sleeper)
+
+    failed = team.moves[-1]
+    assert (failed.week, failed.winning_bid, failed.winner) == (10, 35, 2)
+    assert team.claims[0].next_bid == Bid(30, 1, "Another team bid more.")
+
+
+def test_a_failed_claim_goes_by_its_time_without_a_week(sleeper: FakeSleeper) -> None:
     sleeper.routes[transactions_path(9)] = [rival_claim_json(), failed_json(leg=None)]
 
     _, _, failed = my_team(sleeper).moves
 
     assert failed.week is None
-    assert failed.winning_bid is None
+    assert (failed.winning_bid, failed.winner) == (35, 2)
 
 
 def test_the_free_agents_are_not_known_without_the_weeks_matchups(sleeper: FakeSleeper) -> None:

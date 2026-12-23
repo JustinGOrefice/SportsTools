@@ -87,10 +87,9 @@ def test_the_winning_claim_is_of_the_same_kind_and_took_the_same_player() -> Non
     assert winning_claim(failed, {9: [other_player, free_agent, also_failed]}) is None
     assert winning_claim(failed, {9: [failed]}) is None
     assert winning_claim(failed, {}) is None
-    assert winning_claim(Transaction.model_validate(claim_json(leg=None)), {3: [rival]}) is None
 
 
-def test_the_winning_claim_is_the_one_nearest_in_time() -> None:
+def test_the_winning_claim_is_of_the_same_run() -> None:
     first = claim("1", 2, 35)
     second = claim("2", 3, 8, timedelta(days=1))
     listed = {9: [first, second]}
@@ -100,8 +99,31 @@ def test_the_winning_claim_is_the_one_nearest_in_time() -> None:
 
     assert winning_claim(early, listed) == first
     assert winning_claim(late, listed) == second
-    # Without a time there is nothing but the week to go by.
-    assert winning_claim(lost("5", 1, 5, None), listed) == first
+    # Two runs on one day are still two.
+    assert winning_claim(lost("5", 1, 5, timedelta(hours=3)), listed) is None
+
+
+@pytest.mark.parametrize("week", [8, 10])
+def test_the_winning_claim_can_be_listed_under_another_week(week: int) -> None:
+    """Sleeper lists some bids of a run under one week and the rest under the next."""
+    failed = lost("2", 1, 30, leg=week)
+    listed = {week: [failed], 9: [claim("1", 2, 35)]}
+
+    assert winning_claim(failed, listed) == listed[9][0]
+    (found,) = won_claims(listed, PLAYERS)
+    assert (found.week, found.next_bid) == (9, Bid(30, 1))
+
+
+def test_a_claim_without_a_time_goes_by_its_week() -> None:
+    dated = claim("1", 2, 35)
+    undated = claim("1", 2, 35, None)
+
+    assert winning_claim(lost("2", 1, 5, None), {9: [dated]}) == dated
+    assert winning_claim(lost("2", 1, 5), {9: [undated]}) == undated
+    assert winning_claim(lost("2", 1, 5, None, leg=8), {9: [dated]}) is None
+    # With neither a time nor a week there is nothing to go by.
+    neither = lost("2", 1, 5, None, leg=None)
+    assert winning_claim(neither, {9: [claim("1", 2, 35, leg=None)]}) is None
 
 
 def test_a_claim_with_the_next_bid() -> None:

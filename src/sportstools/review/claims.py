@@ -5,15 +5,16 @@ call lists the league's claims with their bids, those that went through and thos
 failed, the other teams' among them. Its documentation does not say whose failed claims it
 lists, so a player nobody else bid for here is one Sleeper lists no other bid for.
 
-A failed claim is matched to the claim that took the player:
+A failed claim is matched to the claim that took the player in the same run, which is when
+Sleeper settles a league's claims together:
 
-- It asked for the same player and is listed under the same week.
-- A player can be claimed, dropped and claimed again within a week, so where more than one
-  claim took him, the match is the one settled nearest in time to the failed claim.
-- It bid against that claim only if the two were settled together. A claim that failed on
-  Wednesday, with nobody getting the player, was no bid against the one that took him on
-  Thursday. A league's claims are settled in runs a day or more apart, so claims less than
-  half a day apart are taken as one run. A claim without a time goes by the week alone.
+- Sleeper gives the claims of one run the same time. Two claims with times within a few
+  minutes of each other are taken as one run's.
+- The week they are listed under does not have to match: Sleeper lists some bids of a run
+  under one week and the rest under the next.
+- A claim that failed on Wednesday, with nobody getting the player, was no bid against the
+  one that took him on Thursday.
+- When Sleeper gives no time for one of the two, they match if they are of the same week.
 
 The next bid is the highest that another team lost with and that was no higher than the
 winning bid. A higher bid can fail too, when the team had no room for the player or bid
@@ -33,7 +34,7 @@ from sportstools.review.trade_review import describe
 from sportstools.sleeper.models import Player, Transaction
 
 # How far apart, in milliseconds, two claims can be settled and still be of one run.
-RUN_SPAN = 12 * 60 * 60 * 1000
+RUN_SPAN = 5 * 60 * 1000
 
 # The fewest claims a position needs before its median is given.
 POSITION_CLAIMS = 5
@@ -109,49 +110,41 @@ class ClaimsSummary:
     positions: tuple[PositionPrice, ...]
 
 
-def apart(one: Transaction, other: Transaction) -> int:
-    """How long apart two claims were settled, in milliseconds.
-
-    0 when Sleeper gives either no time, so that nothing but the week tells them apart.
-    """
+def same_run(one: Transaction, other: Transaction) -> bool:
+    """Whether two claims were settled together."""
     if one.status_updated is None or other.status_updated is None:
-        return 0
-    return abs(one.status_updated - other.status_updated)
+        return one.leg is not None and one.leg == other.leg
+    return abs(one.status_updated - other.status_updated) < RUN_SPAN
 
 
 def winning_claim(
-    transaction: Transaction, listed: Mapping[int, Sequence[Transaction]]
+    failed: Transaction, listed: Mapping[int, Sequence[Transaction]]
 ) -> Transaction | None:
-    """The claim that took a player this failed claim asked for, in the same week.
-
-    When more than one did, the one settled nearest in time to this one.
-    """
-    week = transaction.leg
-    if week is None:
-        return None
-    wanted = set(transaction.adds)
-    won = [
-        other
-        for other in listed.get(week, [])
-        if other.type == transaction.type
-        and other.is_complete
-        and wanted & set(other.adds)
-        and other.transaction_id != transaction.transaction_id
-    ]
-    return min(won, key=lambda other: apart(transaction, other), default=None)
+    """The claim that took a player this failed claim asked for, in the same run."""
+    return next(
+        (
+            claim
+            for transactions in listed.values()
+            for claim in transactions
+            if claim.is_completed_claim
+            and not claim.adds.keys().isdisjoint(failed.adds)
+            and same_run(failed, claim)
+        ),
+        None,
+    )
 
 
 def rival_bids(
     listed: Mapping[int, Sequence[Transaction]],
 ) -> dict[str, list[Transaction]]:
-    """The failed claims settled in one run with the claim that took their player, by its id."""
+    """The failed claims for the player each claim took, settled in its run, by its id."""
     rivals: dict[str, list[Transaction]] = {}
     for transactions in listed.values():
         for transaction in transactions:
             if not transaction.is_failed_claim:
                 continue
             winner = winning_claim(transaction, listed)
-            if winner is not None and apart(transaction, winner) < RUN_SPAN:
+            if winner is not None:
                 rivals.setdefault(winner.transaction_id, []).append(transaction)
     return rivals
 

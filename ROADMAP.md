@@ -4010,7 +4010,7 @@ for the fourth kind:
   is everyone not on a roster in that week's matchups, which show the rosters once the
   week's moves were made, so the players the move dropped count as free and the ones it
   added do not.
-- A claim that failed is listed with its bid, the completed claim of the same week that
+- A claim that failed is listed with its bid, the completed claim settled with it that
   took the player and its bid, Sleeper's note, and what the player scored since: what
   was missed. Its would-be drop is listed too.
 - A league's moves are added up: the moves that went through, the players picked up and
@@ -4075,15 +4075,17 @@ worded by `review/claim_report.py`, and makes no new call:
   named apart with Sleeper's note and nothing is read out of the note. The winner's own other
   claims for the player do not count. On equal bids Sleeper's own order decides, which the
   transactions do not give, so nothing is said about what would have won him.
-- A failed claim is set against the claim that took the player in the same week. When he was
-  claimed twice in a week, that is the claim settled nearest in time, which the heading of a
-  claim of the owner's that failed goes by too. The bids are only compared when the two were
-  settled less than 12 hours apart, taken as one run of claims, so a claim that failed on a
-  day nobody got the player is no bid against the one that took him a day later.
+- A failed claim is set against the claim that took the player in the same run of claims, and
+  the heading of a claim of the owner's that failed goes by that too. Sleeper gives the claims
+  of a run the same time, so times within 5 minutes are taken as one run. The week is no
+  guide, since Sleeper lists some losing bids under the week before or after the winning one.
+  A claim that failed on a day nobody got the player is no bid against the one that took him
+  a day later.
 
-Left out: the claims of a week not finished yet, which the review does not read; how the
-prices moved over the season or differ by team; and any use of them in the bid `waivers`
-suggests, which still comes from the points a pickup adds and the budgets left.
+Left out: the claims of a week not finished yet, which the review does not read, so a losing
+bid listed under that week is missing until it is over; how the prices moved over the season or
+differ by team; and any use of them in the bid `waivers` suggests, which still comes from the
+points a pickup adds and the budgets left.
 
 A further feature, asked for by the owner on 2026-12-11 and not built:
 

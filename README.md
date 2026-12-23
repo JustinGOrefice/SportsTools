@@ -1635,7 +1635,9 @@ Synthetic League (2026): Synthetic Squad
   have changed which of your claims was settled first. When the next bid was the same as
   yours, Sleeper's own order decided, and its transactions do not give that, so nothing is
   said about what would have won him. A higher bid can fail too, for want of a roster spot or
-  of budget: it is named apart, with what Sleeper says about it.
+  of budget: it is named apart, with what Sleeper says about it. Sleeper can list a bid under
+  the week after the claim it lost to, so on the latest week read a next bid can be missing
+  until the following week is over.
 - **Which weeks.** A week counts when its first game kicked off after the move went
   through. A week of the playoffs without a game counts for nothing. Once your team is out
   of the league, as in a league that cuts a team each week, nothing later counts on any
