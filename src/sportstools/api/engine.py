@@ -14,9 +14,9 @@ Everything returned is real league or betting data. It is sent to the browser an
 nowhere. The engine keeps the result of a backtest it runs, which is made of public
 results and made-up leagues. It writes the bet log when a bet is added, matched to its
 game, given its player, settled, corrected or removed from the app, or its closing prices
-are read there, as the command line would, with the log's history for a bet removed or
-corrected or a result changed, and the promotions file when a promotion is added or taken
-out there.
+are read there, as the command line would, with the log's history for a bet removed, or for
+one as it was before it was matched, named, corrected or given another result, and the
+promotions file when a promotion is added or taken out there.
 """
 
 import threading

@@ -41,6 +41,7 @@ const matched: BetChanged = {
       "Dallas Cowboys at Kansas City Chiefs, Sun Dec 13, 1:00 PM EST",
     ),
     item("Press Read closing prices within an hour of kickoff to read its closing price."),
+    item("Its earlier row is kept in bets.history.csv, with when it was changed."),
   ],
 };
 
@@ -208,6 +209,7 @@ describe("naming a prop's player", () => {
     lines: [
       item("Bet #7 is now on Quinn Backer: Quinn Backer over 250.5 (player_pass_yds) -115 at FanDuel, $5.00"),
       item("Press Read all closing prices within an hour of kickoff to read its closing price."),
+      item("Its earlier row is kept in bets.history.csv, with when it was changed."),
     ],
   };
 

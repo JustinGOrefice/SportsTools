@@ -49,7 +49,8 @@ the promotions value Early Win on NBA moneylines
 parlays of college basketball and college football games
 ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)); and CI runs the tests
 on Windows too. All but that CI job is on the server since 2026-12-23. Since then a bet's
-details can be corrected too, from the Bets page and the command line, which is not on the
+details can be corrected too, from the Bets page and the command line, and matching a bet to
+its game or naming its player keeps the earlier row as well, neither of which is on the
 server yet. "Open issues on 2026-12-23" has what is left on each open issue.
 
 On 2026-12-10 the template was initialized as `sportstools`, and the facts the first draft
@@ -131,7 +132,7 @@ primary source before the phase that depends on it.
 | No real data is committed: no league or league-mate names, no bet records and no provider responses. Test fixtures are synthetic | The repository is public, league-mates' data is theirs, and providers restrict redistribution |
 | No team, league or sportsbook logos, and nothing that implies affiliation | Trademarks |
 | No public picks, affiliate links or promotion of sportsbooks | Gambling advertising and affiliate rules, which a personal tool stays outside of |
-| The bet log and its history together record every bet in full: a bet removed from the log keeps its whole row in the history, with when and why, and so does a bet's earlier row when its result is changed or another of its details is corrected. The tool reports totals and does not calculate tax owed | Winnings are taxable federally and in Pennsylvania, and losses offset winnings only when they can be substantiated, so a bet taken out of the log, or changed in it, is kept rather than lost |
+| The bet log and its history together record every bet in full: a bet removed from the log keeps its whole row in the history, with when and why, and so does a bet's earlier row when it is matched to its game, given its player, corrected or given another result. The tool reports totals and does not calculate tax owed | Winnings are taxable federally and in Pennsylvania, and losses offset winnings only when they can be substantiated, so a bet taken out of the log, or changed in it, is kept rather than lost |
 
 ## How the confidence percentage works
 
@@ -1527,7 +1528,8 @@ command line:
   with when it was removed and the reason. So the log and its history together keep every
   bet in full, as the legal rule above now says. Each row of the history is one change, a
   `change` column saying which, so a changed result keeps a bet's earlier row there as
-  `resettled`, and a bet corrected as `corrected` (both below).
+  `resettled`, a bet corrected as `corrected`, one matched to its game as `matched` and a
+  prop given its player as `named` (all below).
   The history is only added to, under the log's lock, and goes back to as it was if the
   log cannot be written.
 - The page sends the version of the bet it showed, a short hash of its row, and the
@@ -1614,8 +1616,25 @@ Where the answers sent the owner to the log's columns, as for a time placed wron
 name `bets edit` or Correct bet.
 
 Left out: matching a bet to its game, and naming a prop's player for the first time, also
-change what an import knows a bet by, and keep no earlier row, so importing the file it came
-from after either can still add it again. It was tested with made-up bets.
+change what an import knows a bet by, and kept no earlier row, which followed (see below).
+It was tested with made-up bets.
+
+Matching a bet and naming its player keep the earlier row too, since 2026-12-23
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), as the owner chose:
+
+- `bets link` and **Match to its game** put the bet's row in the owner's own words in the
+  log's history first, as `matched`, and `bets player` and **Name its player** put a prop's
+  row without its player there, as `named`. Neither asks for a reason, and the answer says
+  where the row is kept, as after a correction.
+- So importing the file a bet came from no longer adds it a second time after either. Until
+  then it did when the file named the game, the pick, the line or the player otherwise than
+  the matched bet does.
+- A version of the tool from before this cannot read such a row, as with `corrected`.
+
+Left out: matching a parlay's leg (`bets leg`), settling an open bet and keeping a closing
+price keep no row, since each only adds to the bet and changes nothing an import knows it
+by. A bet matched or named before this has no earlier row, so importing its file again can
+still add it. It was tested with made-up bets.
 
 ### Phase 5: Odds and promotion maximizer
 
@@ -3932,7 +3951,7 @@ owner. Merged is not deployed: Phase 4 records what went to the server.
 | Issue | Merged | Left | Parked, or waiting for the owner |
 |-------|--------|------|-----------------------------------|
 | [#1](https://github.com/JustinGOrefice/SportsTools/issues/1) | Each player's value over a replacement player to the league's last playoff week, from its scoring, starting slots, size and injuries, with later seasons in dynasty leagues, which the waiver wire and the trade analyzer use (#108, #113, #115, #179, #180) | A value for a draft pick, which draft day against today and picks in the trade analyzer and the reviews wait on; the reviews' use of a dynasty player's later value; team defences and individual defenders, which need projections first; a spread for later values that keeps the stash and drop calls as good as now | Nothing. Keeper leagues count this season alone, as the owner chose on 2026-12-17 |
-| [#6](https://github.com/JustinGOrefice/SportsTools/issues/6) | The service, the installable app, its screens, the login, CI and hosting (#29, #35, #84, #146, #181), with the tests on Windows a required check (#225); adding, settling and closing bets, matching them, and the promotions form (#150, #155, #164, #166, #167, #168); removing a bet logged by mistake, which the command line asks about first, removing it only on `y` or `yes` then Enter, or with `--yes`, changing a settled bet's result and correcting a bet's details, each keeping the earlier row in the log's history (#213, #217, #218, #221, #228); the pre-kickoff alert (#196, #208), whose alerts with no game last until the week's last kickoff, are kept as sent across restarts and reach a device turned on mid-week, and which sends a notification again to any device whose push service could not take it (#214, #215, #224); the weekly digest (#201), which follows the same rules for each device (#224); and the player list's daily fetch (#209) | A job that refreshes the projections; a league's own page on a phone, and an iPhone | Whether the projections job is needed, since they are rebuilt when a command needs them. The owner settled the other two on 2026-12-22: the bet log and the promotions stay in their files, which meets the SQLite box as worded, and no setting is changed in the app |
+| [#6](https://github.com/JustinGOrefice/SportsTools/issues/6) | The service, the installable app, its screens, the login, CI and hosting (#29, #35, #84, #146, #181), with the tests on Windows a required check (#225); adding, settling and closing bets, matching them, and the promotions form (#150, #155, #164, #166, #167, #168); removing a bet logged by mistake, which the command line asks about first, removing it only on `y` or `yes` then Enter, or with `--yes`, changing a settled bet's result, correcting a bet's details, matching it to its game and naming its player, each keeping the earlier row in the log's history (#213, #217, #218, #221, #228, #229); the pre-kickoff alert (#196, #208), whose alerts with no game last until the week's last kickoff, are kept as sent across restarts and reach a device turned on mid-week, and which sends a notification again to any device whose push service could not take it (#214, #215, #224); the weekly digest (#201), which follows the same rules for each device (#224); and the player list's daily fetch (#209) | A job that refreshes the projections; a league's own page on a phone, and an iPhone | Whether the projections job is needed, since they are rebuilt when a command needs them. The owner settled the other two on 2026-12-22: the bet log and the promotions stay in their files, which meets the SQLite box as worded, and no setting is changed in the app |
 | [#7](https://github.com/JustinGOrefice/SportsTools/issues/7) | The odds client and maths, promotion entry and its form, a valuation for each kind and the optimizer (#17, #20, #166); Pennsylvania's markets only (#111, #186); a boost for a sport other than the NFL says why no same-game parlay is listed (#204); Early Win on NBA moneylines (#216) and same-game parlays of college games (#219) | The real API's error format, seen only when a real error comes; #11's reading of 58 Pa. Code §§ 1401a.7 and 1408a.4; the promotion kinds of #190 and #223, and #188's NBA parlays (below) | As for #188, #190 and #223 |
 | [#10](https://github.com/JustinGOrefice/SportsTools/issues/10) | Lineup alerts (#40, #60), the chance to win a matchup and the playoff odds (#56, #57, #61, #62, #63, #64, #67, #87), the exposure view (#58, #59) and the trade analyzer (#147, #177) | The draft assistant, for August 2027; the daily fantasy optimizer, once the CSV exchange and Pennsylvania's contest rules are confirmed (#11); Yahoo leagues through its documented API, as ESPN's is undocumented; a weekly brief written with the Claude API, whose terms are to be read first | Prop lines as projection input wait for an odds credit budget or a paid plan; whether the weekly digest (#201) makes the written brief not needed |
 | [#11](https://github.com/JustinGOrefice/SportsTools/issues/11) | Sleeper's, The Odds API's and the books' Pennsylvania terms, the projection licences, the notice, the login, the tax rules and the log's fields (#12, #15, #17, #22, #44, #146, #181) | The current text of 58 Pa. Code §§ 1401a.7 and 1408a.4, read from the official code and recorded; Pennsylvania's fantasy contest rules and the sites' rules on CSV files, before the daily fantasy optimizer; the yearly re-read before each season, which now takes in CollegeBasketballData's, CollegeFootballData's, Bet Better's and SportsDataverse's terms, and each August the Gaming Control Board's records on college player props (#188) | Where to track the yearly re-read, since a yearly box cannot stay ticked |

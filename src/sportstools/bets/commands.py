@@ -7,7 +7,7 @@ provider, and only `close` costs credits.
 
 import argparse
 from collections.abc import Callable, Mapping, Sequence
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from enum import Enum, auto
@@ -50,6 +50,8 @@ from sportstools.bets.history import (
     history_ids,
     history_path,
     kept,
+    matching,
+    naming,
     read_history,
     removal,
     removed_bets,
@@ -1525,9 +1527,12 @@ def name_player(  # noqa: PLR0913 - `fields` names the caller's steps in its ans
     An open bet is then told whether it can get a closing price, with each field and step
     named as `fields` names them: the command line's, or the web app's.
 
+    The bet's row as it was goes to the log's history first, so an import still knows the
+    bet by it.
+
     The command line can name the player of any prop, settled or not, and name another in
-    place of one. That corrects the bet, as `correct_bet` does: its row as it was goes to
-    the log's history, and a closing price read for the other player is cleared.
+    place of one. That corrects the bet, as `correct_bet` does: a closing price read for the
+    other player is cleared.
     `unnamed_only` refuses all but a bet the page offers its form for
     (`player_to_name`), for a page that may have been loaded before the bet settled or its
     player was named.
@@ -1546,9 +1551,12 @@ def name_player(  # noqa: PLR0913 - `fields` names the caller's steps in its ans
         return f"Bet #{bet.id} is already on {bet.player}: {pick(bet)}"
     named = f"Bet #{changed.id} is now on {changed.player}"
     if bet.player is None:
-        write_log(path, replace(bets, changed))
-        text = f"{named}: {pick(changed)}"
-        return f"{text}\n{_closing_hint(changed, None, now, fields)}" if changed.is_open else text
+        with kept(path, naming(bet, now)):
+            write_log(path, replace(bets, changed))
+        lines = [f"{named}: {pick(changed)}"]
+        if changed.is_open:
+            lines.append(_closing_hint(changed, None, now, fields))
+        return "\n".join([*lines, _earlier_row(path, "")])
     changed = without_stale_close(bet, changed)
     with kept(path, correction(bet, "", now)):
         write_log(path, replace(bets, changed))
@@ -2081,7 +2089,8 @@ def link_bet(  # noqa: PLR0913 - `fields` names the caller's fields in a refusal
     fields: MatchFields,
 ) -> str:
     """Match a bet logged in the owner's own words to its game, and say so, as `bets link`
-    does, so it can get a closing price.
+    does, so it can get a closing price. The bet's row as it was, in those words, goes to
+    the log's history first, so an import still knows the bet by it.
 
     The game is looked up at the odds provider, which reads the list of games and is free.
     The log is let go during the look-up, and refuses the change if the bet changed in it
@@ -2125,15 +2134,20 @@ def link_bet(  # noqa: PLR0913 - `fields` names the caller's fields in a refusal
             "point": point,
         }
     )
-    _keep_change(path, bet, changed)
-    game = f"{changed.event}, {when(event.kickoff, now.tzinfo)}"
-    closing = _closing_hint(changed, event, now, fields)
-    return f"Matched bet #{changed.id} to its game: {pick(changed)}\n    {game}\n{closing}"
+    _keep_change(path, bet, changed, matching(bet, now))
+    lines = [
+        f"Matched bet #{changed.id} to its game: {pick(changed)}",
+        f"    {changed.event}, {when(event.kickoff, now.tzinfo)}",
+        _closing_hint(changed, event, now, fields),
+        _earlier_row(path, ""),
+    ]
+    return "\n".join(lines)
 
 
-def _keep_change(path: Path, read: Bet, changed: Bet) -> None:
+def _keep_change(path: Path, read: Bet, changed: Bet, change: Change | None = None) -> None:
     """Write `changed` over the bet in the log, read again and held to the write, if the
-    log still holds the bet as `read`: its game was looked up with the log let go."""
+    log still holds the bet as `read`: its game was looked up with the log let go. `change`
+    is what the log's history keeps of it, if anything."""
     with log_lock(path):
         bets = read_log(path)
         if find(bets, read.id) != read:
@@ -2141,7 +2155,8 @@ def _keep_change(path: Path, read: Bet, changed: Bet) -> None:
                 f"bet #{read.id} changed in the log while its game was looked up. Nothing "
                 "was changed: try again."
             )
-        write_log(path, replace(bets, changed))
+        with kept(path, change) if change is not None else nullcontext():
+            write_log(path, replace(bets, changed))
 
 
 @dataclass(frozen=True)
@@ -2224,6 +2239,7 @@ def match_leg(  # noqa: PLR0913 - `fields` names the caller's fields in a refusa
     }
     held = [each.model_dump(exclude_none=True) for each in bet.legs]
     changed = _new_bet(bet.model_dump() | {"leg_count": legs, "legs": [*held, leg]})
+    # A leg only adds to the parlay, whose own words stay, so its history keeps no row.
     _keep_change(path, bet, changed)
     number = len(changed.legs)
     added = changed.legs[-1]
