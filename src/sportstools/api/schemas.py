@@ -4,7 +4,7 @@ The wording comes from the report modules, so the web app says what the command 
 `web/src/types.ts` mirrors these models for the front end.
 """
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -27,7 +27,9 @@ from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
 from sportstools.trades import report as trade_report
 from sportstools.trades.analysis import members
 from sportstools.trades.report import TradeReport
+from sportstools.values import pick_report
 from sportstools.values import report as values_report
+from sportstools.values.picks import RookiePick, TeamPicks
 from sportstools.values.report import TeamValues, ValuesReport
 from sportstools.waivers import report as waiver_report
 from sportstools.waivers.report import TeamWaivers
@@ -345,12 +347,21 @@ class TradePlayerOut(Schema):
     text: str
 
 
+class TradePickOut(Schema):
+    # Its id in an address and a request, which no Sleeper player id looks like.
+    pick_id: str
+    # The pick as `sportstools trade` can be given it, such as "2027 1st from Rival Manager".
+    text: str
+
+
 class TradeTeamOut(Schema):
-    """Another team in the league, with the players a trade can get from it."""
+    """Another team in the league, with the players and rookie picks a trade can get from it."""
 
     roster_id: int
     name: str
     players: list[TradePlayerOut]
+    # Empty outside a dynasty league.
+    picks: list[TradePickOut]
 
 
 class TradeSideOut(Schema):
@@ -387,9 +398,13 @@ class TradePage(Schema):
     counted: str | None
     # Your players, any of whom a trade can give. None when you have no team in the league.
     yours: list[TradePlayerOut] | None
-    # Every other team in the league that has a player.
+    # Your rookie picks, which a trade can give too. Empty outside a dynasty league.
+    your_picks: list[TradePickOut]
+    # Every other team in the league that has a player or a rookie pick.
     teams: list[TradeTeamOut]
-    # The players the address asks about, by Sleeper id.
+    # Why some of a dynasty league's rookie picks, or all of them, are not listed.
+    missing_picks: list[str]
+    # What the address asks about: players by Sleeper id, and picks by their own.
     give: list[str]
     get: list[str]
     # What the trade asked about does for both teams. None when none is asked about, or
@@ -398,6 +413,16 @@ class TradePage(Schema):
     refused: str | None
     # The command line's notes for the trade, or none when no trade is shown.
     notes: list[str]
+
+
+class PicksOut(Schema):
+    """Your rookie picks in a dynasty league, as `sportstools values` lists them."""
+
+    title: str
+    # None when you have none with a value.
+    table: TableOut | None
+    # What they are worth in all, and why any have no value.
+    lines: list[str]
 
 
 class ValuesOut(Schema):
@@ -410,6 +435,8 @@ class ValuesOut(Schema):
     yours_title: str
     yours: TableOut
     unvalued: str | None
+    # Your rookie picks. None outside a dynasty league.
+    picks: PicksOut | None
     # The league's most valuable players, with who has each.
     best_title: str
     best: TableOut
@@ -675,6 +702,10 @@ def _trade_players(lineup: TeamLineup) -> list[TradePlayerOut]:
     ]
 
 
+def _trade_picks(picks: Iterable[RookiePick]) -> list[TradePickOut]:
+    return [TradePickOut(pick_id=pick.pick_id, text=pick.name) for pick in picks]
+
+
 def trade_out(report: TradeReport) -> TradeOut:
     analysis = report.analysis
     header, rows = trade_report.value_table(analysis)
@@ -706,10 +737,17 @@ def trade_page(offer: TradeOffer) -> TradePage:
         current_week=offer.current_week,
         counted=trade_report.ended_line(ended) if ended is not None else None,
         yours=_trade_players(entry.lineup) if entry.lineup is not None else None,
+        your_picks=_trade_picks(offer.teams.picks_of(offer.teams.mine)),
         teams=[
-            TradeTeamOut(roster_id=roster_id, name=team.team_name, players=_trade_players(team))
+            TradeTeamOut(
+                roster_id=roster_id,
+                name=team.team_name,
+                players=_trade_players(team),
+                picks=_trade_picks(offer.teams.picks_of(roster_id)),
+            )
             for roster_id, team in offer.teams.others
         ],
+        missing_picks=list(offer.teams.picks.missing) if offer.teams.picks is not None else [],
         give=list(offer.give),
         get=list(offer.get),
         trade=trade_out(report) if report is not None else None,
@@ -735,6 +773,15 @@ def team_alerts_out(team: TeamAlerts) -> TeamAlertsOut:
     )
 
 
+def picks_out(picks: TeamPicks) -> PicksOut:
+    table = pick_report.picks_table(picks)
+    return PicksOut(
+        title=pick_report.PICKS_TITLE,
+        table=TableOut(header=table[0], rows=table[1]) if table is not None else None,
+        lines=pick_report.picks_lines(picks),
+    )
+
+
 def values_out(team: TeamValues, top: int) -> ValuesOut | None:
     """A league's values, the `top` most valuable of its players listed. None when the
     owner has no team in it."""
@@ -748,6 +795,7 @@ def values_out(team: TeamValues, top: int) -> ValuesOut | None:
         yours_title=values_report.YOURS_TITLE,
         yours=TableOut(header=yours_header, rows=yours_rows),
         unvalued=values_report.unvalued_line(team, values),
+        picks=picks_out(team.picks) if team.picks is not None else None,
         best_title=values_report.best_title(values, top),
         best=TableOut(header=best_header, rows=best_rows),
         valued=len(values.values),

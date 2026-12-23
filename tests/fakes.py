@@ -177,6 +177,9 @@ def standard_sleeper() -> FakeSleeper:
             },
             {"user_id": RIVAL_ID, "display_name": "Rival Manager", "metadata": None},
         ],
+        # Read in a dynasty league: no pick has changed hands, and no draft is listed.
+        f"/league/{LEAGUE_ID}/traded_picks": [],
+        f"/league/{LEAGUE_ID}/drafts": [],
         f"/league/{LEAGUE_ID}/matchups/15": [
             {
                 "roster_id": 1,

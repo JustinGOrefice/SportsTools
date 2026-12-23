@@ -118,8 +118,9 @@ Players = Annotated[
     list[str] | None,
     Query(
         description=(
-            "A player in a trade, by Sleeper id. Give it once for each player: those to give "
-            "are yours, and those to get are on one other team."
+            "A player in a trade, by Sleeper id, or a rookie pick, by the id the page lists it "
+            "with. Give it once for each: those to give are yours, and those to get are on one "
+            "other team."
         ),
     ),
 ]

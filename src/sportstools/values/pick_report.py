@@ -1,0 +1,86 @@
+"""A team's rookie picks and what they are worth, in words: for the terminal's values and
+trades, and in the pieces the web app shows them in.
+
+Everything shown comes from the owner's leagues, so the output is real league data and
+belongs outside the repository.
+"""
+
+from collections.abc import Sequence
+
+from sportstools.values.picks import DRAFTS_AHEAD, PickValue, TeamPicks
+
+# The title of the owner's picks, and those of their figures.
+PICKS_TITLE = "Your rookie picks"
+PICK_FIGURES = ("Later", "Lowest", "Highest")
+
+# The least worth that does not show as 0.0.
+LEAST_SHOWN = 0.05
+
+# Shown wherever a pick has a value: what the figure is, and then how far to trust it. What the
+# second says comes from checking `rookies.py` against past drafts, which ROADMAP.md records.
+HOW_PICKS_COUNT = (
+    "A rookie pick's Later is what the rookies taken there in an average draft are worth over "
+    "a replacement player in their whole careers, on the scale of a player's Later, so the two "
+    "can be set against each other. Until a draft's order is set, a pick could fall anywhere in "
+    "its round, so it counts the plain average over the round. A pick two or three drafts away "
+    "counts like one in the next, and none adds anything this season."
+)
+RANGE_NOTE = "Lowest is what a pick is worth as the last of its round, and Highest as the first."
+PICKS_CAUTION = (
+    "A pick's worth is an average over very different careers: about half of the rookies taken "
+    "around the 8th pick added nothing in their first five seasons. The first pick is worth what "
+    "it shows or more, and is the least certain. Beside a quarterback a pick looks too dear and "
+    "beside the other positions too cheap, and picks from the 13th on went on to add less than "
+    "players of the same value."
+)
+
+# Shown beside a pick, and wherever only the seasons to come count.
+PICKS_NOTE = (
+    "A player who has yet to play in the NFL has no value here, so once a rookie draft is over "
+    "a rookie has none until he plays."
+)
+
+# The notes for a trade with a pick in it, and for a table of picks.
+TRADE_NOTES = (HOW_PICKS_COUNT, PICKS_CAUTION, PICKS_NOTE)
+TABLE_NOTES = (f"{HOW_PICKS_COUNT} {RANGE_NOTE}", PICKS_CAUTION, PICKS_NOTE)
+
+
+def figures(value: PickValue) -> list[str]:
+    """A pick's later value, and the least and the most it may be: "-" for both once its
+    place in the round is known."""
+    if value.pick.place is not None:
+        return [f"{value.later:+.1f}", "-", "-"]
+    return [f"{value.later:+.1f}", f"{value.lowest:+.1f}", f"{value.highest:+.1f}"]
+
+
+def picks_table(picks: TeamPicks) -> tuple[list[str], list[list[str]]] | None:
+    """The owner's picks as a table: its header, and a row for each. None without any."""
+    if not picks.values:
+        return None
+    rows = [[value.pick.described, *figures(value)] for value in picks.values]
+    return ["Pick", *PICK_FIGURES], rows
+
+
+def picks_lines(picks: TeamPicks) -> list[str]:
+    """What the owner's picks are worth in all, and why any have no value here."""
+    if picks.values:
+        total = sum(value.later for value in picks.values)
+        count = len(picks.values)
+        said = "Your pick is" if count == 1 else f"Your {count} picks are"
+        return [f"{said} worth {total:+.1f} in all.", *picks.missing]
+    if picks.missing:
+        return list(picks.missing)
+    return [f"You have no pick in the next {DRAFTS_AHEAD} rookie drafts."]
+
+
+def range_lines(values: Sequence[PickValue]) -> list[str]:
+    """How far each pick in a trade may be from the average it counts: a line for each round
+    with a pick whose place is not known, because a round is worth the same in every draft."""
+    ranges = {value.pick.round: value for value in values if value.pick.place is None}
+    return [
+        f"A round {number} pick counts the average over its round, from {value.lowest:+.1f} to "
+        f"{value.highest:+.1f} by where it falls."
+        if value.highest >= LEAST_SHOWN
+        else f"A round {number} pick adds nothing here, wherever in its round it falls."
+        for number, value in sorted(ranges.items())
+    ]

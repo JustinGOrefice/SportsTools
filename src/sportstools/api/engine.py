@@ -212,7 +212,7 @@ NO_BET_LOG = (
 
 # What the Trade tab says to an address that names players on one side of a trade only.
 # Its form asks for both before it looks.
-ONE_SIDED = "A trade needs a player on each side. Pick at least one to give and one to get."
+ONE_SIDED = "A trade needs something on each side. Tick at least one box to give and one to get."
 
 # The first season the review offers: Sleeper's fantasy football began in 2017.
 FIRST_SEASON = 2017
@@ -538,8 +538,8 @@ class Engine:
     ) -> TradeOffer:
         """The teams of one league to trade with, and what the trade asked about does for
         both teams in it, as `sportstools trade` says. `give` and `get` name the players by
-        Sleeper id. A trade that cannot be looked at is not an error: the page keeps its
-        rosters to pick from, and says why."""
+        Sleeper id and the rookie picks by their own. A trade that cannot be looked at is not
+        an error: the page keeps its rosters to pick from, and says why."""
         with self._week(week, refresh, league_id, later=True) as (context, lineups, weeks):
             entry = lineups[0]
             teams = trade_teams(context, entry)

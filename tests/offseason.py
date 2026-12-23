@@ -89,6 +89,30 @@ def dynasty_sleeper(calendar: Mapping[str, Any] = POSTSEASON) -> FakeSleeper:
     return fake
 
 
+def pick_json(season: int, number: int, first: int, owner: int, before: int = 1) -> dict[str, Any]:
+    """A pick that changed hands, as Sleeper lists it: its draft and round, the roster it began
+    with, the one that has it now and the one that gave it up last."""
+    return {
+        "season": str(season),
+        "round": number,
+        "roster_id": first,
+        "owner_id": owner,
+        "previous_owner_id": before,
+    }
+
+
+def trade_picks(fake: FakeSleeper, *moves: Mapping[str, Any], rounds: int = 2) -> None:
+    """Give the dynasty league a third team, a rookie draft of `rounds` rounds and the picks
+    that changed hands in it."""
+    league = fake.routes[LEAGUES_2026][0]
+    league["total_rosters"] = 3
+    league["settings"]["draft_rounds"] = rounds
+    fake.routes[f"/league/{LEAGUE_ID}/rosters"].append(
+        roster_json(roster_id=3, owner_id=None, starters=["204"], players=["204"], reserve=None)
+    )
+    fake.routes[f"/league/{LEAGUE_ID}/traded_picks"] = [dict(move) for move in moves]
+
+
 def renew(fake: FakeSleeper, *, redraft: bool = False) -> None:
     """Renew the dynasty league for 2027 with its rosters, as its commissioner does, and the
     other league as well when asked."""
@@ -117,6 +141,9 @@ def renew(fake: FakeSleeper, *, redraft: bool = False) -> None:
         before, after = league["previous_league_id"], league["league_id"]
         for part in ("rosters", "users"):
             fake.routes[f"/league/{after}/{part}"] = fake.routes[f"/league/{before}/{part}"]
+        # Sleeper goes on listing the picks traded before the renewal.
+        traded = fake.routes.get(f"/league/{before}/traded_picks", [])
+        fake.routes |= {f"/league/{after}/traded_picks": traded, f"/league/{after}/drafts": []}
         # Sleeper answers an empty list for a week whose matchups are not set yet.
         fake.routes[f"/league/{after}/matchups/1"] = []
 

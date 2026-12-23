@@ -326,3 +326,5 @@ def test_the_later_values_after_a_season_are_those_a_week_at_the_same_rates_give
 
     assert in_season.ended is None
     assert after.later() == in_season.later()
+    # A rookie pick goes by the replacement players' points a game too, and not the weeks'.
+    assert after.rates == in_season.rates == {"WR": Replacement("WR", 2, 10)}

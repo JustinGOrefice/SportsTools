@@ -16,6 +16,15 @@ from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LeagueLineup
 from sportstools.values.ages import season_games
 from sportstools.values.curves import FITTED_SEASONS
+from sportstools.values.pick_report import (
+    PICK_FIGURES,
+    PICKS_NOTE,
+    PICKS_TITLE,
+    TABLE_NOTES,
+    picks_lines,
+    picks_table,
+)
+from sportstools.values.picks import TeamPicks, ordinal
 from sportstools.values.worth import Ended, LeagueValues, PlayerValue
 from sportstools.waivers.report import weeks_label
 
@@ -30,6 +39,9 @@ FIGURE_WIDTHS = (7, 8, 7, 8, 9, 9)
 
 # The same once only the seasons after this one count: points a game, seasons, later value.
 ENDED_WIDTHS = (10, 9, 9)
+
+# The width of each figure after a rookie pick.
+PICK_WIDTHS = (9, 9, 9)
 
 # Who has a player, as the list of the league's most valuable players says it.
 YOURS = "yours"
@@ -84,11 +96,6 @@ ENDED_HOW = (
     "The replacement player is the best one the league leaves out of its lineups when every "
     "team fills every starting slot. Each league's own scoring, starting slots and number of "
     "teams go in. Team defences and individual defenders are not valued."
-)
-
-# Shown beside the values of the seasons to come, which a team's picks are for as well.
-PICKS_NOTE = (
-    "Draft picks have no value here yet, and neither has a player who has yet to play in the NFL."
 )
 
 # How a player with no NFL team counts between seasons, where one does.
@@ -173,6 +180,8 @@ class TeamValues:
     # This week's outlooks, by player id, which say why a player has no value. Empty once no
     # week is left to count.
     outlooks: Mapping[str, PlayerOutlook] = field(default_factory=dict)
+    # The owner's rookie picks. None outside a dynasty league, where no pick counts.
+    picks: TeamPicks | None = None
 
 
 @dataclass(frozen=True)
@@ -184,14 +193,6 @@ class ValuesReport:
     top: int = DEFAULT_TOP
     # What to say of the projections while nflverse has no statistics of the season yet.
     season_notes: Sequence[str] = ()
-
-
-def _ordinal(number: int) -> str:
-    if 10 <= number % 100 <= 20:  # noqa: PLR2004 - 11th to 13th, not 11st to 13rd
-        suffix = "th"
-    else:
-        suffix = {1: "st", 2: "nd", 3: "rd"}.get(number % 10, "th")
-    return f"{number}{suffix}"
 
 
 def holder(team: TeamValues, player_id: str) -> str:
@@ -227,10 +228,13 @@ def cells(value: PlayerValue, values: LeagueValues) -> list[str]:
 
 
 def _line(row: Sequence[str], values: LeagueValues) -> str:
-    """A row of the terminal's table: the name, then the figures lined up right, wide enough
-    for a later value of a thousand points or more."""
+    """A row of the terminal's table of players: the name, then the figures lined up right,
+    wide enough for a later value of a thousand points or more."""
+    return _aligned(row, FIGURE_WIDTHS if values.ended is None else ENDED_WIDTHS)
+
+
+def _aligned(row: Sequence[str], widths: Sequence[int]) -> str:
     name, *figures = row
-    widths = FIGURE_WIDTHS if values.ended is None else ENDED_WIDTHS
     aligned = "".join(f"{figure:>{width}}" for figure, width in zip(figures, widths, strict=False))
     return f"{name:<{NAME_WIDTH}}{aligned}"
 
@@ -256,7 +260,7 @@ def replacement_line(values: LeagueValues) -> str:
     """The replacement player's points at each position, and where he ranks at it: over the
     weeks, or a game when no week counts."""
     levels = [
-        f"{position} {found.points:.1f} (the {_ordinal(found.rank)} best)"
+        f"{position} {found.points:.1f} (the {ordinal(found.rank)} best)"
         for position, found in sorted(values.replacements.items())
     ]
     unit = "" if values.ended is None else ", in points a game"
@@ -328,6 +332,15 @@ def best_table(
     return ["", *header("Player", values), HOLDER_TITLE], rows
 
 
+def _pick_text(picks: TeamPicks) -> list[str]:
+    """The owner's rookie picks, under a title of their own, and what they come to."""
+    table = picks_table(picks)
+    rows = [] if table is None else table[1]
+    title = [PICKS_TITLE, *PICK_FIGURES] if rows else [PICKS_TITLE]
+    shown = [_aligned(row, PICK_WIDTHS).rstrip() for row in (title, *rows)]
+    return [f"{'':6}{line}" for line in (*shown, *picks_lines(picks))]
+
+
 def _text_team(team: TeamValues, report: ValuesReport) -> str:
     entry, values = team.entry, team.values
     title = f"{entry.league.name} ({entry.league.season})"
@@ -346,6 +359,8 @@ def _text_team(team: TeamValues, report: ValuesReport) -> str:
     unvalued = unvalued_line(team, values)
     if unvalued is not None:
         lines.append(f"{'':6}{unvalued}")
+    if team.picks is not None:
+        lines += ["", *_pick_text(team.picks)]
     lines += ["", f"{'':6}{_line(header(best_title(values, report.top), values), values)}"]
     for rank, value in enumerate(values.values[: report.top], start=1):
         row = _line(cells(value, values), values)
@@ -368,7 +383,9 @@ def notes_for(report: ValuesReport, places: Places) -> list[str]:
     notes += [ended_note(ended, cap) for ended, cap in over.items()]
     if any(value.outlook.unsigned for values in found for value in values.values):
         notes.append(UNSIGNED_NOTE)
-    if over:
+    if any(team.picks is not None and team.picks.values for team in report.teams):
+        notes += TABLE_NOTES
+    elif over:
         notes.append(PICKS_NOTE)
     return [*notes, estimates, *report.season_notes]
 

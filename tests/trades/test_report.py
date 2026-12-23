@@ -30,6 +30,8 @@ from sportstools.trades.report import (
     render_text,
     verdict_line,
 )
+from sportstools.values.pick_report import TRADE_NOTES
+from sportstools.values.picks import PickValue, RookiePick
 from sportstools.values.report import UNSIGNED_NOTE, estimates_note
 from sportstools.values.worth import Ended, PlayerValue
 from sportstools.waivers.targets import Target
@@ -38,6 +40,10 @@ from tests.lineup.builders import player, team_lineup
 GIVEN = player("Rush Carrier", "RB", 10.0, team="DAL")
 GOT = player("Wire Wonder", "WR", 14.0, team="DET")
 BENCHED = player("Flex Option", "WR", 7.0, team="GB", injury_status="Questionable")
+
+THEIR_FIRST = PickValue(RookiePick(2027, 1, 3, "Third Team", 2), 56.2, 10.1, 223.5)
+EXPECTED = RookiePick(2028, 2, 1, "Synthetic Squad", 1, place=1, expected=True)
+OWN_SECOND = PickValue(EXPECTED, 9.1, 9.1, 9.1)
 
 
 def week(gain: float, number: int = 15, **fields: Any) -> TradeWeek:
@@ -443,8 +449,8 @@ def test_after_the_season_a_trade_says_which_seasons_it_counts() -> None:
         "",
         ended_note(OVER, None),
         (
-            "Only players can be named. Draft picks have no value here yet, and waiver budget "
-            "that changes hands is not counted."
+            "Rookie picks count only in a dynasty league, and waiver budget that changes hands "
+            "is not counted."
         ),
         estimates_note(COMMANDS),
         ATTRIBUTION,
@@ -535,6 +541,93 @@ def test_after_the_season_a_player_with_no_value_says_why() -> None:
 
 def test_the_page_says_which_seasons_a_trade_counts_before_one_is_asked_about() -> None:
     assert ended_line(OVER) == (
-        "This league's 2026 season is over, so a trade counts the seasons from 2027 on. Draft "
-        "picks have no value here yet."
+        "This league's 2026 season is over, so a trade counts the seasons from 2027 on."
     )
+
+
+def test_a_trade_names_its_picks_after_its_players_and_values_them() -> None:
+    later = PlayerValue(GIVEN, 10.0, 1, 0.0, later=100.0)
+    yours = side(
+        gives=(Traded(GIVEN, later),),
+        gives_picks=(OWN_SECOND,),
+        gets_picks=(THEIR_FIRST,),
+        later=-52.9,
+        verdict=Verdict.DECLINE,
+    )
+
+    lines = render_team(report(analysis(yours=yours, counts_later=True))).splitlines()
+
+    assert lines[2:4] == [
+        "  You give Rush Carrier (RB, DAL) and the 2028 2nd (as 2.01).",
+        "  You get Wire Wonder (WR, DET) and the 2027 1st from Third Team.",
+    ]
+    assert lines[-7:] == [
+        "  Value above a replacement player                    Value    Later    Total",
+        "    Give   Rush Carrier (RB, DAL)                     +10.0   +100.0   +110.0",
+        "    Give   2028 2nd (as 2.01)                             -     +9.1     +9.1",
+        "    Get    Wire Wonder (WR, DET)                      +14.0        -    +14.0",
+        "    Get    2027 1st from Third Team                       -    +56.2    +56.2",
+        "    In all you give +119.1 and get +70.2, a difference of -48.9.",
+        (
+            "    A round 1 pick counts the average over its round, from +10.1 to +223.5 by where "
+            "it falls."
+        ),
+    ]
+
+
+def test_a_trade_of_picks_alone_names_no_player() -> None:
+    fields: dict[str, Any] = {"gives": (), "gets": (), "weeks": (), "gain": 0.0, "chance": 0.5}
+    yours = side(gives_picks=(OWN_SECOND,), gets_picks=(THEIR_FIRST,), later=47.1, **fields)
+
+    text = render_team(report(analysis(yours=yours, counts_later=True)))
+
+    assert "  You give the 2028 2nd (as 2.01).\n" in text
+    assert "  You get the 2027 1st from Third Team.\n" in text
+    assert "    In all you give +9.1 and get +56.2, a difference of +47.1.\n" in text
+
+
+def test_after_the_season_a_pick_has_only_its_later_value() -> None:
+    found = after_season()
+    yours = replace(found.yours, gets_picks=(THEIR_FIRST,))
+
+    lines = render_team(after_report(replace(found, yours=yours))).splitlines()
+
+    assert lines[-5:-1] == [
+        "    Give   Rush Carrier (RB, DAL)                     +60.0",
+        "    Get    Wire Wonder (WR, DET)                      +80.0",
+        "    Get    2027 1st from Third Team                   +56.2",
+        "    In all you give +60.0 and get +136.2, a difference of +76.2.",
+    ]
+
+
+def test_a_close_trade_with_a_pick_says_the_pick_is_not_enough() -> None:
+    """A pick joins no lineup, so that none changes is not why alone."""
+    idle = week(0.0, joins=(), leaves=())
+    close = side(Verdict.CLOSE, weeks=(idle,), gain=0.0, chance=0.5)
+
+    beside = replace(close, gets_picks=(OWN_SECOND,))
+
+    assert verdict_line(analysis(yours=close, counts_later=True)) == (
+        "Too close to call: it changes none of your best lineups."
+    )
+    assert verdict_line(analysis(yours=beside, counts_later=True)) == (
+        "Too close to call: it changes none of your best lineups, and adds or costs less than 17 "
+        "points after this season."
+    )
+
+
+def test_what_a_pick_counts_is_explained_only_beside_one() -> None:
+    dynasty = league(type=2)
+    found = analysis(counts_later=True)
+    beside = replace(found, yours=replace(found.yours, gets_picks=(THEIR_FIRST,)))
+    over = after_season()
+    over_beside = replace(over, yours=replace(over.yours, gives_picks=(OWN_SECOND,)))
+
+    plain = notes_for(report(found, dynasty), COMMANDS)
+    with_pick = notes_for(report(beside, dynasty), COMMANDS)
+
+    assert [note for note in with_pick if note not in plain] == list(TRADE_NOTES)
+    assert [note for note in with_pick if note not in TRADE_NOTES] == plain
+    for note in TRADE_NOTES:
+        assert note not in notes_for(after_report(over), COMMANDS)
+        assert note in notes_for(after_report(over_beside), COMMANDS)

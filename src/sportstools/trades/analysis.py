@@ -49,8 +49,12 @@ signed later.
 Each player's value above a replacement player is given as well: what he is worth to any
 team in the league, whatever its roster.
 
-Only players can be traded here. Draft picks have no value yet, and waiver budget that
-changes hands is not counted.
+In a dynasty league rookie picks can be traded beside players, or on their own
+(`values/picks.py`). A pick counts only in what a trade adds after this season. It takes no
+roster spot, joins no lineup and is never a drop, so a team that gives players for picks is
+left with open spots, which are filled as any other trade's are.
+
+Waiver budget that changes hands is not counted.
 """
 
 import math
@@ -64,6 +68,7 @@ from sportstools.lineup.confidence import chance_to_outscore, is_coin_flip
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, LineupSlot, TeamLineup
 from sportstools.sleeper.models import League, Player
+from sportstools.values.picks import PickValue
 from sportstools.values.worth import Ended, LeagueValues, PlayerValue, healed
 from sportstools.waivers.returns import Return
 from sportstools.waivers.targets import (
@@ -89,12 +94,16 @@ class TradeError(Exception):
 
 @dataclass(frozen=True)
 class Trade:
-    """The players who change hands, by Sleeper id."""
+    """The players who change hands, by Sleeper id, and the rookie picks."""
 
     # The owner's players, who go to the other team.
     give: tuple[str, ...]
     # The other team's players, who come to the owner.
     get: tuple[str, ...]
+    # The picks that go to the other team, and those that come to the owner. Each is held by
+    # the team that gives it.
+    give_picks: tuple[PickValue, ...] = ()
+    get_picks: tuple[PickValue, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -180,6 +189,14 @@ class Side:
     # many it had open.
     freed: int = 0
     open_before: int = 0
+    # The rookie picks given and got, which `later` counts.
+    gives_picks: tuple[PickValue, ...] = ()
+    gets_picks: tuple[PickValue, ...] = ()
+
+    @property
+    def picks(self) -> tuple[PickValue, ...]:
+        """Every pick that changes hands."""
+        return (*self.gives_picks, *self.gets_picks)
 
     @property
     def total(self) -> float:
@@ -278,8 +295,10 @@ def analyze_trade(  # noqa: PLR0913 - the optional arguments are named
     """
     if not weeks and values.ended is None:
         raise ValueError("at least one week is needed")
-    if not trade.give or not trade.get:
-        raise ValueError("a trade needs a player on each side")
+    if not (trade.give or trade.give_picks) or not (trade.get or trade.get_picks):
+        raise ValueError("a trade needs a player or a pick on each side")
+    if (trade.give_picks or trade.get_picks) and not values.counts_later:
+        raise ValueError("a pick is worth something only after this season")
     _check(yours, trade.give, "yours")
     _check(theirs, trade.get, "theirs")
     listed: Mapping[str, PlayerOutlook]
@@ -295,8 +314,10 @@ def analyze_trade(  # noqa: PLR0913 - the optional arguments are named
     found = _Found(counted, now, later, free_agents, returns or {}, limits, values, listed)
     return TradeAnalysis(
         weeks=tuple(week.week for week in counted),
-        yours=found.side(yours, theirs, trade.give, trade.get),
-        theirs=found.side(theirs, yours, trade.get, trade.give),
+        yours=found.side(yours, theirs, trade),
+        theirs=found.side(
+            theirs, yours, Trade(trade.get, trade.give, trade.get_picks, trade.give_picks)
+        ),
         counts_later=values.counts_later,
         later_cap=values.later_cap if values.counts_later else None,
         played=played,
@@ -437,9 +458,9 @@ class _Found:
         # How each player is shown: as he is this week.
         self.listed = listed
 
-    def side(
-        self, team: TeamLineup, other: TeamLineup, give: Sequence[str], get: Sequence[str]
-    ) -> Side:
+    def side(self, team: TeamLineup, other: TeamLineup, trade: Trade) -> Side:
+        """What the trade does for `team`, which gives what `trade` gives."""
+        give, get = trade.give, trade.get
         after = traded(team, other, give, get, self.limits)
         roster = max(self.limits.roster, 0)
         excess = held(after) - max(roster, held(team))
@@ -471,6 +492,8 @@ class _Found:
         later = _clean(
             sum(self.later.get(player_id, 0.0) for player_id in get)
             + sum(target.later for target in adds)
+            + sum(pick.later for pick in trade.get_picks)
+            - sum(pick.later for pick in trade.give_picks)
             - sum(self.later.get(player_id, 0.0) for player_id in give)
             - sum(drop.later for drop in drops)
         )
@@ -488,6 +511,8 @@ class _Found:
             undropped=max(excess, 0) - len(drops),
             freed=freed,
             open_before=open_before,
+            gives_picks=trade.give_picks,
+            gets_picks=trade.get_picks,
         )
 
     def _lineups(self, lineup: TeamLineup) -> list[tuple[Candidate | None, ...]]:

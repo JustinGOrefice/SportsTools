@@ -244,17 +244,19 @@ def build_parser() -> argparse.ArgumentParser:
         "--give",
         action="append",
         required=True,
-        metavar="PLAYER",
-        help="a player of yours to trade away, by name, part of a name or Sleeper id. Give it "
-        "once for each player",
+        metavar="NAME",
+        help="a player of yours to trade away, by name, part of a name or Sleeper id, or in a "
+        'dynasty league a rookie pick: "2027 1st", "2027 1st from TEAM" for one that began with '
+        'another team, or "2027 1.03" to count it as the 3rd pick of round 1. Give it once for '
+        "each",
     )
     trade.add_argument(
         "--get",
         action="append",
         required=True,
-        metavar="PLAYER",
-        help="a player to get, by name, part of a name or Sleeper id. Give it once for each "
-        "player; they must all be on one team",
+        metavar="NAME",
+        help="a player or a rookie pick to get, named as for --give. Give it once for each; they "
+        "must all be on one team",
     )
     for dynasty in (waivers, values, trade):
         dynasty.add_argument(
