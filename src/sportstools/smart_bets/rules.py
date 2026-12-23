@@ -31,6 +31,9 @@ class StakePlan:
     # The open bets of the owner's own money that name no game at the odds provider,
     # because they were logged in the owner's words. No game's maximum stake counts them.
     unmatched: tuple[Bet, ...] = ()
+    # The open parlays of the owner's own money that name a game but not one for every leg.
+    # They count toward the games they name, and not toward those of their other legs.
+    part_matched: tuple[Bet, ...] = ()
 
 
 def plan_from_rules(
@@ -50,16 +53,32 @@ def plan_from_rules(
         return StakePlan(withheld=why_no_stake(standing), from_rules=True)
     # A bonus bet puts none of the owner's money on its game, so it takes no room there.
     on_games: dict[str, float] = {}
-    unmatched = []
+    unmatched, part_matched = [], []
     for bet in standing.open_bets:
         if bet.cash_staked <= 0.0:
             continue
-        if bet.event_id is None:
+        games = games_of(bet)
+        for game in games:
+            on_games[game] = on_games.get(game, 0.0) + bet.cash_staked
+        if not games:
             unmatched.append(bet)
-        else:
-            on_games[bet.event_id] = on_games.get(bet.event_id, 0.0) + bet.cash_staked
+        elif bet.is_parlay and len(bet.legs) != bet.leg_count:
+            part_matched.append(bet)
     limits = StakeLimits(bankroll, most, standing.loss_room, on_games)
-    return StakePlan(limits, from_rules=True, unmatched=tuple(unmatched))
+    return StakePlan(
+        limits, from_rules=True, unmatched=tuple(unmatched), part_matched=tuple(part_matched)
+    )
+
+
+def games_of(bet: Bet) -> frozenset[str]:
+    """The games a bet is on, by the odds provider's id: its own, and those of a parlay's
+    matched legs. Each is there once, however many legs are on it.
+
+    A parlay's stake counts whole on each of them, as the exposure view counts it, since
+    losing any one leg loses it all.
+    """
+    games = (bet.event_id, *(leg.event_id for leg in bet.legs))
+    return frozenset(game for game in games if game is not None)
 
 
 def why_no_stake(standing: Standing) -> str:

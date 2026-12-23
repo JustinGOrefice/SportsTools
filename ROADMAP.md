@@ -2981,6 +2981,16 @@ maximum stake counts it, and says that `--game` matches a bet to its game. Match
 words to a game was the other choice, and it would guess. Without a rules file the bet log
 is not read, so the open bets count only under the rules.
 
+A parlay has no id of its own unless it was logged with `--game`, so until 2026-12-23 one
+whose legs were all matched, as the Promotions page logs a same-game parlay, counted on no
+game, and the list said it was logged in the owner's own words. Now its cash stake counts
+whole on each game among its matched legs, once however many legs are on the game. That is
+the cautious choice and the exposure view's: losing any one leg loses the whole stake, and a
+split between the games would let a later stake go higher. The budget and the loss limit
+still count the stake once. A parlay with a leg not matched counts on the games it is matched
+to, and the list names it apart from the bets that name no game and says what it counts
+toward, whatever kickoff it was logged with, since a leg can be on a later game.
+
 `smart-bets` was run against real prices on 2026-12-11, with the owner's bankroll rules
 set. No price at either book beat the fair price by 1% or more, across the games listed,
 which the report calls the usual result. It cost no credits, because the prices `promos`
