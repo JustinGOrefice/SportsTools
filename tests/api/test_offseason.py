@@ -11,10 +11,12 @@ from fastapi.testclient import TestClient
 
 from sportstools import cli
 from sportstools.cli import main
+from sportstools.places import WEB_APP
 from sportstools.projections.models import Dataset
 from sportstools.projections.nflverse import ATTRIBUTION
-from sportstools.values.report import PICKS_NOTE, UNSIGNED_NOTE, ended_note
+from sportstools.values.report import PICKS_NOTE, UNSIGNED_NOTE, ended_note, estimates_note
 from sportstools.values.worth import Ended
+from sportstools.waivers.report import NO_BID
 from tests.api.builders import ReviewRecorder, make_client, make_engine, make_settings
 from tests.fakes import LEAGUE_ID, OTHER_LEAGUE_ID
 from tests.offseason import (
@@ -253,6 +255,35 @@ def test_in_week_18_the_week_is_there_and_the_leagues_have_ended(tmp_path: Path)
     assert redraft["skipped"] == REDRAFT_OVER
     assert (trade["trade"], trade["teams"], trade["counted"]) == (None, [], None)
     assert trade["refused"] == REDRAFT_OVER
+
+
+def test_in_week_18_the_waivers_tab_shows_stashes_or_says_the_season_is_over(
+    tmp_path: Path,
+) -> None:
+    service = Service(tmp_path, WEEK_18, season_dataset(17))
+    service.recorder.now = FIRST_GAME + timedelta(weeks=17, days=-3)
+
+    dynasty = service.get(f"/api/leagues/{LEAGUE_ID}/waivers")
+    redraft = service.get(f"/api/leagues/{OTHER_LEAGUE_ID}/waivers")
+
+    assert (dynasty["week"], dynasty["waivers"]["heading"]) == (18, "Stashes for later seasons")
+    assert dynasty["waivers"]["intro"].startswith(
+        "This league's season is over: its playoffs ended in week 17. A move now counts only"
+    )
+    first = dynasty["waivers"]["targets"][0]
+    assert first["verdict"] == "stash for later seasons, +911.8 after this season"
+    assert (first["stash"], first["gain"], first["trending"]) == (True, 0.0, False)
+    assert NO_BID in dynasty["waivers"]["keeper_note"]
+    assert dynasty["notes"] == [estimates_note(WEB_APP), ATTRIBUTION]
+    assert redraft["waivers"] == {
+        "heading": "Waiver targets",
+        "intro": redraft["waivers"]["intro"],
+        "targets": [],
+        "no_move": REDRAFT_OVER,
+        "keeper_note": None,
+        "watched": [],
+    }
+    assert redraft["notes"] == [ATTRIBUTION]
 
 
 def test_nothing_moves_from_week_18_to_the_renewed_league(tmp_path: Path, march: Service) -> None:

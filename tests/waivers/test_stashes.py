@@ -1,0 +1,220 @@
+"""The stashes suggested once a dynasty league's season is over. The players are made up."""
+
+from collections.abc import Sequence
+from dataclasses import replace
+
+from sportstools.lineup.report import html_prose
+from sportstools.projections.outlook import PlayerOutlook
+from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
+from sportstools.sleeper.models import League
+from sportstools.values.worth import Ended, LeagueValues, PlayerValue
+from sportstools.waivers.report import (
+    NO_BID,
+    NO_STASH,
+    STASHES_INTRO,
+    STASHES_NOTE,
+    TeamWaivers,
+    WaiverReport,
+    heading,
+    html_section,
+    league_note,
+    no_move,
+    render_text,
+)
+from sportstools.waivers.stashes import find_stashes
+from sportstools.waivers.targets import MAX_TARGETS, NO_PLAYERS, STASH_MARGIN, WaiverAdvice
+from tests.fakes import league_json
+from tests.lineup.builders import player, team_lineup
+
+DYNASTY = League.model_validate(league_json(settings={"type": 2}))
+OVER = "This league's season is over."
+
+PASSER, STARTER = player("Passer", "QB", 20.0), player("Starter", "WR", 12.0)
+SCRUB, HURT = player("Scrub", "WR", 2.0), player("Hurt", "RB", 9.0)
+ROOKIE = player("Rookie", "RB", 5.0)
+LINEUP = team_lineup([("QB", PASSER), ("WR", STARTER), ("FLEX", None)], [SCRUB])
+
+
+def worth(outlook: PlayerOutlook, later: float | None, rate: float = 10.0) -> PlayerValue:
+    seasons = None if later is None else 4.25
+    return PlayerValue(outlook, 0.0, 0, 0.0, rate, later, seasons)
+
+
+# What the team's own players are worth later. Nobody is worth less than Scrub.
+MINE = (worth(PASSER, 300.0), worth(STARTER, 60.0), worth(SCRUB, 3.0))
+
+
+def free(count: int, first: float = 100.0) -> list[PlayerValue]:
+    """Free agents worth 100 points later, then 90, and so on down."""
+    return [
+        worth(player(f"Free {number}", "WR", 8.0), first - 10.0 * number) for number in range(count)
+    ]
+
+
+def find(
+    found: Sequence[PlayerValue],
+    lineup: TeamLineup = LINEUP,
+    mine: Sequence[PlayerValue] = MINE,
+    open_spots: int = 0,
+    budget_left: int | None = None,
+) -> WaiverAdvice:
+    values = LeagueValues((), 2, (*mine, *found), {}, True, None, Ended(2026, 18))
+    pool = [value.player_id for value in found]
+    return find_stashes(lineup, pool, values, OVER, open_spots=open_spots, budget_left=budget_left)
+
+
+def moves(advice: WaiverAdvice) -> list[tuple[str, str | None, float]]:
+    return [
+        (target.player.name, target.drop.name if target.drop else None, target.later)
+        for target in advice.targets
+    ]
+
+
+def report(advice: WaiverAdvice) -> str:
+    entry = LeagueLineup(DYNASTY, LINEUP)
+    return render_text(WaiverReport(2026, 18, [TeamWaivers(entry, advice)], notes=()))
+
+
+def test_the_best_free_agent_goes_with_the_player_worth_least() -> None:
+    advice = find(free(3))
+
+    # The third would be worth 80 for a passer worth 300.
+    assert moves(advice) == [("Free 0", "Scrub", 97.0), ("Free 1", "Starter", 30.0)]
+    assert [target.made for target in advice.targets] == [0, 1]
+    assert all(target.stash and target.bid is None for target in advice.targets)
+    assert (advice.weeks, advice.over, advice.counts_later) == ((), OVER, True)
+
+
+def test_the_open_spots_go_first() -> None:
+    advice = find(free(3), open_spots=2)
+
+    assert moves(advice) == [
+        ("Free 0", None, 100.0),
+        ("Free 1", None, 90.0),
+        ("Free 2", "Scrub", 77.0),
+    ]
+
+
+def test_no_more_moves_are_listed_than_during_the_season() -> None:
+    advice = find(free(MAX_TARGETS + 2), open_spots=MAX_TARGETS + 2)
+
+    assert len(advice.targets) == MAX_TARGETS
+
+
+def test_a_move_needs_what_a_stash_needs() -> None:
+    enough = worth(player("Enough", "WR", 8.0), 3.0 + STASH_MARGIN)
+    short = worth(player("Short", "WR", 8.0), 2.9 + STASH_MARGIN)
+
+    assert moves(find([enough])) == [("Enough", "Scrub", STASH_MARGIN)]
+    assert moves(find([short])) == []
+
+
+def test_a_player_with_no_later_value_is_neither_picked_up_nor_dropped() -> None:
+    unknown = worth(player("Unknown", "WR", 25.0), None)
+    ageless = (worth(PASSER, 300.0), worth(STARTER, 60.0), worth(SCRUB, None))
+
+    assert moves(find([unknown, *free(1)], mine=ageless)) == [("Free 0", "Starter", 40.0)]
+
+
+def test_a_player_the_values_leave_out_is_not_the_drop() -> None:
+    kept = team_lineup([("QB", PASSER)], [SCRUB, player("Defence", "DEF", 6.0)])
+
+    assert moves(find(free(1), kept)) == [("Free 0", "Scrub", 97.0)]
+
+
+def test_a_player_on_the_reserve_or_taxi_list_is_not_the_drop() -> None:
+    stowed = replace(
+        team_lineup([("QB", PASSER)], [STARTER]),
+        reserve=team_lineup([], [HURT]).bench,
+        taxi=team_lineup([], [ROOKIE]).bench,
+    )
+    mine = (worth(PASSER, 300.0), worth(STARTER, 60.0), worth(HURT, 0.0), worth(ROOKIE, 1.0))
+
+    assert moves(find(free(1), stowed, mine)) == [("Free 0", "Starter", 40.0)]
+
+
+def test_with_nobody_to_drop_and_no_open_spot_there_is_no_move() -> None:
+    assert moves(find(free(2), mine=())) == []
+
+
+def test_of_two_worth_the_same_the_one_who_scores_less_is_dropped() -> None:
+    low, high = player("Zed", "WR", 1.0), player("Abe", "WR", 6.0)
+    mine = (worth(high, 0.0, rate=6.0), worth(low, 0.0, rate=1.0))
+
+    assert moves(find(free(1), team_lineup([], [high, low]), mine)) == [("Free 0", "Zed", 100.0)]
+
+
+def test_a_team_without_players_is_told_so() -> None:
+    advice = find(free(2), team_lineup([("QB", None)], []), open_spots=5)
+
+    assert (advice.targets, advice.note, no_move(advice)) == ((), NO_PLAYERS, NO_PLAYERS)
+    assert heading(advice) == "Waiver targets"
+
+
+def test_the_reasons_say_what_both_players_are_worth() -> None:
+    first, second = find(free(2)).targets
+
+    assert first.reasons == (
+        (
+            "After this season: Free 0 is worth 100.0 points over a replacement player, and "
+            "Scrub 3.0 (+97.0)."
+        ),
+        (
+            "He scores 10.0 points in an average game, and players of his position and age go on "
+            "to play 4.2 more seasons on average."
+        ),
+    )
+    assert second.reasons[0] == "Counted with move 1 made first."
+    alone = find(free(1), open_spots=1).targets[0]
+    assert alone.reasons[0] == (
+        "After this season: Free 0 is worth 100.0 points over a replacement player (+100.0)."
+    )
+
+
+def test_the_report_says_the_season_is_over_and_lists_the_stashes() -> None:
+    text = report(find(free(1)))
+
+    assert text.startswith(
+        "Synthetic League (2026), week 18: Synthetic Squad\n"
+        f"  {OVER}\n"
+        "  Stashes for later seasons\n"
+        "    1. Add Free 0 (WR, KC), drop Scrub (WR, KC): stash for later seasons, +97.0 after "
+        "this season\n"
+        "         - After this season: Free 0 is worth 100.0 points"
+    )
+    assert f"  {STASHES_NOTE}\n" in text
+    assert "week" not in text.split("\n", 1)[1]
+
+
+def test_the_report_says_when_there_is_no_stash() -> None:
+    advice = find([])
+
+    assert report(advice).split("\n")[1] == f"  {OVER} {NO_STASH}"
+    assert STASHES_NOTE not in report(advice)
+    assert html_section(DYNASTY, advice) == (
+        f"<h3>Stashes for later seasons</h3>\n<p>{html_prose(OVER)} {NO_STASH}</p>"
+    )
+
+
+def test_a_league_with_a_budget_is_told_why_there_is_no_bid() -> None:
+    assert league_note(DYNASTY, find(free(1))) == STASHES_NOTE
+    assert league_note(DYNASTY, find(free(1), budget_left=0)) == f"{STASHES_NOTE} {NO_BID}"
+
+
+def test_the_note_gives_the_cap_on_the_seasons_counted() -> None:
+    note = league_note(DYNASTY, replace(find(free(1)), later_cap=2))
+
+    assert note == f"{STASHES_NOTE} The later values count up to 2 seasons after this one."
+
+
+def test_the_page_shows_each_stash_as_a_card() -> None:
+    section = html_section(DYNASTY, find(free(1)))
+
+    assert section.startswith(
+        "<h3>Stashes for later seasons</h3>\n"
+        f'<p class="soft">{html_prose(OVER)} {STASHES_INTRO}</p>\n'
+    )
+    assert "Add 1" in section
+    figures = "stash for later seasons, +97.0 after this season"
+    assert f'<span class="figures">{figures}</span>' in section
+    assert f'<p class="soft">{html_prose(STASHES_NOTE)}</p>' in section
