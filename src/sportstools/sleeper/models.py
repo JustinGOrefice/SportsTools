@@ -465,6 +465,10 @@ class Transaction(SleeperModel):
         return self.type in (WAIVER, FREE_AGENT) and self.is_complete
 
     @property
+    def is_completed_claim(self) -> bool:
+        return self.type == WAIVER and self.is_complete
+
+    @property
     def is_failed_claim(self) -> bool:
         return self.type == WAIVER and not self.is_complete
 

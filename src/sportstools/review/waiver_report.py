@@ -8,10 +8,11 @@ as the other reviews do.
 from collections.abc import Mapping
 
 from sportstools.projections.nflverse import ATTRIBUTION
+from sportstools.review import claim_report
 from sportstools.review.draft import Outcome
 from sportstools.review.report import amount, counted, graded_line
 from sportstools.review.trade_report import joined, nothing_to_grade, out_line, possessive, team
-from sportstools.review.waiver_review import TeamWaivers, WaiversReview
+from sportstools.review.waiver_review import NO_MOVES, TeamWaivers, WaiversReview
 from sportstools.review.waivers import Dropped, Move, Pickup, WaiversSummary
 from sportstools.waivers.report import KEEPER_TYPES, weeks_label
 
@@ -37,6 +38,7 @@ NOTES = (
     "nothing of its own to compare.",
     "A claim that failed is listed with its bid, the claim that took the player where "
     "another did, and what he scored since.",
+    *claim_report.NOTES,
     "Team defences and individual defenders have no statistics here, so they count only in "
     "the lineup.",
     "Weeks started counts the weeks he was in the lineup out of the weeks he was on the "
@@ -167,10 +169,16 @@ def failed_lines(move: Move) -> list[str]:
     return [line for line in (missed_line(move), drops_line(move)) if line]
 
 
+def next_bid_lines(move: Move, roster: int, names: Mapping[int, str]) -> list[str]:
+    """The bid a claim that went through had to beat. Empty for any other move."""
+    return claim_report.next_bid_lines(move.claim, roster, names) if move.claim else []
+
+
 def move_lines(move: Move, roster: int, names: Mapping[int, str]) -> list[str]:
     lines = [f"  {heading(move, roster, names)}"]
     if move.failed:
         return lines + [f"    {line}" for line in failed_lines(move)]
+    lines += [f"    {line}" for line in next_bid_lines(move, roster, names)]
     if move.adds:
         lines += [HEADER, *(pickup_row(pickup) for pickup in move.adds)]
     dropped = drops_line(move)
@@ -181,6 +189,8 @@ def move_lines(move: Move, roster: int, names: Mapping[int, str]) -> list[str]:
 
 def summary_lines(summary: WaiversSummary, out_after: int | None = None) -> list[str]:
     """A league's moves in a few sentences."""
+    if not summary.moves and not summary.failed:
+        return [NO_MOVES]
     if not summary.moves:
         made = "No move of your team's went through."
     else:
@@ -246,6 +256,9 @@ def _text_team(waivers: TeamWaivers) -> str:
     if waivers.skipped is not None or waivers.summary is None or waivers.roster is None:
         return "\n".join([*lines, f"  {waivers.skipped or ''}"])
     lines += [f"  {line}" for line in team_lines(waivers.summary, waivers.out_after)]
+    claims = claim_report.text_lines(waivers.claims, waivers.roster, waivers.names)
+    if claims:
+        lines += ["", *claims]
     for move in waivers.moves:
         lines += ["", *move_lines(move, waivers.roster, waivers.names)]
     if entry.league.settings.type in KEEPER_TYPES:

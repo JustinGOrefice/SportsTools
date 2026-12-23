@@ -193,6 +193,7 @@ def test_transactions(sleeper: FakeSleeper) -> None:
     assert not move.is_completed_trade
     assert move.is_completed_move
     assert not move.is_failed_claim
+    assert not move.is_completed_claim
     assert (move.adds, move.drops) == ({"110": 1}, {"102": 1})
     assert move.bid == 44
     assert move.notes is None
@@ -217,6 +218,7 @@ def test_a_failed_waiver_claim(sleeper: FakeSleeper) -> None:
     claim, bare = sleeper.client().transactions(LEAGUE_ID, 4)
 
     assert claim.is_failed_claim
+    assert not claim.is_completed_claim
     assert not claim.is_completed_move
     # A bid is a number, so a flag in its place is no bid.
     assert claim.bid is None

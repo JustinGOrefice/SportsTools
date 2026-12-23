@@ -12,9 +12,10 @@ from fastapi.testclient import TestClient
 from sportstools.cli import main
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.nflverse import ATTRIBUTION
-from sportstools.review import draft_report, trade_report, waiver_report
+from sportstools.review import claim_report, draft_report, trade_report, waiver_report
 from sportstools.review.draft_review import UNFINISHED
 from sportstools.review.season import NO_TEAM
+from sportstools.review.waiver_review import NO_MOVES
 from tests.api.builders import (
     Recorder,
     ReviewRecorder,
@@ -27,7 +28,12 @@ from tests.api.builders import (
 from tests.fakes import FakeSleeper, league_json, standard_dataset
 from tests.review.builders import DRAFT_ID, draft_sleeper, set_draft, traded_picks_json
 from tests.review.trade_builders import trade_sleeper, transactions_path
-from tests.review.waiver_builders import claim_json, waiver_moves_dataset, waiver_moves_sleeper
+from tests.review.waiver_builders import (
+    claim_json,
+    rival_claim_json,
+    waiver_moves_dataset,
+    waiver_moves_sleeper,
+)
 from tests.waivers.builders import waiver_dataset
 
 DRAFT = "/api/review/draft"
@@ -198,8 +204,23 @@ def test_the_waivers_review_grades_each_move(
     assert body["notes"] == [*waiver_report.NOTES, ATTRIBUTION]
     team, other = body["teams"]
     assert len(team["summary"]) == 3
-    claim, move, failed = team["sections"]
+    claims, claim, move, failed = team["sections"]
+    assert claims["heading"] == claim_report.TITLE
+    assert claims["lines"][0].startswith("2 waiver claims went through in the league")
+    assert claims["tables"] == [
+        {
+            "title": None,
+            "header": list(claim_report.CLAIM_COLUMNS),
+            "rows": [
+                ["Sore Catcher (WR)", "9", "$35", "Rival Manager, over $30 by you"],
+                ["Deep Reserve (TE)", "3", "$15", "you, with no other bid listed"],
+            ],
+            "note": None,
+        }
+    ]
+    assert claims["after"] == []
     assert claim["heading"] == "Week 3 waiver claim for $15, graded on weeks 3 to 14."
+    assert claim["lines"] == ["Sleeper lists no other bid for him."]
     assert claim["tables"] == [
         {
             "title": None,
@@ -235,6 +256,43 @@ def test_a_move_that_only_drops_a_player_has_no_table(tmp_path: Path) -> None:
     [drop] = body["teams"][0]["sections"]
     assert drop["tables"] == []
     assert drop["after"] == ["You dropped Hurt Runner (RB), who scored 0.00 since."]
+
+
+def test_a_league_without_a_waiver_budget_has_no_section_for_its_claims(tmp_path: Path) -> None:
+    sleeper = leagues_from(waiver_moves_sleeper())
+    for week in (3, 9):
+        for transaction in sleeper.routes[transactions_path(week)]:
+            transaction["settings"] = {"seq": 1}
+
+    body = serve(ReviewRecorder(sleeper, waiver_moves_dataset()), tmp_path).get(WAIVERS).json()
+
+    claim, move, failed = body["teams"][0]["sections"]
+    assert claim["heading"] == "Week 3 waiver claim, graded on weeks 3 to 14."
+    assert (claim["lines"], move["lines"]) == ([], [])
+    assert failed["heading"].startswith("Week 9 waiver claim that failed.")
+
+
+def test_a_league_shows_its_claims_when_the_owner_made_no_move(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sleeper = leagues_from(waiver_moves_sleeper())
+    for week in (3, 6):
+        sleeper.routes[transactions_path(week)] = []
+    sleeper.routes[transactions_path(9)] = [
+        rival_claim_json(transaction_id=f"63{number:016d}", adds={player: 2})
+        for number, player in enumerate(["204"] * claim_report.SHOWN + ["205"])
+    ]
+
+    body = serve(ReviewRecorder(sleeper, waiver_moves_dataset()), tmp_path).get(WAIVERS).json()
+
+    team = body["teams"][0]
+    assert (team["skipped"], team["summary"]) == (None, [NO_MOVES])
+    [claims] = team["sections"]
+    assert claims["heading"] == claim_report.TITLE
+    assert len(claims["tables"][0]["rows"]) == claim_report.SHOWN
+    assert claims["after"] == ["These are the 15 dearest. The other one went for $35."]
+    out = printed("waivers", sleeper, waiver_moves_dataset(), tmp_path, capsys)
+    says_what_the_command_says(body, out)
 
 
 @pytest.mark.parametrize("path", [DRAFT, TRADES, WAIVERS])

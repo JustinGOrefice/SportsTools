@@ -6,6 +6,7 @@ import pytest
 
 from sportstools.backtest.replay import finished_weeks
 from sportstools.projections.models import Dataset
+from sportstools.review.claims import Bid
 from sportstools.review.draft import Outcome
 from sportstools.review.draft_review import Results
 from sportstools.review.season import NO_TEAM
@@ -18,7 +19,6 @@ from sportstools.review.waiver_review import (
     review_waivers,
     rostered_in,
     stashed_in,
-    winning_claim,
 )
 from sportstools.review.waivers import Pickup
 from sportstools.sleeper.lineup import fetch_leagues, fetch_lineups
@@ -29,6 +29,7 @@ from tests.review.waiver_builders import (
     CLAIM_ID,
     CLAIM_MADE,
     FAILED_ID,
+    FAILED_MADE,
     MOVE_ID,
     MOVE_MADE,
     claim_json,
@@ -227,6 +228,60 @@ def test_a_failed_claim_names_the_bid_that_won_and_what_was_missed(sleeper: Fake
     assert (flex.name, flex.since.points) == ("Flex Option", 63.0)
 
 
+def test_a_claim_that_went_through_comes_with_the_next_bid(sleeper: FakeSleeper) -> None:
+    sleeper.routes[transactions_path(3)].append(
+        claim_json(
+            transaction_id="610000000000000011",
+            status="failed",
+            roster_ids=[2],
+            settings={"waiver_bid": 11},
+            adds={"203": 2},
+            drops=None,
+        )
+    )
+
+    team = my_team(sleeper)
+
+    claim, move, failed = team.moves
+    assert claim.claim is not None
+    assert claim.claim.next_bid == Bid(11, 2)
+    # A free-agent move has no bid, and a claim that failed did not win at one.
+    assert (move.claim, failed.claim) == (None, None)
+    # The league's claims hold the rival's too, the dearest first.
+    assert [(won.name, won.winner, won.bid) for won in team.claims] == [
+        ("Sore Catcher", 2, 35),
+        ("Deep Reserve", 1, 15),
+    ]
+
+
+def test_a_claim_failed_against_the_run_it_was_in(sleeper: FakeSleeper) -> None:
+    """The rival takes Sore Catcher and drops him the same day. He is claimed again the day
+    after, by a third team, over the owner's bid: that claim took him, not the first."""
+    next_day = millis(FAILED_MADE + timedelta(days=1))
+    third = rival_claim_json(
+        transaction_id="610000000000000012",
+        status_updated=next_day,
+        roster_ids=[3],
+        settings={"waiver_bid": 31},
+        adds={"204": 3},
+    )
+    sleeper.routes[transactions_path(9)] = [
+        rival_claim_json(),
+        third,
+        failed_json(status_updated=next_day + 2000),
+    ]
+
+    team = my_team(sleeper)
+
+    failed = team.moves[-1]
+    assert (failed.winning_bid, failed.winner) == (31, 3)
+    assert [(won.bid, won.next_bid) for won in team.claims] == [
+        (35, None),
+        (31, Bid(30, 1, "Another team bid more.")),
+        (15, None),
+    ]
+
+
 def test_a_failed_claim_nobody_else_won(sleeper: FakeSleeper) -> None:
     sleeper.routes[transactions_path(9)] = [failed_json()]
 
@@ -357,6 +412,22 @@ def test_a_team_with_no_moves(sleeper: FakeSleeper) -> None:
     assert not any("/matchups/" in request for request in sleeper.requests)
 
 
+def test_a_league_whose_claims_are_all_other_teams(sleeper: FakeSleeper) -> None:
+    for week in range(1, 15):
+        sleeper.routes[transactions_path(week)] = []
+    sleeper.routes[transactions_path(9)] = [rival_claim_json()]
+
+    team = my_team(sleeper)
+
+    assert (team.skipped, team.moves) == (None, ())
+    assert team.summary is not None
+    assert (team.summary.moves, team.summary.failed) == (0, 0)
+    assert [won.name for won in team.claims] == ["Sore Catcher"]
+    assert team.names == {1: "your team", 2: "Rival Manager"}
+    # There is nothing to grade, so the matchups are not read.
+    assert not any("/matchups/" in request for request in sleeper.requests)
+
+
 def test_a_league_without_a_team(sleeper: FakeSleeper) -> None:
     report = review(sleeper)
 
@@ -456,17 +527,3 @@ def test_compare_to_free_agents_counts_the_same_position_only() -> None:
     assert compare_to_free_agents(pickup, None, outcomes) == pickup
     unknown = Pickup("1", "Mine", "DEF", None)
     assert compare_to_free_agents(unknown, frozenset(), outcomes) == unknown
-
-
-def test_the_winning_claim_is_of_the_same_kind_and_took_the_same_player() -> None:
-    failed = Transaction.model_validate(failed_json())
-    rival = Transaction.model_validate(rival_claim_json())
-    other_player = Transaction.model_validate(rival_claim_json(adds={"205": 2}))
-    free_agent = Transaction.model_validate(rival_claim_json(type="free_agent"))
-    also_failed = Transaction.model_validate(rival_claim_json(status="failed"))
-
-    assert winning_claim(failed, {9: [other_player, free_agent, also_failed, rival]}) == rival
-    assert winning_claim(failed, {9: [other_player, free_agent, also_failed]}) is None
-    assert winning_claim(failed, {9: [failed]}) is None
-    assert winning_claim(failed, {}) is None
-    assert winning_claim(Transaction.model_validate(claim_json(leg=None)), {3: [rival]}) is None

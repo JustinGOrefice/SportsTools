@@ -789,7 +789,7 @@ export interface RosterTable {
   note: string | null;
 }
 
-/** One draft, trade or waiver move. */
+/** One draft, trade or waiver move, or what a league's waiver claims went for. */
 export interface RosterSection {
   heading: string;
   /** What it came to, before its tables. */
