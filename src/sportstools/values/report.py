@@ -130,7 +130,10 @@ def ended_note(ended: Ended, cap: int | None) -> str:
     """How a dynasty league's values count the seasons to come once its own is over."""
     games = f"from his games before week {ended.week}"
     if ended.week > season_games(ended.season):
-        games += ", because many starters are rested in the season's last week"
+        games += (
+            ", because many starters are rested in the season's last week. That week's games "
+            "count again from the next season's week 1"
+        )
     return (
         f"Where a dynasty league's {ended.season} season is over, the values count "
         f"{seasons_label(ended.season, cap)} and nothing of {ended.season}. Per game is what a "
@@ -166,6 +169,8 @@ class TeamValues:
     taken: frozenset[str] = frozenset()
     # Why nothing is left to count: the league's season is over and it has none after it.
     over: str | None = None
+    # The ids of the players on the user's team who have no NFL team.
+    teamless: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -264,17 +269,24 @@ def yours(team: TeamValues, values: LeagueValues) -> list[PlayerValue]:
 def unvalued_line(team: TeamValues, values: LeagueValues) -> str | None:
     """How many of the owner's players have no value, or None when all have one."""
     valued = {value.player_id for value in values.values}
-    unvalued = len(team.mine - valued)
+    unvalued = team.mine - valued
     if not unvalued:
         return None
-    return f"Not valued: {unvalued} with {why_unvalued(values.ended)}."
+    why = why_unvalued(values.ended, [player_id in team.teamless for player_id in unvalued])
+    return f"Not valued: {len(unvalued)} with {why}."
 
 
-def why_unvalued(ended: Ended | None) -> str:
-    """Why a player can have no value, as in "2 with no projection"."""
-    if ended is None:
-        return "no projection or no slot to start in"
-    return f"no games to go by, no slot to start in, or no NFL team and no game in {ended.season}"
+def why_unvalued(ended: Ended | None, teamless: Sequence[bool]) -> str:
+    """Why the players left out have no value, as in "2 with no projection". `teamless` says
+    of each whether he has no NFL team, which is then the reason, or one of them."""
+    if ended is not None:
+        return (
+            f"no games to go by, no slot to start in, or no NFL team and no game in {ended.season}"
+        )
+    if teamless and all(teamless):
+        return "no NFL team"
+    others = "no projection or no slot to start in"
+    return f"no NFL team, {others}" if any(teamless) else others
 
 
 def yours_table(team: TeamValues, values: LeagueValues) -> tuple[list[str], list[list[str]]]:

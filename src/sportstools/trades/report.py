@@ -365,7 +365,8 @@ def value_summary(analysis: TradeAnalysis) -> list[str]:
     lines = [f"In all you give {given:+.1f} and get {got:+.1f}, a difference of {difference:+.1f}."]
     unvalued = [player for player in (*side.gives, *side.gets) if player.value is None]
     if unvalued:
-        lines.append(f"Not valued: {_names(unvalued)}, with {why_unvalued(ended)}.")
+        why = why_unvalued(ended, [player.outlook.teamless for player in unvalued])
+        lines.append(f"Not valued: {_names(unvalued)}, with {why}.")
     return lines
 
 

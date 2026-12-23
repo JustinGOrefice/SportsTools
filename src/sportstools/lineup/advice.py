@@ -259,7 +259,7 @@ def _unavailable(candidate: Candidate, *, stale: bool = False) -> str | None:
     if candidate.status is Status.BYE:
         return "is on a bye"
     if candidate.status is Status.UNPROJECTED:
-        return "has no projection"
+        return "has no NFL team" if candidate.outlook.teamless else "has no projection"
     return None
 
 
@@ -504,6 +504,11 @@ class _Plan:
         """The reasons for a starter the optimizer did not choose between."""
         if starter.status is Status.STARTED:
             return ("His game has started, so this slot is locked.",)
+        if starter.outlook.teamless:
+            why = "He has no NFL team, so he has no projection"
+            if starter.slot is not None:
+                return (f"{why} and is left where you have him.",)
+            return (f"{why}, but the slot would otherwise be empty.",)
         if starter.slot is not None:
             return ("There is no projection for him, so he is left where you have him.",)
         return ("There is no projection for him, but the slot would otherwise be empty.",)

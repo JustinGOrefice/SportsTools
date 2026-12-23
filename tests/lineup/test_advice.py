@@ -450,6 +450,26 @@ def test_a_bench_player_without_a_projection_only_fills_an_empty_slot() -> None:
     assert (sitting.player, sitting.reasons) == (spare, ("He has no projection.",))
 
 
+def test_a_player_with_no_nfl_team_is_said_to_have_none() -> None:
+    cut = player("Cut", "WR", None, team=None, kickoff=None)
+    gone = player("Gone", "RB", None, team=None, kickoff=None)
+    released = player("Released", "TE", None, team=None, kickoff=None)
+    # Sleeper's list does not have him, so nothing is known of his team.
+    ghost = player("Ghost", None, None, team=None, kickoff=None)
+
+    advice = recommend([("WR", cut), ("FLEX", None)], [gone, released, ghost])
+
+    assert started(advice) == [("WR", "Cut"), ("FLEX", "Gone")]
+    assert [call.reasons for call in advice.calls] == [
+        ("He has no NFL team, so he has no projection and is left where you have him.",),
+        ("He has no NFL team, so he has no projection, but the slot would otherwise be empty.",),
+    ]
+    assert {call.player.name: call.reasons for call in advice.bench} == {
+        "Released": ("He has no NFL team.",),
+        "Ghost": ("He has no projection.",),
+    }
+
+
 def test_a_player_without_an_outlook_has_no_projection() -> None:
     known = LineupPlayer("1", "Known", "RB", "KC")
     stranger = LineupPlayer("2", "Stranger", "RB", "DAL", "Questionable")

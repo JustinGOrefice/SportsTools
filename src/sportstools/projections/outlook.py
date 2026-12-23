@@ -77,6 +77,12 @@ class PlayerOutlook:
             return None
         return PointsProjection(self.player_id, self.points, self.spread)
 
+    @property
+    def teamless(self) -> bool:
+        """Whether he has no NFL team. A player Sleeper's list does not have is not said to
+        have none: he has no position either, and nothing is known of him."""
+        return self.team is None and self.position is not None
+
     def covering_reason(self) -> str | None:
         """What absent teammates' chances add to his projection, when it is enough to say."""
         if not self.covering or self.covering_points < COVERING_SHOWN:
@@ -223,7 +229,8 @@ class Projector:
         A player with no NFL team keeps his rate too, and is marked as unsigned, if he played
         in the season last played, because he may be signed again. One who played no game in
         it either has most likely stopped playing, which Sleeper's list does not say, so he
-        gets no points.
+        gets no points. The season last played is the latest with statistics from before
+        `week`: in the hours after a season's first game there are none of it yet.
         """
         if (season, week) not in self._averages:
             self._averages[(season, week)] = self.source.project_average(season, week)
@@ -231,9 +238,10 @@ class Projector:
         spreads = self.spread_model(league.scoring, season, week)
         latest = max(
             (
-                game.season
-                for game in self.dataset.schedule.games
-                if game.played and (game.season, game.week) < (season, week)
+                log.season
+                for logs in self.dataset.logs.values()
+                for log in logs
+                if (log.season, log.week) < (season, week)
             ),
             default=season,
         )

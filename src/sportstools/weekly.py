@@ -560,16 +560,17 @@ def team_values(context: Week, entry: LeagueLineup) -> TeamValues:
     if (over := _nothing_left(context, league)) is not None:
         return TeamValues(entry, None, over=over)
     rosters = context.client.rosters(league.league_id)
-    taken = rostered(rosters)
     later = later_seasons(context, league)
     if later is not None and _ended(context, league) is not None:
         values = _later_values(context, league, rosters, later)
-        return TeamValues(entry, values, frozenset(places(entry)), taken)
-    ahead = _ahead(context, league)
-    wanted = _valued_players(context, league, rosters)
-    outlooks = _league_outlooks(context, league, wanted, ahead)
-    values = _league_values(context, league, rosters, ahead, outlooks)
-    return TeamValues(entry, values, frozenset(places(entry)), taken)
+    else:
+        ahead = _ahead(context, league)
+        wanted = _valued_players(context, league, rosters)
+        outlooks = _league_outlooks(context, league, wanted, ahead)
+        values = _league_values(context, league, rosters, ahead, outlooks)
+    mine = frozenset(places(entry))
+    teamless = frozenset(pid for pid in mine if _teamless(context.players.get(pid)))
+    return TeamValues(entry, values, mine, rostered(rosters), teamless=teamless)
 
 
 def _held_by(roster: Roster) -> list[str]:

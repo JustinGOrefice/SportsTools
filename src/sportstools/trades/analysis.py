@@ -119,8 +119,8 @@ class Traded:
     """A player who changes hands."""
 
     outlook: PlayerOutlook
-    # His value in the league. None when he is not valued: he has no projection, or no
-    # starting slot takes his position.
+    # His value in the league. None when he is not valued: he has no NFL team or no
+    # projection, or no starting slot takes his position.
     value: PlayerValue | None
 
 

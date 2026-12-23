@@ -28,6 +28,7 @@ from tests.offseason import (
     PRESEASON,
     REDRAFT,
     RENEWED_ID,
+    WEEK_1_2027,
     WEEK_18,
     dynasty_sleeper,
     let_go,
@@ -316,6 +317,27 @@ def test_once_the_schedule_is_out_a_renewed_league_counts_from_week_1(summer: Se
     passer = dict(zip(body["values"]["yours"]["header"], quinn(body), strict=True))
     assert (passer["Plays"], passer["Seasons"]) == ("17 wk", "8.9")
     assert (offer["counted"], overview["kept"]) == (None, None)
+
+
+def test_once_week_1_begins_the_tabs_say_who_has_no_nfl_team(tmp_path: Path) -> None:
+    service = Service(tmp_path, WEEK_1_2027, with_2027(season_dataset()))
+    service.recorder.now = FIRST_GAME_2027 - timedelta(days=2)
+    renew(service.sleeper)
+    for player_id in ("106", "201"):
+        let_go(service.sleeper, player_id)
+
+    values = service.get(values_path(RENEWED_ID))
+    trade = service.get(trade_path(RENEWED_ID), give="106", get="201")["trade"]
+    lineup = service.get(f"/api/leagues/{RENEWED_ID}/lineup")
+
+    # The other one is not on Sleeper's list, so nothing is known of his team.
+    assert values["values"]["unvalued"] == (
+        "Not valued: 2 with no NFL team, no projection or no slot to start in."
+    )
+    assert trade["values_lines"][-1] == (
+        "Not valued: Tad Ender (TE) and Wire Wonder (WR), with no NFL team."
+    )
+    assert "He has no NFL team." in str(lineup)
 
 
 def test_the_leagues_page_shows_both_when_only_some_are_renewed(summer: Service) -> None:

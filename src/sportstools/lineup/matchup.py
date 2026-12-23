@@ -238,7 +238,7 @@ def _idle(player: PlayerOutlook) -> Basis | None:
         return Basis.OUT
     if player.bye:
         return Basis.BYE
-    if player.team is None and player.position is not None:
+    if player.teamless:
         return Basis.NO_TEAM
     return None
 

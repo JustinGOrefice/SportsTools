@@ -44,6 +44,8 @@ PRESEASON: dict[str, Any] = {
     "season": "2027",
     "league_season": "2027",
 }
+# The next season's first week, whose games may still be to come.
+WEEK_1_2027: dict[str, Any] = PRESEASON | {"season_type": "regular", "week": 1}
 
 FIRST_GAME = datetime(2026, 9, 13, 18, tzinfo=UTC)
 FIRST_GAME_2027 = datetime(2027, 9, 12, 18, tzinfo=UTC)
@@ -151,10 +153,18 @@ def season_dataset(played: int = 18) -> Dataset:
     return replace(before, logs=logs, schedule=Schedule(games))
 
 
-def with_2027(dataset: Dataset) -> Dataset:
-    """The same with 2027's schedule out, no game of it played and no line on any."""
+def with_2027(dataset: Dataset, *, opened: bool = False) -> Dataset:
+    """The same with 2027's schedule out and no line on any game. None of them is played, or
+    only the first when `opened`, with no statistics of it yet."""
     games = [
-        game(week, home, away, season=2027, kickoff=FIRST_GAME_2027 + timedelta(weeks=week - 1))
+        game(
+            week,
+            home,
+            away,
+            season=2027,
+            kickoff=FIRST_GAME_2027 + timedelta(weeks=week - 1),
+            played=opened and week == 1 and (home, away) == PAIRS[0],
+        )
         for week in range(1, 19)
         for home, away in PAIRS
     ]

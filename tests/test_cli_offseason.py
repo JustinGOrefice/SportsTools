@@ -32,6 +32,8 @@ from tests.offseason import (
     POSTSEASON,
     PRESEASON,
     REDRAFT,
+    RENEWED_ID,
+    WEEK_1_2027,
     WEEK_17,
     WEEK_18,
     dynasty_sleeper,
@@ -257,7 +259,8 @@ def test_during_the_season_a_player_with_no_nfl_team_counts_nothing(run: Run) ->
     kept = run(after, "values", data=season_dataset(17)).league(DYNASTY)
 
     assert "Wade Receiver" not in counted
-    assert "Not valued: 2 with no projection or no slot to start in." in counted
+    # The other one is not on Sleeper's list, so nothing is known of his team.
+    assert "Not valued: 2 with no NFL team, no projection or no slot to start in." in counted
     assert "Wade Receiver (WR) [Unsigned]" in kept
 
 
@@ -409,6 +412,52 @@ def test_once_the_schedule_is_out_a_renewed_league_counts_from_week_1(run: Run) 
     assert UNSIGNED_NOTE in shown.out
     assert "You get Wire Wonder (WR) [Unsigned]." in trade.out
     assert UNSIGNED_NOTE in trade.out
+
+
+def test_once_week_1_begins_a_player_left_out_for_having_no_nfl_team_is_said_to_have_none(
+    run: Run,
+) -> None:
+    """The day before he counts at his rate and is marked. His drop needs its reason."""
+    before, after = dynasty_sleeper(PRESEASON), dynasty_sleeper(WEEK_1_2027)
+    for fake in (before, after):
+        renew(fake)
+        for player_id in ("103", "106", "201"):
+            let_go(fake, player_id)
+        rosters = fake.routes[f"/league/{RENEWED_ID}/rosters"]
+        rosters[0] = {**rosters[0], "players": ["101", "102", "103", "106"], "reserve": []}
+        rosters[0]["starters"] = ["101", "102", "103", "0", "0"]
+    data = with_2027(season_dataset())
+    trade = ("trade", "--give", "Receiver", "--get", "Wire")
+
+    counted = run(before, "values", data=data).out
+    left_out = run(after, "values", data=data).out
+    traded = run(after, *trade, data=data).out
+    lineup = run(after, "start-sit", data=data).out
+    projected = run(after, "projections", data=data).out
+
+    assert "Wade Receiver (WR) [Unsigned]" in counted
+    assert "Not valued" not in counted
+    assert "[Unsigned]" not in left_out
+    assert "      Not valued: 2 with no NFL team.\n" in left_out
+    assert "Not valued: Wade Receiver (WR) and Wire Wonder (WR), with no NFL team.\n" in traded
+    assert "- He has no NFL team, so he has no projection and is left where you have him." in lineup
+    assert "Tad Ender (TE)" in lineup
+    assert "There is no projection for him" not in lineup
+    assert "Wade Receiver (WR)                          no NFL team\n" in projected
+
+
+def test_the_day_after_the_first_game_a_later_week_counts_the_unsigned_too(run: Run) -> None:
+    """Its score is in, its statistics are not, and Sleeper still says it is the preseason."""
+    fake = dynasty_sleeper(PRESEASON)
+    renew(fake)
+    let_go(fake, "103")
+    data = with_2027(season_dataset(), opened=True)
+
+    for week in ((), ("--week", "2")):
+        shown = run(fake, "values", *week, data=data)
+
+        assert "Wade Receiver (WR) [Unsigned]" in shown.league(DYNASTY)
+        assert UNSIGNED_NOTE in shown.out
 
 
 def test_before_the_season_a_trade_s_values_are_the_ones_values_lists(run: Run) -> None:

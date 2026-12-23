@@ -24,6 +24,7 @@ from sportstools.values.report import (
     notes_for,
     render_text,
     seasons_label,
+    unvalued_line,
 )
 from sportstools.values.worth import Ended, LeagueValues, PlayerValue, Replacement
 from tests.lineup.builders import player, team_lineup
@@ -121,11 +122,35 @@ def test_a_cap_is_said_in_the_line_and_the_note(cap: int | None, seasons: str) -
 
 
 def test_the_note_says_why_the_season_s_last_week_is_left_out() -> None:
-    rested = "from his games before week 18, because many starters are rested in the season's"
+    rested = (
+        "from his games before week 18, because many starters are rested in the season's last "
+        "week. That week's games count again from the next season's week 1. Seasons is"
+    )
 
     assert rested in ended_note(OVER, None)
     # A league whose playoffs end in week 16 is over in week 17, before any starter rests.
     assert "from his games before week 17. Seasons is" in ended_note(Ended(2026, 17), None)
+
+
+@pytest.mark.parametrize(
+    ("teamless", "why"),
+    [
+        ((), "no projection or no slot to start in"),
+        (("New Signing",), "no NFL team, no projection or no slot to start in"),
+        (("New Signing", "Old Hand"), "no NFL team"),
+        # One who has a value is not among those left out.
+        (("Rush Carrier",), "no projection or no slot to start in"),
+    ],
+)
+def test_a_player_left_out_for_having_no_nfl_team_is_said_to_have_none(
+    teamless: tuple[str, ...], why: str
+) -> None:
+    mine = frozenset({"Rush Carrier", "New Signing", "Old Hand"})
+    values = in_season()
+
+    found = team(values, mine=mine, teamless=frozenset(teamless))
+
+    assert unvalued_line(found, values) == f"Not valued: 2 with {why}."
 
 
 def test_a_league_with_nothing_left_to_count_says_so_in_place_of_its_values() -> None:

@@ -137,6 +137,38 @@ def test_a_dynasty_trade_shows_what_it_adds_after_this_season() -> None:
 
 
 @pytest.mark.parametrize(
+    ("others", "line"),
+    [
+        ((), "Not valued: Cut Man (WR), with no NFL team."),
+        (
+            (player("Mystery Man", "WR", None, team="NYJ"),),
+            (
+                "Not valued: Cut Man (WR) and Mystery Man (WR, NYJ), with no NFL team, no "
+                "projection or no slot to start in."
+            ),
+        ),
+        # Sleeper's list does not have him, so nothing is known of his team.
+        (
+            (PlayerOutlook("999", "Unknown player 999"),),
+            (
+                "Not valued: Cut Man (WR) and Unknown player 999, with no NFL team, no "
+                "projection or no slot to start in."
+            ),
+        ),
+    ],
+)
+def test_a_traded_player_with_no_nfl_team_is_said_to_have_none(
+    others: tuple[PlayerOutlook, ...], line: str
+) -> None:
+    cut = player("Cut Man", "WR", None, team=None)
+    gives = tuple(Traded(outlook, None) for outlook in (cut, *others))
+
+    found = render_team(report(analysis(yours=side(gives=gives))))
+
+    assert found.splitlines()[-1] == f"    {line}"
+
+
+@pytest.mark.parametrize(
     ("found", "line"),
     [
         (side(), "Worth making: it clearly adds points to your lineups."),

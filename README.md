@@ -1242,8 +1242,8 @@ Everlasting League (2027): Synthetic Squad
   values stay as they were in week 18 until the next season's week 1.
 - **A player with no NFL team** counts at his points a game, marked `[Unsigned]`, in case he is
   signed. He counts in every week until the next season begins, and nothing after that until he
-  has a team. Sleeper does not say who has retired, so check him yourself. One who played no
-  game in the last season either has no value.
+  has a team: the `Not valued` line then says that he has none. Sleeper does not say who has
+  retired, so check him yourself. One who played no game in the last season either has no value.
 - **Ages** stay those of the season just played, and everyone is a year older once the next
   season's weeks are counted.
 - **A renewed league** is read in place of the old one, so trades made since then count. One not
@@ -1255,8 +1255,9 @@ Everlasting League (2027): Synthetic Squad
 
 This season's value goes as the league's last week ends. The later values can move then too: that
 week's games are counted, and its opponent, betting line and injured teammates are no longer in a
-player's points a game. Naming a week or a season with `--week` or `--season` gets the answer the
-other commands give.
+player's points a game. They move again at the next season's week 1: week 18's games count again
+from then on, and everyone is a year older. Naming a week or a season with `--week` or `--season`
+gets the answer the other commands give.
 
 ### What a rookie pick is worth
 

@@ -483,7 +483,8 @@ def format_outlook(place: str, outlook: PlayerOutlook) -> str:
     )
     start = f"  {place:<{SLOT_WIDTH}}{format_player(player):<{NAME_WIDTH}}"
     if outlook.points is None or outlook.spread is None:
-        return start + ("bye" if outlook.bye else "no projection")
+        why = "no NFL team" if outlook.teamless else "no projection"
+        return start + ("bye" if outlook.bye else why)
     opponent = f"{'' if outlook.home else '@'}{outlook.opponent}"
     return f"{start}{opponent:<6}{outlook.points:>6.1f}{outlook.spread:>6.1f}{outlook.games:>7}"
 

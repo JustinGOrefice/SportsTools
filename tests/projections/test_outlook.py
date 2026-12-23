@@ -348,15 +348,16 @@ def test_a_player_with_no_nfl_team_who_missed_the_whole_season_has_no_rate() -> 
     assert hurt.points is not None
 
 
+@pytest.mark.parametrize("opened", [False, True])
 @pytest.mark.parametrize("week", [1, 5])
-def test_before_a_season_begins_the_last_one_played_is_the_season_before(week: int) -> None:
-    """A schedule of the next season with no results is not one a player has missed, whichever
-    week of it is looked at."""
+def test_a_season_with_no_statistics_yet_is_not_one_a_player_has_missed(
+    week: int, opened: bool
+) -> None:
+    """Whichever week of it is looked at, and in the hours after its first game too, when the
+    score is in and the statistics are not."""
     standard = standard_dataset()
-    dataset = replace(
-        standard,
-        schedule=Schedule([*standard.schedule.games, game(1, "KC", "DAL", season=2027)]),
-    )
+    opener = game(1, "KC", "DAL", season=2027, played=opened)
+    dataset = replace(standard, schedule=Schedule([*standard.schedule.games, opener]))
     rows = players_json()
     rows["103"] |= {"team": None}
     players = {key: Player.model_validate(row) for key, row in rows.items()}
