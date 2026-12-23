@@ -1409,7 +1409,12 @@ def run_offseason(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passed o
     report = player_values(context, lineups, args.top)
     for others, teams in parts[1:]:
         report = replace(
-            report, teams=[*report.teams, *player_values(others, teams, args.top).teams]
+            report,
+            teams=[*report.teams, *player_values(others, teams, args.top).teams],
+            # The leagues of the season that is over count from that season's own statistics.
+            season_notes=[
+                f"For the {report.season} leagues: {note}" for note in report.season_notes
+            ],
         )
     print(render_values(report))
     return 0

@@ -1071,13 +1071,18 @@ describe("the week picker", () => {
   });
 
   it("lists the dynasty leagues not renewed yet under the ones with a week 1", async () => {
-    serve({ "/api/overview": { ...overview, kept } });
+    const note = "nflverse has no statistics of the 2027 season yet.";
+    serve({ "/api/overview": { ...overview, kept, notes: [note] } });
 
     open("");
 
     await screen.findByText(/^Test Manager · week 15/);
     const between = screen.getByRole("region", { name: "Between seasons" });
     expect(within(between).getAllByRole("link")).toHaveLength(1);
+    // The leagues come before the page's notes, not among them.
+    expect(between.compareDocumentPosition(screen.getByText(note))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
   });
 
   it("offers no way back when no week was chosen", async () => {
