@@ -4,6 +4,7 @@ against each other. Every player and game here is made up; no data is read."""
 import importlib.util
 import math
 import sys
+from argparse import Namespace
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from types import ModuleType
@@ -206,12 +207,17 @@ def test_only_pairs_in_opposite_orders_are_set_against_each_other(script: Module
         valued(script, "d", 5.0, 0.0),
     ]
     usage = [valued(script, "a", 12.0), valued(script, "b", 20.0), valued(script, "c", 5.0)]
+    # Level by the season-long rate and not by the usage model's, so in no order to oppose.
+    season_long.append(valued(script, "e", 5.0, 90.0))
+    usage.append(valued(script, "e", 6.0))
 
     pairs = script.opposite_orders(season_long, usage)
 
     # a and b only: the season-long rate has a ahead by 20 and the usage model b by 8, and b
     # added 30 more. d is not near the starters by the usage model's rate.
     assert pairs == [script.Pair(2019, 28.0, -30.0)]
+    # The pair is told from the season-long rate's side whichever player is listed first.
+    assert script.opposite_orders(season_long[::-1], usage) == pairs
 
 
 def test_the_table_of_opposite_orders_leaves_level_pairs_out_of_the_share(
@@ -232,6 +238,24 @@ def test_the_table_of_opposite_orders_leaves_level_pairs_out_of_the_share(
     assert shown[-1] == ["25", "1", "0", "1.00", "one", "season"]
 
 
+def test_the_free_agents_behind_the_pairs_are_counted(
+    script: ModuleType, capsys: pytest.CaptureFixture[str]
+) -> None:
+    pairs = [
+        script.Pair(2019, 30.0, 5.0, "a"),
+        script.Pair(2019, 20.0, 5.0, "a"),
+        script.Pair(2019, 20.0, -5.0, "b"),
+        # The same player a season later is another chance to be right.
+        script.Pair(2020, 20.0, 5.0, "a"),
+    ]
+
+    script.report("Seasons", [], pairs, [0, 25])
+
+    shown = [line.split() for line in capsys.readouterr().out.splitlines()]
+    assert shown[-2][:4] == ["0", "4", "3", "0.75"]
+    assert shown[-1][:4] == ["25", "1", "1", "1.00"]
+
+
 def test_one_season_has_no_range(script: ModuleType) -> None:
     pairs = [script.Pair(2020, 20.0, 5.0), script.Pair(2020, 20.0, -5.0)]
 
@@ -243,6 +267,7 @@ def test_one_season_has_no_range(script: ModuleType) -> None:
     [
         (["--rate", "usage", "--first", "2012"], "--first must be 2013 or later"),
         (["--rate", "both", "--week", "16"], "--week must leave a week to project"),
+        (["--rate", "both", "--held-out-from", "2019"], "--held-out-from must be after 2019"),
         (["--first", "2010", "--last", "2009"], "--last must not be before --first"),
         (["--ahead", "0"], "--ahead must be at least 1"),
         (["--first", "1999"], "--first must be after 1999"),
@@ -278,12 +303,21 @@ def made_up_games(season: int) -> list[Row]:
     ]
 
 
+def late_starter(season: int) -> list[Row]:
+    """The best receiver, who plays from week 9 of each season on."""
+    return [played("00-99", season, week, 200.0) for week in range(9, 17)]
+
+
 @pytest.fixture
 def made_up(script: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Seasons of made-up receivers in a league that starts four of them."""
+    """Seasons of made-up receivers from 22 to 26 in a league that starts four of them."""
 
     def load(first: int, last: int, _cache_dir: Path) -> Any:
-        rows = [row for season in range(first, last + 1) for row in made_up_games(season)]
+        rows = [
+            row
+            for season in range(first, last + 1)
+            for row in [*made_up_games(season), *late_starter(season)]
+        ]
         weekly: dict[tuple[str, int], dict[int, float]] = {}
         totals: dict[tuple[str, int], float] = {}
         for row in rows:
@@ -292,19 +326,39 @@ def made_up(script: ModuleType, monkeypatch: pytest.MonkeyPatch) -> None:
             weekly.setdefault(key, {})[int(str(row["week"]))] = points
             totals[key] = totals.get(key, 0.0) + points
         lines = [
-            SeasonLine(player, "WR", season, 24, 16, points)
+            SeasonLine(player, "WR", season, 22 + (int(player[-2:]) + season) % 5, 16, points)
             for (player, season), points in totals.items()
         ]
         return script.Past(lines, weekly)
 
     def load_games(season: int, _cache_dir: Path) -> Any:
         window = (season - 1, season)
-        stats = [row for one in window for row in made_up_games(one)]
+        stats = [row for one in window for row in [*made_up_games(one), *late_starter(one)]]
         return games(script, stats, [meeting(s, w) for s in window for w in range(1, 18)])
 
     monkeypatch.setattr(script, "load", load)
     monkeypatch.setattr(script, "load_games", load_games)
     monkeypatch.setattr(script, "STARTERS", {"WR": 4})
+
+
+@pytest.mark.usefixtures("made_up")
+def test_both_rates_value_the_players_who_have_played_by_the_week(
+    script: ModuleType, tmp_path: Path
+) -> None:
+    args = Namespace(rate="both", week=8, ahead=1, cache_dir=tmp_path)
+
+    graded = script.value_seasons([2019], args, script.load(1999, 2020, tmp_path))
+
+    # The eight best of the receivers with a game by week 8, and not the one still to come,
+    # whom the usage model projects from last season.
+    best = {f"00-{number:02}" for number in range(8)}
+    assert {kind: {item.player_id for item in graded[kind][2019].valued} for kind in graded} == {
+        "season": best,
+        "usage": best,
+    }
+    # The free agents are the third and fourth best.
+    free = {pair.free_agent for pair in graded["season"][2019].pairs}
+    assert free == {"00-02", "00-03"}
 
 
 @pytest.mark.usefixtures("made_up")
@@ -327,6 +381,30 @@ def test_both_rates_are_shown_on_the_same_seasons(
     assert shown.count("Seasons 2018 to 2019 (usage model fitted on these)") == 3
     assert shown.count("Seasons 2020 to 2020 (held out)") == 3
     assert "opposite orders" in shown
+
+
+@pytest.mark.usefixtures("made_up")
+@pytest.mark.parametrize(
+    ("season", "title"),
+    [
+        ("2018", "Seasons 2018 to 2018 (usage model fitted on these)"),
+        ("2021", "Seasons 2021 to 2021 (held out)"),
+    ],
+)
+def test_only_the_seasons_valued_are_named(
+    script: ModuleType,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    season: str,
+    title: str,
+) -> None:
+    arguments = ["--rate", "usage", "--first", season, "--last", season, "--ahead", "2"]
+    monkeypatch.setattr(sys, "argv", ["backtest_stash.py", *arguments, "--margins", "0"])
+
+    script.main()
+
+    shown = capsys.readouterr().out.splitlines()
+    assert [line for line in shown if line.startswith("Seasons")] == [title]
 
 
 @pytest.mark.usefixtures("made_up")

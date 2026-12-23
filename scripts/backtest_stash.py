@@ -36,10 +36,12 @@ grade it fairly.
 A stash is a pair of players ranked between half and all of the starters (the free agent)
 and between half and twice the starters (the drop), where the free agent's projected later
 value is above the drop's. For each margin it prints how many such pairs have a projected
-edge of at least that much, the share in which the free agent did add more after the
-season than the drop, with a 90% range from resampling whole seasons, and the projected
-and actual edge on average. The seasons up to --held-out-from are the ones the margin is
-chosen on; the later ones check it.
+edge of at least that much and how many free agents they come from, the share in which the
+free agent did add more after the season than the drop, with a 90% range from resampling
+whole seasons, and the projected and actual edge on average. One free agent is in a pair with
+every drop, so a share that rests on a few of them says little, however many pairs it has and
+however narrow the range from a few seasons. The seasons up to --held-out-from are the ones
+the margin is chosen on; the later ones check it.
 """
 
 import argparse
@@ -127,6 +129,8 @@ class Pair:
     season: int
     projected: float
     actual: float
+    # The free agent's nflverse id, for a stash.
+    free_agent: str | None = None
 
 
 @dataclass(frozen=True)
@@ -297,7 +301,8 @@ def value_season(
             for drop in drops:
                 edge = worth[target].projected - worth[drop].projected
                 if target != drop and edge > 0:
-                    pairs.append(Pair(season, edge, worth[target].actual - worth[drop].actual))
+                    more = worth[target].actual - worth[drop].actual
+                    pairs.append(Pair(season, edge, more, target))
     return valued, pairs
 
 
@@ -367,7 +372,7 @@ def report(
                 f"  {low:.1f} to {high:.1f}          {len(found):7}"
                 f"  {projected:9.1f}  {actual:6.1f}"
             )
-    print("  Margin  Pairs  Paid off  90% range    Projected  Actual")
+    print("  Margin  Pairs  Free agents  Paid off  90% range    Projected  Actual")
     for margin in margins:
         kept = [pair for pair in pairs if pair.projected >= margin]
         if not kept:
@@ -375,8 +380,9 @@ def report(
         share = sum(pair.actual > 0 for pair in kept) / len(kept)
         projected = sum(pair.projected for pair in kept) / len(kept)
         actual = sum(pair.actual for pair in kept) / len(kept)
+        free = len({(pair.season, pair.free_agent) for pair in kept})
         print(
-            f"  {margin:6}  {len(kept):5}  {share:8.2f}  {shown_range(pairs, margin)}"
+            f"  {margin:6}  {len(kept):5}  {free:11}  {share:8.2f}  {shown_range(pairs, margin)}"
             f"  {projected:9.1f}  {actual:6.1f}"
         )
 
@@ -419,6 +425,11 @@ def _seasons(parser: argparse.ArgumentParser, args: argparse.Namespace) -> tuple
         parser.error(
             f"--first must be {USAGE_FIRST_SEASON} or later with the usage model's rate, which "
             f"reads snap counts: nflverse has them from {SNAP_FIRST_SEASON}"
+        )
+    if args.rate != SEASON and held_out <= FITTED_SEASONS[1]:
+        parser.error(
+            f"--held-out-from must be after {FITTED_SEASONS[1]} with the usage model's rate, "
+            f"which was fitted on {FITTED_SEASONS[0]} to {FITTED_SEASONS[1]}"
         )
     if args.rate != SEASON and not 1 <= args.week < season_games(first):
         parser.error("--week must leave a week to project with the usage model's rate")
@@ -500,10 +511,13 @@ def main() -> None:
     )
     chosen = "margin chosen" if args.rate == SEASON else "usage model fitted"
     spans = {
-        f"Seasons {first} to {held_out - 1} ({chosen} on these)": range(first, held_out),
-        f"Seasons {held_out} to {last} (held out)": range(held_out, last + 1),
+        f"Seasons {seasons[0]} to {seasons[-1]} ({what})": seasons
+        for seasons, what in (
+            (range(first, min(held_out, last + 1)), f"{chosen} on these"),
+            (range(max(first, held_out), last + 1), "held out"),
+        )
+        if seasons
     }
-    spans = {name: seasons for name, seasons in spans.items() if seasons}
     for kind, by_season in graded.items():
         if len(graded) > 1 or kind != SEASON:
             print(f"\nValued from {RATE_NAMES[kind]}.")

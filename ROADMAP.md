@@ -3871,24 +3871,30 @@ Then, also on 2026-12-17, worth in later seasons for the dynasty league:
   season's. The tool starts from the usage model's projections instead, which lean on his last
   few games. Since 2026-12-23 the script's `--rate` checks with that rate too, on seasons from
   2013, because the model reads snap counts. The model was fitted on 2013-2019, so only the
-  seasons after those grade it fairly. The calls came out about as good with either rate, and
-  the 17-point margin holds with both. Valued at week 8 with 12 teams, moves of at least 17
-  points paid off this often, with the 90% range:
+  seasons after those grade it fairly. Neither rate made clearly better calls. Valued at week 8
+  with 12 teams, moves of at least 17 points paid off this often, with the 90% range from
+  drawing whole seasons again and the free agents behind the pairs:
 
   | Seasons, and seasons after counted | Season-long rate | Usage model's rate |
   | --- | --- | --- |
-  | 2013-2019, five | 61% (52% to 73%) of 1,784 | 70% (54% to 84%) of 1,514 |
-  | 2013-2019, three | 58% (49% to 70%) of 1,784 | 66% (45% to 84%) of 1,513 |
-  | 2020-2022 held out, three | 64% (44% to 82%) of 1,065 | 57% (51% to 61%) of 603 |
+  | 2013-2019, five | 61% (52% to 73%) of 1,784 pairs, 36 free agents | 70% (54% to 84%) of 1,514, 30 |
+  | 2013-2019, three | 58% (49% to 70%) of 1,784, 36 | 66% (45% to 84%) of 1,513, 30 |
+  | 2020-2022 held out, three | 64% (44% to 82%) of 1,065, 23 | 57% (51% to 61%) of 603, 13 |
+  | 2020 held out, five | 89% of 490, 10 | 49% of 120, 3 |
+
+  The held-out seasons are too few to confirm the 17-point margin with the usage model's rate.
+  Of the 13 free agents, 7 did better than most of the players they were set against, and
+  drawing the free agents again in place of the seasons gives 35% to 78%. Valued at weeks 4 and
+  13, 60% of 905 pairs and 79% of 881 paid off on 2020-2022, from 19 and 17 free agents.
 
   Where the two put a pair of players in opposite orders, the season-long rate was right 54%
   of the time on 2013-2019 (48% to 59%, 1,164 pairs) and 56% on 2020-2022 (46% to 65%, 647),
-  three seasons on: a lead too small to tell from chance, and there was none at week 4 (50%
-  and 51%). What does differ is the size: the usage model's rate projects less for the best
-  players, so the values shown lean lower than the season-long check says. The top half of
-  the starters on 2020-2022 were projected 56.8 points over three seasons against 87.6 scored,
-  where the season-long rate projected 78.2 against 86.3. Which rate the tool starts from was
-  not changed: that is the owner's to decide.
+  three seasons on: a lead too small to tell from chance. It was right 50% and 51% of the time
+  at week 4, and 56% and 52% at week 13. What does differ is the size: the usage model's rate
+  projects less for the best players, so the values shown lean lower than the season-long check
+  says. The top half of the starters on 2020-2022 were projected 56.8 points over three seasons
+  against 87.6 scored, where the season-long rate projected 78.2 against 86.3. Which rate the
+  tool starts from was not changed: that is the owner's to decide.
 - The owner chose on 2026-12-17 to project how many seasons each player has left rather
   than look a set number ahead, to allow stash picks that truly help, to fit on every
   season since 1999 and to value keeper leagues, where only some players carry over, for
