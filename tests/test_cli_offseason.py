@@ -446,12 +446,38 @@ def test_once_week_1_begins_a_player_left_out_for_having_no_nfl_team_is_said_to_
     assert "Wade Receiver (WR)                          no NFL team\n" in projected
 
 
-def test_the_day_after_the_first_game_a_later_week_counts_the_unsigned_too(run: Run) -> None:
-    """Its score is in, its statistics are not, and Sleeper still says it is the preseason."""
+def test_before_the_season_a_player_left_out_with_no_nfl_team_is_said_to_have_missed_the_last(
+    run: Run,
+) -> None:
+    """Having no team is not why alone: one who played in the season before still counts."""
+    fake = dynasty_sleeper(PRESEASON)
+    renew(fake)
+    let_go(fake, "103")
+    rosters = fake.routes[f"/league/{RENEWED_ID}/rosters"]
+    rosters[0] = {**rosters[0], "players": ["101", "102", "103", "110"], "reserve": []}
+    rosters[0]["starters"] = ["101", "102", "103", "0", "0"]
+    data = with_2027(season_dataset())
+
+    values = run(fake, "values", data=data).out
+    trade = run(fake, "trade", "--give", "Agent", "--get", "Wire", data=data).out
+
+    assert "Wade Receiver (WR) [Unsigned]" in values
+    assert "      Not valued: 1 with no NFL team and no game in 2026.\n" in values
+    assert "    Not valued: Free Agent (WR), with no NFL team and no game in 2026.\n" in trade
+
+
+@pytest.mark.parametrize("statistics", [False, True])
+def test_the_day_after_the_first_game_a_later_week_counts_the_unsigned_too(
+    run: Run, statistics: bool
+) -> None:
+    """Its score is in, its statistics may be, and Sleeper still says it is the preseason."""
     fake = dynasty_sleeper(PRESEASON)
     renew(fake)
     let_go(fake, "103")
     data = with_2027(season_dataset(), opened=True)
+    if statistics:
+        opener = replace(data.logs["101"][0], season=2027, week=1)
+        data = replace(data, logs={**data.logs, "101": [*data.logs["101"], opener]})
 
     for week in ((), ("--week", "2")):
         shown = run(fake, "values", *week, data=data)

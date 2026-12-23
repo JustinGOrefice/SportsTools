@@ -470,6 +470,26 @@ def test_a_player_with_no_nfl_team_is_said_to_have_none() -> None:
     }
 
 
+@pytest.mark.parametrize("stale", [False, True])
+def test_a_player_both_hurt_and_with_no_nfl_team_is_said_to_have_none(stale: bool) -> None:
+    """Whatever becomes of his injury he will not play, so his status is not worth a check."""
+    cut = player("Cut", "WR", None, team=None, kickoff=None, injury_status="Out")
+    gone = player("Gone", "TE", None, team=None, kickoff=None, injury_status="IR")
+    backup = player("Backup", "WR", 9.0)
+
+    replaced = recommend([("WR", cut)], [backup, gone], stale_statuses=stale)
+    alone = recommend([("WR", cut)], stale_statuses=stale)
+
+    # He is taken out as any player ruled out is.
+    assert started(replaced) == [("WR", "Backup")]
+    assert replaced.calls[0].reasons[0] == "Replaces Cut, who has no NFL team."
+    assert [call.reasons for call in replaced.bench] == [("He has no NFL team.",)] * 2
+    assert alone.calls[0].reasons == (
+        "Nobody available can fill this slot.",
+        "Cut has no NFL team.",
+    )
+
+
 def test_a_player_without_an_outlook_has_no_projection() -> None:
     known = LineupPlayer("1", "Known", "RB", "KC")
     stranger = LineupPlayer("2", "Stranger", "RB", "DAL", "Questionable")

@@ -1,11 +1,13 @@
 """The values' words, for made-up players and leagues. Nothing here is real league data."""
 
+from dataclasses import replace
 from typing import Any
 
 import pytest
 
 from sportstools.places import COMMANDS
 from sportstools.projections.nflverse import ATTRIBUTION
+from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LeagueLineup
 from sportstools.sleeper.models import League
 from sportstools.values.report import (
@@ -132,25 +134,48 @@ def test_the_note_says_why_the_season_s_last_week_is_left_out() -> None:
     assert "from his games before week 17. Seasons is" in ended_note(Ended(2026, 17), None)
 
 
+CUT = player("Cut Man", "WR", None, team=None)
+HURT = player("Hurt Man", "RB", None, team=None, injury_status="IR")
+# Before a season begins, one with no NFL team counts if he played in the season before.
+OLD_HAND = player("Old Hand", "WR", None, team=None, missed=2026)
+OTHERS = "no projection or no slot to start in"
+
+
 @pytest.mark.parametrize(
-    ("teamless", "why"),
+    ("left_out", "why"),
     [
-        ((), "no projection or no slot to start in"),
-        (("New Signing",), "no NFL team, no projection or no slot to start in"),
-        (("New Signing", "Old Hand"), "no NFL team"),
-        # One who has a value is not among those left out.
-        (("Rush Carrier",), "no projection or no slot to start in"),
+        ((ROOKIE,), OTHERS),
+        ((CUT,), "no NFL team"),
+        ((CUT, HURT), "no NFL team"),
+        ((CUT, ROOKIE), f"no NFL team, {OTHERS}"),
+        ((OLD_HAND,), "no NFL team and no game in 2026"),
+        ((ROOKIE, OLD_HAND), f"no NFL team and no game in 2026, {OTHERS}"),
+        # With a team he would have no value either.
+        ((player("Stout Tackler", "LB", None, team=None, missed=2026),), OTHERS),
+        # He counts with no team, so it is his position that no slot takes.
+        ((player("Kick Booter", "K", 8.0, team=None, unsigned=True),), OTHERS),
+        # Sleeper's list does not have him, so nothing is known of his team.
+        ((PlayerOutlook("999", "Unknown player 999"),), OTHERS),
     ],
 )
 def test_a_player_left_out_for_having_no_nfl_team_is_said_to_have_none(
-    teamless: tuple[str, ...], why: str
+    left_out: tuple[PlayerOutlook, ...], why: str
 ) -> None:
-    mine = frozenset({"Rush Carrier", "New Signing", "Old Hand"})
     values = in_season()
+    outlooks = {outlook.player_id: outlook for outlook in (RUNNER, *left_out)}
 
-    found = team(values, mine=mine, teamless=frozenset(teamless))
+    found = team(values, mine=frozenset(outlooks), outlooks=outlooks)
 
-    assert unvalued_line(found, values) == f"Not valued: 2 with {why}."
+    assert unvalued_line(found, values) == f"Not valued: {len(left_out)} with {why}."
+
+
+def test_a_player_with_a_value_does_not_say_why_another_has_none() -> None:
+    values = replace(in_season(), values=(PlayerValue(CATCHER, 36.0, 3, 20.0),))
+    outlooks = {outlook.player_id: outlook for outlook in (CATCHER, ROOKIE)}
+
+    found = team(values, mine=frozenset(outlooks), outlooks=outlooks)
+
+    assert unvalued_line(found, values) == f"Not valued: 1 with {OTHERS}."
 
 
 def test_a_league_with_nothing_left_to_count_says_so_in_place_of_its_values() -> None:

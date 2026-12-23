@@ -69,6 +69,8 @@ class PlayerOutlook:
     questionable_cut: float = 0.0
     # Whether he has no NFL team and counts at his rate all the same: see `averages`.
     unsigned: bool = False
+    # The season he played no game in, when he has no NFL team and so gets no rate either.
+    missed: int | None = None
 
     @property
     def projection(self) -> PointsProjection | None:
@@ -251,9 +253,8 @@ class Projector:
             if player is None:
                 found[player_id] = PlayerOutlook(player_id, f"Unknown player {player_id}")
                 continue
-            projection = projections.get(player_id)
-            if player.team is None and not self._played_in(player_id, latest):
-                projection = None
+            missed = player.team is None and not self._played_in(player_id, latest)
+            projection = None if missed else projections.get(player_id)
             scored = score(projection, league.scoring, spreads) if projection else None
             found[player_id] = PlayerOutlook(
                 player_id=player_id,
@@ -265,6 +266,7 @@ class Projector:
                 spread=scored.sd if scored else None,
                 games=projection.games if projection else 0,
                 unsigned=player.team is None and projection is not None,
+                missed=latest if missed else None,
             )
         return found
 

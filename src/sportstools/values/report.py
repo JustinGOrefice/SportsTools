@@ -5,11 +5,12 @@ Everything shown comes from the owner's leagues, so the output is real league da
 belongs outside the repository.
 """
 
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 
 from sportstools.lineup.report import describe
 from sportstools.places import COMMANDS, Places
+from sportstools.projections.models import POSITIONS
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LeagueLineup
@@ -169,8 +170,9 @@ class TeamValues:
     taken: frozenset[str] = frozenset()
     # Why nothing is left to count: the league's season is over and it has none after it.
     over: str | None = None
-    # The ids of the players on the user's team who have no NFL team.
-    teamless: frozenset[str] = frozenset()
+    # This week's outlooks, by player id, which say why a player has no value. Empty once no
+    # week is left to count.
+    outlooks: Mapping[str, PlayerOutlook] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -272,21 +274,34 @@ def unvalued_line(team: TeamValues, values: LeagueValues) -> str | None:
     unvalued = team.mine - valued
     if not unvalued:
         return None
-    why = why_unvalued(values.ended, [player_id in team.teamless for player_id in unvalued])
+    why = why_unvalued(values.ended, [team.outlooks.get(player_id) for player_id in unvalued])
     return f"Not valued: {len(unvalued)} with {why}."
 
 
-def why_unvalued(ended: Ended | None, teamless: Sequence[bool]) -> str:
-    """Why the players left out have no value, as in "2 with no projection". `teamless` says
-    of each whether he has no NFL team, which is then the reason, or one of them."""
+def why_unvalued(ended: Ended | None, left_out: Sequence[PlayerOutlook | None]) -> str:
+    """Why the players left out have no value, as in "2 with no projection": that they have no
+    NFL team, where that is why, or that among the reasons where it is why for only some."""
     if ended is not None:
         return (
             f"no games to go by, no slot to start in, or no NFL team and no game in {ended.season}"
         )
-    if teamless and all(teamless):
-        return "no NFL team"
+    reasons = [_teamless(outlook) for outlook in left_out]
     others = "no projection or no slot to start in"
-    return f"no NFL team, {others}" if any(teamless) else others
+    named = next((reason for reason in reasons if reason is not None), None)
+    if named is None:
+        return others
+    return f"{named}, {others}" if None in reasons else named
+
+
+def _teamless(outlook: PlayerOutlook | None) -> str | None:
+    """That a player left out has no NFL team, where that is why he is. It is not for one who
+    counts at his rate all the same, or whose position is never valued."""
+    if outlook is None or not outlook.teamless or outlook.unsigned:
+        return None
+    if outlook.position not in POSITIONS:
+        return None
+    missed = "" if outlook.missed is None else f" and no game in {outlook.missed}"
+    return f"no NFL team{missed}"
 
 
 def yours_table(team: TeamValues, values: LeagueValues) -> tuple[list[str], list[list[str]]]:

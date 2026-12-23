@@ -343,9 +343,10 @@ def test_a_player_with_no_nfl_team_who_missed_the_whole_season_has_no_rate() -> 
     gone = averages(["103"], dataset, {"103": {"team": None}})["103"]
     hurt = averages(["103"], dataset)["103"]
 
-    assert (gone.points, gone.games, gone.unsigned) == (None, 0, False)
+    assert (gone.points, gone.games, gone.unsigned, gone.missed) == (None, 0, False, 2026)
     # With a team he is coming back, so he keeps his rate from the season before.
     assert hurt.points is not None
+    assert hurt.missed is None
 
 
 @pytest.mark.parametrize("opened", [False, True])
@@ -365,8 +366,27 @@ def test_a_season_with_no_statistics_yet_is_not_one_a_player_has_missed(
 
     found = Projector(dataset, PLAIN).averages(league, ["103"], players, 2027, week)["103"]
 
-    assert found.unsigned
+    assert (found.unsigned, found.missed) == (True, None)
     assert found.points == pytest.approx(17.5)
+
+
+def test_a_season_is_not_missed_by_the_games_of_the_week_looked_at() -> None:
+    """Only the games before a week count in it, another player's among them."""
+    standard = standard_dataset()
+    opener = replace(standard.logs["101"][0], season=2027, week=1)
+    dataset = replace(standard, logs={**standard.logs, "101": [*standard.logs["101"], opener]})
+    rows = players_json()
+    rows["103"] |= {"team": None}
+    players = {key: Player.model_validate(row) for key, row in rows.items()}
+    league = League.model_validate(league_json())
+    projector = Projector(dataset, PLAIN)
+
+    before, after = (
+        projector.averages(league, ["103"], players, 2027, week)["103"] for week in (1, 2)
+    )
+
+    assert (before.unsigned, before.missed) == (True, None)
+    assert (after.unsigned, after.missed) == (False, 2027)
 
 
 def test_players_without_past_games_have_no_rate() -> None:

@@ -466,9 +466,9 @@ def _league_outlooks(
     unsigned = {}
     if _counts_unsigned(context, league):
         teamless = [pid for pid in wanted if _teamless(context.players.get(pid))]
-        unsigned = context.projector.averages(
-            league, teamless, context.players, context.season, context.week
-        )
+        # From the games before the season, whichever week of it is asked about. Sleeper can
+        # still say that it has not begun when its first game has been played.
+        unsigned = context.projector.averages(league, teamless, context.players, context.season, 1)
     return [
         {
             outlook.player_id: outlook
@@ -560,17 +560,16 @@ def team_values(context: Week, entry: LeagueLineup) -> TeamValues:
     if (over := _nothing_left(context, league)) is not None:
         return TeamValues(entry, None, over=over)
     rosters = context.client.rosters(league.league_id)
+    mine, taken = frozenset(places(entry)), rostered(rosters)
     later = later_seasons(context, league)
     if later is not None and _ended(context, league) is not None:
         values = _later_values(context, league, rosters, later)
-    else:
-        ahead = _ahead(context, league)
-        wanted = _valued_players(context, league, rosters)
-        outlooks = _league_outlooks(context, league, wanted, ahead)
-        values = _league_values(context, league, rosters, ahead, outlooks)
-    mine = frozenset(places(entry))
-    teamless = frozenset(pid for pid in mine if _teamless(context.players.get(pid)))
-    return TeamValues(entry, values, mine, rostered(rosters), teamless=teamless)
+        return TeamValues(entry, values, mine, taken)
+    ahead = _ahead(context, league)
+    wanted = _valued_players(context, league, rosters)
+    outlooks = _league_outlooks(context, league, wanted, ahead)
+    values = _league_values(context, league, rosters, ahead, outlooks)
+    return TeamValues(entry, values, mine, taken, outlooks=outlooks[0])
 
 
 def _held_by(roster: Roster) -> list[str]:
