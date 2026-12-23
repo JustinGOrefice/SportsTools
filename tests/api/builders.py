@@ -33,12 +33,12 @@ NOW = datetime(2026, 12, 17, 12, tzinfo=UTC)
 class Recorder:
     """Counts what an engine asks for, and hands it the made-up league and results."""
 
-    def __init__(self, sleeper: FakeSleeper) -> None:
+    def __init__(self, sleeper: FakeSleeper, schedule: Schedule | None = None) -> None:
         self.sleeper = sleeper
         self.refreshes: list[bool] = []
         self.seasons: list[list[int]] = []
         self.schedule_reads: list[int] = []
-        self.schedule = waiver_dataset().schedule
+        self.schedule = schedule or waiver_dataset().schedule
         self.now = NOW
         # When the clients fetch what they fetch, the player list among it. None is the
         # time on the clock of the machine running the tests.
@@ -69,9 +69,8 @@ class ReviewRecorder(Recorder):
     """Hands the engine the results it is given, for a review, in place of the waiver tests'."""
 
     def __init__(self, sleeper: FakeSleeper, dataset: Dataset) -> None:
-        super().__init__(sleeper)
+        super().__init__(sleeper, dataset.schedule)
         self.dataset = dataset
-        self.schedule = dataset.schedule
 
     def datasets(self, seasons: list[int]) -> Dataset:
         self.seasons.append(seasons)
