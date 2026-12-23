@@ -77,12 +77,16 @@ Say = Callable[[str], None]
 # A bet or a leg, and the kickoff it is read before. A leg moved to another game is new,
 # and so is a game moved to another time. A bet is known by its number and when it was
 # placed: the tool never gives a number to a second bet, even once the first is removed,
-# but a log edited by hand can, and that bet is new too.
-Key = tuple[int, datetime, int | None, datetime | None]
+# but a log edited by hand can, and that bet is new too. So is one corrected to another
+# book, pick, line or player: the price read for it before was cleared, and is read again.
+Side = tuple[str, str, float | None, str | None]
+Key = tuple[int, datetime, int | None, datetime | None, Side]
 
 
 def key(target: Target) -> Key:
-    return (target.bet.id, target.bet.placed, target.leg, target.pick.kickoff)
+    pick = target.pick
+    side = (target.bet.book, pick.selection, pick.point, pick.player)
+    return (target.bet.id, target.bet.placed, target.leg, pick.kickoff, side)
 
 
 def read_near_kickoff(pick: Pick, lead: timedelta) -> bool:
@@ -405,7 +409,8 @@ class Watch:
 
 def _mark(move: Move) -> Key:
     """A move by its bet or leg and its new kickoff."""
-    return (move.target.bet.id, move.target.bet.placed, move.target.leg, move.kickoff)
+    number, placed, leg, _, side = key(move.target)
+    return (number, placed, leg, move.kickoff, side)
 
 
 def _moved_text(

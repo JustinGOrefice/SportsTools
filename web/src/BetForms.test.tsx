@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { betsPage, item, noBetsPage } from "./fixtures";
+import { betDetails, betsPage, item, noBetsPage } from "./fixtures";
 import { links } from "./router";
 import { bodiesSent, headersSent, open, Refusal, serve } from "./testing";
 import type { BetChanged, BetItem, BetsPage } from "./types";
@@ -360,6 +360,7 @@ describe("settling a bet", () => {
           open: true,
           settled: null,
           item: item(fourth, "Placed Sat Dec 19. Stake $10.00. Open."),
+          details: betDetails({ pick: "Kansas City Chiefs", odds: "-150", placed_day: "2026-12-19" }),
           match: null,
           name_player: false,
         },

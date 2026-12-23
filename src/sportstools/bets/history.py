@@ -1,20 +1,20 @@
-"""The bet log's history: the rows of bets taken out of the log, or of results changed in
-it, kept in full beside it.
+"""The bet log's history: the rows of bets taken out of the log, and of results and details
+changed in it, kept in full beside it.
 
 The log is the record a tax return may rest on, since losses offset winnings only when they
 can be substantiated. So a bet taken out of it, such as one logged by mistake, is not lost:
 its whole row moves to the history, a CSV file beside the log (`bets.history.csv` beside
 `bets.csv`), with when it was taken out and the reason given. Nor is a settled bet's result
-when it is changed: its row as it was goes there the same way. Together the log and its
-history keep every bet and every result in full, the nightly backup takes both, and a bet's
-number is never given to another bet (`log.next_id`).
+when it is changed, nor a detail typed wrong, such as the stake, when it is corrected: the
+bet's row as it was goes there the same way. Together the log and its history keep every bet
+and every result in full, the nightly backup takes both, and a bet's number is never given
+to another bet (`log.next_id`).
 
 Each row of the history is one change to the log: the bet's row as it was before the
 change, after `changed`, `change` and `reason`, which say when, what and why. A bet taken
-out is `removed`, and a settled bet settled again, such as with another result, is
-`resettled`. A change that replaces a bet's row, such as correcting another of its fields,
-can keep the row it replaces the same way, under a `change` of its own, so the same bet can
-have more than one row.
+out is `removed`, a settled bet settled again, such as with another result, is `resettled`,
+and a bet with another of its details corrected is `corrected`. The same bet can have more
+than one row.
 
 The history is only added to. It is changed under the log's lock (`bets/lock.py`), with the
 log, and written whole and swapped into place as the log is, so a failed write leaves it as
@@ -50,9 +50,10 @@ from sportstools.bets.models import Bet, BetsError, Moment
 OWN_COLUMNS = ("changed", "change", "reason")
 HISTORY_COLUMNS = (*OWN_COLUMNS, *COLUMNS)
 
-# What became of the bet whose row is kept. `removed` is a bet taken out of the log, and
-# `resettled` a settled bet settled again, which the log keeps with its new result.
-ChangeKind = Literal["removed", "resettled"]
+# What became of the bet whose row is kept. `removed` is a bet taken out of the log,
+# `resettled` a settled bet settled again, which the log keeps with its new result, and
+# `corrected` a bet, open or settled, that the log keeps with a detail changed.
+ChangeKind = Literal["removed", "resettled", "corrected"]
 
 
 class Change(BaseModel):
@@ -98,6 +99,12 @@ def removed_bets(changes: Iterable[Change]) -> list[Bet]:
     """The bets the changes took out of the log, each once, as it was when last taken out."""
     last = {change.bet.id: change.bet for change in changes if change.change == "removed"}
     return list(last.values())
+
+
+def earlier_rows(changes: Iterable[Change]) -> list[Bet]:
+    """Every row the history keeps of a bet as it was before a change, oldest first: the same
+    bet can have more than one."""
+    return [change.bet for change in changes]
 
 
 def render_history(changes: Sequence[Change]) -> str:
@@ -155,6 +162,12 @@ def resettlement(bet: Bet, reason: str, now: datetime) -> Change:
     """The change that settles `bet`, settled already, again now, such as with another
     result, for `reason`: `bet` is its row as it was."""
     return Change(changed=now.replace(microsecond=0), change="resettled", reason=reason, bet=bet)
+
+
+def correction(bet: Bet, reason: str, now: datetime) -> Change:
+    """The change that corrects a detail of `bet` now, such as its stake, for `reason`, which
+    can be blank for an open bet: `bet` is its row as it was."""
+    return Change(changed=now.replace(microsecond=0), change="corrected", reason=reason, bet=bet)
 
 
 def _change(values: dict[str, str], _before: int) -> Change:

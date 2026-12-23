@@ -261,6 +261,46 @@ def test_two_rows_alike_one_of_them_removed_are_left_out_once_each() -> None:
     assert (result.duplicates, result.removed) == (1, 1)
 
 
+def test_an_import_knows_a_bet_corrected_since_by_its_earlier_rows() -> None:
+    # Bet 1 was logged at a stake of 20, then corrected to 25 and to 30.
+    now = bet(id=1, stake=30)
+    earlier = [bet(id=1, stake=20), bet(id=1, stake=25)]
+
+    results = [merge([now], [row], earlier=earlier) for row in (now, *earlier)]
+    both = merge([now], [bet(id=1, stake=20), bet(id=2, stake=30)], earlier=earlier)
+
+    assert [(result.added, result.duplicates) for result in results] == [([], 1)] * 3
+    # One bet accounts for one row. The row it reads as now is its own, so the other is a
+    # second bet, whichever comes first in the file.
+    assert [(added.id, added.stake) for added in both.added] == [(2, 20)]
+    assert both.duplicates == 1
+
+
+def test_an_import_knows_two_bets_alike_apart_once_one_is_corrected() -> None:
+    log = [bet(id=1), bet(id=2, stake=25)]
+
+    result = merge(log, [bet(id=1), bet(id=2)], earlier=[bet(id=2)])
+
+    assert (result.added, result.duplicates) == ([], 2)
+
+
+def test_an_import_leaves_out_a_bet_corrected_and_then_removed() -> None:
+    corrected, removed = bet(id=1, stake=20), bet(id=1, stake=25)
+
+    result = merge([], [bet(id=1)], [1], [removed], [corrected, removed])
+    twice = merge([], [bet(id=1), bet(id=2)], [1], [removed], [corrected, removed])
+
+    assert (result.added, result.duplicates, result.removed) == ([], 0, 1)
+    assert ([added.id for added in twice.added], twice.removed) == ([2], 1)
+
+
+def test_an_earlier_row_of_a_bet_no_longer_anywhere_accounts_for_none() -> None:
+    # A bet taken out of the log by hand, not by `bets remove`, was never recorded as gone.
+    result = merge([bet(id=2, stake=5)], [bet(id=1)], [1], earlier=[bet(id=1)])
+
+    assert [added.id for added in result.added] == [3]
+
+
 def test_a_bet_is_the_same_whatever_case_it_was_typed_in() -> None:
     result = merge([bet()], [bet(selection="kansas city chiefs", event=bet().event.upper())])
 

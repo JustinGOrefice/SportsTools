@@ -6,6 +6,8 @@ import pytest
 
 from sportstools.bets.history import (
     HISTORY_COLUMNS,
+    correction,
+    earlier_rows,
     history_ids,
     history_path,
     kept,
@@ -86,6 +88,7 @@ def test_a_settled_bet_s_earlier_row_is_kept_beside_its_removals(tmp_path: Path)
     lost = settled("lost")
     changes = [
         resettlement(lost, "picked the wrong result", NOW),
+        correction(settled("won", stake=2), "", NOW),
         removal(settled("won"), "logged twice", NOW),
     ]
 
@@ -97,6 +100,9 @@ def test_a_settled_bet_s_earlier_row_is_kept_beside_its_removals(tmp_path: Path)
     row = render_csv([lost]).splitlines()[1]
     assert read_history(log) == changes
     assert lines[1] == f"2026-12-13T12:30:00-05:00,resettled,picked the wrong result,{row}"
+    # An open bet can be corrected without a reason.
+    assert lines[2].startswith("2026-12-13T12:30:00-05:00,corrected,,1,")
+    assert earlier_rows(changes) == [change.bet for change in changes]
     # The same bet has a row for each change, and its number is taken once.
     assert history_ids(log) == {1}
 
@@ -242,7 +248,7 @@ def test_every_problem_in_a_history_is_reported_with_its_line() -> None:
     assert str(caught.value).splitlines() == [
         "the made-up history has problems:",
         "  line 3: changed: Input should be a valid datetime or date, input is too short",
-        "  line 4: change: Input should be 'removed' or 'resettled'",
+        "  line 4: change: Input should be 'removed', 'resettled' or 'corrected'",
         "  line 5: book: Input should be 'fanduel' or 'draftkings'",
     ]
 

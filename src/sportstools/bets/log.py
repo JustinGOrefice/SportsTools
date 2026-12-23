@@ -5,8 +5,9 @@ preparer, and it is the format bets are imported in. `bets.example.csv` shows th
 
 The log holds the owner's real bets, so it stays out of the repository: `bets.csv` is
 ignored by git. The file is rewritten whole and swapped into place, so a failed write
-leaves the old log as it was. A bet taken out of the log keeps its row in the log's history
-beside it (`bets/history.py`), which is read and written as the log is.
+leaves the old log as it was. A bet taken out of the log, or corrected in it, keeps its row
+as it was in the log's history beside it (`bets/history.py`), which is read and written as
+the log is.
 """
 
 import contextlib
@@ -37,6 +38,9 @@ _MONEY = frozenset({"stake", "payout", "boost_cap"})
 # How many hex digits of a bet's hash its version keeps: enough that a change to the bet
 # all but never leaves it the same.
 _VERSION_DIGITS = 16
+
+# What tells one bet from another in an import.
+_Identity = tuple[object, ...]
 
 # What a row of a CSV file of bets is read as: a bet, or a change in the log's history.
 # Not `def read_rows[T]`: CodeQL reads those type parameters as unset local names.
@@ -212,9 +216,10 @@ def merge(
     incoming: Sequence[Bet],
     retired: Iterable[int] = (),
     removed: Iterable[Bet] = (),
+    earlier: Iterable[Bet] = (),
 ) -> Imported:
     """Add imported bets to the log, leaving out any bet the log already holds, or held
-    before it was removed.
+    before it was corrected or removed.
 
     Two bets are the same when they were placed at the same moment at the same book, on
     the same side at the same odds for the same stake. Each bet in the log accounts for
@@ -222,30 +227,69 @@ def merge(
     alike in one file are both kept: they can be two bets placed on the same day. Each bet
     in `removed`, those taken out of the log as its history keeps them, accounts for one
     too, so a bet removed as logged by mistake is not brought back by importing a file that
-    has it; one put back in the log by hand counts once. Each bet added is numbered after
-    the log's and `retired`, the numbers of bets taken out.
+    has it; one put back in the log by hand counts once.
+
+    A bet also accounts for its row as any of `earlier`, the rows the history keeps of it
+    from before a change, in place of its row as it is now. So importing the file a bet came
+    from, after its stake was corrected, does not add it again with the wrong one. Rows that
+    are a bet as it is now are matched first, so each bet still accounts for one row alone.
+
+    Each bet added is numbered after the log's and `retired`, the numbers of bets taken out.
     """
     taken = list(retired)
-    held = Counter(_identity(bet) for bet in log)
     numbers = {bet.id for bet in log}
-    gone = Counter(_identity(bet) for bet in removed if bet.id not in numbers)
+    out = [bet for bet in removed if bet.id not in numbers]
+    held, gone = _Rows(log), _Rows(out)
+    for bet in earlier:
+        (held if bet.id in numbers else gone).add_earlier(bet)
+    keys = [_identity(bet) for bet in incoming]
+    as_now = {place for place, key in enumerate(keys) if held.take(key)}
     bets = list(log)
     added: list[Bet] = []
     duplicates = 0
     left_out = 0
-    for bet in incoming:
-        key = _identity(bet)
-        if held[key] > 0:
-            held[key] -= 1
+    for place, (key, bet) in enumerate(zip(keys, incoming, strict=True)):
+        if place in as_now or held.take_earlier(key):
             duplicates += 1
-        elif gone[key] > 0:
-            gone[key] -= 1
+        elif gone.take(key) or gone.take_earlier(key):
             left_out += 1
         else:
             new = bet.model_copy(update={"id": next_id(bets, taken)})
             bets.append(new)
             added.append(new)
     return Imported(bets, added, duplicates, left_out)
+
+
+class _Rows:
+    """The rows an import may hold of some bets, each of which accounts for one: as it is,
+    or as it was before a change."""
+
+    def __init__(self, bets: Iterable[Bet]) -> None:
+        self._now: dict[_Identity, list[int]] = {}
+        self._earlier: dict[_Identity, list[int]] = {}
+        self._left: Counter[int] = Counter()
+        for bet in bets:
+            self._now.setdefault(_identity(bet), []).append(bet.id)
+            self._left[bet.id] += 1
+
+    def add_earlier(self, bet: Bet) -> None:
+        """A row of one of the bets from before a change. Any other bet's is no matter."""
+        self._earlier.setdefault(_identity(bet), []).append(bet.id)
+
+    def take(self, key: _Identity) -> bool:
+        """Whether a bet not accounted for yet reads as `key` now. It then is."""
+        return self._take(self._now, key)
+
+    def take_earlier(self, key: _Identity) -> bool:
+        """Whether a bet not accounted for yet read as `key` before a change. It then is."""
+        return self._take(self._earlier, key)
+
+    def _take(self, rows: Mapping[_Identity, list[int]], key: _Identity) -> bool:
+        for bet_id in rows.get(key, ()):
+            if self._left[bet_id] > 0:
+                self._left[bet_id] -= 1
+                return True
+        return False
 
 
 def find(bets: Sequence[Bet], bet_id: int) -> Bet:
@@ -260,7 +304,7 @@ def replace(bets: Sequence[Bet], changed: Bet) -> list[Bet]:
     return [changed if bet.id == changed.id else bet for bet in bets]
 
 
-def _identity(bet: Bet) -> tuple[object, ...]:
+def _identity(bet: Bet) -> _Identity:
     return (
         bet.placed,
         bet.book,

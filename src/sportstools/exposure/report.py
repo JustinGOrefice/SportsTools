@@ -63,8 +63,9 @@ COMMAND_LINE = Pointers(
     name_player="`bets player` names the player of a prop logged without one.",
 )
 
-# The Exposure page's, which names a league's tabs and the Bets page's forms. Those forms
-# are offered only until the bet's game kicks off, so after it the command names the player.
+# The Exposure page's, which names a league's tabs and the Bets page's forms. The forms that
+# match a bet or name its player are offered only until its game kicks off, and the one that
+# corrects it always is.
 PAGE = Pointers(
     lineup="Each league's Lineup tab",
     matchup="the league's Matchup tab",
@@ -72,7 +73,7 @@ PAGE = Pointers(
     name_player=(
         "On the Bets page, a prop logged without its player is given one as it is matched to "
         "its game, or with Name its player once it is, until its game kicks off. After that, "
-        "`sportstools bets player` names the player."
+        "Correct bet names the player."
     ),
 )
 

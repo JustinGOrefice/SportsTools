@@ -965,13 +965,14 @@ def test_exposure_lists_each_game_with_the_starters_and_bets_on_it(
         "items": [item("Commissioner Only: You have no team in this league.")],
     }
     # The page's notes name its tabs and the Bets page's forms where the command line's
-    # name commands, but for naming a prop's player after kickoff, which has no form.
+    # name commands.
     *same, props = exposure_report.NOTES[3:]
     assert body["notes"][3 : len(exposure_report.NOTES) - 1] == same
     assert body["notes"][len(exposure_report.NOTES) - 1].startswith("A prop that names its player")
     shown = " ".join(body["notes"])
     assert props not in body["notes"]
-    assert "`sportstools bets player`" in shown
+    assert "Correct bet names the player" in shown
+    assert "`sportstools" not in shown
     assert "`start-sit`" not in shown
     assert "`matchups`" not in shown
     assert "`--player`" not in shown
@@ -1220,6 +1221,7 @@ def test_the_openapi_description_lists_the_reports(client: TestClient) -> None:
         "/api/bets/{bet_id}/player",
         "/api/bets/close",
         "/api/bets/{bet_id}/settle",
+        "/api/bets/{bet_id}/edit",
         "/api/bets/{bet_id}/remove",
         "/api/bets/bankroll",
         "/api/bets/summary",

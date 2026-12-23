@@ -9,9 +9,9 @@ without one, since the login page is part of the app.
 Every GET only reads: nothing changes a league, a file or a setting, and none reads
 prices, which cost credits. The few POSTs do what a button in the web app asks for: log
 in or out, read prices, run the backtest, add a bet placed to the log, match one to its
-game, name a prop's player, settle one or change its result, remove one, read the closing
-prices due, add a promotion to the promotions file or take one out, or turn this device's
-notifications on or off or send it a test.
+game, name a prop's player, settle one or change its result, correct one, remove one, read
+the closing prices due, add a promotion to the promotions file or take one out, or turn
+this device's notifications on or off or send it a test.
 They are refused unless they come from the web app itself, so no other website can set
 one off through the owner's browser.
 """
@@ -207,6 +207,7 @@ BET_PATHS = frozenset(
         "/api/bets/{bet_id}/leg",
         "/api/bets/{bet_id}/player",
         "/api/bets/{bet_id}/settle",
+        "/api/bets/{bet_id}/edit",
     }
 )
 
@@ -350,6 +351,15 @@ def _add_bet_log_routes(app: FastAPI, engine: Engine, acted: Sequence[Any]) -> N
         bet's result, keeping its earlier row in the log's history. A bet changed since the
         page showed it is not settled."""
         return engine.settle_bet(bet_id, settled)
+
+    @app.post("/api/bets/{bet_id}/edit", dependencies=acted)
+    def edit_bet(
+        bet_id: Annotated[int, PathParam(ge=1)], edited: reports.EditIn
+    ) -> reports.BetChangedOut:
+        """Correct a bet's details, such as its odds or its stake, as `sportstools bets edit`
+        does, keeping its earlier row in the log's history. Only the details given change. A
+        bet changed since the page showed it is not corrected."""
+        return engine.edit_bet(bet_id, edited)
 
     @app.post("/api/bets/{bet_id}/remove", dependencies=acted)
     def remove_bet(

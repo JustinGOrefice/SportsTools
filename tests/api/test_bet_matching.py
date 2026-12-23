@@ -346,12 +346,12 @@ LEGS = PARLAY | BEFORE | {"legs": 2}
                 ("--game", "chiefs"),
                 "Dallas Cowboys at Kansas City Chiefs had kicked off when the bet was placed, "
                 "so it is not matched to a game. It stays in your own words, without a "
-                "closing price. If it was placed before kickoff, correct its time in the log's "
-                "placed column and match it again.",
+                "closing price. If it was placed before kickoff, correct its time with Correct "
+                "bet and match it again.",
                 "Dallas Cowboys at Kansas City Chiefs had kicked off when the bet was placed, "
                 "so it is not matched to a game. It stays in your own words, without a "
-                "closing price. If it was placed before kickoff, correct its time in the log's "
-                "placed column and link it again.",
+                "closing price. If it was placed before kickoff, correct its time with "
+                "`sportstools bets edit` and link it again.",
             ),
             id="a bet placed after kickoff",
         ),
