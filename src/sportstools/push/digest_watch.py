@@ -10,8 +10,10 @@ lineup alerts before each round of kickoffs.
 
 The store keeps which weeks' digests reached a device, so the watch started again, as every
 deploy does, never sends one twice. When the leagues or the devices cannot be read, or no
-device could be reached, it tries again a few minutes later, while the first game has yet to
-kick off. A watch started after a week's first kickoff leaves that week's digest out.
+device could be reached for a reason that may pass, it tries again a few minutes later, while
+the first game has yet to kick off: not when every push service refused it for good (HTTP
+400, 403 or 413), since sending it again would get the same answer. A watch started after a
+week's first kickoff leaves that week's digest out.
 """
 
 from collections.abc import Callable
@@ -24,7 +26,6 @@ from sportstools.push.watch import (
     FAILURES,
     RECHECK,
     RETRY,
-    TRIES,
     Clock,
     ReadWeek,
     Say,
@@ -39,6 +40,8 @@ from sportstools.store import Store, StoreError
 # How long before the week's first kickoff the digest is sent: time to read it and act on
 # it before the first game.
 DEFAULT_LEAD = timedelta(hours=3)
+# How many tries the week's digest gets, RETRY apart, before it is given up on.
+TRIES = 3
 
 # The week's digest, built at the time given. None when there is nothing to send.
 Build = Callable[[WeekGames, datetime], Notification | None]

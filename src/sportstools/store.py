@@ -75,7 +75,10 @@ _SCHEMA = (
     # player's Sleeper id and its problem too, as `push/watch.py` makes them. A device that
     # was sent a week's lineup alerts with no game is kept by a digest of its endpoint, never
     # the endpoint, which is a capability URL, and so is one owed a notification its push
-    # service could not take, whose tag is taken out once it has it.
+    # service could not take, whose tag is taken out once it has it, and one whose push
+    # service asked to be left until a time, with the time. The alerts each lineup
+    # notification held are kept by its tag and each alert's, so one sent anew under that
+    # tag holds them too.
     """
     CREATE TABLE IF NOT EXISTS push_sent (
         tag TEXT PRIMARY KEY,

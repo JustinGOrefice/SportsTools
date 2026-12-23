@@ -5,7 +5,10 @@ the watch, which sends to them, can run apart, as they do on the server. A devic
 push service says its subscription has ended is taken out of the store, or, while the store
 cannot be written, at a later send that can. What came of a send names the devices it
 reached, those whose push service could not take it, so the alerts watch can send those it
-again, alone, and those that had turned notifications off, which it sends nothing more.
+again, alone, those whose push service refused it for good, which it does not, and those
+that had turned notifications off, which it sends nothing more. Of those whose push service
+could not take it, it names apart those whose push service takes no more for now, with how
+long it asked the watch to wait, when it said.
 """
 
 import json
@@ -75,7 +78,8 @@ class Sent:
     """What came of sending a notification."""
 
     text: str
-    # Whether trying again later may do better: no device got it, for a reason that may pass.
+    # Whether trying again later may do better: no device got it, and at least one could not
+    # for a reason that may pass.
     again: bool = False
     # How many devices it was sent to.
     reached: int = 0
@@ -84,9 +88,18 @@ class Sent:
     # and the watch keeps each only as a digest.
     endpoints: tuple[str, ...] = field(default=(), repr=False)
     # The endpoints of the devices whose push services could not take it, as when one
-    # answered HTTP 500, so the alerts watch can send it to them again. A device that had
-    # turned notifications off is not one of them. Left out of the repr, as above.
+    # answered HTTP 500 or 429, so the alerts watch can send it to them again. A device that
+    # had turned notifications off is not one of them, nor one whose push service refused it
+    # for good. Left out of the repr, as above.
     failed: tuple[str, ...] = field(default=(), repr=False)
+    # Of those, the devices whose push services take no more for now (HTTP 429), each with
+    # how long it asked to be left before the next, when its Retry-After said, so the alerts
+    # watch sends them nothing more before then. Left out of the repr, as above.
+    busy: tuple[tuple[str, timedelta | None], ...] = field(default=(), repr=False)
+    # The endpoints of the devices whose push services refused it for good (HTTP 400, 403 or
+    # 413), as sending it again would get the same answer, so the alerts watch does not.
+    # Left out of the repr, as above.
+    refused: tuple[str, ...] = field(default=(), repr=False)
     # The endpoints of the devices that had turned notifications off, whether or not they
     # could be taken out of the store, so the alerts watch sends them nothing more at the
     # same try. Left out of the repr, as above.
@@ -188,6 +201,8 @@ class Notifier:
         gone = _Gone()
         failures: list[str] = []
         failed: list[str] = []
+        busy: list[tuple[str, timedelta | None]] = []
+        refused: list[str] = []
         ended: list[str] = []
         with self._http() as http:
             for device in devices:
@@ -213,16 +228,24 @@ class Notifier:
                         gone.why = str(error).rstrip(".")
                     else:
                         gone.removed += 1
+                elif delivery.outcome is Outcome.REFUSED:
+                    failures.append(delivery.reason)
+                    refused.append(device.endpoint)
                 else:
                     failures.append(delivery.reason)
                     failed.append(device.endpoint)
+                    if delivery.outcome is Outcome.BUSY:
+                        busy.append((device.endpoint, delivery.wait))
         sent = len(reached)
         text = _sent_text(len(devices), sent, failures, gone)
         return Sent(
             text,
-            again=sent == 0 and bool(failures),
+            # A refusal for good is not one that may pass.
+            again=sent == 0 and bool(failed),
             reached=sent,
             endpoints=tuple(reached),
             failed=tuple(failed),
+            busy=tuple(busy),
+            refused=tuple(refused),
             gone=tuple(ended),
         )

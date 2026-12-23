@@ -112,14 +112,17 @@ services:
   # Checks the lineups 60 minutes before each round of kickoffs and sends what needs fixing
   # to each device that turned notifications on in the web app, as `alerts --watch` does on
   # a computer (README.md, Lineup alerts). A device whose push service could not take a
-  # notification is sent it again, alone, 5 minutes later. The store in the volume keeps
-  # which alerts and rounds reached a device, which devices were sent each week's alerts
-  # with no game, and what a device is owed, so a restart or a deploy does not send again an
-  # alert with no game, or a round, that reached one before, a device turned on in the
-  # middle of a week gets them at the next check, not at every restart, and a device owed a
-  # notification gets it once. It needs SPORTSTOOLS_PUSH_KEY in .env, and without it only
-  # prints. What it prints names your leagues and players: `docker compose logs
-  # alerts-watch`, which only root on the server can read.
+  # notification is sent it again, alone, 5 minutes later, or when its push service asked
+  # (HTTP 429), and one whose push service refused it for good (HTTP 400, 403 or 413) is
+  # not. The store in the volume keeps which alerts and rounds reached a device, which
+  # devices were sent each week's alerts with no game, what a device is owed, what each
+  # notification held and how long a push service asked to be left, so a restart or a
+  # deploy does not send again an alert with no game, or a round, that reached one before,
+  # a device turned on in the middle of a week gets them at the next check, not at every
+  # restart, and a device owed a notification gets it once, and no sooner than its push
+  # service asked. It needs SPORTSTOOLS_PUSH_KEY in .env, and without it only prints. What
+  # it prints names your leagues and players: `docker compose logs alerts-watch`, which
+  # only root on the server can read.
   alerts-watch:
     image: sportstools
     # The image built for the service above, never one of that name from a registry.

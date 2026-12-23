@@ -62,16 +62,21 @@ class Clock:
 
 class PushService:
     """Stands in for the push service: answers 201, or 500 to the endpoints in `failing`,
-    and to those in `failures` as many times as it says first, and keeps each request."""
+    and to those in `failures` as many times as it says first, or to those in `answers`
+    each of its answers in turn first, and keeps each request."""
 
     def __init__(self) -> None:
         self.requests: list[httpx.Request] = []
         self.failing: set[str] = set()
         self.failures: dict[str, int] = {}
+        self.answers: dict[str, list[httpx.Response]] = {}
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         endpoint = str(request.url)
+        answers = self.answers.get(endpoint)
+        if answers:
+            return answers.pop(0)
         left = self.failures.get(endpoint, 0)
         if left:
             self.failures[endpoint] = left - 1
@@ -356,6 +361,76 @@ def test_a_device_whose_push_service_fails_all_week_is_tried_until_the_weeks_las
         f"lineup-2026-15-device-{device_name(device.endpoint)}" for device in (PHONE, TABLET)
     )
     assert store.sent_tags("lineup-2026-15-owed-") == []
+
+
+def test_a_device_whose_push_service_refuses_it_for_good_is_not_sent_it_again(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert settings.data_dir is not None
+    store = Store(settings.data_dir / FILE_NAME)
+    store.save_device(PHONE, KICKOFF - timedelta(days=1))
+    store.save_device(TABLET, KICKOFF - timedelta(days=1, minutes=-1))
+    # The tablet's push service refuses every notification, as it would one signed with a
+    # key other than the one it subscribed for.
+    push_service.answers = {TABLET.endpoint: [httpx.Response(403)] * 20}
+
+    code = watch(sleeper, settings, monkeypatch)
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert (
+        f"{CHECKED}"
+        "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 403, which "
+        "refused the service's key: if the key was replaced, turn notifications off and on "
+        "again on that device. Not tried again for 1 device, since its push service refused "
+        "it.\n"
+        "No round of week 15 is left to check. The week is read again every 30 minutes.\n"
+    ) in out
+    tablet = [request for request in push_service.requests if str(request.url) == TABLET.endpoint]
+    assert len(tablet) == 1
+    assert store.sent_tags("lineup-2026-15-owed-") == []
+
+
+def test_a_device_whose_push_service_asks_to_wait_is_sent_it_no_sooner(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert settings.data_dir is not None
+    store = Store(settings.data_dir / FILE_NAME)
+    store.save_device(PHONE, KICKOFF - timedelta(days=1))
+    store.save_device(TABLET, KICKOFF - timedelta(days=1, minutes=-1))
+    # The tablet's push service takes no more for 15 minutes.
+    push_service.answers = {TABLET.endpoint: [httpx.Response(429, headers={"Retry-After": "900"})]}
+
+    code = watch(sleeper, settings, monkeypatch)
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert (
+        f"{CHECKED}"
+        "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 429, which is "
+        "taking no more notifications for now. Tried again for 1 device at Sun Dec 20, 12:15 PM "
+        "EST, as its push service asked.\n"
+        "Next check at Sun Dec 20, 12:15 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST.\n"
+        "Checked at Sun Dec 20, 12:15 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+        "again, for 1 device whose push service could not take it:\n"
+        "1 lineup alert before Sun 1:00 PM EST\n"
+        "Synthetic League, FLEX: Nobody starts here.\n"
+        "Sent to 1 device.\n"
+    ) in out
+    tablet = [request for request in push_service.requests if str(request.url) == TABLET.endpoint]
+    # Held until the kickoff, 45 minutes from 12:15.
+    assert [request.headers["TTL"] for request in tablet] == ["3600", "2700"]
+    tablet_name = device_name(TABLET.endpoint)
+    waits = store.sent_tags("lineup-2026-15-wait-")
+    assert waits == [f"lineup-2026-15-wait-{tablet_name}-{int(KICKOFF.timestamp()) - 45 * 60}"]
 
 
 def test_without_a_key_no_device_is_sent_the_alerts_with_no_game_alone(

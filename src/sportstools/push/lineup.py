@@ -20,7 +20,9 @@ notifications on since they were sent, gets those still found at the next check,
 notification of the same kind, to it alone. A device whose push service could not take a
 notification is sent it again, alone, or with the devices that missed the same, built by
 the same rules from those of its alerts still found, under the same tag and held until the
-same time.
+same time. A round's notification, or the one for a device that has not had the week's
+alerts with no game, sent anew under a tag holds every alert still found that the one sent
+before under it held, so on a phone it takes that one's place without taking a line away.
 """
 
 from collections.abc import Collection, Iterator, Sequence
@@ -129,6 +131,15 @@ def still_found(report: AlertReport, keys: Sequence[Key]) -> list[Due]:
     since is left out."""
     found = {item.key: item for item in _alerts(report)}
     return [found[key] for key in keys if key in found]
+
+
+def held_too(report: AlertReport, alerts: Sequence[Due], held: Collection[Key]) -> list[Due]:
+    """`alerts`, with those of `held` that the report still lists, in the report's order:
+    what a notification sent anew under a tag holds, with `held` the alerts that the one
+    sent before under it held, so on a phone it takes that one's place without taking a
+    line away. One fixed since is left out."""
+    keys = {item.key for item in alerts} | set(held)
+    return [item for item in _alerts(report) if item.key in keys]
 
 
 def earlier(report: AlertReport, sent: Collection[Key]) -> list[Due]:

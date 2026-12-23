@@ -25,17 +25,19 @@ NOTE = Notification("2 lineup alerts", "First line\nSecond line", "/#/alerts", "
 
 class PushServices:
     """Stands in for every push service: answers each address with its status, 201 unless
-    told otherwise, and keeps each request."""
+    told otherwise, and its headers, none unless told otherwise, and keeps each request."""
 
     def __init__(self, **statuses: int) -> None:
         self.statuses = {PHONE.endpoint: statuses.get("phone", 201)} | {
             LAPTOP.endpoint: statuses.get("laptop", 201)
         }
+        self.headers: dict[str, dict[str, str]] = {}
         self.requests: list[httpx.Request] = []
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
-        return httpx.Response(self.statuses[str(request.url)])
+        endpoint = str(request.url)
+        return httpx.Response(self.statuses[endpoint], headers=self.headers.get(endpoint, {}))
 
     def client(self) -> httpx.Client:
         return httpx.Client(transport=httpx.MockTransport(self.handler))
@@ -229,6 +231,59 @@ def test_when_no_device_got_it_a_later_try_may_do_better(store: Store) -> None:
     assert sent == Sent(
         "Not sent: its push service answered HTTP 503.", again=True, failed=(PHONE.endpoint,)
     )
+
+
+def test_a_device_whose_push_service_refuses_it_for_good_is_named_apart(store: Store) -> None:
+    store.save_device(PHONE, NOW)
+    store.save_device(LAPTOP, NOW)
+
+    sent = notifier(store, PushServices(laptop=403)).send(NOTE, timedelta(hours=1))
+
+    # Not among those to send it to again, since it would get the same answer.
+    assert sent == Sent(
+        "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 403, which "
+        "refused the service's key: if the key was replaced, turn notifications off and on "
+        "again on that device.",
+        reached=1,
+        endpoints=(PHONE.endpoint,),
+        refused=(LAPTOP.endpoint,),
+    )
+    assert store.devices() == [PHONE, LAPTOP]
+    assert "made-up" not in repr(sent)
+
+
+def test_when_every_device_refused_it_for_good_a_later_try_would_do_no_better(
+    store: Store,
+) -> None:
+    store.save_device(PHONE, NOW)
+
+    sent = notifier(store, PushServices(phone=413)).send(NOTE, timedelta(hours=1))
+
+    assert sent == Sent(
+        "Not sent: its push service answered HTTP 413, which found the notification too long.",
+        refused=(PHONE.endpoint,),
+    )
+
+
+def test_a_device_whose_push_service_takes_no_more_for_now_says_how_long_to_wait(
+    store: Store,
+) -> None:
+    store.save_device(PHONE, NOW)
+    store.save_device(LAPTOP, NOW)
+    services = PushServices(phone=429, laptop=429)
+    services.headers = {LAPTOP.endpoint: {"Retry-After": "120"}}
+
+    sent = notifier(store, services).send(NOTE, timedelta(hours=1))
+
+    # Both are to send it to again, the laptop no sooner than 2 minutes on.
+    busy = "its push service answered HTTP 429, which is taking no more notifications for now"
+    assert sent == Sent(
+        f"Not sent: {busy}; {busy}.",
+        again=True,
+        failed=(PHONE.endpoint, LAPTOP.endpoint),
+        busy=((PHONE.endpoint, None), (LAPTOP.endpoint, timedelta(minutes=2))),
+    )
+    assert "made-up" not in repr(sent)
 
 
 def test_without_devices_or_a_store_nothing_is_sent(store: Store) -> None:
