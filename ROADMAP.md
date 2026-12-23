@@ -3140,6 +3140,13 @@ Its price is still compared with the close like any other bet's, and the closing
 says how many bonus bets the edge leaves out, or that there is no edge to give when only
 bonus bets have a closing fair chance.
 
+Each bonus bet's own closing line still gave a cash bet's edge, so one at +400 with a 19%
+fair chance at the close read as "an edge of -5.0%" though it was worth 76% of its face
+value. Since 2026-12-23 that line gives the worth in the edge's place, boost included, from
+the same sum as the Bonus bets section (`worth` in `bets/bonus.py`). A boost on a bonus bet
+is a share of what a win pays without the stake, so a 50% boost with no cap pays 50% more,
+both on the bet's own line and in the report's average of what the boosts paid.
+
 The owner logged a first real bet on 2026-12-11 and set their bankroll rules the same day.
 The bet was a player prop in a sport other than the NFL, found with the free game lookup
 under `--sport`, which is the first use of the log outside the NFL. `bets list`, `bets report` and

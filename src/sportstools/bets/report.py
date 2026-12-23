@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, tzinfo
 
 from sportstools.bets.bankroll import BUDGET, HELPLINE, LOSS_LIMIT, MAX_STAKE, Standing
-from sportstools.bets.bonus import BonusTally, Share, bonus_tally
+from sportstools.bets.bonus import BonusTally, Share, bonus_tally, worth
 from sportstools.bets.closing import (
     AHEAD,
     BEHIND,
@@ -293,7 +293,9 @@ def _close_seen(pick: Pick) -> str:
 def closing_line(bet: Bet) -> str | None:
     """A bet's closing price and how the bet compares with it. None when there is none.
 
-    A parlay's closing price is the one its legs' closes make.
+    A parlay's closing price is the one its legs' closes make. At the closing fair chance a
+    bet of the owner's own money has an edge, and a bonus bet a worth in its place, since
+    its win pays without its stake.
     """
     value = closing_value(bet)
     if value is None:
@@ -308,7 +310,7 @@ def closing_line(bet: Bet) -> str | None:
     if value.price_gain is None:
         way = "better" if value.line_gain > 0 else "worse"
         text += f". Your line is {points(value.line_gain)} {way} than the close."
-        return text + _boost_worth(value)
+        return text + _boost_worth(bet, value)
     # A boosted bet is compared at its price before the boost.
     boosted = value.boost_gain is not None
     yours = "Your price before the boost" if boosted else "Your price"
@@ -317,9 +319,9 @@ def closing_line(bet: Bet) -> str | None:
     else:
         way = "more" if value.price_gain > 0 else "less"
         text += f". {yours} pays {abs(value.price_gain):.1%} {way}"
-    if value.fair_edge is not None:
+    if value.fair_edge is not None and not bet.bonus_bet:
         text += f", an edge of {value.fair_edge:+.1%} at the closing fair chance"
-    return text + "." + _boost_worth(value)
+    return text + "." + _boost_worth(bet, value) + _bonus_worth(bet, value)
 
 
 def leg_lines(bet: Bet, now: datetime) -> list[str]:
@@ -334,14 +336,25 @@ def leg_lines(bet: Bet, now: datetime) -> list[str]:
     return lines
 
 
-def _boost_worth(value: ClosingValue) -> str:
+def _boost_worth(bet: Bet, value: ClosingValue) -> str:
     """What a boost added, apart from the closing-line value. Empty without a boost."""
     if value.boost_gain is None:
         return ""
     text = f" The boost pays {value.boost_gain:.1%} more on top"
-    if value.boosted_edge is not None:
+    if value.boosted_edge is not None and not bet.bonus_bet:
         text += f", an edge of {value.boosted_edge:+.1%} with it"
     return text + "."
+
+
+def _bonus_worth(bet: Bet, value: ClosingValue) -> str:
+    """What a bonus bet was worth in cash at the closing fair chance, boost included, as a
+    share of its face value: the figure Bonus bets adds up. Empty for a bet of the owner's
+    own money, and without a fair chance."""
+    if not bet.bonus_bet or value.fair is None:
+        return ""
+    who = "The bonus bet" if bet.boost is None else "With it, the bonus bet"
+    share = worth(bet, value.fair) / bet.stake
+    return f" {who} was worth {share:.0%} of face value at the closing fair chance."
 
 
 def bet_lines(bet: Bet, now: datetime, *, steps: Steps | None) -> list[str]:

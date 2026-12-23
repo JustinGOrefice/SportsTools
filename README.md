@@ -2236,7 +2236,11 @@ repository.
   closing-line value, a bonus bet's price is compared with the close like any other, but
   it is left out of the average edge, which is worked out for a stake of your own money and
   misstates a bet whose win pays without its stake. When every bet with a closing fair
-  chance is a bonus bet, the report says there is no edge to give.
+  chance is a bonus bet, the report says there is no edge to give. So the bet's own closing
+  line, in `bets close`, `bets list` and the web app, says what the bonus bet was worth at
+  the closing fair chance, boost included, as a share of its face value, where a bet of your
+  own money has its edge: "The bonus bet was worth 76% of face value at the closing fair
+  chance."
 - **Year-end summary.** The winnings, losses and net of the bets that settled in a year,
   overall and at each book, to keep with your tax records. It reports totals from the log
   and does not calculate tax. It is only as complete as the log, so check it against each
