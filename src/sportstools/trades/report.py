@@ -54,12 +54,13 @@ _LEFT_OUT = (
 _COVER = (
     "In each week after this one, a quarterback, running back, receiver or tight end in a "
     "team's lineup misses his game about 1 time in 18 a week ahead and about 1 in 4 three "
-    "months ahead, whatever the reason, as measured on past seasons. The bench fills in for "
+    "months ahead, and a kicker about 1 in 70 and 1 in 8, whatever the reason, as measured "
+    "on past seasons. The bench fills in for "
     "him, and a trade's points count what each team's lineups are then expected to lose, as "
     "`sportstools waivers` counts it. So sending away a team's only backup at a position "
     "costs points, and a drop who would fill in costs his worth as cover. Two players "
-    "missing the same week are counted too, and kickers, defenses and defensive players are "
-    "not counted as cover."
+    "missing the same week are counted too. A defense always plays, and defensive players "
+    "are not counted as cover."
 )
 
 _HOW = (
