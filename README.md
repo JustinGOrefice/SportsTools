@@ -994,17 +994,19 @@ made-up players:
 ```
 Synthetic League (2026), week 15: Synthetic Squad
   Waiver targets for weeks 15 to 17
-    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): +16.3 points, >99% to add points
+    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): +16.1 points, >99% to add points
          - Suggested bid: $27 of the $63 you have left.
          - Week 15: starts at FLEX for a projected 18.5 points, and Flex Option leaves your lineup (+8.7).
          - Week 17: starts at FLEX for a projected 18.5 points, and Flex Option leaves your lineup (+7.5).
          - Dropping Tad Ender costs your lineup nothing in these weeks.
-    2. Add Spare Back (RB, GB), drop Flex Option (WR, GB) [Questionable]: +7.1 points, >99% to add points
-         - Suggested bid: $11 of the $63 you have left.
+         - Cover for injuries (-0.2): with this move your bench saves 0.2 points less over these weeks when a starter misses a game after this week, at the chance that one does: 6% in week 16, rising to 9% by week 17. The total counts it.
+    2. Add Spare Back (RB, GB), drop Flex Option (WR, GB) [Questionable]: +5.1 points, 89% to add points
+         - Suggested bid: $8 of the $63 you have left.
          - Counted with move 1 made first.
          - Week 15: starts at RB for a projected 8.5 points, and Rush Carrier leaves your lineup (+3.5).
          - Week 17: starts at RB for a projected 8.5 points, and Rush Carrier leaves your lineup (+3.5).
-         - Dropping Flex Option costs your lineup nothing in these weeks.
+         - Dropping Flex Option costs your lineup 2.1 points over these weeks, which the total already counts. Nobody costs less.
+         - Cover for injuries (-2.0): with this move your bench saves 2.0 points less over these weeks when a starter misses a game after this week, at the chance that one does: 6% in week 16, rising to 9% by week 17. The total counts it.
          - Trending on Sleeper: added 2,600 times in the last 24 hours.
   Most added on Sleeper and free in this league
     New Signing (RB, KC): 700 adds in the last 24 hours. He has no projection.
