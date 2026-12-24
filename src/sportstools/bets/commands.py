@@ -1227,16 +1227,7 @@ def _close_now(bet: Bet, changed: Bet, now: datetime, fields: Fields) -> list[st
     if not cleared:
         # Only a main spread's or total's price is kept through another line.
         if has_close(changed) and changed.point != bet.point:
-            if changed.point is None:
-                # Only a bet not matched to its game can lose its line, and without it the
-                # bet is not compared with the close (`closing._line_missing`).
-                return [
-                    f"Its closing price is kept, {ONE_LINE}, but the bet has no closing-line "
-                    "value until it has its line again."
-                ]
-            return [
-                f"Its closing price is kept, {ONE_LINE}: the line as corrected is compared with it."
-            ]
+            return [_close_kept(changed)]
         if changed.is_open and capturable(changed) != capturable(bet):
             return [_closing_hint(changed, None, now, fields)]
         return []
@@ -1247,6 +1238,26 @@ def _close_now(bet: Bet, changed: Bet, now: datetime, fields: Fields) -> list[st
     else:
         text = "Its closing price was cleared, since it was read for the bet as it was."
     return [f"{text} {_read_again(changed, now, fields)}"]
+
+
+def _close_kept(changed: Bet) -> str:
+    """That a main spread's or total's closing price was kept through its line corrected, or
+    taken out, and what the bet as corrected is compared with."""
+    if changed.point is None:
+        # Only a bet not matched to its game can lose its line, and without it the bet is
+        # not compared with the close (`closing._line_missing`).
+        return (
+            f"Its closing price is kept, {ONE_LINE}, but the bet has no closing-line value "
+            "until it has its line again."
+        )
+    if changed.closing_point is None:
+        # Such as a price imported without its line: only the prices are compared
+        # (`closing.line_gain`), as before the correction.
+        return (
+            f"Its closing price is kept, {ONE_LINE}, but it has no closing line to compare the "
+            "line with, so only the prices are compared."
+        )
+    return f"Its closing price is kept, {ONE_LINE}: the line as corrected is compared with it."
 
 
 def _legs_priced(bet: Bet) -> bool:

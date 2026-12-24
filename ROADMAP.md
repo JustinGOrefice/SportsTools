@@ -1700,11 +1700,13 @@ approved first:
   which knew a bet by its number and when it was placed, knows it by its side too, so it
   reads that price again if it looks at the log, every five minutes, before kickoff. A
   parlay's price is made of its legs', so only its book clears theirs. Three things were
-  Claude's choices while building: the answer says the price was kept; a line taken out
-  of a bet not matched to its game, which can do without it, keeps the price too, and the
-  answer says the bet has no closing-line value until it has its line again; and the
-  watch leaves a main spread's or total's line out of a bet's side, so a line corrected
-  does not make it a new bet to the watch.
+  Claude's choices while building: the answer says the price was kept, and for a price
+  imported without its closing line, that only the prices are compared, since there is no
+  closing line to compare the bet's with; a line taken out of a bet not matched to its
+  game, which can do without it, keeps the price too, and the answer says the bet has no
+  closing-line value until it has its line again; and the watch leaves a main spread's or
+  total's line out of a bet's side, so a line corrected does not make it a new bet to the
+  watch.
 - A bet matched to its game was placed before kickoff, so a time after it is refused, as is
   a time still to come. A bet in the owner's own words can have been placed in play.
 - The form sends the version of the bet the page showed, as settling and removing do, and

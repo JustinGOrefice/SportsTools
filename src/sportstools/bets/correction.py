@@ -10,9 +10,10 @@ bet's when a book lists him on more than one, so a line corrected clears theirs 
 A game's main spread or total keeps its price when its line is corrected, as the owner chose
 on 2026-12-23. The book lists one closing line for each side, which is read whatever the
 bet's line, and the bet's line is compared with it as the bet now has it
-(`closing.line_gain`), so the price kept gives what reading it again would. A bet's odds,
-stake, boost, time placed and note are not part of what the price was read for, so
-correcting one keeps it too.
+(`closing.line_gain`), so a price the tool read gives what reading it again would. A price
+imported without its closing line has none to compare the bet's with, so only the prices
+are compared, before the correction and after. A bet's odds, stake, boost, time placed and
+note are not part of what the price was read for, so correcting one keeps it too.
 """
 
 from collections.abc import Callable

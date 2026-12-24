@@ -2051,6 +2051,11 @@ LINELESS = (
     "Its closing price is kept, since the book lists one closing line for each side of a main "
     "spread or total, but the bet has no closing-line value until it has its line again."
 )
+PRICE_ONLY = (
+    "Its closing price is kept, since the book lists one closing line for each side of a main "
+    "spread or total, but it has no closing line to compare the line with, so only the prices "
+    "are compared."
+)
 
 
 def test_a_closing_price_stays_unless_the_bet_moves_to_another_side(
@@ -2158,6 +2163,33 @@ def test_a_main_spread_whose_line_is_taken_out_keeps_its_closing_price_for_the_l
     value = closing_value(relined)
     assert value is not None
     assert value.line_gain == 3.5
+
+
+def test_a_main_spread_imported_without_its_closing_line_keeps_its_price_compared_alone(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Imported with a closing price but not the line it closed at.
+    close = {"closing_odds": -115, "closing_seen": THURSDAY}
+    logged = open_bet(event="Cowboys at Chiefs", event_id=None, **close)
+    write_log(settings.bets_file, [logged])
+
+    codes = [bets("edit", "1", "--point", "-3")]
+    said = capsys.readouterr().out.splitlines()[1:]
+    (relined,) = read_log(settings.bets_file)
+    codes.append(bets("edit", "1", "--clear", "point"))
+    said_lineless = capsys.readouterr().out.splitlines()[1:]
+
+    assert codes == [0, 0]
+    assert said == ["    Line: -3, in place of -6.5.", PRICE_ONLY, kept_row(settings)]
+    assert (relined.closing_odds, relined.closing_point) == (-115, None)
+    # There is no closing line to set either line against, so the prices alone are
+    # compared, as before the correction.
+    value = closing_value(relined)
+    assert value is not None
+    assert value.line_gain == 0.0
+    assert value == closing_value(logged)
+    # Without its line, the bet has none to compare whatever the close has.
+    assert said_lineless[1] == LINELESS
 
 
 @pytest.mark.parametrize(
