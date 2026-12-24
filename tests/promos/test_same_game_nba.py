@@ -1,7 +1,6 @@
 """Same-game parlays of an NBA game's sides and total, measured without past spreads and
 totals. Every game and price here is made up."""
 
-import math
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 
@@ -22,7 +21,7 @@ from sportstools.promos.report import (
     money,
     render_text,
 )
-from sportstools.promos.same_game import Band, at_likely_price, chance, check, side_total_band
+from sportstools.promos.same_game import at_likely_price, chance, check, side_total_band
 from tests.promos.builders import (
     KICKOFF,
     NOW,
@@ -48,19 +47,15 @@ from tests.promos.test_same_game_college import (
 
 LOCAL_NOW = NOW.astimezone(ZoneInfo("America/New_York"))
 
-# The parlays of an NBA side with the total that are listed: a spread with either total, and
-# a moneyline with the one that winning leans to. The favourite's moneyline beside its own
-# spread wins as the spread does, and the underdog's beside its own as the moneyline does.
+# The parlays of an NBA side with the total that are listed: the favourite's side with the
+# over and the underdog's with the under, by a spread, a moneyline or both.
 LISTED = frozenset(
     {
         "favourite covers, over",
-        "favourite covers, under",
-        "underdog covers, over",
         "underdog covers, under",
         "favourite wins, over",
         "underdog wins, under",
         "favourite wins and covers, over",
-        "favourite wins and covers, under",
         "underdog wins and covers, under",
     }
 )
@@ -73,12 +68,10 @@ LINKED = (
 FOUND = (
     "    Over all five seasons together, though, the favourite won with the over a little more "
     "often than unlinked. The later seasons agreed, but the earlier fit was within two errors of "
-    "unlinked, so it is not counted. So a moneyline goes with the total only as the "
-    "favourite's with the over or the underdog's with the under, at the unlinked chance, "
-    "which is likelier to be a little low than high. Covering a spread went the same way, but "
-    "by too little to tell from unlinked, so a spread goes with either total, and so does the "
-    "favourite's moneyline beside its own spread. Their chance may be a little high for the "
-    "favourite's side with the under, or the underdog's with the over."
+    "unlinked, so it is not counted. Covering a spread went the same way, by too little to "
+    "tell from unlinked. So a side goes with the total only as the favourite's with the over "
+    "or the underdog's with the under, at the unlinked chance, which is likelier to be a "
+    "little low than high."
 )
 NO_NARROW_WIN = (
     "    In the NBA the favourite's moneyline with the underdog's spread is not listed: that "
@@ -97,35 +90,22 @@ MEASURED = (
 TRY_THE_NEXT = "    If the app will not combine a moneyline with a spread, try the next one."
 
 
-def test_the_nba_has_one_unlinked_band_where_only_winning_leans() -> None:
+def test_the_nba_has_one_unlinked_band_that_leans_to_the_over() -> None:
     bands = [side_total_band(game(NBA), point) for point in (None, 2.5, -30.5)]
     (only,) = same_game.SIDE_TOTAL_LINKS[NBA]
 
     # One band for every spread, so none has to be read to list a moneyline with the total.
     assert bands == [only, only, only]
-    assert (only.link, only.lean, only.winning, only.moneyline) == (0.0, 0, 1, True)
+    assert (only.link, only.lean, only.moneyline) == (0.0, 1, True)
     assert NBA in same_game.MEASURED_SPORTS
     assert NBA not in same_game.PROP_SPORTS
     assert NBA not in same_game.NARROW_WIN_SPORTS
 
 
-def test_winning_leans_as_covering_does_unless_it_is_given_apart() -> None:
-    leaning = Band(10.0, 0.0, lean=-1)
-    linked = Band(math.inf, 0.3)
-    apart = Band(math.inf, 0.0, winning=1)
-
-    assert (leaning.winning, linked.winning) == (-1, 1)
-    assert (apart.lean, apart.winning) == (0, 1)
-    with pytest.raises(ValueError, match="winning leans"):
-        Band(10.0, 0.0, winning=2)
-
-
 @pytest.mark.parametrize(
     ("point", "win"), [(-1.5, 0.55), (-6.5, 0.7), (-12.5, 0.85), (-17.5, 0.93)]
 )
-def test_a_moneyline_goes_only_with_the_total_that_winning_leans_to(
-    point: float, win: float
-) -> None:
+def test_a_side_goes_only_with_the_total_the_nba_leans_to(point: float, win: float) -> None:
     legs = Legs(game(NBA, point), point=point, win=win)
     pairs = side_with_total(legs)
     found = {
@@ -191,7 +171,8 @@ def one(entry: ParlayBoost, *games: Event) -> Recommendation:
 def test_an_nba_parlay_says_how_it_was_measured_and_credits_the_data() -> None:
     lines = report_lines(or_more(2, boost=50, max_stake=25), {NBA: [hoops(1, NBA)]})
 
-    assert "    1. Away Team +6.5 + Over 145.5" in lines
+    # The underdog's points with the over would be worth more, and are not listed.
+    assert "    1. Home Team -6.5 + Over 145.5" in lines
     assert "    2. Home Team moneyline + Home Team -6.5 + Over 145.5" in lines
     said = notes(lines)
     assert said[:4] == [LINKED, FOUND, NO_NARROW_WIN, MEASURED]
@@ -328,9 +309,9 @@ def test_an_nba_boost_with_no_pair_to_list_says_which_are_left_out() -> None:
     assert found.same_game == ()
     assert found.remarks == (
         optimizer.NO_SAME_GAME,
-        "In the NBA a moneyline goes with the total only as the favourite's with the over or "
-        "the underdog's with the under, though the favourite's beside its own spread goes with "
-        "either. The favourite's moneyline with the underdog's spread is never listed.",
+        "In the NBA a side goes with the total only as the favourite's with the over or the "
+        "underdog's with the under. The favourite's moneyline with the underdog's spread is "
+        "never listed.",
     )
 
 

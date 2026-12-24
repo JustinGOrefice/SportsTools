@@ -144,9 +144,9 @@ LEFT_OUT = {
         "with the underdog's spread is never listed."
     ),
     NBA: (
-        "In the NBA a moneyline goes with the total only as the favourite's with the over or "
-        "the underdog's with the under, though the favourite's beside its own spread goes with "
-        "either. The favourite's moneyline with the underdog's spread is never listed."
+        "In the NBA a side goes with the total only as the favourite's with the over or the "
+        "underdog's with the under. The favourite's moneyline with the underdog's spread is "
+        "never listed."
     ),
 }
 # Why none is listed for a sport other than those in `MEASURED_SPORTS`.
