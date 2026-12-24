@@ -564,7 +564,9 @@ is no longer counted as a rival
   manages and that has players. A team with an owner or a co-owner in Sleeper's rosters
   call is managed: co-owners count, as they already do when the tool finds the owner's own
   team. Sleeper's API documentation, read on 2026-12-21, does not say how it shows a team
-  nobody manages, so a roster with no `owner_id` and no `co_owners` is taken as one.
+  nobody manages, so a roster with no `owner_id` and no `co_owners` is taken as one. Nor
+  does it show `co_owners`, which comes in the answer to a call that it documents. The owner
+  chose on 2026-12-23 to keep using it.
 - The bid's line says "No other team with players and a manager has more than $5 left.",
   and the notes and the README say the same.
 
@@ -1552,8 +1554,9 @@ before the 1 PM games reads injury statuses minutes old:
 - It keeps Sleeper's rule: never two fetches within 24 hours, whoever made the last. A fetch
   later in the day than the set time, by a retry or by another command, is followed by one
   24 hours after it, so that a day of games almost always has a list under a day old. The
-  owner chose on 2026-12-21 to move the time back with one gap longer than 24 hours, which
-  the watch takes on a Tuesday or a Wednesday, the days without games most weeks.
+  time is moved back with one gap longer than 24 hours, which the watch takes on a Tuesday
+  or a Wednesday, the days without games most weeks. It was built that way on 2026-12-21,
+  and the owner chose on 2026-12-23 to keep it.
 - The watch keeps the time of its next fetch in the cache, and until then every other
   command reads the cache's copy, even one over a day old, rather than fetch the list itself.
   Without that, the review found, opening the web app on a Tuesday evening and again on the
@@ -2023,7 +2026,8 @@ stays at 2.8. By distance: under 5 points 2.0 (72 lines), 5 to 10 points 6.5 (10
 missed by 4.2. So `MAX_ESTIMATE_GAP` went from 10 to 20 points.
 
 Still open on #83: the bonus bet's 70%. Since 2026-12-21 the bets report measures the
-owner's own bonus bets (Phase 6), and the 70% stays until enough of them are in. The smart
+owner's own bonus bets (Phase 6), and the owner chose on 2026-12-23 to keep the 70% until
+they say that enough of them are in. The smart
 bets count a prop's line with one side by the same estimate since
 [#80](https://github.com/JustinGOrefice/SportsTools/issues/80), as Phase 6 records.
 
@@ -3434,10 +3438,12 @@ promotions ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)):
   says what a closing price takes. A parlay whose leg's line moved is counted as moved,
   as its bet's line says.
 
-The owner decided that the section changes nothing yet: the promotions keep the 70% until
-enough bonus bets are in. The owner also decided to leave bonus bets out of the closing-line
-value's average edge at the closing fair chance. That edge is the expected profit on a stake
-of the owner's own money, and a bonus bet's win pays without its stake, so it misstates one.
+The section changes nothing yet: the promotions keep the 70%, as the owner chose on
+2026-12-23, until the owner says that enough bonus bets are in. Bonus bets are left out of
+the closing-line value's average edge at the closing fair chance. It was built that way on
+2026-12-21, and the owner chose on 2026-12-23 to keep it. That edge is the expected profit
+on a stake of the owner's own money, and a bonus bet's win pays without its stake, so it
+misstates one.
 Its price is still compared with the close like any other bet's, and the closing-line value
 says how many bonus bets the edge leaves out, or that there is no edge to give when only
 bonus bets have a closing fair chance.
@@ -4389,7 +4395,8 @@ Rookie picks in the values and the trade analyzer were built on 2026-12-23
   has kicked off whatever Sleeper lists. Picks already made in a draft under way are left out,
   which takes a call for that draft's picks.
 - **How many rounds.** Sleeper sends the number in a league's settings and does not document it,
-  so it is read as something that may be missing. Without it the league's latest draft of ten
+  so it is read as something that may be missing. The owner chose on 2026-12-23 to keep using
+  it, since the call it comes from is documented. Without it the league's latest draft of ten
   rounds or fewer gives it, and with neither no pick is valued and the values say why. Ten is a
   judgement: a league's first draft fills whole rosters, and a rookie draft has a few rounds.
 - **A pick's number** in the draft is known once the draft's order is set, in a linear draft or
@@ -4518,7 +4525,7 @@ owner. Merged is not deployed: Phase 4 records what went to the server.
 | [#76](https://github.com/JustinGOrefice/SportsTools/issues/76) | A two-week playoff round (#87), its score so far and projected total (#106), kept in view in both weeks (#198), and start/sit's words for a team without a playoff game (#211) | The game against the median; best-ball leagues; a check against past seasons, which needs opponents in the backtest; a run of the round's lines against the owner's leagues | Nothing |
 | [#77](https://github.com/JustinGOrefice/SportsTools/issues/77) | Sleeper's documentation read: it names no tiebreaker, division or seeding, so points stay the only tiebreaker and a league with divisions stays left out, with its reason (#205). The owner struck seeding a league with divisions from the issue on 2026-12-22, since nothing documents it | A check of a league that plays a median game against Sleeper's standings, once one is at hand: none of the owner's leagues plays one | Whether to wait for such a league or look for one sooner |
 | [#82](https://github.com/JustinGOrefice/SportsTools/issues/82) | The league's last playoff week (#103), injured free agents worth stashing (#144), moves made together with no shared drop or open spot (#203), and bids held to a dollar over the richest rival with a manager, lifted in the last week, each from the whole budget, with the order Sleeper settles claims in (#199, #210, #212); what every waiver claim in a league went for, with the next bid, in the review of the waiver moves (#242) | Depth, a player's worth as injury cover; the use of what claims have gone for in the bids suggested; what a waiver priority is worth without a budget. Whether a free agent is on waivers stays out while Sleeper's API does not say | Nothing |
-| [#83](https://github.com/JustinGOrefice/SportsTools/issues/83) | The one-sided prop estimate measured again and held to 20 points from the main line (#109, #112); what the logged bonus bets returned and were worth at the close, with counts and margins (#206), and each one's own closing line in the same terms (#233) | Nothing to build | Parked by the owner: the 70% stays until the log holds enough bonus bets, and the owner first settles what counts as enough |
+| [#83](https://github.com/JustinGOrefice/SportsTools/issues/83) | The one-sided prop estimate measured again and held to 20 points from the main line (#109, #112); what the logged bonus bets returned and were worth at the close, with counts and margins (#206), and each one's own closing line in the same terms (#233) | Nothing to build | Parked: the owner chose on 2026-12-23 to keep the 70% until they say that the log holds enough bonus bets. What counts as enough is not settled |
 | [#188](https://github.com/JustinGOrefice/SportsTools/issues/188) | A boost for a sport other than the NFL says why no same-game parlay is listed (#204); the sources the owner accepted for college sides and totals, and SportsDataverse's box scores (#207); same-game parlays of college basketball and college football games, two or three legs from a game's moneyline, spread and total, measured on those sources, listing only the sides with the total that a band's lean makes likelier (#219); same-game parlays of NBA games, measured on Bet Better's win chances and a typical total for want of past lines, a weaker method the owner agreed to, and what a boost on 3 legs of one game is worth (#236) | Nothing to build now. SGP+ and SGPx moved to their own issue, #223, as the owner chose on 2026-12-22 | NBA player props need past lines, or a measurement of their own, and paid data is parked by the owner. Measuring the NBA's links, and the college links as the owner said yes to on 2026-12-22, again on closing lines waits for a documented source of them to be allowed: the one found is paid. College player props are not offered in Pennsylvania, so none are planned ("Pennsylvania and college player props") |
 | [#189](https://github.com/JustinGOrefice/SportsTools/issues/189) | The data sources recorded: SportsDataverse's play-by-play and Bet Better's pre-game win chance, NBA 2021-22 to mid-March 2026 (#207); Early Win on NBA moneylines, `kind = "early_win"` with a lead of 5 to 20 points, valued from the measured chance of leading by it and still losing, with its hedge, its report lines and the Promotions form (#216) | Nothing to build now. Other sports were not measured, so none is valued, and a lead under 5 or over 20 points is refused | Paid play-by-play, parked by the owner. Should Early Win be measured again once SportsDataverse's rollback copy of the NBA play-by-play is gone, what replaces it is the owner's to pick |
 | [#190](https://github.com/JustinGOrefice/SportsTools/issues/190) | Nothing yet | A promotion kind with its reward's worth; if the reward turns on leading the night, that chance across the night's games; its report line and form | King of the Court's terms, copied from See Details the next time it runs: everything waits on them |
@@ -5500,8 +5507,14 @@ Settled by the owner on 2026-12-23:
 | An NBA spread with the total ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)) | Only the favourite's with the over or the underdog's with the under, as in the college bands that lean |
 | Two kinds of college parlay that were left out ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)) | Fixed to focus on the best parlay: football's favourite winning by less than the points, and basketball's moneyline with the total from 10 to 15 points |
 | Logging a recommended bet ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)) | A button under each play and its hedge, with the odds and the stake the owner's to change |
+| What a bonus bet counts at ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)) | 70% of its face value, until the owner says that enough bonus bets are logged |
+| Bonus bets in the average edge against the closing line ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)) | Left out, and the report says how many |
+| Bringing the player list's daily fetch back to 11:40 AM ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)) | One wait longer than 24 hours, on a Tuesday or a Wednesday |
+| Two fields that Sleeper's documentation does not show, `co_owners` and `draft_rounds` | Both kept: they come from endpoints it documents |
 
-Phase 2 has the first, "Player values" the next two, Phase 5 the NBA's and Phase 4 the last.
+Phase 2 has the first, "Player values" the next two, Phase 5 the same-game parlays', Phase 4
+the button and the player list's fetch, Phase 6 the bonus bets', and Phase 3 and "Player
+values" the two Sleeper fields.
 
 Still open:
 
