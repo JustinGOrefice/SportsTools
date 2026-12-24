@@ -626,7 +626,7 @@ def test_the_first_target_is_the_best_move_for_the_roster_as_it_is() -> None:
 def test_a_player_picked_up_by_a_move_above_is_never_its_drop() -> None:
     able = player("Able", "WR", 2.0)
     spare, cover = player("Spare", "WR", 11.0), player("Cover", "WR", 2.0)
-    wire = player("Wire", "WR", 17.5)
+    wire = player("Wire", "WR", 12.5)
 
     advice = find_targets(
         one_receiver_team(able),
@@ -639,9 +639,43 @@ def test_a_player_picked_up_by_a_move_above_is_never_its_drop() -> None:
         open_spots=1,
     )
 
-    # Spare takes the open spot and Cover drops Able. Wire would then add 6.5 points this
+    # Spare takes the open spot and Cover drops Able. Wire would then add 1.5 points this
     # week in place of Spare, but Spare is picked up above, so Wire has nobody to drop.
+    # Wire first and then Cover would add about 1.5 points more than Spare and Cover,
+    # which is too close to call, so the moves stay as found one at a time.
     assert targets(advice) == [("Spare", None), ("Cover", "Able")]
+
+
+def test_two_moves_that_add_clearly_more_together_are_listed_first() -> None:
+    able = player("Able", "WR", 2.0)
+    spare, cover = player("Spare", "WR", 11.0), player("Cover", "WR", 2.0)
+    wire = player("Wire", "WR", 17.5)
+
+    every = weeks(
+        [able, spare, cover, wire],
+        [next_week(able), next_week(spare, 10.0), next_week(cover, 17.0), next_week(wire, 3.0)],
+    )
+
+    advice = find_targets(
+        one_receiver_team(able), ["Spare", "Cover", "Wire"], every, BEFORE, open_spots=1
+    )
+    one_at_a_time = find_targets(
+        one_receiver_team(able), ["Spare", "Cover"], every, BEFORE, open_spots=1
+    )
+
+    # Spare adds most alone, 17 points over the two weeks, and Cover then adds 7 in place of
+    # him next week: 24. Wire adds less alone, 16.5, but Cover then adds 14 in his place:
+    # 30.5. Each loses a little to the chance its starter misses next week.
+    assert targets(one_at_a_time) == [("Spare", None), ("Cover", "Able")]
+    assert targets(advice) == [("Wire", None), ("Cover", "Able")]
+    first, second = advice.targets
+    more = first.total + second.total - sum(target.total for target in one_at_a_time.targets)
+    assert more == pytest.approx(6.5, abs=1.0)
+    assert first.reasons[0] == (
+        f"Listed first with move 2: together they add {more:.1f} points more than adding "
+        "Spare and the best move after it."
+    )
+    assert second.reasons[0] == "Counted with move 1 made first."
 
 
 def test_a_move_that_adds_nothing_once_the_ones_above_are_made_is_left_out() -> None:
