@@ -14,6 +14,7 @@ from datetime import datetime, timedelta
 from sportstools.api.command import ENV_FILE, SHADOWED, write_env
 from sportstools.config import Settings
 from sportstools.lineup.alerts import AlertReport, GameWeek
+from sportstools.projections.line_source import with_week_one_lines
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.nflverse import ATTRIBUTION, load_dataset, load_schedule
 from sportstools.projections.outlook import Projector
@@ -238,7 +239,8 @@ class Leagues:
                 cache_dir = self.settings.cache_dir
                 seasons = [games.season - 1, games.season]
                 dataset = load_dataset(seasons, cache_dir / "nflverse", FileCache(cache_dir))
-            source = build_source(self.source or self.settings.projection_source, dataset)
+            built = build_source(self.source or self.settings.projection_source, dataset)
+            source = with_week_one_lines(built, dataset, self.settings.data_dir)
             context = Week(
                 client,
                 user,

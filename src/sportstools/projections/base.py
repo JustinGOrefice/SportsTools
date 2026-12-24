@@ -12,7 +12,38 @@ far a source's past projections missed: see `spread.py`.
 
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, field
-from typing import Protocol
+from datetime import datetime
+from typing import Literal, Protocol
+
+# Where a projection from betting lines took a player's touchdowns from: the price of his
+# scoring one, or his position's rate for the yards his lines give him.
+TouchdownsFrom = Literal["price", "yards"]
+
+
+@dataclass(frozen=True)
+class LineBasis:
+    """What a week-1 projection from betting lines rests on: see `projections/lines.py`.
+
+    Neither such a projection nor its spread has been checked on past seasons.
+    """
+
+    # When the reads whose prices it uses were made, oldest first.
+    read_at: tuple[datetime, ...]
+    # The oldest time a book had last changed a line it uses. None when no book said.
+    oldest_line: datetime | None
+    # The books behind each market it uses, as (market, books) pairs in the markets' order.
+    books: tuple[tuple[str, tuple[str, ...]], ...]
+    # The families of statistics no book priced, which his position's averages fill at the
+    # scale of the ones priced: "passing", "rushing" or "receiving".
+    filled: tuple[str, ...] = ()
+    # Where his touchdowns came from. None for a kicker, who scores none.
+    touchdowns: TouchdownsFrom | None = None
+    # Whether he was listed questionable at every read it uses, so its prices knew it.
+    questionable: bool = False
+
+    def books_for(self, market: str) -> tuple[str, ...]:
+        """The books behind one market. Empty when it uses none."""
+        return next((books for key, books in self.books if key == market), ())
 
 
 @dataclass(frozen=True)
@@ -33,6 +64,9 @@ class StatProjection:
     # those chances add to each of his statistics.
     covering: tuple[str, ...] = ()
     covering_stats: Mapping[str, float] = field(default_factory=dict)
+    # What it rests on, when it comes from the betting lines on his game and not from past
+    # games: in week 1, for a player the projections have no game of.
+    lines: LineBasis | None = None
 
 
 @dataclass(frozen=True)

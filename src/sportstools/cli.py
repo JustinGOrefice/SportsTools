@@ -56,6 +56,7 @@ from sportstools.odds.models import FEATURED_MARKETS, SPORT_WIDE_MARKETS, ListsC
 from sportstools.odds.pa_markets import MarketsListError, load_pa_markets
 from sportstools.odds.the_odds_api import NFL, KeepsPrices
 from sportstools.places import COMMANDS
+from sportstools.projections.line_source import with_week_one_lines
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.nflverse import (
     ATTRIBUTION,
@@ -720,8 +721,10 @@ def week_context(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passed on
     over: bool = False,
 ) -> Week:
     """What a command that looks at one week shares. `over` says that no week of the season
-    is left."""
-    source = build_source(args.source or settings.projection_source, dataset)
+    is left. Week 1's projections are filled from the record of its betting lines in the
+    data directory, for the players the projections leave out."""
+    built = build_source(args.source or settings.projection_source, dataset)
+    source = with_week_one_lines(built, dataset, settings.data_dir)
     return Week(
         client,
         user,
@@ -799,7 +802,8 @@ def run(
         return 0
     year = int(season)
     source = args.source or settings.projection_source
-    past = past_weeks(read_dataset(settings, dataset, year), year, source, args.week)
+    found = read_dataset(settings, dataset, year)
+    past = past_weeks(found, year, source, args.week, lines_dir=settings.data_dir)
     return run_review(args, client, user, lineups, past)
 
 

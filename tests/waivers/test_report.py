@@ -1,8 +1,10 @@
 from dataclasses import replace
+from pathlib import Path
 
 from sportstools.lineup.report import html_prose
 from sportstools.places import COMMANDS, WEB_APP
 from sportstools.projections.baseline import Baseline
+from sportstools.projections.line_source import LineFilled
 from sportstools.projections.model import UsageModel
 from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
 from sportstools.sleeper.models import League
@@ -118,6 +120,18 @@ def test_the_notes_say_what_the_source_of_the_projections_is_slow_to_notice() ->
     assert model == tuple(MODEL_ROLE_NOTE if note == ROLE_NOTE else note for note in FOOTNOTES)
     assert ROLE_NOTE in FOOTNOTES
     assert ROLE_NOTE not in model
+
+
+def test_week_one_s_lines_do_not_change_what_the_footnotes_say_of_the_source(
+    tmp_path: Path,
+) -> None:
+    dataset = standard_dataset()
+
+    baseline = footnotes_for(LineFilled(Baseline(dataset), dataset, tmp_path), COMMANDS)
+    model = footnotes_for(LineFilled(UsageModel(dataset), dataset, tmp_path), COMMANDS)
+
+    assert baseline == FOOTNOTES
+    assert model == tuple(MODEL_ROLE_NOTE if note == ROLE_NOTE else note for note in FOOTNOTES)
 
 
 def test_the_page_names_the_backtest_page_where_the_command_line_names_the_command() -> None:

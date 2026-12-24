@@ -17,6 +17,7 @@ from sportstools.lineup.advice import Advice, BenchCall, Call, Change, Move, Sta
 from sportstools.lineup.freshness import DataAge
 from sportstools.places import COMMANDS, Places, capital
 from sportstools.projections.base import ProjectionSource
+from sportstools.projections.line_source import underlying
 from sportstools.projections.model import UsageModel
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.projections.outlook import QUESTIONABLE_NOTE, PlayerOutlook
@@ -62,8 +63,9 @@ NOTES = _notes(COMMANDS, BASELINE_NOTE)
 
 
 def source_note(source: ProjectionSource) -> str:
-    """What the source of the projections does not know, the last of the notes."""
-    return MODEL_NOTE if isinstance(source, UsageModel) else BASELINE_NOTE
+    """What the source of the projections does not know, the last of the notes. Week 1's
+    lines, which fill only the players it leaves out, do not change what it is."""
+    return MODEL_NOTE if isinstance(underlying(source), UsageModel) else BASELINE_NOTE
 
 
 def notes_for(source: ProjectionSource, places: Places) -> tuple[str, ...]:

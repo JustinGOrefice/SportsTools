@@ -9,8 +9,10 @@ The command line calls this, and the web service can call the same function.
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 from sportstools.backtest.replay import graded_weeks, replay_season
+from sportstools.projections.line_source import lines_factory
 from sportstools.projections.models import Dataset, GameLog
 from sportstools.projections.sources import source_factory
 from sportstools.review.lineups import Idle, WeekReview, review_week
@@ -117,13 +119,24 @@ class Past:
     weeks: Sequence[int]
     # The projection source the tool's lineups come from, by its name.
     source: str
+    # The data directory, whose record of week 1's betting lines fills week 1's projections
+    # for the players the source leaves out, as the weekly commands showed them. None to
+    # replay the source alone.
+    lines_dir: Path | None = None
 
 
-def past_weeks(dataset: Dataset, season: int, source: str, week: int | None = None) -> Past:
+def past_weeks(
+    dataset: Dataset,
+    season: int,
+    source: str,
+    week: int | None = None,
+    *,
+    lines_dir: Path | None = None,
+) -> Past:
     """The finished weeks of a season, to review them all or only the one asked for."""
     finished = graded_weeks(dataset, season)
     weeks = [number for number in finished if week is None or number == week]
-    return Past(dataset, season, finished, weeks, source)
+    return Past(dataset, season, finished, weeks, source, lines_dir)
 
 
 def review_team(
@@ -141,7 +154,8 @@ def review_team(
     if league.settings.best_ball:
         return TeamReview(entry, (), BEST_BALL)
     dataset, season = past.dataset, past.season
-    replayed = replay_season(dataset, season, league.scoring, source=source_factory(past.source))
+    factory = lines_factory(source_factory(past.source), past.lines_dir)
+    replayed = replay_season(dataset, season, league.scoring, source=factory)
     projected = {
         week.week: {player.player_id: player for player in week.players} for week in replayed
     }

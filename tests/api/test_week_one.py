@@ -17,6 +17,9 @@ from fastapi.testclient import TestClient
 from sportstools.api import engine as engine_module
 from sportstools.api.engine import Engine
 from sportstools.backtest.command import standard_rules
+from sportstools.projections.baseline import Baseline
+from sportstools.projections.line_source import LineFilled, underlying
+from sportstools.projections.lines import RECEIVING_YARDS
 from sportstools.projections.nflverse import DUE_MAX_AGE
 from tests.api.builders import FROM_APP, Recorder, leagues_from, make_client, make_settings
 from tests.fakes import LEAGUE_ID
@@ -36,6 +39,8 @@ from tests.new_season import (
     opening_night_sleeper,
     schedule_rows,
 )
+from tests.projections.line_records import READ, over_under, priced, read, record, write
+from tests.projections.line_records import game as line_game
 
 LEAGUE = f"/api/leagues/{LEAGUE_ID}"
 GAIN = "Projected points: 55.2 now, 65.3 with these changes (+10.1)."
@@ -112,6 +117,53 @@ def test_each_weekly_page_answers_from_last_season_s_games(path: str, client: Te
     assert (page["season"], page["week"]) == (SEASON, 1)
     assert part(page) == expected
     assert page["notes"].count(NOTE) == (0 if path == ALERTS else 1)
+
+
+@pytest.mark.parametrize("path", WEEKLY)
+def test_with_no_record_of_week_one_s_lines_each_page_is_the_same(
+    path: str, recorder: Recorder, nflverse: NflverseServer, tmp_path: Path
+) -> None:
+    # The projections are read through what fills week 1 from the record of its lines in
+    # the data directory, which holds none.
+    settings = make_settings(tmp_path, data_dir=tmp_path / "data")
+    engine = Engine(settings, clients=recorder.clients, clock=recorder.clock)
+    part, expected = WEEKLY[path]
+
+    page = make_client(engine).get(path).json()
+
+    assert part(page) == expected
+    assert page["notes"].count(NOTE) == (0 if path == ALERTS else 1)
+    source = engine._projector(SEASON).source
+    assert isinstance(source, LineFilled)
+    assert isinstance(underlying(source), Baseline)
+
+
+@pytest.mark.usefixtures("nflverse")
+def test_a_record_of_week_one_s_lines_kept_after_the_projections_were_built_is_read(
+    recorder: Recorder, tmp_path: Path
+) -> None:
+    settings = make_settings(tmp_path, data_dir=tmp_path / "data")
+    engine = Engine(settings, clients=recorder.clients, clock=recorder.clock)
+    source = engine._projector(SEASON).source
+    assert isinstance(source, LineFilled)
+    assert source.conversions(SEASON).read_at == ()
+
+    yards = over_under("Made Up Name", 50.5)
+    kept = record(line_game("KC", "DAL", read(priced("fanduel", RECEIVING_YARDS, yards))))
+    write(tmp_path / "data", kept, season=SEASON)
+
+    assert engine._projector(SEASON).source is source
+    assert source.conversions(SEASON).read_at == (READ,)
+    assert source.conversions(SEASON).games == {frozenset({"KC", "DAL"})}
+
+
+@pytest.mark.usefixtures("nflverse")
+def test_without_a_data_directory_the_projections_are_the_source_s_alone(
+    recorder: Recorder, tmp_path: Path
+) -> None:
+    engine = Engine(make_settings(tmp_path), clients=recorder.clients, clock=recorder.clock)
+
+    assert isinstance(engine._projector(SEASON).source, Baseline)
 
 
 @pytest.fixture

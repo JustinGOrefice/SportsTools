@@ -46,6 +46,29 @@ class BaselineConfig:
 FindGame = Callable[[str], Game | None]
 
 
+def position_averages(dataset: Dataset, season: int, week: int) -> dict[str, dict[str, float]]:
+    """Each position's average game before the week, back to the season before: every
+    statistic's total over the games its players played, by position and stat name.
+
+    Since each is a total over the same games, the ratio of two of them is a rate per unit,
+    such as a position's touchdowns per receiving yard. A statistic no player of the
+    position had is left out.
+    """
+    totals: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
+    games: dict[str, int] = defaultdict(int)
+    for player_id, logs in dataset.logs.items():
+        position = dataset.positions[player_id]
+        for log in logs:
+            if log.when < (season, week) and log.season >= season - 1:
+                games[position] += 1
+                for name, amount in log.stats.items():
+                    totals[position][name] += amount
+    return {
+        position: {name: total / games[position] for name, total in stats.items()}
+        for position, stats in totals.items()
+    }
+
+
 class Baseline:
     """Projects every player with past games, for any week the schedule covers.
 
@@ -114,19 +137,7 @@ class Baseline:
         return earlier[::-1][: self.config.max_games]
 
     def _position_averages(self, season: int, week: int) -> dict[str, dict[str, float]]:
-        totals: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
-        games: dict[str, int] = defaultdict(int)
-        for player_id, logs in self.dataset.logs.items():
-            position = self.dataset.positions[player_id]
-            for log in logs:
-                if log.when < (season, week) and log.season >= season - 1:
-                    games[position] += 1
-                    for name, amount in log.stats.items():
-                        totals[position][name] += amount
-        return {
-            position: {name: total / games[position] for name, total in stats.items()}
-            for position, stats in totals.items()
-        }
+        return position_averages(self.dataset, season, week)
 
     def _project_player(
         self,

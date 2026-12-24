@@ -1,6 +1,6 @@
 import pytest
 
-from sportstools.projections.baseline import Baseline, BaselineConfig
+from sportstools.projections.baseline import Baseline, BaselineConfig, position_averages
 from sportstools.projections.models import Dataset, Game, GameLog, Schedule
 from tests.fakes import game, log
 
@@ -206,3 +206,26 @@ def test_an_average_game_leaves_out_everything_about_one_week() -> None:
     assert average["1"].stats["rec_yd"] == pytest.approx(50.0)
     assert (average["1"].games, average["1"].opponent, average["1"].matchup) == (2, None, 1.0)
     assert average["2"].stats["rec_yd"] == pytest.approx(30.0)
+
+
+def test_a_positions_average_is_over_its_games_before_the_week_and_back_a_season() -> None:
+    logs = {
+        "1": [
+            log(10, "KC", "DAL", season=2024, rec_yd=500.0),
+            log(17, "KC", "DAL", season=2025, rec_yd=40.0, rec_td=1.0),
+            log(1, "KC", "DAL", rec_yd=60.0),
+            log(2, "KC", "DAL", rec_yd=900.0),
+        ],
+        "2": [log(1, "DAL", "KC", rec_yd=20.0)],
+        "3": [log(1, "DAL", "KC", rush_yd=70.0)],
+    }
+    found = dataset(logs, weeks(2), {"1": "WR", "2": "WR", "3": "RB"})
+
+    averages = position_averages(found, 2026, 2)
+
+    # Three WR games: 2025's and both of week 1's, so a total of each over three.
+    assert averages["WR"] == pytest.approx({"rec_yd": 40.0, "rec_td": 1.0 / 3.0})
+    assert averages["RB"] == pytest.approx({"rush_yd": 70.0})
+    assert position_averages(found, 2026, 1) == {
+        "WR": pytest.approx({"rec_yd": 40.0, "rec_td": 1.0})
+    }

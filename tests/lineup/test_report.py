@@ -1,6 +1,7 @@
 from dataclasses import replace
 from datetime import timedelta
 from html.parser import HTMLParser
+from pathlib import Path
 
 import pytest
 
@@ -25,6 +26,7 @@ from sportstools.lineup.report import (
 )
 from sportstools.places import COMMANDS, WEB_APP
 from sportstools.projections.baseline import Baseline
+from sportstools.projections.line_source import LineFilled
 from sportstools.projections.model import UsageModel
 from sportstools.sleeper.lineup import LeagueLineup
 from sportstools.sleeper.models import League
@@ -378,6 +380,16 @@ def test_the_notes_say_what_the_source_of_the_projections_does_not_know() -> Non
 
     baseline = notes_for(Baseline(dataset), COMMANDS)
     model = notes_for(UsageModel(dataset), COMMANDS)
+
+    assert baseline == NOTES
+    assert model == (*NOTES[:4], MODEL_NOTE)
+
+
+def test_week_one_s_lines_do_not_change_what_the_notes_say_of_the_source(tmp_path: Path) -> None:
+    dataset = standard_dataset()
+
+    baseline = notes_for(LineFilled(Baseline(dataset), dataset, tmp_path), COMMANDS)
+    model = notes_for(LineFilled(UsageModel(dataset), dataset, tmp_path), COMMANDS)
 
     assert baseline == NOTES
     assert model == (*NOTES[:4], MODEL_NOTE)

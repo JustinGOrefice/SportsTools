@@ -1,5 +1,6 @@
 """A season of lineups, read from a stand-in for Sleeper and replayed on made-up results."""
 
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -42,11 +43,12 @@ def review(
     dataset: Dataset | None = None,
     source: str = "baseline",
     week: int | None = None,
+    lines_dir: Path | None = None,
 ) -> SeasonReview:
     client = sleeper.client()
     user, _, leagues = fetch_leagues(client, "test_manager")
     lineups = fetch_lineups(client, user, leagues)
-    past = past_weeks(dataset or review_dataset(), 2026, source, week)
+    past = past_weeks(dataset or review_dataset(), 2026, source, week, lines_dir=lines_dir)
     return review_season(client, user, lineups, past)
 
 
@@ -111,6 +113,17 @@ def test_a_starter_who_scored_nothing_but_played_is_not_absent(sleeper: FakeSlee
 
     # With statistics for him, he is a starter like any other, and nobody is rated higher.
     assert [swap.absent for swap in week.tool_swaps] == [False]
+
+
+def test_the_review_keeps_the_data_directory_week_one_s_lines_are_in(tmp_path: Path) -> None:
+    assert past_weeks(review_dataset(), 2026, "baseline", lines_dir=tmp_path).lines_dir == tmp_path
+    assert past_weeks(review_dataset(), 2026, "baseline").lines_dir is None
+
+
+def test_with_no_record_of_week_one_s_lines_the_review_is_the_same(
+    sleeper: FakeSleeper, tmp_path: Path
+) -> None:
+    assert review(sleeper, lines_dir=tmp_path) == review(sleeper)
 
 
 def test_one_week_can_be_asked_for(sleeper: FakeSleeper) -> None:

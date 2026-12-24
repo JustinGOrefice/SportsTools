@@ -86,6 +86,7 @@ from sportstools.odds.metered import MeteredSource, Spent
 from sportstools.odds.pa_markets import PaMarkets, load_pa_markets
 from sportstools.odds.the_odds_api import ODDS_MAX_AGE, credit_cost
 from sportstools.places import WEB_APP
+from sportstools.projections.line_source import with_week_one_lines
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.nflverse import dataset_max_age, load_dataset, load_schedule
 from sportstools.projections.outlook import Projector
@@ -595,7 +596,8 @@ class Engine:
             leagues = client.leagues(user.user_id, str(year))
             league = next((found for found in leagues if found.league_id == league_id), leagues[0])
             source = self.settings.projection_source
-            past = past_weeks(self._projector(year).dataset, year, source, week)
+            dataset = self._projector(year).dataset
+            past = past_weeks(dataset, year, source, week, lines_dir=self.settings.data_dir)
             empty = SeasonReview(year, past.weeks, source, [])
             finished = list(past.finished)
             if not past.finished:
@@ -664,7 +666,8 @@ class Engine:
         with self._lock, self._clients(refresh) as client:
             user, seasons, year = self._review_season(client, username, season)
             source = self.settings.projection_source
-            past = past_weeks(self._projector(year).dataset, year, source)
+            dataset = self._projector(year).dataset
+            past = past_weeks(dataset, year, source, lines_dir=self.settings.data_dir)
             if not past.finished:
                 message = sentence(review_report.nothing_finished(past))
                 return RosterReview(None, year, seasons, message)
@@ -1332,7 +1335,11 @@ class Engine:
         return username
 
     def _projector(self, season: int) -> Projector:
-        """The projector for a season, built again once its data is due to be read again."""
+        """The projector for a season, built again once its data is due to be read again.
+
+        Its week 1 is filled from the record of the betting lines in the data directory, for
+        the players the projections leave out, read again whenever the file changes.
+        """
         now = self._clock()
         kept = self._projectors.get(season)
         if kept is not None:
@@ -1340,7 +1347,8 @@ class Engine:
             if now - kept[0] < max_age:
                 return kept[1]
         dataset = self._datasets([season - 1, season])
-        source = build_source(self.settings.projection_source, dataset)
+        built = build_source(self.settings.projection_source, dataset)
+        source = with_week_one_lines(built, dataset, self.settings.data_dir)
         projector = Projector(dataset, source=source)
         self._projectors[season] = (now, projector)
         return projector

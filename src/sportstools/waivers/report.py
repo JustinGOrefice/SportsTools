@@ -20,6 +20,7 @@ from sportstools.lineup.report import (
 )
 from sportstools.places import COMMANDS, Places, capital
 from sportstools.projections.base import ProjectionSource
+from sportstools.projections.line_source import underlying
 from sportstools.projections.model import UsageModel
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.sleeper.lineup import LeagueLineup
@@ -141,7 +142,7 @@ def footnotes_for(source: ProjectionSource, places: Places) -> tuple[str, ...]:
     """The waiver notes, with what the source of the projections is slow to notice, and the
     backtest named as `places` names it."""
     footnotes = _footnotes(places)
-    if not isinstance(source, UsageModel):
+    if not isinstance(underlying(source), UsageModel):
         return footnotes
     return tuple(MODEL_ROLE_NOTE if note == ROLE_NOTE else note for note in footnotes)
 
