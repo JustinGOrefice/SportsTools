@@ -714,16 +714,16 @@ counted for a kicker, so a backup kicker was worth nothing as cover:
   missed a later game when he had no special-teams snap in it, whatever the reason,
   including being released. nflverse has no kickers' snaps for 2012, so the measure runs
   from 2013 to 2025.
-- Over those seasons kickers missed 658 of 13,419 later games, about 38% as often as the
-  other positions would have: 1.4% a week ahead, rising to 12.2% fourteen weeks ahead
-  (`KICKER_MISS_CHANCES` in `waivers/cover.py`). That run did not map the moved teams' old
-  names, so it left out the Rams' kickers to 2015, the Chargers' to 2016 and the Raiders' to
-  2019 ("Teams that have moved", in Phase 7).
+- Over those seasons kickers missed 673 of 13,740 later games, about 38% as often as the
+  other positions would have: 1.4% a week ahead, rising to 12.3% fourteen weeks ahead
+  (`KICKER_MISS_CHANCES` in `waivers/cover.py`). The Rams', Chargers' and Raiders' kickers
+  count under today's names in the seasons before they moved ("Teams that have moved", in
+  Phase 7).
 - The sample does not settle one chance. The share moves a great deal by season, from
   0.3% of the later games in 2014 to 14% in 2024, far more than chance alone would give
-  over about 1,000 games a season. Fitted on 2013 to 2020, it expected 156 of the later
+  over about 1,000 games a season. Fitted on 2013 to 2020, it expected 159 of the later
   games in 2021 to 2025 to be missed, and 408 were; fitted on the odd seasons, it
-  expected 330 in the even ones, and 265 were. The owner chose on 2026-12-24 to count
+  expected 334 in the even ones, and 278 were. The owner chose on 2026-12-24 to count
   kickers at the chance over every season together, which likely counts recent seasons a
   little low.
 - A team's defense always plays, so it has no chance of missing a game, and a second
@@ -4050,9 +4050,16 @@ with today's code with the old names and the new:
   and 27,873 did. No chance kept moved by more than 0.0005, but three of them, to three
   places, moved by 0.001: five weeks ahead from 0.129 to 0.128, six from 0.140 to 0.141 and
   nine from 0.169 to 0.168. `MISS_CHANCES` in `src/sportstools/waivers/cover.py` and the
-  other positions' figures in Phase 3 are the new ones. The kickers' chances there (#260)
-  were measured without the mapping, so in the seasons before each moved these teams'
-  kickers were not counted, and `KICKER_MISS_CHANCES` is as that run gave it.
+  other positions' figures in Phase 3 are the new ones. The kickers' measure (#260) was run
+  first without the mapping. Run again with it on the kept files, its later games from 2013
+  to 2025 went from 13,419 to 13,740 and those missed from 658 to 673. Fitted on 2013 to
+  2020, it expects 159 of the later games in 2021 to 2025 to be missed, where it expected
+  156, and 408 were, as before. Fitted on the odd seasons, it expects 334 in the even ones,
+  and 278 were, where it was 330 and 265. No kicker's chance moved by more than 0.001, but
+  six of them, to three places, moved by 0.001: four weeks ahead from 0.046 to 0.045, seven
+  from 0.055 to 0.054, ten from 0.067 to 0.068, eleven from 0.092 to 0.091, twelve from
+  0.104 to 0.103 and fourteen from 0.122 to 0.123. `KICKER_MISS_CHANCES` and the kickers'
+  figures in Phase 3 are the new ones.
 - `scripts/week_one_spread.py` reads nflverse through `load_dataset`, so it now counts these
   teams' players, but its run on 2026-12-24, in Phase 2, did not. Its measure of the players,
   taken again from the replays above, gives Phase 2's figures with the old names. With the

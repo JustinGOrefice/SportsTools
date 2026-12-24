@@ -27,7 +27,8 @@ def test_the_chances_never_fall_further_ahead() -> None:
     ("position", "ahead", "chance"),
     [
         ("K", 1, 0.014),
-        ("K", 14, 0.122),
+        ("K", 4, 0.045),
+        ("K", 14, 0.123),
         ("K", 20, KICKER_MISS_CHANCES[-1]),
         ("K", 0, 0.0),
         ("QB", 1, 0.055),

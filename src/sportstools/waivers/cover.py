@@ -34,13 +34,12 @@ absences give squared, so two absences are counted as unrelated.
 A kicker's chance was measured the same way (#260), with the kickers ranked among the 12
 starters by Sleeper's default kicking points, and a game missed when he had no
 special-teams snap in it. From 2013 to 2025 (nflverse has no kickers' snaps for 2012),
-over 13,419 later games, kickers missed 658, about 38% as often as the other positions
+over 13,740 later games, kickers missed 673, about 38% as often as the other positions
 would have. The share moves a great deal from season to season, from 0.3% of the later
 games in 2014 to 14% in 2024, and recent seasons ran above it: fitted on 2013 to 2020, it
-expected 156 of the later games in 2021 to 2025 to be missed, and 408 were. The owner
+expected 159 of the later games in 2021 to 2025 to be missed, and 408 were. The owner
 chose on 2026-12-24 to count kickers at the share over every season together, which
-likely counts them a little low. That run did not put the moved teams in today's names, so
-it left out the Rams' kickers to 2015, the Chargers' to 2016 and the Raiders' to 2019.
+likely counts them a little low.
 
 A team's defense always plays, so it has no chance of missing a game, and a second
 defense is worth nothing as cover. Defensive players were not measured, so no chance is
@@ -74,17 +73,17 @@ KICKER_MISS_CHANCES = (
     0.014,
     0.027,
     0.036,
-    0.046,
+    0.045,
     0.047,
     0.051,
-    0.055,
+    0.054,
     0.061,
     0.066,
-    0.067,
-    0.092,
-    0.104,
+    0.068,
+    0.091,
+    0.103,
     0.116,
-    0.122,
+    0.123,
 )
 
 # The positions the chance was measured for.
