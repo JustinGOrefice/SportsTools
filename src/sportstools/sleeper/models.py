@@ -33,9 +33,9 @@ TWO_WEEK_ROUNDS = 2
 RESEEDED = 1
 
 # What Sleeper's season type says before, during and after the regular season, the three its
-# documentation lists. That it says "off" between seasons, and that its week counts the
-# preseason's own weeks, are assumed: neither is documented, and no answer of Sleeper's has
-# shown either yet. Its week is taken as a week of the regular season only during it.
+# documentation lists. What it says between seasons, and how its week counts in the
+# preseason, are not documented, and no answer of Sleeper's has shown either yet. Its week is
+# read as a week of the regular season only during it.
 PRESEASON = "pre"
 REGULAR_SEASON = "regular"
 POSTSEASON = "post"
