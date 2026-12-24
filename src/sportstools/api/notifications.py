@@ -3,8 +3,10 @@
 Each device that turns them on is kept in the store, and the watches send to it: the alerts
 watch the lineup alerts (`push/watch.py`), and the digest watch each week's digest
 (`push/digest_watch.py`). So the service itself only adds, takes out and tests a device.
-Like every path under /api, these need the login when the service asks for one, so only the
-owner's own devices can be added.
+A test keeps to a push service's wait, as the watches do (`push/at_once.py`): a device whose
+push service asked to be sent nothing before a time still to come is not sent it, and the
+answer says when the wait ends. Like every path under /api, these need the login when the
+service asks for one, so only the owner's own devices can be added.
 """
 
 import time
@@ -16,6 +18,8 @@ import httpx
 from sportstools.api import schemas
 from sportstools.api.engine import CannotError, EngineError
 from sportstools.config import Settings
+from sportstools.promos.models import PENNSYLVANIA
+from sportstools.push.at_once import send_at_once
 from sportstools.push.notify import Notification, Notifier
 from sportstools.push.webpush import PushError, PushKey, subscription
 from sportstools.store import Store, StoreError, open_store
@@ -64,7 +68,8 @@ def _count(devices: int) -> str:
 class Devices:
     """The devices with notifications turned on, as the web app changes them.
 
-    `http` opens the client a test goes through, for tests to stand in for.
+    `http` opens the client a test goes through, and `clock` is the time now in seconds
+    since 1970: tests stand in for both.
     """
 
     def __init__(
@@ -140,13 +145,19 @@ class Devices:
         return self._changed(TURNED_OFF)
 
     def test(self, endpoint: str) -> schemas.NotificationsChangedOut:
-        """Send the test to one device that has notifications on, and say what came of it."""
+        """Send the test to one device that has notifications on, unless its push service
+        asked to wait, and say what came of it."""
         store, notifier = self._ready()
         try:
             device = next((kept for kept in store.devices() if kept.endpoint == endpoint), None)
             if device is None:
                 raise CannotError(NOT_ON)
-            sent = notifier.send(TEST, TEST_LIFE, to=[device])
+            sent = send_at_once(notifier, TEST, TEST_LIFE, to=[device], clock=self._now)
         except StoreError as error:
             raise StoreDownError(f"The devices cannot be read now: {error}") from error
         return self._changed(sent.text)
+
+    def _now(self) -> datetime:
+        """The time now in Eastern time, which a test's answer gives a time in, as the
+        watches' lines do."""
+        return datetime.fromtimestamp(self._clock(), PENNSYLVANIA)

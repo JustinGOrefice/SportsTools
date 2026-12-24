@@ -453,22 +453,23 @@ Sent to 1 device.
   answer and rounded up to a try, or before the next try when a 429 asks for none. A 503 or
   406 with no `Retry-After` is a failure like any other, tried again at the next try, and
   holds back nothing else from the device. When a push service asks for two waits, which can
-  now happen only when the lineup alerts and the digest go to the device at about the same
-  time, the one kept last holds, shorter or longer, as the latest does by the owner's choice
-  of 2026-12-22, and the store keeps it alone, so both watches, and a watch started again,
-  keep to it; a 429 that asks for no time leaves a later wait kept as it is, as the owner
-  kept on 2026-12-23. Each watch reads the waits as it sends, so a shorter one kept after its
-  own is kept to from its next try: the lineup alerts try a device that waits when the wait
-  they knew ends, unless a round's check, or a copy to another device, comes sooner, and the
-  digest watch tries its copy no sooner than its own push service asked. The line says
-  "Tried again for 1 device at Sun Dec 20, 12:15 PM EST, as its push service asked.", even
-  for an alert with no game held past the round, which is tried then, between rounds, or,
-  past what it is of use for, "Not sent to 1 device, since its push service asked to wait
-  past this kickoff." or "Not sent to 1 device, since its push service asked to wait past
-  the week's last kickoff." Each says what comes of it once every notification of the try
-  has gone. A later try's line that sends it nothing says "What 1 device is owed is tried
-  again at Sun Dec 20, 12:15 PM EST, as its push service asked." A round's check that comes
-  first sends it nothing and does not put it off. The other devices' tries go on as before.
+  now happen only when two sends go to the device at about the same time, such as the lineup
+  alerts and the digest, the one kept last holds, shorter or longer, as the latest does by
+  the owner's choice of 2026-12-22, and the store keeps it alone, so both watches, and a
+  watch started again, keep to it; a 429 that asks for no time leaves a later wait kept as
+  it is, as the owner kept on 2026-12-23. Each watch reads the waits as it sends, so a
+  shorter one kept after its own is kept to from its next try: the lineup alerts try a
+  device that waits when the wait they knew ends, unless a round's check, or a copy to
+  another device, comes sooner, and the digest watch tries its copy no sooner than its own
+  push service asked. The line says "Tried again for 1 device at Sun Dec 20, 12:15 PM EST,
+  as its push service asked.", even for an alert with no game held past the round, which is
+  tried then, between rounds, or, past what it is of use for, "Not sent to 1 device, since
+  its push service asked to wait past this kickoff." or "Not sent to 1 device, since its
+  push service asked to wait past the week's last kickoff." Each says what comes of it once
+  every notification of the try has gone. A later try's line that sends it nothing says
+  "What 1 device is owed is tried again at Sun Dec 20, 12:15 PM EST, as its push service
+  asked." A round's check that comes first sends it nothing and does not put it off. The
+  other devices' tries go on as before.
 - While a push service has asked the watch to wait, the device is sent nothing before that
   time, as the owner chose on 2026-12-23: no new round's notification, no alerts with no
   game found earlier this week, and no copy. The weekly digest keeps to the same waits, as
@@ -486,9 +487,19 @@ Sent to 1 device.
   PM EST.", or "Not sent to 1 device before this kickoff." So a 429 on Sunday at noon that
   asks to wait past the late kickoffs keeps their alerts from that device. The other devices
   get them as before. The store keeps each device's latest wait for every week, not for the
-  week alone, so it holds into the next week, and after a restart of either watch. Only the
-  watches keep to it: `digest --send` and the web app's **Send a test** send at once, and
-  keep no wait they are asked for.
+  week alone, so it holds into the next week, and after a restart of either watch.
+- `digest --send` and the web app's **Send a test** keep to the same waits, as the owner
+  chose on 2026-12-24. During a wait they send that device nothing, and say when the wait
+  ends: "Not sent: its push service asked to wait, and the wait ends at Sun Dec 20, 12:15 PM
+  EST." The other devices get it as before. A wait either is asked for, by a 429, or a 503
+  or 406 with a `Retry-After`, is kept where the watches keep theirs, so they keep to it
+  too: from the push service's answer, for as long as its `Retry-After` asks, or for 5
+  minutes, the time between a watch's tries, when a 429 asks for none. The line says
+  "Nothing more is sent to 1 device until Sun Dec 20, 12:15 PM EST, as its push service
+  asked.", or, for a 429 with no time, "Nothing more is sent to 1 device until Sun Dec 20,
+  12:05 PM EST." As with the watches, it takes the place of the device's last wait, but for
+  a 429 that asks for no time, which leaves a later one as it is. Before, they sent at once
+  and kept no wait they were asked for.
 - HTTP 404 and 410 mean the device turned notifications off. Any other answer, as a 5xx or a
   406 with no `Retry-After`, and no answer, as when the push service cannot be reached or
   does not answer in time, is tried again: what another 4xx means is each push service's
@@ -557,10 +568,11 @@ To turn the notifications on:
    with each notification, so they can reach you about them, and Apple's may refuse
    notifications without one. Then start the service again.
 2. On each device, open the web app's Settings and press **Turn on notifications on this
-   device**, then allow them. **Send a test** sends one at once, and **Turn off** stops
-   them on that device. A device turned on in the middle of a week gets that week's alerts
-   with no game at the next check, as above. The device is kept in the SQLite file
-   described under [Backtest](#backtest), so the service needs its data directory.
+   device**, then allow them. **Send a test** sends one at once, unless the device's push
+   service asked to wait, as above, and **Turn off** stops them on that device. A device
+   turned on in the middle of a week gets that week's alerts with no game at the next check,
+   as above. The device is kept in the SQLite file described under [Backtest](#backtest), so
+   the service needs its data directory.
 
 An Android phone gets them in Chrome, as tried on 2026-12-21. An iPhone or iPad gets them
 only from the app added to the home screen, from iOS 16.4: install it as under
@@ -637,8 +649,11 @@ Synthetic League: 1 change to make (+9.9 points). Chance to win: 7% with your li
   are out, it says before the leagues that the projections rest on last season's games.
 - It looks from the week it is now, as `playoffs` does, so it takes no `--week`. `--league`
   and `--source` work as on the other commands.
-- `--send` also sends it, once, to each device with notifications turned on. A tap opens
-  the Leagues page.
+- `--send` also sends it, once, to each device with notifications turned on, but not to one
+  whose push service asked to wait, by a time still to come: the line says when its wait
+  ends. A wait `--send` is asked for is kept for the watches, as
+  [Lineup alerts](#on-your-phone-before-each-round-of-kickoffs) says. A tap opens the
+  Leagues page.
 
 ### On your phone, before each week's first game
 
@@ -673,8 +688,9 @@ The week 15 digest was sent at Sun Dec 20, 10:00 AM EST. The week is read again 
 - The SQLite store in the data directory keeps which weeks' digests reached a device, and
   each device a week's digest is owed to, until it has it, so a watch started again, as a
   deploy does, never sends one twice, and sends a device it owes the digest to it alone. It
-  keeps the waits push services asked for too, the lineup alerts' among them, as below. A
-  digest sent with `digest --send` is not kept, so the watch still sends its own.
+  keeps the waits push services asked for too, the lineup alerts' and `--send`'s among them,
+  as below. A digest sent with `digest --send` is not kept, so the watch still sends its
+  own.
 - When Sleeper or nflverse or the devices cannot be read, it tries again 5 minutes later,
   and every 5 minutes after until the week's first kickoff: "Tried again in 5 minutes.",
   and on the last try "Not tried again this week." That is the time the digest is for, so
@@ -699,20 +715,20 @@ The week 15 digest was sent at Sun Dec 20, 10:00 AM EST. The week is read again 
   whose push service could not take it, at Thu Dec 17, 5:20 PM EST, before the week's first
   kickoff at Thu Dec 17, 8:15 PM EST." A device turned on after the digest went to the
   devices gets nothing that week.
-- A device whose push service asked either watch to wait, by a time still to come, is not
-  sent the digest, nor a copy, before then, since the owner chose on 2026-12-23 that it be
-  sent nothing until then. So a 429 the lineup alerts got holds back the digest too, and one
-  the digest got holds back the lineup alerts. The digest is owed to it and sent once the
-  wait ends, if that is before the first kickoff: "Held back from 1 device until Thu Dec 17,
-  5:40 PM EST, as its push service asked." Otherwise it is not: "Not sent to 1 device, since
-  its push service asked to wait past the first kickoff." A wait that ends by the next try,
-  as one a 429 that asks for no time does, is not said to be asked for: "Held back from 1
-  device until Thu Dec 17, 5:20 PM EST.", or "Not sent to 1 device before the first
-  kickoff." When a copy is all there is and every device it is owed to is held back, the
-  line says "again, for 1 device whose push service could not take it: nothing is sent
-  now." then when it is held back until. A copy to a device whose push service asked the
-  digest to wait is tried no sooner than that, though a shorter wait the lineup alerts got
-  was kept after it.
+- A device whose push service asked either watch, `digest --send` or a test to wait, by a
+  time still to come, is not sent the digest, nor a copy, before then, since the owner chose
+  on 2026-12-23 that it be sent nothing until then. So a 429 the lineup alerts got holds
+  back the digest too, and one the digest got holds back the lineup alerts. The digest is
+  owed to it and sent once the wait ends, if that is before the first kickoff: "Held back
+  from 1 device until Thu Dec 17, 5:40 PM EST, as its push service asked." Otherwise it is
+  not: "Not sent to 1 device, since its push service asked to wait past the first kickoff."
+  A wait that ends by the next try, as one a 429 that asks for no time does, is not said to
+  be asked for: "Held back from 1 device until Thu Dec 17, 5:20 PM EST.", or "Not sent to 1
+  device before the first kickoff." When a copy is all there is and every device it is owed
+  to is held back, the line says "again, for 1 device whose push service could not take it:
+  nothing is sent now." then when it is held back until. A copy to a device whose push
+  service asked the digest to wait is tried no sooner than that, though a shorter wait the
+  lineup alerts got was kept after it.
 - A digest that reached no device and is owed to none, as one every push service refused,
   is not kept, so a watch started again before the first kickoff sends it again. One that a
   device's push service asked to wait past the first kickoff is kept all the same, as one

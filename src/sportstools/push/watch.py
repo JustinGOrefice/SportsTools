@@ -55,18 +55,20 @@ get, since its push service asked to wait past the kickoff it was of use until. 
 406 with a Retry-After, which Microsoft's push service answers a sender past its throttle
 limit, as its page on the answers, written for Windows apps, says, with the Retry-After to
 send again after. The other devices are sent to as before. With nothing sent to a device
-while it waits, a push service is asked again only once its wait is over, unless both
-watches send to the device at once. Then the wait kept last holds, shorter or longer, as the
-latest does by the owner's choice of 2026-12-22: the store keeps it alone, and each watch
-takes the store's in place of its own as it reads it, this one at each try that reads the
-devices; and a 429 that asks for none leaves a later one kept as it is, as the owner kept on
-2026-12-23. So a shorter one the digest watch kept since holds from this watch's next try,
-which, for a device that waits, is when the wait it knew ends, unless a round's check or
-another device's try comes first. Each wait is kept for every week, not by week,
-and the digest watch keeps its waits the same way and reads this one's, so a wait either
-watch was asked for holds back both, into the next week too. HTTP 404 and 410 say the
-device turned notifications off. Any other answer, a 503 or 406 with no Retry-After among
-them, or none, is tried again.
+while it waits, a push service is asked again only once its wait is over, unless two sends
+go to the device at once. Then the wait kept last holds, shorter or longer, as the latest
+does by the owner's choice of 2026-12-22: the store keeps it alone, and each watch takes the
+store's in place of its own as it reads it, this one at each try that reads the devices; and
+a 429 that asks for none leaves a later one kept as it is, as the owner kept on 2026-12-23.
+So a shorter one the digest watch kept since holds from this watch's next try, which, for a
+device that waits, is when the wait it knew ends, unless a round's check or another device's
+try comes first. Each wait is kept for every week, not by week, and the digest watch keeps
+its waits the same way and reads this one's, so a wait either watch was asked for holds back
+both, into the next week too. `digest --send` and the web app's Send a test keep to the
+waits too, as the owner chose on 2026-12-24 (`push/at_once.py`): they send nothing to a
+device while it waits, and keep each wait they are asked for where the watches read theirs.
+HTTP 404 and 410 say the device turned notifications off. Any other answer, a 503 or 406
+with no Retry-After among them, or none, is tried again.
 
 The store keeps the alerts that reached a device or are owed to one, the rounds done with
 once something of theirs did, what each device is owed until it has it, and, for each
@@ -318,8 +320,9 @@ def wait_tag(name: str, until: datetime) -> str:
     """The tag a device is kept by once its push service asked a watch to send it nothing
     before a time: its name, then that time, in seconds since 1970, rounded up, as in
     `push-wait-3f2a9c41d07e5b68-1797557400`. It names no week, so it holds into the next, and
-    no watch, so the alerts and digest watches each keep to the other's. The store keeps the
-    latest alone."""
+    no watch, so the alerts and digest watches each keep to the other's, as `digest --send`
+    and the web app's test keep to both's and keep theirs the same way (`push/at_once.py`).
+    The store keeps the latest alone."""
     return f"{wait_prefix(name)}{math.ceil(until.timestamp())}"
 
 
@@ -932,8 +935,9 @@ class AlertWatch:
         nothing sooner. The latest wait holds, in place of the one before, as the owner chose
         on 2026-12-22, but a 429 that asks for no time asks for no wait of its own, so it
         leaves a later one kept as it is, as the owner kept on 2026-12-23. With nothing sent
-        to a device while it waits, the one before can only be the digest watch's, asked for
-        while this send was on its way, so the store is read for it as the wait is kept."""
+        to a device while it waits, the one before can only be one the digest watch, or
+        `digest --send` or the web app's test, was asked for while this send was on its way,
+        so the store is read for it as the wait is kept."""
         waits = dict(sent.busy)
         late = self._clock() - at.now
         for device in devices or ():

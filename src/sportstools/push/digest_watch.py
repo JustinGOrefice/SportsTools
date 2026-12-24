@@ -24,13 +24,14 @@ A device whose push service asked to wait is sent nothing before the time it ask
 the owner chose on 2026-12-23, and so not the digest, nor a copy. The store keeps the wait
 kept last for each device, for every week, by the device alone, and this watch and the
 alerts watch each take it in place of their own as they read it, this one before each send,
-so a wait either was asked for holds back both; a 429 that asks for no time leaves a later
-one kept as it is. A copy, though, is tried no sooner than this watch's own push service
-asked: a shorter wait the alerts watch kept after it holds back nothing then, and the copy
-waits for its own time. This watch reads too, once, the waits the alerts watch kept by week
-before, of any week. A device the digest is held back from is owed it, and sent it once the
-wait ends, if that is before the first kickoff, and the line says when, or else that its
-push service asked to wait past the first kickoff.
+so a wait either was asked for holds back both, as it holds back `digest --send` and the web
+app's Send a test, which keep theirs there too (`push/at_once.py`); a 429 that asks for no
+time leaves a later one kept as it is. A copy, though, is tried no sooner than this watch's
+own push service asked: a shorter wait the alerts watch kept after it holds back nothing
+then, and the copy waits for its own time. This watch reads too, once, the waits the alerts
+watch kept by week before, of any week. A device the digest is held back from is owed it,
+and sent it once the wait ends, if that is before the first kickoff, and the line says when,
+or else that its push service asked to wait past the first kickoff.
 
 It is tried until the first kickoff, as a round of lineup alerts is until its own, not three
 times, as before. The digest goes once a week, to be read before the first game, and three
@@ -592,8 +593,8 @@ class DigestWatch:
         again, send it nothing sooner. The latest wait holds, as the owner chose on
         2026-12-22, but a 429 that asks for no time leaves a later one kept as it is, as the
         owner kept on 2026-12-23: with nothing sent to a device while it waits, that can
-        only be the alerts watch's, asked for while this send was on its way, so the store
-        is read for it as the wait is kept."""
+        only be one the alerts watch, or `digest --send` or the web app's test, was asked for
+        while this send was on its way, so the store is read for it as the wait is kept."""
         if self._waits.get(device) != until:
             self._waits[device] = until
             self._hold(Write(wait_tag(device, until), now, wait_prefix(device), not timed))

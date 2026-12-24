@@ -77,7 +77,8 @@ _SCHEMA = (
     # the endpoint, which is a capability URL, and so is one owed a notification or a digest
     # its push service could not take, whose tag is taken out once it has it, and one whose
     # push service asked to be sent nothing before a time, with the time, the latest alone:
-    # that tag names no week, so the wait holds into the next, and both watches keep to it.
+    # that tag names no week, so the wait holds into the next, and both watches keep to it,
+    # as `digest --send` and the web app's test do, which keep theirs there too.
     # The alerts each lineup notification held are kept by its tag and each alert's, so one
     # sent anew under that tag holds them too.
     """

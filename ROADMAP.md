@@ -1842,6 +1842,38 @@ It was tested with made-up leagues and devices, a store in a test folder, waits 
 watch and read by the other, and the real notifier and web push against stand-in push
 services answering HTTP 429 with and without a `Retry-After`, 503 and 500.
 
+On 2026-12-24 the owner chose that `digest --send` and the web app's **Send a test** keep to
+a push service's wait as well
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). They chose it after being
+told that the two send at once, and that a wait either is given is not passed on to the
+watches. Claude recommended it, as it matches the owner's choice of 2026-12-23 and the web
+push standard, and a push service may cancel the notifications of a phone that gets too
+many. It was built this way:
+- **Nothing goes to a device while it waits.** Both read the waits the watches keep, each
+  device's latest and those the alerts watch kept by week before, and send nothing to a
+  device whose wait is still to come. The line says when it ends: "Not sent: its push
+  service asked to wait, and the wait ends at Sun Dec 20, 12:15 PM EST." The other devices
+  get it as before, and the line counts the device with them: "Sent to 1 of 2 devices. Not
+  sent to 1: its push service asked to wait, ...".
+- **A wait they are given is kept for the watches.** A 429, or a 503 or 406 with a
+  `Retry-After`, is kept in `push_sent` as the watches keep theirs, as
+  `push-wait-3f2a9c41d07e5b68-1797790500`, in place of the device's last, but for a 429 that
+  asks for no time, which leaves a later one as it is, as with the watches. So the watches,
+  and the next `--send` or test, keep to it. The line says "Nothing more is sent to 1 device
+  until Sun Dec 20, 12:15 PM EST, as its push service asked.", and, when the wait cannot be
+  kept, that the watches may send to the device before then.
+- **Choices made in building it, not the owner's.** Counting the wait from the push
+  service's answer, for as long as its `Retry-After` asks, not rounded up to a watch's try;
+  5 minutes, the time between a watch's tries, for a 429 that asks for no time; the lines'
+  wording; and giving their times in Eastern time, as the watches' lines do, the test's
+  answer included.
+
+It was tested with made-up leagues and devices, a store in a test folder, waits kept by a
+watch, by week before and by these sends, and the real notifier and web push against
+stand-in push services answering HTTP 429 with and without a `Retry-After`, and 503 and 406
+with one, a store that cannot keep a wait, and a digest watch that keeps to a wait
+`digest --send` was given.
+
 The player list's daily fetch followed on 2026-12-21
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), so that the alerts' check
 before the 1 PM games reads injury statuses minutes old:
