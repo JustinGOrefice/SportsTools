@@ -3976,8 +3976,13 @@ with today's code with the old names and the new:
   unlikely to move the settings much. The same check found that on these seasons some
   settings score a little better away from their values, with or without the added players,
   by up to 0.005 points of typical miss (`snap_weight` at 0.6 in place of 0.5). The model has
-  changed since the fit, with the injury handoff added on 2026-12-17. Fitting it again is the
-  owner's decision.
+  changed since the fit, with the injury handoff added on 2026-12-17. Asked on 2026-12-24
+  whether to fit it again, the owner answered A: fit it again after
+  [#75](https://github.com/JustinGOrefice/SportsTools/issues/75) with a script kept in the
+  repository, fitting on 2013 to 2019 and testing on 2020 to 2026, and change a setting only
+  if it does better on the seasons it was not fitted on. Later that day the owner chose no
+  paid plan for #75, so its betting lines are shelved, and Claude took the refit as no longer
+  waiting for #75.
 - The figures above from replays of 2013 to 2019, and of 2020 with 2019's games as history,
   were run without those players. The backtest's own figures behind the two spread settings
   were run again under both names, each source with its own setting in place, the default
