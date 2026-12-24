@@ -4190,8 +4190,9 @@ Worth today in the reviews was built on 2026-12-24
   `previous_league_id`, with the reserve and taxi lists, changed by the renewed league's adds
   and drops that went through before the draft began. Those are read from the renewed
   league's week 1 of transactions, taken to list the moves made before the season, which
-  could not be checked on a renewed league. A rookie draft goes by the rookie pick worth and
-  needs none of this.
+  could not be checked on a renewed league. The players taken in any of the league's drafts
+  that ended before this one began are left out too, such as a rookie draft held before a
+  draft for veterans. A rookie draft goes by the rookie pick worth and needs none of this.
 - **The trade review** adds each player's worth today as a column, each side's worth today and
   who came out ahead by it, and the same for a league's trades together. A pick still to be used
   is worth its value as a rookie pick, the average over its round until its place is known,

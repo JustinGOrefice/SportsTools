@@ -23,6 +23,7 @@ from sportstools.review.draft_review import (
     review_drafts,
     rostered_before,
     season_outcomes,
+    taken_earlier,
     weeks_since,
 )
 from sportstools.review.season import NO_TEAM
@@ -703,3 +704,54 @@ def test_players_already_rostered_are_left_out_of_a_carried_over_draft_s_places(
     assert not draft.worths.rookie
     assert draft.worths.picks[1] == PickWorth(80.0, 80.0)
     assert draft.worths.picks[2] == PickWorth(60.0, 60.0)
+
+
+ROOKIE_DRAFT = "700000000000000003"
+
+
+def test_players_an_earlier_draft_took_were_on_a_team_as_a_later_one_began(
+    sleeper: FakeSleeper,
+) -> None:
+    fake = carried_over(sleeper, rounds=12)
+    veteran = draft_json(settings={"rounds": 12, "teams": 2}, start_time=BEGAN)
+    rookie = draft_json(
+        draft_id=ROOKIE_DRAFT, settings={"rounds": 5, "teams": 2}, last_picked=BEGAN - 1000
+    )
+    fake.routes[f"/league/{LEAGUE_ID}/drafts"] = [veteran, rookie]
+    fake.routes[f"/draft/{ROOKIE_DRAFT}"] = {"slot_to_roster_id": {"1": 1, "2": 2}} | rookie
+    fake.routes[f"/draft/{ROOKIE_DRAFT}/picks"] = [pick_json(1, "305", "RB", draft_id=ROOKIE_DRAFT)]
+    # The rookie the earlier draft took is the best back today, so the first back the
+    # veteran draft took is set against the next best, not against him.
+    today = Today(
+        worths={"305": Worth(300.0), "102": Worth(80.0), "202": Worth(60.0)},
+        positions={"305": "RB", "102": "RB", "202": "RB"},
+    )
+    client = fake.client()
+    user, _, leagues = fetch_leagues(client, "test_manager")
+    lineups = fetch_lineups(client, user, leagues)
+    dataset = waiver_dataset()
+    results = Results(dataset, 2026, finished_weeks(dataset.schedule, 2026))
+
+    report = review_drafts(client, user, lineups, results, {LEAGUE_ID: today})
+
+    veteran_review = next(
+        review for review in report.teams[0].drafts if review.draft.draft_id == DRAFT_ID
+    )
+    assert veteran_review.worths is not None
+    assert veteran_review.worths.picks[5] == PickWorth(80.0, 80.0)
+    assert veteran_review.worths.picks[7] == PickWorth(60.0, 60.0)
+
+
+def test_only_drafts_that_ended_before_a_draft_began_count_as_earlier() -> None:
+    later = Draft.model_validate(draft_json(draft_id="2", last_picked=BEGAN + 10))
+    earlier = Draft.model_validate(draft_json(draft_id="3", last_picked=BEGAN - 10))
+    draft = Draft.model_validate(draft_json(start_time=BEGAN))
+    picked = {
+        "2": [DraftPick.model_validate(pick_json(1, "401", "WR"))],
+        "3": [DraftPick.model_validate(pick_json(1, "402", "WR"))],
+        DRAFT_ID: [DraftPick.model_validate(pick_json(1, "403", "WR"))],
+    }
+
+    assert taken_earlier(draft, [draft, later, earlier], picked) == {"402"}
+    unstarted = Draft.model_validate(draft_json())
+    assert taken_earlier(unstarted, [unstarted, earlier], picked) == frozenset()

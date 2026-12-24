@@ -10,7 +10,7 @@ The command line calls this, and the web service can call the same function.
 
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sportstools.projections.models import POSITIONS, Dataset
 from sportstools.review.draft import (
@@ -285,6 +285,27 @@ def rostered_before(client: SleeperClient, league: League, draft: Draft) -> froz
     return frozenset(found)
 
 
+def taken_earlier(
+    draft: Draft, drafts: Sequence[Draft], picked: Mapping[str, Sequence[DraftPick]]
+) -> frozenset[str]:
+    """The players taken in the league's other finished drafts that ended before `draft`
+    began, such as a rookie draft held before a draft for veterans. They were on a team as it
+    began. Without a time for `draft`'s start, none is known to have come before it.
+
+    `picked` holds each finished draft's picks, by its id.
+    """
+    if draft.start_time is None:
+        return frozenset()
+    began = datetime.fromtimestamp(draft.start_time / 1000, UTC)
+    found: set[str] = set()
+    for other in drafts:
+        ended = other.ended
+        if other.draft_id == draft.draft_id or ended is None or ended >= began:
+            continue
+        found |= {pick.player_id for pick in picked.get(other.draft_id, ())}
+    return frozenset(found)
+
+
 def is_rookie_draft(draft: Draft, league: League) -> bool:
     """Whether a draft is a dynasty league's rookie draft: its rosters carried over into it,
     and it has few enough rounds to be one."""
@@ -398,10 +419,11 @@ def review_team(  # noqa: PLR0913 - the worth today is optional and named
             # Only the call for one draft says which roster each column began with.
             board = client.draft(draft.draft_id)
             # Who was on a team as the draft began matters only to a draft whose places go by
-            # today's players, in a league whose rosters carried over into it.
+            # today's players: those carried over, and those an earlier draft took.
             rostered: frozenset[str] = frozenset()
             if worth is not None and not is_rookie_draft(board, league):
-                rostered = rostered_before(client, league, board)
+                earlier = taken_earlier(board, drafts, picked)
+                rostered = rostered_before(client, league, board) | earlier
             review = review_draft(
                 board,
                 picked[draft.draft_id],
