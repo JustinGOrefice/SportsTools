@@ -317,9 +317,10 @@ What the baseline leaves out:
   - Tests run each weekly command and the web app's pages on made-up data with the
     statistics missing, before the first game and the morning after it, and the alert and
     digest watches before it. nflverse answered 404 for 2027's file on 2026-12-23. The
-    betting lines the owner chose for week 1 on 2026-12-21 are shelved
+    betting lines the owner chose for week 1 are shelved
     ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)): on 2026-12-24 the owner
-    chose to use no paid plan for them, as "Decisions" records.
+    chose no paid plan of The Odds API, and the free plan cannot give the data they need to
+    work, as "Decisions" records.
   - How far week 1's projections miss was measured on 2026-12-24
     ([#247](https://github.com/JustinGOrefice/SportsTools/issues/247)), and its confidence
     figures need no change. Each spread is the typical miss of weeks 4 and later, which week
@@ -4774,9 +4775,10 @@ is built:
   the reviews, "draft day against today", and values for team defences and individual
   defenders, which need projections first. Week 1 of 2027
   ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) has been tried only on a
-  made-up schedule, so it is to be tried again once the NFL's is out. The betting lines the
-  owner chose for it on 2026-12-21 are shelved: on 2026-12-24 the owner chose to use no paid
-  plan for them, as "Decisions" records. The other open items in the table below fit here too.
+  made-up schedule, so it is to be tried again once the NFL's is out. Its betting lines, which
+  the owner chose on 2026-12-21, are shelved: on 2026-12-24 the owner chose no paid plan of
+  The Odds API, and the free plan cannot give the data they need to work ("Decisions"). The
+  other open items in the table below fit here too.
 - **August 2027.** Draft tools from the extras list.
 - **September 2027.** The first full season on the complete tool.
 
