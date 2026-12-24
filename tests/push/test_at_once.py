@@ -236,6 +236,37 @@ def test_a_wait_that_cannot_be_kept_is_said(tmp_path: Path) -> None:
     assert store.sent_tags(WAITS) == []
 
 
+class ReadOnce(Store):
+    """A store whose waits can be read once, before the send, and not after."""
+
+    def __init__(self, path: Path) -> None:
+        super().__init__(path)
+        self.reads = 0
+
+    def sent_tags(self, prefix: str) -> list[str]:
+        self.reads += 1
+        # A read of the waits is two: those kept by week before, and the rest.
+        if self.reads > 2:
+            raise StoreError("the store could not be used (OperationalError).")
+        return super().sent_tags(prefix)
+
+
+def test_a_wait_kept_and_not_read_back_is_said_as_asked(tmp_path: Path) -> None:
+    store = ReadOnce(tmp_path / FILE_NAME)
+    store.save_device(PHONE, NOW)
+    services = PushServices(phone=429)
+    services.headers[PHONE.endpoint] = {"Retry-After": "600"}
+
+    sent = send_at_once(notifier(store, services), NOTE, TTL, clock=Clock(HERE))
+
+    assert sent.text.endswith(
+        " Nothing more is sent to 1 device until Sun Dec 20, 11:10 AM EST, as its push service "
+        "asked."
+    )
+    kept = Store(store.path).sent_tags(WAITS)
+    assert kept == [wait_tag(PHONE_NAME, NOW + timedelta(minutes=10))]
+
+
 def test_waits_that_cannot_be_read_send_nothing(
     store: Store, monkeypatch: pytest.MonkeyPatch
 ) -> None:
