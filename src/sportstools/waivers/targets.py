@@ -156,6 +156,60 @@ class Bid:
     over_half: bool = False
 
 
+# The fewest claims this season that a position needs before a target is compared with its
+# claims alone. With fewer, he is compared with the claims at every position.
+POSITION_CLAIMS = 5
+
+
+@dataclass(frozen=True)
+class PastClaims:
+    """The waiver claims of one position, or of every position, that went through in the
+    league this season."""
+
+    # None for every position.
+    position: str | None
+    claims: int
+    # How many had another team claiming the same player in the same run.
+    contested: int
+    # The winning bids of those, in a league with a waiver budget.
+    bids: tuple[int, ...] = ()
+
+    def beaten(self, amount: int) -> int:
+        """How many of the contested claims a bid of `amount` is over the winning bid of."""
+        return sum(amount > bid for bid in self.bids)
+
+
+def past_for(
+    position: str | None, past: Mapping[str | None, PastClaims], *, budget: bool
+) -> PastClaims | None:
+    """The claims a target is compared with: those of his position when it has enough,
+    otherwise those of every position, or None when neither has enough.
+
+    In a league with a budget only the contested claims say what it took to win one, so
+    they are the ones counted.
+    """
+
+    def enough(found: PastClaims | None) -> bool:
+        if found is None:
+            return False
+        return (found.contested if budget else found.claims) >= POSITION_CLAIMS
+
+    found = past.get(position) if position is not None else None
+    if enough(found):
+        return found
+    found = past.get(None)
+    return found if enough(found) else None
+
+
+@dataclass(frozen=True)
+class Priority:
+    """Where a team stands in a league's waiver order, in a league without a budget."""
+
+    # 1 claims first.
+    position: int
+    teams: int
+
+
 @dataclass(frozen=True)
 class Target:
     """A free agent to pick up, and who to drop for him."""
@@ -181,6 +235,10 @@ class Target:
     stash: bool = False
     # How many moves above this one it is counted with, as made first. Zero for the first.
     made: int = 0
+    # The league's claims this season he is compared with. None when too few went through.
+    past: PastClaims | None = None
+    # Where the team stands in the waiver order, in a league without a budget.
+    priority: Priority | None = None
 
     @property
     def cover(self) -> float:
@@ -317,6 +375,8 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     returns: Mapping[str, Return] | None = None,
     most: int = MAX_TARGETS,
     this_week: int | None = None,
+    past: Mapping[str | None, PastClaims] | None = None,
+    priority: Priority | None = None,
 ) -> WaiverAdvice:
     """The free agents worth picking up for a team, best first, with a drop for each: moves
     that fit on the roster together.
@@ -334,7 +394,10 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     `MAX_TARGETS`, for a caller that needs fewer. `this_week` is the week whose injury
     report is known, from which a starter's chance of missing a later game is counted: the
     first week given unless it says otherwise, as for a trade whose weeks start with the
-    next one. `now` must carry a time zone.
+    next one. `past` gives the league's claims this season that went through, by position
+    and for every position under None, and `priority` where the team stands in a league's
+    waiver order without a budget: each target carries what it is compared with. `now`
+    must carry a time zone.
     """
     if not weeks:
         raise ValueError("at least one week is needed")
@@ -345,6 +408,14 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     trending = trending or {}
     budget = None if budget_left is None else _Budget(budget_left, rival_budget, last_run)
     targets = roster.targets(pool, open_spots, trending, budget, min(most, MAX_TARGETS))
+    targets = tuple(
+        replace(
+            target,
+            past=past_for(target.player.position, past or {}, budget=budget_left is not None),
+            priority=priority if budget_left is None else None,
+        )
+        for target in targets
+    )
     return WaiverAdvice(
         weeks=tuple(week.week for week in weeks),
         targets=targets,
