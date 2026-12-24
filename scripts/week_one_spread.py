@@ -16,7 +16,9 @@ prints two measures for weeks 1, 2, 3 and 4 and later:
 - The players projected for --min-points or more: the typical miss over the spread shown,
   near 1 when the spread is honest, and that figure over weeks 4 and later's, with a 95%
   range from drawing the seasons again. A week's spreads would need widening by about that
-  ratio to be as honest as the later weeks'.
+  ratio to be as honest as the later weeks'. The ratio and its range count only seasons
+  with later weeks played, and a season without them, such as one in its first weeks, is
+  named as left out.
 
     uv run python scripts/week_one_spread.py
     uv run python scripts/week_one_spread.py --first 2020 --sources model --ppr 0.5
@@ -142,14 +144,20 @@ class PlayerRow:
     ratio: float | None = None
     low: float | None = None
     high: float | None = None
+    # The seasons with players in this group but none in the later weeks, which the ratio
+    # and its range leave out. Empty for the later weeks themselves.
+    left_out: tuple[int, ...] = ()
 
 
 def player_rows(sums: Sums, resamples: int, rng: random.Random) -> list[PlayerRow]:
     """Each group's honesty, and how it compares with the later weeks', drawing the seasons
-    again with replacement for the range, since a season's weeks share its players."""
+    again with replacement for the range, since a season's weeks share its players.
+
+    The ratio and its range are taken over the same seasons: those with players in both the
+    group and the later weeks. A season whose later weeks are not played yet counts in the
+    group's honesty and is named as left out of its ratio.
+    """
     later = sums.get(LATER, {})
-    seasons = sorted(later)
-    baseline = _honesty(later, seasons)
     rows = []
     for group in GROUPS:
         by_season = sums.get(group, {})
@@ -157,19 +165,24 @@ def player_rows(sums: Sums, resamples: int, rng: random.Random) -> list[PlayerRo
         if honesty is None:
             continue
         count = sum(count for _, count in by_season.values())
-        if group == LATER or baseline is None:
-            rows.append(PlayerRow(group, count, honesty))
+        paired = sorted(season for season in by_season if season in later)
+        if group == LATER or not paired:
+            left_out = () if group == LATER else tuple(sorted(by_season))
+            rows.append(PlayerRow(group, count, honesty, left_out=left_out))
             continue
+        top, bottom = _honesty(by_season, paired), _honesty(later, paired)
+        ratio = top / bottom if top is not None and bottom else None
         drawn = []
         for _ in range(resamples):
-            picked = [rng.choice(seasons) for _ in seasons]
+            picked = [rng.choice(paired) for _ in paired]
             top, bottom = _honesty(by_season, picked), _honesty(later, picked)
             if top is not None and bottom:
                 drawn.append(top / bottom)
         drawn.sort()
         low = drawn[int(0.025 * len(drawn))] if drawn else None
         high = drawn[min(len(drawn) - 1, int(0.975 * len(drawn)))] if drawn else None
-        rows.append(PlayerRow(group, count, honesty, honesty / baseline, low, high))
+        left_out = tuple(season for season in sorted(by_season) if season not in later)
+        rows.append(PlayerRow(group, count, honesty, ratio, low, high, left_out))
     return rows
 
 
@@ -201,6 +214,9 @@ def report(title: str, calls: Sequence[CallRow], players: Sequence[PlayerRow]) -
         lines.append(
             f"    {_week_name(one.group):20} {one.players:7,} players: {one.honesty:.3f}{against}"
         )
+        if one.left_out:
+            seasons = ", ".join(str(season) for season in one.left_out)
+            lines.append(f"      {seasons} left out of that: no later weeks played yet")
     return lines
 
 

@@ -103,7 +103,25 @@ def test_the_range_comes_from_drawing_the_seasons_again(script: ModuleType) -> N
 def test_without_later_weeks_there_is_nothing_to_compare_with(script: ModuleType) -> None:
     sums = script.squared_misses([player(2020, 1, 5.0)], 5.0)
     (row,) = script.player_rows(sums, 10, draws(1))
-    assert (row.group, row.honesty, row.ratio) == ("1", 1.0, None)
+    assert (row.group, row.honesty, row.ratio, row.left_out) == ("1", 1.0, None, (2020,))
+
+
+def test_a_season_without_later_weeks_is_left_out_of_the_ratio_and_range(
+    script: ModuleType,
+) -> None:
+    # 2022's week 1 is played, and none of its later weeks: it would push the ratio to 2.
+    players = [
+        *(player(season, 1, 5.0) for season in (2020, 2021)),
+        *(player(season, 6, 5.0) for season in (2020, 2021)),
+        *(player(2022, 1, 20.0) for _ in range(5)),
+    ]
+    week_one, later = script.player_rows(script.squared_misses(players, 5.0), 50, draws(2))
+    assert week_one.honesty > 2.0
+    assert week_one.ratio == pytest.approx(1.0)
+    assert week_one.low == pytest.approx(1.0)
+    assert week_one.high == pytest.approx(1.0)
+    assert week_one.left_out == (2022,)
+    assert later.left_out == ()
 
 
 def test_calls_are_grouped_by_week_with_their_fit(script: ModuleType) -> None:
@@ -127,7 +145,7 @@ def test_the_report_names_each_week_and_its_range(script: ModuleType) -> None:
         script.CallRow("4+", 9, 1, 0.6, 0.6, None, 1.0, None, None),
     ]
     players = [
-        script.PlayerRow("1", 2943, 1.034, 1.024, 0.981, 1.066),
+        script.PlayerRow("1", 2943, 1.034, 1.024, 0.981, 1.066, (2027,)),
         script.PlayerRow("4+", 40489, 1.01),
     ]
     lines = script.report("model, 0.5 points a reception, 2013 to 2026:", calls, players)
@@ -139,7 +157,9 @@ def test_the_report_names_each_week_and_its_range(script: ModuleType) -> None:
     assert "±" not in lines[3]
     assert "(no range)" in lines[3]
     assert "2,943 players: 1.034, 1.024 of the later weeks' (0.98 to 1.07)" in lines[5]
-    assert lines[6].endswith("40,489 players: 1.010")
+    assert lines[6] == "      2027 left out of that: no later weeks played yet"
+    assert lines[7].endswith("40,489 players: 1.010")
+    assert len(lines) == 8
 
 
 def _weeks() -> list[WeekReplay]:
