@@ -9,9 +9,11 @@ import pytest
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.projections.models import Dataset, Schedule
+from sportstools.projections.nflverse import NflverseError
 from sportstools.projections.sources import BASELINE
 from sportstools.review import draft_report, trade_report, waiver_report
 from sportstools.review.report import NOTES
+from sportstools.weekly import NO_CALENDAR, not_under_way
 from tests.fakes import LEAGUE_ID, USER_ID, FakeSleeper, league_json, standard_dataset
 from tests.review.builders import (
     DRAFT_ID,
@@ -259,6 +261,8 @@ def test_review_draft_grades_the_picks_made_in_every_league(
         "  With the results in hand, 2 of your 5 graded picks were the best left at their "
         "position, and a player of the same position still on the board outscored the other "
         "3.\n"
+        "  On draft day your picks' places were worth 130.70, and the players are worth 112.33 "
+        "today: -18.37. The one that fell most was Flex Option (-16.25).\n"
         "\n"
         "  Pick   Player                               Points  Games  Going rate  Against it"
         "  Best still on the board at his position\n"
@@ -272,6 +276,18 @@ def test_review_draft_grades_the_picks_made_in_every_league(
         "  nobody scored more\n"
         "  5.01   Last Man (WR)                         28.00     14      249.67     -221.67"
         "  nobody scored more\n"
+        "\n"
+        "  Draft day against today\n"
+        "  Today is what the player is worth over a replacement player for the rest of this "
+        "season, by the tool's values. Draft day is what the pick's place at the position is "
+        "worth today: the third running back taken is set against today's third most valuable "
+        "running back.\n"
+        "  Pick   Player                               Draft day           Today    Change\n"
+        "  1.01   Wade Receiver (WR)                       42.04           42.04     +0.00\n"
+        "  2.02   Flex Option (WR)                         26.65           10.40    -16.25\n"
+        "  3.01   Rush Carrier (RB)                        17.01           14.89     -2.12\n"
+        "  4.02   Sam Signal (QB)                          45.00           45.00     +0.00\n"
+        "  5.01   Last Man (WR)                             0.00            0.00     +0.00\n"
         "\n"
         "Commissioner Only (2026)\n"
         "  You have no team in this league.\n"
@@ -294,7 +310,10 @@ def test_review_draft_says_when_a_league_keeps_its_players(
     assert code == 0
     out = capsys.readouterr().out
     assert f"\n  {draft_report.CARRIED_OVER_NOTE}\n" in out
-    assert f"\n\n  {draft_report.KEEPER_NOTE}\n\n" in out
+    # A dynasty league's draft day against today counts the seasons after this one, and its
+    # rookie draft's picks go by what rookies taken there went on to add.
+    assert f"\n\n  {draft_report.LATER_KEEPER_NOTE}\n\n" in out
+    assert "the seasons after it, by the tool's values. Draft day is what the rookies" in out
 
 
 def test_review_draft_shows_each_draft_of_a_league(
@@ -364,6 +383,9 @@ def test_review_draft_shows_the_picks_traded_for_and_traded_away(
         "  With the results in hand, 2 of your 5 graded picks were the best left at their "
         "position, and a player of the same position still on the board outscored the other "
         "3.\n"
+        "  On draft day your picks' places were worth 141.10, and the players are worth 138.98 "
+        "today: -2.12. The one that rose most was Wire Wonder (+16.25), and the one that fell "
+        "most was Flex Option (-16.25).\n"
         "\n"
         f"{header}"
         "  1.01   Wade Receiver (WR)                   245.00     14      249.67       -4.67"
@@ -382,6 +404,18 @@ def test_review_draft_shows_the_picks_traded_for_and_traded_away(
         f"{header}"
         "  5.01   Last Man (WR)                         28.00     14      249.67     -221.67"
         "  nobody scored more\n"
+        "\n"
+        "  Draft day against today\n"
+        "  Today is what the player is worth over a replacement player for the rest of this "
+        "season, by the tool's values. Draft day is what the pick's place at the position is "
+        "worth today: the third running back taken is set against today's third most valuable "
+        "running back.\n"
+        f"{draft_report.TODAY_HEADER}\n"
+        "  1.01   Wade Receiver (WR)                       42.04           42.04     +0.00\n"
+        "  2.02   Flex Option (WR)                         26.65           10.40    -16.25\n"
+        "  3.01   Rush Carrier (RB)                        17.01           14.89     -2.12\n"
+        "  3.02*  Wire Wonder (WR)                         10.40           26.65    +16.25\n"
+        "  4.02   Sam Signal (QB)                          45.00           45.00     +0.00\n"
         "\n"
         f"{DRAFT_FOOTER}\n"
     )
@@ -475,17 +509,25 @@ def test_review_trades_grades_each_trade_on_what_followed(
         "  Your team made 2 trades. The players you got scored 54.00 points in your lineup, "
         "and the players you gave up 44.00 in the lineups of the teams that got them: +10.00 "
         "to you. By that measure you came out ahead in 1 and behind in 1.\n"
+        "  Worth today, what your trades got you comes to 37.05 and what they gave up comes to "
+        "19.25: +17.80 to you. By that measure you came out ahead in 1 and behind in 1.\n"
+        "  Worth today is a player's value over a replacement player for the rest of this "
+        "season, by the tool's values.\n"
         "\n"
         "  Week 1 trade with Rival Manager, graded on weeks 1 to 14.\n"
         "    You got 24.00 points in your lineup from it, and Rival Manager got 28.00 in "
         "theirs from the players you gave up: -4.00 against you.\n"
         "    Since the trade, wherever they played, the players you got scored 266.00 and the "
         "ones you gave up 28.00.\n"
-        f"{trade_report.HEADER}\n"
+        "    Worth today, what you got comes to 26.65 and what you gave up comes to 0.00: +26.65 "
+        "to you.\n"
+        f"{trade_report.TODAY_HEADER}\n"
         "    You got\n"
-        "      Wire Wonder (WR)                            24.00        2 of 14           266.00\n"
+        "      Wire Wonder (WR)                            24.00        2 of 14           266.00"
+        "           26.65\n"
         "    You gave up\n"
-        "      Last Man (WR)                               28.00       14 of 14            28.00\n"
+        "      Last Man (WR)                               28.00       14 of 14            28.00"
+        "            0.00\n"
         "    Wire Wonder was taken with Rival Manager's 2026 round 3 pick, and Last Man with "
         "your 2026 round 5 pick.\n"
         "\n"
@@ -494,13 +536,17 @@ def test_review_trades_grades_each_trade_on_what_followed(
         "theirs from the players you gave up: +14.00 to you.\n"
         "    Since the trade, wherever they played, the players you got scored 42.00 and the "
         "ones you gave up or released 40.00.\n"
-        f"{trade_report.HEADER}\n"
+        "    Worth today, what you got comes to 10.40 and what you gave up or released comes to "
+        "19.25: -8.85 against you. 2 players or picks in it have no value today.\n"
+        f"{trade_report.TODAY_HEADER}\n"
         "    You got\n"
-        "      Flex Option (WR)                            30.00         3 of 4            42.00\n"
+        "      Flex Option (WR)                            30.00         3 of 4            42.00"
+        "           10.40\n"
         "    You gave up\n"
-        "      Tad Ender (TE)                              16.00         2 of 4            40.00\n"
+        "      Tad Ender (TE)                              16.00         2 of 4            40.00"
+        "           19.25\n"
         "    To make room you released Hurt Runner (RB), who scored 0.00 since.\n"
-        "    You also got Rival Manager's 2027 round 2 pick, not valued here.\n"
+        "    You also got Rival Manager's 2027 round 2 pick (no value today).\n"
         "    You sent $10 of waiver budget to Rival Manager.\n"
         "\n"
         f"{TRADE_FOOTER}\n"
@@ -690,3 +736,43 @@ def test_review_waivers_needs_a_finished_week(
     assert capsys.readouterr().err == (
         "error: no week of 2026 is finished yet, so there is nothing to review.\n"
     )
+
+
+def test_a_review_of_another_season_shows_no_worth_today(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sleeper = draft_sleeper()
+    sleeper.routes["/state/nfl"] |= {"season": "2027", "league_season": "2027", "week": 3}
+
+    code = main(
+        ["review", "draft", "--season", "2026"],
+        settings=settings,
+        client=sleeper.client(),
+        dataset=waiver_dataset(),
+    )
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert draft_report.TODAY_TITLE not in out
+    assert f"\n\n  {not_under_way(2026)}\n" in out
+
+
+def test_a_review_says_when_the_calendar_cannot_be_read_for_the_worth_today(
+    settings: Settings, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def unread(*_: object) -> None:
+        raise NflverseError("The schedule could not be read.")
+
+    monkeypatch.setattr("sportstools.cli.week_now", unread)
+
+    code = main(
+        ["review", "trades"],
+        settings=settings,
+        client=trade_sleeper().client(),
+        dataset=waiver_dataset(),
+    )
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert trade_report.TODAY_COLUMN not in out
+    assert f"\n\n  {NO_CALENDAR}\n" in out

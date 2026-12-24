@@ -16,6 +16,7 @@ from sportstools.review import claim_report, draft_report, trade_report, waiver_
 from sportstools.review.draft_review import UNFINISHED
 from sportstools.review.season import NO_TEAM
 from sportstools.review.waiver_review import NO_MOVES
+from sportstools.weekly import not_under_way
 from tests.api.builders import (
     Recorder,
     ReviewRecorder,
@@ -97,8 +98,10 @@ def test_the_draft_review_grades_each_pick(
     [draft] = team["sections"]
     assert draft["heading"] == "A snake draft of 5 rounds and 2 teams."
     assert draft["lines"][0].startswith("Your team made 5 picks.")
-    assert draft["after"] == []
-    picks, away = draft["tables"]
+    assert draft["lines"][-1].startswith("On draft day your picks' places were worth 141.10")
+    [basis] = draft["after"]
+    assert basis.startswith("Today is what the player is worth over a replacement player")
+    picks, away, today = draft["tables"]
     assert picks["title"] is None
     assert picks["header"] == list(draft_report.PICK_COLUMNS)
     assert picks["rows"][2:4] == [
@@ -114,6 +117,10 @@ def test_the_draft_review_grades_each_pick(
         ],
         "note": None,
     }
+    assert today["title"] == draft_report.TODAY_TITLE
+    assert today["header"] == list(draft_report.TODAY_COLUMNS)
+    assert today["rows"][3] == ["3.02*", "Wire Wonder (WR)", "10.40", "26.65", "+16.25"]
+    assert today["note"] == draft_report.TRADED_FOR_NOTE
     assert other["skipped"] == NO_TEAM
     assert other["sections"] == []
     says_what_the_command_says(body, printed("draft", sleeper, waiver_dataset(), tmp_path, capsys))
@@ -128,7 +135,7 @@ def test_a_keeper_league_s_draft_says_what_it_leaves_out(tmp_path: Path) -> None
 
     [team] = body["teams"]
     assert draft_report.CARRIED_OVER_NOTE in team["sections"][0]["lines"]
-    assert team["closing"] == [draft_report.KEEPER_NOTE]
+    assert team["closing"] == [draft_report.LATER_KEEPER_NOTE]
 
 
 def test_a_draft_that_is_not_reviewed_says_why(tmp_path: Path) -> None:
@@ -156,23 +163,26 @@ def test_the_trades_review_grades_each_trade(
     assert body["title"] == "Review of your teams' trades in 2026"
     assert body["notes"] == [*trade_report.NOTES, ATTRIBUTION]
     team, other = body["teams"]
-    [summary] = team["summary"]
+    summary, worth, basis = team["summary"]
     assert summary.startswith("Your team made 2 trades.")
+    assert worth.startswith("Worth today, what your trades got you comes to 37.05")
+    assert basis.startswith("Worth today is a player's value over a replacement player")
     first, second = team["sections"]
     assert first["heading"] == "Week 1 trade with Rival Manager, graded on weeks 1 to 14."
     assert first["lines"][0].startswith("You got 24.00 points in your lineup from it")
-    header = list(trade_report.PLAYER_COLUMNS)
+    assert first["lines"][-1].startswith("Worth today, what you got comes to 26.65")
+    header = [*trade_report.PLAYER_COLUMNS, trade_report.TODAY_COLUMN]
     assert first["tables"] == [
         {
             "title": "You got",
             "header": header,
-            "rows": [["Wire Wonder (WR)", "24.00", "2 of 14", "266.00"]],
+            "rows": [["Wire Wonder (WR)", "24.00", "2 of 14", "266.00", "26.65"]],
             "note": None,
         },
         {
             "title": "You gave up",
             "header": header,
-            "rows": [["Last Man (WR)", "28.00", "14 of 14", "28.00"]],
+            "rows": [["Last Man (WR)", "28.00", "14 of 14", "28.00", "0.00"]],
             "note": None,
         },
     ]
@@ -184,7 +194,7 @@ def test_the_trades_review_grades_each_trade(
     ]
     assert second["after"] == [
         "To make room you released Hurt Runner (RB), who scored 0.00 since.",
-        "You also got Rival Manager's 2027 round 2 pick, not valued here.",
+        "You also got Rival Manager's 2027 round 2 pick (no value today).",
         "You sent $10 of waiver budget to Rival Manager.",
     ]
     assert team["closing"] == []
@@ -342,3 +352,17 @@ def test_a_review_refuses_a_season_it_cannot_read(season: str, tmp_path: Path) -
     client = serve(Recorder(leagues_from(trade_sleeper())), tmp_path)
 
     assert client.get(TRADES, params={"season": season}).status_code == 422
+
+
+def test_a_review_of_another_season_says_it_shows_no_worth_today(tmp_path: Path) -> None:
+    sleeper = leagues_from(trade_sleeper())
+    sleeper.routes["/state/nfl"] |= {"season": "2027", "league_season": "2027", "week": 3}
+    sleeper.routes[leagues_path(2027)] = []
+
+    body = serve(Recorder(sleeper), tmp_path).get(TRADES, params={"season": 2026}).json()
+
+    team = body["teams"][0]
+    assert team["closing"] == [not_under_way(2026)]
+    assert len(team["summary"]) == 1
+    header = team["sections"][0]["tables"][0]["header"]
+    assert header == list(trade_report.PLAYER_COLUMNS)

@@ -631,3 +631,42 @@ def test_what_a_pick_counts_is_explained_only_beside_one() -> None:
     for note in TRADE_NOTES:
         assert note not in notes_for(after_report(over), COMMANDS)
         assert note in notes_for(after_report(over_beside), COMMANDS)
+
+
+def test_the_reasons_say_what_cover_adds_or_costs() -> None:
+    yours = side(weeks=(week(4.0), week(0.0, 16, joins=(), leaves=(), cover=-0.6)), gain=3.4)
+    theirs = side(
+        Verdict.DECLINE,
+        team_name="Rival Squad",
+        weeks=(week(-4.0), week(0.0, 16, joins=(), leaves=(), cover=0.3)),
+        gain=-3.7,
+        chance=0.29,
+    )
+    found = analysis(weeks=(15, 16), this_week=15, yours=yours, theirs=theirs)
+
+    text = render_text(report(found))
+
+    assert (
+        "    - Cover for injuries (-0.6): after the trade your lineups are expected to lose 0.6 "
+        "points more over these weeks to starters who miss a game after this week, at the "
+        "chance that one does: 6% a game. The figures count it."
+    ) in text
+    assert (
+        "    - Cover for injuries (+0.3): after the trade their lineups are expected to lose 0.3 "
+        "points less"
+    ) in text
+
+
+def test_cover_too_small_to_round_to_a_tenth_is_not_said() -> None:
+    yours = side(weeks=(week(4.0), week(0.0, 16, joins=(), leaves=(), cover=0.04)))
+    found = analysis(weeks=(15, 16), this_week=15, yours=yours)
+
+    assert "Cover for injuries" not in render_text(report(found))
+
+
+def test_cover_counts_from_the_week_the_trade_is_counted_from_when_this_week_is_unknown() -> None:
+    yours = side(weeks=(week(0.0, 16, joins=(), leaves=(), cover=-1.0), week(0.0, 17, cover=0.0)))
+    found = analysis(weeks=(16, 17), yours=yours)
+
+    # Without the week of the injury report, the first week counted stands in for it.
+    assert "at the chance that one does: 6% a game." in render_text(report(found))

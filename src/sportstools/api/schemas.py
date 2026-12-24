@@ -939,6 +939,7 @@ def matchup_out(
 ) -> MatchupOut:
     later = outlook.recommended_chance
     theirs = outlook.opponent
+    mine_title, theirs_title = matchup_report.titles(outlook)
     return MatchupOut(
         opponent=theirs.team_name,
         headline=matchup_report.headline(outlook),
@@ -948,8 +949,8 @@ def matchup_out(
         recommended_chance_text=lineup_report.percent(later) if later is not None else "",
         changes=[change_out(change) for change in outlook.changes],
         risk=matchup_report.risk(outlook),
-        mine=side_out(outlook.mine, matchup_report.MINE_TITLE),
-        theirs=side_out(theirs, matchup_report.their_title(theirs.team_name)),
+        mine=side_out(outlook.mine, mine_title),
+        theirs=side_out(theirs, theirs_title),
         cautions=matchup_report.cautions(outlook, median=median, unpaired=unpaired),
     )
 

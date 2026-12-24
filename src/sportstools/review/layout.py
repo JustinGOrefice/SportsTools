@@ -94,16 +94,22 @@ def _draft_section(review: DraftReview) -> Section:
     if review.traded_away:
         rows = [list(draft_report.pick_cells(pick)) for pick in review.traded_away]
         tables.append(Table(draft_report.TRADED_AWAY_TITLE, header, rows))
-    return Section(heading, lines, tables, [])
+    after = []
+    today = [list(cells) for cells in draft_report.today_rows(review)]
+    if today and review.worths is not None:
+        columns = list(draft_report.TODAY_COLUMNS)
+        note = draft_report.traded_for_note(review)
+        tables.append(Table(draft_report.TODAY_TITLE, columns, today, note))
+        after.append(draft_report.today_basis(review.worths))
+    return Section(heading, lines, tables, after)
 
 
 def _draft_team(team: TeamDrafts) -> TeamLayout:
     if team.skipped is not None:
         return _skipped(team.entry, team.skipped)
     sections = [_draft_section(review) for review in team.drafts]
-    return TeamLayout(
-        team.entry, None, [], sections, _closing(draft_report.KEEPER_NOTE, team.entry)
-    )
+    closing = [note for note in (team.no_today, draft_report.keeper_note(team)) if note]
+    return TeamLayout(team.entry, None, [], sections, closing)
 
 
 def draft_layout(report: DraftsReview) -> Layout:
@@ -115,29 +121,31 @@ def draft_layout(report: DraftsReview) -> Layout:
 
 
 def _trade_team(team: TeamTrades) -> TeamLayout:
-    roster, summary = team.roster, team.summary
+    roster, summary, today = team.roster, team.summary, team.today
     if team.skipped is not None or summary is None or roster is None:
         return _skipped(team.entry, team.skipped)
-    header = list(trade_report.PLAYER_COLUMNS)
+    header = list(trade_report.columns(today))
 
     def side(words: str, players: Sequence[Moved]) -> Table:
-        return Table(words, header, [list(trade_report.player_cells(player)) for player in players])
+        rows = [list(trade_report.player_cells(player, today)) for player in players]
+        return Table(words, header, rows)
 
     sections = [
         Section(
             trade_report.heading(trade, roster, team.names),
-            trade_report.result_lines(trade, roster, team.names),
+            trade_report.result_lines(trade, roster, team.names, today),
             [side(words, players) for words, players in trade_report.sides(trade, roster)],
-            trade_report.extra_lines(trade, roster, team.names),
+            trade_report.extra_lines(trade, roster, team.names, today),
         )
         for trade in team.trades
     ]
+    closing = [note for note in (team.no_today, trade_report.keeper_note(team)) if note]
     return TeamLayout(
         team.entry,
         None,
-        trade_report.team_lines(summary, team.out_after),
+        trade_report.team_lines(summary, team.out_after, team.trades, roster, today),
         sections,
-        _closing(trade_report.KEEPER_NOTE, team.entry),
+        closing,
     )
 
 
