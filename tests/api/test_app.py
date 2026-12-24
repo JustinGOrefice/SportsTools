@@ -653,6 +653,61 @@ def test_matchup_in_a_round_sleeper_does_not_pair_says_so(
     )
 
 
+def test_matchup_in_a_best_ball_league_is_for_each_team_s_best_lineup(
+    recorder: Recorder, client: TestClient
+) -> None:
+    with_rival(recorder)
+    in_a_two_week_final(recorder, recorder.sleeper.routes[f"/league/{LEAGUE_ID}/matchups/15"])
+    routes = recorder.sleeper.routes
+    best = league_json(
+        settings={"playoff_week_start": 15, "playoff_round_type": TWO_WEEK_FINAL, "best_ball": 1}
+    )
+    routes[f"/user/{USER_ID}/leagues/nfl/2026"] = [best]
+    routes[f"/league/{LEAGUE_ID}"] = best
+    routes[f"/league/{LEAGUE_ID}/rosters"][1] |= {"players": RIVAL_STARTERS[1:]}
+
+    body = client.get(MATCHUP).json()
+
+    assert body["skipped"] is None
+    matchup = body["matchup"]
+    assert matchup["headline"][0] == (
+        f"Chance to win: {matchup['chance_text']}, with each team scoring its best lineup of "
+        "the week."
+    )
+    assert matchup["changes"] == []
+    assert matchup["risk"] == [matchup_report.BEST_BALL_SET]
+    assert (matchup["mine"]["title"], matchup["theirs"]["title"]) == (
+        "Your players who can score",
+        "Players who can score for Rival Manager",
+    )
+    assert matchup_report.BEST_BALL_HOW in matchup["cautions"]
+    assert matchup["cautions"][-1] == (
+        "This playoff round lasts weeks 15 and 16, but in a best-ball league the chance is for "
+        "this week alone."
+    )
+
+
+def test_matchup_leaves_a_best_ball_round_s_week_to_sleeper_once_it_has_kicked_off(
+    recorder: Recorder, client: TestClient
+) -> None:
+    with_rival(recorder)
+    in_a_two_week_final(recorder, recorder.sleeper.routes[f"/league/{LEAGUE_ID}/matchups/15"])
+    routes = recorder.sleeper.routes
+    best = league_json(
+        settings={"playoff_week_start": 15, "playoff_round_type": TWO_WEEK_FINAL, "best_ball": 1}
+    )
+    routes[f"/user/{USER_ID}/leagues/nfl/2026"] = [best]
+    routes[f"/league/{LEAGUE_ID}"] = best
+    # Sunday night of week 15, five hours after its every game kicked off. A best-ball
+    # league's chance is for this week alone, so the round is not kept in view.
+    recorder.now = recorder.now.replace(day=20, hour=23)
+
+    body = client.get(MATCHUP).json()
+
+    assert body["matchup"] is None
+    assert body["skipped"] == matchup_report.LOCKED
+
+
 def test_matchup_says_why_there_is_no_chance_to_win(client: TestClient) -> None:
     # The made-up rival has no players at all.
     body = client.get(MATCHUP).json()
