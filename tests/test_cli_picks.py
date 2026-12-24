@@ -315,15 +315,40 @@ def test_the_place_you_expect_counts_in_place_of_the_average(run: Run) -> None:
     assert "    A round 2 pick counts the average over its round, from +3.9 to +6.1 by" in out
 
 
+def test_your_own_pick_is_taken_by_the_name_values_lists_it_by(run: Run) -> None:
+    """The owner's own 2027 first is "2027 1st", though they have the rival's too."""
+    out = run(everlasting(), *trade("2027 1st", "Wire"))
+
+    assert "  You give the 2027 1st.\n" in out
+    assert "    Give   2027 1st                                       -    +22.4    +22.4\n" in out
+
+
+# The trades README's "Naming a rookie pick" gives.
+README_TRADES = (
+    trade(["Rush Carrier", "2027 1st from Rival"], "Wire Wonder"),
+    trade("2028 2nd", "2027 1st from Team 3"),
+    trade("2027 1.03", "Wire Wonder"),
+)
+
+
+@pytest.mark.parametrize(
+    ("moves", "trades"),
+    [(MOVES, README_TRADES), (MOVES[2:], README_TRADES[1:])],
+    ids=["the rival's first traded to you", "no first traded"],
+)
+def test_the_readme_s_trades_of_picks_can_be_made(
+    run: Run, moves: tuple[Mapping[str, Any], ...], trades: tuple[list[str], ...]
+) -> None:
+    """The first gives the rival's 2027 first, which you have only where it was traded."""
+    fake = everlasting(WEEK_17, *moves)
+
+    for argv in trades:
+        run(fake, *argv)
+
+
 @pytest.mark.parametrize(
     ("give", "get", "said"),
     [
-        (
-            "2027 1st",
-            "Wire",
-            "'2027 1st' matches more than one pick of yours: 2027 1st from Synthetic Squad; 2027 "
-            "1st from Rival Manager. Give the team it began with too.",
-        ),
         ("2027 2nd", "Wire", f"No pick of yours matches '2027 2nd'. {YOUR_PICKS}"),
         (
             "Rush",

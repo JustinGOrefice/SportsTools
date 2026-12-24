@@ -73,8 +73,9 @@ class RookiePick:
 
     @property
     def name(self) -> str:
-        """The pick as a trade can name it: "2027 1st", or "2027 1.03" once its place is
-        known, with the team it began with where another team has it."""
+        """The pick as a trade can name it among the picks of the team that has it: "2027 1st",
+        or "2027 1.03" once its place is known, with the team it began with where another team
+        has it."""
         return self.short if self.is_own else self.full_name
 
     @property
@@ -296,9 +297,14 @@ def picks_to_come(
     """
     holders = _holders(traded)
     first, draft, columns = upcoming.season, upcoming.draft, _columns(upcoming.draft)
-    last = max([first + DRAFTS_AHEAD - 1, *(season for season, _, _ in holders)])
+    # A later draft is counted only when a pick of it was traded, not every draft up to it.
+    later = {
+        season
+        for season, number, _ in holders
+        if season >= first + DRAFTS_AHEAD and number <= rounds
+    }
     found = []
-    for season in range(first, last + 1):
+    for season in [*range(first, first + DRAFTS_AHEAD), *sorted(later)]:
         for number in range(1, rounds + 1):
             for roster, team in names.items():
                 holder = holders.get((season, number, roster), roster)

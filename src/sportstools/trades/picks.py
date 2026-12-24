@@ -6,8 +6,9 @@ A pick is named by its draft and its round, and by the team it began with where 
     2027 1st from TEAM  the one that began with a team, named whole or in part
     2027 1.03           the 3rd pick of round 1
 
-Case does not matter, and "pick" may follow the round. The web app sends a pick's id instead
-(`RookiePick.pick_id`), which works here too.
+Case does not matter, and "pick" may follow the round. Without a team, a name is the team's own
+pick of the round where it still has it, as `RookiePick.name` shows that pick. The web app sends
+a pick's id instead (`RookiePick.pick_id`), which works here too.
 
 No player can be meant by any of these. No player's name begins with four digits and a space,
 and Sleeper's player ids have no space in them, so whatever begins with a season and a space is
@@ -93,7 +94,9 @@ def _read(wanted: str) -> _Typed:
 
 def _matches(typed: _Typed, picks: Sequence[RookiePick]) -> list[RookiePick]:
     """The picks among `picks` that were meant, by the draft, the round and what else was
-    typed. A team's whole name goes before a part of one."""
+    typed. A team's whole name goes before a part of one. With no team typed, a pick still with
+    the team it began with is the one meant when there is only one such: any other is named with
+    its team."""
     found = [
         pick
         for pick in picks
@@ -102,7 +105,8 @@ def _matches(typed: _Typed, picks: Sequence[RookiePick]) -> list[RookiePick]:
         and (typed.first_owner is None or pick.first_owner == typed.first_owner)
     ]
     if typed.team is None:
-        return found
+        own = [pick for pick in found if pick.is_own]
+        return own if len(own) == 1 else found
     whole = [pick for pick in found if pick.team.casefold() == typed.team]
     return whole or [pick for pick in found if typed.team in pick.team.casefold()]
 

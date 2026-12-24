@@ -4414,9 +4414,11 @@ Rookie picks in the values and the trade analyzer were built on 2026-12-23
   spot, joins no lineup and is never the drop, and the verdict's rules are the ones there were.
   A trade can be of picks alone. A pick named must be held by the side that gives it.
 - **How a pick is typed.** `2027 1st`, `2027 round 1` or `2027 1.03`, with `from` and a team's
-  name where the team holds more than one of the round. Whatever begins with four digits and a
-  space is read as a pick, which no player's name or Sleeper id does. The web app sends an id,
-  such as `pick-2027-1-4`.
+  name where the team holds more than one of the round. Without a team it is the team's own
+  pick where it still has it, as the values list that pick. A pick to get with no player beside
+  it is looked for on every other team, where `2027 1st` fits each team's own, so it needs its
+  team too. Whatever begins with four digits and a space is read as a pick, which no player's
+  name or Sleeper id does. The web app sends an id, such as `pick-2027-1-4`.
 - **Where there is none.** With `--seasons N` no pick has a value, because what is measured is a
   whole career. An auction has no picks. The draft that begins a new league is not a rookie
   draft. Each says so in words. When Sleeper's picks cannot be read the report stops, as it does

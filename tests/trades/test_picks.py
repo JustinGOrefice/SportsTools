@@ -84,13 +84,42 @@ def test_a_team_s_whole_name_goes_before_a_part_of_one() -> None:
     assert found is short
 
 
-def test_two_picks_of_a_round_need_their_team() -> None:
+@pytest.mark.parametrize("wanted", ["2027 1st", "2027 round 1", "2027 1ST ROUND PICK"])
+def test_a_name_without_a_team_is_the_team_s_own_pick_of_the_round(wanted: str) -> None:
+    """The team also has the rival's 2027 first, which is named with the rival."""
+    assert find_pick(wanted, YOURS, LEAGUE) is OWN_FIRST
+
+
+def test_every_pick_a_team_has_is_found_by_the_name_it_is_listed_by() -> None:
+    placed = (pick(2027, 1, 1, 1, place=4), pick(2027, 1, 2, 1, place=3))
+    league = LeaguePicks(NAMES, (*placed, pick(2027, 1, 3, 3, place=1)))
+
+    for picks, giver in ((LEAGUE, YOURS), (league, Giver(placed, "of yours", "Your picks"))):
+        for each in picks.held_by(1):
+            assert find_pick(each.name, giver, picks) is each
+
+
+def test_two_picks_of_a_round_from_other_teams_need_their_team() -> None:
+    held = Giver((RIVAL_FIRST, pick(2027, 1, 3, 1)), "of yours", "Your picks")
+
     with pytest.raises(TradeError) as error:
-        find_pick("2027 1st", YOURS, LEAGUE)
+        find_pick("2027 1st", held, LEAGUE)
 
     assert str(error.value) == (
-        "'2027 1st' matches more than one pick of yours: 2027 1st from Synthetic Squad; 2027 1st "
-        "from Rival Manager. Give the team it began with too."
+        "'2027 1st' matches more than one pick of yours: 2027 1st from Rival Manager; 2027 1st "
+        "from Third Team. Give the team it began with too."
+    )
+
+
+def test_a_name_for_every_team_needs_the_team_where_two_have_their_own() -> None:
+    others = Giver((THIRD_FIRST, pick(2027, 1, 4, 4)), "on another team in Everlasting", None)
+
+    with pytest.raises(TradeError) as error:
+        find_pick("2027 1st", others, LEAGUE)
+
+    assert str(error.value) == (
+        "'2027 1st' matches more than one pick on another team in Everlasting: 2027 1st from "
+        "Third Team; 2027 1st from Rival. Give the team it began with too."
     )
 
 
@@ -171,6 +200,9 @@ def test_the_place_the_owner_expects_stands_in_for_an_order_not_set() -> None:
     assert (found.pick_id, found.place, found.expected) == (RIVAL_FIRST.pick_id, 3, True)
     assert found.described == "2027 1st from Rival Manager (as 1.03)"
     assert list(found.numbers(4)) == [3]
+    # Without a team it is the team's own pick, though the team has the rival's too.
+    own = find_pick("2027 1.03", YOURS, LEAGUE)
+    assert (own.pick_id, own.described) == (OWN_FIRST.pick_id, "2027 1st (as 1.03)")
 
 
 @pytest.mark.parametrize("wanted", ["2027 2.05", "2027 2.00", "2027 2.0"])

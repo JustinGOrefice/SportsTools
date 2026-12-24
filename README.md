@@ -1433,14 +1433,14 @@ beside players or on their own:
 
 ```bash
 uv run sportstools trade --give "Rush Carrier" --give "2027 1st from Rival" --get "Wire Wonder"
-uv run sportstools trade --give "2028 2nd" --get "2027 1st"
+uv run sportstools trade --give "2028 2nd" --get "2027 1st from Team 3"
 uv run sportstools trade --give "2027 1.03" --get "Wire Wonder"
 ```
 
 | Typed | The pick |
 |-------|----------|
-| `2027 1st`, `2027 1st round` or `2027 round 1` | The team's pick in round 1 of the 2027 draft |
-| `2027 1st from Rival Manager` | The one that began with that team, by its name or a part of it, where the team holds more than one of the round |
+| `2027 1st`, `2027 1st round` or `2027 round 1` | The team's pick in round 1 of the 2027 draft: its own, where it still has it |
+| `2027 1st from Rival Manager` | The one that began with that team, by its name or a part of it: needed for one from another team where the team holds more than one of the round |
 | `2027 1.03` | The 3rd pick of round 1 |
 
 - **Whatever begins with a year and a space is read as a pick**, or refused as one. No player's
@@ -1448,6 +1448,8 @@ uv run sportstools trade --give "2027 1.03" --get "Wire Wonder"
 - **A pick has to be held** by the team that gives it. One that is not, or a name that fits two
   picks, is refused with the picks there are. The picks you get say which team the trade is
   with, as players do, and all of what you get must be on one team.
+- **A pick to get with no player beside it** is looked for on every other team, where
+  `2027 1st` fits each team's own, so give its team too: `2027 1st from Team 3`.
 - **`2027 1.03`** also says where you expect a pick to fall. Until the draft's order is set it
   names the team's pick in round 1, counted as the 3rd pick of the round and not as the round's
   average, and is shown as `2027 1st (as 1.03)`. Once the order is set it names the pick with
