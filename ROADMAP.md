@@ -1598,7 +1598,8 @@ device still gets new notifications
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). They chose it after being
 told that RFC 8030, the web push standard, has a 429's `Retry-After` say how long the
 sender "is requested to wait before it makes another request" to the device, and that a
-push service may cancel subscriptions that get too many messages. It was built the same day:
+push service may cancel subscriptions that get too many messages. It was built on
+2026-12-24:
 - **Nothing goes to a device while it waits.** While a push service has asked to wait, by a
   429, or a 503 or 406 with a `Retry-After`, the device is sent nothing before that time: no
   new round's notification, no catch-up, no copy, and no weekly digest. What it would have
