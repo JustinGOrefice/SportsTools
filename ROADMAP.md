@@ -1676,7 +1676,9 @@ to reach a phone wait for that week.
 
 Correcting a bet's details followed on 2026-12-23
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), with the defaults the owner
-approved first. Three points below were added in building it, as each says:
+approved first. Claude added three points in building it: the closing-price watch knowing a
+bet by its side, refusing a time still to come, and the form sending only the boxes that
+changed. As built:
 
 - `sportstools bets edit 2 --stake 25` corrects any of a bet's book, odds, stake, boost,
   boost cap, bonus bet, time placed, pick, line, player and note, and `--clear` takes out
@@ -1694,25 +1696,21 @@ approved first. Three points below were added in building it, as each says:
   line or the player clears it, and the form says so first. It can be read again until the
   game kicks off. The closing-price watch, which knew a bet by its number and when it was
   placed, knows it by its side too, so it reads that price again if it looks at the log,
-  every five minutes, before kickoff: that was added in building it. A parlay's price is
-  made of its legs', so only its book clears theirs.
-- A bet matched to its game was placed before kickoff, so a time after it is refused. A time
-  still to come is refused too, which was added in building it. A bet in the owner's own
-  words can have been placed in play.
-- The form sends the version of the bet the page showed, as settling and removing do. It
-  sends only the boxes that changed, which was added in building it, so a time placed keeps
-  its seconds unless it is changed.
+  every five minutes, before kickoff. A parlay's price is made of its legs', so only its
+  book clears theirs.
+- A bet matched to its game was placed before kickoff, so a time after it is refused, as is
+  a time still to come. A bet in the owner's own words can have been placed in play.
+- The form sends the version of the bet the page showed, as settling and removing do, and
+  only the boxes that changed, so a time placed keeps its seconds unless it is changed.
 
 Three faults went with it. Importing a file again added a bet a second time once the one in
 the log was corrected, by hand until then: the history's earlier rows are matched too, each
 bet still standing for one row, with the rows shared out so that none is left over when two
 bets have come to read alike. `bets player`, naming another player in place of one, kept the
 closing price read for the first and no record of the change: it now clears that price and
-keeps the earlier row, as `bets edit` does, but it asks no reason, even for a settled bet.
-The owner chose on 2026-12-23 that it should ask for one when it replaces a settled bet's
-player; that is still to do. And a stake under half a cent was taken but written as 0.00,
-which then stopped the log from being read: amounts are now kept to the cent from the
-start, so it is refused.
+keeps the earlier row, as `bets edit` does. And a stake under half a cent was taken but
+written as 0.00, which then stopped the log from being read: amounts are now kept to the
+cent from the start, so it is refused.
 Where the answers sent the owner to the log's columns, as for a time placed wrong, they now
 name `bets edit` or Correct bet.
 
