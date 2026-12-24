@@ -1612,7 +1612,9 @@ push service may cancel subscriptions that get too many messages. It was built o
   the next try, as one a 429 that asks for no time does, is not said to be asked for, in
   these lines or a copy's: "Held back from 1 device until Sun Dec 20, 12:05 PM EST." The
   other devices are not affected. So a 429 on Sunday at noon that asks to wait past the
-  late kickoffs keeps their alerts from that device.
+  late kickoffs keeps their alerts from that device. Only the two watches keep to a wait:
+  `digest --send` and the web app's **Send a test** send at once, and keep no wait they are
+  asked for. Whether they should is a question for the owner.
 - **One wait for both watches.** The alerts watch and the digest watch send with the same
   key, so to a push service they are one sender. Each device's wait is now kept in
   `push_sent` as `push-wait-3f2a9c41d07e5b68-1797790500`, by the device alone and for every

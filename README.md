@@ -483,7 +483,9 @@ Sent to 1 device.
   PM EST.", or "Not sent to 1 device before this kickoff." So a 429 on Sunday at noon that
   asks to wait past the late kickoffs keeps their alerts from that device. The other devices
   get them as before. The store keeps each device's latest wait for every week, not for the
-  week alone, so it holds into the next week, and after a restart of either watch.
+  week alone, so it holds into the next week, and after a restart of either watch. Only the
+  watches keep to it: `digest --send` and the web app's **Send a test** send at once, and
+  keep no wait they are asked for.
 - HTTP 404 and 410 mean the device turned notifications off. Any other answer, as a 5xx or a
   406 with no `Retry-After`, and no answer, as when the push service cannot be reached or
   does not answer in time, is tried again: what another 4xx means is each push service's
