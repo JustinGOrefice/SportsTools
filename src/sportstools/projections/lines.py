@@ -21,9 +21,10 @@ under its own weights. `line_source.py` decides who gets one and when; this only
   him, so each league's own scoring finds every statistic it scores.
 
 The owner approved projecting these players, and no others, from the lines on their week-1
-game in these seven markets, with a kicker's line scaled to each league's scoring from past
-seasons. Reading "past seasons" as last season, the one a week-1 dataset holds, is Claude's
-choice, as is how each line is read. The shapes are how a player's games spread around his
+game in these seven markets. Scaling a kicker's line to each league's scoring is Claude's
+method, given with the question on adding kickers, which the owner answered "A"; it said
+past seasons, and last season, the one a week-1 dataset holds, is what it uses. How each
+line is read is Claude's choice too. The shapes are how a player's games spread around his
 own season, measured on nflverse's results by `scripts/week_one_lines.py`, not how a book's
 line for one game turns out, and none of this has been checked on how such players went on
 to score, because past player lines are sold only on paid plans. The prices are to be The
@@ -611,8 +612,8 @@ def kicker_line(plain: float, average: Mapping[str, float]) -> dict[str, float] 
     """A kicker's stat line: his position's average game scaled to `plain` kicking points.
 
     So each league's kicking points come out at `plain` times its points over plain
-    kicking points in last season's kickers' games, under its own weights: the scaling the
-    owner asked for, with nothing written for any one league. Under Sleeper's default
+    kicking points in last season's kickers' games, under its own weights, with nothing
+    written for any one league. Under Sleeper's default
     kicker scoring that was 1.113 in 2026 and 1.049 to 1.114 a season from 2013, as
     `scripts/week_one_lines.py` prints under "Kickers". A game with no kick adds nothing to
     either. None when the average has no kicking points.

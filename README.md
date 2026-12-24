@@ -182,8 +182,8 @@ uv run sportstools start-sit --source baseline
   though he may be the real replacement and lines read after the news may already price
   the bigger role. Then that volume is partly counted twice. The other way round, a rookie
   from his lines who is ruled out hands nothing on. Neither has been measured. It is left so
-  because changing the handoff would change other players' projections, which the owner
-  asked to keep as they are.
+  because changing the handoff would change other players' projections, and the plan the
+  owner approved leaves those as they are.
 
 Its settings were fitted on the 2013 to 2019 seasons and on no later one. On the 2020 to
 2026 seasons it missed by less than the baseline and its lineups scored more, which is why
@@ -270,9 +270,9 @@ line is read is Claude's choice:
   for a line beyond them. If the middle
   kicking line of the whole file falls outside 5.5 to 9.5, the market is taken not to count
   that way and no kicker is projected. His position's average game last season is scaled to
-  his points, so each league's scoring finds its own kicking points, as the owner asked.
-  The owner said past seasons: last season, the one a week-1 dataset holds, is Claude's
-  reading of it.
+  his points, so each league's scoring finds its own kicking points. This scaling is
+  Claude's method: it came with the question on adding kickers, which the owner answered
+  "A", and it said past seasons. It uses last season, the one a week-1 dataset holds.
 - Every other statistic, such as interceptions, fumbles lost and two-point plays, is his
   position's average game last season, scaled to the volume his lines give him.
 - A player priced only to score a touchdown, a quarterback with no passing-yards line, a

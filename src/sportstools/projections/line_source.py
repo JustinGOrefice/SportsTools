@@ -4,7 +4,8 @@ In week 1 of a season the projections have no game of a rookie, or of a player b
 season out, so they leave him out. `LineFilled` wraps the configured source and, for week 1
 of a season whose record of lines is in the data directory (`line_record.py`), adds a
 projection from those lines (`lines.py`) for each such player the books priced. Every other
-player's projection is the configured source's, unchanged, as the owner asked.
+player's projection is the configured source's, unchanged, as the plan the owner approved
+says.
 
 It only reads the record. It never builds an odds client, needs no key and makes no call,
 so no page, command or digest can spend credits through it. Without a record it changes

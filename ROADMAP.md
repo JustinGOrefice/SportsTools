@@ -339,21 +339,23 @@ What the baseline leaves out:
   - The owner's plan, approved on 2026-12-23: week 1 only; only players with no projection;
     seven markets, passing yards and touchdowns, rushing yards, catches, receiving yards and
     an anytime touchdown, and a kicker's kicking points, the owner's "A"; at most 112
-    credits, 16 games of 7 markets, spent once; each projection labelled as from betting
-    lines and not checked on past seasons; and the kicking line scaled to each league's
-    scoring from past seasons. The choice shown on 2026-12-21 wrongly offered season win
-    totals beside player props: The Odds API has none for the NFL.
-  - The rest is Claude's choice, which the owner can overrule. Five came with the plan and
-    the owner did not object to them: a line read as the middle outcome, moved by its
-    price; touchdowns from the anytime-touchdown chance; the other statistics from position
-    averages; the usual ± range, labelled as unchecked; and lines read only by a command
-    that shows the cost first, never by a watch. The others were added after: how the
-    margin is taken off, by the power method and, for a book that prices only Yes, an
-    exponent fitted in each record; the yards shapes and gaps; the Poisson reads and the
-    passing-touchdown corrections; the median over books; the 95% cap on a touchdown
-    chance; the kicking reading, its offset by line and its 5.5 to 9.5 guard; "past
-    seasons" for the kicking scale read as last season, all a week-1 dataset holds;
-    filling unpriced statistics by family; no projection for a player priced only to
+    credits, 16 games of 7 markets, spent once; and each projection labelled as from
+    betting lines and not checked on past seasons. The choice shown on 2026-12-21 wrongly
+    offered season win totals beside player props: The Odds API has none for the NFL.
+  - The rest is Claude's choice, which the owner can overrule. Only one part of it was put
+    to the owner: the question on adding kickers, which the owner answered "A", gave as
+    Claude's method scaling the kicking line to each league's scoring by how kickers'
+    points under it compare with plain kicking points in past seasons. None of the rest
+    was shown to the owner before it was built: a line read as the middle outcome, moved
+    by its price; touchdowns from the anytime-touchdown chance; the other statistics from
+    position averages; the usual ± range, labelled as unchecked; lines read only by a
+    command that shows the cost first, never by a watch; how the margin is taken off, by
+    the power method and, for a book that prices only Yes, an exponent fitted in each
+    record; the yards shapes and gaps; the Poisson reads and the passing-touchdown
+    corrections; the median over books; the 95% cap on a touchdown chance; the kicking
+    reading, its offset by line and its 5.5 to 9.5 guard; "past seasons" for the kicking
+    scale read as last season, all a week-1 dataset holds; filling unpriced statistics by
+    family; no projection for a player priced only to
     score, nor for a back with no rushing line or a receiver or tight end with no receiving
     line; no questionable cut for a player listed so at every read his projection uses;
     the labels; values and trades leaving them out; never the drop; the review grading the
@@ -3765,9 +3767,9 @@ fitted again in the same change
   2020 to 2026 seasons were still too confident: stated 92.1%, right 86.7%, across 562
   calls, with a margin of 5.4. In the calls stated at 80% or more the starter was
   projected 10.0 points ahead and finished 9.7 ahead, so the projected gaps held up.
-- Player prop lines are left for later, as the owner asked. Since 2026-12-24 week 1 uses
-  them for the players the projections have no game of, beside the model and not in it,
-  as Phase 2 records.
+- Player prop lines are left for later, as the owner asked. Week 1's betting lines (#75)
+  use them for the players the projections have no game of, beside the model and not in
+  it, as Phase 2 records.
 
 Left out of the model:
 
@@ -4926,10 +4928,10 @@ rough order of value for the effort:
    Playoffs tab showed the same lines. No result of that run is recorded here.
 3. **Prop lines as projection input.** Player prop markets are a strong signal for the
    start/sit engine. The Phase 5 client reads them one game at a time, and since 2026-12-11
-   the promotions read them for a boosted price on a prop. Since 2026-12-24 week 1 projects
-   the players the projections have no game of from them, read once at most 112 credits, as
-   Phase 2 records. No other projection uses them: reading them every day is one of the
-   points where "Decisions" moves the odds data off its free plan.
+   the promotions read them for a boosted price on a prop. Week 1's betting lines (#75)
+   project the players the projections have no game of from them, read once at most 112
+   credits, as Phase 2 records. No other projection uses them: reading them every day is
+   one of the points where "Decisions" moves the odds data off its free plan.
 4. **Exposure view.** How much rides on one player or one game across every league and every
    open bet. Built on 2026-12-11 in `src/sportstools/exposure/`, with
    `sportstools exposure` to show it and an Exposure page in the web app:
