@@ -303,8 +303,9 @@ What the baseline leaves out:
     matchups and exposure were the same before the statistics came out and after, with both
     sources. Without them a finished week 1 would grade every player as absent, so the
     reviews and the backtest wait until the season has any statistics. Once it has, a
-    finished week 1 is graded even if they cover only some of its games, and a player whose
-    game is not in them yet counts as absent, as in any later week.
+    finished week 1 is graded even if they cover only some of its games, as in any later
+    week: the reviews count a player whose game is not in them yet as absent, and the
+    backtest leaves him out.
   - A built dataset is kept for six hours. One whose schedule shows a game played and that has
     no statistics of the season is not kept, so each command builds it again and asks for
     them. Building one took about a second on the owner's computer with the downloads kept.
@@ -1137,7 +1138,7 @@ It was tried on made-up data for each week Sleeper might send. Sleeper's documen
 three season types, pre, regular and post. That it says "off" between seasons, and that its
 week counts the preseason's own weeks, are assumed: neither is documented, and no answer of
 Sleeper's has shown either yet. What it does send is to be looked at about 2027-01-12, and
-again when its season type turns to the offseason.
+again in the offseason.
 
 A dynasty league's values and trades followed the same day, on the command line and on the
 league page's Values and Trade tabs: they go on between seasons, and count only the seasons to
@@ -1576,8 +1577,8 @@ before the 1 PM games reads injury statuses minutes old:
   falls on a Wednesday, as in 2024, a move back that day leaves that game's check with a
   list over a day old, which its report says.
 - A failed fetch is tried again 5 minutes later, three times, the last at 11:55, before the
-  noon check, then every 30 minutes. While Sleeper says it is the offseason, nothing is
-  fetched.
+  noon check, then every 30 minutes. While Sleeper says it is the offseason (taken to be the
+  season type "off", which its documentation does not list), nothing is fetched.
 - The list is kept in the cache as Sleeper sent it, checked as JSON but not read into
   players. The cache gained a write for such text, and a read of when an entry was stored
   from the start of its file alone. On a made-up list of 13.5 MB, over twice Sleeper's, the
@@ -4502,13 +4503,13 @@ is built:
   standard error or about two, and whether an open bonus bet with a closing price counts.
   Deploying what was merged on 2026-12-23 for the end of the season
   ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) is the owner's call. In the
-  owner's leagues, what #241 changes in `waivers` shows only while Sleeper is in week 18, from
-  about 2027-01-05 to the week-18 games on 2027-01-10. Sleeper's public state is to be
-  looked at about 2027-01-12, after week 18, and again when its season type turns to the
-  offseason, to record what week it gives, when its leagues move on to 2027 and whether a
-  renewed dynasty league has its rosters at once, which its values and trades take as given.
-  From February the rookie picks' figures, like the age curves, can be fitted again with the
-  2026 season
+  owner's leagues, what #241 changes in `waivers` shows only while Sleeper is in week 18:
+  from about 2027-01-05, after week 17's last game, until Sleeper leaves week 18, which it
+  should do about 2027-01-12. Week 18's games are on 2027-01-10. Sleeper's public state is to
+  be looked at about 2027-01-12, after week 18, and again in the offseason, to record what
+  week it gives, when its leagues move on to 2027 and whether a renewed dynasty league has
+  its rosters at once, which its values and trades take as given. From February the rookie
+  picks' figures, like the age curves, can be fitted again with the 2026 season
   ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)).
 - **March to July 2027.** The offseason work. Of the scheduled jobs and notifications that
   waited for hosting, which came early, on 2026-12-20

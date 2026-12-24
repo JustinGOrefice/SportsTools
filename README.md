@@ -82,9 +82,10 @@ you have one in the new season, `leagues`, `lineup` and `review` say that you ha
 `--season 2026` shows the last one. The commands tell this from the season type Sleeper gives,
 not from its week number, which may count the preseason's own weeks in August and could be any
 number after week 18. Sleeper's documentation lists three season types, pre, regular and post.
-What it says between seasons, taken here to be "off", and how its week counts in the preseason
-are not documented, and have not been seen yet. A dynasty league's `values` and `trade` go on
-in place of this answer, and count [the seasons to come](#between-seasons).
+The commands read any other type through the schedule, so they do not depend on what it says
+between seasons. The player-list watch takes that to be "off". Neither that word nor how its
+week counts in the preseason is documented or has been seen yet. A dynasty league's `values`
+and `trade` go on in place of this answer, and count [the seasons to come](#between-seasons).
 
 ## Sleeper
 
@@ -176,7 +177,9 @@ uv run sportstools start-sit --source baseline
 - **Blend.** The result is four parts model to one part baseline. Kickers, and the
   statistics the model leaves alone, such as fumbles, keep the baseline's figures.
 - **What it leaves out.** A questionable player's teammates get nothing from him. It does
-  not use player prop lines, which need a paid odds plan.
+  not use player prop lines. The free odds plan returns the current ones, one game at a
+  time, but checking them against past seasons needs past prop lines, which are on paid
+  plans only and start in May 2023.
 
 Its settings were fitted on the 2013 to 2019 seasons and on no later one. On the 2020 to
 2026 seasons it missed by less than the baseline and its lineups scored more, which is why
@@ -570,7 +573,8 @@ Sleeper's player list was fetched at Sun Dec 20, 11:40 AM EST. Next fetch at Mon
   fetch the list as they did before.
 - When Sleeper cannot give the list, it tries again 5 minutes later, three times, the last at
   11:55, before the alerts' check, and then every 30 minutes. While Sleeper says it is the
-  offseason, it fetches nothing, and asks again each day at 11:40.
+  offseason (taken to be the season type "off", which its documentation does not list), it
+  fetches nothing, and asks again each day at 11:40.
 - It keeps the list as Sleeper sent it, checked but not read into players, so it takes
   little memory.
 - Whether Sleeper's list shows the inactives by 11:40 has not been checked yet.
