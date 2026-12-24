@@ -682,6 +682,36 @@ def test_with_a_clock_that_reads_parts_of_a_second_a_wait_ends_at_the_try_it_nam
     assert store.sent_tags(WAITS) == [wait_tag(device_name(LAPTOP.endpoint), until)]
 
 
+def test_with_a_clock_that_reads_parts_of_a_second_a_device_that_failed_is_tried_with_one_waiting(
+    store: Store,
+) -> None:
+    start = DUE + timedelta(milliseconds=250)
+    harness, services = pushed(start, THURSDAY, store)
+    # The phone's push service fails, and the laptop's asks to wait, for no time.
+    services.answers = {
+        PHONE.endpoint: [httpx.Response(500)],
+        LAPTOP.endpoint: [httpx.Response(429)],
+    }
+
+    lines = harness.run()
+
+    # The phone is tried at the next try, on a whole second, as the laptop's wait ends: with
+    # one copy for both, not two a second apart.
+    again = DUE + timedelta(minutes=5, seconds=1)
+    assert lines[1].endswith(
+        "Not sent: its push service answered HTTP 500; its push service answered HTTP 429, "
+        "which is taking no more notifications for now. Tried again for 2 devices in 5 minutes."
+    )
+    assert [line for line in lines if "again, for" in line] == [
+        (
+            "The week 15 digest at Thu Dec 17, 5:20 PM EST, before the first kickoff at Thu Dec "
+            "17, 8:15 PM EST, again, for 2 devices whose push services could not take it:\n"
+            f"{DIGEST}\nSent to 2 devices."
+        ),
+    ]
+    assert services.times(PHONE) == services.times(LAPTOP) == [start, again]
+
+
 def test_a_429_that_asks_for_no_time_leaves_a_later_wait_the_alerts_watch_kept_as_it_is(
     store: Store,
 ) -> None:
@@ -902,15 +932,26 @@ def test_a_device_whose_push_service_asked_the_alerts_watch_to_wait_is_not_sent_
 
 
 @pytest.mark.parametrize(
-    ("start", "said"),
+    ("start", "said", "tried"),
     [
-        (DUE, "Held back from 1 device until Thu Dec 17, 5:20 PM EST."),
+        (
+            DUE,
+            "Held back from 1 device until Thu Dec 17, 5:20 PM EST.",
+            [DUE + timedelta(minutes=5)],
+        ),
+        # A quarter of a second past 5:15, as the real clock reads, in the same second as the
+        # alerts watch's try: the wait ends a second after 5:20, as the store keeps it.
+        (
+            DUE + timedelta(milliseconds=250),
+            "Held back from 1 device until Thu Dec 17, 5:20 PM EST.",
+            [DUE + timedelta(minutes=5, seconds=1)],
+        ),
         # Three minutes before the first kickoff, with the wait ending at it.
-        (THURSDAY - timedelta(minutes=3), "Not sent to 1 device before the first kickoff."),
+        (THURSDAY - timedelta(minutes=3), "Not sent to 1 device before the first kickoff.", []),
     ],
 )
 def test_a_wait_that_ends_by_the_next_try_is_not_said_to_be_asked_for(
-    store: Store, start: datetime, said: str
+    store: Store, start: datetime, said: str, tried: list[datetime]
 ) -> None:
     harness, services = pushed(start, THURSDAY, store)
     # The laptop's push service answered the alerts watch a 429 that asks for no time, which
@@ -921,7 +962,7 @@ def test_a_wait_that_ends_by_the_next_try_is_not_said_to_be_asked_for(
 
     # So the line names the time, or the kickoff, alone.
     assert lines[1].endswith(f"Sent to 1 device. {said}")
-    assert services.times(LAPTOP) == ([] if start != DUE else [DUE + timedelta(minutes=5)])
+    assert services.times(LAPTOP) == tried
 
 
 # Or to the first kickoff, when the digest is of no more use.

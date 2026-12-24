@@ -3490,6 +3490,36 @@ def test_with_a_clock_that_reads_parts_of_a_second_a_wait_ends_at_the_try_it_nam
     assert store.sent_tags(WAITS) == [wait_tag(device_name(LAPTOP.endpoint), until)]
 
 
+def test_with_a_clock_that_reads_parts_of_a_second_a_device_that_failed_is_tried_with_one_waiting(
+    store: Store,
+) -> None:
+    both_watched(store)
+    start = NOON + timedelta(milliseconds=250)
+    harness, services = pushed(start, SUNDAY, store)
+    # The phone's push service fails, and the laptop's asks to wait, for no time.
+    services.answers = {PHONE.endpoint: [httpx.Response(500)], LAPTOP.endpoint: [busy()]}
+
+    lines = harness.run()
+
+    # The phone is tried at the next try, on a whole second, as the laptop's wait ends: at one
+    # try for both, not at two a second apart.
+    again = NOON + timedelta(minutes=5, seconds=1)
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert checked[0].endswith(
+        f"Not sent: its push service answered HTTP 500; {SLOW_DOWN}. Tried again for 2 devices "
+        "in 5 minutes."
+    )
+    assert checked[1:] == [
+        (
+            "Checked at Sun Dec 20, 12:05 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+            "again, for 2 devices whose push services could not take it:\n"
+            f"{QB_SLOT}\n"
+            "Sent to 2 devices."
+        ),
+    ]
+    assert services.times(PHONE) == services.times(LAPTOP) == [start, again]
+
+
 def test_a_device_whose_push_service_asks_to_wait_past_the_kickoff_is_not_sent_it(
     store: Store,
 ) -> None:
