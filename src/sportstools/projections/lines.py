@@ -11,7 +11,8 @@ under its own weights. `line_source.py` decides who gets one and when; this only
   fitted for that book (`yes_only_exponents`). The player's figure is the median over the
   books, so with three books or more one cannot move it alone.
 - A yards line is read as the middle of his outcomes, moved by its price, and his mean is
-  that middle plus the usual gap between a player's mean and median.
+  that middle plus the usual gap between a player's mean and median. A receiver's or tight
+  end's rushing line has no shape measured, so it is his middle whatever its price.
 - Catches and passing touchdowns are read as Poisson counts. Rushing and receiving
   touchdowns come from the chance of an anytime touchdown.
 - A kicker's line is read as his middle outcome, moved by its price, with an offset that
@@ -437,7 +438,8 @@ def _median(values: Sequence[tuple[BookLine, float]]) -> Reading | None:
 
 def read_yards(lines: MarketLines, stat: str, position: str) -> Reading | None:
     """His mean yards: the median over books of each line moved by its price, plus the gap
-    between a mean and a median."""
+    between a mean and a median. A line whose statistic and position have no shape in
+    `YARD_SHAPES` is not moved by its price."""
     shape = YARD_SHAPES.get((stat, position))
     middles = [
         (book, point / _shape_at(shape, 1.0 - _clamp(chance, YARD_CHANCES)) if shape else point)

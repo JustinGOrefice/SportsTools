@@ -239,11 +239,14 @@ def test_of_two_points_at_one_book_the_one_nearer_even_is_read() -> None:
 
 def test_a_receivers_rushing_line_is_his_median_with_the_gap_of_receivers_who_run() -> None:
     receiver = read_yards(market(at_chance("fanduel", 8.5, 0.55)), "rush_yd", "WR")
+    under = read_yards(market(at_chance("fanduel", 8.5, 0.40)), "rush_yd", "WR")
     tight_end = read_yards(market(at_chance("fanduel", 8.5, 0.55)), "rush_yd", "TE")
 
     # No shape is measured for either, so the price does not move the line.
     assert receiver is not None
+    assert under is not None
     assert receiver[0] == pytest.approx(8.5 + 2.9)
+    assert under[0] == pytest.approx(receiver[0])
     assert YARD_OFFSETS[("rush_yd", "WR")] == 2.9
     # No main tight end's half season had a median rushing game above 0.
     assert tight_end is not None

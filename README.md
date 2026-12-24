@@ -250,8 +250,10 @@ line is read is Claude's choice:
   its own for a touchdown. A player's figure is the median over the books.
 - A yards line is read as his middle outcome, moved by its price, with the fair chance held
   to 40% to 60%: at a fair 55% over, the line sits at the 45th percentile of a player's
-  games. His mean is then his middle plus the usual gap between the two, such as 4.3 yards
-  for a receiver's receiving and 2.9 for the rushing of a receiver who runs.
+  games. A receiver's or tight end's rushing line is the exception: how such games spread
+  was not measured, so it is read as his middle whatever its price. His mean is then his
+  middle plus the usual gap between the two, such as 4.3 yards for a receiver's receiving
+  and 2.9 for the rushing of a receiver who runs, and none for a tight end's rushing.
 - Catches and passing touchdowns are read as Poisson counts from the fair chance of going
   over, held to 5% to 95%. Passing touchdowns are divided by 1.08 for a line of 0.5 and by
   1.05 for one of 1.5, because a quarterback's spread less. A line of 2.5 or more is read
