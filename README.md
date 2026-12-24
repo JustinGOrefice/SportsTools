@@ -770,7 +770,30 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
     A riskier or steadier choice
       Every game this week has kicked off, so the lineup is locked. Week 16's lineup is still to set.
   ```
-- A best-ball league is skipped. So is a team with nobody to start, as `start-sit` counts
+- **The game against the median.** In the regular season of a league that also plays each
+  team against the median score each week, the report gives the chance to finish in the top
+  half of the week's scores, which wins that game, with your lineup as set and with the
+  start/sit changes. Every other team counts as its lineup is set now, as `playoffs` counts
+  it, and the week is played out 20,000 times from a fixed seed, so the same lineups give
+  the same chance. In the playoffs that game is left out, and the report says so.
+- **A best-ball league.** Sleeper starts each team's highest-scoring lineup once the week is
+  over, so the chance to win is for each team's best lineup of the week. Each player who
+  can score is counted as a starter is above, his score is drawn around that, independent
+  of the others, each team's best lineup is taken from the draws, and the week is played out
+  5,000 times from a fixed seed. With made-up players:
+
+  ```
+    Chance to win: >99%, with each team scoring its best lineup of the week.
+    Projected score: 65.5 ± 1.2 against 57.6 ± 1.1.
+    A riskier or steadier choice
+      Sleeper sets the lineup itself in a best-ball league, so there is nothing to choose.
+  ```
+
+  The projected scores are the best lineups', so a deep bench raises them. The report then
+  lists every player on each team who can score in place of the starters. A best-ball
+  league's chance is for this week alone, also in a playoff round over two weeks, and its
+  game against the median is left out.
+- A team with nobody to start is skipped, as `start-sit` counts
   players, since one on the reserve or taxi list cannot score this week. So is a team
   whose lineup decides nothing this week, in the same words as `start-sit`: Sleeper lists
   no game for it in a week of the league's playoffs, because it has a bye or is out, or
@@ -780,8 +803,7 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
   playoff round Sleeper has not paired yet, such as next week's. Everything else is
   skipped once the week's last game has kicked off, since Sleeper has the score, except in
   a playoff round over two weeks whose other week Sleeper pairs the same two teams in, as
-  above. A league that also plays each team against the median score says that game is
-  left out.
+  above, and except that a best-ball week is left to Sleeper even then.
 - `--league` looks at one league, `--week` at another week and `--source baseline` uses the
   baseline's projections in place of the usage model's.
 - The backtest checks the start/sit calls against past seasons, not this chance to win.
@@ -1574,11 +1596,19 @@ Synthetic League (2026): Synthetic Squad
   Your team made 5 picks. The 3 with a going rate have scored 420.00 points where the going rate comes to 718.09, so they are 298.09 behind it. That is 2nd of the 2 teams.
   0 beat the going rate and 3 fell short of it. The best against it was Wade Receiver in round 1 (-4.67), and the worst Last Man in round 5 (-221.67).
   With the results in hand, 2 of your 5 graded picks were the best left at their position, and a player of the same position still on the board outscored the other 3.
+  On draft day your picks' places were worth 130.70, and the players are worth 112.33 today: -18.37. The one that fell most was Flex Option (-16.25).
 
   Pick   Player                               Points  Games  Going rate  Against it  Best still on the board at his position
   1.01   Wade Receiver (WR)                   245.00     14      249.67       -4.67  Sore Catcher 336.00, picked 1.02, and 1 other scored more too
   3.01   Rush Carrier (RB)                     70.00     14                          Spare Back 126.00, picked 4.01
   4.02   Sam Signal (QB)                      207.20     14                          nobody scored more
+
+  Draft day against today
+  Today is what the player is worth over a replacement player for the rest of this season, by the tool's values. Draft day is what the pick's place at the position is worth today: the third running back taken is set against today's third most valuable running back.
+  Pick   Player                               Draft day           Today    Change
+  1.01   Wade Receiver (WR)                       42.04           42.04     +0.00
+  2.02   Flex Option (WR)                         26.65           10.40    -16.25
+  3.01   Rush Carrier (RB)                        17.01           14.89     -2.12
 ```
 
 - **Points** are worked out from nflverse's statistics for the finished weeks, under the
@@ -1612,8 +1642,23 @@ Synthetic League (2026): Synthetic Squad
   not picked from the board. Team defences and individual defenders are not graded.
 - **Which weeks.** Every finished week of the season. A draft that ended after the
   season had begun is graded on the weeks that kicked off after it only, and says so.
+- **Draft day against today.** Each pick is also set against what its place in the draft
+  was worth, both by the tool's [values](#player-values) as they stand today. Today is the
+  player's value over a replacement player for the rest of this season, and in a dynasty
+  league for the seasons after it too. Draft day, in a dynasty league's rookie draft, is
+  the pick's worth as a [rookie pick](#what-a-rookie-pick-is-worth) by its number: what the rookies taken
+  there went on to add. In any other draft it is what the pick's place at its position is
+  worth today: the third running back taken is set against today's third most valuable
+  running back, so a pick whose player is worth more than that rose and one worth less
+  fell. A keeper has no place and is left out of the players the places are set against,
+  since he was never on the board. A player with no value today, such as one with no
+  projection, is shown without one. The pick's line adds up the picks with both, and names
+  the one that rose most and the one that fell most. Only the season under way has a worth
+  today, or, until the next one begins, the season just over: a review of any other season
+  says so. Reading it takes the week's projections, as `values` does.
 - **Keeper and dynasty leagues.** A pick there can be worth more than this season, which
-  is all that is counted. Where rosters carry over, the players already on them were
+  is all the points and going rates count; draft day against today counts the seasons
+  after it in a dynasty league. Where rosters carry over, the players already on them were
   not there to pick and Sleeper does not say who they were, so only the players picked
   later and that year's undrafted rookies count as still on the board.
 
@@ -1631,17 +1676,20 @@ Graded on weeks 1 to 14.
 
 Synthetic League (2026): Synthetic Squad
   Your team made 2 trades. The players you got scored 54.00 points in your lineup, and the players you gave up 44.00 in the lineups of the teams that got them: +10.00 to you. By that measure you came out ahead in 1 and behind in 1.
+  Worth today, what your trades got you comes to 37.05 and what they gave up comes to 19.25: +17.80 to you. By that measure you came out ahead in 1 and behind in 1.
+  Worth today is a player's value over a replacement player for the rest of this season, by the tool's values.
 
   Week 10 trade with Rival Manager, graded on weeks 11 to 14.
     You got 30.00 points in your lineup from it, and Rival Manager got 16.00 in theirs from the players you gave up: +14.00 to you.
     Since the trade, wherever they played, the players you got scored 42.00 and the ones you gave up or released 40.00.
-      Player                              In the lineup  Weeks started  Since the trade
+    Worth today, what you got comes to 10.40 and what you gave up or released comes to 19.25: -8.85 against you. 2 players or picks in it have no value today.
+      Player                              In the lineup  Weeks started  Since the trade     Worth today
     You got
-      Flex Option (WR)                            30.00         3 of 4            42.00
+      Flex Option (WR)                            30.00         3 of 4            42.00           10.40
     You gave up
-      Tad Ender (TE)                              16.00         2 of 4            40.00
+      Tad Ender (TE)                              16.00         2 of 4            40.00           19.25
     To make room you released Hurt Runner (RB), who scored 0.00 since.
-    You also got Rival Manager's 2027 round 2 pick, not valued here.
+    You also got Rival Manager's 2027 round 2 pick (no value today).
     You sent $10 of waiver budget to Rival Manager.
 ```
 
@@ -1661,9 +1709,17 @@ Synthetic League (2026): Synthetic Squad
   for each week. That list leaves out the reserve and taxi lists, so a week a player spent
   on IR counts as a week he was not on the roster.
 - **Picks.** A pick of this season's draft is followed to the player taken with it, and
-  he counts from the later of the trade and the draft. Any other pick is listed and not
-  valued, because only points scored count here and it has yet to bring any. Waiver budget that
-  changed hands is listed too.
+  he counts from the later of the trade and the draft. Any other pick has yet to bring any
+  points, so it counts on neither measure. Waiver budget that changed hands is listed too.
+- **Worth today** sets each side against the other by what it is worth now, by the tool's
+  [values](#player-values): a player at his value over a replacement player for the rest
+  of this season, and in a dynasty league for the seasons after it too, and a pick still to
+  be used at its value as a [rookie pick](#what-a-rookie-pick-is-worth), the average over its round until
+  its place is known, with the least and the most it can be. It counts what changed hands
+  in the trade, wherever the players and picks are now. A player released to make room
+  counts among what you gave up. A player or pick with no value today, such as a pick
+  outside a dynasty league, is shown without one and counts for nothing. Only the season
+  under way has a worth today, or, until the next one begins, the season just over.
 - **Both measures are results.** An injury after a trade counts as much as a bad choice
   does. The [trade analyzer](#trade-analyzer) looks at a trade before it is made and keeps
   no record of its call, so the review has nothing of its own to compare.
