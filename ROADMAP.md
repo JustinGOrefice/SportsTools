@@ -1563,11 +1563,13 @@ A review of the change found three more, corrected on 2026-12-23
   round's check and before its first kickoff is a try of that round, as before, and its line
   names that kickoff, even when a kickoff of the round before is still to come. A watch
   started again while a device is owed something tries at once, and a wait a push service
-  asked for holds as before. So a try's line says "Tried again for 1 device in 5 minutes."
-  where it said "Tried again for 1 device at the next check.", the time a push service asked
-  for, where it said "at the first check from" it, and, with no try left before the week's
-  last kickoff while the line names an earlier one, "Not sent to 1 device before the week's
-  last kickoff." where it said "Not sent to 1 device, since no check is left this week."
+  asked for holds as before: the copy goes at that time even when a round's check comes
+  first and sends it none. So a try's line says "Tried again for 1 device in 5 minutes."
+  where it said "Tried again for 1 device at the next check.", or the time of the next try
+  when that comes sooner, as a round's check, the time a push service asked for, where it
+  said "at the first check from" it, and, with no try left before the week's last kickoff
+  while the line names an earlier one, "Not sent to 1 device before the week's last
+  kickoff." where it said "Not sent to 1 device, since no check is left this week."
 - **A 406's `Retry-After` is a wait.** The text above cited Microsoft's 406 as a failure
   that may pass, tried again 5 minutes later, but Microsoft's page on its push service's
   request and response headers, written for Windows apps, gives a 406 to a sender past its

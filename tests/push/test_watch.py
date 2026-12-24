@@ -3710,6 +3710,155 @@ def test_while_the_lineups_cannot_be_read_the_line_says_when_a_device_asked_to_w
     ]
 
 
+# A watch started again at 11:52 on Sunday, off the 5-minute steps of the 1 PM round's tries,
+# as a deploy may start it.
+ELEVEN_52 = NOON - timedelta(minutes=8)
+TWELVE_02 = NOON + timedelta(minutes=2)
+# What the line says of the laptop's copy once its push service asked, at 11:52, to wait 7
+# minutes, rounded up to the try at 12:02.
+AT_12_02 = "at Sun Dec 20, 12:02 PM EST, as its push service asked."
+# The try at 11:52, for the laptop's copy alone, whose push service asks that.
+ASKED_AT_11_52 = (
+    "Checked at Sun Dec 20, 11:52 AM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+    f"{AGAIN}\n"
+    f"{EMPTY_SLOT}\n"
+    f"Not sent: {SLOW_DOWN}. Tried again for 1 device {AT_12_02}"
+)
+# The try at 12:02 that sends it.
+COPY_AT_12_02 = (
+    "Checked at Sun Dec 20, 12:02 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+    f"{AGAIN}\n"
+    f"{EMPTY_SLOT}\n"
+    "Sent to 1 device."
+)
+
+
+@pytest.mark.parametrize(
+    ("readable", "after", "times"),
+    [
+        # The round's check at noon comes first: it sends the laptop the round's new alert,
+        # but no copy, and the copy goes at 12:02, not 5 minutes after the check.
+        (
+            True,
+            [
+                (
+                    "Checked at Sun Dec 20, 12:00 PM EST, before the kickoff at Sun Dec 20, 1:00 "
+                    f"PM EST: {QB_SLOT}\n"
+                    f"Sent to 2 devices. What 1 device is owed is tried again {AT_12_02}"
+                ),
+                COPY_AT_12_02,
+            ],
+            [ELEVEN_52, NOON, TWELVE_02],
+        ),
+        # With the lineups unread at noon, the copy goes at 12:02 all the same, and the round
+        # at its try at 12:05.
+        (
+            False,
+            [
+                (
+                    "Checked at Sun Dec 20, 12:00 PM EST, before the kickoff at Sun Dec 20, 1:00 "
+                    "PM EST: the lineups cannot be read now (Sleeper answered 503). Tried again in "
+                    f"5 minutes. What 1 device is owed is tried again {AT_12_02}"
+                ),
+                COPY_AT_12_02,
+                (
+                    "Checked at Sun Dec 20, 12:05 PM EST, before the kickoff at Sun Dec 20, 1:00 "
+                    f"PM EST: {QB_SLOT}\n"
+                    "Sent to 2 devices."
+                ),
+            ],
+            [ELEVEN_52, TWELVE_02, NOON + timedelta(minutes=5)],
+        ),
+    ],
+)
+def test_a_wait_that_ends_after_a_rounds_check_is_not_put_off_by_it(
+    store: Store, readable: bool, after: list[str], times: list[datetime]
+) -> None:
+    laptop_owed_thursdays(store)
+    harness, services = pushed(ELEVEN_52, SUNDAY, store)
+    services.answers = {LAPTOP.endpoint: [busy("420")]}
+    if not readable:
+        harness.lineups_at = failing_at(NOON)
+
+    lines = harness.run()
+
+    # Each line names the time the copy is tried.
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert checked == [ASKED_AT_11_52, *after]
+    assert services.times(LAPTOP) == times
+    assert owed_rows(store) == []
+
+
+@pytest.mark.parametrize(
+    ("answers", "fated", "sent", "times"),
+    [
+        # The laptop's push service fails at 11:52 and 11:57, and the round's check at noon,
+        # 3 minutes after the second, tries it.
+        (
+            {LAPTOP.endpoint: [httpx.Response(500)] * 2},
+            (
+                "Checked at Sun Dec 20, 11:57 AM EST, before the kickoff at Sun Dec 20, 1:00 PM "
+                f"EST: {AGAIN}\n"
+                f"{EMPTY_SLOT}\n"
+                "Not sent: its push service answered HTTP 500. Tried again for 1 device at Sun "
+                "Dec 20, 12:00 PM EST."
+            ),
+            (
+                "Checked at Sun Dec 20, 12:00 PM EST, before the kickoff at Sun Dec 20, 1:00 PM "
+                f"EST: {QB_SLOT}\n"
+                "Sent to 2 devices.\n"
+                f"A{AGAIN[1:]}\n"
+                f"{EMPTY_SLOT}\n"
+                "Sent to 1 device."
+            ),
+            {LAPTOP: [ELEVEN_52, NOON - timedelta(minutes=3), NOON, NOON]},
+        ),
+        # At noon the phone's push service fails, while the laptop's asked to wait to 12:02,
+        # whose try is the phone's next too.
+        (
+            {LAPTOP.endpoint: [busy("420")], PHONE.endpoint: [httpx.Response(500)]},
+            (
+                "Checked at Sun Dec 20, 12:00 PM EST, before the kickoff at Sun Dec 20, 1:00 PM "
+                f"EST: {QB_SLOT}\n"
+                "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 500. Tried "
+                "again for 1 device at Sun Dec 20, 12:02 PM EST. What 1 device is owed is tried "
+                f"again {AT_12_02}"
+            ),
+            (
+                "Checked at Sun Dec 20, 12:02 PM EST, before the kickoff at Sun Dec 20, 1:00 PM "
+                f"EST: {AGAIN}\n"
+                f"{EMPTY_SLOT}\n"
+                "Sent to 1 device.\n"
+                f"A{AGAIN[1:]}\n"
+                f"{QB_SLOT}\n"
+                "Sent to 1 device."
+            ),
+            {LAPTOP: [ELEVEN_52, NOON, TWELVE_02], PHONE: [NOON, TWELVE_02]},
+        ),
+    ],
+)
+def test_a_device_not_asked_to_wait_is_said_to_be_tried_at_the_next_try_however_soon(
+    store: Store,
+    answers: dict[str, list[httpx.Response]],
+    fated: str,
+    sent: str,
+    times: dict[Subscription, list[datetime]],
+) -> None:
+    laptop_owed_thursdays(store)
+    harness, services = pushed(ELEVEN_52, SUNDAY, store)
+    services.answers = answers
+
+    lines = harness.run()
+
+    # The line names the next try when it comes sooner than 5 minutes on, and the copy goes
+    # then.
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert checked[-2:] == [fated, sent]
+    for device, moments in times.items():
+        assert services.times(device) == moments
+    assert owed_rows(store) == []
+
+
 def test_a_new_week_forgets_how_long_a_push_service_asked_to_wait(store: Store) -> None:
     store.save_device(PHONE, THURSDAY - timedelta(days=1))
     watched(THURSDAY - LEAD, THURSDAY, store)

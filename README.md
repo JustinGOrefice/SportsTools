@@ -411,24 +411,26 @@ Sent to 1 device.
   nothing more that week: the Alerts page has them, and from the next week it gets the
   alerts as every device does.
 - When a device's push service cannot take a notification, as when it answers with an error
-  or cannot be reached, the device is sent it again at the next try, 5 minutes later, to it
-  alone, or with the devices that missed the same, as the owner chose on 2026-12-22. The
-  copy has the same tag, and the same title but for the count when an alert was fixed since,
-  so on the phone it takes the place of the first if that came after all, and is held until
-  the same time. An alert fixed since is left out, and a notification whose alerts are all
-  fixed is not sent again. A notification of alerts with a game is tried until the round's
-  first kickoff, and one with no game, of use all week, the one for a device turned on since
-  among them, every 5 minutes until the week's last kickoff, between rounds too. Such a try
-  between rounds reads the lineups from Sleeper and sends what devices are owed, but none of
-  a round's own notifications, which wait for its check, and not the alerts with no game to
-  a device turned on since that was never sent them; its line names the next kickoff, as
-  "Checked at Mon Dec 21, 9:00 AM EST, before the kickoff at Mon Dec 21, 8:15 PM EST:". A
-  try after a round's check and before its first kickoff is a try of that round, and its
-  line names that kickoff. The devices that had it get nothing more, and a device that
-  turned notifications off is not sent it again, nor anything more at that try. Each try's
-  line says what went to how many devices and why some did not, then "Tried again for 1
-  device in 5 minutes." or, with no try left, "Not sent to 1 device before this kickoff.",
-  or "Not sent to 1 device before the week's last kickoff." when the line names an earlier
+  or cannot be reached, the device is sent it again at the next try, 5 minutes later, or
+  sooner when a round's check or another device's wait comes first, to it alone, or with the
+  devices that missed the same, as the owner chose on 2026-12-22. The copy has the same tag,
+  and the same title but for the count when an alert was fixed since, so on the phone it
+  takes the place of the first if that came after all, and is held until the same time. An
+  alert fixed since is left out, and a notification whose alerts are all fixed is not sent
+  again. A notification of alerts with a game is tried until the round's first kickoff, and
+  one with no game, of use all week, the one for a device turned on since among them, every
+  5 minutes until the week's last kickoff, between rounds too. Such a try between rounds
+  reads the lineups from Sleeper and sends what devices are owed, but none of a round's own
+  notifications, which wait for its check, and not the alerts with no game to a device
+  turned on since that was never sent them; its line names the next kickoff, as "Checked at
+  Mon Dec 21, 9:00 AM EST, before the kickoff at Mon Dec 21, 8:15 PM EST:". A try after a
+  round's check and before its first kickoff is a try of that round, and its line names that
+  kickoff. The devices that had it get nothing more, and a device that turned notifications
+  off is not sent it again, nor anything more at that try. Each try's line says what went to
+  how many devices and why some did not, then "Tried again for 1 device in 5 minutes.", or,
+  when the next try comes sooner, as a round's check, "Tried again for 1 device at Sun Dec
+  20, 12:00 PM EST.", or, with no try left, "Not sent to 1 device before this kickoff.", or
+  "Not sent to 1 device before the week's last kickoff." when the line names an earlier
   kickoff. A copy's line begins "again, for 1 device whose push service could not take it:".
   While the devices cannot be read, the line shows each copy as not sent, and while the
   lineups cannot be read, it says "What 1 device is owed is tried again in 5 minutes." when
@@ -460,7 +462,8 @@ Sent to 1 device.
   service asked to wait past the week's last kickoff." Each says what comes of it once every
   notification of the try has gone, so a later wait at the same try is in it. A later try's
   line that sends it nothing says "What 1 device is owed is tried again at Sun Dec 20, 12:15
-  PM EST, as its push service asked." The other devices' tries go on as before.
+  PM EST, as its push service asked." A round's check that comes first sends it no copy and
+  does not put it off. The other devices' tries go on as before.
 - While a push service has asked the watch to wait, only the copies of what the device is
   owed wait: a new notification still goes to it, as to every device, and so do the alerts
   with no game found earlier this week, for a device turned on since, as the owner chose on

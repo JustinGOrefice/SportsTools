@@ -23,29 +23,31 @@ Alerts with no game that no try could send are due again before the next round.
 
 A device whose push service cannot take a notification is owed it, whether or not the push
 services of the others took it, as the owner chose on 2026-12-22. At the next try, 5
-minutes later, the watch reads the lineups again and sends that device the notification
-again, alone, or with the devices owed the same, built from those of its alerts still
-found, with the same tag and held until the same time. It does so at every try after until
-the device has it: for a notification of alerts with a game, until the round's first
-kickoff, and for one with no game, which is of use all week, the catch-up among them, until
-the week's last kickoff. So between rounds too, while a device is owed one, there is a try
-every 5 minutes, which reads the lineups and sends what devices are owed, but none of a
-round's own notifications, which wait for its check, and no catch-up to a device that was
-not sent it before. A try after a round's check and before its kickoff is of that round,
-and names its kickoff, until which its alerts with a game are of use. One with no alert
-left, or whose device turned notifications off, is owed no more, and the devices that had it
-get nothing more. A device found at a try to have turned notifications off is sent nothing
-more at that try. A notification that reaches a device, or that its push service could not
-take, settles what the device was owed of which it holds every alert still found. The line
-for each try says what went to how many devices, why some did not get it, and when they are
-tried again, or that they are not.
+minutes later, or sooner when a round's check or another device's wait comes first, the
+watch reads the lineups again and sends that device the notification again, alone, or with
+the devices owed the same, built from those of its alerts still found, with the same tag
+and held until the same time. It does so at every try after until the device has it: for a
+notification of alerts with a game, until the round's first kickoff, and for one with no
+game, which is of use all week, the catch-up among them, until the week's last kickoff. So
+between rounds too, while a device is owed one, there is a try every 5 minutes, which reads
+the lineups and sends what devices are owed, but none of a round's own notifications, which
+wait for its check, and no catch-up to a device that was not sent it before. A try after a
+round's check and before its kickoff is of that round, and names its kickoff, until which
+its alerts with a game are of use. One with no alert left, or whose device turned
+notifications off, is owed no more, and the devices that had it get nothing more. A device
+found at a try to have turned notifications off is sent nothing more at that try. A
+notification that reaches a device, or that its push service could not take, settles what
+the device was owed of which it holds every alert still found. The line for each try says
+what went to how many devices, why some did not get it, and when they are tried again, or
+that they are not.
 
 What sending again cannot change is not sent again, as the owner chose on 2026-12-22: a push
 service that refuses a notification for good, with HTTP 400, 401, 403 or 413, leaves its
 device owed nothing, and the line says once why. One that asks the watch to wait, with HTTP
 429, or 503 with a Retry-After, leaves its device owed it, and the device is sent no copy of
 anything it is owed before the time the Retry-After asked for, rounded up to a try, or
-before the next try when a 429 asked for none. So does a 406 with a Retry-After, which
+before the next try when a 429 asked for none, and is tried at that time, even when a
+round's check comes first and sends it none. So does a 406 with a Retry-After, which
 Microsoft's push service answers a sender past its throttle limit, as its page on the
 answers, written for Windows apps, says, with the Retry-After to send again after. When a
 push service asks for two waits, the latest holds, as the owner chose on 2026-12-22, and the
@@ -574,10 +576,10 @@ class AlertWatch:
         self._unread = False
         self._unkept: list[Write] = []
         # When each round, by its first kickoff, is tried next, after a try of its own; and
-        # when the next try after the last is, before which nothing a device is owed is tried,
-        # or None before the week's first try, as in a watch started again.
+        # when the last try was, from which what devices are owed is tried next, or None
+        # before the week's first try, as in a watch started again.
         self._retry_at: dict[datetime, datetime] = {}
-        self._soon: datetime | None = None
+        self._tried_at: datetime | None = None
         self._announced: str | None = None
 
     def run(self) -> None:
@@ -650,7 +652,7 @@ class AlertWatch:
             self._waits = {}
             self._unreached = set()
             self._retry_at.clear()
-            self._soon = None
+            self._tried_at = None
             self._unread = self._store is not None
             # What could not be kept of the last week is of no use to a watch started again
             # in this one.
@@ -709,16 +711,13 @@ class AlertWatch:
 
     def _owed_next(self, now: datetime) -> datetime | None:
         """When what devices are owed is tried next: at the first time one may be sent what it
-        is owed while it is of use, from the next try after the last, later if its push
-        service asked the watch to wait; or, in a watch started again, which has made no try,
-        at once, as it checks a round between its tries. None when no device is owed anything
-        it may still be sent."""
-        if self._soon is None:
+        is owed while it is of use, after the last try (`_ready`), or now if that has passed;
+        or, in a watch started again, which has made no try, at once, as it checks a round
+        between its tries. None when no device is owed anything it may still be sent."""
+        if self._tried_at is None:
             return now if any(owed.until > now for owed in self._owed) else None
-        start = max(now, self._soon)
-        ready = [
-            (max(start, self._waits.get(owed.device, start)), owed.until) for owed in self._owed
-        ]
+        last = self._tried_at
+        ready = [(max(now, self._ready(owed, last)), owed.until) for owed in self._owed]
         return min((moment for moment, until in ready if moment < until), default=None)
 
     def _keep(
@@ -834,25 +833,39 @@ class AlertWatch:
         owed before a time still to come."""
         return self._waits.get(name, at.now) > at.now
 
-    def _ready(self, owed: Owed, at: _Try) -> datetime:
-        """When what a device is owed can be sent it next: at the next try, or, when its push
-        service asked the watch to wait longer, then."""
-        return max(self._waits.get(owed.device, at.now), at.soon)
+    def _ready(self, owed: Owed, now: datetime) -> datetime:
+        """When what a device is owed may be tried next, after a try at `now`: RETRY on, or,
+        when its push service asked the watch to wait past `now`, then, sooner or later, so a
+        round's check in between, which sends it no copy, does not put it off."""
+        wait = self._waits.get(owed.device, now)
+        return wait if wait > now else now + RETRY
+
+    def _tried_next(self, owed: Owed, at: _Try) -> datetime:
+        """When what a device is owed is tried next, after this try: when its push service
+        asked the watch to wait to, if that is past now, or else at the next try, which is
+        RETRY on, or sooner when a round's check, or another device's wait, comes first. After
+        `_wrap_up` has set when the round is tried next and when this try was."""
+        if self._held_off(owed.device, at):
+            return self._ready(owed, at.now)
+        upcoming = self._next_try(at.rounds, at.now)
+        return at.soon if upcoming is None else min(upcoming.moment, at.soon)
 
     def _next(self, owed: Owed, at: _Try) -> tuple[bool, str]:
         """What comes of a notification a device is owed, which it did not get at this try:
         whether it is tried again, and when or why not, as the end of a sentence with `{its}`
-        for whose push service. It is tried again at the next try, or later, if its push
-        service asked the watch to wait, while it is of use: one of alerts with a game until
-        its round's first kickoff, which a try of the round names, and one with no game, as
-        the catch-up, until the week's last kickoff, between rounds too. Otherwise the device
-        does not get it, before the kickoff the line names, or, when that is not the week's
-        last, before the week's last."""
+        for whose push service. It is tried again at the next try, or when its push service
+        asked the watch to wait to, if that is past this try (`_tried_next`), while it is of
+        use: one of alerts with a game until its round's first kickoff, which a try of the
+        round names, and one with no game, as the catch-up, until the week's last kickoff,
+        between rounds too. Otherwise the device does not get it, before the kickoff the line
+        names, or, when that is not the week's last, before the week's last."""
         zone = at.now.tzinfo
-        ready = self._ready(owed, at)
-        asked = ", as {its} asked" if ready > at.soon else ""
+        ready = self._tried_next(owed, at)
+        asked = ", as {its} asked" if self._held_off(owed.device, at) and ready != at.soon else ""
+        if ready == at.soon < owed.until:
+            return True, f" in {minutes(RETRY)}"
         if ready < owed.until:
-            return True, f" at {when(ready, zone)}{asked}" if asked else f" in {minutes(RETRY)}"
+            return True, f" at {when(ready, zone)}{asked}"
         if owed.until <= at.slate.first:
             return False, " before this kickoff"
         if asked:
@@ -1214,7 +1227,7 @@ class AlertWatch:
 
     def _wrap_up(self, at: _Try, untried: Sequence[Owed]) -> str:
         """Set when the round is tried next, if before its kickoff: in RETRY, while it is not
-        done with; and that nothing devices are owed is tried sooner than RETRY from now
+        done with; and when this try was, from which what devices are owed is tried next
         (`_owed_next`), between rounds too. A device is owed no more what no try is left for
         while it is of use: one of alerts with a game past its round's first kickoff, and
         one with no game past the week's last. What to say of `untried`, what devices were
@@ -1223,17 +1236,17 @@ class AlertWatch:
         RETRY."""
         slate = at.slate
         again = not self._done_with(at) and at.another
+        if not at.alone:
+            self._retry_at[slate.first] = at.soon if again else slate.first
+        self._tried_at = at.now
         said = self._fates(
-            [item for item in untried if not (again and self._ready(item, at) == at.soon)],
+            [item for item in untried if not (again and self._tried_next(item, at) == at.soon)],
             at,
             waiting=True,
         )
         for owed in list(self._owed):
-            if self._ready(owed, at) >= owed.until:
+            if self._tried_next(owed, at) >= owed.until:
                 self._pay(owed)
-        if not at.alone:
-            self._retry_at[slate.first] = at.soon if again else slate.first
-        self._soon = at.soon
         return said
 
     def _then(self, at: _Try, device: str) -> str:
