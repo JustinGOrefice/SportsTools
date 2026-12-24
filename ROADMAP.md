@@ -1676,9 +1676,9 @@ to reach a phone wait for that week.
 
 Correcting a bet's details followed on 2026-12-23
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), with the defaults the owner
-approved first. Claude added three points in building it: the closing-price watch knowing a
-bet by its side, refusing a time still to come, and the form sending only the boxes that
-changed. As built:
+approved first. Claude added four points in building it: `--clear`, the closing-price watch
+knowing a bet by its side, refusing a time still to come, and the form sending only the
+boxes that changed. As built:
 
 - `sportstools bets edit 2 --stake 25` corrects any of a bet's book, odds, stake, boost,
   boost cap, bonus bet, time placed, pick, line, player and note, and `--clear` takes out
