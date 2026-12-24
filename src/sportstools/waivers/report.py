@@ -70,8 +70,8 @@ STASHES_NOTE = (
 # Why a stash has no bid once the season is over, in a league with a waiver budget.
 NO_BID = (
     "No bid is suggested, because a bid here goes by the points a move adds this season. "
-    "Sleeper does not carry what is left of a waiver budget into the next season on its own, "
-    "so what you have left is taken as worth nothing after this one."
+    "The league's waiver budget is taken to start again each season, which Sleeper leaves to "
+    "the commissioner, so what you have left is worth nothing after this one."
 )
 
 # What the baseline's projections are slow to notice. The usage model has its own below.
@@ -92,9 +92,10 @@ NOTES = (
     "A dropped player's worth as cover for an injury is not counted, so look at the drop "
     "before you make it.",
     "A bid is a rule of thumb from the size of the gain this season: at most half of the "
-    "budget you have left, or all of it in the league's last week, since Sleeper does not "
-    "carry what is left into the next season on its own. Each move's bid is from your whole "
-    "budget, so together they can come to more than you have, since not every claim wins. "
+    "budget you have left, or all of it in the league's last week, since the budget is taken "
+    "to start again each season, which Sleeper leaves to the commissioner. Each move's bid is "
+    "from your whole budget, so together they can come to more than you have, since not "
+    "every claim wins. "
     "Sleeper's help pages say it settles the claimed players from the highest bid down, and "
     "that a claim is invalid when you do not have enough budget for it. So a move lower in "
     "this list that bids more than one above it is settled first. A bid is at most a dollar "
@@ -191,9 +192,8 @@ def verdict(target: Target) -> str:
 
 # Why a bid in the league's last week can be over half of the budget left.
 LAST_WEEK_BID = (
-    "No week of the league's season is left after this one, and Sleeper does not carry what "
-    "is left of the waiver budget into the next season on its own, so the bid is not held to "
-    "half of what you have left."
+    "No week of the league's season is left after this one, and the waiver budget is taken to "
+    "start again each season, so the bid is not held to half of what you have left."
 )
 
 

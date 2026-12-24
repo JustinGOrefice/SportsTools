@@ -434,7 +434,7 @@ def team_waivers(
         trending=trending,
         budget_left=budget_left(league, mine),
         rival_budget=rival_budget(league, rosters, mine),
-        # A budget left after the league's last week is worth nothing.
+        # A budget left after the league's last week is taken as worth nothing.
         last_run=context.week >= _last_week(league),
         later=later,
         later_cap=context.later_cap,

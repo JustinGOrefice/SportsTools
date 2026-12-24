@@ -495,13 +495,15 @@ On 2026-12-21 the bid began to count the other teams' budgets and the end of the
   `waiver_budget_used`, from the rosters call the waiver targets already made, so no new
   call is made.
 - In the league's last week of playoffs, or week 17 where the settings do not say, the cap
-  of half the budget left is lifted, because what is left after that week is taken as worth
-  nothing. Sleeper does not reset a budget itself: its help page
-  ([How do FAAB and waivers work?](https://support.sleeper.com/en/articles/4678615-how-do-faab-and-waivers-work))
-  says that what is left does not roll over to the next season on its own, and that the
-  commissioner sets the budgets. The owner confirmed on 2026-12-21 that their dynasty league
-  starts each season with a new one, so the rule holds in every league. A bid over half of
-  the budget left says why.
+  of half the budget left is lifted, because the budget is taken to start again each season,
+  so what is left after that week is worth nothing. Sleeper does not do that on its own: its
+  fantasy football help page
+  ([How does FAAB bidding work?](https://support.sleeper.com/en/articles/1876040-how-does-faab-bidding-work)),
+  read on 2026-12-24, says that budgets do not reset or roll over between seasons on their
+  own, and that the commissioner resets them. The owner said on 2026-12-21 that their dynasty
+  league's budget resets each season. The owner was asked about that league alone: lifting
+  the cap in the other leagues too was Claude's choice while building, and whether their
+  budgets start again has not been checked. A bid over half of the budget left says why.
 - Both are said in the bid's own sentence, so the web app shows them with nothing new.
 
 On 2026-12-21 the targets became moves that can all be made together
@@ -558,8 +560,12 @@ allow bidding more than the budget because not all bids will hit."
   ([How do FAAB and waivers work?](https://support.sleeper.com/en/articles/4678615-how-do-faab-and-waivers-work)),
   and list "You did not have enough FAAB" among the reasons a claim is invalid
   ([Why was my waiver claim invalid?](https://support.sleeper.com/en/articles/3978623-why-was-my-waiver-claim-invalid)).
-  The notes and the README say so. The pages do not say whether Sleeper takes claims
-  whose bids come to more than the budget, so nothing is said about that.
+  The first page is in Sleeper's fantasy basketball help, the second in its football help.
+  The football help's own page
+  ([How does FAAB bidding work?](https://support.sleeper.com/en/articles/1876040-how-does-faab-bidding-work)),
+  read on 2026-12-24, says the same of the order: "Waiver claim priority is determined first
+  by bid amount." The notes and the README say so. The pages do not say whether Sleeper
+  takes claims whose bids come to more than the budget, so nothing is said about that.
 - On 2026-12-22 the owner asked the notes to say what that order means for the list: a
   move lower in it that bids more than one above it is settled first.
 
@@ -1163,8 +1169,8 @@ values go by:
   say who has retired. A player with no later value is not dropped, as in a trade between
   seasons.
 - No bid is suggested, since a bid goes by the points a move adds this season. The note says
-  that Sleeper does not carry what is left of the budget into the next season on its own, so
-  it is taken as worth nothing after.
+  that the budget is taken to start again each season, which Sleeper leaves to the
+  commissioner, so what is left of it is worth nothing after.
 - The notes on what a pickup adds this season are left out once no league shown is still
   played.
 - After week 18 the command and the tab say that the regular season is over, as before.
@@ -5618,10 +5624,12 @@ When to move a service off its free tier:
 - [SportsGameOdds pricing](https://sportsgameodds.com/pricing),
   [TheRundown pricing](https://therundown.io/pricing) and [OddsPapi](https://oddspapi.io/)
 - Sleeper's help pages
-  [How do FAAB and waivers work?](https://support.sleeper.com/en/articles/4678615-how-do-faab-and-waivers-work)
-  and
+  [How do FAAB and waivers work?](https://support.sleeper.com/en/articles/4678615-how-do-faab-and-waivers-work),
+  from its fantasy basketball help, and
   [Why was my waiver claim invalid?](https://support.sleeper.com/en/articles/3978623-why-was-my-waiver-claim-invalid),
-  read on 2026-12-21
+  read on 2026-12-21, and
+  [How does FAAB bidding work?](https://support.sleeper.com/en/articles/1876040-how-does-faab-bidding-work),
+  from its fantasy football help, read on 2026-12-24
 - The Odds API's [outrights release notes](https://the-odds-api.com/releases/outrights.html)
 
 Data for other sports and Early Win, read on 2026-12-21:

@@ -49,9 +49,10 @@ FOOTER = (
     "A dropped player's worth as cover for an injury is not counted, so look at the drop "
     "before you make it.\n"
     "A bid is a rule of thumb from the size of the gain this season: at most half of the "
-    "budget you have left, or all of it in the league's last week, since Sleeper does not "
-    "carry what is left into the next season on its own. Each move's bid is from your whole "
-    "budget, so together they can come to more than you have, since not every claim wins. "
+    "budget you have left, or all of it in the league's last week, since the budget is taken "
+    "to start again each season, which Sleeper leaves to the commissioner. Each move's bid is "
+    "from your whole budget, so together they can come to more than you have, since not "
+    "every claim wins. "
     "Sleeper's help pages say it settles the claimed players from the highest bid down, and "
     "that a claim is invalid when you do not have enough budget for it. So a move lower in "
     "this list that bids more than one above it is settled first. A bid is at most a dollar "
@@ -227,8 +228,8 @@ def test_a_bid_in_the_league_s_last_week_says_why_it_is_over_half() -> None:
 
     assert describe_bid(whole, 63) == (
         "Suggested bid: $63 of the $63 you have left. No week of the league's season is left "
-        "after this one, and Sleeper does not carry what is left of the waiver budget into the "
-        "next season on its own, so the bid is not held to half of what you have left."
+        "after this one, and the waiver budget is taken to start again each season, so the bid "
+        "is not held to half of what you have left."
     )
     assert describe_bid(capped, 63) == (
         f"Suggested bid: $41 of the $63 you have left. {LAST_WEEK_BID} No other team with "
