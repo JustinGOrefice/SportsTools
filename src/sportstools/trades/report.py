@@ -33,8 +33,10 @@ from sportstools.values.report import (
     why_unvalued,
 )
 from sportstools.values.worth import Ended
+from sportstools.waivers.cover import chances_label
 from sportstools.waivers.report import KEEPER_TYPES, weeks_label
 from sportstools.waivers.report import verdict as pickup_verdict
+from sportstools.waivers.targets import SHOWN_COVER
 
 NAME_WIDTH = 40
 
@@ -47,14 +49,30 @@ _LEFT_OUT = (
     "counted."
 )
 
+# How a player's worth as cover for an injury is counted, with the chances and the counting
+# `sportstools waivers` uses.
+_COVER = (
+    "In each week after this one, a quarterback, running back, receiver or tight end in a "
+    "team's lineup misses his game about 1 time in 18 a week ahead and about 1 in 4 three "
+    "months ahead, and a kicker about 1 in 70 and 1 in 8, whatever the reason, as measured "
+    "on past seasons. The bench fills in for "
+    "him, and a trade's points count what each team's lineups are then expected to lose, as "
+    "`sportstools waivers` counts it. So sending away a team's only backup at a position "
+    "costs points, and a drop who would fill in costs his worth as cover. Two players "
+    "missing the same week are counted too. A defense always plays, and defensive players "
+    "are not counted as cover."
+)
+
 _HOW = (
     "A trade's points are the expected points it adds to a team's best lineup over the weeks "
     "shown, each week's lineup set as the start/sit engine would set it, against the team as "
-    "it is now. A team left with more players than its roster holds drops the one whose loss "
-    "costs least, and a roster spot the trade frees goes to the best waiver target for it, "
-    "who may have to be claimed on waivers first.",
+    "it is now, less what it is expected to lose when a starter misses a game. A team left with "
+    "more players than its roster holds drops the one whose loss costs least, and a roster "
+    "spot the trade frees goes to the best waiver target for it, who may have to be claimed "
+    "on waivers first.",
     "The percentage is the probability that the trade adds points to a team's lineups. "
     f"Within {_MARGIN_POINTS} of 50% it is too close to call.",
+    _COVER,
     "Value is a player's expected points over the weeks shown above a replacement player's, "
     "as `sportstools values` gives it: what he is worth to any team in the league, whatever "
     "its roster. The trade's points are what the players are worth to these two teams.",
@@ -246,6 +264,20 @@ def _week_line(week: TradeWeek, whose: str) -> str:
     return " ".join(parts)
 
 
+def _cover_line(cover: float, analysis: TradeAnalysis, *, yours: bool) -> str:
+    """What the trade changes in what a team's lineups are expected to lose when a starter
+    misses a game."""
+    whose = "your" if yours else "their"
+    more = "less" if cover > 0 else "more"
+    this_week = analysis.this_week if analysis.this_week is not None else analysis.weeks[0]
+    label = chances_label(this_week, analysis.weeks)
+    return (
+        f"Cover for injuries ({cover:+.1f}): after the trade {whose} lineups are expected to "
+        f"lose {abs(cover):.1f} points {more} over these weeks to starters who miss a game "
+        f"after this week, at the chance that one does: {label}. The figures count it."
+    )
+
+
 def _drop_line(drop: Drop, analysis: TradeAnalysis, *, yours: bool) -> str:
     who, whose = ("Drop", "your") if yours else ("They drop", "their")
     if analysis.ended is not None:
@@ -296,6 +328,8 @@ def side_lines(analysis: TradeAnalysis, *, yours: bool) -> list[str]:
     """Each week's change to a team's lineup, and the drops and pickups the trade makes."""
     side = _side(analysis, yours=yours)
     lines = [_week_line(week, "your" if yours else "their") for week in side.weeks]
+    if abs(side.cover) >= SHOWN_COVER:
+        lines.append(_cover_line(side.cover, analysis, yours=yours))
     lines += [_drop_line(drop, analysis, yours=yours) for drop in side.drops]
     if side.undropped:
         count = f"{side.undropped} more player{'' if side.undropped == 1 else 's'}"

@@ -194,6 +194,12 @@ def standard_sleeper() -> FakeSleeper:
             {"roster_id": 2, "matchup_id": 1, "points": None, "starters": None, "players": None},
         ],
         f"/league/{OTHER_LEAGUE_ID}/rosters": [roster_json(roster_id=1, owner_id=RIVAL_ID)],
+        # No trade, claim or free-agent move in any week, unless a test lists some.
+        **{
+            f"/league/{league_id}/transactions/{week}": []
+            for league_id in (LEAGUE_ID, OTHER_LEAGUE_ID)
+            for week in range(1, 19)
+        },
         "/players/nfl": players_json(),
         "/players/nfl/trending/add": [
             {"player_id": "110", "count": 4200},

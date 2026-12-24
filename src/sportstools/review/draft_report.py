@@ -9,6 +9,7 @@ from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.review.draft import NEIGHBOURS, Alternative, DraftSummary, GradedPick
 from sportstools.review.draft_review import DraftReview, DraftsReview, TeamDrafts
 from sportstools.review.report import amount, counted, graded_line
+from sportstools.review.today import DraftWorths, PickWorth
 from sportstools.waivers.report import KEEPER_TYPES, weeks_label
 
 NOTES = (
@@ -35,6 +36,11 @@ NOTES = (
 KEEPER_NOTE = (
     "This is a keeper or dynasty league. A pick there can be worth more than this season, "
     "which is all that is counted here."
+)
+
+LATER_KEEPER_NOTE = (
+    "This is a dynasty league. The points and going rates count this season only; draft day "
+    "against today counts the seasons after it too."
 )
 
 CARRIED_OVER_NOTE = (
@@ -64,6 +70,14 @@ PICK_COLUMNS = (
 
 NO_STATISTICS = "no statistics for his position"
 KEPT = "kept from last season, so not picked from the board"
+
+
+# The columns of the table of picks on draft day against today.
+TODAY_COLUMNS = ("Pick", "Player", "Draft day", "Today", "Change")
+
+TODAY_TITLE = "Draft day against today"
+
+NOT_VALUED = "no value today"
 
 
 def _header() -> str:
@@ -218,12 +232,128 @@ def summary_lines(review: DraftReview) -> list[str]:
             trades_line(review),
             spread_line(review.summary),
             hindsight_line(review.summary),
+            today_line(review),
         )
         if line
     ]
     if review.carried_over:
         lines.append(CARRIED_OVER_NOTE)
     return lines
+
+
+def _worths(review: DraftReview) -> list[tuple[GradedPick, PickWorth]]:
+    """The owner's picks with their worth on draft day and today."""
+    if review.worths is None:
+        return []
+    found = review.worths.picks
+    return [
+        (graded, found[graded.pick.pick_no])
+        for graded in review.picks
+        if graded.pick.pick_no in found
+    ]
+
+
+def _moved(graded: GradedPick, change: float) -> str:
+    return f"{graded.pick.name} ({change:+,.2f})"
+
+
+def today_line(review: DraftReview) -> str | None:
+    """The owner's picks on draft day against today, added up, and the two that moved most.
+
+    None when the league has no worth today, or no pick has both.
+    """
+    compared = [(graded, worth) for graded, worth in _worths(review) if worth.change is not None]
+    if not compared:
+        return None
+    then = sum(worth.then or 0.0 for _, worth in compared)
+    now = sum(worth.now or 0.0 for _, worth in compared)
+    change = round(now - then, 2)
+    one = len(compared) == 1
+    subject = (
+        "your pick's place was" if one else f"the places of {len(compared)} of your picks were"
+    )
+    if len(compared) == len(review.picks) and not one:
+        subject = "your picks' places were"
+    verdict = "level" if change == 0 else f"{change:+,.2f}"
+    line = (
+        f"On draft day {subject} worth {amount(then)}, and the "
+        f"{'player is' if one else 'players are'} worth {amount(now)} today: {verdict}."
+    )
+    if one:
+        return line
+    risen = max(compared, key=lambda pair: pair[1].change or 0.0)
+    fallen = min(compared, key=lambda pair: pair[1].change or 0.0)
+    parts = []
+    if (risen[1].change or 0.0) > 0:
+        parts.append(f"the one that rose most was {_moved(risen[0], risen[1].change or 0.0)}")
+    if (fallen[1].change or 0.0) < 0:
+        parts.append(f"the one that fell most was {_moved(fallen[0], fallen[1].change or 0.0)}")
+    if not parts:
+        return line
+    moved = ", and ".join(parts)
+    return f"{line} {moved[0].upper()}{moved[1:]}."
+
+
+def today_basis(worths: DraftWorths) -> str:
+    """How draft day and today are measured, in a sentence or two."""
+    if worths.ended:
+        covers = "in the seasons after this one"
+    elif worths.counts_later:
+        covers = "for the rest of this season and the seasons after it"
+    else:
+        covers = "for the rest of this season"
+    now = f"Today is what the player is worth over a replacement player {covers}"
+    if worths.rookie:
+        then = (
+            "Draft day is what the rookies taken with that number of pick went on to add, on the "
+            "same scale."
+        )
+    else:
+        then = (
+            "Draft day is what the pick's place at the position is worth today: the third running "
+            "back taken is set against today's third most valuable running back."
+        )
+    return f"{now}, by the tool's values. {then}"
+
+
+TodayCells = tuple[str, str, str, str, str]
+
+
+def today_cells(graded: GradedPick, worth: PickWorth, *, mark_trades: bool = False) -> TodayCells:
+    """One pick on draft day against today as the cells of a row, in the order of
+    `TODAY_COLUMNS`."""
+    pick, player = label(graded, mark_trades=mark_trades), describe(graded)
+    then = "kept" if graded.pick.keeper else ("" if worth.then is None else f"{worth.then:.2f}")
+    now = NOT_VALUED if worth.now is None else f"{worth.now:.2f}"
+    change = "" if worth.change is None else f"{worth.change:+.2f}"
+    return (pick, player, then, now, change)
+
+
+def today_rows(review: DraftReview) -> list[TodayCells]:
+    """The owner's picks on draft day against today, in the order they were made."""
+    return [today_cells(graded, worth, mark_trades=True) for graded, worth in _worths(review)]
+
+
+def _today_header() -> str:
+    pick, player, then, now, change = TODAY_COLUMNS
+    return f"  {pick:<7}{player:<{PLAYER_WIDTH}}{then:>12}{now:>16}{change:>10}"
+
+
+TODAY_HEADER = _today_header()
+
+
+def today_row(cells: TodayCells) -> str:
+    pick, player, then, now, change = cells
+    return f"  {pick:<7}{player:<{PLAYER_WIDTH}}{then:>12}{now:>16}{change:>10}"
+
+
+def keeper_note(team: TeamDrafts) -> str | None:
+    """That a keeper or dynasty league's picks can be worth more than this season, and
+    whether draft day against today counts that. None in any other league."""
+    if team.entry.league.settings.type not in KEEPER_TYPES:
+        return None
+    later = any(review.worths is not None and review.worths.counts_later for review in team.drafts)
+    return LATER_KEEPER_NOTE if later else KEEPER_NOTE
 
 
 def describe_alternative(alternative: Alternative, more: int) -> str:
@@ -291,6 +421,10 @@ def _text_draft(review: DraftReview) -> list[str]:
     if review.traded_away:
         lines += ["", f"  {TRADED_AWAY_TITLE}", HEADER]
         lines += [pick_row(pick) for pick in review.traded_away]
+    rows = today_rows(review)
+    if rows and review.worths is not None:
+        lines += ["", f"  {TODAY_TITLE}", f"  {today_basis(review.worths)}", TODAY_HEADER]
+        lines += [today_row(cells) for cells in rows]
     return lines
 
 
@@ -304,8 +438,8 @@ def _text_team(team: TeamDrafts) -> str:
         if index:
             lines.append("")
         lines += _text_draft(review)
-    if entry.league.settings.type in KEEPER_TYPES:
-        lines += ["", f"  {KEEPER_NOTE}"]
+    closing = [note for note in (team.no_today, keeper_note(team)) if note]
+    lines += [line for note in closing for line in ("", f"  {note}")]
     return "\n".join(lines)
 
 

@@ -12,10 +12,12 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from sportstools.lineup import alerts
+from sportstools.lineup.best_ball import RUNS as BEST_BALL_RUNS
 from sportstools.lineup.confidence import SAME_GAME_LINK
 from sportstools.lineup.matchup import (
     MIN_GAIN,
     Basis,
+    BestBall,
     Counted,
     Entry,
     MatchupOutlook,
@@ -23,6 +25,7 @@ from sportstools.lineup.matchup import (
     Side,
     Swap,
 )
+from sportstools.lineup.race import RUNS as RACE_RUNS
 from sportstools.lineup.report import describe, describe_change, opponent, percent
 from sportstools.places import COMMANDS, Places, capital
 from sportstools.projections.nflverse import ATTRIBUTION
@@ -43,10 +46,27 @@ LOCKED = "Every game this week has kicked off, so nothing is left to choose. Sle
 # Sleeper has not paired yet.
 NO_OPPONENT = "Sleeper lists no opponent for this team this week."
 NO_STARTERS = "Sleeper lists no starters for your opponent this week."
+NO_RIVAL_PLAYERS = "Your opponent has no players who can score this week."
 MEDIAN = (
     "This league also plays each team against the league's median score each week. That "
     "game is left out."
 )
+MEDIAN_HOW = (
+    "This league also plays each team against the league's median score each week: a win "
+    "for the top half of the week's scores. Every other team counts as its lineup is set "
+    f"now, and the week is played out {RACE_RUNS:,} times from a fixed seed."
+)
+BEST_BALL_SET = (
+    "Sleeper sets the lineup itself in a best-ball league, so there is nothing to choose."
+)
+BEST_BALL_HOW = (
+    "In a best-ball league Sleeper starts each team's highest-scoring lineup once the week "
+    "is over. Each player's score is drawn around the points he counts for, independent of "
+    f"the others, each team's best lineup is taken from the draws, and the week is played "
+    f"out {BEST_BALL_RUNS:,} times from a fixed seed. The projected scores are those of the "
+    "best lineups, and the players listed are everyone who can score."
+)
+BEST_BALL_MINE_TITLE = "Your players who can score"
 BEST_ALREADY = (
     f"No bench player raises the chance to win by {MIN_GAIN * 100:g} percentage points or "
     "more, so the lineup with the most expected points also gives the best chance."
@@ -123,6 +143,15 @@ def _plural(count: int, word: str) -> str:
 def their_title(team_name: str) -> str:
     """The title of the opponent's starters."""
     return f"Starters for {team_name}"
+
+
+def titles(outlook: MatchupOutlook) -> tuple[str, str]:
+    """The titles of your side and your opponent's: the starters, or in a best-ball league
+    everyone who can score."""
+    name = outlook.opponent.team_name
+    if outlook.best_ball is not None:
+        return BEST_BALL_MINE_TITLE, f"Players who can score for {name}"
+    return MINE_TITLE, their_title(name)
 
 
 def label(entry: Entry) -> str:
@@ -229,13 +258,39 @@ def round_total(outlook: MatchupOutlook) -> list[str]:
     return lines
 
 
+def _best_ball_headline(found: BestBall) -> list[str]:
+    """The chance to win and the projected scores of each team's best lineup."""
+    return [
+        f"Chance to win: {percent(found.chance)}, with each team scoring its best lineup of "
+        "the week.",
+        f"Projected score: {found.points:.1f} ± {found.spread:.1f} against "
+        f"{found.their_points:.1f} ± {found.their_spread:.1f}.",
+    ]
+
+
+def median_line(outlook: MatchupOutlook) -> str | None:
+    """The chance to win the game against the median, or None without one."""
+    if outlook.median is None:
+        return None
+    line = (
+        "Chance to finish in the top half of the week's scores, for the game against the "
+        f"median: {percent(outlook.median)} with your lineup as set"
+    )
+    if outlook.recommended_median is None:
+        return f"{line}."
+    return f"{line}, {percent(outlook.recommended_median)} with the start/sit changes."
+
+
 def headline(outlook: MatchupOutlook) -> list[str]:
     """The chance to win and the projected scores, as set and with the changes.
 
     In a playoff round over two weeks the chance is for the round, and the other week's score
     follows this week's in the order the weeks are played, then the round's score so far and
-    its projected total.
+    its projected total. In a league that plays the median, the chance to win that game
+    follows. In a best-ball league it is the chance for each team's best lineup.
     """
+    if outlook.best_ball is not None:
+        return _best_ball_headline(outlook.best_ball)
     other = outlook.other
     what = (
         "Chance to win"
@@ -255,6 +310,9 @@ def headline(outlook: MatchupOutlook) -> list[str]:
             f"{score}: {_score(outlook.mine)} as set and {_score(outlook.recommended)} "
             f"with the changes, against {_score(outlook.opponent)}.",
         ]
+    median = median_line(outlook)
+    if median is not None:
+        lines.append(median)
     if other is None:
         return lines
     if other.week < other.this_week:
@@ -300,6 +358,8 @@ def risk(outlook: MatchupOutlook) -> list[str]:
 
     Once the lineup is locked, it says so instead, since nothing is left to choose.
     """
+    if outlook.best_ball is not None:
+        return [BEST_BALL_SET]
     why = locked(outlook)
     if why is not None:
         return [why]
@@ -334,8 +394,38 @@ def _round_cautions(other: OtherWeek | None, unpaired: int | None) -> list[str]:
     return lines
 
 
+def _best_ball_cautions(outlook: MatchupOutlook, found: BestBall, *, median: bool) -> list[str]:
+    """What the chance in a best-ball league leaves out or rests on."""
+    entries = (*outlook.mine.entries, *outlook.opponent.entries)
+    lines = []
+    unprojected = [entry for entry in entries if entry.basis is Basis.UNPROJECTED]
+    if unprojected:
+        lines.append(f"No projection, so each counts as 0: {_named(unprojected)}.")
+    live = [entry for entry in entries if entry.basis is Basis.LIVE]
+    if live:
+        lines.append(
+            f"Games on now, counted at the points so far and the share of each projection for "
+            f"the time left, which is rough: {_named(live)}. Run this again once they end."
+        )
+    lines.append(BEST_BALL_HOW)
+    if found.round_weeks:
+        lines.append(
+            f"This playoff round lasts weeks {_weeks(found.round_weeks)}, but in a best-ball "
+            "league the chance is for this week alone."
+        )
+    if median:
+        lines.append(MEDIAN)
+    return lines
+
+
 def cautions(outlook: MatchupOutlook, *, median: bool, unpaired: int | None = None) -> list[str]:
-    """What the figures leave out or rest on, for this matchup."""
+    """What the figures leave out or rest on, for this matchup.
+
+    `median` says the league also plays each team against its median score: the outlook's
+    chance to win that game is explained, or, without one, the game is said to be left out.
+    """
+    if outlook.best_ball is not None:
+        return _best_ball_cautions(outlook, outlook.best_ball, median=median)
     lines = []
     theirs = outlook.opponent
     missing = len(theirs.without_scores())
@@ -360,7 +450,9 @@ def cautions(outlook: MatchupOutlook, *, median: bool, unpaired: int | None = No
             f"the time left, which is rough: {_named(live)}. Run this again once they end."
         )
     lines += _round_cautions(other, unpaired)
-    if median:
+    if outlook.median is not None:
+        lines.append(MEDIAN_HOW)
+    elif median:
         lines.append(MEDIAN)
     return lines
 
@@ -379,8 +471,9 @@ def _text_team(team: TeamMatchup, week: int) -> str:
         lines += [f"    {describe_change(change)}" for change in outlook.changes]
     lines.append("  A riskier or steadier choice")
     lines += [f"    {line}" for line in risk(outlook)]
-    lines += _starters(MINE_TITLE, outlook.mine)
-    lines += _starters(their_title(outlook.opponent.team_name), outlook.opponent)
+    mine_title, theirs_title = titles(outlook)
+    lines += _starters(mine_title, outlook.mine)
+    lines += _starters(theirs_title, outlook.opponent)
     lines += [
         f"  - {line}" for line in cautions(outlook, median=team.median, unpaired=team.unpaired)
     ]
