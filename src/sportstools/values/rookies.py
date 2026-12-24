@@ -46,7 +46,8 @@ and prints how sure they are. What they cannot say:
   about the prospects may do better than this, and one who drafts for need worse.
 - nflverse's player table leaves out some players drafted before 2008, most of them late
   picks who never played, so late picks may be worth a little less. It gives a player the
-  position he plays now, not always the one he was drafted at.
+  position he plays now, not always the one he was drafted at. Six players drafted from
+  2002 to 2007 have pick 1 in a later round, and are left out: one is a running back.
 - A quarterback's worth rests on a few long careers, which matters most in a league that
   starts two.
 - Scoring is half a point a catch, as in `ages.py`. Rookie kickers, fullbacks and players
@@ -234,11 +235,11 @@ FITTED_WORTH: tuple[tuple[str, int, float, float], ...] = (
     ("QB", 16, 232.8, 0.2020),
     ("QB", 24, 424.2, 0.2024),
     ("QB", 32, 798.5, 0.2040),
-    ("RB", 16, 464.3, 0.3488),
-    ("RB", 24, 663.0, 0.3197),
-    ("RB", 32, 901.7, 0.2973),
-    ("RB", 40, 1143.5, 0.2817),
-    ("RB", 48, 1346.3, 0.2681),
+    ("RB", 16, 504.1, 0.3588),
+    ("RB", 24, 714.5, 0.3284),
+    ("RB", 32, 966.6, 0.3052),
+    ("RB", 40, 1221.5, 0.2890),
+    ("RB", 48, 1433.7, 0.2750),
     ("WR", 16, 115.0, 0.2602),
     ("WR", 24, 196.9, 0.2575),
     ("WR", 32, 299.1, 0.2546),
@@ -258,8 +259,8 @@ FITTED_DRAFTED: dict[str, tuple[float, ...]] = {
         *(3.52, 4.00, 5.11, 6.11, 7.30, 8.74, 10.19, 11.26),
     ),
     "RB": (
-        *(0.04, 0.15, 0.37, 0.70, 0.96, 1.07, 1.52, 2.19),
-        *(3.19, 4.67, 7.15, 10.26, 12.93, 15.44, 17.89, 20.22),
+        *(0.00, 0.11, 0.33, 0.67, 0.93, 1.04, 1.48, 2.15),
+        *(3.15, 4.63, 7.11, 10.22, 12.89, 15.41, 17.85, 20.19),
     ),
     "WR": (
         *(0.00, 0.07, 0.37, 1.07, 1.59, 2.00, 3.11, 4.11),

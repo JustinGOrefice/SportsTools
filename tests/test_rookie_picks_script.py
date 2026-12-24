@@ -38,11 +38,18 @@ def line(player: str, season: int, points: float, games: int = 16, age: int = 24
     return SeasonLine(player, "RB", season, age, games, points)
 
 
-def drafted(player: str, position: str, year: int | None, nfl_pick: int | None) -> Row:
+def drafted(
+    player: str,
+    position: str,
+    year: int | None,
+    nfl_pick: int | None,
+    draft_round: int | None = None,
+) -> Row:
     return {
         "gsis_id": player,
         "position": position,
         "draft_year": year,
+        "draft_round": draft_round,
         "draft_pick": nfl_pick,
         "birth_date": date((year or 2010) - 22, 1, 1),
     }
@@ -65,6 +72,27 @@ def test_a_class_holds_the_prospects_drafted_that_year(script: ModuleType) -> No
         (2010, ["a"]),
         (2011, ["b"]),
         (2012, []),
+    ]
+
+
+def test_a_pick_numbered_in_its_round_is_left_out(script: ModuleType) -> None:
+    rows = [
+        drafted("first", "QB", 2010, 1, 1),
+        drafted("end-of-first", "LB", 2010, 32, 1),
+        drafted("second", "RB", 2010, 33, 2),
+        # Pick 1 of the second round, which is the 33rd or later through the draft.
+        drafted("in-its-round", "RB", 2010, 1, 2),
+        drafted("in-a-later-round", "WR", 2010, 30, 3),
+        # Another draft's rounds say nothing of this one's.
+        drafted("next-year", "TE", 2011, 20, 2),
+        drafted("no-round", "TE", 2010, 50),
+    ]
+
+    classes = script.rookie_classes(rows, 2010, 2011)
+
+    assert [(one.year, [rookie.player_id for rookie in one.rookies]) for one in classes] == [
+        (2010, ["first", "second", "no-round"]),
+        (2011, ["next-year"]),
     ]
 
 

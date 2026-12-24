@@ -189,7 +189,7 @@ publishes them under [CC BY 4.0](https://github.com/nflverse/nflverse-data/blob/
 and are read with [nflreadpy](https://pypi.org/project/nflreadpy/). The table that links
 nflverse players to Sleeper's comes from
 [DynastyProcess](https://github.com/dynastyprocess/data). The usage model also reads
-nflverse's snap counts, which start in 2012, and nflverse's table of players to match
+nflverse's snap counts, which start in 2013, and nflverse's table of players to match
 them, and nflverse's injury reports, which start in 2009. A past week counts the players
 its report listed as out or doubtful before kickoff. The waiver targets read nflverse's
 weekly rosters for this season, to know which week each player on injured reserve went on
@@ -1235,8 +1235,9 @@ a player's games so far with last season's rate. `usage` is what `sportstools va
 from: the usage model's projections for the weeks left, seeing only what was known at the
 time. `both` prints the same tables for each, then the pairs of players the two put in
 opposite orders and how often the season-long rate was right. The usage model reads snap
-counts, so with it the first season is 2013, and the seasons after 2019, which it was not
-fitted on, are the ones held out.
+counts in the season valued and the one before it, and nflverse has them from 2013, so with it
+the first season is 2014. The seasons after 2019, which it was not fitted on, are the ones held
+out.
 
 ### Between seasons
 
@@ -1289,12 +1290,12 @@ included, each with its later value on the same scale as a player's `Later`:
 
 ```
       Your rookie picks                           Later   Lowest  Highest
-      2027 1st                                    +29.6    +15.9    +43.3
-      2027 1st from Rival Manager                 +29.6    +15.9    +43.3
-      2027 2nd                                     +7.1     +6.1     +8.1
-      2028 1st                                    +29.6    +15.9    +43.3
+      2027 1st                                    +30.6    +16.6    +44.6
+      2027 1st from Rival Manager                 +30.6    +16.6    +44.6
+      2027 2nd                                     +7.1     +6.1     +8.2
+      2028 1st                                    +30.6    +16.6    +44.6
       ...
-      Your 7 picks are worth +139.6 in all.
+      Your 7 picks are worth +143.7 in all.
 ```
 
 - **Which picks.** Those of the next three rookie drafts, and of a later one if a pick of it
@@ -1465,10 +1466,10 @@ to be:
 ```
   Value above a replacement player                    Value    Later    Total
     Give   Rush Carrier (RB, DAL)                     +14.9   +181.0   +195.9
-    Give   2027 1st from Rival Manager                    -    +29.6    +29.6
+    Give   2027 1st from Rival Manager                    -    +30.6    +30.6
     Get    Wire Wonder (WR, DET)                      +26.7   +978.3  +1005.0
-    In all you give +225.5 and get +1005.0, a difference of +779.5.
-    A round 1 pick counts the average over its round, from +15.9 to +43.3 by where it falls.
+    In all you give +226.5 and get +1005.0, a difference of +778.5.
+    A round 1 pick counts the average over its round, from +16.6 to +44.6 by where it falls.
 ```
 
 The [web app](#web-app)'s league page has a Trade tab that looks at a trade the same way,
@@ -2745,7 +2746,7 @@ Result: the model did not beat the baseline. Its projections were further off by
   Otherwise the line says that it did not, or that these weeks do not show it either way.
 - **Which seasons.** The model's settings were fitted on the 2013 to 2019 seasons, so
   those seasons flatter it and the report says so. Replay 2020 or later to grade it
-  fairly. Snap counts start in 2012, so earlier seasons run the model without them.
+  fairly. Snap counts start in 2013, so earlier seasons run the model without them.
 
 Without `--compare` the report grades the usage model alone, and `--source baseline` grades
 the baseline alone: its calibration bands, the spread that fits its calls best and the

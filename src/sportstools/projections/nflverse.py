@@ -128,8 +128,8 @@ SCHEDULE_COLUMNS = (
 PLAYER_COLUMNS = ("gsis_id", "pfr_id")
 SNAP_COLUMNS = ("season", "week", "game_type", "pfr_player_id", "offense_pct")
 
-# The first season nflverse has snap counts for.
-SNAP_FIRST_SEASON = 2012
+# The first season nflverse has snap counts for. It has a file for 2012, with no rows.
+SNAP_FIRST_SEASON = 2013
 
 INJURY_COLUMNS = (
     "season",
