@@ -924,11 +924,13 @@ def test_a_wait_that_ends_by_the_next_try_is_not_said_to_be_asked_for(
     assert services.times(LAPTOP) == ([] if start != DUE else [DUE + timedelta(minutes=5)])
 
 
+# Or to the first kickoff, when the digest is of no more use.
+@pytest.mark.parametrize("until", [THURSDAY + timedelta(hours=1), THURSDAY])
 def test_a_device_whose_push_service_asked_the_alerts_watch_to_wait_past_the_first_kickoff(
-    store: Store,
+    store: Store, until: datetime
 ) -> None:
     harness, services = pushed(DUE, THURSDAY, store)
-    asked_to_wait(store, LAPTOP, THURSDAY + timedelta(hours=1))
+    asked_to_wait(store, LAPTOP, until)
 
     lines = harness.run()
 

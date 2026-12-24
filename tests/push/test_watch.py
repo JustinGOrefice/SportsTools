@@ -4255,6 +4255,9 @@ def test_a_shorter_wait_kept_since_holds_from_this_watch_s_next_try(store: Store
     [
         # A wait with a time, kept in place of the one before.
         (busy("900"), None, LAPTOP_WAIT),
+        # And in place of a later one the digest watch kept meanwhile, so the shorter one,
+        # asked last, holds, though the store does not keep it yet.
+        (busy("900"), TWELVE_30, LAPTOP_WAIT),
         # A 429 that asks for no time, which leaves the later one the digest watch kept
         # meanwhile as it is.
         (busy(), TWELVE_30, TWELVE_30),
