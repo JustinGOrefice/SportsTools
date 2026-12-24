@@ -224,9 +224,10 @@ class DigestWatch:
         self._unread = False
         self._built: Notification | None = None
         self._unkept: list[Write] = []
-        # When each device's push service last asked either watch to wait until, by name,
-        # for every week: the store's, and this watch's, which may not be kept yet; and those
-        # the alerts watch kept by week before, read once, since no version keeps them now.
+        # When each device's push service last asked either watch, `digest --send` or the
+        # web app's test to wait until, by name, for every week: the store's, and this
+        # watch's, which may not be kept yet; and those the alerts watch kept by week before,
+        # read once, since no version keeps them now.
         self._waits: dict[str, datetime] = {}
         self._by_week: dict[str, datetime] | None = None
 
@@ -388,9 +389,10 @@ class DigestWatch:
 
     def _split(self, now: datetime) -> tuple[list[Subscription] | None, dict[str, datetime]]:
         """The devices to send the digest to now, and those, by name, it is held back from,
-        each with the time still to come before which their push services asked either watch
-        to send them nothing. None for the devices to send it to, as with no store or no wait
-        still to come, leaves the sender to read them. Raises StoreError."""
+        each with the time still to come before which their push services asked either
+        watch, `digest --send` or the web app's test to send them nothing. None for the
+        devices to send it to, as with no store or no wait still to come, leaves the sender to
+        read them. Raises StoreError."""
         if self._store is None:
             return None, {}
         self._read_waits(self._store)

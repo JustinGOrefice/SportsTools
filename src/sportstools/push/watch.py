@@ -660,9 +660,10 @@ class AlertWatch:
         # The alerts each notification that reached a device or is owed to one held, by its
         # tag, so that one sent anew under that tag holds them too.
         self._contents: dict[str, set[Key]] = {}
-        # The devices, by name, whose push services asked this watch or the digest watch to
-        # send them nothing before a time, and that time, which a new week keeps; and those
-        # this watch kept by week before, read once, since no version keeps them now.
+        # The devices, by name, whose push services asked either watch, `digest --send` or
+        # the web app's test to send them nothing before a time, and that time, which a new
+        # week keeps; and those this watch kept by week before, read once, since no version
+        # keeps them now.
         self._waits: dict[str, datetime] = {}
         self._by_week: dict[str, datetime] | None = None
         # The alerts with no game sent that reached no device, as when none had notifications
@@ -953,8 +954,8 @@ class AlertWatch:
             self._hold(wait_tag(name, until), at.now, wait_prefix(name), unless_later=wait is None)
 
     def _held_off(self, name: str, at: _Try) -> bool:
-        """Whether a device's push service asked this watch or the digest watch to send it
-        nothing before a time still to come."""
+        """Whether a device's push service asked either watch, `digest --send` or the web
+        app's test to send it nothing before a time still to come."""
         return self._waits.get(name, at.now) > at.now
 
     def _held_back(self, devices: Sequence[Subscription] | None, at: _Try) -> list[str]:
@@ -1327,9 +1328,10 @@ class AlertWatch:
         owed the same, built from the alerts still found, adding what to print of it to
         `sends`. A device that has it is owed it no more, nor is one that has turned
         notifications off, nor one whose alerts are all fixed. One whose push service asked
-        this watch or the digest watch to wait, or took no more for now, at this try or
-        before, is sent nothing before then, and owed it still. While the devices cannot be
-        read, `devices` is None, and each is printed as not sent, and owed still."""
+        either watch, `digest --send` or the web app's test to wait, or took no more for now,
+        at this try or before, is sent nothing before then, and owed it still. While the
+        devices cannot be read, `devices` is None, and each is printed as not sent, and owed
+        still."""
         if devices is None and sends.blocked is None:
             # With no store, no device is owed anything.
             return
