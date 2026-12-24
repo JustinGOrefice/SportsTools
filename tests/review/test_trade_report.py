@@ -3,29 +3,42 @@
 from datetime import UTC, datetime
 
 from sportstools.review.draft import Outcome
+from sportstools.review.today import Today, Worth
 from sportstools.review.trade_report import (
     HEADER,
     KEEPER_NOTE,
+    LATER_KEEPER_NOTE,
     NOTES,
+    PLAYER_COLUMNS,
+    TODAY_COLUMN,
+    TODAY_HEADER,
     budget_lines,
+    columns,
     describe_pick,
     drafted_line,
     heading,
     joined,
+    keeper_note,
     pick_lines,
+    player_cells,
     player_row,
     released_line,
     render_text,
     result_line,
     since_line,
     summary_line,
+    team_lines,
     title,
+    today_basis,
+    today_summary_line,
     trade_lines,
+    worth_line,
 )
 from sportstools.review.trade_review import NO_TRADES, TeamTrades, TradesReview
 from sportstools.review.trades import Moved, Released, Trade, TradesSummary
 from sportstools.sleeper.lineup import LeagueLineup, TeamLineup
 from sportstools.sleeper.models import BudgetMove, TradedPick
+from sportstools.values.picks import PickValue, RookiePick
 from tests.review.builders import league
 
 NAMES = {1: "your team", 2: "Rival Manager", 3: "team 3"}
@@ -375,3 +388,106 @@ def test_a_team_without_a_league_entry_shows_only_why() -> None:
     text = render_text(TradesReview(2026, [1], [skipped]))
 
     assert "Synthetic League (2026)\n  You have no team here.\n" in text
+
+
+# The players' worth today in a dynasty league, and the pick that changed hands.
+FUTURE_VALUE = PickValue(RookiePick(2027, 2, 2, "Rival Manager", 1), 7.08, 6.07, 8.1)
+WORTH = Today(
+    worths={"flexoption": Worth(10.4, 237.64), "tadender": Worth(19.25, 481.67)},
+    positions={"flexoption": "WR", "tadender": "TE"},
+    counts_later=True,
+    picks={(2027, 2, 2): FUTURE_VALUE},
+)
+
+
+def test_a_player_s_worth_today_is_a_column_of_its_own() -> None:
+    assert columns(None) == PLAYER_COLUMNS
+    assert columns(WORTH) == (*PLAYER_COLUMNS, TODAY_COLUMN)
+    assert player_cells(FLEX, WORTH)[-1] == "248.04"
+    assert player_cells(player("Nobody", "RB", 2, 1), WORTH)[-1] == "no value today"
+    assert player_row(FLEX, WORTH) == (
+        "      Flex Option (WR)                            30.00         3 of 4            42.00"
+        "          248.04"
+    )
+    assert TODAY_HEADER.endswith("Since the trade     Worth today")
+
+
+def test_each_side_of_a_trade_by_its_worth_today() -> None:
+    swap = trade(FLEX, TAD, released=(HURT,), picks=(FUTURE,))
+
+    assert worth_line(swap, 1, WORTH) == (
+        "Worth today, what you got comes to 255.12 and what you gave up or released comes to "
+        "500.92: -245.80 against you. One player or pick in it has no value today."
+    )
+    assert worth_line(trade(FLEX), 1, WORTH) == (
+        "Worth today, what you got comes to 248.04 and what you gave up comes to 0.00: +248.04 "
+        "to you."
+    )
+    assert worth_line(trade(), 1, WORTH).endswith(": level.")
+    gone = (player("Gone", "RB", 1, 2), player("Away", "WR", 2, 1))
+    assert worth_line(trade(TAD, *gone), 1, WORTH).endswith(
+        "2 players or picks in it have no value today."
+    )
+
+
+def test_a_pick_still_to_come_has_its_worth_today() -> None:
+    known = PickValue(RookiePick(2027, 1, 3, "team 3", 2, place=4), 27.0, 27.0, 27.0)
+    worth = Today({}, {}, picks={(2027, 2, 2): FUTURE_VALUE, (2027, 1, 3): known})
+    gone = TradedPick(season="2028", round=3, roster_id=1, previous_owner_id=1, owner_id=2)
+    first = TradedPick(season="2027", round=1, roster_id=3, previous_owner_id=3, owner_id=1)
+
+    got = (
+        "You also got Rival Manager's 2027 round 2 pick, worth 7.08 today (6.07 to 8.10 by its "
+        "place in the round) and team 3's 2027 round 1 pick, worth 27.00 today."
+    )
+    gave = "You also gave up your 2028 round 3 pick (no value today)."
+    assert pick_lines([FUTURE, first, gone], 1, NAMES, worth) == [got, gave]
+
+
+def test_a_league_s_trades_added_up_by_their_worth_today() -> None:
+    trades = [trade(FLEX), trade(TAD)]
+
+    assert today_summary_line(trades, 1, WORTH) == (
+        "Worth today, what your trades got you comes to 248.04 and what they gave up comes to "
+        "500.92: -252.88 against you. By that measure you came out ahead in 1 and behind in 1."
+    )
+    assert today_summary_line([trade(FLEX)], 1, WORTH) == (
+        "Worth today, what your trades got you comes to 248.04 and what they gave up comes to "
+        "0.00: +248.04 to you."
+    )
+    assert today_summary_line([], 1, WORTH) is None
+
+
+def test_how_the_worth_today_is_measured() -> None:
+    assert today_basis(Today({}, {})) == (
+        "Worth today is a player's value over a replacement player for the rest of this season, "
+        "by the tool's values."
+    )
+    assert today_basis(WORTH) == (
+        "Worth today is a player's value over a replacement player for the rest of this season "
+        "and the seasons after it, by the tool's values. A pick still to be used is worth its "
+        "value as a rookie pick, the average over its round until its place is known."
+    )
+    assert today_basis(Today({}, {}, ended=True)).startswith(
+        "Worth today is a player's value over a replacement player in the seasons after this one"
+    )
+
+
+def test_a_league_s_lines_add_the_worth_today_and_why_some_picks_have_none() -> None:
+    summary = TradesSummary(1, 1, 30.0, 16.0, 42.0, 40.0, 1, 0, 0)
+    worth = Today({}, {}, missing=("No rookie pick is listed for 2027.",))
+
+    lines = team_lines(summary, None, [trade(FLEX)], 1, worth)
+
+    assert len(lines) == 4
+    assert lines[1].startswith("Worth today, what your trades got you comes to 0.00")
+    assert lines[3] == "No rookie pick is listed for 2027."
+    assert team_lines(summary, None) == [summary_line(summary)]
+
+
+def test_a_dynasty_league_s_note_says_what_the_worth_today_counts() -> None:
+    dynasty = LeagueLineup(league(type=2), None)
+
+    assert keeper_note(TeamTrades(dynasty, today=WORTH)) == LATER_KEEPER_NOTE
+    assert keeper_note(TeamTrades(dynasty)) == KEEPER_NOTE
+    assert keeper_note(TeamTrades(LeagueLineup(league(), None))) is None

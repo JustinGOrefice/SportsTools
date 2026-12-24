@@ -12,7 +12,12 @@ A trade is graded two ways, and both are results:
 
 Neither is the decision as it stood on the day. An injury after the trade counts as much
 as a bad choice does. The tool gave no advice on the trade, so it has nothing of its own
-to compare. A pick that has not been used is listed and not valued.
+to compare. A pick that has not been used has scored nothing, so it counts on neither.
+
+Beside them, where the league has a worth today (`today.py`), each side is set against
+what it gave up by what its players and picks are worth now: a player at his value over a
+replacement player, and in a dynasty league his later value too, and a pick still to be
+used at its value as a rookie pick.
 """
 
 from collections.abc import Iterable, Sequence
@@ -20,7 +25,9 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from sportstools.review.draft import Outcome
+from sportstools.review.today import Today, Worth
 from sportstools.sleeper.models import BudgetMove, TradedPick
+from sportstools.values.picks import PickValue
 
 
 def _total(points: Iterable[float]) -> float:
@@ -171,4 +178,93 @@ def summarize(trades: Sequence[Trade], roster: int) -> TradesSummary:
         ahead=sum(side.margin > 0 for side in graded),
         behind=sum(side.margin < 0 for side in graded),
         level=sum(side.margin == 0 for side in graded),
+    )
+
+
+@dataclass(frozen=True)
+class SideWorth:
+    """One roster's side of a trade by what it is worth today."""
+
+    # The players it got, and the ones it gave up or released, each with his worth today.
+    # None for a player with no value today.
+    got: tuple[tuple[Moved, Worth | None], ...]
+    gave: tuple[tuple[Moved | Released, Worth | None], ...]
+    # The picks not used yet that it got and gave up, each with its value today. None for a
+    # pick with no value today.
+    got_picks: tuple[tuple[TradedPick, PickValue | None], ...] = ()
+    gave_picks: tuple[tuple[TradedPick, PickValue | None], ...] = ()
+
+    @property
+    def got_total(self) -> float:
+        return _worth(self.got, self.got_picks)
+
+    @property
+    def gave_total(self) -> float:
+        return _worth(self.gave, self.gave_picks)
+
+    @property
+    def margin(self) -> float:
+        return _total([self.got_total, -self.gave_total])
+
+    @property
+    def unvalued(self) -> int:
+        """How many players and picks on either side have no value today."""
+        items = (*self.got, *self.gave, *self.got_picks, *self.gave_picks)
+        return sum(worth is None for _, worth in items)
+
+
+def _worth(
+    players: Iterable[tuple[Moved | Released, Worth | None]],
+    picks: Iterable[tuple[TradedPick, PickValue | None]],
+) -> float:
+    return _total(
+        [
+            *(worth.total for _, worth in players if worth is not None),
+            *(value.later for _, value in picks if value is not None),
+        ]
+    )
+
+
+def side_worth(trade: Trade, roster: int, today: Today) -> SideWorth:
+    """What a roster got from a trade and what it gave up, by what each is worth today."""
+    gave: list[Moved | Released] = [*trade.gave(roster), *trade.let_go(roster)]
+    return SideWorth(
+        got=tuple((player, today.worth(player.player_id)) for player in trade.got(roster)),
+        gave=tuple((player, today.worth(player.player_id)) for player in gave),
+        got_picks=tuple(
+            (pick, today.pick(pick)) for pick in trade.picks if pick.owner_id == roster
+        ),
+        gave_picks=tuple(
+            (pick, today.pick(pick)) for pick in trade.picks if pick.previous_owner_id == roster
+        ),
+    )
+
+
+@dataclass(frozen=True)
+class WorthSummary:
+    """One roster's trades in a season, added up by what each side is worth today."""
+
+    got: float
+    gave: float
+    # How many trades it came out ahead in, behind in and level in by that measure.
+    ahead: int
+    behind: int
+    level: int
+
+    @property
+    def margin(self) -> float:
+        return _total([self.got, -self.gave])
+
+
+def summarize_worth(trades: Sequence[Trade], roster: int, today: Today) -> WorthSummary | None:
+    """A roster's trades added up by their worth today. None without a trade."""
+    if not trades:
+        return None
+    sides = [side_worth(trade, roster, today) for trade in trades]
+    return WorthSummary(
+        got=_total(side.got_total for side in sides),
+        gave=_total(side.gave_total for side in sides),
+        ahead=sum(side.margin > 0 for side in sides),
+        behind=sum(side.margin < 0 for side in sides),
+        level=sum(side.margin == 0 for side in sides),
     )

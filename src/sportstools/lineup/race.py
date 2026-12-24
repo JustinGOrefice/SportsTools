@@ -165,11 +165,29 @@ def _play(
         won[game.first] += 1.0 if first > second else 0.5 if first == second else 0.0
         won[game.second] += 1.0 if second > first else 0.5 if first == second else 0.0
     if week.median:
-        ranked = sorted(scored, key=lambda team: -scored[team])
-        for team in ranked[: len(ranked) // 2]:
+        for team in _top_half(scored):
             won[team] += 1.0
     for team, score in scored.items():
         points[team] += score
+
+
+def _top_half(scored: Mapping[int, float]) -> list[int]:
+    """The teams that win their game against the median: the top half of the week's scores."""
+    ranked = sorted(scored, key=lambda team: -scored[team])
+    return ranked[: len(ranked) // 2]
+
+
+def median_chance(week: RaceWeek, team: int, *, runs: int = RUNS) -> float:
+    """The chance a team wins its game against the median: a place in the top half of the week.
+
+    The week is played out `runs` times, from the fixed seed and with each game's two scores
+    linked, as `race_odds` plays a week. The chance is kept off 0 and 1, because a
+    simulation cannot tell a sure thing from a near one.
+    """
+    # The draws only need to be repeatable, not unpredictable.
+    rng = random.Random(SEED)  # noqa: S311 - a simulation, not a secret
+    top = sum(1 for _ in range(runs) if team in _top_half(_scores(week, rng)))
+    return min(max(top / runs, UNSETTLED), 1.0 - UNSETTLED)
 
 
 def _chances(
