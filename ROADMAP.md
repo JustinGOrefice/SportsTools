@@ -4379,11 +4379,14 @@ since the same day, as the next part records.
   drawing the classes and seasons again 1,000 times. That was scratch code that is not kept.
 - What it cannot say. nflverse's player table lacks about one drafted player in nine from
   1999 to 2007, at every position: none of the first 32 picks, 4% of the 33rd to 128th and more
-  after that. They most likely never played, so late picks may be worth a little less. It also
-  gives six players drafted from 2002 to 2007 pick 1 in a later round, most likely their pick's
-  number in the round. They are left out: the first fit took one of them, a running back, as
-  the first pick of his draft. A manager who knows more than position and NFL pick may do
-  better, which would take a source of rookie rankings to measure, and none is approved.
+  after that. They most likely never played, so late picks may be worth a little less. A
+  supplemental draft pick has no number through the draft. The table gives the six of 2002 to
+  2007 pick 1 of the round they were taken in: each matches a supplemental pick on its year,
+  team, round and position, and none is in nflverse's list of draft picks. It gives those of
+  1999 and 2009 to 2019 no draft year, as if not drafted. The six are left out too, as the
+  players not drafted are: the first fit took one of them, a running back, as the first pick of
+  his draft. A manager who knows more than position and NFL pick may do better, which would
+  take a source of rookie rankings to measure, and none is approved.
   Quarterbacks rest on a few long careers: over a quarter of what they added came after their
   tenth season, which matters most in a league that starts two. Scoring is half a point a
   catch, and the worth is for a whole career, so it does not go with `--seasons N`.

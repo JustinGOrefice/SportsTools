@@ -46,8 +46,10 @@ and prints how sure they are. What they cannot say:
   about the prospects may do better than this, and one who drafts for need worse.
 - nflverse's player table leaves out some players drafted before 2008, most of them late
   picks who never played, so late picks may be worth a little less. It gives a player the
-  position he plays now, not always the one he was drafted at. Six players drafted from
-  2002 to 2007 have pick 1 in a later round, and are left out: one is a running back.
+  position he plays now, not always the one he was drafted at. It gives the six supplemental
+  draft picks of 2002 to 2007 pick 1 of the round they were taken in, and the others since
+  1999 no draft year. All are left out, as players not drafted are: one of the six is a
+  running back.
 - A quarterback's worth rests on a few long careers, which matters most in a league that
   starts two.
 - Scoring is half a point a catch, as in `ages.py`. Rookie kickers, fullbacks and players

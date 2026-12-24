@@ -187,10 +187,12 @@ class History:
 def rookie_classes(player_rows: Iterable[Row], first: int, last: int) -> list[RookieClass]:
     """The prospects drafted from `first` to `last`, by draft.
 
-    nflverse numbers the picks through the whole draft, but gives six players drafted from 2002
-    to 2007 pick 1 in a later round, most likely their pick's number in the round. One of them
-    is a running back. A pick numbered no later than one of an earlier round of the same draft
-    cannot be the overall pick, so the player is left out.
+    nflverse numbers the picks through the whole draft. A supplemental draft pick has no such
+    number: nflverse gives the six of 2002 to 2007 pick 1 of the round they were taken in, and
+    the others it lists, from 1999 to 2019, no draft year, as if not drafted. One of the six is
+    a running back. A pick numbered no later than one of an earlier round of the same draft
+    cannot be its number through the draft, so the player is left out, as the players not
+    drafted are.
     """
     rows = list(player_rows)
     # The latest pick numbered in each round of each draft.

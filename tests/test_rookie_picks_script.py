@@ -75,13 +75,14 @@ def test_a_class_holds_the_prospects_drafted_that_year(script: ModuleType) -> No
     ]
 
 
-def test_a_pick_numbered_in_its_round_is_left_out(script: ModuleType) -> None:
+def test_a_supplemental_pick_is_left_out(script: ModuleType) -> None:
     rows = [
         drafted("first", "QB", 2010, 1, 1),
         drafted("end-of-first", "LB", 2010, 32, 1),
         drafted("second", "RB", 2010, 33, 2),
-        # Pick 1 of the second round, which is the 33rd or later through the draft.
-        drafted("in-its-round", "RB", 2010, 1, 2),
+        # A supplemental pick, which nflverse gives pick 1 of the round it was taken in.
+        drafted("supplemental", "RB", 2010, 1, 2),
+        # Any pick numbered no later than the end of an earlier round.
         drafted("in-a-later-round", "WR", 2010, 30, 3),
         # Another draft's rounds say nothing of this one's.
         drafted("next-year", "TE", 2011, 20, 2),
