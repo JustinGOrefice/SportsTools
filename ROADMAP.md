@@ -633,7 +633,7 @@ nothing and dropping one cost nothing, even when he was the only cover at his po
   position. The chances kept are those of 2013 to 2025 together. The seasons from 2023 on
   missed about 15% fewer games than the chances expect. This said 2012 at first, but
   nflverse's file of snap counts for 2012 has no rows, so the script skipped that season
-  and the figures are those of 2013 on.
+  and the figures are those of 2013 on: run from 2013, it prints the same ones.
 - The trade analyzer's own moves did not count cover at first, but the waiver move it
   takes for a roster spot a trade frees did. They count it since
   [#262](https://github.com/JustinGOrefice/SportsTools/issues/262), below.
