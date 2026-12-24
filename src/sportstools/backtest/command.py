@@ -340,6 +340,7 @@ def _run(
         first_week=choices.first_week,
         min_points=choices.min_points,
         source=source,
+        scoring_settings=chosen.scoring,
     )
     return _Run(chosen, choices, dataset, setup)
 

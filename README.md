@@ -180,9 +180,9 @@ Its settings were fitted on the 2013 to 2019 seasons and on no later one. On the
 2026 seasons it missed by less than the baseline and its lineups scored more, which is why
 it is the default (ROADMAP.md, Phase 7). `sportstools backtest --compare` scores it beside
 the baseline on the same players and weeks: see [Backtest](#backtest). Each source's +/-
-figures are measured from its own past misses and widened by its own spread setting, 0.99
-for the model and 1.06 for the baseline, and the backtest says whether that setting still
-fits.
+figures are measured from its own past misses and widened by its own spread setting: 0.99
+for the model, or 1.03 for a player whose catch scores a full point in your league, and
+1.06 for the baseline. The backtest says whether a setting still fits.
 
 The statistics and schedules come from [nflverse](https://github.com/nflverse), which
 publishes them under [CC BY 4.0](https://github.com/nflverse/nflverse-data/blob/main/LICENSE.md),
@@ -254,7 +254,8 @@ committed or posted anywhere.
   [backtest](#backtest) found no link between them. A call within 5 percentage points of
   50% is a coin flip, and the report says so. The +/-
   figures hold the usage model's spread setting, 0.99, which the [backtest](#backtest) of
-  the 2013 to 2026 seasons fitted best on 2026-12-17. The confidence figures are
+  the 2013 to 2026 seasons fitted best on 2026-12-17, or 1.03 for a player whose catch
+  scores a full point in your league. The confidence figures are
   estimates. The backtest checks them against past
   seasons on made-up leagues, counting only players who went on to play and using each
   game's betting line as it stood near kickoff. It does not check them on your own
@@ -2792,7 +2793,7 @@ Projections against results, for players projected for 5 points or more
   1.07 and 1.08, with 1.02 to 1.12 fitting about as well. Both settings were checked
   again on 2026-12-17 with no points and a full point for each reception, over the 2013
   to 2026 seasons: the model fitted best at 0.98 and 1.02 and the baseline at 1.09 and
-  1.08, and each range held the setting in use, so one value serves every scoring. The
+  1.08, and each range held the setting in use then. The
   backtest grades the spreads with the setting in them, so a range that holds 1.00 means
   the setting still fits. The same line gives the setting that would fit best and the
   range around it. Change a setting only when it falls outside that range on a run over
@@ -2804,7 +2805,20 @@ Projections against results, for players projected for 5 points or more
   again over several seasons moved by 0.01 or less. Every range held its setting either
   way, apart from the model's with a full point: over 2013 to 2026 that range starts just
   above 0.99 with those players or without them, and over 2013 to 2019 it does once they
-  are counted (ROADMAP.md, Phase 7).
+  are counted (ROADMAP.md, Phase 7). So the model has a second setting,
+  `MODEL_FULL_POINT_SPREAD_SCALE`, 1.03: its best fit with a full point for each reception
+  over 2013 to 2026 with those players counted, with 0.995 to 1.064 fitting about as well.
+  The owner chose on 2026-12-24 to add it. Claude had recommended keeping one setting,
+  since none of the owner's leagues scores a full point, and the owner then said that a
+  feature is not dropped because none of his leagues uses it. A player whose catch scores
+  half a point or less in your league, counting any bonus for his position's catches, gets
+  0.99, and one whose catch scores a full point or more gets 1.03, so a tight end whose
+  premium brings his catch to a full point gets 1.03 in a half-point league. Applying it
+  by player that way, to every position, and giving a catch between half a point and a
+  full one a setting in proportion between the two, which was not measured, were Claude's
+  choices. The baseline keeps 1.06 for every scoring: its range with a full point, 1.05 to
+  1.12, holds it. The backtest's `Spreads:` line names the setting it replayed with, and
+  with `--league` adds any position whose catches score another.
 - **Weeks 1 to 3.** Every spread is measured on weeks 4 and later, including the spreads
   of weeks 1 to 3, whose projections rest on few or none of the season's games. A script
   checks them against the later weeks on past seasons, with the backtest's code. It reads

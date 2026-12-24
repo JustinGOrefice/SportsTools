@@ -22,7 +22,7 @@ from sportstools.backtest.report import (
 )
 from sportstools.backtest.scores import Band, GapCheck, Link, SpreadFit
 from sportstools.projections.sources import BASELINE, MODEL, SPREAD_SETTINGS
-from sportstools.sleeper.models import RosterSlots
+from sportstools.sleeper.models import RosterSlots, ScoringSettings
 from tests.backtest.builders import call, graded
 
 GENERATED = datetime(2026, 12, 10, 23, 30, tzinfo=UTC)
@@ -121,6 +121,59 @@ def test_the_setup_gives_the_spread_setting_of_the_source_replayed() -> None:
     # A name with no setting of its own is graded at the typical miss itself.
     assert replace(SETUP, source="another").applied_scale == 1.0
     assert replace(SETUP, source="another").scale_setting == "no setting"
+
+
+# The usage model's setting for a catch worth three quarters of a point.
+BETWEEN = "between MODEL_SPREAD_SCALE and MODEL_FULL_POINT_SPREAD_SCALE, for 0.75 points a catch"
+
+
+@pytest.mark.parametrize(
+    ("weights", "applied", "setting"),
+    [
+        ({"rec": 0.5}, 0.99, "MODEL_SPREAD_SCALE"),
+        ({}, 0.99, "MODEL_SPREAD_SCALE"),
+        ({"rec": 1.0}, 1.03, "MODEL_FULL_POINT_SPREAD_SCALE"),
+        ({"rec": 0.75}, 1.01, BETWEEN),
+    ],
+)
+def test_the_setup_gives_the_spread_setting_for_what_a_catch_scores(
+    weights: dict[str, float], applied: float, setting: str
+) -> None:
+    setup = replace(SETUP, source=MODEL, scoring_settings=ScoringSettings(weights))
+
+    assert setup.applied_scale == pytest.approx(applied)
+    assert setup.scale_setting == setting
+    assert setup.other_scales() == []
+    assert (
+        f"Spreads: the typical past miss times {applied:.2f}, the setting the weekly commands "
+        f"use with these projections ({setting}).\n"
+    ) in render_text(report(setup))
+
+
+def test_the_setup_names_the_players_a_bonus_for_their_catches_gives_another_setting() -> None:
+    premium = ScoringSettings({"rec": 0.5, "bonus_rec_te": 0.5, "bonus_rec_rb": 0.5})
+    slots = RosterSlots(("QB", "RB", "WR", "TE", "FLEX"), bench=2)
+    setup = replace(SETUP, source=MODEL, scoring_settings=premium, slots=slots)
+
+    assert setup.applied_scale == 0.99
+    assert setup.other_scales() == [
+        ("running backs and tight ends", pytest.approx(1.03), "MODEL_FULL_POINT_SPREAD_SCALE")
+    ]
+    text = render_text(report(setup))
+    assert (
+        "Spreads: the typical past miss times 0.99, the setting the weekly commands use with "
+        "these projections (MODEL_SPREAD_SCALE), and 1.03 for running backs and tight ends "
+        "(MODEL_FULL_POINT_SPREAD_SCALE).\n"
+    ) in text
+    assert (
+        "The spreads used already hold the setting of 0.99 (MODEL_SPREAD_SCALE), and 1.03 for "
+        "running backs and tight ends (MODEL_FULL_POINT_SPREAD_SCALE), so the setting that "
+        "fits best is "
+    ) in text
+    # A bonus for a position the lineup does not start is not named, and the baseline has
+    # one setting whatever a catch scores.
+    assert replace(setup, slots=RosterSlots(("QB", "WR"), bench=2)).other_scales() == []
+    assert replace(setup, source=BASELINE).other_scales() == []
 
 
 def test_render_text() -> None:
@@ -307,6 +360,26 @@ def test_spread_line_says_when_the_spreads_used_are_outside_the_range(
         f"the calls would have fitted better with {wanted} spreads. The spreads used "
         "already hold the setting of 1.00 (MODEL_SPREAD_SCALE), so the setting that fits best "
         f"is {scale:.2f}, and {scale / 1.04:.2f} to {scale * 1.04:.2f} would do about as well."
+    )
+
+
+def test_spread_line_gives_the_setting_of_the_players_with_another() -> None:
+    others = [("tight ends", 1.03, "MODEL_FULL_POINT_SPREAD_SCALE")]
+
+    assert spread_line(SpreadFit(1.02, 1.04, 241), 0.99, MODEL_SETTING, others) == (
+        "Best-fitting spread: 1.02 times the spreads used. Anything from 0.98 to 1.06 fits "
+        "these 241 weeks about as well, so the spreads are the right size as far as these "
+        "weeks can tell. The spreads used already hold the setting of 0.99 "
+        "(MODEL_SPREAD_SCALE), and 1.03 for tight ends (MODEL_FULL_POINT_SPREAD_SCALE), so "
+        "the setting that fits best is 1.01 (1.05 for tight ends), and 0.97 to 1.05 (1.01 to "
+        "1.09 for tight ends) would do about as well."
+    )
+    assert spread_line(SpreadFit(1.1, None, 1), 0.99, MODEL_SETTING, others).endswith(
+        "so the setting that fits these calls best is 1.09 (1.13 for tight ends). These "
+        "calls cannot say how steady that figure is."
+    )
+    assert spread_line(SpreadFit(1.0, 1.6, 2), 0.99, MODEL_SETTING, others).endswith(
+        "so the setting that fits best is 0.99 (1.03 for tight ends), which says little yet."
     )
 
 

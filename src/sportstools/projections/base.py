@@ -52,6 +52,10 @@ class ProjectionSource(Protocol):
     def spread_scale(self) -> float:
         """How much wider its spreads are than its typical past miss: see `spread.py`."""
 
+    @property
+    def full_point_spread_scale(self) -> float:
+        """The same for a player whose catch scores a full point: see `spread.py`."""
+
     def project_week(
         self,
         season: int,

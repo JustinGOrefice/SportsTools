@@ -161,12 +161,14 @@ Every start/sit call carries a percentage, so it needs a definition that can be 
 - In version 1 the spread comes from how wrong past projections have been, by position and
   projection size, times a setting that the Phase 7 backtest fits for each projection
   source. The setting is 0.99 for the usage model, the default, and 1.06 for the baseline.
+  The usage model has a second setting, 1.03, for a player whose catch scores a full point.
 - Two players in the same game are linked by a second setting, the correlation between
   their scores. The Phase 7 backtest measures it, and it is 0: their scores are
   independent.
 - Both settings were checked under no points, half a point and a full point for each
-  reception, and one value of each fits all three, so they do not depend on a league's
-  scoring.
+  reception. One value of the link fits all three, as does the baseline's spread setting.
+  The usage model's spread setting fits no points and half a point, but a full point fitted
+  a little wider, so it has a setting of its own (Phase 7).
 - Phase 7 measures calibration against past seasons: of all the calls labelled 70%, about 70%
   should have been right. The backtest now does this on made-up leagues, for players who went
   on to play. The percentages are still estimates: the owner's own rosters, injuries and late
@@ -3998,8 +4000,8 @@ with today's code with the old names and the new:
     the model went from 1.03 (0.99 to 1.08) to 1.04 (0.99 to 1.10), and there it is these
     teams that move the range off 0.99: it starts at 0.986 with the old names and 0.992 with
     the new. The check above said a run over more seasons that puts one scoring outside the
-    range would justify a separate setting; this run has the same seasons. What to do about
-    it is the owner's decision.
+    range would justify a separate setting; this run has the same seasons. The owner chose
+    on 2026-12-24 to add one ("A spread setting for a full point a catch", below).
   - The baseline over 2013 to 2026 went from 1.07 (1.04 to 1.11) to 1.08 (1.04 to 1.12) under
     half-point scoring, stayed 1.09 (1.05 to 1.13) with no points, and went from 1.08 (1.04
     to 1.11) to 1.08 (1.05 to 1.12) with a full point. Over 2016 to 2026 it went from 1.06
@@ -4069,6 +4071,43 @@ with today's code with the old names and the new:
   was. With the usage model under half-point scoring, week 1 has 3,043 players in place of
   2,943, at 1.026 (0.982 to 1.075) in place of 1.024 (0.981 to 1.073). Its start/sit calls
   were not graded again, so Phase 2's table is left as it was run.
+
+#### A spread setting for a full point a catch
+
+The replays above put the usage model's range with a full point for each reception just past
+its setting, 0.99. Asked on 2026-12-24 whether full-point scoring should have a setting of its
+own, the owner answered A, to add one. Claude had recommended B, keeping one setting and
+looking again if a league of the owner's moved to a full point, since none of the owner's
+leagues scores one. Later that day the owner said that a feature is not dropped because none
+of his current leagues uses it.
+
+- `MODEL_FULL_POINT_SPREAD_SCALE` in `src/sportstools/projections/spread.py` is 1.03: the
+  setting that fitted best in the replays above with the new names and a full point for each
+  reception, 1.029, with 0.995 to 1.064 fitting about as well, over the 2013 to 2026 seasons,
+  241 weeks, with the default lineup, 12 teams, 20 made-up leagues a week and seed 1. The
+  same replays fitted best at 1.01 (0.98 to 1.04) with half a point and 0.98 (0.95 to 1.02)
+  with none, both holding 0.99, so `MODEL_SPREAD_SCALE` stays 0.99.
+- The baseline keeps one setting for every scoring: with a full point its calls fitted best
+  at 1.08, with 1.05 to 1.12 fitting about as well, which holds its 1.06.
+- Each player has the setting for what a catch scores him in the league: the points for each
+  reception and the league's bonus for each reception by his position (`catch_points` in
+  `src/sportstools/sleeper/models.py`, `spread_settings` in `spread.py`). Half a point or less
+  gives 0.99, and a full point or more 1.03. The rest are Claude's choices: applying it by
+  player, so a tight end whose premium brings his catch to a full point gets 1.03 in a
+  half-point league; applying it to every position, quarterbacks and kickers too, since the
+  fit took every call of a full-point league together; giving a catch between half a point
+  and a full one a setting in proportion between the two; and keeping 1.03 for a catch worth
+  more than a full point. No scoring between half a point and a full one, or above a full
+  point, was measured.
+- The backtest's `Spreads:` line and its best-fitting spread name the setting the replay used:
+  with `--ppr 1` and the usage model, 1.03 (`MODEL_FULL_POINT_SPREAD_SCALE`). With
+  `--league`, the players whose catches score another setting through a bonus for their
+  position are named beside it, with the setting that would fit them best.
+- The replays of 2013 to 2026 with the new names and a full point for each reception were
+  graded again with every spread at 1.03 in place of 0.99, which is all the setting changes
+  under that scoring. The calls fitted best at 1.00 times the spreads used (0.97 to 1.03), so
+  the range holds the setting in use, and they stated 62.0% and were right 62.2% of the time
+  (± 0.4), where at 0.99 they stated 62.4% and were right 62.2%.
 
 #### Injuries in the usage model
 

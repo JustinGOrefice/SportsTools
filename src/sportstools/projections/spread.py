@@ -11,11 +11,11 @@ calibration, and each source's spread setting holds what that check found for it
 import bisect
 import math
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
 from sportstools.projections.base import ProjectionSource
-from sportstools.projections.models import Dataset, Schedule
+from sportstools.projections.models import POSITIONS, Dataset, Schedule
 from sportstools.sleeper.models import ScoringSettings
 
 # The upper edges of the projection-size groups, in fantasy points. The last group is open.
@@ -58,10 +58,13 @@ FIRST_TEST_WEEK = 4
 # 1.06 stands. The backtest reports the setting that fits best and the range around it,
 # and a later run should move this figure only when it falls outside that range.
 #
-# Both settings hold under other scoring. Over the 2013 to 2026 seasons, 240 weeks, the
-# baseline's calls fitted best at 1.09 with no points for a reception, 1.07 with half a
-# point and 1.08 with a full point, and each range that fitted about as well held 1.06:
-# measured with the backtest's code on 2026-12-17, as was the model's below.
+# It holds under other scoring. Over the 2013 to 2026 seasons, 240 weeks, the baseline's
+# calls fitted best at 1.09 with no points for a reception, 1.07 with half a point and 1.08
+# with a full point, and each range that fitted about as well held 1.06: measured with the
+# backtest's code on 2026-12-17, as was the model's below. Run again over 241 weeks with
+# the Rams', Chargers' and Raiders' players counted before they moved ("Teams that have
+# moved", ROADMAP.md, Phase 7), a full point fitted best at 1.08 (1.05 to 1.12), which
+# still holds 1.06, so the baseline keeps one setting for every scoring.
 BASELINE_SPREAD_SCALE = 1.06
 
 # The usage model's. Its calls fitted best with every spread about 1% narrower than the
@@ -71,10 +74,46 @@ BASELINE_SPREAD_SCALE = 1.06
 # fitting about as well either way. That range leaves out the baseline's 1.06. The 2020
 # to 2026 seasons, which the model's own settings were not fitted on, gave 0.98 and 0.99.
 # With no points for a reception the same 240 weeks fitted best at 0.98 (0.95 to 1.02),
-# and with a full point at 1.02 (0.99 to 1.06). Each range holds 0.99, so one setting
-# serves every scoring. As with the baseline's, move it only when a run over many seasons
-# puts it outside the range the backtest gives.
+# and with a full point at 1.02 (0.99 to 1.06), each range holding 0.99. Run again over
+# 241 weeks with the moved teams' players counted, half a point fitted best at 1.01 (0.98
+# to 1.04) and none at 0.98 (0.95 to 1.02), which still hold 0.99, but a full point at
+# 1.03 (0.995 to 1.064), which leaves it out. So this setting is for a player whose catch
+# scores half a point or less, and the one below for a full point. As with the baseline's,
+# move a setting only when a run over many seasons puts it outside the range the backtest
+# gives.
 MODEL_SPREAD_SCALE = 0.99
+
+# The usage model's for a player whose catch scores a full point: the best fit of that run
+# with a full point for each reception, 1.029, measured with the backtest's code and its
+# default lineup, 12 teams, 20 made-up leagues a week and seed 1. The owner chose on
+# 2026-12-24 to give full-point scoring a setting of its own.
+MODEL_FULL_POINT_SPREAD_SCALE = 1.03
+
+# What a catch scores at each end: a player whose catch scores half a point or less has
+# his source's own setting, one whose catch scores a full point or more its full-point
+# setting, and one in between a setting in proportion between the two. Neither the
+# points in between nor those above a full point were measured.
+HALF_POINT = 0.5
+FULL_POINT = 1.0
+
+
+def catch_scale(scale: float, full_point_scale: float, catch_points: float) -> float:
+    """The spread setting for a player whose catch scores `catch_points`: `scale`, a
+    source's own setting, at half a point or less, `full_point_scale` at a full point or
+    more, and in proportion between the two in between."""
+    share = min(max((catch_points - HALF_POINT) / (FULL_POINT - HALF_POINT), 0.0), 1.0)
+    return scale + share * (full_point_scale - scale)
+
+
+def spread_settings(source: ProjectionSource, scoring: ScoringSettings) -> dict[str, float]:
+    """The spread setting for each position with `source` under `scoring`, by what a catch
+    scores a player there."""
+    return {
+        position: catch_scale(
+            source.spread_scale, source.full_point_spread_scale, scoring.catch_points(position)
+        )
+        for position in POSITIONS
+    }
 
 
 @dataclass(frozen=True)
@@ -94,12 +133,19 @@ class SpreadModel:
     """The typical miss (root mean square) by position and projection size.
 
     A spread is that typical miss times `scale`: the spread setting of the source the
-    samples came from. The projector passes it, and without one a spread is the typical
-    miss itself.
+    samples came from. `scales` gives a position its own setting in its place, which follows
+    what a catch scores a player there (`spread_settings`). The projector passes both, and
+    without them a spread is the typical miss itself.
     """
 
-    def __init__(self, samples: Iterable[Sample], scale: float = 1.0) -> None:
+    def __init__(
+        self,
+        samples: Iterable[Sample],
+        scale: float = 1.0,
+        scales: Mapping[str, float] | None = None,
+    ) -> None:
         self.scale = scale
+        self.scales = dict(scales or {})
         by_group: dict[tuple[str, int], list[float]] = defaultdict(list)
         by_position: dict[str, list[float]] = defaultdict(list)
         everything: list[float] = []
@@ -129,7 +175,7 @@ class SpreadModel:
 
     def spread(self, position: str, projected: float) -> float:
         """One standard deviation around a projection, in fantasy points."""
-        return self.scale * self.typical_miss(position, projected)
+        return self.scales.get(position, self.scale) * self.typical_miss(position, projected)
 
     def typical_miss(self, position: str, projected: float) -> float:
         """How far projections like this one have missed, before `scale` widens it.

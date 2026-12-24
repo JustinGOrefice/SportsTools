@@ -33,14 +33,18 @@ from sportstools.backtest.scores import (
 )
 from sportstools.lineup.confidence import SAME_GAME_LINK
 from sportstools.lineup.report import CSS
+from sportstools.projections.models import POSITIONS
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.projections.sources import (
     DEFAULT_SOURCE,
     DESCRIPTIONS,
+    FULL_POINT_SPREAD_SCALES,
+    FULL_POINT_SPREAD_SETTINGS,
     SPREAD_SCALES,
     SPREAD_SETTINGS,
 )
-from sportstools.sleeper.models import RosterSlots
+from sportstools.projections.spread import FULL_POINT, HALF_POINT, catch_scale
+from sportstools.sleeper.models import RosterSlots, ScoringSettings
 
 TITLE = "Backtest of the projections and the start/sit confidence"
 
@@ -59,6 +63,15 @@ NO_RANGE = 1.5
 # A measured same-game link within this of the setting fits it, whatever the margin. A
 # link of this size moves the spread of a call by less than 3%.
 LINK_ABOUT_RIGHT = 0.05
+
+# Each position as the reports name its players.
+PLURALS = {
+    "QB": "quarterbacks",
+    "RB": "running backs",
+    "WR": "receivers",
+    "TE": "tight ends",
+    "K": "kickers",
+}
 
 NOTES = (
     "Each week is projected from only what was known before it, with the data cut down to "
@@ -95,20 +108,66 @@ class Setup:
     applied_link: float = SAME_GAME_LINK
     # The projection source replayed, by its name in `projections/sources.py`.
     source: str = DEFAULT_SOURCE
+    # The scoring replayed, which gives each player his spread setting by what a catch
+    # scores him. None is half a point a catch for every player.
+    scoring_settings: ScoringSettings | None = None
+
+    def _catch_points(self, position: str | None) -> float:
+        """What a catch scores a player at `position`, or with no position's bonus."""
+        if self.scoring_settings is None:
+            return HALF_POINT
+        if position is None:
+            return self.scoring_settings.points_per_reception
+        return self.scoring_settings.catch_points(position)
+
+    def scale_for(self, position: str | None = None) -> float:
+        """How much wider the spreads the replay used are than the typical miss, for a
+        player at `position`, or with no position given for one whose catch scores the
+        points for each reception and no bonus.
+
+        Each source has its own settings, so this follows `source`, and what a catch scores
+        the player. A name with none is the typical miss itself.
+        """
+        own = SPREAD_SCALES.get(self.source, 1.0)
+        full = FULL_POINT_SPREAD_SCALES.get(self.source, own)
+        return catch_scale(own, full, self._catch_points(position))
+
+    def setting_for(self, position: str | None = None) -> str:
+        """The name of that setting in `spread.py`, as the reports give it."""
+        own = SPREAD_SETTINGS.get(self.source, "no setting")
+        full = FULL_POINT_SPREAD_SETTINGS.get(self.source, own)
+        catch = self._catch_points(position)
+        if own == full or catch <= HALF_POINT:
+            return own
+        if catch >= FULL_POINT:
+            return full
+        return f"between {own} and {full}, for {catch:g} points a catch"
 
     @property
     def applied_scale(self) -> float:
-        """How much wider the spreads the replay used are than the typical miss.
-
-        Each source has its own setting, so this follows `source`. A name with none is
-        the typical miss itself.
-        """
-        return SPREAD_SCALES.get(self.source, 1.0)
+        """The spread setting of a player with no bonus for his catches."""
+        return self.scale_for()
 
     @property
     def scale_setting(self) -> str:
-        """The name of that setting in `spread.py`, as the reports give it."""
-        return SPREAD_SETTINGS.get(self.source, "no setting")
+        """The name of that setting."""
+        return self.setting_for()
+
+    def other_scales(self) -> list[tuple[str, float, str]]:
+        """The players the lineup starts whose catches score another setting, through a
+        bonus for their position's catches: each as the reports name them, with their
+        setting and its name."""
+        started = {
+            position
+            for slot in self.slots.starting
+            for position in RosterSlots.eligible_positions(slot)
+        }
+        found: dict[tuple[float, str], list[str]] = {}
+        for position in POSITIONS:
+            scale = self.scale_for(position)
+            if position in started and scale != self.applied_scale:
+                found.setdefault((scale, self.setting_for(position)), []).append(PLURALS[position])
+        return [(join(names), scale, setting) for (scale, setting), names in found.items()]
 
 
 @dataclass(frozen=True)
@@ -198,7 +257,12 @@ def setup_lines(report: BacktestReport) -> list[str]:
         f"Made-up leagues: {setup.leagues:,} a week, each of {setup.teams:,} teams starting "
         f"{slots} with a bench of {setup.slots.bench} (seed {setup.seed}).",
         f"Spreads: the typical past miss times {setup.applied_scale:.2f}, the setting the "
-        f"weekly commands use with these projections ({setup.scale_setting}).",
+        f"weekly commands use with these projections ({setup.scale_setting})"
+        + "".join(
+            f", and {scale:.2f} for {players} ({setting})"
+            for players, scale, setting in setup.other_scales()
+        )
+        + ".",
     ]
 
 
@@ -217,17 +281,38 @@ def headline(overall: Band) -> str:
     return f"{start}, {endings[overall.verdict]}"
 
 
-def spread_line(fit: SpreadFit, applied: float, setting: str) -> str:
+def spread_line(
+    fit: SpreadFit,
+    applied: float,
+    setting: str,
+    others: Sequence[tuple[str, float, str]] = (),
+) -> str:
     """What the best-fitting spread says about the spreads the calls used.
 
     The fit is measured against the spreads as used, which already hold the `applied`
     setting, named `setting` in `spread.py`, so the setting that would have fitted best is
-    the two multiplied. With a range, the verdict is whether the spreads as used are
-    inside it.
+    the two multiplied. `others` are the players with another setting, as `other_scales`
+    gives them, and theirs is said beside it. With a range, the verdict is whether the
+    spreads as used are inside it.
     """
     scale = fit.scale
+
+    def best(multiple: float, high: float | None = None) -> str:
+        """The setting a multiple of the spreads used comes to, or a range of them, with
+        that of the players in `others` after it."""
+
+        def one(of: float) -> str:
+            low = f"{multiple * of:.2f}"
+            return low if high is None else f"{low} to {high * of:.2f}"
+
+        if not others:
+            return one(applied)
+        return f"{one(applied)} ({', '.join(f'{one(of)} for {who}' for who, of, _ in others)})"
+
     start = f"Best-fitting spread: {scale:.2f} times the spreads used"
-    holds = f"The spreads used already hold the setting of {applied:.2f} ({setting})"
+    holds = f"The spreads used already hold the setting of {applied:.2f} ({setting})" + "".join(
+        f", and {of:.2f} for {who} ({name})" for who, of, name in others
+    )
     if fit.low is None or fit.high is None or fit.margin is None:
         if abs(scale - 1.0) <= ABOUT_RIGHT:
             verdict = "so the spreads are about the right size for these calls"
@@ -241,13 +326,13 @@ def spread_line(fit: SpreadFit, applied: float, setting: str) -> str:
             )
         return (
             f"{start}, {verdict}. {holds}, so the setting that fits these calls best is "
-            f"{scale * applied:.2f}. These calls cannot say how steady that figure is."
+            f"{best(scale)}. These calls cannot say how steady that figure is."
         )
     if fit.margin > NO_RANGE:
         return (
             f"{start}, but these {fit.weeks:,} weeks are too few to pin it down: spreads "
             f"far narrower and far wider fit them about as well. {holds}, so the setting "
-            f"that fits best is {scale * applied:.2f}, which says little yet."
+            f"that fits best is {best(scale)}, which says little yet."
         )
     if fit.fits(1.0):
         verdict = "so the spreads are the right size as far as these weeks can tell"
@@ -259,8 +344,7 @@ def spread_line(fit: SpreadFit, applied: float, setting: str) -> str:
     line = (
         f"{start}. Anything from {fit.low:.2f} to {fit.high:.2f} fits these {fit.weeks:,} "
         f"weeks about as well, {verdict}. {holds}, so the setting that fits best is "
-        f"{scale * applied:.2f}, and {fit.low * applied:.2f} to {fit.high * applied:.2f} "
-        "would do about as well."
+        f"{best(scale)}, and {best(fit.low, fit.high)} would do about as well."
     )
     if fit.margin > WIDE_RANGE:
         line += (
@@ -378,7 +462,14 @@ def score_lines(report: BacktestReport) -> list[str]:
         )
     if report.spread_fit is not None:
         setup = report.setup
-        lines.append(spread_line(report.spread_fit, setup.applied_scale, setup.scale_setting))
+        lines.append(
+            spread_line(
+                report.spread_fit,
+                setup.applied_scale,
+                setup.scale_setting,
+                setup.other_scales(),
+            )
+        )
     if report.gap is not None:
         lines.append(gap_line(report.gap))
     for title, band in (
