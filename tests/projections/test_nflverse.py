@@ -285,19 +285,36 @@ def test_a_team_that_has_moved_since_finds_its_games() -> None:
         stat_row("00-0000003", "WR", 1, season=2015, team="LV", opponent_team="KC"),
     ]
     schedule_rows = [
-        schedule_row(1, season=2015, home_team="SD", away_team="STL"),
-        schedule_row(1, season=2015, home_team="OAK", away_team="KC"),
+        schedule_row(1, season=2015, gameday="2015-09-13", home_team="SD", away_team="STL"),
+        schedule_row(1, season=2015, gameday="2015-09-13", home_team="OAK", away_team="KC"),
     ]
-    out = injury_row("00-0000003", 1, "Out", season=2015, team="OAK", date_modified=None)
+    # The injury reports use the old names too. The Raider's line was changed after his
+    # kickoff, so it is dropped only if his report finds his game.
+    friday = injury_row(
+        "00-0000001",
+        1,
+        "Out",
+        season=2015,
+        team="SD",
+        date_modified=datetime(2015, 9, 11, 20, 0, tzinfo=UTC),
+    )
+    late = injury_row(
+        "00-0000003",
+        1,
+        "Out",
+        season=2015,
+        team="OAK",
+        date_modified=datetime(2015, 9, 13, 21, 0, tzinfo=UTC),
+    )
 
-    dataset = build_dataset(stat_rows, schedule_rows, ID_ROWS, injury_rows=[out])
+    dataset = build_dataset(stat_rows, schedule_rows, ID_ROWS, injury_rows=[friday, late])
 
     for player in ("101", "102", "103"):
         (log,) = dataset.logs[player]
         match = dataset.schedule.game_for(2015, 1, log.team)
         assert match is not None
         assert {match.home, match.away} == {log.team, log.opponent}
-    assert dataset.absences == {(2015, 1): frozenset({"103"})}
+    assert dataset.absences == {(2015, 1): frozenset({"101"})}
 
 
 def test_a_season_before_a_team_moved_grades_its_players() -> None:

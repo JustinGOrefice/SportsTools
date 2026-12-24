@@ -2672,14 +2672,18 @@ Projections against results, for players projected for 5 points or more
   backtest grades the spreads with the setting in them, so a range that holds 1.00 means
   the setting still fits. The same line gives the setting that would fit best and the
   range around it. Change a setting only when it falls outside that range on a run over
-  many seasons.
+  many seasons. Those runs left out the Rams' players to 2015, the Chargers' to 2016 and
+  the Raiders' to 2019 (see **Which seasons** below). Run again with them, each fit over
+  several seasons moved by 0.02 or less, and each range still held its setting, apart from
+  the model's with a full point for each reception: with today's code that range starts
+  just above 0.99, with those players or without them (ROADMAP.md, Phase 7).
 - **The gaps behind the confident calls.** A call is confident when the starter is
   projected well ahead of the other player. For the calls stated at 80% or more, the
   backtest compares that projected gap with the gap the two players finished with. When
   the starters fall short of their projections by more than the margin, the calls are
   too confident because the gaps were projected too wide, and no spread setting cures
   that: it is a matter for the projections. Over the 2016 to 2026 seasons the calls
-  stated above 90% were right about 88% of the time, and this was the cause: the starter
+  stated above 90% were right about 87% of the time, and this was the cause: the starter
   was projected 16 points ahead and finished 14 ahead.
 - **Same game.** Two players in one game might score well or badly together, which
   would make a call between them surer or less sure than their +/- figures say. The

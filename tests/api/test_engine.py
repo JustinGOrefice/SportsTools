@@ -1,4 +1,3 @@
-from collections.abc import Callable
 from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
@@ -111,6 +110,32 @@ def test_a_dataset_due_when_it_is_read_is_still_shared_by_pages_opened_together(
     assert recorder.seasons == [[2025, 2026], [2025, 2026]]
 
 
+class SlowRecorder(ReviewRecorder):
+    """Takes six minutes to hand the engine its dataset, as a slow download may."""
+
+    def datasets(self, seasons: list[int]) -> Dataset:
+        self.now += timedelta(minutes=6)
+        return super().datasets(seasons)
+
+
+def test_a_dataset_slow_to_build_is_shared_for_five_minutes_from_when_it_is_ready(
+    tmp_path: Path,
+) -> None:
+    built = NOW - timedelta(seconds=DATASET_MAX_AGE + 60)
+    recorder = SlowRecorder(waiver_sleeper(), replace(waiver_dataset(), fetched_at=built))
+    engine = make_engine(recorder, make_settings(tmp_path))
+
+    engine.overview()
+    engine.lineup(LEAGUE_ID)
+    recorder.now += timedelta(seconds=DUE_MAX_AGE - 1)
+    engine.overview()
+    recorder.now += timedelta(seconds=1)
+    engine.overview()
+
+    # Five minutes from when the first build was done, not from when it began.
+    assert recorder.seasons == [[2025, 2026], [2025, 2026]]
+
+
 def test_each_request_reads_sleeper_through_a_new_client(
     recorder: Recorder, engine: Engine
 ) -> None:
@@ -134,7 +159,6 @@ def test_the_engine_reads_sleeper_and_nflverse_itself(
     the cache directory. Neither is allowed to reach the network here."""
     made: list[SleeperClient] = []
     loaded: list[tuple[list[int], Path]] = []
-    clocks: list[float] = []
 
     class OfflineClient(SleeperClient):
         def __init__(self, **kwargs: object) -> None:
@@ -146,11 +170,8 @@ def test_the_engine_reads_sleeper_and_nflverse_itself(
             self.kwargs = kwargs
             made.append(self)
 
-    def load(
-        seasons: list[int], cache_dir: Path, cache: object, *, clock: Callable[[], float]
-    ) -> Dataset:
+    def load(seasons: list[int], cache_dir: Path, cache: object) -> Dataset:
         loaded.append((seasons, cache_dir))
-        clocks.append(clock())
         return standard_dataset()
 
     monkeypatch.setattr(engine_module, "SleeperClient", OfflineClient)
@@ -161,7 +182,7 @@ def test_the_engine_reads_sleeper_and_nflverse_itself(
 
     monkeypatch.setattr(engine_module, "load_dataset", load)
     monkeypatch.setattr(engine_module, "load_schedule", load_games)
-    engine = Engine(make_settings(tmp_path), clock=lambda: NOW)
+    engine = Engine(make_settings(tmp_path))
 
     with engine._open_client(True) as first, engine._open_client(False) as second:
         assert first.kwargs["refresh"] is True
@@ -172,8 +193,6 @@ def test_the_engine_reads_sleeper_and_nflverse_itself(
     assert engine._load_schedule(2026).has_games(2026, 15)
     nflverse = tmp_path / "cache" / "nflverse"
     assert loaded == [([2025, 2026], nflverse), ([2026], nflverse)]
-    # The dataset says when it was built by the engine's clock, which counts its age.
-    assert clocks == [NOW.timestamp()]
     assert len(made) == 2
 
 

@@ -1342,18 +1342,19 @@ class Engine:
 
         The data's age counts from when the dataset was built, not from when it was read
         here, since one read from the cache may already be hours old. It is kept for
-        `DUE_MAX_AGE` at least, so that pages opened together share it.
+        `DUE_MAX_AGE` at least from when it is ready, however long building it took, so that
+        pages opened together share it.
         """
-        now = self._clock()
         kept = self._projectors.get(season)
-        if kept is not None and now < kept[0]:
+        if kept is not None and self._clock() < kept[0]:
             return kept[1]
         dataset = self._datasets([season - 1, season])
         source = build_source(self.settings.projection_source, dataset)
         projector = Projector(dataset, source=source)
-        built = dataset.fetched_at or now
+        ready = self._clock()
+        built = dataset.fetched_at or ready
         due = built + timedelta(seconds=dataset_max_age(dataset, season))
-        self._projectors[season] = (max(due, now + timedelta(seconds=DUE_MAX_AGE)), projector)
+        self._projectors[season] = (max(due, ready + timedelta(seconds=DUE_MAX_AGE)), projector)
         return projector
 
     @contextmanager
@@ -1374,13 +1375,7 @@ class Engine:
 
     def _load_dataset(self, seasons: list[int]) -> Dataset:
         cache_dir = self.settings.cache_dir
-
-        # The engine's own clock, by which the projector counts the dataset's age.
-        def clock() -> float:
-            return self._clock().timestamp()
-
-        cache = FileCache(cache_dir, clock=clock)
-        return load_dataset(seasons, cache_dir / "nflverse", cache, clock=clock)
+        return load_dataset(seasons, cache_dir / "nflverse", FileCache(cache_dir))
 
     def _load_schedule(self, season: int) -> Schedule:
         cache_dir = self.settings.cache_dir

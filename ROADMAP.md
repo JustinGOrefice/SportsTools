@@ -3751,36 +3751,82 @@ to 2019. Until 2026-12-23 only LA was mapped to Sleeper's name, so in a replay o
 their players found no game, had no projection and were left out of the grading.
 `scripts/backtest_stash.py` mapped them itself. Since then `TEAM_NAMES` in
 `src/sportstools/projections/nflverse.py` maps each old name to today's, and the script relies
-on it. The change was measured the same day on nflverse's public results with stand-in ids and
-none of the owner's leagues, replaying each season with the usage model under half-point
-scoring with the old names and the new:
+on it. The change was measured on nflverse's public results for 2012 to 2026, from files
+already downloaded, with stand-in ids and none of the owner's leagues, replaying each season
+with today's code with the old names and the new:
 
 - From 2020 on the schedules use today's names, so the weekly commands and the web app, which
-  read this season and the last, are unchanged: the datasets for 2020-2021, 2024-2025 and
-  2025-2026 came out the same. A replay of 2020 reads 2019's games too: 137 of its 5,999
-  graded projections moved, most of them Raiders', by 0.004 points on average over all of
-  them.
+  read this season and the last, are unchanged: the datasets for each two seasons from
+  2020-2021 to 2025-2026 came out the same. A replay of 2020 reads 2019's games too: 137 of
+  its 5,999 graded projections from the usage model moved, 125 of them Raiders', by 0.16
+  points each on average, or 0.004 over all 5,999. Through the spread model almost every
+  spread moved too, by 0.02 points on average.
 - The replays of 2013 to 2019 now grade all 32 teams, where they graded 29 in 2013-2015, 30 in
-  2016 and 31 in 2017-2019: 41,433 player-weeks against 38,752, 7% more. For the players
-  projected for 5 points or more the typical miss went from 6.521 to 6.502, because the
-  players added missed by less (6.21), and the misses stayed the size of their spreads. With
-  today's code the model was 0.109 ± 0.022 points closer than the baseline on those seasons
-  with the old names and 0.111 ± 0.021 with the new.
+  2016 and 31 in 2017-2019: 41,433 player-weeks against 38,752, 7% more. Under half-point
+  scoring, for the players projected for 5 points or more, the usage model's typical miss went
+  from 6.521 to 6.502, because the players added missed by less (6.21), and the misses stayed
+  the size of their spreads. With today's code the model was 0.109 ± 0.022 points closer than
+  the baseline on those seasons with the old names and 0.111 ± 0.021 with the new.
 - No script that fits `ModelConfig` is kept, so its fit cannot be run again as it was. As a
-  guide, eight of its settings were each moved a step either way on the corrected seasons. The
-  value each did best at, read from the three points, moved by under a sixth of a step when
-  the added players were counted, apart from `score_prior`, which changed the typical miss by
-  less than 0.001 points across its steps. So the corrected data alone would barely move the
-  settings. The same check found that on these seasons some settings score a little better
-  away from their values, with or without the added players, by up to 0.005 points of
-  typical miss (`snap_weight` at 0.6 in place of 0.5). The model has changed since the fit,
-  with the injury handoff added on 2026-12-17. Fitting it again is the owner's decision.
-- Every figure in this phase from replays of 2013 to 2020 was run without those players and
-  is left as it was run: the model against the baseline on the fitted seasons and on
-  2020-2026, the spread settings and their checks over 2013-2026 and 2016-2026, the injury
-  handoff's share and the questionable players' cut. None was run again. The 2013-2019
-  replays behind them graded about 7% fewer player-weeks than they now do, and 2020's
-  barely changed.
+  guide, eight of its settings were each moved a step either way on the corrected 2013-2019
+  replays, and a curve through the three typical misses gave the best value of each. Grading
+  those replays with the added players or without them moved that value by under a sixth of
+  a step, apart from `score_prior`, which changed the typical miss by less than 0.001 points
+  across its steps. That compares two gradings of the corrected replays, not a fit on the old
+  data against one on the new. For `snap_weight` and `yards_prior` the best value lay beyond
+  the steps tried (about 0.85 against 0.4 to 0.6, and 1.4 against 2 to 4), where the curve
+  only guesses it, so a fit would need wider steps. So the corrected data alone looks
+  unlikely to move the settings much. The same check found that on these seasons some
+  settings score a little better away from their values, with or without the added players,
+  by up to 0.005 points of typical miss (`snap_weight` at 0.6 in place of 0.5). The model has
+  changed since the fit, with the injury handoff added on 2026-12-17. Fitting it again is the
+  owner's decision.
+- The figures above from replays of 2013 to 2019, and of 2020 with 2019's games as history,
+  were run without those players. The backtest's own figures behind the two spread settings
+  were run again under both names, each source with its own setting in place, the default
+  lineup, 12 teams, 20 made-up leagues a week and seed 1, under half-point scoring and also
+  with no points and a full point for each reception. With the old names today's code gives
+  many of the figures above to the digits shown, but not all, since the code has changed and
+  2026 has a week or two more. So the change between the two names is the measure. As the
+  setting that fits best, with the range that fits about as well:
+  - The usage model over 2013 to 2026 went from 1.00 (0.97 to 1.03) to 1.01 (0.98 to 1.04)
+    under half-point scoring, and stayed 0.98 (0.95 to 1.02) with no points. On 2013 to 2019
+    alone it went from 1.02 (0.97 to 1.07) to 1.04 (0.99 to 1.10). The 2016 to 2026 and 2020
+    to 2026 fits moved by less than 0.01. Each of these ranges still holds 0.99.
+  - With a full point for each reception the model went from 1.02 to 1.03, with 0.99 to 1.06
+    about as good both ways. But that range starts just above 0.99, at 0.991 with the old
+    names and 0.995 with the new, so with either the backtest says these calls would have
+    fitted better with wider spreads. The 2026-12-17 run above found a range that held 0.99,
+    so what moved it out is what has changed since in the code or the data, not these teams,
+    which take it a little further. The check above said a run over more seasons that puts
+    one scoring outside the range would justify a separate setting; this run has the same
+    seasons. What to do about it is the owner's decision.
+  - The baseline over 2013 to 2026 went from 1.07 (1.04 to 1.11) to 1.08 (1.04 to 1.12) under
+    half-point scoring, stayed 1.09 (1.05 to 1.13) with no points, and went from 1.08 (1.04
+    to 1.11) to 1.08 (1.05 to 1.12) with a full point. Over 2016 to 2026 it went from 1.06
+    (1.02 to 1.11) to 1.07 (1.03 to 1.11). Every range still holds 1.06.
+  - The model's calls over 2013 to 2026 stayed in line: stated 62.3% and right 62.5% with the
+    old names, 62.1% and 62.1% with the new, under half-point scoring, 61.9% and 62.2%, then
+    61.7% and 61.9%, with no points, and 62.7% and 62.6%, then 62.4% and 62.2%, with a full
+    point. The link between two players in one game stayed 0.00 for both sources under every
+    scoring, with teammates at -0.03 to -0.02 and opponents at +0.02.
+  - The baseline's calls stated above 90% over 2016 to 2026, at 92.4%, were right 88.0% of the
+    time with the old names and 87.3% with the new: too confident by 5 points with a margin of
+    4, where it was 4 with a margin of 4. In those calls the starter was projected 16.2 points
+    ahead and finished 13.6 ahead with the new names, against 13.8 with the old: he scored 2.2
+    points below his projection and the other player 0.4 above his. The model's calls stated
+    at 80% or more on 2020 to 2026 held their gaps either way, projected 10.0 points ahead and
+    finished 9.7 ahead.
+  - On 2020 to 2026 the model was 0.093 ± 0.020 points closer than the baseline either way.
+
+  The runs with 60 leagues a week were not repeated. The paragraphs above that give these
+  figures are left as they were run.
+- Left as they were run, because the code behind them is not kept: the injury reports' counts
+  over 2016 to 2026 (611 of 612 and the rest), the injury handoff's share and its check on
+  2020 to 2026, and the questionable players' figures. Those that read 2013 to 2019, or 2020
+  with 2019 as history, may have left these teams' players out. In the check of the model's
+  settings above, the handoff's best share came out at about 0.44 with the added players and
+  without them, where 0.4 is in use.
 
 #### Injuries in the usage model
 
@@ -4319,7 +4365,9 @@ had none after week 18:
   The last week's games made the squared miss worse by 0.24 in all (90% range 0.07 to 0.44),
   though on 2013-2019 alone the range takes in zero. Most of that is the starters rested in it:
   with that week counted they were put 1.6 points a game too low. That was scratch code that is
-  not kept.
+  not kept. It ran while the library mapped only the Rams' LA (see "Teams that have moved" in
+  Phase 7), so unless it mapped the old names itself, the rows that take in 2013-2019 may have
+  left out some of the Rams', Chargers' and Raiders' players or games. That was not checked.
 - A player with no NFL team keeps his rate, marked as unsigned, as the owner decided, until the
   next season begins. Sleeper's list does not tell a player who has retired from one who is
   unsigned, so one who played no game in the last season either is given no value. The league's
