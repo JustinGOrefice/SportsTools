@@ -179,11 +179,12 @@ class NarrowWin:
 # gave 191.6. Up to 14 it came in 190 times in 1,235 games, where they gave 227.9, a share
 # of 0.83 ± 0.06, and it was short on DraftKings' and ESPN Bet's lines too, at 0.85 and
 # 0.87. So up to 14 points it is counted at 0.83, the lowest of the three providers' own
-# figures, and it is listed only where it is still the best parlay of its game. Bovada's
-# is on 2021 to 2025 and the other two's on 2023 to 2025, where their lines start: on
-# those seasons alone Bovada's is 0.80 ± 0.07. `scripts/college_same_game.py` measures it.
-# In the NBA it was not checked: that needs past spreads, and those worked out from the win
-# chance would only give that chance back.
+# figures, and it is listed only where it is still the best parlay of its game. Those are
+# on different seasons, from where each one's moneylines start: Bovada's on 2021 to 2025,
+# DraftKings' on 2023 to 2025 and ESPN Bet's on 2024 and 2025. On 2024 and 2025 alone,
+# Bovada's is 0.74 ± 0.09 and DraftKings' 0.78 ± 0.08, both below 0.83.
+# `scripts/college_same_game.py` measures it. In the NBA it was not checked: that needs
+# past spreads, and those worked out from the win chance would only give that chance back.
 NARROW_WINS: Mapping[str, tuple[NarrowWin, ...]] = {
     NFL: (NarrowWin(math.inf),),
     NCAAB: (NarrowWin(math.inf),),

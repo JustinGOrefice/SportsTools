@@ -2978,16 +2978,18 @@ chose for them under "Phase 0 findings":
     | Bovada, 2023 to 2025 | 0.800 ± 0.073 (763) | 1.032 ± 0.069 (301) |
     | Bovada, both | 0.834 ± 0.058 (1,235) | 1.002 ± 0.055 (468) |
     | DraftKings, 2023 to 2025 | 0.846 ± 0.070 (901) | 1.044 ± 0.066 (320) |
-    | ESPN Bet, 2023 to 2025 | 0.868 ± 0.065 (1,070) | 1.013 ± 0.062 (363) |
+    | ESPN Bet, 2024 and 2025 | 0.868 ± 0.065 (1,070) | 1.013 ± 0.062 (363) |
 
     So up to 14 points it is counted at 0.83, the lowest of the three providers' own figures,
-    and past them whole (`NARROW_WINS`). Bovada's is on 2021 to 2025 and the other two's on
-    2023 to 2025, where their lines start: on those seasons alone Bovada's is 0.800, within
-    its error of 0.83. It is ranked with the game's other parlays at that chance and is
-    listed only where it is the best of them. The price to expect of it does not count the
-    share, since a book need not have seen it, so the share lowers what it is worth and
-    lengthens no price. With the over it came in 101 times and with the under 82, where 93.6
-    of each are expected at that share. Past 14 points the bands lean, so it goes with no
+    and past them whole (`NARROW_WINS`). Those are on different seasons, from where each
+    one's moneylines start: Bovada's on 2021 to 2025, DraftKings' on 2023 to 2025 and ESPN
+    Bet's on 2024 and 2025. On 2024 and 2025 alone, Bovada's is 0.735 ± 0.089 (515 games)
+    and DraftKings' 0.778 ± 0.081 (679), so 0.83 is above both there, by 1.1 and 0.6 of
+    their errors. It is ranked with the game's other parlays at that chance and is listed
+    only where it is the best of them. The price to expect of it does not count the share,
+    since a book need not have seen it, so the share lowers what it is worth and lengthens
+    no price. With the over it came in 101 times and with the under 82, where 93.6 of each
+    are expected at that share. Past 14 points the bands lean, so it goes with no
     total there. The owner chose that on 2026-12-22 for college basketball's bands that
     lean, when football's was not listed, and using it for football was Claude's choice in
     building it. Two cautions: the cut at 14 points was chosen after the figures were seen,
@@ -3082,15 +3084,17 @@ chose for them under "Phase 0 findings":
   the NFL, or the NBA for an Early Win, so a boost for college games alone says which; and
   a promotion whose same-game parlays could pair a college moneyline with the total reads
   the spreads for a credit more, as above. None of these stays open.
-- **Decided by the owner, later that day.** In the leaning bands the favourite winning by
-  less than the points is not listed with the total ("What is used"). That was chosen in
-  review, as a reading of the owner's rule that such a parlay is never counted likelier:
-  winning and covering, measured apart, put the pair one link would list a little less
-  likely than unlinked, though the gap is within the errors. On 2026-12-22 the owner chose
-  to keep it out, as built, rather than list it again. The same day the owner said yes to
-  measuring the college links again on closing lines, should a documented source of them
-  be allowed. That waits: the one found, The Odds API's historical odds, is paid, and paid
-  data is parked ("Paid data: parked").
+- **Decided by the owner, later that day.** In college basketball's leaning bands the
+  favourite winning by less than the points is not listed with the total ("What is used").
+  That was chosen in review, as a reading of the owner's rule that such a parlay is never
+  counted likelier: winning and covering, measured apart, put the pair one link would list
+  a little less likely than unlinked, though the gap is within the errors. On 2026-12-22
+  the owner chose to keep it out, as built, rather than list it again. College football's
+  narrow win, first listed on 2026-12-23, goes with no total past 14 points either: that
+  was Claude's choice in building it ("Fixed for the best parlay"). On 2026-12-22 the owner
+  also said yes to measuring the college links again on closing lines, should a documented
+  source of them be allowed. That waits: the one found, The Odds API's historical odds, is
+  paid, and paid data is parked ("Paid data: parked").
 
 NBA same-game parlays were added on 2026-12-23
 ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)): a game's moneyline,
@@ -3193,12 +3197,12 @@ typical total from each team's other games, was Claude's choice in building it:
   really differ as much as these five did, which makes the error ± 0.033. A 25% boost makes
   about 8% of the stake on two legs at -110 and about 5% on three legs. At 24.7% those are
   about 6% and 3.5%, at 24.0% about 3% and 1%, and at 23.6% two legs make 1.6% and three
-  lose 1%. The question the owner first said yes to, at 5:14 PM on 2026-12-23, gave none of
-  these figures. But the owner had been told at 1 PM that day that a parlay shown at 25%
-  could be about 24%, and #236's description gave the figures. Shown what was measured and
-  the worst of it later that evening, the owner chose to list a spread only as the
-  favourite's with the over or the underdog's with the under. That leaves six kinds of a
-  side with the total, and none of those three, or eight kinds in all.
+  lose 1%. The question the owner first said yes to, at 5:14 PM Eastern on 2026-12-23, gave
+  none of these figures. But the owner had been told at 1 PM Eastern that day that a parlay
+  shown at 25% could be about 24%, and #236's description gave the figures. Shown what was
+  measured and the worst of it later that evening, the owner chose to list a spread only as
+  the favourite's with the over or the underdog's with the under. That leaves six kinds of
+  a side with the total, and none of those three, or eight kinds in all.
 - **What stays uncertain.** Favourites giving more than 15 points were 150 games, which say
   little alone. Playoff games were not measured and are counted the same, as Early Win's are.
 - **What the report says.** Beside every NBA parlay, and on the price check, it says that
