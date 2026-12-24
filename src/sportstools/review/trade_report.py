@@ -9,9 +9,19 @@ from collections.abc import Mapping, Sequence
 
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.review.report import amount, counted, graded_line
+from sportstools.review.today import Today
 from sportstools.review.trade_review import TeamTrades, TradesReview
-from sportstools.review.trades import Moved, Released, Trade, TradesSummary, ledger
+from sportstools.review.trades import (
+    Moved,
+    Released,
+    Trade,
+    TradesSummary,
+    ledger,
+    side_worth,
+    summarize_worth,
+)
 from sportstools.sleeper.models import BudgetMove, TradedPick
+from sportstools.values.picks import PickValue
 from sportstools.waivers.report import KEEPER_TYPES, weeks_label
 
 NOTES = (
@@ -28,8 +38,8 @@ NOTES = (
     "Both measures are results. An injury after a trade counts as much as a bad choice "
     "does. The tool gave no advice on the trade, so it has nothing of its own to compare.",
     "A pick of this season's draft is followed to the player taken with it. Any other pick "
-    "is listed and not valued, because only points scored count here and it has yet to bring "
-    "any.",
+    "has yet to bring any points, so it counts on neither measure; where the worth today is "
+    "shown, a pick still to be used counts there at its value as a rookie pick.",
     "Team defences and individual defenders have no statistics here, so they count only in "
     "the lineup.",
     "Weeks started counts the weeks he was in the lineup out of the weeks he was on the "
@@ -43,22 +53,40 @@ KEEPER_NOTE = (
     "season, which is all that is counted here."
 )
 
+LATER_KEEPER_NOTE = (
+    "This is a dynasty league. The points count this season only; the worth today counts the "
+    "seasons after it too, and the picks still to be used."
+)
+
 PLAYER_WIDTH = 34
 
 # The columns of a table of the players in a trade.
 PLAYER_COLUMNS = ("Player", "In the lineup", "Weeks started", "Since the trade")
+
+# The column the table has besides them where the league has a worth today.
+TODAY_COLUMN = "Worth today"
+
+NOT_VALUED = "no value today"
 
 # Each side of a trade, as the table heads its players.
 GOT = "You got"
 GAVE = "You gave up"
 
 
-def _header() -> str:
+def _header(*, today: bool = False) -> str:
     player, started, weeks, since = PLAYER_COLUMNS
-    return f"      {player:<{PLAYER_WIDTH}}{started:>15}{weeks:>15}{since:>17}"
+    line = f"      {player:<{PLAYER_WIDTH}}{started:>15}{weeks:>15}{since:>17}"
+    return f"{line}{TODAY_COLUMN:>16}" if today else line
 
 
 HEADER = _header()
+TODAY_HEADER = _header(today=True)
+
+
+def columns(today: Today | None) -> tuple[str, ...]:
+    """The columns of a table of the players in a trade, with the worth today where there
+    is one."""
+    return (*PLAYER_COLUMNS, TODAY_COLUMN) if today is not None else PLAYER_COLUMNS
 
 
 def title(report: TradesReview) -> str:
@@ -89,20 +117,27 @@ def describe_pick(pick: TradedPick, names: Mapping[int, str]) -> str:
     return f"{possessive(team(names, pick.roster_id))} {pick.season} round {pick.round} pick"
 
 
-# A row's cells, in the order of `PLAYER_COLUMNS`.
-PlayerCells = tuple[str, str, str, str]
+# A row's cells, in the order of `columns`.
+PlayerCells = tuple[str, ...]
 
 
-def player_cells(player: Moved) -> PlayerCells:
-    """A player in a trade as the cells of a row, in the order of `PLAYER_COLUMNS`."""
+def worth_cell(player: Moved | Released, today: Today) -> str:
+    worth = today.worth(player.player_id)
+    return NOT_VALUED if worth is None else f"{worth.total:.2f}"
+
+
+def player_cells(player: Moved, today: Today | None = None) -> PlayerCells:
+    """A player in a trade as the cells of a row, in the order of `columns`."""
     since = "" if player.since is None else f"{player.since.points:.2f}"
     started = f"{player.weeks_started} of {player.weeks_rostered}"
-    return (describe(player), f"{player.started:.2f}", started, since)
+    cells = (describe(player), f"{player.started:.2f}", started, since)
+    return cells if today is None else (*cells, worth_cell(player, today))
 
 
-def player_row(player: Moved) -> str:
-    label, points, started, since = player_cells(player)
-    return f"      {label:<{PLAYER_WIDTH}}{points:>15}{started:>15}{since:>17}"
+def player_row(player: Moved, today: Today | None = None) -> str:
+    label, points, started, since, *worth = player_cells(player, today)
+    line = f"      {label:<{PLAYER_WIDTH}}{points:>15}{started:>15}{since:>17}"
+    return f"{line}{worth[0]:>16}" if worth else line
 
 
 def heading(trade: Trade, roster: int, names: Mapping[int, str]) -> str:
@@ -169,16 +204,64 @@ def since_line(trade: Trade, roster: int) -> str | None:
     )
 
 
-def pick_lines(picks: Sequence[TradedPick], roster: int, names: Mapping[int, str]) -> list[str]:
-    """The picks that changed hands and are not followed to a player."""
-    got = [describe_pick(pick, names) for pick in picks if pick.owner_id == roster]
-    gave = [describe_pick(pick, names) for pick in picks if pick.previous_owner_id == roster]
+def _valued(pick: TradedPick, value: PickValue | None, names: Mapping[int, str]) -> str:
+    """A pick with its value today: the average over its round, and the least and the most
+    it can be by its place there."""
+    described = describe_pick(pick, names)
+    if value is None:
+        return f"{described} ({NOT_VALUED})"
+    if value.lowest == value.highest:
+        return f"{described}, worth {amount(value.later)} today"
+    return (
+        f"{described}, worth {amount(value.later)} today "
+        f"({amount(value.lowest)} to {amount(value.highest)} by its place in the round)"
+    )
+
+
+def pick_lines(
+    picks: Sequence[TradedPick],
+    roster: int,
+    names: Mapping[int, str],
+    today: Today | None = None,
+) -> list[str]:
+    """The picks that changed hands and are not followed to a player, with their value today
+    where the league has a worth today."""
     lines = []
-    if got:
-        lines.append(f"You also got {joined(got)}, not valued here.")
-    if gave:
-        lines.append(f"You also gave up {joined(gave)}, not valued here.")
+    for words, held in (
+        ("got", [pick for pick in picks if pick.owner_id == roster]),
+        ("gave up", [pick for pick in picks if pick.previous_owner_id == roster]),
+    ):
+        if not held:
+            continue
+        if today is None:
+            listed = joined([describe_pick(pick, names) for pick in held])
+            lines.append(f"You also {words} {listed}, not valued here.")
+        else:
+            listed = joined([_valued(pick, today.pick(pick), names) for pick in held])
+            lines.append(f"You also {words} {listed}.")
     return lines
+
+
+def _verdict(margin: float) -> str:
+    if margin == 0:
+        return "level"
+    return f"{margin:+,.2f} {'to you' if margin > 0 else 'against you'}"
+
+
+def worth_line(trade: Trade, roster: int, today: Today) -> str:
+    """What each side of a trade is worth today."""
+    side = side_worth(trade, roster, today)
+    verdict = _verdict(side.margin)
+    released = " or released" if trade.let_go(roster) else ""
+    line = (
+        f"Worth today, what you got comes to {amount(side.got_total)} and what you gave up"
+        f"{released} comes to {amount(side.gave_total)}: {verdict}."
+    )
+    if side.unvalued == 1:
+        line += " One player or pick in it has no value today."
+    elif side.unvalued:
+        line += f" {side.unvalued} players or picks in it have no value today."
+    return line
 
 
 def budget_lines(moves: Sequence[BudgetMove], roster: int, names: Mapping[int, str]) -> list[str]:
@@ -218,11 +301,16 @@ def released_line(released: Sequence[Released]) -> str | None:
     return f"To make room you released {joined(described)}."
 
 
-def result_lines(trade: Trade, roster: int, names: Mapping[int, str]) -> list[str]:
-    """What each side of a trade got, once a week has finished since it."""
-    if not trade.weeks:
-        return []
-    sentences = [result_line(trade, roster, names), since_line(trade, roster)]
+def result_lines(
+    trade: Trade, roster: int, names: Mapping[int, str], today: Today | None = None
+) -> list[str]:
+    """What each side of a trade got, once a week has finished since it, and what each is
+    worth today where the league has a worth today."""
+    sentences = []
+    if trade.weeks:
+        sentences += [result_line(trade, roster, names), since_line(trade, roster)]
+    if today is not None:
+        sentences.append(worth_line(trade, roster, today))
     return [line for line in sentences if line]
 
 
@@ -235,27 +323,31 @@ def sides(trade: Trade, roster: int) -> list[tuple[str, Sequence[Moved]]]:
     ]
 
 
-def extra_lines(trade: Trade, roster: int, names: Mapping[int, str]) -> list[str]:
+def extra_lines(
+    trade: Trade, roster: int, names: Mapping[int, str], today: Today | None = None
+) -> list[str]:
     """What else a trade brought: the picks behind its players, releases, picks and budget."""
     extras = [
         drafted_line(trade, roster, names),
         released_line(trade.let_go(roster)),
-        *pick_lines(trade.picks, roster, names),
+        *pick_lines(trade.picks, roster, names, today),
         *budget_lines(trade.budget, roster, names),
     ]
     return [line for line in extras if line]
 
 
-def trade_lines(trade: Trade, roster: int, names: Mapping[int, str]) -> list[str]:
+def trade_lines(
+    trade: Trade, roster: int, names: Mapping[int, str], today: Today | None = None
+) -> list[str]:
     lines = [f"  {heading(trade, roster, names)}"]
-    lines += [f"    {line}" for line in result_lines(trade, roster, names)]
+    lines += [f"    {line}" for line in result_lines(trade, roster, names, today)]
     both = sides(trade, roster)
     if both:
-        lines.append(HEADER)
+        lines.append(HEADER if today is None else TODAY_HEADER)
         for words, players in both:
             lines.append(f"    {words}")
-            lines += [player_row(player) for player in players]
-    lines += [f"    {line}" for line in extra_lines(trade, roster, names)]
+            lines += [player_row(player, today) for player in players]
+    lines += [f"    {line}" for line in extra_lines(trade, roster, names, today)]
     return lines
 
 
@@ -292,10 +384,74 @@ def summary_line(summary: TradesSummary, out_after: int | None = None) -> str:
     return f"{made} {total} {record}"
 
 
-def team_lines(summary: TradesSummary, out_after: int | None) -> list[str]:
-    """A league's trades in a sentence or two, and from when nothing is graded."""
+def today_summary_line(trades: Sequence[Trade], roster: int, today: Today) -> str | None:
+    """A league's trades added up by what each side is worth today."""
+    found = summarize_worth(trades, roster, today)
+    if found is None:
+        return None
+    verdict = _verdict(found.margin)
+    line = (
+        f"Worth today, what your trades got you comes to {amount(found.got)} and what they gave "
+        f"up comes to {amount(found.gave)}: {verdict}."
+    )
+    if len(trades) == 1:
+        return line
+    parts = [
+        f"{word} in {number}"
+        for word, number in (
+            ("ahead", found.ahead),
+            ("behind", found.behind),
+            ("level", found.level),
+        )
+        if number
+    ]
+    return f"{line} By that measure you came out {joined(parts)}."
+
+
+def today_basis(today: Today) -> str:
+    """How the worth today is measured, in a sentence or two."""
+    if today.ended:
+        covers = "in the seasons after this one"
+    elif today.counts_later:
+        covers = "for the rest of this season and the seasons after it"
+    else:
+        covers = "for the rest of this season"
+    line = (
+        f"Worth today is a player's value over a replacement player {covers}, by the tool's values."
+    )
+    if today.counts_later:
+        line += (
+            " A pick still to be used is worth its value as a rookie pick, the average over its "
+            "round until its place is known."
+        )
+    return line
+
+
+def team_lines(
+    summary: TradesSummary,
+    out_after: int | None,
+    trades: Sequence[Trade] = (),
+    roster: int | None = None,
+    today: Today | None = None,
+) -> list[str]:
+    """A league's trades in a sentence or two, and from when nothing is graded, with what
+    they are worth today where the league has a worth today."""
     out = out_line(out_after)
-    return [summary_line(summary, out_after), *([out] if out else [])]
+    lines = [summary_line(summary, out_after), *([out] if out else [])]
+    if today is not None and roster is not None:
+        worth = today_summary_line(trades, roster, today)
+        lines += [line for line in (worth, today_basis(today), *today.missing) if line]
+    return lines
+
+
+def keeper_note(team: TeamTrades) -> str | None:
+    """That a keeper or dynasty league's players can be worth more than this season, and
+    whether the worth today counts that. None in any other league."""
+    if team.entry.league.settings.type not in KEEPER_TYPES:
+        return None
+    if team.today is not None and team.today.counts_later:
+        return LATER_KEEPER_NOTE
+    return KEEPER_NOTE
 
 
 def _text_team(trades: TeamTrades) -> str:
@@ -304,11 +460,14 @@ def _text_team(trades: TeamTrades) -> str:
     lines = [f"{entry.league.name} ({entry.league.season}){name}"]
     if trades.skipped is not None or trades.summary is None or trades.roster is None:
         return "\n".join([*lines, f"  {trades.skipped or ''}"])
-    lines += [f"  {line}" for line in team_lines(trades.summary, trades.out_after)]
+    summary = team_lines(
+        trades.summary, trades.out_after, trades.trades, trades.roster, trades.today
+    )
+    lines += [f"  {line}" for line in summary]
     for trade in trades.trades:
-        lines += ["", *trade_lines(trade, trades.roster, trades.names)]
-    if entry.league.settings.type in KEEPER_TYPES:
-        lines += ["", f"  {KEEPER_NOTE}"]
+        lines += ["", *trade_lines(trade, trades.roster, trades.names, trades.today)]
+    closing = [note for note in (trades.no_today, keeper_note(trades)) if note]
+    lines += [line for note in closing for line in ("", f"  {note}")]
     return "\n".join(lines)
 
 

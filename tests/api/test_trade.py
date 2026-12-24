@@ -82,7 +82,7 @@ def test_a_trade_says_what_the_command_says(
         "You get Wire Wonder (WR, DET).",
     ]
     assert trade["verdict"] == "Worth making: it clearly adds points to your lineups."
-    assert trade["yours"]["heading"] == "For you: +1.4 points, 67% to add points."
+    assert trade["yours"]["heading"] == "For you: +2.2 points, 69% to add points."
     assert trade["theirs"]["heading"].endswith("By these projections it costs them.")
     assert trade["values_title"] == "Value above a replacement player"
     assert trade["values"] == {
