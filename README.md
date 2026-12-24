@@ -449,7 +449,7 @@ Sent to 1 device.
   `Retry-After`: Microsoft's page on its push service's answers, written for Windows apps,
   gives a 406 to a sender past its throttle limit, and says to send again after the
   `Retry-After`. The device is owed it still, but is sent nothing, as below, before the time
-  its `Retry-After` asks for, in seconds or as a date, at most a week, counted from its
+  its `Retry-After` asks for, in seconds or as a date, at most a year, counted from its
   answer and rounded up to a try, or before the next try when a 429 asks for none. A 503 or
   406 with no `Retry-After` is a failure like any other, tried again at the next try, and
   holds back nothing else from the device. When a push service asks for two waits, which can

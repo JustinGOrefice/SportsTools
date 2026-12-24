@@ -101,9 +101,12 @@ UNAVAILABLE = 503
 # 503 does, and with none, it is a failure like any other, tried again at the next try.
 THROTTLED = 406
 
-# The longest wait a Retry-After is taken to ask for. No notification is of use for longer,
-# so a longer one comes to the same.
-LONGEST_WAIT = timedelta(days=7)
+# The longest wait a Retry-After is taken to ask for, so the time a wait ends is one the
+# watches can count to and keep: a longer one, as a date thousands of years off, is taken as
+# this. A year, as Claude chose: since the owner's choice of 2026-12-23 a device is sent
+# nothing while it waits, in any week, so a wait cut to a week, as it was while only the
+# copies of a week's alerts waited, would end before its push service asked.
+LONGEST_WAIT = timedelta(days=365)
 
 # What a push service's refusal means, where it says more than its status.
 _REFUSALS = {

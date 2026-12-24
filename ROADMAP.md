@@ -1627,6 +1627,12 @@ push service may cancel subscriptions that get too many messages. It was built o
   it. While the waits cannot be read, nothing is sent, as while the devices cannot be read.
   A round held back from every device is kept as done with and owed to them, so a watch
   started again sends it when the wait ends, not anew. The schema is unchanged.
+- **A wait as long as asked, up to a year.** A `Retry-After` was read as a week at most,
+  since no notification was of use for longer. With nothing sent to a device while it waits,
+  in any week, a wait cut to a week would end before its push service asked: one of two
+  weeks, asked on Sunday at noon, would have let the next Sunday's alerts go. A wait of up to
+  a year is now read as asked, and a longer one, as a date thousands of years on, as a year,
+  so the watches can count to the time it ends and keep it. A year is Claude's choice.
 - **Choices made in building it, not the owner's.** Holding back the digest too, as Claude
   said in answer to the choice, reading "nothing" to take it in, since it goes to the same
   devices with the same key; the shared row and its tag; reading the rows kept by week;

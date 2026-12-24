@@ -3970,6 +3970,21 @@ def test_a_wait_holds_into_the_next_week(store: Store) -> None:
     assert store.sent_tags(WAITS) == [wait_tag(laptop, MONDAY - LEAD + timedelta(days=7))]
 
 
+def test_a_wait_longer_than_a_week_is_kept_as_long_as_asked(store: Store) -> None:
+    both_watched(store)
+    harness, services = pushed(NOON, SUNDAY, store)
+    # On Sunday at noon the laptop's push service asks to wait two weeks.
+    services.answers = {LAPTOP.endpoint: [busy("1209600")]}
+
+    harness.run()
+
+    # A device is sent nothing while it waits, in any week, so the wait is not cut to a week,
+    # which would end at the next Sunday's noon check, in time for that week's alerts.
+    laptop = device_name(LAPTOP.endpoint)
+    assert store.sent_tags(WAITS) == [wait_tag(laptop, NOON + timedelta(days=14))]
+    assert services.times(LAPTOP) == [NOON]
+
+
 def test_a_wait_that_could_not_be_kept_is_kept_in_the_next_week(tmp_path: Path) -> None:
     path = tmp_path / FILE_NAME
     Store(path).save_device(PHONE, THURSDAY - timedelta(days=1))
