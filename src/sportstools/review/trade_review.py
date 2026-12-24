@@ -17,6 +17,7 @@ from sportstools.projections.models import POSITIONS
 from sportstools.review.draft import Outcome
 from sportstools.review.draft_review import Results, season_outcomes, weeks_after
 from sportstools.review.season import NO_TEAM, counts
+from sportstools.review.today import LeagueWorths, Today
 from sportstools.review.trades import Moved, Released, Trade, TradesSummary, summarize
 from sportstools.review.transactions import involving, league_transactions, let_go
 from sportstools.sleeper import SleeperClient
@@ -50,6 +51,10 @@ class TeamTrades:
     # The last week the team was in, when the league then put it out. Nothing later is
     # graded.
     out_after: int | None = None
+    # What the league's players and picks are worth today, or why they have no worth today,
+    # when the review was asked for it.
+    today: Today | None = None
+    no_today: str | None = None
 
 
 @dataclass(frozen=True)
@@ -351,14 +356,17 @@ def grade_trade(transaction: Transaction, context: LeagueContext) -> Trade:
     )
 
 
-def review_team(
+def review_team(  # noqa: PLR0913 - the worth today is optional and named
     client: SleeperClient,
     user: User,
     entry: LeagueLineup,
     players: Mapping[str, Player],
     results: Results,
+    *,
+    today: Today | str | None = None,
 ) -> TeamTrades:
-    """The owner's trades in one league."""
+    """The owner's trades in one league. `today` is the league's worth today, or why it has
+    none."""
     league = entry.league
     rosters = client.rosters(league.league_id)
     roster = find_roster(rosters, user.user_id)
@@ -391,18 +399,29 @@ def review_team(
         team_names(rosters, member_names(client, league), roster.roster_id),
         summarize(trades, roster.roster_id),
         out_after=context.out_after,
+        today=today if isinstance(today, Today) else None,
+        no_today=today if isinstance(today, str) else None,
     )
 
 
 def review_trades(
-    client: SleeperClient, user: User, lineups: Sequence[LeagueLineup], results: Results
+    client: SleeperClient,
+    user: User,
+    lineups: Sequence[LeagueLineup],
+    results: Results,
+    today: LeagueWorths | None = None,
 ) -> TradesReview:
     """Review the trades the owner's team made in each league.
 
-    With no finished week to grade them on, no trade is reviewed.
+    With no finished week to grade them on, no trade is reviewed. `today` holds each league's
+    worth today, or why it has none, for each side to be set against the other by it too.
     """
     if not results.weeks:
         return TradesReview(results.season, results.weeks, [])
     players = client.players()
-    teams = [review_team(client, user, entry, players, results) for entry in lineups]
+    found = today or {}
+    teams = [
+        review_team(client, user, entry, players, results, today=found.get(entry.league.league_id))
+        for entry in lineups
+    ]
     return TradesReview(results.season, results.weeks, teams)
