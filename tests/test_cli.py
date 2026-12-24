@@ -969,7 +969,7 @@ def test_waivers_rank_moves_that_can_all_be_made_together(
         "less over these weeks when a starter misses a game after this week, at the chance "
         "that one does: 6% in week 16, rising to 9% by week 17. The total counts it.\n"
         "         - Trending on Sleeper: added 2,600 times in the last 24 hours.\n"
-        "    3. Add Deep Reserve (TE, MIA), drop Last Man (WR, DAL): +0.4 points, 57% to add "
+        "    3. Add Deep Reserve (TE, MIA), drop Last Man (WR, DAL): +0.4 points, 58% to add "
         "points\n"
         "         - Suggested bid: $1 of the $63 you have left.\n"
         "         - Counted with moves 1 and 2 made first.\n"

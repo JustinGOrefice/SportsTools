@@ -1434,14 +1434,16 @@ Synthetic League (2026), week 15: Synthetic Squad
   You get Wire Wonder (WR, DET).
   Worth making: it clearly adds points to your lineups.
 
-  For you: +1.4 points, 67% to add points.
+  For you: +1.9 points, 67% to add points.
     - Week 15: +3.8. In: Wire Wonder (WR, DET). Out: Rush Carrier (RB, DAL), Flex Option (WR, GB) [Questionable].
     - Week 16: -5.0. Out: Rush Carrier (RB, DAL).
     - Week 17: +2.6. In: Wire Wonder (WR, DET). Out: Rush Carrier (RB, DAL), Flex Option (WR, GB) [Questionable].
-  For Rival Manager: -22.1 points, <1% to add points. By these projections it costs them.
+    - Cover for injuries (+0.5): after the trade your lineups are expected to lose 0.5 points less over these weeks to starters who miss a game after this week, at the chance that one does: 6% in week 16, rising to 9% by week 17. The figures count it.
+  For Rival Manager: -21.2 points, <1% to add points. By these projections it costs them.
     - Week 15: -13.5. In: Rush Carrier (RB, DAL). Out: Wire Wonder (WR, DET).
     - Week 16: +5.0. In: Rush Carrier (RB, DAL).
     - Week 17: -13.5. In: Rush Carrier (RB, DAL). Out: Wire Wonder (WR, DET).
+    - Cover for injuries (+0.9): after the trade their lineups are expected to lose 0.9 points less over these weeks to starters who miss a game after this week, at the chance that one does: 6% in week 16, rising to 9% by week 17. The figures count it.
 
   Value above a replacement player                    Value
     Give   Rush Carrier (RB, DAL)                     +14.9
@@ -1452,8 +1454,19 @@ Synthetic League (2026), week 15: Synthetic Squad
 - **The points** are what the trade adds to each team's best lineup, summed from this week
   to the last week of the league's playoffs, as a waiver pickup's are. Each week's lineup
   is the one the start/sit engine would set, so a player at a team's weakest position adds
-  the most, one who would only sit on the bench adds nothing, and byes and injuries count
-  week by week. Each team is set against its own roster, so one trade can help both teams.
+  the most, and byes and injuries count week by week. Each team is set against its own
+  roster, so one trade can help both teams.
+- **Cover for injuries.** In each week after this one, each quarterback, running back,
+  receiver and tight end in a team's lineup has a chance of missing his game, the same
+  chance `sportstools waivers` counts: 5.5% a week ahead, rising to about 1 in 4 three
+  months ahead. The bench fills in for him, and the points count what the lineup is then
+  expected to lose. So a player who would only sit adds what he saves as cover, and a trade
+  that sends away a team's only backup at a position costs points. A drop is chosen with his
+  worth as cover counted too. The line `Cover for injuries` says what the trade changes in
+  what each team's lineups are expected to lose this way, when that rounds to a tenth of a
+  point or more. Trading away a starter can lower it too, since a weaker starter costs less
+  to lose. Two players missing the same week are counted too, as `waivers` counts them,
+  and kickers and defenses are not counted as cover.
 - **The verdict** calls the trade worth making when it adds points and the probability
   that it does is more than 5 percentage points from 50%, not worth making when it costs
   points as clearly, and too close to call otherwise. The other team gets its own verdict,

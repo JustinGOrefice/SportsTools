@@ -587,8 +587,9 @@ def _cover(
     for happens, saved, was, now, alone in absences:
         gain += happens * saved
         # Whether the absence happens is a coin weighted by its chance, and when it does,
-        # the players who fill in are as uncertain as their projections.
-        extra = max(_variance(_changed(was, now)) - changed, 0.0)
+        # the players who fill in for one starter are as uncertain as their projections.
+        # Those who fill in for two are left to the first: a pair can be on one side only.
+        extra = max(_variance(_changed(was, now)) - changed, 0.0) if alone else 0.0
         variance += happens * (1.0 - happens) * saved**2 + happens * extra
         if alone and abs(saved) > _EPSILON:
             misses.append(happens * chance_to_outscore(saved, math.sqrt(extra), 0.0, 0.0))
@@ -660,6 +661,38 @@ def _week_gain(
         leaver=leaver,
         variance=_variance(_changed(before, after)),
     )
+
+
+def lineups_without(
+    lineup: TeamLineup,
+    outlooks: Mapping[str, PlayerOutlook],
+    now: datetime,
+    chance: float,
+    *,
+    pairs: bool = True,
+) -> Absences:
+    """A team's best lineup in a week, and, when a starter has `chance` of missing its game,
+    the best lineups without the players who could miss, as the waiver targets count them:
+    each starter alone, and with `pairs` two at once."""
+    if chance <= 0:
+        return Absences(best_starters(lineup, outlooks, now), {}, {})
+    return best_starters_absent(lineup, outlooks, now, _covered, pairs=pairs)
+
+
+def week_cover(chance: float, before: Absences, after: Absences) -> tuple[float, float]:
+    """What a change to a roster saves in a week when players miss the game, and its
+    variance, counted as a waiver move's is, from `lineups_without` before the change and
+    after it."""
+    saved, variance, _ = _cover(chance, before, after)
+    return saved, variance
+
+
+def expected_loss(chance: float, found: Absences) -> float:
+    """What a team's best lineup is expected to lose in a week when players miss the game,
+    each on his own at `chance`, from `lineups_without`: what each starter costs alone,
+    and what two cost together beyond that at the chance squared."""
+    alone, together = _losses(found)
+    return chance * sum(alone.values()) + chance**2 * sum(together.values())
 
 
 @dataclass(frozen=True)
@@ -773,10 +806,8 @@ class _Roster:
         """The best lineup in the week at `index`, and, where its players have a chance of
         missing the game and `cover` is asked for, the best lineups without them: each
         starter alone, and with `pairs` two at once."""
-        outlooks = self.weeks[index].outlooks
-        if not cover or self._chance(index) <= 0:
-            return Absences(best_starters(lineup, outlooks, self.now), {}, {})
-        return best_starters_absent(lineup, outlooks, self.now, _covered, pairs=pairs)
+        chance = self._chance(index) if cover else 0.0
+        return lineups_without(lineup, self.weeks[index].outlooks, self.now, chance, pairs=pairs)
 
     def made(self, move: _Move) -> _Roster:
         """The roster once a move is made: the pickup on the bench, and the drop gone."""
