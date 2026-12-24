@@ -3461,7 +3461,11 @@ The section changes nothing yet: the promotions keep the 70%, as the owner chose
 the closing-line value's average edge at the closing fair chance. It was built that way on
 2026-12-21, and the owner chose on 2026-12-23 to keep it. That edge is the expected profit
 on a stake of the owner's own money, and a bonus bet's win pays without its stake, so it
-misstates one.
+misstates one: it understates it, as the example below shows. The owner was first asked on
+the opposite premise, that counting a bonus bet like a cash bet would make the edge look
+better. Asked again the same evening, told that it would make it look worse (+400 at a 19%
+fair chance reads -5% though it is worth 76% of its face value), they chose again to leave
+bonus bets out.
 Its price is still compared with the close like any other bet's, and the closing-line value
 says how many bonus bets the edge leaves out, or that there is no edge to give when only
 bonus bets have a closing fair chance.
