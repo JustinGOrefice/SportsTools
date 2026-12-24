@@ -50,8 +50,9 @@ from sportstools.projections.sources import SOURCES, source_factory
 from sportstools.projections.spread import FIRST_TEST_WEEK
 from sportstools.sleeper.cache import FileCache
 
-# Snap counts start in 2012, so 2013 is the first season the usage model can be replayed
-# with a season behind it, as its spread settings were fitted.
+# The usage model's spread settings were fitted on the seasons from 2013, so the replays
+# start there. nflverse's snap counts start that season too, so 2013's week 1 has none
+# from the season before.
 FIRST_SEASON = 2013
 LATER = f"{FIRST_TEST_WEEK}+"
 GROUPS = (*(str(week) for week in range(1, FIRST_TEST_WEEK)), LATER)

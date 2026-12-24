@@ -1141,9 +1141,9 @@ Synthetic League (2026), week 15: Synthetic Squad
   its injury report says who is ruled out. The chances were measured with
   `scripts/cover_chance.py` on nflverse's weekly statistics, snap counts and injury
   reports: starters who played in a week and were not listed out or doubtful before it,
-  and whether they had an offensive snap in each later game. Fitted on 2012 to 2020, they
+  and whether they had an offensive snap in each later game. Fitted on 2013 to 2020, they
   expected 5,186 of the later games in 2021 to 2025 to be missed, and 5,001 were; the
-  chances kept are those of 2012 to 2025 together. Two players missing the same week are
+  chances kept are those of 2013 to 2025 together. Two players missing the same week are
   counted as well, at the chance squared, so a bench player who would fill in for two
   starters is worth a little more and one who would miss the game too a little less;
   three or more are not. Kickers count too, at their own chances, measured the same way

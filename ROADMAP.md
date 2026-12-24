@@ -621,17 +621,19 @@ nothing and dropping one cost nothing, even when he was the only cover at his po
   game and he then outscores whoever fills in now, each absence taken alone, and the
   reasons say so. Such a move is listed when it adds points, though that chance is low.
 - The chances were measured with `scripts/cover_chance.py` on nflverse's weekly
-  statistics, snap counts and injury reports for 2012 to 2025. A starter at a week is a
+  statistics, snap counts and injury reports for 2013 to 2025. A starter at a week is a
   quarterback, running back, receiver or tight end ranked among the starters of a league
   of 12 teams by half-PPR points a game, with three games at least, who played in that
   week and was not listed out or doubtful before it. He missed a later game when he had no
-  offensive snap in it, whatever the reason. Fitted on 2012 to 2020, the chances expected
+  offensive snap in it, whatever the reason. Fitted on 2013 to 2020, the chances expected
   5,186 of the 39,311 later games in 2021 to 2025 to be missed, and 5,001 were. By
   position they were within about 11%: quarterbacks and receivers missed fewer than
   expected, running backs and tight ends a few more. A factor for each position, fitted
   on the first seasons, did no better on the later ones, so one chance serves every
-  position. The chances kept are those of 2012 to 2025 together. The seasons from 2023 on
-  missed about 15% fewer games than the chances expect.
+  position. The chances kept are those of 2013 to 2025 together. The seasons from 2023 on
+  missed about 15% fewer games than the chances expect. This said 2012 at first, but
+  nflverse's file of snap counts for 2012 has no rows, so the script skipped that season
+  and the figures are those of 2013 on.
 - The trade analyzer's own moves did not count cover at first, but the waiver move it
   takes for a roster spot a trade frees did. They count it since
   [#262](https://github.com/JustinGOrefice/SportsTools/issues/262), below.
@@ -689,7 +691,7 @@ little more than shown:
   15 with 300 free agents and 16 weeks counted, a run takes about 5.5 seconds, beside 4.7
   before; 50 made-up searches with the bound and without it found the same moves.
 - `scripts/cover_chance.py` checks that two absences are unrelated. Of the pairs of
-  starters looked at in the same later week from 2021 to 2025, the chances fitted on 2012
+  starters looked at in the same later week from 2021 to 2025, the chances fitted on 2013
   to 2020, squared, expected 30,652 to have both missed it, and 27,873 did: 9% fewer,
   about what the 4% fewer single absences give squared.
 - For a pickup who would only sit, the percentage still takes each absence alone.
@@ -706,8 +708,8 @@ counted for a kicker, so a backup kicker was worth nothing as cover:
   kickers ranked first by Sleeper's default kicking points a game, with three games at
   least, who played in a week and were not listed out or doubtful before it. A kicker
   missed a later game when he had no special-teams snap in it, whatever the reason,
-  including being released. nflverse has no kickers' snaps for 2012, so the measure runs
-  from 2013 to 2025.
+  including being released. nflverse has no snap counts for 2012, so the measure runs
+  from 2013 to 2025, as for the other positions.
 - Over those seasons kickers missed 658 of 13,419 later games, about 38% as often as the
   other positions would have: 1.4% a week ahead, rising to 12.2% fourteen weeks ahead
   (`KICKER_MISS_CHANCES` in `waivers/cover.py`).
