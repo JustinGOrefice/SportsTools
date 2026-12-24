@@ -345,21 +345,23 @@ What the baseline leaves out:
   - The rest is Claude's choice, which the owner can overrule. Only one part of it was put
     to the owner: the question on adding kickers, which the owner answered "A", gave as
     Claude's method scaling the kicking line to each league's scoring by how kickers'
-    points under it compare with plain kicking points in past seasons. None of the rest
-    was shown to the owner before it was built: a line read as the middle outcome, moved
-    by its price; touchdowns from the anytime-touchdown chance; the other statistics from
-    position averages; the usual ± range, labelled as unchecked; lines read only by a
-    command that shows the cost first, never by a watch; how the margin is taken off, by
-    the power method and, for a book that prices only Yes, an exponent fitted in each
-    record; the yards shapes and gaps; the Poisson reads and the passing-touchdown
-    corrections; the median over books; the 95% cap on a touchdown chance; the kicking
-    reading, its offset by line and its 5.5 to 9.5 guard; "past seasons" for the kicking
-    scale read as last season, all a week-1 dataset holds; filling unpriced statistics by
-    family; no projection for a player priced only to
-    score, nor for a back with no rushing line or a receiver or tight end with no receiving
-    line; no questionable cut for a player listed so at every read his projection uses;
-    the labels; values and trades leaving them out; never the drop; the review grading the
-    last lines read before each game; and the digest's notes after its leagues.
+    points under it compare with plain kicking points in past seasons. Five more were
+    listed to the owner as Claude's choices on the evening of 2026-12-23, after the plan
+    was approved and before anything was built, with no question asked: a line read as
+    the middle outcome, moved by its price; touchdowns from the anytime-touchdown chance;
+    the other statistics from position averages; the usual ± range, labelled as
+    unchecked; and lines read only when the owner runs a command that shows the cost
+    first. The others were not put to the owner: how the margin is taken off, by the
+    power method and, for a book that prices only Yes, an exponent fitted in each record;
+    the yards shapes and gaps; the Poisson reads and the passing-touchdown corrections;
+    the median over books; the 95% cap on a touchdown chance; the kicking reading, its
+    offset by line and its 5.5 to 9.5 guard; "past seasons" for the kicking scale read as
+    last season, all a week-1 dataset holds; filling unpriced statistics by family; no
+    projection for a player priced only to score, nor for a back with no rushing line or
+    a receiver or tight end with no receiving line; no questionable cut for a player
+    listed so at every read his projection uses; the labels; values and trades leaving
+    them out; never the drop; the review grading the last lines read before each game;
+    and the digest's notes after its leagues.
   - Measured by `scripts/week_one_lines.py` on nflverse's 2013 to 2026 regular seasons,
     read through the repository's own loader, with totals printed only: each yards shape
     and the gap from a player's median to his mean, 4.3 yards for a receiver, 3.4 for a
