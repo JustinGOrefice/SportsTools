@@ -122,9 +122,14 @@ def test_more_moves_of_the_margin_each_are_not_listed_for_less_in_all() -> None:
 
 
 def test_no_more_moves_are_listed_than_during_the_season() -> None:
-    advice = find(free(MAX_TARGETS + 2), open_spots=MAX_TARGETS + 2)
+    found = free(MAX_TARGETS + 2)
+    advice = find(found, open_spots=MAX_TARGETS + 2)
 
     assert len(advice.targets) == MAX_TARGETS
+    # The next would go into an open spot of his own and add more than a stash needs.
+    left_off = found[MAX_TARGETS]
+    assert (left_off.later or 0.0) >= STASH_MARGIN
+    assert left_off.outlook not in [target.player for target in advice.targets]
 
 
 def test_a_move_needs_what_a_stash_needs() -> None:
