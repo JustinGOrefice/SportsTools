@@ -226,9 +226,9 @@ def _uncounted(report: SmartBetReport) -> str | None:
 
 
 def _matching(report: SmartBetReport) -> str:
-    """How the bets logged in the owner's words are matched to their games: a parlay by its
-    legs, and any other bet by logging it with --game."""
-    game = "A bet logged with --game is matched to its game"
+    """How the bets logged in the owner's words are matched to their games: a parlay leg by
+    leg with `bets leg`, and any other bet with `bets link`, or with --game as it is logged."""
+    game = "A bet is matched to its game with --game or `sportstools bets link`"
     leg = "`sportstools bets leg` matches a parlay's leg to its game"
     if not report.uncounted_parlays:
         return f"{game}."

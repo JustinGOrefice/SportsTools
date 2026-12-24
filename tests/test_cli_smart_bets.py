@@ -309,7 +309,9 @@ def test_smart_bets_counts_an_open_bet_toward_its_games_maximum_stake(
     ) in out
     assert (
         "1 open bet (number 3) was logged in your own words, with no game at the odds "
-        "provider, so it is not counted toward any game's maximum stake."
+        "provider, so it is not counted toward any game's maximum stake. If it is on a game "
+        "listed here, the stakes shown for that game do not allow for it. A bet is matched "
+        "to its game with --game or `sportstools bets link`."
     ) in out
 
 

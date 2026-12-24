@@ -210,14 +210,14 @@ def test_open_bets_logged_in_words_are_named_as_not_counted() -> None:
     assert one[3] == (
         "1 open bet (number 4) was logged in your own words, with no game at the odds "
         "provider, so it is not counted toward any game's maximum stake. If it is on a game "
-        "listed here, the stakes shown for that game do not allow for it. A bet logged with "
-        "--game is matched to its game."
+        "listed here, the stakes shown for that game do not allow for it. A bet is matched "
+        "to its game with --game or `sportstools bets link`."
     )
     assert two[3] == (
         "2 open bets (numbers 4, 7) were logged in your own words, with no game at the odds "
         "provider, so they are not counted toward any game's maximum stake. If one is on a "
-        "game listed here, the stakes shown for that game do not allow for it. A bet logged "
-        "with --game is matched to its game."
+        "game listed here, the stakes shown for that game do not allow for it. A bet is "
+        "matched to its game with --game or `sportstools bets link`."
     )
     # Without stakes, or without a bet listed, there is nothing for them to be counted in.
     assert "own words" not in render_text(replace(report, limits=None, uncounted=[4]))
@@ -239,8 +239,8 @@ def test_a_parlay_logged_in_words_is_named_with_how_its_legs_are_matched() -> No
         "leg` matches a parlay's leg to its game."
     )
     assert both[3].endswith(
-        "do not allow for it. A bet logged with --game is matched to its game, and "
-        "`sportstools bets leg` matches a parlay's leg to its game."
+        "do not allow for it. A bet is matched to its game with --game or `sportstools bets "
+        "link`, and `sportstools bets leg` matches a parlay's leg to its game."
     )
 
 
