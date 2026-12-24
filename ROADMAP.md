@@ -5480,9 +5480,9 @@ Settled by the owner on 2026-12-23:
 | Bringing the player list's daily fetch back to 11:40 AM ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)) | One wait longer than 24 hours, on a Tuesday or a Wednesday |
 | Two fields that Sleeper's documentation does not show, `co_owners` and `draft_rounds` | Both kept: they come from endpoints it documents |
 
-Phase 2 has the first, "Player values" the next two, Phase 5 the NBA's, Phase 4 the button and
-the player list's fetch, Phase 6 the bonus bets', and Phase 3 and "Player values" the two
-Sleeper fields.
+Phase 2 has the first, "Player values" the next two, Phase 5 the same-game parlays', Phase 4
+the button and the player list's fetch, Phase 6 the bonus bets', and Phase 3 and "Player
+values" the two Sleeper fields.
 
 Still open:
 
