@@ -301,8 +301,9 @@ What the baseline leaves out:
   - What a player scored in week 1 comes from Sleeper, as in any week, and a week's own
     statistics never count in its projections. So on made-up data week 1's start/sit calls,
     matchups and exposure were the same before the statistics came out and after, with both
-    sources. Without them a finished week 1 would grade every player with earlier statistics
-    as absent, so the reviews and the backtest wait until the season has any statistics.
+    sources. Without them, in a finished week 1 the reviews would count every player with
+    earlier statistics as absent, and the backtest would grade the week with no players, so
+    both wait until the season has any statistics.
     Once it has, a finished week 1 is graded even if they cover only some of its games, as in
     any later week: the backtest leaves out a player whose game is not in them yet, and the
     reviews count him as absent if he has earlier statistics. One with none at all, such as a
