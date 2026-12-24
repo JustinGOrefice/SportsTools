@@ -5,12 +5,17 @@ left in the season, as a waiver pickup is (`waivers/targets.py`). That one figur
 players against each roster's needs:
 
 - A player at a team's weakest position adds the most, because he takes a slot from its
-  weakest starter. One who would only sit on its bench adds nothing.
+  weakest starter. One who would only sit on its bench adds only what he saves as cover.
 - A player given away costs what the lineup loses without him, which is little when the
   bench has someone nearly as good.
 - Byes and injuries count week by week, because each lineup is chosen by the start/sit
   engine, under its rules: a player whose game has started is locked, and one ruled out by
   injury is not started.
+- A bench player is worth something as cover for an injury, counted as the waiver targets
+  count it (`waivers/cover.py`): in each week after this one every starter has a chance of
+  missing his game, and the bench fills in for him. A team's points in a week are its best
+  lineup's less what it is expected to lose that way. So a trade that sends away a team's
+  only backup at a position costs points, and one that brings a backup adds what he saves.
 
 Both teams are valued the same way, each against its own roster, so the owner sees what the
 trade does for the other team as well.
@@ -63,13 +68,14 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
 
-from sportstools.lineup.advice import Candidate, Status, best_starters, classify
+from sportstools.lineup.advice import Candidate, Status, classify
 from sportstools.lineup.confidence import chance_to_outscore, is_coin_flip
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, LineupSlot, TeamLineup
 from sportstools.sleeper.models import League, Player
 from sportstools.values.picks import PickValue
 from sportstools.values.worth import Ended, LeagueValues, PlayerValue, healed
+from sportstools.waivers.cover import miss_chance
 from sportstools.waivers.returns import Return
 from sportstools.waivers.targets import (
     STASH_MARGIN,
@@ -77,6 +83,8 @@ from sportstools.waivers.targets import (
     WeekOutlooks,
     counted_weeks,
     find_targets,
+    lineups_without,
+    week_cover,
 )
 
 # The fewest points a trade has to add this season and after it together, in a dynasty
@@ -86,6 +94,10 @@ LATER_MARGIN = STASH_MARGIN
 
 # Differences smaller than this come from the order numbers were added in.
 _EPSILON = 1e-9
+
+# A team's best lineup in a week, and the best lineup without each starter who could miss
+# the week's game.
+_Lineups = tuple[tuple[Candidate | None, ...], Mapping[str, tuple[Candidate | None, ...]]]
 
 
 class TradeError(Exception):
@@ -151,11 +163,17 @@ class TradeWeek:
     week: int
     # The expected points it adds. Negative when the lineup is worse off.
     gain: float
-    # The variance of `gain`: the squared spreads of the players who join or leave it.
+    # The variance of `gain` and `cover`: the squared spreads of the players who join or leave
+    # it, and of those who would fill in for a starter who misses.
     variance: float
     # Who starts after the trade and did not before, and the other way round.
     joins: tuple[PlayerOutlook, ...]
     leaves: tuple[PlayerOutlook, ...]
+    # How many fewer points the lineup is expected to lose when a starter misses the week's
+    # game: because the bench has someone better to fill in, or because a starter who would
+    # cost less to lose takes the place of one who would cost more. Negative when it is
+    # expected to lose more. Zero this week, whose injury report already says who is out.
+    cover: float = 0.0
 
 
 class Verdict(StrEnum):
@@ -173,7 +191,8 @@ class Side:
     gets: tuple[Traded, ...]
     weeks: tuple[TradeWeek, ...]
     # The expected points the trade adds to the team's best lineups over the weeks counted,
-    # with the players it drops and the free agents it picks up.
+    # with the players it drops and the free agents it picks up, and with what its bench
+    # saves when a starter misses a game.
     gain: float
     # The probability that the trade adds points to them.
     chance: float
@@ -192,6 +211,12 @@ class Side:
     # The rookie picks given and got, which `later` counts.
     gives_picks: tuple[PickValue, ...] = ()
     gets_picks: tuple[PickValue, ...] = ()
+
+    @property
+    def cover(self) -> float:
+        """How many fewer points the team's lineups are expected to lose to starters who miss a
+        later week, which `gain` counts."""
+        return _clean(sum(week.cover for week in self.weeks))
 
     @property
     def picks(self) -> tuple[PickValue, ...]:
@@ -223,6 +248,9 @@ class TradeAnalysis:
     played: int | None = None
     # The season that is over, when only the ones after it count.
     ended: Ended | None = None
+    # The week whose injury report is known, from which a starter's chance of missing a later
+    # game is counted. None when no week is counted.
+    this_week: int | None = None
 
 
 def members(lineup: TeamLineup) -> tuple[LineupPlayer, ...]:
@@ -332,6 +360,7 @@ def analyze_trade(  # noqa: PLR0913 - the optional arguments are named
         later_cap=values.later_cap if values.counts_later else None,
         played=played,
         ended=values.ended,
+        this_week=weeks[0].week if counted else None,
     )
 
 
@@ -423,21 +452,30 @@ def verdict(gain: float, chance: float, later: float, *, counts_later: bool) -> 
     return Verdict.CLOSE
 
 
-def _change(
-    week: int, before: Sequence[Candidate | None], after: Sequence[Candidate | None]
-) -> TradeWeek:
-    """What a trade does in one week, from the best lineup before it and after it."""
-    was = {candidate.player_id: candidate for candidate in before if candidate}
-    now = {candidate.player_id: candidate for candidate in after if candidate}
+def _change(week: int, chance: float, before: _Lineups, after: _Lineups) -> TradeWeek:
+    """What a trade does in one week, from the best lineups before it and after it, at the
+    chance a starter misses the week's game."""
+    was = {candidate.player_id: candidate for candidate in before[0] if candidate}
+    now = {candidate.player_id: candidate for candidate in after[0] if candidate}
     joins = tuple(candidate.outlook for key, candidate in now.items() if key not in was)
     leaves = tuple(candidate.outlook for key, candidate in was.items() if key not in now)
+    cover, variance = week_cover(chance, (before[0], after[0]), (before[1], after[1]))
     return TradeWeek(
         week=week,
-        gain=_clean(_total(after) - _total(before)),
-        variance=sum((outlook.spread or 0.0) ** 2 for outlook in (*joins, *leaves)),
+        gain=_clean(_total(after[0]) - _total(before[0])),
+        variance=variance + sum((outlook.spread or 0.0) ** 2 for outlook in (*joins, *leaves)),
         joins=joins,
         leaves=leaves,
+        cover=cover,
     )
+
+
+def _expected(lineups: _Lineups, chance: float) -> float:
+    """What a team's best lineup is expected to score in a week, less what it is expected to
+    lose when a starter misses the game."""
+    full, absent = lineups
+    points = _total(full)
+    return points - chance * sum(points - _total(without) for without in absent.values())
 
 
 class _Found:
@@ -495,12 +533,12 @@ class _Found:
             adds.append(pickup)
             after = replace(after, bench=(*after.bench, _listed(pickup.player)))
         weeks = tuple(
-            _change(week.week, before, now)
+            _change(week.week, self._chance(week.week), before, now)
             for week, before, now in zip(
                 self.weeks, self._lineups(team), self._lineups(after), strict=True
             )
         )
-        gain = _clean(sum(week.gain for week in weeks))
+        gain = _clean(sum(week.gain + week.cover for week in weeks))
         spread = math.sqrt(sum(week.variance for week in weeks))
         chance = chance_to_outscore(gain, spread, 0.0, 0.0)
         later = _clean(
@@ -529,12 +567,25 @@ class _Found:
             gets_picks=trade.get_picks,
         )
 
-    def _lineups(self, lineup: TeamLineup) -> list[tuple[Candidate | None, ...]]:
-        """The team's best lineup in each week counted."""
-        return [best_starters(lineup, week.outlooks, self.now) for week in self.weeks]
+    def _chance(self, week: int) -> float:
+        """The chance a starter misses his game in `week`."""
+        return 0.0 if self.this_week is None else miss_chance(week - self.this_week)
+
+    def _lineups(self, lineup: TeamLineup) -> list[_Lineups]:
+        """The team's best lineup in each week counted, and in the weeks after this one the
+        best lineup without each starter who could miss."""
+        return [
+            lineups_without(lineup, week.outlooks, self.now, self._chance(week.week))
+            for week in self.weeks
+        ]
 
     def _points(self, lineup: TeamLineup) -> float:
-        return sum(_total(starters) for starters in self._lineups(lineup))
+        """What the team's best lineups are expected to score over the weeks counted, less
+        what they are expected to lose when a starter misses a game."""
+        return sum(
+            _expected(found, self._chance(week.week))
+            for week, found in zip(self.weeks, self._lineups(lineup), strict=True)
+        )
 
     def _traded(self, player_id: str, team: TeamLineup) -> Traded:
         outlook = self.listed.get(player_id)
