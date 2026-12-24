@@ -27,6 +27,7 @@ from sportstools.push.watch import (
     read_kept,
     read_waits,
     round_tag,
+    wait_prefix,
     wait_tag,
     week_tag,
     weeks_waits,
@@ -311,18 +312,22 @@ class PushServices:
     """Stand-ins for the devices' push services, which the real notifier and web push send
     to: each answers a device with the next of the answers it has for it, and with 201 once
     none is left, and keeps when each request came, by endpoint. Each request takes `slow`
-    to be answered, which moves the harness's clock on."""
+    to be answered, which moves the harness's clock on. What `during` holds for a device
+    happens before its next request is answered, as the digest watch keeping a wait."""
 
     def __init__(self, harness: Harness) -> None:
         self.harness = harness
         self.answers: dict[str, list[httpx.Response]] = {}
         self.requests: list[tuple[str, datetime]] = []
         self.slow = timedelta(0)
+        self.during: dict[str, Callable[[], object]] = {}
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         endpoint = str(request.url)
         self.requests.append((endpoint, self.harness.now))
         self.harness.now += self.slow
+        if (meanwhile := self.during.pop(endpoint, None)) is not None:
+            meanwhile()
         answers = self.answers.get(endpoint, [])
         return answers.pop(0) if answers else httpx.Response(201)
 
@@ -4016,6 +4021,124 @@ def test_a_wait_kept_in_the_store_holds_back_a_new_notification(
     ]
     assert services.times(LAPTOP) == [LAPTOP_WAIT]
     assert owed_rows(store) == []
+
+
+def kept_meanwhile(store: Store, until: datetime, at: datetime) -> Callable[[], None]:
+    """The digest watch keeping, at `at`, that the laptop's push service asked it to send the
+    laptop nothing before `until`, in place of the wait kept before, as it keeps a wait."""
+    name = device_name(LAPTOP.endpoint)
+    return lambda: store.save_sent(wait_tag(name, until), at, replacing=wait_prefix(name))
+
+
+TWELVE_30 = NOON + timedelta(minutes=30)
+
+
+def test_a_429_that_asks_for_no_time_leaves_a_later_wait_the_digest_watch_kept_as_it_is(
+    store: Store,
+) -> None:
+    both_watched(store)
+    harness, services = pushed(NOON, SUNDAY, store)
+    # While the laptop's push service has the noon request, which it answers with a 429 that
+    # asks for no time, the digest watch, sending at about the same time, is asked to wait
+    # until 12:30, and keeps it. With nothing sent to a device while it waits, that is the
+    # one way a second wait can come.
+    services.answers = {LAPTOP.endpoint: [busy()]}
+    services.during = {LAPTOP.endpoint: kept_meanwhile(store, TWELVE_30, NOON)}
+
+    lines = harness.run()
+
+    # So the store keeps 12:30, as the owner kept on 2026-12-23, and the laptop is sent
+    # nothing sooner: the try at 12:05, the next the 429 left it, reads it.
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert checked == [
+        (
+            "Checked at Sun Dec 20, 12:00 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+            f"{QB_SLOT}\n"
+            f"Sent to 1 of 2 devices. Not sent to 1: {SLOW_DOWN}. Tried again for 1 device in 5 "
+            "minutes."
+        ),
+        (
+            "Checked at Sun Dec 20, 12:05 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+            "nothing to send. What 1 device is owed is tried again at Sun Dec 20, 12:30 PM EST, "
+            "as its push service asked."
+        ),
+        (
+            "Checked at Sun Dec 20, 12:30 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+            f"{AGAIN}\n"
+            f"{QB_SLOT}\n"
+            "Sent to 1 device."
+        ),
+    ]
+    assert services.times(LAPTOP) == [NOON, TWELVE_30]
+    assert store.sent_tags(WAITS) == [wait_tag(device_name(LAPTOP.endpoint), TWELVE_30)]
+
+
+def test_the_wait_kept_last_holds_in_both_watches_though_it_is_shorter(store: Store) -> None:
+    both_watched(store)
+    harness, services = pushed(NOON, SUNDAY, store)
+    # At noon the phone's push service cannot take the round's notification, and the
+    # laptop's asks to wait 30 minutes. Then the digest watch, whose request to the laptop
+    # was on its way at noon and answered later, keeps that it asked to wait until 12:15.
+    services.answers = {PHONE.endpoint: [httpx.Response(500)], LAPTOP.endpoint: [busy("1800")]}
+    later = NOON + timedelta(minutes=2)
+    harness.events = [(later, kept_meanwhile(store, LAPTOP_WAIT, later))]
+
+    lines = harness.run()
+
+    # The store keeps the later one alone, as the latest wait holds by the owner's choice of
+    # 2026-12-22, and this watch keeps to it from its next try, as a watch started again
+    # would.
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert checked[1:] == [
+        (
+            "Checked at Sun Dec 20, 12:05 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+            f"{AGAIN}\n"
+            f"{QB_SLOT}\n"
+            "Sent to 1 device. What 1 device is owed is tried again at Sun Dec 20, 12:15 PM EST, "
+            "as its push service asked."
+        ),
+        (
+            "Checked at Sun Dec 20, 12:15 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+            f"{AGAIN}\n"
+            f"{QB_SLOT}\n"
+            "Sent to 1 device."
+        ),
+    ]
+    assert services.times(LAPTOP) == [NOON, LAPTOP_WAIT]
+
+
+@pytest.mark.parametrize(
+    ("answer", "meanwhile", "until"),
+    [
+        # A wait with a time, kept in place of the one before.
+        (busy("900"), None, LAPTOP_WAIT),
+        # A 429 that asks for no time, which leaves the later one the digest watch kept
+        # meanwhile as it is.
+        (busy(), TWELVE_30, TWELVE_30),
+    ],
+)
+def test_a_wait_not_kept_yet_holds_at_the_next_try(
+    tmp_path: Path, answer: httpx.Response, meanwhile: datetime | None, until: datetime
+) -> None:
+    path = tmp_path / FILE_NAME
+    both_watched(Store(path))
+    # At noon the store cannot keep what was sent, the laptop's wait among it, and the
+    # phone's push service cannot take the round's notification, so there is a try at 12:05.
+    flaky = FlakyStore(path, writes=1)
+    harness, services = pushed(NOON, SUNDAY, flaky)
+    services.answers = {PHONE.endpoint: [httpx.Response(500)], LAPTOP.endpoint: [answer]}
+    if meanwhile is not None:
+        # Kept by the digest watch, with a store of its own.
+        services.during = {LAPTOP.endpoint: kept_meanwhile(Store(path), meanwhile, NOON)}
+
+    lines = harness.run()
+
+    # The try at 12:05 reads the waits the store keeps, and knows the laptop's, which it
+    # keeps then, so the laptop is sent nothing before it ends.
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert checked[0].endswith("so the watch started again may send it again.")
+    assert services.times(LAPTOP) == [NOON, until]
+    assert flaky.sent_tags(WAITS) == [wait_tag(device_name(LAPTOP.endpoint), until)]
 
 
 def test_a_round_held_back_from_every_device_is_kept_as_owed(store: Store) -> None:

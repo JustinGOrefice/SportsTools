@@ -21,10 +21,11 @@ the line says so. A device that turned notifications off (HTTP 404 or 410) is ta
 the store, and the devices that had it get nothing more.
 
 A device whose push service asked to wait is sent nothing before the time it asked for, as
-the owner chose on 2026-12-23, and so not the digest, nor a copy. The store keeps each
-device's latest wait for every week, by the device alone, and this watch and the alerts
-watch each keep to the other's, so a wait either was asked for holds back both. This watch
-reads too, once, the waits the alerts watch kept by week before, of any week. A device the
+the owner chose on 2026-12-23, and so not the digest, nor a copy. The store keeps the wait
+kept last for each device, for every week, by the device alone, and this watch and the
+alerts watch each take it in place of their own, so a wait either was asked for holds back
+both; a 429 that asks for no time leaves a later one kept as it is. This watch reads too,
+once, the waits the alerts watch kept by week before, of any week. A device the
 digest is held back from is owed it, and sent it once the wait ends, if that is before the
 first kickoff, and the line says when, or else that its push service asked to wait past the
 first kickoff.
@@ -79,9 +80,9 @@ from sportstools.push.watch import (
     fate,
     flush,
     held_back,
+    known_waits,
     minutes,
     nothing_on,
-    read_waits,
     ready_after,
     refusal,
     wait_prefix,
@@ -396,18 +397,12 @@ class DigestWatch:
         return to, held
 
     def _read_waits(self, store: Store) -> None:
-        """Read the waits the store keeps, the alerts watch's among them, and, once, those
-        the alerts watch kept by week before (`weeks_waits`). Raises StoreError."""
+        """Know the waits the store keeps, the alerts watch's among them, and, once read,
+        those the alerts watch kept by week before (`weeks_waits`), with those this watch has
+        yet to keep (`known_waits`). Raises StoreError."""
         if self._by_week is None:
             self._by_week = weeks_waits(store.sent_tags(LINEUP))
-            self._learn(self._by_week)
-        self._learn(read_waits(store.sent_tags(WAITS)))
-
-    def _learn(self, waits: Mapping[str, datetime]) -> None:
-        """Add the waits the store keeps, as the alerts watch's, to those known: of two for a
-        device, the later holds, so that nothing goes to it before either ends."""
-        for name, until in waits.items():
-            self._waits[name] = max(until, self._waits.get(name, until))
+        self._waits = known_waits(self._by_week, store.sent_tags(WAITS), self._unkept)
 
     def _send_again(
         self, games: WeekGames, first: datetime, last: datetime, now: datetime, *, kept: Kept
@@ -586,12 +581,13 @@ class DigestWatch:
         """Note that a device's push service asked to be sent nothing before `until`, and
         hold it to keep, in place of its last, so the alerts watch, and a watch started
         again, send it nothing sooner. The latest wait holds, as the owner chose on
-        2026-12-22, but a 429 that asks for no time leaves a longer one as it is."""
-        if not timed:
-            until = max(until, self._waits.get(device, until))
+        2026-12-22, but a 429 that asks for no time leaves a later one kept as it is, as the
+        owner kept on 2026-12-23: with nothing sent to a device while it waits, that can
+        only be the alerts watch's, asked for while this send was on its way, so the store
+        is read for it as the wait is kept."""
         if self._waits.get(device) != until:
             self._waits[device] = until
-            self._hold(Write(wait_tag(device, until), now, wait_prefix(device)))
+            self._hold(Write(wait_tag(device, until), now, wait_prefix(device), not timed))
 
     def _held_way(self, until: datetime, first: datetime, now: datetime) -> tuple[bool, str]:
         """What comes of the digest for a device it was held back from, since its push

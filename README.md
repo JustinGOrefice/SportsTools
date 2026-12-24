@@ -454,17 +454,18 @@ Sent to 1 device.
   406 with no `Retry-After` is a failure like any other, tried again at the next try, and
   holds back nothing else from the device. When a push service asks for two waits, which can
   now happen only when the lineup alerts and the digest go to the device at about the same
-  time, the latest holds, shorter or longer, as the owner chose on 2026-12-22, and the store
-  keeps that one alone, so a watch started again keeps to it too; a 429 that asks for no
-  time leaves a longer wait it asked for before as it is. The line says "Tried again for 1
-  device at Sun Dec 20, 12:15 PM EST, as its push service asked.", even for an alert with no
-  game held past the round, which is tried then, between rounds, or, past what it is of use
-  for, "Not sent to 1 device, since its push service asked to wait past this kickoff." or
-  "Not sent to 1 device, since its push service asked to wait past the week's last kickoff."
-  Each says what comes of it once every notification of the try has gone. A later try's line
-  that sends it nothing says "What 1 device is owed is tried again at Sun Dec 20, 12:15 PM
-  EST, as its push service asked." A round's check that comes first sends it nothing and
-  does not put it off. The other devices' tries go on as before.
+  time, the one kept last holds, shorter or longer, as the latest does by the owner's choice
+  of 2026-12-22, and the store keeps it alone, so both watches, and a watch started again,
+  keep to it; a 429 that asks for no time leaves a later wait kept as it is, as the owner
+  kept on 2026-12-23. The line says "Tried again for 1 device at Sun Dec 20, 12:15 PM EST,
+  as its push service asked.", even for an alert with no game held past the round, which is
+  tried then, between rounds, or, past what it is of use for, "Not sent to 1 device, since
+  its push service asked to wait past this kickoff." or "Not sent to 1 device, since its
+  push service asked to wait past the week's last kickoff." Each says what comes of it once
+  every notification of the try has gone. A later try's line that sends it nothing says
+  "What 1 device is owed is tried again at Sun Dec 20, 12:15 PM EST, as its push service
+  asked." A round's check that comes first sends it nothing and does not put it off. The
+  other devices' tries go on as before.
 - While a push service has asked the watch to wait, the device is sent nothing before that
   time, as the owner chose on 2026-12-23: no new round's notification, no alerts with no
   game found earlier this week, and no copy. The weekly digest keeps to the same waits, as

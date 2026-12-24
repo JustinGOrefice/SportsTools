@@ -1629,10 +1629,16 @@ push service may cancel subscriptions that get too many messages. It was built o
   holding a wait into the next week; the lines' wording; and, for the digest, "again, for 1
   device whose push service could not take it: nothing is sent now." when every device a
   copy is owed to is held back. With nothing sent to a device while it waits, a second wait
-  can now come only when both watches send to it at about the same time. The owner's
-  choices that the latest wait holds (2026-12-22) and that a 429 that asks for no time
-  leaves a longer wait as it is (kept on 2026-12-23) still hold then, and the test of the
-  second within one watch, which can no longer happen, was taken out.
+  can now come only when both watches send to it at about the same time, each before it
+  knows of the other's. The owner's choices that the latest wait holds (2026-12-22) and that
+  a 429 that asks for no time leaves a longer wait as it is (kept on 2026-12-23) are kept
+  then this way: the wait kept last holds, shorter or longer, and each watch reads the waits
+  at each send and takes the store's in place of its own, so both, and a watch started
+  again, keep to the same one; and a 429 that asks for no time is not kept when the store
+  keeps a later wait for the device, which the watch reads as it keeps it. The digest watch
+  still sends a copy no sooner than its own push service asked, though a shorter wait the
+  alerts watch kept later holds for the rest. The test of a second wait within one watch,
+  which can no longer happen, was taken out, and tests of both watches asked at once added.
 
 It was tested with made-up leagues and devices, a store in a test folder, waits kept by each
 watch and read by the other, and the real notifier and web push against stand-in push

@@ -163,17 +163,21 @@ class PushServices:
     """Stand-ins for the devices' push services, which the real notifier and web push send
     to: each answers a device with the next of the answers it has for it, and with 201 once
     none is left, and keeps each request, with when it came. Each request takes `slow` to be
-    answered, which moves the harness's clock on."""
+    answered, which moves the harness's clock on. What `during` holds for a device happens
+    before its next request is answered, as the alerts watch keeping a wait."""
 
     def __init__(self, harness: Harness) -> None:
         self.harness = harness
         self.answers: dict[str, list[httpx.Response]] = {}
         self.requests: list[tuple[httpx.Request, datetime]] = []
         self.slow = timedelta(0)
+        self.during: dict[str, Callable[[], object]] = {}
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.requests.append((request, self.harness.now))
         self.harness.now += self.slow
+        if (meanwhile := self.during.pop(str(request.url), None)) is not None:
+            meanwhile()
         answers = self.answers.get(str(request.url), [])
         return answers.pop(0) if answers else httpx.Response(201)
 
@@ -642,6 +646,29 @@ def test_a_429_that_asks_for_no_time_is_kept_as_a_wait_until_the_next_try(store:
     assert store.sent_tags(WAITS) == [
         wait_tag(device_name(LAPTOP.endpoint), DUE + timedelta(minutes=5))
     ]
+
+
+def test_a_429_that_asks_for_no_time_leaves_a_later_wait_the_alerts_watch_kept_as_it_is(
+    store: Store,
+) -> None:
+    harness, services = pushed(DUE, THURSDAY, store)
+    # While the laptop's push service has the digest, which it answers with a 429 that asks
+    # for no time, the alerts watch, sending at about the same time, is asked to wait until
+    # 5:40, and keeps it.
+    services.answers = {LAPTOP.endpoint: [httpx.Response(429)]}
+    services.during = {LAPTOP.endpoint: lambda: asked_to_wait(store, LAPTOP, AT_5_40, at=DUE)}
+
+    lines = harness.run()
+
+    # So the store keeps 5:40, as the owner kept on 2026-12-23, and the laptop is sent
+    # nothing sooner.
+    assert lines[1].endswith("Tried again for 1 device in 5 minutes.")
+    assert lines[3] == (
+        f"{AGAIN} nothing is sent now. Held back from 1 device until Thu Dec 17, 5:40 PM EST, as "
+        "its push service asked."
+    )
+    assert services.times(LAPTOP) == [DUE, AT_5_40]
+    assert store.sent_tags(WAITS) == [wait_tag(device_name(LAPTOP.endpoint), AT_5_40)]
 
 
 def test_each_device_owed_it_is_sent_it_when_it_may_be(store: Store) -> None:

@@ -54,14 +54,16 @@ and sends it none, with what is still of use then; what is not, the line says it
 get, since its push service asked to wait past the kickoff it was of use until. So does a
 406 with a Retry-After, which Microsoft's push service answers a sender past its throttle
 limit, as its page on the answers, written for Windows apps, says, with the Retry-After to
-send again after. The other devices are sent to as before. The store keeps a device's latest
-wait alone, as the owner chose on 2026-12-22, and a 429 that asks for none leaves a longer
-wait asked for before as it is; with nothing sent to a device while it waits, a push service
-is asked again only once its wait is over, unless both watches send to the device at once.
-Each wait is kept for every week, not by week, and the digest watch keeps its waits the same
-way and reads this one's, so a wait either watch was asked for holds back both, into the
-next week too. HTTP 404 and 410 say the device turned notifications off. Any other answer, a
-503 or 406 with no Retry-After among them, or none, is tried again.
+send again after. The other devices are sent to as before. With nothing sent to a device
+while it waits, a push service is asked again only once its wait is over, unless both
+watches send to the device at once. Then the wait kept last holds, shorter or longer, as the
+latest does by the owner's choice of 2026-12-22: the store keeps it alone, and each watch
+takes the store's in place of its own; and a 429 that asks for none leaves a later one kept
+as it is, as the owner kept on 2026-12-23. Each wait is kept for every week, not by week,
+and the digest watch keeps its waits the same way and reads this one's, so a wait either
+watch was asked for holds back both, into the next week too. HTTP 404 and 410 say the
+device turned notifications off. Any other answer, a 503 or 406 with no Retry-After among
+them, or none, is tried again.
 
 The store keeps the alerts that reached a device or are owed to one, the rounds done with
 once something of theirs did, what each device is owed until it has it, and, for each
@@ -101,7 +103,7 @@ import hashlib
 import json
 import math
 import re
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import NamedTuple, Protocol
@@ -451,11 +453,13 @@ def read_kept(tags: Iterable[str], prefix: str) -> Kept:
 
 class Write(NamedTuple):
     """A tag to keep in the store, with when it was sent, or to take out, with None; and, for
-    one to keep, what the tags it is kept in place of begin with, if any."""
+    one to keep, what the tags it is kept in place of begin with, if any, and, for a wait,
+    whether a later one kept for the device is left as it is, in its place."""
 
     tag: str
     sent: datetime | None
     instead: str | None = None
+    unless_later: bool = False
 
 
 def flush(store: Store, unkept: list[Write]) -> StoreError | None:
@@ -463,16 +467,46 @@ def flush(store: Store, unkept: list[Write]) -> StoreError | None:
     first that could not be made could not, which leaves it and those after it for later, or
     None."""
     while unkept:
-        tag, sent, instead = unkept[0]
+        tag, sent, instead, unless_later = unkept[0]
         try:
             if sent is None:
                 store.forget_sent(tag)
-            else:
+            elif not (unless_later and _later_kept(store, tag, instead or tag)):
                 store.save_sent(tag, sent, replacing=instead)
         except StoreError as error:
             return error
         unkept.pop(0)
     return None
+
+
+def _later_kept(store: Store, tag: str, prefix: str) -> bool:
+    """Whether the store keeps a wait for the device of the wait `tag`, among the tags that
+    begin with `prefix`, that ends later. Read as the write is made, since the other watch may
+    have kept one since this one was asked for. Raises StoreError."""
+    asked = read_waits([tag])
+    kept = read_waits(store.sent_tags(prefix))
+    return any(kept.get(name, until) > until for name, until in asked.items())
+
+
+def known_waits(
+    by_week: Mapping[str, datetime], tags: Iterable[str], unkept: Iterable[Write]
+) -> dict[str, datetime]:
+    """The time before which each device's push service asked either watch to send it
+    nothing, by the device's name, as a watch knows it: the wait the store keeps for the
+    device, from `tags`, which is the one kept last, shorter or longer, with each wait in
+    `unkept`, which this watch has yet to keep, as the store will keep it: in place of that
+    one, unless it leaves a later one as it is. Of that and one kept by week before
+    (`by_week`), the later holds. So both watches know the waits the store keeps, as a watch
+    started again does."""
+    kept = read_waits(tags)
+    for write in unkept:
+        asked = read_waits([write.tag]) if write.sent is not None else {}
+        for name, until in asked.items():
+            kept[name] = max(until, kept.get(name, until)) if write.unless_later else until
+    waits = dict(by_week)
+    for name, until in kept.items():
+        waits[name] = max(until, waits.get(name, until))
+    return waits
 
 
 def ready_after(now: datetime, late: timedelta, wait: timedelta | None) -> datetime:
@@ -725,20 +759,12 @@ class AlertWatch:
         return None
 
     def _read_waits(self, store: Store) -> None:
-        """Read the waits the store keeps, the digest watch's among them, and, once, those
-        this watch kept by week before (`weeks_waits`). Raises StoreError."""
+        """Know the waits the store keeps, the digest watch's among them, and, once read,
+        those this watch kept by week before (`weeks_waits`), with those it has yet to keep
+        (`known_waits`). Raises StoreError."""
         if self._by_week is None:
             self._by_week = weeks_waits(store.sent_tags(LINEUP))
-            self._learn(self._by_week)
-        self._learn(read_waits(store.sent_tags(WAITS)))
-
-    def _learn(self, waits: dict[str, datetime]) -> None:
-        """Add the waits the store keeps, as the digest watch's, or those this watch kept by
-        week before, to those known: of two for a device, the later holds, so that nothing
-        goes to it before either ends. With nothing sent to a device while it waits, one
-        asked later ends later, unless both watches were asked at once."""
-        for name, until in waits.items():
-            self._waits[name] = max(until, self._waits.get(name, until))
+        self._waits = known_waits(self._by_week, store.sent_tags(WAITS), self._unkept)
 
     def _next_try(self, rounds: Sequence[Slate], now: datetime) -> _Next | None:
         """The try to make next, and when: the next check of a round (`_next_check`), or,
@@ -820,12 +846,19 @@ class AlertWatch:
             f"{what} cannot be kept ({why(error)}), so the watch started again may send it again."
         )
 
-    def _hold(self, tag: str, sent: datetime | None, instead: str | None = None) -> None:
+    def _hold(
+        self,
+        tag: str,
+        sent: datetime | None,
+        instead: str | None = None,
+        *,
+        unless_later: bool = False,
+    ) -> None:
         """Hold a tag to keep, with when it was sent, in place of those that begin with
-        `instead`, if any, or to take out, with None, until the next keeping. A watch with no
-        store keeps nothing."""
+        `instead`, if any, unless, for a wait, one of those is later, or to take out, with
+        None, until the next keeping. A watch with no store keeps nothing."""
         if self._store is not None:
-            self._unkept.append(Write(tag, sent, instead))
+            self._unkept.append(Write(tag, sent, instead, unless_later))
 
     def _owe(  # noqa: PLR0913 - the devices of each kind, each named
         self,
@@ -882,12 +915,13 @@ class AlertWatch:
 
     def _note_waits(self, sent: Sent, devices: Sequence[Subscription] | None, at: _Try) -> None:
         """Note when each device in `devices` whose push service asked the watch to wait may
-        be sent anything (`ready_after`), so that nothing more goes to it at this try: the
-        latest wait it asked for holds, in place of any before, as the owner chose on
-        2026-12-22. A 429 that asks for no time asks for no wait of its own, so it leaves a
-        longer one asked for before as it is. Each wait is held to keep, in place of the
-        device's last, so a watch started again, and the digest watch, send it nothing
-        sooner."""
+        be sent anything (`ready_after`), so that nothing more goes to it at this try, and
+        hold the wait to keep, so a watch started again, and the digest watch, send it
+        nothing sooner. The latest wait holds, in place of the one before, as the owner chose
+        on 2026-12-22, but a 429 that asks for no time asks for no wait of its own, so it
+        leaves a later one kept as it is, as the owner kept on 2026-12-23. With nothing sent
+        to a device while it waits, the one before can only be the digest watch's, asked for
+        while this send was on its way, so the store is read for it as the wait is kept."""
         waits = dict(sent.busy)
         late = self._clock() - at.now
         for device in devices or ():
@@ -896,12 +930,10 @@ class AlertWatch:
             wait = waits[device.endpoint]
             name = device_name(device.endpoint)
             until = ready_after(at.now, late, wait)
-            if wait is None:
-                until = max(until, self._waits.get(name, until))
             if self._waits.get(name) == until:
                 continue
             self._waits[name] = until
-            self._hold(wait_tag(name, until), at.now, wait_prefix(name))
+            self._hold(wait_tag(name, until), at.now, wait_prefix(name), unless_later=wait is None)
 
     def _held_off(self, name: str, at: _Try) -> bool:
         """Whether a device's push service asked this watch or the digest watch to send it
