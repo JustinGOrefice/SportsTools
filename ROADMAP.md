@@ -3291,6 +3291,12 @@ bets logged that way, and the list says that `bets leg` matches a parlay's leg. 
 named whatever kickoff it was logged with: at first it was dropped once that kickoff passed,
 as a bet on one game is.
 
+The Smart bets page shows the list's notes as `smart-bets` prints them, so it names `--game`,
+`bets link` and `bets leg` where the Bets page has Match to its game and Match leg. Naming
+the forms there is left out: Match to its game is offered only to a bet that matching gives
+a closing price, while `bets link` matches a bet that is not a parlay whatever its market,
+such as one logged under a first-half total, and the list then counts it on its game.
+
 `smart-bets` was run against real prices on 2026-12-11, with the owner's bankroll rules
 set. No price at either book beat the fair price by 1% or more, across the games listed,
 which the report calls the usual result. It cost no credits, because the prices `promos`
