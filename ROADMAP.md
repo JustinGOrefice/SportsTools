@@ -1887,12 +1887,14 @@ many. It was built this way:
   until Sun Dec 20, 12:15 PM EST, as its push service asked.", and, when the wait cannot be
   kept, that the watches may send to the device before then.
 - **Choices made in building it, not the owner's.** Counting the wait from the push
-  service's answer, for as long as its `Retry-After` asks, not rounded up to a watch's try;
-  5 minutes, the time between a watch's tries, for a 429 that asks for no time; the lines'
-  wording; giving their times in Eastern time, as the watches' lines do, the test's answer
-  included; and giving the time a wait ends rounded up to the minute, so a send at that time
-  goes, where a wait that ends at 12:14:30 would read as 12:14 and a send at 12:14:10 be
-  held back with the time it gave.
+  service's answer, for as long as its `Retry-After` asks, not rounded up to a watch's try
+  but up to the minute, so nothing goes to the device before the time the line gives, from
+  these or the watches, where a wait kept to 12:14:30 would be given as 12:15 and a send at
+  12:14:45 still go; 5 minutes, the time between a watch's tries, for a 429 that asks for no
+  time; the lines' wording; giving their times in Eastern time, as the watches' lines do,
+  the test's answer included; and, when a send is held back, giving the time a wait ends
+  rounded up to the minute, so a send at that time goes, where a wait a watch kept to
+  12:15:01 would read as 12:15 and a send at 12:15:00 be held back with the time it gave.
 
 It was tested with made-up leagues and devices, a store in a test folder, waits kept by a
 watch, by week before and by these sends, and the real notifier and web push against

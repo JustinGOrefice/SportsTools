@@ -10,16 +10,17 @@ latest, kept for every week, and those the alerts watch kept by week before.
 
 A push service that asks to wait now, with HTTP 429, or 503 or 406 with a Retry-After, has
 its wait kept there too, so the watches, and the next send like these, keep to it. It is
-counted from the push service's answer, for as long as its Retry-After asked, rounded up to
-a whole second, as the watches keep a time. A 429 that asks for no time is kept for 5
-minutes, as long as a watch leaves before its next try. That length, and counting a wait
-from the answer, not rounded up to a watch's try, are Claude's choices. As a watch's does, a
-wait kept here takes the place of the one before, but for a 429 that asks for no time, which
-leaves a later one kept as it is.
+counted from the push service's answer, for as long as its Retry-After asked, and rounded up
+to a whole minute, as the lines name a time to the minute, so that nothing goes to the
+device before the time named, from these sends or the watches. A 429 that asks for no time
+is kept for 5 minutes, as long as a watch leaves before its next try. That length, counting
+a wait from the answer, not rounded up to a watch's try, and rounding it up to a whole
+minute are Claude's choices. As a watch's does, a wait kept here takes the place of the one
+before, but for a 429 that asks for no time, which leaves a later one kept as it is.
 
-The time a wait ends is named rounded up to a whole minute, as the line gives no seconds, so
-a send at the time it names is not held back: one that ends at 11:10:30 is named as 11:11.
-That is Claude's choice too.
+A send held back names the time the wait ends rounded up to a whole minute, as the line
+gives no seconds, so a send at the time it names is not held back: a wait a watch kept to
+11:10:01 is named as 11:11. That is Claude's choice too.
 """
 
 import math
@@ -41,7 +42,6 @@ from sportstools.push.watch import (
     wait_prefix,
     wait_tag,
     weeks_waits,
-    whole,
     why,
 )
 from sportstools.push.webpush import Subscription
@@ -93,16 +93,17 @@ def send_at_once(
 
 
 def _keep(store: Store, sent: Sent, answered: datetime) -> str:
-    """Keep each wait the push services asked for in `sent`, counted from `answered`, where
-    the watches read them. What to say of it: until when each device is sent nothing, as the
-    store keeps it once this wait is kept, so that a later wait a watch kept while this send
-    was on its way, which a 429 that asks for no time leaves as it is, is the one said; and,
-    when a wait cannot be kept, that the watches may send to the device before then."""
+    """Keep each wait the push services asked for in `sent`, counted from `answered` and
+    rounded up to a whole minute (`_minute_up`), where the watches read them. What to say of
+    it: until when each device is sent nothing, as the store keeps it once this wait is kept,
+    so that a later wait a watch kept while this send was on its way, which a 429 that asks
+    for no time leaves as it is, is the one said; and, when a wait cannot be kept, that the
+    watches may send to the device before then."""
     writes: list[Write] = []
     asked: dict[str, tuple[datetime, bool]] = {}
     for endpoint, wait in sent.busy:
         name = device_name(endpoint)
-        until = whole(answered + (RETRY if wait is None else wait))
+        until = _minute_up(answered + (RETRY if wait is None else wait))
         writes.append(Write(wait_tag(name, until), answered, wait_prefix(name), wait is None))
         asked[name] = (until, wait is not None)
     if not writes:
@@ -136,18 +137,20 @@ def _read(store: Store) -> dict[str, datetime]:
 def _nothing_until(devices: int, until: datetime, now: datetime, *, asked: bool) -> str:
     """A sentence on the devices whose push services asked to wait until `until`, which are
     sent nothing more till then, and, when they asked for the time, that they did. The time
-    is named to the minute after, when it is part of one (`_minute_up`)."""
+    is named to the minute it is part of, as the watches name it, so nothing goes to the
+    device before then: a wait kept here is a whole minute (`_keep`), and a later one a watch
+    kept ends no sooner than the minute named."""
     count = f"{devices} device{'' if devices == 1 else 's'}"
     whose = "its push service" if devices == 1 else "their push services"
     return (
-        f"Nothing more is sent to {count} until {when(_minute_up(until), now.tzinfo, now)}"
+        f"Nothing more is sent to {count} until {when(until, now.tzinfo, now)}"
         f"{f', as {whose} asked' if asked else ''}."
     )
 
 
 def _minute_up(moment: datetime) -> datetime:
-    """A time rounded up to a whole minute, as a line names the time a wait ends: `when`
-    gives no seconds, so a wait that ends at 11:10:30 would be named as 11:10, and a send at
-    11:10:10 held back with the time it named."""
+    """A time rounded up to a whole minute, as a wait is kept here and as a send held back
+    names the time a wait ends: `when` gives no seconds, so a wait that ends at 11:10:30
+    would be named as 11:10, and a send at 11:10:10 held back with the time it named."""
     minutes = -(-math.ceil(moment.timestamp()) // MINUTE)
     return datetime.fromtimestamp(minutes * MINUTE, moment.tzinfo)

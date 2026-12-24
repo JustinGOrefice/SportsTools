@@ -494,14 +494,15 @@ Sent to 1 device.
   EST." The other devices get it as before. A wait either is asked for, by a 429, or a 503
   or 406 with a `Retry-After`, is kept where the watches keep theirs, so they keep to it
   too: from the push service's answer, for as long as its `Retry-After` asks, or for 5
-  minutes, the time between a watch's tries, when a 429 asks for none. The line says
-  "Nothing more is sent to 1 device until Sun Dec 20, 12:15 PM EST, as its push service
-  asked.", or, for a 429 with no time, "Nothing more is sent to 1 device until Sun Dec 20,
-  12:05 PM EST." Both lines give the time a wait ends rounded up to the minute, so a send
-  at that time goes: a wait that ends at 12:14:30 is given as 12:15. As with the watches, a
-  wait kept takes the place of the device's last, but for a 429 that asks for no time,
-  which leaves a later one as it is. Before, they sent at once and kept no wait they were
-  asked for.
+  minutes, the time between a watch's tries, when a 429 asks for none, rounded up to the
+  minute. The line says "Nothing more is sent to 1 device until Sun Dec 20, 12:15 PM EST,
+  as its push service asked.", or, for a 429 with no time, "Nothing more is sent to 1
+  device until Sun Dec 20, 12:05 PM EST.", and nothing goes to the device before then, from
+  these or the watches: a wait that would end at 12:14:30 is kept to 12:15. A send held
+  back gives the time a wait ends rounded up to the minute, so a send at that time goes: a
+  wait a watch kept to 12:15:01 is given as 12:16. As with the watches, a wait kept takes
+  the place of the device's last, but for a 429 that asks for no time, which leaves a later
+  one as it is. Before, they sent at once and kept no wait they were asked for.
 - HTTP 404 and 410 mean the device turned notifications off. Any other answer, as a 5xx or a
   406 with no `Retry-After`, and no answer, as when the push service cannot be reached or
   does not answer in time, is tried again: what another 4xx means is each push service's

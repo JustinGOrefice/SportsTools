@@ -144,16 +144,16 @@ def test_a_wait_a_push_service_asks_for_is_kept_where_the_watches_read_it(
 ) -> None:
     services = PushServices(phone=status)
     services.headers[PHONE.endpoint] = {"Retry-After": retry_after}
-    # The push service answers 3 seconds on, and its wait is counted from then.
+    # The push service answers 3 seconds on, and its wait is counted from then, to 11:10:03,
+    # and kept to the minute after.
     answered = NOW + timedelta(seconds=3)
-    until = NOW + timedelta(minutes=10, seconds=3)
+    until = NOW + timedelta(minutes=11)
 
     sent = send_at_once(
         notifier(store, services), NOTE, TTL, clock=Clock(HERE, answered.astimezone(PENNSYLVANIA))
     )
 
     assert sent.text.startswith(f"Sent to 1 of 2 devices. Not sent to 1: {reason}")
-    # The wait ends at 11:10:03, and is named by the minute after.
     assert sent.text.endswith(
         " Nothing more is sent to 1 device until Sun Dec 20, 11:11 AM EST, as its push service "
         "asked."
@@ -173,12 +173,12 @@ def test_a_wait_a_push_service_asks_for_is_kept_where_the_watches_read_it(
     assert after.reached == 2
 
 
-def test_a_wait_that_ends_partway_through_a_minute_is_named_by_the_minute_after(
+def test_a_wait_that_ends_partway_through_a_minute_is_kept_to_the_minute_after(
     store: Store,
 ) -> None:
     services = PushServices(phone=429)
     services.headers[PHONE.endpoint] = {"Retry-After": "600"}
-    # The push service answers at 11:00:30, so the wait ends at 11:10:30.
+    # The push service answers at 11:00:30, so the wait ends at 11:10:30, and is kept to 11:11.
     answered = HERE + timedelta(seconds=30)
 
     sent = send_at_once(
@@ -189,7 +189,11 @@ def test_a_wait_that_ends_partway_through_a_minute_is_named_by_the_minute_after(
         " Nothing more is sent to 1 device until Sun Dec 20, 11:11 AM EST, as its push service "
         "asked."
     )
-    # A send at 11:10:10 is held back, and names the same minute, which is still to come.
+    until = NOW + timedelta(minutes=11)
+    assert store.sent_tags(WAITS) == [wait_tag(PHONE_NAME, until)]
+    # The watches keep to the same minute.
+    assert known_waits({}, store.sent_tags(WAITS), []) == {PHONE_NAME: until}
+    # So a send at 11:10:45 is held back, and names the minute the line gave.
     services.requests.clear()
     services.statuses[PHONE.endpoint] = 201
     held = send_at_once(
@@ -197,7 +201,7 @@ def test_a_wait_that_ends_partway_through_a_minute_is_named_by_the_minute_after(
         NOTE,
         TTL,
         to=[PHONE],
-        clock=Clock(HERE + timedelta(minutes=10, seconds=10)),
+        clock=Clock(HERE + timedelta(minutes=10, seconds=45)),
     )
     assert held.text == (
         "Not sent: its push service asked to wait, and the wait ends at Sun Dec 20, 11:11 AM EST."
@@ -208,6 +212,29 @@ def test_a_wait_that_ends_partway_through_a_minute_is_named_by_the_minute_after(
         notifier(store, services), NOTE, TTL, to=[PHONE], clock=Clock(HERE + timedelta(minutes=11))
     )
     assert sent_then.text == "Sent to 1 device."
+
+
+def test_a_send_held_back_names_a_watch_s_wait_by_the_minute_after(store: Store) -> None:
+    # A watch's try a second past the minute keeps a wait to 11:15:01.
+    keep_wait(store, PHONE_NAME, NOW + timedelta(minutes=15, seconds=1))
+    services = PushServices()
+
+    held = send_at_once(
+        notifier(store, services),
+        NOTE,
+        TTL,
+        to=[PHONE],
+        clock=Clock(HERE + timedelta(minutes=15)),
+    )
+
+    assert held.text == (
+        "Not sent: its push service asked to wait, and the wait ends at Sun Dec 20, 11:16 AM EST."
+    )
+    assert services.requests == []
+    sent = send_at_once(
+        notifier(store, services), NOTE, TTL, to=[PHONE], clock=Clock(HERE + timedelta(minutes=16))
+    )
+    assert sent.text == "Sent to 1 device."
 
 
 def test_a_429_that_asks_for_no_time_waits_5_minutes(store: Store) -> None:
@@ -232,6 +259,25 @@ def test_a_429_that_asks_for_no_time_leaves_a_later_wait_kept_since(store: Store
     assert store.sent_tags(WAITS) == [wait_tag(PHONE_NAME, later)]
     # The line says the wait the store keeps.
     assert sent.text.endswith(" Nothing more is sent to 1 device until Sun Dec 20, 12:00 PM EST.")
+
+
+def test_a_later_wait_a_watch_kept_since_is_named_as_the_watches_name_it(
+    store: Store,
+) -> None:
+    # The watch's try a second past noon keeps a wait to 12:00:01.
+    later = NOW + timedelta(hours=1, seconds=1)
+    services = KeptMeanwhile(store, later, phone=429)
+
+    sent = send_at_once(notifier(store, services), NOTE, TTL, to=[PHONE], clock=Clock(HERE))
+
+    assert store.sent_tags(WAITS) == [wait_tag(PHONE_NAME, later)]
+    # Named to the minute it is part of, before which nothing goes to the device.
+    assert sent.text.endswith(" Nothing more is sent to 1 device until Sun Dec 20, 12:00 PM EST.")
+    services.statuses[PHONE.endpoint] = 201
+    held = send_at_once(
+        notifier(store, services), NOTE, TTL, to=[PHONE], clock=Clock(HERE + timedelta(hours=1))
+    )
+    assert held.reached == 0
 
 
 def test_a_wait_with_a_time_takes_the_place_of_a_longer_one(store: Store) -> None:
