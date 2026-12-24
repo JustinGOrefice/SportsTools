@@ -133,15 +133,14 @@ LEFT_OUT = {
         "with the total only as the favourite's with the under or the underdog's with the "
         "over, and where it gives more than 20 only as the favourite's with the over or the "
         "underdog's with the under, and in both the favourite winning by less than the "
-        "points does not go with the total. Where it gives more than 10 and up to 15, a "
-        "moneyline goes with the total only as the favourite's, beside its own spread."
+        "points does not go with the total."
     ),
     NCAAF: (
         "In college football a moneyline goes with the total only in a game whose spread was "
         "read. Where the favourite gives more than 14 points, a side goes with the total only "
-        "as the favourite's with the over or the underdog's with the under, and past 21 a "
-        "moneyline only as the favourite's, beside its own spread. The favourite's moneyline "
-        "with the underdog's spread is never listed."
+        "as the favourite's with the over or the underdog's with the under, the favourite "
+        "winning by less than the points does not go with it, and past 21 a moneyline goes "
+        "with it only as the favourite's, beside its own spread."
     ),
     NBA: (
         "In the NBA a side goes with the total only as the favourite's with the over or the "

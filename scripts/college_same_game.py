@@ -56,15 +56,18 @@ wide in basketball and a touchdown wide in football. For each band it prints:
   standard errors of 0, or that the unseen seasons agree with less than with 0, is 0, as
   the NFL's measurements had it. A band that holds is fitted again on every season.
 - The moneyline with the total: the same link fitted and checked the same way on the
-  favourite winning with the over, from each game's moneyline. The tool counts a moneyline
-  with the total at the link fitted on the spread, so where this one holds at another
-  figure, or the spread's holds and this one does not follow it, a moneyline goes with the
-  total only beside its own spread (`Band.moneyline` in `same_game.py`).
+  favourite winning with the over, from each game's moneyline. Where this one holds, the
+  tool counts it for a team winning (`Band.winning` in `same_game.py`). Where the spread's
+  holds and this one does not follow it, a moneyline goes with the total only beside its
+  own spread (`Band.moneyline`).
 - The moneyline with the spread, as `same_game_sides.py` does: how often both won against
   the chance `sides_chance` works out and the chances multiplied, on half-point spreads.
   The favourite's moneyline with the underdog's spread, a narrow win, has a chance of the
-  two legs' added less 1, so a small error in either moves it most: it is listed in a sport
-  (`NARROW_WIN_SPORTS`) only where, on every game, it came in within two standard errors.
+  two legs' added less 1, so a small error in either moves it most. So it is set against
+  its chance again as a share of it, on the seasons to the split, the ones after and all
+  of them, and with each total. In college football that is done apart up to 14 points
+  and past them, where the first run showed that it differs. `NARROW_WINS` has the shares
+  the tool counts it at.
 - Three legs, as `same_game_three_legs.py` does: the six moneyline, spread and total
   parlays of each game after the split, at the links fitted before it and kept, and at 0.
   Those seasons also chose which bands keep a link, so this is no check apart from the
@@ -126,6 +129,8 @@ class Sport:
     # Which games are read by default, by the teams' division: see `TEAMS`. None where the
     # site gives no division.
     teams: str | None = None
+    # The top of each range of the spread a narrow win's share is worked out in.
+    narrow: tuple[float, ...] = (math.inf,)
 
 
 def _basketball_queries(season: int) -> list[dict[str, str]]:
@@ -203,6 +208,7 @@ SPORTS = {
         _football_queries,
         _football_end,
         FBS,
+        (14.0, math.inf),
     ),
 }
 
@@ -721,10 +727,8 @@ PAIRINGS = (
 
 
 # The favourite's moneyline with the underdog's spread, which wins when the favourite wins
-# by less than the points. The tool lists it in a sport only where, on every game, it came
-# in within `NARROW_ERRORS` standard errors of the chance `sides_chance` gives.
+# by less than the points.
 NARROW = PAIRINGS[2]
-NARROW_ERRORS = 2.0
 
 
 def _priced(games: Sequence[Game]) -> list[tuple[Game, float]]:
@@ -775,23 +779,70 @@ def _sides_lines(label: str, games: Sequence[Game]) -> list[str]:
     return lines
 
 
-def moneyline_with_spread(games: Sequence[Game], edges: Sequence[float]) -> None:
+@dataclass(frozen=True)
+class Share:
+    """How often a narrow win came in, against the chance `sides_chance` gives it."""
+
+    games: int
+    won: int
+    expected: float
+    # The standard error of `share`, from how far the games would vary at that chance.
+    error: float
+
+    @property
+    def share(self) -> float:
+        return self.won / self.expected
+
+
+def narrow_share(priced: Sequence[tuple[Game, float]], total: bool | None = None) -> Share | None:
+    """How often the favourite won by less than the points, as a share of its chance, or
+    with the over (`total` True) or the under. None where no game gives it a chance."""
+    part = 1.0 if total is None else EVEN
+    if total is not None:
+        priced = [(game, win) for game, win in priced if _over(game)]
+    chances = [NARROW.margin(win) * part for _, win in priced]
+    expected = sum(chances)
+    if not expected:
+        return None
+    won = sum(
+        NARROW.both(game) and (total is None or (_over(game) > 0) == total) for game, _ in priced
+    )
+    spread = math.sqrt(sum(chance * (1.0 - chance) for chance in chances))
+    return Share(len(priced), won, expected, spread / expected)
+
+
+def print_narrow_shares(games: Sequence[Game], tops: Sequence[float], split: int) -> None:
+    print("  The favourite winning by less than the points, as a share of its chance:")
+    for index in range(len(tops)):
+        priced = [(game, win) for game, win in _priced(games) if band(game, tops) == index]
+        parts = (
+            (f"to {split}", [each for each in priced if each[0].season <= split], None),
+            ("after it", [each for each in priced if each[0].season > split], None),
+            ("every season", priced, None),
+            ("with the over", priced, True),
+            ("with the under", priced, False),
+        )
+        name = band_name(index, tops) if len(tops) > 1 else "every spread"
+        for label, part, total in parts:
+            found = narrow_share(part, total)
+            said = (
+                "no games"
+                if found is None
+                else f"{found.won:>5,} of {found.games:>6,} games, expected {found.expected:8.1f}: "
+                f"{found.share:.3f} ± {found.error:.3f}"
+            )
+            print(f"    {name}, {label}: {said}")
+
+
+def moneyline_with_spread(
+    games: Sequence[Game], edges: Sequence[float], tops: Sequence[float], split: int
+) -> None:
     print("The moneyline with the spread, on half-point spreads with both moneylines:")
     lines = _sides_lines("Every game", games)
     for label, part in [*_bands(games, edges), *_thirds(games)]:
         lines += _sides_lines(label, part)
     print("\n".join(lines))
-    priced = _priced(games)
-    if not priced:
-        return
-    # Its chance is the two legs' added less 1, so a small error in either moves it most.
-    gap = check_pairing(NARROW, priced).gap
-    verdict = "within" if abs(gap) < NARROW_ERRORS else "past"
-    listed = "listed" if verdict == "within" else "not listed"
-    print(
-        f"  The favourite winning by less than the points is {gap:+.1f} standard errors from "
-        f"its chance on every game, {verdict} {NARROW_ERRORS:g}: {listed} (NARROW_WIN_SPORTS)."
-    )
+    print_narrow_shares(games, tops, split)
 
 
 @dataclass(frozen=True)
@@ -890,14 +941,13 @@ def three_legs(
         "  And at the links fitted before " + ", ".join(f"{value:+.3f}" for value in before) + ":"
     )
     cells(held, before)
-    upsets(games, edges, found)
 
 
 def upsets(games: Sequence[Game], edges: Sequence[float], found: Sequence[BandLink]) -> None:
-    """In each band with a link, whether the underdog winning goes with the total as the
-    link says. The link is fitted on the favourite covering, and a moneyline with the total
-    leans on it at the edge where the underdog wins. Every game with the favourite's
-    moneyline and no push on the total counts, whatever its spread."""
+    """In each band with a link, whether each team winning goes with the total as the link
+    says. A link fitted on the favourite covering says nothing of a win on its own, and one
+    fitted on the favourite winning is checked where the underdog wins too. Every game with
+    the favourite's moneyline and no push on the total counts, whatever its spread."""
     for index, item in enumerate(found):
         if not item.shipped:
             continue
@@ -969,15 +1019,19 @@ def report(
     fitted = links(found, sport.edges, split)
     print_links(fitted, found, split)
     print()
-    print_links(links(found, sport.edges, split, WIN), found, split, WIN)
+    wins = links(found, sport.edges, split, WIN)
+    print_links(wins, found, split, WIN)
     print(
-        "  The tool counts a moneyline with the total at the link fitted on the spread, and "
-        "where the two differ, only beside its own spread (Band.moneyline)."
+        "  Where this link holds, the tool counts it for a team winning (Band.winning). Where "
+        "only the spread's does, a moneyline goes with the total only beside its own spread "
+        "(Band.moneyline)."
     )
     print()
-    moneyline_with_spread(found, sport.edges)
+    moneyline_with_spread(found, sport.edges, sport.narrow, split)
     print()
     three_legs(found, sport.edges, split, fitted)
+    for held in (fitted, wins):
+        upsets(found, sport.edges, held)
 
 
 def providers(raw: Sequence[Mapping[str, Any]]) -> None:

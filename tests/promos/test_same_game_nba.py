@@ -99,7 +99,7 @@ def test_the_nba_has_one_unlinked_band_that_leans_to_the_over() -> None:
     assert (only.link, only.lean, only.moneyline) == (0.0, 1, True)
     assert NBA in same_game.MEASURED_SPORTS
     assert NBA not in same_game.PROP_SPORTS
-    assert NBA not in same_game.NARROW_WIN_SPORTS
+    assert NBA not in same_game.NARROW_WINS
 
 
 @pytest.mark.parametrize(

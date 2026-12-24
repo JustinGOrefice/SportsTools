@@ -1889,9 +1889,9 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   final scores, each sport on its own, fitting on earlier seasons and checking on later
   ones. Those lines are of unknown timing: neither site says they are the closing lines,
   so the figures rest on lines that may have been taken before the close. In college
-  basketball, on teamrankings' lines for 2013 to 2023 (45,439 games), no link between a
-  game's side and its total held up, fitted on earlier seasons and checked on later ones,
-  so they are counted as unlinked. Still, on every season and every provider, a favourite
+  basketball, on teamrankings' lines for 2013 to 2023 (45,439 games), no link between
+  covering the spread and the total held up, fitted on earlier seasons and checked on later
+  ones, so they are counted as unlinked. Still, on every season and every provider, a favourite
   giving more than 5 points and up to 15 covered or won with the over a little less often
   than that, and one giving more than 20 a little more often. There, as the owner decided
   on 2026-12-22, only the side with the total that lean makes likelier is listed, at the
@@ -1901,8 +1901,9 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   The favourite winning by less than the points does not go with the total there: which
   way it leans turns on how winning and covering each go with the total, which were not
   measured closely enough to say, and the owner chose on 2026-12-22 to keep it out. Where
-  it gives 10 to 15, the favourite winning with the over held up as less likely, so a
-  moneyline goes with the total there only as the favourite's, beside its own spread. In
+  it gives 10 to 15, the favourite winning with the over held up as less likely, a link of
+  -0.07. The fair chance counts it for legs won where a team wins, not where a spread is
+  covered: the favourite's moneyline with the under, or the underdog's with the over. In
   college football, on Bovada's lines for 2019 to 2025 between two FBS teams (4,539
   games), they are counted as unlinked where the favourite gives 21 points or fewer,
   though from more than 14 points to 21 it covered with the over a little more often on
@@ -1920,9 +1921,12 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   its band, so a promotion that names a moneyline and the total but no spread reads the
   spreads too, for a credit more. It reads them even where the Pennsylvania markets list
   leaves them out at its book, though none is then recommended, and the report says so.
-  The favourite's moneyline with the underdog's spread is not listed in college football:
-  the favourite won by less than the points in 22.4% of 1,703 games, where the legs'
-  chances gave 24.6%. In college basketball it is listed, as in the NFL. Bowl games and
+  The favourite's moneyline with the underdog's spread wins when the favourite wins by less
+  than the points. In college football, where the favourite gave 14 points or fewer, that
+  happened in 190 of 1,235 games, where the legs' chances gave 227.9. So there it is counted
+  at 83% of its chance, and listed only where that still makes it the best parlay of its
+  game. The report says so beside it. Past 14 points it happened as often as the chances
+  said, so it is counted whole, as in college basketball and the NFL. Bowl games and
   the basketball tournaments count like any other game. The report and the price check say
   where each sport was measured and credit that site, as their terms suggest. Data
   provided by CollegeFootballData.com and CollegeBasketballData.com. `ROADMAP.md` has the

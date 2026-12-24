@@ -9,6 +9,7 @@ import shlex
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, time, timedelta, tzinfo
+from itertools import pairwise
 
 from sportstools.bets.bankroll import Standing
 from sportstools.odds.consensus import TRUSTED_BOOKS, TYPICAL_ESTIMATE_MISS, FairChance, family
@@ -47,7 +48,7 @@ from sportstools.promos.optimizer import (
     lead_and_lose,
 )
 from sportstools.promos.same_game import (
-    NARROW_WIN_SPORTS,
+    NARROW_WINS,
     PROP_SPORTS,
     SIDE_TOTAL_LINKS,
     SameGameCheck,
@@ -844,17 +845,15 @@ FOUND = {
     NCAAB: (
         "On every season, though, a favourite giving more than 5 points and up to 15 "
         "covered or won with the over a little less often than unlinked, and one giving more "
-        "than 20 a little more often. Neither is counted: from 5 to 15 the later seasons "
-        "agreed, but the earlier fits were within two errors of unlinked, and past 20 the "
-        "later seasons did not agree. So there a side goes with the total only the way the "
-        "data lean, at the unlinked chance, which may be a little low but not high: from 5 to "
-        "15 points the favourite's side with the under or the underdog's with the over, and "
-        "past 20 the favourite's with the over or the underdog's with the under. The "
-        "favourite winning by less than the points does not go with the total there: which "
-        "way it leans turns on how winning and covering each go with the total, which were "
-        "not measured closely enough to say. Where it gives more than 10 and up to 15, "
-        "winning with the over held up on later seasons as less likely, so a moneyline goes "
-        "with the total there only as the favourite's, beside its own spread."
+        "than 20 a little more often. Apart from the win counted above, neither is counted: "
+        "from 5 to 15 the later seasons agreed, but the earlier fits were within two errors of "
+        "unlinked, and past 20 the later seasons did not agree. So there a side goes with the "
+        "total only the way the data lean, and at the unlinked chance it may be a little low "
+        "but not high: from 5 to 15 points the favourite's side with the under or the "
+        "underdog's with the over, and past 20 the favourite's with the over or the "
+        "underdog's with the under. The favourite winning by less than the points does not go "
+        "with the total there: which way it leans turns on how winning and covering each go "
+        "with the total, which were not measured closely enough to say."
     ),
     NCAAF: (
         "Where the favourite gives more than 21 points, only its spread with the over, or the "
@@ -878,13 +877,20 @@ FOUND = {
     ),
 }
 # Why the favourite's moneyline with the underdog's spread is not listed in a sport.
-NO_NARROW_WIN = {
-    NCAAF: (
-        "on past games the favourite won by less than the points less often than the two "
-        "legs' chances said"
-    ),
-    NBA: "that could not be checked without past spreads",
-}
+NO_NARROW_WIN = {NBA: "that could not be checked without past spreads"}
+
+
+def _narrow_note(sport: str) -> str:
+    """What a narrow win is counted at in a sport where past games had it come in less often
+    than the two legs' chances said, said beside one counted so."""
+    cut = next(band for band in NARROW_WINS[sport] if band.share < 1.0)
+    return (
+        f"In {SPORT_NAMES.get(sport, sport)}, where the favourite gives {cut.top:g} points or "
+        "fewer, its moneyline with the underdog's spread is counted at "
+        f"{cut.share:.0%} of the chance the two legs' own chances give: on past games the "
+        "favourite won by less than the points that much less often. The price to expect "
+        "leaves that out, since a book need not count it."
+    )
 
 
 def _link_notes(parlays: Sequence[SameGameParlay]) -> list[str]:
@@ -914,7 +920,9 @@ def _link_notes(parlays: Sequence[SameGameParlay]) -> list[str]:
         if said is not None:
             # What else was found for the side with the total follows it.
             lines += [f"    {said}", *([f"    {FOUND[sport]}"] if sport in FOUND else [])]
-        if sport not in NARROW_WIN_SPORTS:
+        if any(parlay.share < 1.0 for parlay in mine):
+            lines.append(f"    {_narrow_note(sport)}")
+        if sport not in NARROW_WINS:
             lines.append(
                 f"    In {where} the favourite's moneyline with the underdog's spread is not "
                 f"listed: {NO_NARROW_WIN[sport]}."
@@ -928,13 +936,27 @@ def _unlinked(sport: str) -> tuple[str, str]:
     """How a sport's margin and total were measured, as the notes say it, and the link
     counted past the points where they are unlinked, if any.
 
-    A sport's bands of the spread are unlinked throughout, or unlinked up to some number of
+    A sport's bands of the spread are unlinked throughout, or unlinked but for a team
+    winning in one of them, as college basketball's are, or unlinked up to some number of
     points and linked past it, as college football's are. The NFL's were measured near 0,
     and the other sports' are 0 where no link held up, fitted on earlier seasons and
-    checked on later ones. The link past them is said even when no parlay listed is
+    checked on later ones. The link in or past them is said even when no parlay listed is
     there, since what else was found there (`FOUND`) follows it.
     """
     bands = SIDE_TOTAL_LINKS[sport]
+    for below, band in pairwise(bands):
+        if band.winning is not None:
+            # The one band with a link for winning alone.
+            where = (
+                f"where the favourite gives more than {below.top:g} points and up to {band.top:g}"
+            )
+            return (
+                f"are counted as unlinked, except for a team winning {where}, since no other "
+                "link between them held up, fitted on earlier seasons and checked on later "
+                "ones, so otherwise",
+                f" There the favourite winning went with the under, a link of {band.winning:+.2f}, "
+                "which the fair chance counts.",
+            )
     tops = [band.top for band in bands if not band.link]
     if len(tops) == len(bands):
         if sport == NFL:
@@ -1044,6 +1066,8 @@ def check_lines(found: SameGameCheck, promotion: ParlayBoost, now: datetime) -> 
     if parlay.event.sport in MEASURED_ON:
         # The fair chance rests on that sport's lines, so this says so, as the list does.
         lines.append(f"    {MEASURED_ON[parlay.event.sport]}")
+    if parlay.share < 1.0:
+        lines.append(f"    {_narrow_note(parlay.event.sport)}")
     if not found.qualifies:
         lines.append(
             f"  {american(found.price)} is outside this promotion's odds limits, so the boost "
