@@ -1689,12 +1689,18 @@ approved first:
 - The bet's row as it was goes to the log's history first, as `corrected`, with when and
   why. A version of the tool from before this cannot read such a row, as one from before
   `resettled` cannot read that.
-- A closing price is read for one side at one book, so changing the book, the pick, the
-  line or the player clears it, and the form says so first. It can be read again until the
-  game kicks off. The closing-price watch, which knew a bet by its number and when it was
-  placed, knows it by its side too, so it reads that price again if it looks at the log,
-  every five minutes, before kickoff. A parlay's price is made of its legs', so only its
-  book clears theirs.
+- A closing price is read for one side at one book, so changing the book, the pick or the
+  player clears it, and the form says so first. Changing the line cleared it too, until
+  the owner chose on 2026-12-23 that a main spread or total keeps its price when only its
+  line is corrected: the book lists one closing line for each side, read whatever the
+  bet's line, and the line as corrected is compared with it, as after a fresh read. The
+  answer says the price was kept. An alternate line's price is read at the bet's own
+  number, and a player prop's at the nearest of the lines a book lists him on, so a line
+  corrected still clears theirs. A price cleared can be read again until the game kicks
+  off. The closing-price watch, which knew a bet by its number and when it was placed,
+  knows it by its side too, so it reads that price again if it looks at the log, every
+  five minutes, before kickoff; a main spread's or total's line is not part of its side. A
+  parlay's price is made of its legs', so only its book clears theirs.
 - A bet matched to its game was placed before kickoff, so a time after it is refused, as is
   a time still to come. A bet in the owner's own words can have been placed in play.
 - The form sends the version of the bet the page showed, as settling and removing do, and

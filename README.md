@@ -2385,13 +2385,17 @@ repository.
   was goes to the log's history (below), with when it was corrected and the reason, if
   `--reason` gives one, which a settled bet needs. What a settled bet won or lost is worked
   out again, but a payout that was given, such as a cash-out's, stays, which the answer
-  says: settle the bet again to change it. A closing price is read for one side, so
-  changing the book, the pick, the line or the player clears it, and it can be read again
-  until the game kicks off; a parlay's is made of its legs', so only its book does. A bet
-  matched to its game was placed before kickoff, so a time after it is refused: remove a
-  bet placed in play and add it again with `--event`. So is a time still to come. To
-  correct the game, the sport, the market or a parlay's legs, remove the bet and add it
-  again too. The web app's Bets page corrects a bet as well.
+  says: settle the bet again to change it. A closing price is read for one side at one
+  book, so changing the book, the pick or the player clears it, and so does changing the
+  line of an alternate line, whose price is read at your number, or of a prop, read at
+  the line nearest yours. It can be read again until the game kicks off. A main spread's
+  or total's stays when its line is corrected, which the answer says: the book lists one
+  closing line for each side, read whatever your line, and your line as corrected is
+  compared with it, as after a fresh read. A parlay's is made of its legs', so only its
+  book clears theirs. A bet matched to its game was placed before kickoff, so a time
+  after it is refused: remove a bet placed in play and add it again with `--event`. So is
+  a time still to come. To correct the game, the sport, the market or a parlay's legs,
+  remove the bet and add it again too. The web app's Bets page corrects a bet as well.
 - **Removing a bet.** `bets remove 3 --reason "logged twice"` takes a bet logged by
   mistake out of the log, open or settled. It first shows the bet and asks
   `Remove bet #3, because "logged twice"? [y/N]`: only `y` or `yes` then Enter removes it,
@@ -2964,8 +2968,8 @@ code the command line runs, so the two cannot disagree:
   lost before and now. Under every bet, open or settled, **Correct bet** corrects its
   details, as `bets edit` does: the form starts from the bet as the log has it, and only
   the boxes you change are sent. One you empty is taken out, if the bet can do without
-  it, a boost with its cap. A settled bet needs a reason, and the form says first when
-  changing the book, the pick, the line or the player clears a closing price. **Remove
+  it, a boost with its cap. A settled bet needs a reason, and the form says first what
+  clears a closing price, which a main spread's or total's line does not. **Remove
   bet** takes a bet logged by mistake out of the log, as `bets remove` does, after asking
   why: the service keeps its whole row and the reason in the log's history and says what
   it removed. A bet that changed after the page showed it, such as by settling elsewhere

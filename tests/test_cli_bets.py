@@ -17,7 +17,7 @@ import pytest
 from sportstools import cli
 from sportstools.bets import commands, history, lock
 from sportstools.bets.bankroll import HELPLINE
-from sportstools.bets.closing import moved, targets
+from sportstools.bets.closing import closing_value, moved, targets
 from sportstools.bets.history import history_path, read_history
 from sportstools.bets.log import BetLogError, read_log, write_log
 from sportstools.bets.models import Bet
@@ -1994,6 +1994,10 @@ def test_a_bet_settled_without_a_date_counts_from_when_it_was_placed_once_correc
 
 
 CLEARED = "Its closing price was cleared, since it was read for the bet as it was."
+KEPT = (
+    "Its closing price is kept, since the book lists one closing line for each side of a main "
+    "spread or total: the line as corrected is compared with it."
+)
 
 
 def test_a_closing_price_stays_unless_the_bet_moves_to_another_side(
@@ -2008,14 +2012,28 @@ def test_a_closing_price_stays_unless_the_bet_moves_to_another_side(
     kept = read_log(settings.bets_file)[1]
     said = capsys.readouterr().out
     moved_line = two_bets("edit", "2", "--point", "-3.5")
+    line_said = capsys.readouterr().out.splitlines()[1:]
+    relined = read_log(settings.bets_file)[1]
+    # Read again from the prices read a minute ago, which cost nothing.
+    read_again = two_bets("close")
+    again = read_log(settings.bets_file)[1]
+    capsys.readouterr()
+    moved_side = two_bets("edit", "2", "--pick", "Dallas Cowboys")
 
-    assert (closed, repriced, moved_line) == (0, 0, 0)
-    # The price was read for the side at its line, whatever the bet was placed at.
+    assert (closed, repriced, moved_line, read_again, moved_side) == (0, 0, 0, 0, 0)
     assert read[1].closing_odds is not None
     assert (kept.closing_odds, kept.closing_seen) == (read[1].closing_odds, read[1].closing_seen)
     assert "closing price" not in said
+    # A main spread's price is the book's one line for the side, whatever the bet's line, so
+    # it stays, and a read at the new line gives the same.
+    assert line_said == ["    Line: -3.5, in place of -6.5.", KEPT, kept_row(settings)]
+    assert relined == kept.model_copy(update={"point": -3.5})
+    assert again == relined
+    assert closing_value(relined) == closing_value(again)
+    assert closing_value(relined) != closing_value(kept)
+    # Another side was never this bet.
     assert capsys.readouterr().out.splitlines()[1:] == [
-        "    Line: -3.5, in place of -6.5.",
+        "    Pick: Dallas Cowboys, in place of Kansas City Chiefs.",
         (
             f"{CLEARED} Run `sportstools bets close` within an hour of kickoff to read its "
             "closing price."
@@ -2027,7 +2045,41 @@ def test_a_closing_price_stays_unless_the_bet_moves_to_another_side(
     assert (second.closing_odds, second.closing_point) == (None, None)
     assert (second.closing_fair, second.closing_seen) == (None, None)
     # The history keeps the price with the bet it was read for.
-    assert corrections(settings)[-1][2] == kept
+    assert corrections(settings)[-1][2] == relined
+
+
+@pytest.mark.parametrize(
+    ("logged", "line"),
+    [
+        ({"market": "alternate_spreads", "selection": "Kansas City Chiefs", "point": -9}, "-9.5"),
+        (
+            {"market": "player_pass_yds", "selection": "Over", "point": 250.5, "player": "A Name"},
+            "249.5",
+        ),
+    ],
+    ids=["alternate spread", "prop"],
+)
+def test_a_line_corrected_clears_the_closing_price_read_at_the_bet_s_own_line(
+    bets: Bets,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    logged: dict[str, Any],
+    line: str,
+) -> None:
+    close = {"closing_odds": -120, "closing_point": logged["point"], "closing_seen": THURSDAY}
+    write_log(settings.bets_file, [open_bet(**logged, **close)])
+    bets.at(THURSDAY)
+
+    code = bets("edit", "1", "--point", line)
+
+    assert code == 0
+    assert (
+        capsys.readouterr()
+        .out.splitlines()[2]
+        .startswith(f"{CLEARED} Run `sportstools bets close --props` within an hour of kickoff")
+    )
+    (after,) = read_log(settings.bets_file)
+    assert (after.point, after.closing_odds, after.closing_seen) == (float(line), None, None)
 
 
 @pytest.mark.parametrize(
@@ -4112,6 +4164,25 @@ def test_the_watch_reads_a_bet_corrected_to_what_the_book_lists(
     assert after.closing_odds is not None
 
 
+def test_the_watch_does_not_read_again_a_main_line_corrected_once_it_is_done_with_it(
+    bets: Bets, settings: Settings
+) -> None:
+    write_log(settings.bets_file, [open_bet(market="spreads", selection="Nobody", point=-6.5)])
+    bets.at(SUNDAY.replace(minute=50))
+    watcher = a_watch(bets, settings, bets.odds_api.client(refresh=True), [])
+
+    # The book has no side called that, so the watch is done with it.
+    missed = watcher.step()
+    used = bets.odds_api.used
+    code = bets("edit", "1", "--point", "-7")
+    after = watcher.step()
+
+    # Its price is read whatever its line, so a read now would find what the last one did.
+    assert (missed, code) == (timedelta(0), 0)
+    assert after > timedelta(0)
+    assert bets.odds_api.used == used
+
+
 def test_the_watch_reads_again_once_a_bet_is_corrected_to_another_side_and_back(
     two_bets: Bets, settings: Settings
 ) -> None:
@@ -4332,7 +4403,7 @@ def test_the_watch_does_not_go_round_on_a_price_the_book_took_down(
     assert read_log(settings.bets_file)[0].closing_odds is None
 
 
-def test_the_watch_reads_the_price_again_of_a_bet_corrected_to_another_line(
+def test_the_watch_reads_the_price_again_of_a_bet_corrected_to_another_side(
     two_bets: Bets, settings: Settings
 ) -> None:
     two_bets.at(SUNDAY.replace(minute=50))
@@ -4340,15 +4411,17 @@ def test_the_watch_reads_the_price_again_of_a_bet_corrected_to_another_line(
     watcher = a_watch(two_bets, settings, two_bets.odds_api.client(), said)
     steps = [watcher.step()]
     repriced = two_bets("edit", "1", "--odds", "+175")
+    relined = two_bets("edit", "2", "--point", "-3.5")
     steps.append(watcher.step())
     reads = two_bets.odds_api.used
 
-    corrected = two_bets("edit", "2", "--point", "-3.5")
+    corrected = two_bets("edit", "2", "--pick", "Dallas Cowboys")
     two_bets.at(SUNDAY.replace(minute=51))
     steps.append(watcher.step())
 
-    # New odds keep the price read, so nothing was due. Another line cleared it.
-    assert (repriced, corrected, reads) == (0, 0, 2)
+    # New odds keep the price read, and so does a main spread's line, so nothing was due.
+    # Another side cleared it.
+    assert (repriced, relined, corrected, reads) == (0, 0, 0, 2)
     assert steps[0] == steps[2] == timedelta(0)
     assert steps[1] > timedelta(0)
     first, second = read_log(settings.bets_file)

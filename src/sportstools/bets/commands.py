@@ -41,8 +41,10 @@ from sportstools.bets.closing import (
     targets,
 )
 from sportstools.bets.correction import (
+    ONE_LINE,
     differences,
     has_close,
+    one_line,
     without_stale_close,
 )
 from sportstools.bets.history import (
@@ -1082,7 +1084,8 @@ def correct_bet(  # noqa: PLR0913 - `shown` and `fields` say where the bet was c
     again from what it now says. A bet that reads that way already is left as it is.
 
     A closing price read for another book, pick, line or player than the bet now has is
-    cleared, since it was never this bet's. A bet matched to its game was placed before
+    cleared, since it was never this bet's, but a main spread's or total's stays through
+    another line (`correction.same_side`). A bet matched to its game was placed before
     kickoff, so a time after it is refused.
 
     `shown` is the bet's version as a page showed it (`log.version`). A bet that changed
@@ -1209,10 +1212,16 @@ def _terms(bet: Bet) -> tuple[float, float, bool, float | None, float | None]:
 
 def _close_now(bet: Bet, changed: Bet, now: datetime, fields: Fields) -> list[str]:
     """What a correction made of the bet's closing price: that it was cleared, for a price
-    read for the bet as it was, and whether it can be read again. For an open bet without
-    one, how it can get one, if the correction is what lets it, or stops it."""
+    read for the bet as it was, and whether it can be read again, or that it was kept for a
+    main spread's or total's line corrected. For an open bet without one, how it can get one,
+    if the correction is what lets it, or stops it."""
     cleared = has_close(bet) and not has_close(changed)
     if not cleared:
+        # Only a main spread's or total's price is kept through another line.
+        if has_close(changed) and changed.point not in (None, bet.point):
+            return [
+                f"Its closing price is kept, {ONE_LINE}: the line as corrected is compared with it."
+            ]
         if changed.is_open and capturable(changed) != capturable(bet):
             return [_closing_hint(changed, None, now, fields)]
         return []
@@ -1248,6 +1257,7 @@ def close_at_stake(bet: Bet, now: datetime) -> str | None:
     before it is corrected. None for a bet without one."""
     if not has_close(bet):
         return None
+    kept = ""
     if bet.is_parlay:
         prices = "its legs' closing prices" if _legs_priced(bet) else "its closing price"
         text = f"Changing the book clears {prices}"
@@ -1255,16 +1265,21 @@ def close_at_stake(bet: Bet, now: datetime) -> str | None:
         gone = any(leg.kickoff <= now for leg in bet.legs)
     else:
         text = "Changing the book, pick, line or player clears its closing price"
+        if one_line(bet.market):
+            text = "Changing the book or pick clears its closing price"
+            kept = f" Correcting the line keeps it, {ONE_LINE}."
         game = "the game"
         gone = _kicked_off(bet, None, now)
     if not bet.is_open:
-        return f"{text}, which cannot be read again: the bet has settled."
-    if gone:
-        return f"{text}, which cannot be read again: {game} has kicked off."
-    if not targets(bet):
+        again = "cannot be read again: the bet has settled"
+    elif gone:
+        again = f"cannot be read again: {game} has kicked off"
+    elif not targets(bet):
         # Such as an imported price, for a bet not matched to its game.
-        return f"{text}, which cannot be read again as the bet is logged."
-    return f"{text}, which can be read again until {game} kicks off."
+        again = "cannot be read again as the bet is logged"
+    else:
+        again = f"can be read again until {game} kicks off"
+    return f"{text}, which {again}.{kept}"
 
 
 def _earlier_row(path: Path, why: str) -> str:
