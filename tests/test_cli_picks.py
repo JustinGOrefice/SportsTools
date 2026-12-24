@@ -333,7 +333,9 @@ def test_your_own_pick_is_taken_by_the_name_values_lists_it_by(run: Run) -> None
     out = run(everlasting(), *trade("2027 1st", "Wire"))
 
     assert "  You give the 2027 1st.\n" in out
-    assert "    Give   2027 1st                                       -    +22.4    +22.4\n" in out
+    worth = FIRST_ROUND.split(maxsplit=1)[0]
+    gives = f"    Give   2027 1st{' ' * 39}-    {worth}    {worth}\n"
+    assert gives in out
 
 
 # The trades README's "Naming a rookie pick" gives.
