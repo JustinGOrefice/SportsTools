@@ -2729,6 +2729,22 @@ Projections against results, for players projected for 5 points or more
   the setting still fits. The same line gives the setting that would fit best and the
   range around it. Change a setting only when it falls outside that range on a run over
   many seasons.
+- **Weeks 1 to 3.** Every spread is measured on weeks 4 and later, including the spreads
+  of weeks 1 to 3, whose projections rest on few or none of the season's games. A script
+  checks them against the later weeks on past seasons, with the backtest's code. It reads
+  nflverse's statistics, no league of yours, and prints only totals:
+
+  ```bash
+  uv run python scripts/week_one_spread.py                       # both sources, 2013 to the last season
+  uv run python scripts/week_one_spread.py --first 2020 --sources model --ppr 0.5
+  ```
+
+  For weeks 1, 2, 3 and 4 and later it prints what the start/sit calls in `--leagues`
+  made-up leagues stated, how often they were right and the multiple of the spreads shown
+  that fits them, and for players projected for `--min-points` or more their typical miss
+  over the spread shown, with that figure over the later weeks' and a 95% range from
+  drawing the seasons again. On 2026-12-24, over 2013 to 2026, week 1's spreads were as
+  honest as the later weeks', and no week has a setting of its own.
 - **The gaps behind the confident calls.** A call is confident when the starter is
   projected well ahead of the other player. For the calls stated at 80% or more, the
   backtest compares that projected gap with the gap the two players finished with. When
