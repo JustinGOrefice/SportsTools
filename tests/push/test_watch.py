@@ -3086,6 +3086,48 @@ def test_a_try_between_rounds_whose_devices_cannot_be_read_says_nothing_of_a_new
     ]
 
 
+@pytest.mark.parametrize(
+    ("start", "lead", "times"),
+    [
+        # At 9 AM on Sunday, hours before the 1 PM round's check at noon.
+        (eastern(20, 9), LEAD, ("9:00 AM", "in 5 minutes", "12:00 PM")),
+        # With a lead of 2 minutes, at 12:56, so a try 5 minutes on would come after the 1 PM
+        # kickoff, and the round's check, at 12:58, tries the laptop's copy first.
+        (
+            SUNDAY - timedelta(minutes=4),
+            timedelta(minutes=2),
+            ("12:56 PM", "at Sun Dec 20, 12:58 PM EST", "12:58 PM"),
+        ),
+    ],
+)
+def test_a_try_between_rounds_whose_lineups_cannot_be_read_says_nothing_of_the_round(
+    store: Store, start: datetime, lead: timedelta, times: tuple[str, str, str]
+) -> None:
+    laptop_owed_thursdays(store)
+    # A watch started again while the laptop is owed Thursday's empty slot, which cannot
+    # read the lineups at first.
+    harness = Harness(start, SUNDAY)
+    harness.store = store
+    harness.check_failures = [SleeperError("Sleeper answered 503")]
+
+    lines = harness.run(lead)
+
+    # The try is for the laptop's copy alone, so the line says nothing of the round, which
+    # is not checked yet, and the round's check still comes.
+    started, later, check = times
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert checked[0] == (
+        f"Checked at Sun Dec 20, {started} EST, before the kickoff at Sun Dec 20, 1:00 "
+        "PM EST: the lineups cannot be read now (Sleeper answered 503). What 1 device is owed "
+        f"is tried again {later}."
+    )
+    assert checked[-1].startswith(
+        f"Checked at Sun Dec 20, {check} EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+        f"{QB_SLOT}\nSent to 2 devices."
+    )
+    assert owed_rows(store) == []
+
+
 def test_while_a_device_is_owed_one_turned_on_gets_them_at_the_next_try_in_the_last_round(
     tmp_path: Path,
 ) -> None:
