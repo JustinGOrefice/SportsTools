@@ -19,6 +19,7 @@ from sportstools.review.draft_review import (
     board_pick,
     carries_rosters_over,
     drafter_of,
+    is_rookie_draft,
     review_drafts,
     season_outcomes,
     weeks_since,
@@ -160,6 +161,27 @@ def test_a_league_whose_rosters_carry_over_only_has_rookies_left_undrafted(
 )
 def test_which_leagues_carry_their_rosters_over(league: dict[str, Any], expected: bool) -> None:
     assert carries_rosters_over(League.model_validate(league_json(**league))) is expected
+
+
+@pytest.mark.parametrize(
+    ("rounds", "previous", "expected"),
+    [
+        (4, "8", True),
+        (10, "8", True),
+        # A draft of more rounds fills whole rosters.
+        (11, "8", False),
+        (None, "8", False),
+        # A new dynasty league's first draft has no rosters carried into it.
+        (4, None, False),
+    ],
+)
+def test_which_drafts_are_rookie_drafts(
+    rounds: int | None, previous: str | None, expected: bool
+) -> None:
+    league = League.model_validate(league_json(settings={"type": 2}, previous_league_id=previous))
+    found = Draft.model_validate(draft_json(settings={"rounds": rounds, "teams": 12}))
+
+    assert is_rookie_draft(found, league) is expected
 
 
 def test_a_league_without_a_draft(sleeper: FakeSleeper) -> None:

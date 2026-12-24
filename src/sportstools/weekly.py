@@ -67,6 +67,7 @@ from sportstools.places import Places
 from sportstools.projections.models import Schedule
 from sportstools.projections.nflverse import NflverseError
 from sportstools.projections.outlook import PlayerOutlook, Projector
+from sportstools.review.today import Today, league_today
 from sportstools.sleeper import SleeperClient
 from sportstools.sleeper.lineup import (
     UNKNOWN_SLOT,
@@ -663,6 +664,65 @@ def with_picks(context: Week, team: TeamValues) -> TeamValues:
         return team
     valued = value_picks(picks.held_by(mine.roster_id), picks.teams, values.rates)
     return replace(team, picks=TeamPicks(valued, picks.missing))
+
+
+NO_VALUES = "This league has no values today, so its worth today is not shown."
+
+
+NO_CALENDAR = (
+    "The NFL's calendar cannot be read now, so what the players and picks are worth today is "
+    "not shown."
+)
+
+
+def not_under_way(season: int) -> str:
+    """Why a review of a past season has no worth today."""
+    return (
+        f"The {season} season is not the one under way, so what its players and picks are "
+        "worth today is not shown."
+    )
+
+
+@dataclass(frozen=True)
+class ReviewWeek:
+    """The week the worth today is read from in a review of the season under way."""
+
+    week: int
+    # Whether no week of the season is left, so that only the seasons after it count.
+    over: bool = False
+
+
+def review_week(now: WeekNow | PastWeek, season: int) -> ReviewWeek | str:
+    """The week a review of `season` reads the worth today from, or why it reads none.
+
+    The season under way reads it from this week, and the season just over, until the next
+    one begins, from its last week, as the values do then. A review of any other season has
+    none: what its players and picks are worth now is another season's business.
+    """
+    if isinstance(now, WeekNow) and not now.ahead:
+        return ReviewWeek(now.week) if now.season == season else not_under_way(season)
+    ended = now.season if isinstance(now, PastWeek) else now.season - 1
+    return ReviewWeek(LAST_WEEK, over=True) if ended == season else not_under_way(season)
+
+
+def review_worth(context: Week, entry: LeagueLineup) -> Today | str:
+    """What a league's players and rookie picks are worth today, for the draft and trade
+    reviews to set what happened against. Why there is none, where there is none: in a league
+    whose season is over and that is no dynasty league, nothing is left to count."""
+    team = team_values(context, entry)
+    if team.values is None:
+        return team.over or NO_VALUES
+    league = entry.league
+    picks = _rookie_picks(context, league, context.client.rosters(league.league_id))
+    if picks is None:
+        return league_today(team.values)
+    valued = value_picks(picks.picks, picks.teams, team.values.rates)
+    return league_today(team.values, valued, picks.missing)
+
+
+def review_worths(context: Week, lineups: Sequence[LeagueLineup]) -> dict[str, Today | str]:
+    """Each league's worth today, or why it has none, by league id."""
+    return {entry.league.league_id: review_worth(context, entry) for entry in lineups}
 
 
 def _held_by(roster: Roster) -> list[str]:
