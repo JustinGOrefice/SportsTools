@@ -871,12 +871,10 @@ FOUND = {
     NBA: (
         "Over all five seasons together, though, the favourite won with the over a little "
         "more often than unlinked. The later seasons agreed, but the earlier fit was within "
-        "two errors of unlinked, so it is not counted. So a moneyline goes with the total only "
-        "as the favourite's with the over or the underdog's with the under, at the unlinked "
-        "chance, which is likelier to be a little low than high. Covering a spread went the same "
-        "way, but by too little to tell from unlinked, so a spread goes with either total, and "
-        "so does the favourite's moneyline beside its own spread. Their chance may be a little "
-        "high for the favourite's side with the under, or the underdog's with the over."
+        "two errors of unlinked, so it is not counted. Covering a spread went the same way, by "
+        "too little to tell from unlinked. So a side goes with the total only as the "
+        "favourite's with the over or the underdog's with the under, at the unlinked chance, "
+        "which is likelier to be a little low than high."
     ),
 }
 # Why the favourite's moneyline with the underdog's spread is not listed in a sport.

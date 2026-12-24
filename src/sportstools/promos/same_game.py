@@ -62,21 +62,14 @@ class Band:
     # likelier together are listed (`_link_holds`), at the chance `link` gives, so a
     # parlay there may be counted a little less likely than it is but never likelier.
     lean: int = 0
-    # The same for the favourite winning, where it leans and covering does not. It counts
-    # for legs won where a team wins, not where a spread is covered. Left out, it is `lean`.
-    winning: int | None = None
 
     def __post_init__(self) -> None:
         sign = (self.link > 0.0) - (self.link < 0.0)
         if self.lean not in (-1, 0, 1) or (sign and self.lean not in (0, sign)):
             raise ValueError("a band leans 1 or -1, the way its link does, or 0")
-        if self.winning not in (None, -1, 0, 1):
-            raise ValueError("winning leans 1 or -1, or 0")
-        # Frozen, so set as the dataclass sets it.
         if sign:
+            # Frozen, so set as the dataclass sets it.
             object.__setattr__(self, "lean", sign)
-        if self.winning is None:
-            object.__setattr__(self, "winning", self.lean)
 
 
 # How a game's margin, from the favourite's side, and its total points go together, by
@@ -135,8 +128,10 @@ class Band:
 # 2026, no band of the spread held, whether the favourite covered or won. On every game,
 # 5,896 of them, winning with the over is +0.047 ± 0.022 and above 0 in every band, and the
 # later seasons agreed, but the earlier fit was within two errors of 0, so it leans.
-# Covering with the over went the same way, +0.022 ± 0.020, which is too little to lean. So
-# the NBA has one band, unlinked, where only winning leans.
+# Covering with the over went the same way, +0.022 ± 0.020, which alone is too little to
+# lean, but a spread listed with either total could be counted a little too likely. The
+# owner chose on 2026-12-23 to list a spread only the way it went too. So the NBA has one
+# band, unlinked, which leans to the over.
 SIDE_TOTAL_LINKS: Mapping[str, tuple[Band, ...]] = {
     NFL: (Band(math.inf, 0.0),),
     NCAAB: (
@@ -151,7 +146,7 @@ SIDE_TOTAL_LINKS: Mapping[str, tuple[Band, ...]] = {
         Band(21.0, 0.0, lean=1),
         Band(math.inf, 0.320, moneyline=False),
     ),
-    NBA: (Band(math.inf, 0.0, winning=1),),
+    NBA: (Band(math.inf, 0.0, lean=1),),
 }
 
 # The sports the parlays were checked in. A promotion for any other gets none.
@@ -590,24 +585,23 @@ def _link_holds(legs: Sequence[Leg], band: Band) -> bool:
     the margin must win where a spread among them does: a moneyline beside its own team's
     spread, which it does not narrow, but not one alone or with the other team's. Where
     the band leans, only the legs its lean makes likelier together are listed
-    (`_likelier`): legs that win where a spread does lean as covering does, and any others
-    as winning does (`Band.winning`). Where the link is counted, in college football past
-    21 points, a game with a team from outside FBS, which the tool cannot tell apart, was
-    linked more strongly, so the others would be counted too likely. Where the link is 0
-    and the band leans, the others would be counted likelier than the data say, and those
-    listed may be counted a little less likely than they are.
+    (`_likelier`). Where the link is counted, in college football past 21 points, a game
+    with a team from outside FBS, which the tool cannot tell apart, was linked more
+    strongly, so the others would be counted too likely. Where the link is 0 and the band
+    leans, the others would be counted likelier than the data say, and those listed may be
+    counted a little less likely than they are.
     """
     margin = [leg for leg in legs if leg.market in SIDES]
     points = [leg for leg in legs if leg.market == TOTALS]
     if not margin or not points:
         return True
+    if band.lean and not _likelier(margin, points, band.lean):
+        return False
+    if band.moneyline:
+        return True
     ours = _team(margin)
     spreads = [leg for leg in margin if leg.market == SPREADS]
-    covering = bool(spreads) and _range(margin, ours) == _range(spreads, ours)
-    lean = band.lean if covering else band.winning
-    if lean and not _likelier(margin, points, lean):
-        return False
-    return band.moneyline or covering
+    return bool(spreads) and _range(margin, ours) == _range(spreads, ours)
 
 
 def _likelier(margin: Sequence[Leg], points: Sequence[Leg], lean: int) -> bool:

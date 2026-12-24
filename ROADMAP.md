@@ -3127,36 +3127,36 @@ team's other games, knowing that it is a weaker method:
   just short of leaning. As counts, the favourite won with the over in 2,058 games and the
   underdog in 899, where 2,010 and 947 were expected from how often each won and how often
   games went over.
-- **What is used.** The NBA has one band in `SIDE_TOTAL_LINKS`, with a link of 0, in which
-  covering leans no way and winning leans to the over (`Band.winning`). So a spread goes
-  with either total; a moneyline goes with the total only as the favourite's with the over
-  or the underdog's with the under; and three legs are the favourite's moneyline, its
-  spread and either total, or the underdog's, its spread and the under. With one band, no
+- **What is used.** The NBA has one band in `SIDE_TOTAL_LINKS`, with a link of 0, which
+  leans to the over. So a side, by a moneyline or a spread, goes with the total only as the
+  favourite's with the over or the underdog's with the under; and three legs are the
+  favourite's moneyline, its spread and the over, or the underdog's, its spread and the
+  under. As first built that day, a spread went with either total (below). With one band, no
   spread has to be read to list a moneyline with the total, so no boost costs a credit
   more. The favourite's moneyline with the underdog's spread is not listed
   (`NARROW_WIN_SPORTS`): the spread worked out from the win chance would only give that
   chance back, so there is nothing to check it on.
-- **What stays uncertain.** By the owner's rule for the college sports, where a link leans,
-  a parlay may be counted less likely than it is but never likelier. Covering does not lean
-  by that rule, so a spread is listed with either total, as in the NFL and in the college
-  bands that lean by less than two errors, such as college football's up to 7 points. Three
-  of the nine kinds of parlay listed may then be counted a little too likely: the
-  favourite's spread with the under, the same beside its moneyline, and the underdog's
-  spread with the over. At the +0.022 measured, one counted at 25.0% lands 24.7% of the
-  time. Two standard errors further it lands 24.0%, or 23.6% if seasons really differ as
-  much as these five did, which makes the error ± 0.033. Knowing that, the owner chose on
-  2026-12-23 to keep a spread listed with either total, over listing only the favourite's
-  with the over and the underdog's with the under. A 25% boost makes about 8% of the
-  stake on two legs at -110 and about 5% on three legs. At 24.7% those are about 6% and
-  3.5%, at 24.0% about 3% and 1%, and at 23.6% two legs make 1.6% and three lose 1%.
-  Favourites giving more than 15 points were 150 games, which say little alone. Playoff
-  games were not measured and are counted the same, as Early Win's are.
+- **A spread with the total, decided by the owner.** By the owner's rule for the college
+  sports, where a link leans, a parlay may be counted less likely than it is but never
+  likelier. Covering does not lean by that rule, so a spread was first listed with either
+  total, as in the NFL. Three of the nine kinds of parlay listed could then be counted a
+  little too likely: the favourite's spread with the under, the same beside its moneyline,
+  and the underdog's spread with the over. At the +0.022 measured, one counted at 25.0%
+  lands 24.7% of the time. Two standard errors further it lands 24.0%, or 23.6% if seasons
+  really differ as much as these five did, which makes the error ± 0.033. A 25% boost makes
+  about 8% of the stake on two legs at -110 and about 5% on three legs. At 24.7% those are
+  about 6% and 3.5%, at 24.0% about 3% and 1%, and at 23.6% two legs make 1.6% and three
+  lose 1%. The owner first said yes to either total without being told this. Shown what was
+  measured and the worst of it later on 2026-12-23, the owner chose to list a spread only as
+  the favourite's with the over or the underdog's with the under. That leaves six kinds of
+  parlay, and none of those three.
+- **What stays uncertain.** Favourites giving more than 15 points were 150 games, which say
+  little alone. Playoff games were not measured and are counted the same, as Early Win's are.
 - **What the report says.** Beside every NBA parlay, and on the price check, it says that
   the NBA was measured without past spreads and totals and that this is weaker, what was
-  found and which parlays are listed for it, which of those may be counted a little too
-  likely, that playoff games were not measured, and the credit Bet Better's licence asks
-  for. A boost for same-game parlays alone with none to list says which NBA pairs are left
-  out.
+  found and which parlays are listed for it, that playoff games were not measured, and the
+  credit Bet Better's licence asks for. A boost for same-game parlays alone with none to
+  list says which NBA pairs are left out.
 - **A boost on 3 legs or more.** The owner is offered boosts for an NBA same-game parlay of
   3 legs or more ([#223](https://github.com/JustinGOrefice/SportsTools/issues/223)). With
   no props measured, three legs from one NBA game are always its moneyline, its spread and
@@ -5466,7 +5466,7 @@ Settled by the owner on 2026-12-23:
 | Where a dynasty player's later seasons start from ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)) | The usage model's rate, as before |
 | A dynasty player with no NFL team between seasons ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) | Keeps his rate, with a note that he is unsigned |
 | NBA same-game parlays without past lines ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)) | Measured on the win chances already kept and a typical total, and said to be weaker |
-| An NBA spread with the total ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)) | Listed with either total, as in the NFL |
+| An NBA spread with the total ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)) | Only the favourite's with the over or the underdog's with the under, as in the college bands that lean |
 | Logging a recommended bet ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)) | A button under each play and its hedge, with the odds and the stake the owner's to change |
 
 Phase 2 has the first, "Player values" the next two, Phase 5 the NBA's and Phase 4 the last.
