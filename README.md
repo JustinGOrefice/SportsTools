@@ -1118,10 +1118,14 @@ Synthetic League (2026), week 15: Synthetic Squad
   championship and before the league is moved on to the next season does not carry over to
   it, so the report says that moves open again in the next season's league. The owner chose
   on 2026-12-24 to follow Sleeper's rules here. In most leagues this is week 18. Between
-  seasons the same is said of each league not renewed yet when you have a dynasty league;
-  with none, `waivers` says that the regular season is over, as the other weekly commands
-  do. Where a league's settings don't say when its playoffs end and Sleeper does not
-  list it as complete, week 18 still counts.
+  seasons `waivers` says the same of each league of the season just played that it shows.
+  Until the next season has a week 1, when you have a dynasty league it shows every league
+  of that season, but a dynasty league renewed for the next one, which it shows as the
+  renewed league; with no dynasty league it says that the regular season is over, as the
+  other weekly commands do. Once the next season has a week 1, it shows that season's leagues
+  from week 1, and of the season just played only each dynasty league not renewed yet. Where
+  a league's settings don't say when its playoffs end and Sleeper does not list it as
+  complete, week 18 still counts.
 - **Between seasons, in a dynasty league renewed for the next season**, `waivers` and the web
   app's Waivers tab list up to five stashes in the renewed league until that season has a
   week 1, then its pickups as usual. The stashes count only the seasons to come, as
@@ -3688,11 +3692,13 @@ The Leagues page, the alerts, the exposure and a league's lineup, matchup, waive
 and values take `?week=15` for a later week, and answer 404 for a week that is over, with
 a `review` link to that week's review; the playoffs always look ahead from the week it is
 now. Once the regular season is over, all of them answer 404 with a link to the season's
-review, but for a dynasty league's trade and values, which count the seasons to come, with no
-`week` and no `weeks` to pick. The Leagues page's answer lists those leagues under `kept`,
-until each has a week 1 of the next season. The reviews take `?season=2025` for another
-season, and the lineups' `?week=8` for one finished week alone. Each of them takes
-`?refresh=true` to skip the cache.
+review, but for a dynasty league's trade, values and waivers, with no `week` and no `weeks`
+to pick. Its trade and values count the seasons to come. Until the league is renewed, its
+waivers say only that moves open again in the next season's league, and then they give what
+[`waivers`](#waivers) gives in the renewed league. The Leagues page's answer lists those
+leagues under `kept`, until each has a week 1 of the next season. The reviews take
+`?season=2025` for another season, and the lineups' `?week=8` for one finished week alone.
+Each of them takes `?refresh=true` to skip the cache.
 
 Eighteen more paths do something, and answer only a `POST` from the app itself:
 `/api/promos/prices` and `/api/smart-bets/prices` read prices, `/api/promos/same-game/log`

@@ -1393,8 +1393,10 @@ built:
 - Once a league's championship is over, `waivers` and the Waivers tab suggest no move in it,
   whatever kind of league it is. They say that Sleeper does not carry a move made before the
   league is renewed into the next season, and that moves open again in the next season's
-  league. Between seasons the command says so of each league not renewed yet when the owner
-  has a dynasty league, and the tab of a dynasty league not renewed yet says so too.
+  league. Between seasons the command says so of each league of the season just played that
+  it shows: with a dynasty league, every one but a renewed dynasty league until the next
+  season has a week 1, and from then on only each dynasty league not renewed yet. The tab of
+  a dynasty league not renewed yet says so too.
 - A dynasty league renewed for the next season lists up to five stashes, counting the seasons
   from the next one on, as its values do then, until that season has a week 1. The Waivers tab
   then has no week to pick. No bid is suggested, because a bid goes by the points a move adds in

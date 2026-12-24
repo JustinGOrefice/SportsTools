@@ -469,6 +469,20 @@ def test_between_seasons_a_league_not_renewed_suggests_no_move(
     assert shown.out.endswith(f"\n\n{ATTRIBUTION}\n")
 
 
+def test_until_week_1_a_renewed_league_of_one_season_is_shown_as_the_last_one(run: Run) -> None:
+    """Only a dynasty league is shown as the renewed one, which has the seasons to come to
+    count."""
+    fake = dynasty_sleeper(OFFSEASON)
+    renew(fake, redraft=True)
+
+    shown = run(fake, "waivers")
+
+    assert (shown.code, shown.err) == (0, "")
+    assert f"{REDRAFT} (2026): Synthetic Squad\n{REDRAFT_CLOSED}" in shown.out
+    assert f"{REDRAFT} (2027)" not in shown.out
+    assert f"{DYNASTY} (2027): Synthetic Squad\n" in shown.out
+
+
 @pytest.mark.parametrize("status", ["pre_draft", "drafting"])
 def test_before_its_draft_a_renewed_league_that_takes_no_add_suggests_no_move(
     run: Run, status: str
