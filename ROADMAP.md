@@ -4278,6 +4278,19 @@ Worth today in the reviews was built on 2026-12-24
   change, and a line that adds up the picks with both and names the one that rose most and the
   one that fell most. A keeper takes no place and is left out of the players the places are
   set against, since he was never on the board.
+- **Players already rostered.** In a dynasty league whose rosters carried over into a draft of
+  more than ten rounds, the players already on a team as it began were not on the board
+  either, so they are left out of the ranking too, as keepers are, unless the draft took them
+  (built on 2026-12-24, [#256](https://github.com/JustinGOrefice/SportsTools/issues/256)).
+  They are the previous season's league's rosters, which Sleeper names by its documented
+  `previous_league_id`, with the reserve and taxi lists, changed by the renewed league's adds
+  and drops that went through before the draft began. Those are read from the renewed
+  league's week 1 of transactions, taken to list the moves made before the season, which
+  could not be checked on a renewed league. The players taken in any of the league's drafts
+  that ended before this one began are left out too, such as a rookie draft held before a
+  draft for veterans, unless a team dropped them before it began. A rookie draft that goes by
+  the rookie pick worth, with the later seasons counted in full, needs none of this; one that
+  falls back on the places gets it too.
 - **The trade review** adds each player's worth today as a column, each side's worth today and
   who came out ahead by it, and the same for a league's trades together. A pick still to be used
   is worth its value as a rookie pick, the average over its round until its place is known,
