@@ -273,10 +273,12 @@ line is read is Claude's choice:
   reading of it.
 - Every other statistic, such as interceptions, fumbles lost and two-point plays, is his
   position's average game last season, scaled to the volume his lines give him.
-- A player priced only to score a touchdown, a quarterback with no passing-yards line, and
-  a receiver or tight end with no receiving-yards or catches line get no projection. A
-  receiver's rushing line alone would fill his receiving at its ratio to his position's
-  rushing, which is large because receivers seldom run.
+- A player priced only to score a touchdown, a quarterback with no passing-yards line, a
+  back with no rushing-yards line, and a receiver or tight end with no receiving-yards or
+  catches line get no projection. A receiver's rushing line alone would fill his receiving
+  at its ratio to his position's rushing, which is large because receivers seldom run. A
+  back's receiving line alone would fill his rushing at its ratio to his position's
+  receiving, which is large for a back who catches many passes.
 - The ± range is the usual one for his position and projection size. A player listed
   questionable at every read of the lines he is projected from has no cut, since they knew
   it. One listed only since, or matched only after a read, is cut as anyone is.

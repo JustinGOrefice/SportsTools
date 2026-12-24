@@ -354,7 +354,8 @@ What the baseline leaves out:
     chance; the kicking reading, its offset by line and its 5.5 to 9.5 guard; "past
     seasons" for the kicking scale read as last season, all a week-1 dataset holds;
     filling unpriced statistics by family; no projection for a player priced only to
-    score, nor for a receiver or tight end with no receiving line; no questionable cut for a player listed so at every read his projection uses;
+    score, nor for a back with no rushing line or a receiver or tight end with no receiving
+    line; no questionable cut for a player listed so at every read his projection uses;
     the labels; values and trades leaving them out; never the drop; the review grading the
     last lines read before each game; and the digest's notes after its leagues.
   - Measured by `scripts/week_one_lines.py` on nflverse's 2013 to 2026 regular seasons,

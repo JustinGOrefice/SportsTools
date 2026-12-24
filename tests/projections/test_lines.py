@@ -562,12 +562,23 @@ def test_a_receiver_or_tight_end_needs_a_receiving_line(position: str) -> None:
     assert caught.stats["rec_yd"] < 3 * AVERAGES[position]["rec_yd"]
 
 
-def test_a_back_needs_only_one_of_his_rushing_and_receiving() -> None:
-    receiving = player("RB", {RECEIVING_YARDS: market(even("fanduel", 20.5))})
+@pytest.mark.parametrize(
+    "markets", [(RECEIVING_YARDS,), (RECEPTIONS,), (RECEIVING_YARDS, RECEPTIONS)]
+)
+def test_a_back_needs_a_rushing_line(markets: tuple[str, ...]) -> None:
+    # A line of 20.5 receiving yards reads as 23.6, 1.57 times his position's 15, so it would
+    # fill his rushing at 1.57 times its 45 yards: 71, more than a line of 55.5 rushing gives.
+    points = {RECEIVING_YARDS: 20.5, RECEPTIONS: 2.5}
+    receiving = {name: market(even("fanduel", points[name])) for name in markets}
+    rushing = {**receiving, RUSHING_YARDS: market(even("fanduel", 40.5))}
 
-    found = converted(convert(receiving, AVERAGES, {}))
+    alone = convert(player("RB", receiving), AVERAGES, {})
+    with_rushing = converted(convert(player("RB", rushing), AVERAGES, {}))
 
-    assert found.basis.filled == ("passing", "rushing")
+    assert isinstance(alone, NotConverted)
+    assert alone.reason == "no rushing-yards line with both sides priced"
+    assert with_rushing.stats["rush_yd"] == pytest.approx(40.5 + YARD_OFFSETS[("rush_yd", "RB")])
+    assert with_rushing.basis.filled == ("passing",)
 
 
 def test_a_quarterbacks_lines_give_his_passing_and_rushing() -> None:

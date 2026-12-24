@@ -653,8 +653,9 @@ def convert(
     (`baseline.position_averages`), and `exponents` each Yes-only book's usable exponent.
     `kickers` is False when a record's kicking lines cannot be read (`kickers_readable`).
     A player needs a yards or catches line with both sides priced, a quarterback a
-    passing-yards line and a receiver or tight end a receiving-yards or catches line, so one
-    priced only to score a touchdown gets no projection.
+    passing-yards line, a back a rushing-yards line and a receiver or tight end a
+    receiving-yards or catches line, so one priced only to score a touchdown gets no
+    projection.
     """
     position = POSITION_NAMES.get(lines.position, lines.position)
     average = averages.get(position)
@@ -687,11 +688,19 @@ def convert(
 
 
 def _refusal(position: str, lined: Mapping[str, float]) -> NotConverted | None:
-    """Why the lines priced cannot project him, if they cannot."""
+    """Why the lines priced cannot project him, if they cannot.
+
+    Each position needs a line on its main family, the one most of its yards come from, or
+    the family it fills would be scaled by the ratio of a family it seldom plays.
+    """
     if not set(lined) & {"pass_yd", "rush_yd", "rec_yd", "rec"}:
         return NotConverted("no yards or catches line with both sides priced")
     if position == QB and "pass_yd" not in lined:
         return NotConverted("no passing-yards line with both sides priced")
+    # A back's receiving line alone would fill his rushing at his receiving's ratio to his
+    # position's, which runs high for the backs a book prices only on catching passes.
+    if position == RB and "rush_yd" not in lined:
+        return NotConverted("no rushing-yards line with both sides priced")
     # A receiver's rushing line alone would scale his receiving by its ratio to his position's
     # rushing, which is large because receivers seldom run.
     if position in {WR, TE} and not set(lined) & {"rec_yd", "rec"}:
