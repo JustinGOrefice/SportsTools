@@ -22,17 +22,28 @@ from sportstools.review.draft import (
     summarize,
 )
 from sportstools.review.season import NO_TEAM
+from sportstools.review.today import (
+    DraftWorths,
+    LeagueWorths,
+    Today,
+    by_rookie_worth,
+    draft_worths,
+)
 from sportstools.sleeper import SleeperClient
 from sportstools.sleeper.lineup import LeagueLineup, find_roster
 from sportstools.sleeper.models import (
     DYNASTY_LEAGUE_TYPE,
+    EMPTY_SLOT,
     Draft,
     DraftPick,
     League,
     Player,
+    Roster,
     ScoringSettings,
+    Transaction,
     User,
 )
+from sportstools.values.picks import MOST_ROOKIE_ROUNDS
 
 NO_DRAFT = "Sleeper lists no draft for this league."
 UNFINISHED = "This draft has not finished."
@@ -61,6 +72,9 @@ class DraftReview:
     # The picks that began as the owner's team's and were made by another team, after a
     # trade: what was taken with what he gave up.
     traded_away: tuple[GradedPick, ...] = ()
+    # Every pick on draft day against today, by its number in the draft. None when the
+    # league has no worth today.
+    worths: DraftWorths | None = None
 
 
 @dataclass(frozen=True)
@@ -69,6 +83,9 @@ class TeamDrafts:
     drafts: tuple[DraftReview, ...] = ()
     # Why there is nothing to review, when there is not.
     skipped: str | None = None
+    # Why the league's picks have no worth today, when the review was asked for it and they
+    # have none.
+    no_today: str | None = None
 
 
 @dataclass(frozen=True)
@@ -232,19 +249,106 @@ class LeagueResults:
     taken: Collection[str] = ()
 
 
-def review_draft(
+def held_players(roster: Roster) -> set[str]:
+    """Every player on a roster, the reserve and taxi lists included."""
+    found = {*roster.players, *roster.starters, *roster.reserve, *roster.taxi}
+    return found - {EMPTY_SLOT}
+
+
+def _made(transaction: Transaction) -> int | None:
+    """When a transaction went through, or else when it was proposed, in milliseconds."""
+    return transaction.status_updated or transaction.created
+
+
+# Players who joined the league's rosters at one moment, in milliseconds since 1970, such as
+# the players an earlier draft took as it ended.
+Joined = tuple[int, Collection[str]]
+
+
+def rostered_before(
+    client: SleeperClient, league: League, draft: Draft, earlier: Sequence[Joined] = ()
+) -> frozenset[str]:
+    """Who was on the league's rosters as a draft began.
+
+    In a league whose rosters carried over into it from the season before, the previous
+    season's league, which Sleeper names, keeps its rosters as that season left them. The
+    players `earlier` holds joined them at their moments, such as those a rookie draft held
+    before this one took. The renewed league's adds and drops that went through before the
+    draft began change them, in the order they and `earlier` came. The moves are looked for
+    under the renewed league's week 1, the first week Sleeper's transactions call takes,
+    which is taken to list the moves made before the season; that could not be checked on a
+    renewed league. A trade moves a player between teams, so it changes nobody's place on a
+    roster. With no previous league and nothing earlier, nobody is known to have been
+    rostered.
+    """
+    found: set[str] = set()
+    if carries_rosters_over(league) and league.previous_league_id is not None:
+        for roster in client.rosters(league.previous_league_id):
+            found |= held_players(roster)
+    began = draft.start_time
+    if began is None or not (found or earlier):
+        return frozenset(found.union(*(players for _, players in earlier)))
+    # Each change as when it came, what it took off the rosters and what it put on them.
+    changes: list[tuple[int, Collection[str], Collection[str]]] = [
+        (moment, (), players) for moment, players in earlier
+    ]
+    changes += [
+        (made, move.drops, move.adds)
+        for move in client.transactions(league.league_id, 1)
+        if move.is_complete and (made := _made(move)) is not None and made < began
+    ]
+    for _, dropped, added in sorted(changes, key=lambda change: change[0]):
+        found -= set(dropped)
+        found |= set(added)
+    return frozenset(found)
+
+
+def taken_earlier(
+    draft: Draft, drafts: Sequence[Draft], picked: Mapping[str, Sequence[DraftPick]]
+) -> list[Joined]:
+    """The players taken in each of the league's other finished drafts that ended before
+    `draft` began, such as a rookie draft held before a draft for veterans, with when that
+    draft ended. Without a time for `draft`'s start, none is known to have come before it.
+
+    `picked` holds each finished draft's picks, by its id.
+    """
+    began = draft.start_time
+    if began is None:
+        return []
+    found: list[Joined] = []
+    for other in drafts:
+        ended = other.last_picked or other.start_time
+        if other.draft_id == draft.draft_id or ended is None or ended >= began:
+            continue
+        found.append((ended, {pick.player_id for pick in picked.get(other.draft_id, ())}))
+    return found
+
+
+def is_rookie_draft(draft: Draft, league: League) -> bool:
+    """Whether a draft is a dynasty league's rookie draft: its rosters carried over into it,
+    and it has few enough rounds to be one."""
+    rounds = draft.settings.rounds or 0
+    return carries_rosters_over(league) and 0 < rounds <= MOST_ROOKIE_ROUNDS
+
+
+def review_draft(  # noqa: PLR0913 - the worth today is optional and named
     draft: Draft,
     picks: Sequence[DraftPick],
     league: League,
     owner: Sequence[str],
     scored: LeagueResults,
+    *,
+    today: Today | None = None,
+    rostered: Collection[str] = (),
 ) -> DraftReview:
     """Grade one finished draft and pick out the owner's part of it.
 
     `draft` should come from the call for one draft, which says which roster each column
     of the board began with: without that no pick is known to have been traded. `owner`
     holds the names the owner's picks can go under: the name of his roster, and his user
-    id for a draft whose picks name no roster.
+    id for a draft whose picks name no roster. With `today`, every pick is also set against
+    what its place in the draft was worth, leaving out the players in `rostered`, who were
+    on a team as the draft began.
     """
     carried_over = carries_rosters_over(league)
     teams = _teams(draft, league, picks)
@@ -271,23 +375,33 @@ def review_draft(
     drafter = next((name for name in owner if name in teams_on_board), None)
     if drafter is None:
         return DraftReview(draft, carried_over=carried_over, skipped=NO_PICKS)
+    worths = None
+    if today is not None:
+        rookie = is_rookie_draft(draft, league)
+        worths = draft_worths(board, today, rookie=rookie, rostered=rostered)
     return DraftReview(
         draft,
         picks=tuple(pick for pick in graded if pick.pick.drafter == drafter),
         summary=summarize(graded, drafter),
         carried_over=carried_over,
         traded_away=tuple(pick for pick in graded if pick.pick.traded_from == drafter),
+        worths=worths,
     )
 
 
-def review_team(
+def review_team(  # noqa: PLR0913 - the worth today is optional and named
     client: SleeperClient,
     user: User,
     entry: LeagueLineup,
     players: Mapping[str, Player],
     results: Results,
+    *,
+    today: Today | str | None = None,
 ) -> TeamDrafts:
-    """The owner's part of each draft of one league."""
+    """The owner's part of each draft of one league.
+
+    `today` is the league's worth today, or why it has none.
+    """
     league = entry.league
     roster = find_roster(client.rosters(league.league_id), user.user_id)
     if entry.lineup is None or roster is None:
@@ -296,6 +410,7 @@ def review_team(
     if not drafts:
         return TeamDrafts(entry, skipped=NO_DRAFT)
     owner = (roster_name(roster.roster_id), user.user_id)
+    worth = today if isinstance(today, Today) else None
     # Every finished draft's picks, an auction's too: a league can hold a draft for its
     # veterans and another for its rookies, and a player one took was not left for the other.
     picked = {
@@ -321,21 +436,48 @@ def review_team(
             )
             # Only the call for one draft says which roster each column began with.
             board = client.draft(draft.draft_id)
-            review = review_draft(board, picked[draft.draft_id], league, owner, scored)
+            # Who was on a team as the draft began matters only to a draft whose places go by
+            # today's players: those carried over, and those an earlier draft took.
+            rostered: frozenset[str] = frozenset()
+            if worth is not None and not by_rookie_worth(
+                worth, rookie=is_rookie_draft(board, league)
+            ):
+                earlier = taken_earlier(board, drafts, picked)
+                rostered = rostered_before(client, league, board, earlier)
+            review = review_draft(
+                board,
+                picked[draft.draft_id],
+                league,
+                owner,
+                scored,
+                today=worth,
+                rostered=rostered,
+            )
             late = weeks if len(weeks) < len(results.weeks) else ()
             reviews.append(replace(review, late_weeks=tuple(late)))
-    return TeamDrafts(entry, tuple(reviews))
+    no_today = today if isinstance(today, str) else None
+    return TeamDrafts(entry, tuple(reviews), no_today=no_today)
 
 
 def review_drafts(
-    client: SleeperClient, user: User, lineups: Sequence[LeagueLineup], results: Results
+    client: SleeperClient,
+    user: User,
+    lineups: Sequence[LeagueLineup],
+    results: Results,
+    today: LeagueWorths | None = None,
 ) -> DraftsReview:
     """Review the owner's picks in each league's drafts.
 
-    With no finished week to grade them on, no draft is reviewed.
+    With no finished week to grade them on, no draft is reviewed. `today` holds each
+    league's worth today, or why it has none, for the picks to be set against what their
+    places were worth.
     """
     if not results.weeks:
         return DraftsReview(results.season, results.weeks, [])
     players = client.players()
-    teams = [review_team(client, user, entry, players, results) for entry in lineups]
+    found = today or {}
+    teams = [
+        review_team(client, user, entry, players, results, today=found.get(entry.league.league_id))
+        for entry in lineups
+    ]
     return DraftsReview(results.season, results.weeks, teams)

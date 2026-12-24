@@ -9,16 +9,20 @@ from sportstools.projections.outlook import Projector
 from sportstools.sleeper.lineup import fetch_leagues
 from sportstools.sleeper.models import League, NflState, Player, User
 from sportstools.weekly import (
+    LAST_WEEK,
     PastWeek,
     ReadSchedule,
+    ReviewWeek,
     Week,
     WeekNow,
     between,
     first_week,
     is_dynasty,
     no_leagues_yet,
+    not_under_way,
     offseason,
     returning,
+    review_week,
     season_ages,
     week_now,
     week_over,
@@ -387,3 +391,22 @@ def test_once_the_next_season_has_a_week_1_only_a_league_not_renewed_is_without_
     # Nothing is left to say of the league of one season by then.
     assert before == (2026, [], [LEAGUE_ID], [])
     assert after == (2026, [RENEWED_ID], [], [])
+
+
+def test_a_review_of_the_season_under_way_reads_the_worth_today_from_this_week() -> None:
+    assert review_week(THIS_WEEK, 2026) == ReviewWeek(15)
+    assert review_week(THIS_WEEK, 2025) == not_under_way(2025)
+
+
+def test_a_review_of_the_season_just_over_reads_it_from_the_last_week() -> None:
+    over = PastWeek(2026, None, NO_WEEK_LEFT)
+    ahead = WeekNow(2027, 1, ahead=True)
+
+    assert review_week(over, 2026) == ReviewWeek(LAST_WEEK, over=True)
+    assert review_week(ahead, 2026) == ReviewWeek(LAST_WEEK, over=True)
+    assert review_week(over, 2025) == not_under_way(2025)
+    assert review_week(ahead, 2027) == not_under_way(2027)
+    assert not_under_way(2025) == (
+        "The 2025 season is not the one under way, so what its players and picks are worth "
+        "today is not shown."
+    )

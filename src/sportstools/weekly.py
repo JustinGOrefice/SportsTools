@@ -22,8 +22,18 @@ from sportstools.lineup.alerts import (
     season_over,
     team_alerts,
 )
+from sportstools.lineup.best_ball import best_ball, pool
 from sportstools.lineup.freshness import DEFAULT_STATUS_MAX_AGE, DataAge
-from sportstools.lineup.matchup import GAME_LENGTH, Counted, OtherWeek, Side, assess, gap, side
+from sportstools.lineup.matchup import (
+    GAME_LENGTH,
+    Counted,
+    MatchupOutlook,
+    OtherWeek,
+    Side,
+    assess,
+    gap,
+    side,
+)
 from sportstools.lineup.matchup_report import MatchupReport, TeamMatchup
 from sportstools.lineup.playoffs import (
     last_playoff_week,
@@ -46,6 +56,7 @@ from sportstools.lineup.race import (
     RaceWeek,
     Record,
     Score,
+    median_chance,
     race_odds,
     seeded_in_order,
     seeded_title,
@@ -56,6 +67,8 @@ from sportstools.places import Places
 from sportstools.projections.models import Schedule
 from sportstools.projections.nflverse import NflverseError
 from sportstools.projections.outlook import PlayerOutlook, Projector
+from sportstools.review.today import Today, league_today
+from sportstools.review.transactions import league_transactions
 from sportstools.sleeper import SleeperClient
 from sportstools.sleeper.lineup import (
     UNKNOWN_SLOT,
@@ -104,6 +117,7 @@ from sportstools.values.picks import (
 )
 from sportstools.values.report import TeamValues, ValuesReport, estimates_note
 from sportstools.values.worth import Ended, Later, LeagueValues, later_values, league_values
+from sportstools.waivers.history import past_claims, priority
 from sportstools.waivers.pool import (
     budget_left,
     free_agents,
@@ -440,6 +454,10 @@ def team_waivers(
         later=later,
         later_cap=context.later_cap,
         returns=returning(context, pool),
+        past=past_claims(
+            league_transactions(context.client, league, [context.week]), context.players
+        ),
+        priority=priority(rosters, mine),
     )
 
 
@@ -659,6 +677,65 @@ def with_picks(context: Week, team: TeamValues) -> TeamValues:
         return team
     valued = value_picks(picks.held_by(mine.roster_id), picks.teams, values.rates)
     return replace(team, picks=TeamPicks(valued, picks.missing))
+
+
+NO_VALUES = "This league has no values today, so its worth today is not shown."
+
+
+NO_CALENDAR = (
+    "The NFL's calendar cannot be read now, so what the players and picks are worth today is "
+    "not shown."
+)
+
+
+def not_under_way(season: int) -> str:
+    """Why a review of a past season has no worth today."""
+    return (
+        f"The {season} season is not the one under way, so what its players and picks are "
+        "worth today is not shown."
+    )
+
+
+@dataclass(frozen=True)
+class ReviewWeek:
+    """The week the worth today is read from in a review of the season under way."""
+
+    week: int
+    # Whether no week of the season is left, so that only the seasons after it count.
+    over: bool = False
+
+
+def review_week(now: WeekNow | PastWeek, season: int) -> ReviewWeek | str:
+    """The week a review of `season` reads the worth today from, or why it reads none.
+
+    The season under way reads it from this week, and the season just over, until the next
+    one begins, from its last week, as the values do then. A review of any other season has
+    none: what its players and picks are worth now is another season's business.
+    """
+    if isinstance(now, WeekNow) and not now.ahead:
+        return ReviewWeek(now.week) if now.season == season else not_under_way(season)
+    ended = now.season if isinstance(now, PastWeek) else now.season - 1
+    return ReviewWeek(LAST_WEEK, over=True) if ended == season else not_under_way(season)
+
+
+def review_worth(context: Week, entry: LeagueLineup) -> Today | str:
+    """What a league's players and rookie picks are worth today, for the draft and trade
+    reviews to set what happened against. Why there is none, where there is none: in a league
+    whose season is over and that is no dynasty league, nothing is left to count."""
+    team = team_values(context, entry)
+    if team.values is None:
+        return team.over or NO_VALUES
+    league = entry.league
+    picks = _rookie_picks(context, league, context.client.rosters(league.league_id))
+    if picks is None:
+        return league_today(team.values)
+    valued = value_picks(picks.picks, picks.teams, team.values.rates)
+    return league_today(team.values, valued, picks.missing)
+
+
+def review_worths(context: Week, lineups: Sequence[LeagueLineup]) -> dict[str, Today | str]:
+    """Each league's worth today, or why it has none, by league id."""
+    return {entry.league.league_id: review_worth(context, entry) for entry in lineups}
 
 
 def _held_by(roster: Roster) -> list[str]:
@@ -1056,15 +1133,16 @@ def _opponent_starters(league: League, theirs: Matchup) -> list[tuple[str, str |
     return starters
 
 
-def _no_matchup(entry: LeagueLineup) -> str | None:
+def _no_matchup(entry: LeagueLineup, *, best_ball: bool) -> str | None:
     """Why a team's matchup is not worth judging, before anything is read for it.
 
     A team with nobody to start, as start/sit and the alerts count players, has no players
-    to it either: a player on the reserve or taxi list cannot score this week.
+    to it either: a player on the reserve or taxi list cannot score this week. A best-ball
+    league is judged only when `best_ball` asks for it.
     """
     if entry.lineup is None:
         return matchup_report.NO_TEAM
-    if entry.league.settings.best_ball:
+    if entry.league.settings.best_ball and not best_ball:
         return matchup_report.BEST_BALL
     if not has_lineup_players(entry.lineup):
         return matchup_report.NO_PLAYERS
@@ -1121,7 +1199,12 @@ def _other_week(
 
 
 def team_matchup(  # noqa: PLR0911 - one return for each reason there is no chance to win
-    context: Week, entry: LeagueLineup, *, locked: bool = False, whole_round: bool = True
+    context: Week,
+    entry: LeagueLineup,
+    *,
+    locked: bool = False,
+    whole_round: bool = True,
+    starters_only: bool = False,
 ) -> TeamMatchup:
     """The chance to win a team's matchup this week, or why there is none.
 
@@ -1133,9 +1216,14 @@ def team_matchup(  # noqa: PLR0911 - one return for each reason there is no chan
     A team whose lineup decides nothing this week is skipped with start/sit's reason, by
     start/sit's rule, whether or not the week's games have kicked off: the league's season is
     over, or Sleeper lists no game for the team in a week of the league's playoffs.
+
+    In the regular season of a league that also plays each team against its median score,
+    the chance to win that game is worked out too, and a best-ball league is judged by each
+    team's best lineup of the week. `starters_only` leaves both out, for a caller that needs
+    only the starters set for the week: a best-ball league is then skipped.
     """
     league, lineup = entry.league, entry.lineup
-    skipped = _no_matchup(entry)
+    skipped = _no_matchup(entry, best_ball=not starters_only)
     if skipped is not None or lineup is None:
         return TeamMatchup(entry, skipped=skipped)
     kicked_off = _all_kicked_off(context)
@@ -1158,6 +1246,8 @@ def team_matchup(  # noqa: PLR0911 - one return for each reason there is no chan
     theirs = find_opponent(sides, mine) if mine else None
     if mine is None or theirs is None:
         return TeamMatchup(entry, skipped=matchup_report.NO_OPPONENT)
+    if league.settings.best_ball:
+        return _best_ball_team(context, entry, rosters, (mine, theirs), weeks, locked=to_skip)
     starters = _opponent_starters(league, theirs)
     their_ids = [player_id for _, player_id in starters if player_id is not None]
     if not their_ids:
@@ -1198,8 +1288,104 @@ def team_matchup(  # noqa: PLR0911 - one return for each reason there is no chan
     mine_only = {player_id: outlooks[player_id] for player_id in places(entry)}
     advice = advise(lineup, mine_only, now)
     outlook = assess(ours, advice, rival, now, scored, other, locked=kicked_off)
+    outlook = _with_median(context, league, rosters, outlook, wanted=not starters_only)
     median = bool(league.settings.league_average_match)
     return TeamMatchup(entry, outlook, median=median, unpaired=unpaired)
+
+
+def _with_median(
+    context: Week,
+    league: League,
+    rosters: Sequence[Roster],
+    outlook: MatchupOutlook,
+    *,
+    wanted: bool,
+) -> MatchupOutlook:
+    """The matchup with the chance to win the game against the median, as set and with the
+    start/sit changes, in the regular season of a league that plays one.
+
+    Every other team counts as its lineup is set this week, as the chance to make the
+    playoffs counts it, and yours as in the matchup. Outside such a week, or unless
+    `wanted`, the matchup is returned as it is.
+    """
+    roster = find_roster(rosters, context.user.user_id)
+    plays = league.settings.league_average_match and not in_playoffs(league, context.week)
+    if not wanted or not plays or roster is None:
+        return outlook
+    mine = roster.roster_id
+    names = team_names(context.client, league, rosters)
+    weeks = _LeagueWeeks(context, league, rosters, names)
+    pairs = weeks.pairs(context.week) or []
+    week = weeks.race_week(context.week, pairs)
+
+    def chance(team: Side) -> float:
+        scores = {**week.scores, mine: Score(team.points, team.spread)}
+        return median_chance(replace(week, scores=scores), mine)
+
+    later = chance(outlook.recommended) if outlook.recommended is not None else None
+    return replace(outlook, median=chance(outlook.mine), recommended_median=later)
+
+
+def _best_ball_team(  # noqa: PLR0913 - what `team_matchup` has read, passed on whole
+    context: Week,
+    entry: LeagueLineup,
+    rosters: Sequence[Roster],
+    sides: tuple[Matchup, Matchup],
+    weeks: tuple[tuple[int, ...], int] | None,
+    *,
+    locked: bool,
+) -> TeamMatchup:
+    """A team's matchup in a best-ball league, or why there is none.
+
+    The chance is for this week alone, so once every game of the week has kicked off
+    (`locked`) the week is left to Sleeper, as a round of one week is.
+    """
+    if locked:
+        return TeamMatchup(entry, skipped=matchup_report.LOCKED)
+    found = _best_ball_matchup(context, entry, rosters, sides, weeks)
+    return TeamMatchup(
+        entry,
+        found,
+        skipped=matchup_report.NO_RIVAL_PLAYERS if found is None else None,
+        median=bool(entry.league.settings.league_average_match),
+    )
+
+
+def _best_ball_matchup(
+    context: Week,
+    entry: LeagueLineup,
+    rosters: Sequence[Roster],
+    sides: tuple[Matchup, Matchup],
+    weeks: tuple[tuple[int, ...], int] | None,
+) -> MatchupOutlook | None:
+    """The chance to win a best-ball game, with each team scoring its best lineup of the week.
+
+    `sides` is your side of the week and your opponent's, and `weeks` the playoff round's
+    weeks when it lasts two. None when your opponent has no players who can score.
+    """
+    league, lineup = entry.league, entry.lineup
+    mine, theirs = sides
+    roster = next((found for found in rosters if found.roster_id == theirs.roster_id), None)
+    if lineup is None or roster is None:
+        return None
+    their_name = team_name(context.client, league, rosters, theirs.roster_id)
+    their_lineup = build_lineup(league, roster, context.players, their_name)
+    ids = [*places(entry), *roster.players]
+    outlooks = {
+        outlook.player_id: outlook
+        for outlook in context.projector.outlooks(
+            league, ids, context.players, context.season, context.week
+        )
+    }
+    scored = {**theirs.players_points, **mine.players_points}
+    ours = pool(lineup, outlooks, context.now, scored)
+    rival = pool(their_lineup, outlooks, context.now, scored)
+    if not rival.entries:
+        return None
+    found = best_ball(league.roster_slots.starting, ours, rival)
+    if weeks is not None:
+        found = replace(found, round_weeks=weeks[0])
+    return MatchupOutlook(ours, rival, found.chance, best_ball=found)
 
 
 def matchup_chances(
@@ -1208,14 +1394,23 @@ def matchup_chances(
     *,
     locked: bool = False,
     whole_round: bool = True,
+    starters_only: bool = False,
 ) -> MatchupReport:
     """The chance to win each team's matchup this week, and after every kickoff if `locked`.
 
     In a playoff round over two weeks the chance is for the round, unless `whole_round` is
-    False.
+    False. `starters_only` leaves out the game against the median and best-ball leagues, as
+    `team_matchup` says.
     """
     teams = [
-        team_matchup(context, entry, locked=locked, whole_round=whole_round) for entry in lineups
+        team_matchup(
+            context,
+            entry,
+            locked=locked,
+            whole_round=whole_round,
+            starters_only=starters_only,
+        )
+        for entry in lineups
     ]
     note = source_note(context.projector.source)
     return MatchupReport(
@@ -1646,5 +1841,7 @@ def exposure(
     A game on Monday night still rides on its starters once it has kicked off, so the
     matchups are read after every kickoff too.
     """
-    matchups = matchup_chances(context, lineups, locked=True, whole_round=False)
+    # It needs each team's starters this week alone, so neither the game against the median
+    # nor a best-ball league, which has no starters set, is worked out.
+    matchups = matchup_chances(context, lineups, locked=True, whole_round=False, starters_only=True)
     return tally(matchups, context.projector.dataset.schedule, bets)

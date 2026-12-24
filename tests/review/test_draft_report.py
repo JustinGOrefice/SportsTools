@@ -1,5 +1,7 @@
 """The draft review's wording, on made-up picks."""
 
+from collections.abc import Sequence
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -7,9 +9,13 @@ import pytest
 from sportstools.review.draft import Alternative, DraftSummary, GradedPick, Outcome, Pick
 from sportstools.review.draft_report import (
     CARRIED_OVER_NOTE,
+    KEEPER_NOTE,
+    LATER_KEEPER_NOTE,
+    NOT_VALUED,
     describe_alternative,
     describe_draft,
     hindsight_line,
+    keeper_note,
     label,
     late_line,
     ordinal,
@@ -18,10 +24,21 @@ from sportstools.review.draft_report import (
     spread_line,
     summary_lines,
     title,
+    today_basis,
+    today_cells,
+    today_line,
+    today_rows,
     trades_line,
 )
-from sportstools.review.draft_review import AUCTION, DraftReview, DraftsReview
-from sportstools.sleeper.models import Draft
+from sportstools.review.draft_review import AUCTION, DraftReview, DraftsReview, TeamDrafts
+from sportstools.review.today import DraftWorths, PickWorth
+from sportstools.sleeper.lineup import LeagueLineup
+from sportstools.sleeper.models import Draft, League
+from tests.fakes import league_json
+
+
+def league_json_model(**settings: Any) -> League:
+    return League.model_validate(league_json(settings=settings))
 
 
 def graded(
@@ -301,3 +318,112 @@ def test_a_pick_as_a_row_of_the_table() -> None:
     assert pick_row(graded("Unknown player 9", None, None)) == (
         "  1.05   Unknown player 9                  no statistics for his position"
     )
+
+
+def numbered(pick_no: int, name: str, **fields: Any) -> GradedPick:
+    """A graded pick with its own number in the draft."""
+    found = graded(name, **fields)
+    return replace(found, pick=replace(found.pick, pick_no=pick_no))
+
+
+def worthed(picks: Sequence[GradedPick], *worths: PickWorth, **fields: Any) -> DraftReview:
+    """A draft of `picks`, each on draft day against today."""
+    found = {pick.pick.pick_no: worth for pick, worth in zip(picks, worths, strict=True)}
+    return DraftReview(draft(), tuple(picks), summary(), worths=DraftWorths(found, **fields))
+
+
+def test_the_picks_on_draft_day_against_today_are_added_up() -> None:
+    picks = [numbered(1, "Wade Receiver"), numbered(2, "Flex Option"), numbered(3, "Spare")]
+    review = worthed(picks, PickWorth(40.0, 52.5), PickWorth(30.0, 10.0), PickWorth(5.0, 5.0))
+
+    assert today_line(review) == (
+        "On draft day your picks' places were worth 75.00, and the players are worth 67.50 "
+        "today: -7.50. The one that rose most was Wade Receiver (+12.50), and the one that "
+        "fell most was Flex Option (-20.00)."
+    )
+
+
+def test_only_the_picks_with_both_worths_are_added_up() -> None:
+    picks = [numbered(1, "Wade Receiver"), numbered(2, "Kept"), numbered(3, "Spare")]
+    review = worthed(picks, PickWorth(40.0, 52.5), PickWorth(None, 9.0), PickWorth(5.0, 6.0))
+
+    assert today_line(review) == (
+        "On draft day the places of 2 of your picks were worth 45.00, and the players are worth "
+        "58.50 today: +13.50. The one that rose most was Wade Receiver (+12.50)."
+    )
+
+
+def test_one_pick_on_draft_day_against_today() -> None:
+    review = worthed([numbered(1, "Wade Receiver")], PickWorth(40.0, 40.0))
+
+    assert today_line(review) == (
+        "On draft day your pick's place was worth 40.00, and the player is worth 40.00 today: "
+        "level."
+    )
+
+
+def test_picks_that_neither_rose_nor_fell() -> None:
+    picks = [numbered(1, "Wade Receiver"), numbered(2, "Flex Option")]
+    review = worthed(picks, PickWorth(40.0, 40.0), PickWorth(3.0, 3.0))
+
+    line = today_line(review)
+    assert line is not None
+    assert line.endswith("today: level.")
+
+
+def test_no_line_without_a_worth_today() -> None:
+    assert today_line(DraftReview(draft(), (graded(),), summary())) is None
+    assert today_line(worthed([numbered(1, "Gone")], PickWorth(10.0, None))) is None
+
+
+def test_how_draft_day_and_today_are_measured() -> None:
+    assert today_basis(DraftWorths({})) == (
+        "Today is what the player is worth over a replacement player for the rest of this "
+        "season, by the tool's values. Draft day is what the pick's place at the position is "
+        "worth today: the third running back taken is set against today's third most valuable "
+        "running back."
+    )
+    assert today_basis(DraftWorths({}, rookie=True, counts_later=True)) == (
+        "Today is what the player is worth over a replacement player for the rest of this "
+        "season and the seasons after it, by the tool's values. Draft day is what the rookies "
+        "taken with that number of pick went on to add, on the same scale."
+    )
+    assert today_basis(DraftWorths({}, counts_later=True, ended=True)).startswith(
+        "Today is what the player is worth over a replacement player in the seasons after this "
+        "one, by the tool's values."
+    )
+
+
+def test_a_pick_on_draft_day_against_today_as_cells() -> None:
+    pick = numbered(4, "Wade Receiver", traded_from="rival")
+    kept = numbered(5, "Old Hand", keeper=True)
+
+    assert today_cells(pick, PickWorth(26.65, 10.4), mark_trades=True) == (
+        "1.05*",
+        "Wade Receiver (WR)",
+        "26.65",
+        "10.40",
+        "-16.25",
+    )
+    assert today_cells(kept, PickWorth(None, None)) == (
+        "1.05",
+        "Old Hand (WR)",
+        "kept",
+        NOT_VALUED,
+        "",
+    )
+    assert today_cells(pick, PickWorth(None, 3.0))[2:] == ("", "3.00", "")
+    review = worthed([pick, kept], PickWorth(26.65, 10.4), PickWorth(None, None))
+    assert [row[0] for row in today_rows(review)] == ["1.05*", "1.05"]
+    assert today_rows(DraftReview(draft(), (pick,), summary())) == []
+
+
+def test_a_keeper_league_s_closing_note_says_what_draft_day_against_today_counts() -> None:
+    dynasty = LeagueLineup(league_json_model(type=2), None)
+    redraft = LeagueLineup(league_json_model(type=0), None)
+    later = worthed([numbered(1, "Wade Receiver")], PickWorth(1.0, 2.0), counts_later=True)
+    season = worthed([numbered(1, "Wade Receiver")], PickWorth(1.0, 2.0))
+
+    assert keeper_note(TeamDrafts(dynasty, (later,))) == LATER_KEEPER_NOTE
+    assert keeper_note(TeamDrafts(dynasty, (season,))) == KEEPER_NOTE
+    assert keeper_note(TeamDrafts(redraft, (later,))) is None

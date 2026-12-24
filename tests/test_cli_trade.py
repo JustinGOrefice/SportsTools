@@ -49,14 +49,14 @@ def test_a_trade_shows_what_it_does_for_both_teams(
 
     assert code == 0
     out = capsys.readouterr().out
-    assert out.splitlines()[:20] == [
+    assert out.splitlines()[:22] == [
         "Synthetic League (2026), week 15: Synthetic Squad",
         "  A trade with Rival Manager, counted over weeks 15 to 17.",
         "  You give Rush Carrier (RB, DAL).",
         "  You get Wire Wonder (WR, DET).",
         "  Worth making: it clearly adds points to your lineups.",
         "",
-        "  For you: +1.4 points, 67% to add points.",
+        "  For you: +2.2 points, 69% to add points.",
         (
             "    - Week 15: +3.8. In: Wire Wonder (WR, DET). Out: Rush Carrier (RB, DAL), "
             "Flex Option (WR, GB) [Questionable]."
@@ -66,13 +66,27 @@ def test_a_trade_shows_what_it_does_for_both_teams(
             "    - Week 17: +2.6. In: Wire Wonder (WR, DET). Out: Rush Carrier (RB, DAL), "
             "Flex Option (WR, GB) [Questionable]."
         ),
+        # Wire Wonder sits on the bench in week 16, where he fills in for a receiver who
+        # misses.
         (
-            "  For Rival Manager: -22.1 points, <1% to add points. By these projections it "
+            "    - Cover for injuries (+0.8): after the trade your lineups are expected to lose "
+            "0.8 points less over these weeks to starters who miss a game after this week, at "
+            "the chance that one does: 6% in week 16, rising to 9% by week 17. The figures "
+            "count it."
+        ),
+        (
+            "  For Rival Manager: -21.2 points, <1% to add points. By these projections it "
             "costs them."
         ),
         "    - Week 15: -13.5. In: Rush Carrier (RB, DAL). Out: Wire Wonder (WR, DET).",
         "    - Week 16: +5.0. In: Rush Carrier (RB, DAL).",
         "    - Week 17: -13.5. In: Rush Carrier (RB, DAL). Out: Wire Wonder (WR, DET).",
+        (
+            "    - Cover for injuries (+0.9): after the trade their lineups are expected to lose "
+            "0.9 points less over these weeks to starters who miss a game after this week, at "
+            "the chance that one does: 6% in week 16, rising to 9% by week 17. The figures "
+            "count it."
+        ),
         "",
         "  Value above a replacement player                    Value",
         "    Give   Rush Carrier (RB, DAL)                     +14.9",
@@ -104,12 +118,13 @@ def test_a_team_that_gets_more_players_than_it_can_hold_drops_one(
 
     assert code == 0
     out = capsys.readouterr().out
-    # Tad Ender has no slot of his own, and Last Man would start in week 16.
+    # Tad Ender has no slot of his own, and Last Man would start in week 16. Tad Ender
+    # costs a little only as the one who would fill in when two players miss.
     assert (
-        "    - Drop Tad Ender (TE, DET) to make room. Losing him costs your lineups nothing "
+        "    - Drop Tad Ender (TE, DET) to make room. Losing him costs your lineups 0.4 points "
         "over these weeks, which the figures count; nobody costs less."
     ) in out
-    assert "  For you: +18.4 points, >99% to add points." in out
+    assert "  For you: +18.1 points, >99% to add points." in out
     # The rival had open spots already, so the spot it frees counts no pickup.
     assert "    - The trade frees a roster spot. They have 5 open already" in out
 
@@ -158,7 +173,7 @@ def test_a_dynasty_trade_counts_the_next_seasons(
 
     assert code == 0
     out = capsys.readouterr().out
-    assert "  For you: +1.4 points, 67% to add points; +" in out
+    assert "  For you: +2.2 points, 69% to add points; +" in out
     assert "  Value above a replacement player                    Value    Later    Total" in out
     assert dynasty_note(2) in out
 
