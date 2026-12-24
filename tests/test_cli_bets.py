@@ -2178,8 +2178,12 @@ def test_a_main_spread_imported_without_its_closing_line_keeps_its_price_compare
     (relined,) = read_log(settings.bets_file)
     codes.append(bets("edit", "1", "--clear", "point"))
     said_lineless = capsys.readouterr().out.splitlines()[1:]
+    (lineless,) = read_log(settings.bets_file)
+    codes.append(bets("edit", "1", "--point", "-3"))
+    said_again = capsys.readouterr().out.splitlines()[1:]
+    (lined_again,) = read_log(settings.bets_file)
 
-    assert codes == [0, 0]
+    assert codes == [0, 0, 0]
     assert said == ["    Line: -3, in place of -6.5.", PRICE_ONLY, kept_row(settings)]
     assert (relined.closing_odds, relined.closing_point) == (-115, None)
     # There is no closing line to set either line against, so the prices alone are
@@ -2190,6 +2194,10 @@ def test_a_main_spread_imported_without_its_closing_line_keeps_its_price_compare
     assert value == closing_value(logged)
     # Without its line, the bet has none to compare whatever the close has.
     assert said_lineless[1] == LINELESS
+    assert closing_value(lineless) is None
+    # Given its line again, its prices are compared, where before they were not.
+    assert said_again == ["    Line: -3, in place of none.", PRICE_ONLY, kept_row(settings)]
+    assert closing_value(lined_again) == value
 
 
 @pytest.mark.parametrize(

@@ -12,8 +12,8 @@ on 2026-12-23. The book lists one closing line for each side, which is read what
 bet's line, and the bet's line is compared with it as the bet now has it
 (`closing.line_gain`), so a price the tool read gives what reading it again would. A price
 imported without its closing line has none to compare the bet's with, so only the prices
-are compared, before the correction and after. A bet's odds, stake, boost, time placed and
-note are not part of what the price was read for, so correcting one keeps it too.
+are compared. A bet's odds, stake, boost, time placed and note are not part of what the
+price was read for, so correcting one keeps it too.
 """
 
 from collections.abc import Callable

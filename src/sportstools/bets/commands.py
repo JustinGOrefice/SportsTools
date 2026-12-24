@@ -1252,7 +1252,7 @@ def _close_kept(changed: Bet) -> str:
         )
     if changed.closing_point is None:
         # Such as a price imported without its line: only the prices are compared
-        # (`closing.line_gain`), as before the correction.
+        # (`closing.line_gain`).
         return (
             f"Its closing price is kept, {ONE_LINE}, but it has no closing line to compare the "
             "line with, so only the prices are compared."
