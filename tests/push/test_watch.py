@@ -3932,6 +3932,33 @@ def test_a_wait_holds_into_the_next_week(store: Store) -> None:
     assert store.sent_tags(WAITS) == [wait_tag(laptop, MONDAY - LEAD + timedelta(days=7))]
 
 
+def test_a_wait_that_could_not_be_kept_is_kept_in_the_next_week(tmp_path: Path) -> None:
+    path = tmp_path / FILE_NAME
+    Store(path).save_device(PHONE, THURSDAY - timedelta(days=1))
+    watched(THURSDAY - LEAD, THURSDAY, Store(path))
+    Store(path).save_device(LAPTOP, SUNDAY_NIGHT)
+    # On Monday the laptop's push service asks, of its catch-up, to wait a week, and the store
+    # cannot keep what Monday's check sent, the wait among it.
+    flaky = FlakyStore(path, writes=1)
+    harness, services = pushed(MONDAY - LEAD, eastern(24, 12, 30), flaky)
+    this_week = WeekGames(2026, 15, SCHEDULE)
+    next_week = WeekGames(
+        2026, 16, Schedule([*SCHEDULE.games, Game(2026, 16, "NYG", "SEA", kickoff=eastern(24, 13))])
+    )
+    harness.week_at = lambda now: this_week if now < eastern(22, 12) else next_week
+    services.answers = {LAPTOP.endpoint: [busy("604800")]}
+
+    lines = harness.run()
+
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert checked[0].endswith("so the watch started again may send it again.")
+    # What week 15 could not keep is of no use in week 16, but for the wait, which holds into
+    # it: so week 16's alerts are not sent to the laptop, and its first check keeps the wait.
+    assert services.times(LAPTOP) == [MONDAY - LEAD]
+    laptop = device_name(LAPTOP.endpoint)
+    assert flaky.sent_tags(WAITS) == [wait_tag(laptop, MONDAY - LEAD + timedelta(days=7))]
+
+
 def test_a_new_notification_is_held_back_from_a_device_whose_push_service_asked_to_wait(
     store: Store,
 ) -> None:
@@ -4182,6 +4209,81 @@ def test_a_round_held_back_from_every_device_is_kept_as_owed(store: Store) -> No
     ]
     assert again.times(LAPTOP) == [LAPTOP_WAIT]
     assert owed_rows(store) == []
+
+
+def test_a_device_held_back_from_the_alerts_with_no_game_is_kept_as_having_had_them(
+    store: Store,
+) -> None:
+    store.save_device(PHONE, THURSDAY - timedelta(days=1))
+    store.save_device(LAPTOP, THURSDAY - timedelta(days=1))
+    # Before Thursday's check, the laptop's push service asked the digest watch to wait until
+    # 7:30.
+    later = THURSDAY - LEAD + timedelta(minutes=15)
+    store.save_sent(wait_tag(device_name(LAPTOP.endpoint), later), THURSDAY - LEAD)
+    harness, services = pushed(THURSDAY - LEAD, THURSDAY, store)
+
+    lines = harness.run()
+
+    # Both of Thursday's notifications are held back from it, so it is owed the empty slot,
+    # and counts as having had it from 7:15: at 7:30 it gets the copies, not a catch-up.
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert checked[1] == (
+        "Checked at Thu Dec 17, 7:30 PM EST, before the kickoff at Thu Dec 17, 8:15 PM EST: "
+        f"{AGAIN}\n"
+        f"{EMPTY_SLOT}\n"
+        "Sent to 1 device.\n"
+        f"A{AGAIN[1:]}\n"
+        f"{WITH_A_GAME}"
+        "Sent to 1 device."
+    )
+    assert services.times(LAPTOP) == [later, later]
+    assert kept_devices(store) == {
+        device_tag(2026, 15, device_name(PHONE.endpoint)): THURSDAY - LEAD,
+        device_tag(2026, 15, device_name(LAPTOP.endpoint)): THURSDAY - LEAD,
+    }
+
+
+def test_a_catch_up_held_back_from_every_device_it_is_for_is_kept_as_owed(store: Store) -> None:
+    harness = Harness(THURSDAY - LEAD, NOON + timedelta(minutes=2))
+    harness.store = store
+    # No device has notifications on at Thursday's check, and the phone turns them on on
+    # Friday. Before Sunday's noon check its push service asks the digest watch to wait until
+    # 12:15, so the round's notification and the catch-up are held back from it, and the
+    # watch is stopped at 12:02.
+    harness.answers = [Sent(NO_DEVICES), Sent(NO_DEVICES)]
+    harness.turned_on = [(FRIDAY, PHONE)]
+    asked = NOON - timedelta(hours=1)
+    waited = wait_tag(device_name(PHONE.endpoint), LAPTOP_WAIT)
+    harness.events = [(asked, lambda: store.save_sent(waited, asked))]
+
+    lines = harness.run()
+
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert checked[-1] == (
+        "Checked at Sun Dec 20, 12:00 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+        f"{QB_SLOT}\n"
+        f"{UNTIL_12_15}\n"
+        f"{SINCE}\n"
+        f"{EMPTY_SLOT}\n"
+        f"{UNTIL_12_15}"
+    )
+    # The empty slot, which reached no device on Thursday, is kept from noon, when the phone
+    # was owed it, as one the catch-up held.
+    assert store.sent_at(alert_tag(2026, 15, EMPTY_RB)) == NOON
+    assert store.sent_at(in_tag(2026, 15, "lineup-2026-15-missed", EMPTY_RB)) == NOON
+    again = watched(NOON + timedelta(minutes=3), EARLY_LATE, store)
+
+    # So the watch started again sends the phone both at 12:15, and the empty slot not again,
+    # as new, before the late games, with the starter whose game is Sunday night, which
+    # reached no device on Thursday and is not kept.
+    assert again.went() == [
+        ("1 lineup alert before Sun 1:00 PM EST", SUNDAY, to(PHONE)),
+        ("1 lineup alert for week 15", MONDAY, to(PHONE)),
+        ("1 lineup alert before Sun 4:05 PM EST", EARLY_LATE, to(PHONE)),
+    ]
+    assert [at for line, at in zip(again.lines, again.said_at, strict=True) if AGAIN in line] == [
+        LAPTOP_WAIT
+    ]
 
 
 class WaitsUnread(Store):

@@ -1001,6 +1001,24 @@ def test_a_wait_counts_from_when_the_push_service_answered(store: Store) -> None
     assert services.times(LAPTOP)[1:] == [DUE + timedelta(minutes=10)]
 
 
+def test_a_wait_that_could_not_be_kept_is_kept_in_the_next_week(tmp_path: Path) -> None:
+    # The store cannot keep the laptop's wait, a week long, nor what comes after it.
+    flaky = FlakyStore(tmp_path / FILE_NAME, writes=1, failing=WAITS)
+    harness, services = pushed(DUE, CHRISTMAS, flaky)
+    this_week, next_week = WeekGames(2026, 15, SCHEDULE), WeekGames(2026, 16, SCHEDULE)
+    harness.week_at = lambda now: this_week if now < eastern(22, 12) else next_week
+    services.answers = {LAPTOP.endpoint: [httpx.Response(429, headers={"Retry-After": "604800"})]}
+
+    lines = harness.run()
+
+    assert lines[1].endswith("so the watch started again may send it again.")
+    # What week 15 could not keep is of no use in week 16, but for the wait, which holds into
+    # it, and is kept when week 16's digest goes, at 10 AM on Christmas Day, after it ended.
+    assert services.times(LAPTOP) == [DUE, eastern(25, 10)]
+    until = DUE + timedelta(days=7)
+    assert flaky.sent_tags(WAITS) == [wait_tag(device_name(LAPTOP.endpoint), until)]
+
+
 def test_the_line_before_a_copy_says_how_many_devices_it_is_for(store: Store) -> None:
     harness, services = pushed(DUE, THURSDAY, store)
     services.answers = {
