@@ -4190,10 +4190,13 @@ Worth today in the reviews was built on 2026-12-24
 - **When.** The worth today is read from the projections of the week it is, as `values` reads
   them, for the season under way, or, until the next one begins, for the season just over. A
   review of any other season says that it has none.
+- **Weeks already played.** A rookie pick's draft-day worth counts his whole career, and his
+  worth today leaves out the weeks he has already played. That is as intended, as the owner
+  agreed on 2026-12-24: past weeks have no worth to come, so a pick is measured by what it
+  can still bring.
 
 Not done: the decision as it stood on draft day still needs a rating made before the season;
-a rookie's draft-day worth counts his whole career while today's leaves out the weeks already
-played; a renewed dynasty league is reviewed in its old league, whose picks Sleeper may not
+a renewed dynasty league is reviewed in its old league, whose picks Sleeper may not
 update after the renewal, which could not be checked before one; and the worth today is not
 kept, so nothing says how it moved since an earlier review.
 
