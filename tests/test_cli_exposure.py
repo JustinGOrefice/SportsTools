@@ -13,7 +13,7 @@ from sportstools.lineup.alerts import NO_GAME
 from sportstools.projections.sources import BASELINE
 from tests.bets.builders import bet
 from tests.fakes import LEAGUE_ID, FakeSleeper
-from tests.test_cli_matchups import FRIDAY, rival_dataset, with_rival
+from tests.test_cli_matchups import FRIDAY, best_ball_league, rival_dataset, with_rival
 
 # Week 15's synthetic games kick off at 18:00 UTC on Sunday 20 December 2026.
 SUNDAY = "2026-12-20T18:00:00+00:00"
@@ -154,3 +154,18 @@ def test_exposure_stops_at_a_bet_log_it_cannot_read(
     captured = capsys.readouterr()
     assert captured.out == ""
     assert captured.err.startswith("error: ")
+
+
+def test_exposure_leaves_out_a_best_ball_league_and_the_median_game(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # A best-ball league has no starters set, so nothing rides on them yet.
+    best_ball_league(sleeper)
+    leagues = sleeper.routes["/user/900000000000000001/leagues/nfl/2026"]
+    leagues[0]["settings"]["league_average_match"] = 1
+
+    assert run(sleeper, settings, "--league", "Synthetic") == 0
+
+    out = capsys.readouterr().out
+    assert f"Leagues left out\n  Synthetic League: {matchup_report.BEST_BALL}\n" in out
+    assert "top half" not in out
