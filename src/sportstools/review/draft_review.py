@@ -10,7 +10,7 @@ The command line calls this, and the web service can call the same function.
 
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import datetime
 
 from sportstools.projections.models import POSITIONS, Dataset
 from sportstools.review.draft import (
@@ -254,56 +254,68 @@ def _made(transaction: Transaction) -> int | None:
     return transaction.status_updated or transaction.created
 
 
-def rostered_before(client: SleeperClient, league: League, draft: Draft) -> frozenset[str]:
-    """Who was on the league's rosters as a draft began, in a league whose rosters carried
-    over into it from the season before.
+# Players who joined the league's rosters at one moment, in milliseconds since 1970, such as
+# the players an earlier draft took as it ended.
+Joined = tuple[int, Collection[str]]
 
-    The previous season's league, which Sleeper names, keeps its rosters as that season
-    left them. The renewed league's adds and drops that went through before the draft
-    began change them. They are looked for under the renewed league's week 1, the first
-    week Sleeper's transactions call takes, which is taken to list the moves made before the
-    season; that could not be checked on a renewed league. A trade moves a player between teams,
-    so it changes nobody's place on a roster. With no previous league, nobody is known to
-    have been rostered.
+
+def rostered_before(
+    client: SleeperClient, league: League, draft: Draft, earlier: Sequence[Joined] = ()
+) -> frozenset[str]:
+    """Who was on the league's rosters as a draft began.
+
+    In a league whose rosters carried over into it from the season before, the previous
+    season's league, which Sleeper names, keeps its rosters as that season left them. The
+    players `earlier` holds joined them at their moments, such as those a rookie draft held
+    before this one took. The renewed league's adds and drops that went through before the
+    draft began change them, in the order they and `earlier` came. The moves are looked for
+    under the renewed league's week 1, the first week Sleeper's transactions call takes,
+    which is taken to list the moves made before the season; that could not be checked on a
+    renewed league. A trade moves a player between teams, so it changes nobody's place on a
+    roster. With no previous league and nothing earlier, nobody is known to have been
+    rostered.
     """
-    if not carries_rosters_over(league) or league.previous_league_id is None:
-        return frozenset()
     found: set[str] = set()
-    for roster in client.rosters(league.previous_league_id):
-        found |= held_players(roster)
+    if carries_rosters_over(league) and league.previous_league_id is not None:
+        for roster in client.rosters(league.previous_league_id):
+            found |= held_players(roster)
     began = draft.start_time
-    if began is None:
-        return frozenset(found)
-    moves = [
-        move
+    if began is None or not (found or earlier):
+        return frozenset(found.union(*(players for _, players in earlier)))
+    # Each change as when it came, what it took off the rosters and what it put on them.
+    changes: list[tuple[int, Collection[str], Collection[str]]] = [
+        (moment, (), players) for moment, players in earlier
+    ]
+    changes += [
+        (made, move.drops, move.adds)
         for move in client.transactions(league.league_id, 1)
         if move.is_complete and (made := _made(move)) is not None and made < began
     ]
-    for move in sorted(moves, key=lambda move: _made(move) or 0):
-        found -= set(move.drops)
-        found |= set(move.adds)
+    for _, dropped, added in sorted(changes, key=lambda change: change[0]):
+        found -= set(dropped)
+        found |= set(added)
     return frozenset(found)
 
 
 def taken_earlier(
     draft: Draft, drafts: Sequence[Draft], picked: Mapping[str, Sequence[DraftPick]]
-) -> frozenset[str]:
-    """The players taken in the league's other finished drafts that ended before `draft`
-    began, such as a rookie draft held before a draft for veterans. They were on a team as it
-    began. Without a time for `draft`'s start, none is known to have come before it.
+) -> list[Joined]:
+    """The players taken in each of the league's other finished drafts that ended before
+    `draft` began, such as a rookie draft held before a draft for veterans, with when that
+    draft ended. Without a time for `draft`'s start, none is known to have come before it.
 
     `picked` holds each finished draft's picks, by its id.
     """
-    if draft.start_time is None:
-        return frozenset()
-    began = datetime.fromtimestamp(draft.start_time / 1000, UTC)
-    found: set[str] = set()
+    began = draft.start_time
+    if began is None:
+        return []
+    found: list[Joined] = []
     for other in drafts:
-        ended = other.ended
+        ended = other.last_picked or other.start_time
         if other.draft_id == draft.draft_id or ended is None or ended >= began:
             continue
-        found |= {pick.player_id for pick in picked.get(other.draft_id, ())}
-    return frozenset(found)
+        found.append((ended, {pick.player_id for pick in picked.get(other.draft_id, ())}))
+    return found
 
 
 def is_rookie_draft(draft: Draft, league: League) -> bool:
@@ -423,7 +435,7 @@ def review_team(  # noqa: PLR0913 - the worth today is optional and named
             rostered: frozenset[str] = frozenset()
             if worth is not None and not is_rookie_draft(board, league):
                 earlier = taken_earlier(board, drafts, picked)
-                rostered = rostered_before(client, league, board) | earlier
+                rostered = rostered_before(client, league, board, earlier)
             review = review_draft(
                 board,
                 picked[draft.draft_id],

@@ -1655,7 +1655,7 @@ Synthetic League (2026): Synthetic Squad
   draft of more than ten rounds, so is every player already on a team as it began: the
   previous season's rosters, changed by the adds and drops made before the draft, and the
   players any of the league's drafts that ended earlier took, such as a rookie draft held
-  before a draft for veterans. A player with no value today, such as one with no
+  before a draft for veterans and not dropped since. A player with no value today, such as one with no
   projection, is shown without one. The pick's line adds up the picks with both, and names
   the one that rose most and the one that fell most. Only the season under way has a worth
   today, or, until the next one begins, the season just over: a review of any other season

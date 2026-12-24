@@ -752,6 +752,25 @@ def test_only_drafts_that_ended_before_a_draft_began_count_as_earlier() -> None:
         DRAFT_ID: [DraftPick.model_validate(pick_json(1, "403", "WR"))],
     }
 
-    assert taken_earlier(draft, [draft, later, earlier], picked) == {"402"}
+    assert taken_earlier(draft, [draft, later, earlier], picked) == [(BEGAN - 10, {"402"})]
     unstarted = Draft.model_validate(draft_json())
-    assert taken_earlier(unstarted, [unstarted, earlier], picked) == frozenset()
+    assert taken_earlier(unstarted, [unstarted, earlier], picked) == []
+
+
+def test_a_player_an_earlier_draft_took_and_a_team_then_dropped_was_on_the_board(
+    sleeper: FakeSleeper,
+) -> None:
+    fake = carried_over(sleeper)
+    fake.routes[f"/league/{LEAGUE_ID}/transactions/1"] = [
+        # Dropped before the earlier draft took him: he joined a roster after it.
+        move("1", BEGAN - 300, drops={"501": 1}),
+        # Taken in the earlier draft, then cut before this one began.
+        move("2", BEGAN - 50, drops={"502": 2}),
+    ]
+    client = fake.client()
+    league = client.leagues(USER_ID, "2026")[0]
+    earlier = [(BEGAN - 100, {"501", "502", "503"})]
+
+    found = rostered_before(client, league, client.draft(DRAFT_ID), earlier)
+
+    assert found == {"301", "302", "501", "503"}
