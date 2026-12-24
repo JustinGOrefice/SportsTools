@@ -173,6 +173,26 @@ class Swap:
 
 
 @dataclass(frozen=True)
+class BestBall:
+    """The week's game in a best-ball league, where each team scores its best lineup of the week.
+
+    The scores are each team's best lineup over the draws `best_ball.py` plays the week out
+    with: their mean, and one standard deviation around it.
+    """
+
+    # The chance to win: the share of the draws in which the first team's best lineup scores
+    # more, a tie counting as half.
+    chance: float
+    points: float
+    spread: float
+    their_points: float
+    their_spread: float
+    # The weeks of a playoff round that lasts two, when this week is in one. The chance is
+    # for this week alone. Empty otherwise.
+    round_weeks: tuple[int, ...] = ()
+
+
+@dataclass(frozen=True)
 class MatchupOutlook:
     """The chance to win a week's matchup, with the lineup as set and as recommended."""
 
@@ -191,6 +211,14 @@ class MatchupOutlook:
     other: OtherWeek | None = None
     # Whether every game of the week has kicked off, so the lineup can no longer change.
     locked: bool = False
+    # The chance to win the game against the league's median score, as set and with the
+    # start/sit changes, in a league that plays one. None outside one, and in the playoffs.
+    median: float | None = None
+    recommended_median: float | None = None
+    # In a best-ball league: the scores of each team's best lineup. `mine` and `opponent`
+    # then hold every player who can score, `chance` is for the best lineups and there are
+    # no changes or swaps, because Sleeper sets the lineup itself.
+    best_ball: BestBall | None = None
 
     @property
     def best(self) -> Side:
