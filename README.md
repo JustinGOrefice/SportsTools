@@ -2013,7 +2013,11 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   One team's moneyline and spread count as the less likely of the two, which wins only
   when the other does. The favourite's moneyline with the underdog's spread, a win by less
   than the points, is counted as unlinked from the props: `scripts/narrow_win_prop.py`
-  found its links with them no better than none.
+  found its links with them no better than none. `scripts/prop_link.py`,
+  `scripts/prop_parlay_check.py` and `scripts/narrow_win_prop.py` ran while nflverse's
+  schedules named the Rams, Chargers and Raiders by their old names, which put some of
+  those teams' players on the wrong side of their games; `ROADMAP.md`, Phase 7, says what
+  that moves.
   The tool grows them from the best parlays of a leg fewer, so a longer one is the best it
   found, not every one there is. Five legs take longer to work out, so they are ranked on
   a rougher chance first and the best three of each game are worked out in full. Six legs

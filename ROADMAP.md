@@ -2440,7 +2440,12 @@ Player props were added to the two-leg list the same day too
   season median carries noise a book's line would not, which tends to make a link look
   smaller than it is. So the figures are more likely too small than too large, which for
   the positive links means the fair chance is, if anything, cautious. They are for the
-  regulars a book posts lines for, and other sports were not measured.
+  regulars a book posts lines for, and other sports were not measured. They also ran while
+  nflverse's schedules named the Rams STL to 2015, the Chargers SD to 2016 and the Raiders
+  OAK to 2019, so those teams' players counted as the visitors in their own home games, as
+  they did in `scripts/prop_parlay_check.py`'s checks below; `scripts/narrow_win_prop.py`'s
+  check below counted them as the underdog's whenever their team was favoured. "Teams that
+  have moved", in Phase 7, says what that moves.
 - **What is listed.** A parlay boost on two legs whose `markets` name player props pairs
   each measured prop with its game's total and with each side (moneyline or spread),
   beside the pairs above, and lists the best pair from each game. A prop needs its
