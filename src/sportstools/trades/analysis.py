@@ -311,7 +311,17 @@ def analyze_trade(  # noqa: PLR0913 - the optional arguments are named
     played = weeks[0].week if started else None
     counted = list(weeks) if played is None else _from_next_week(weeks)
     later = values.later() if values.counts_later else None
-    found = _Found(counted, now, later, free_agents, returns or {}, limits, values, listed)
+    found = _Found(
+        counted,
+        now,
+        later,
+        free_agents,
+        returns or {},
+        limits,
+        values,
+        listed,
+        this_week=weeks[0].week if weeks else None,
+    )
     return TradeAnalysis(
         weeks=tuple(week.week for week in counted),
         yours=found.side(yours, theirs, trade),
@@ -443,9 +453,13 @@ class _Found:
         limits: Limits,
         values: LeagueValues,
         listed: Mapping[str, PlayerOutlook],
+        *,
+        this_week: int | None = None,
     ) -> None:
-        # The weeks as given, which the waiver targets prepare for themselves.
+        # The weeks as given, which the waiver targets prepare for themselves, and the week
+        # whose injury report is known, which they may start after.
         self.given = list(weeks)
+        self.this_week = this_week
         self.weeks = counted_weeks(weeks, returns) if weeks else ()
         self.now = now
         self.counts_later = later is not None
@@ -607,6 +621,7 @@ class _Found:
             # The first target is the best move for the roster as it is: the rest are not
             # needed.
             most=1,
+            this_week=self.this_week,
         )
         return advice.targets[0] if advice.targets else None
 

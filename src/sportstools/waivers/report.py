@@ -80,17 +80,27 @@ ROLE_NOTE = (
     "player is being added. Check the news on the most-added players."
 )
 
+# How a player's worth as cover for an injury is counted.
+COVER_NOTE = (
+    "In each week after this one, a quarterback, running back, receiver or tight end in your "
+    "lineup misses his game about 1 time in 18 a week ahead and about 1 in 4 three months "
+    "ahead, whatever the reason, as measured on past seasons. A move's points count what "
+    "your bench saves when that happens, so a drop who would fill in costs points and a "
+    "pickup who would sit can add them. Two starters missing the same week are counted one "
+    "at a time, and kickers, defenses and defensive players are not counted as cover."
+)
+
 # Sleeper asks for the credit in the last line wherever its trending data is shown.
 NOTES = (
     "A target's points are the expected points the move adds to your best lineup over the "
-    "weeks shown. The moves fit on your roster together: each is counted with the moves above "
-    "it made first, so no two drop the same player or fill the same open roster spot, and a "
-    "move that no longer adds points once they are made is left out.",
+    "weeks shown, counting what your bench saves when a starter misses a game. The moves "
+    "fit on your roster together: each is counted with the moves above it made first, so no "
+    "two drop the same player or fill the same open roster spot, and a move that no longer "
+    "adds points once they are made is left out.",
     "The percentage is the probability that the move adds points. A move within 5 percentage "
     "points of 50% is left out, except a stash in a dynasty league, so no move is a normal "
     "result.",
-    "A dropped player's worth as cover for an injury is not counted, so look at the drop "
-    "before you make it.",
+    COVER_NOTE,
     "A bid is a rule of thumb from the size of the gain this season: at most half of the "
     "budget you have left, or all of it in the league's last week, since Sleeper resets the "
     "budget each season. Each move's bid is from your whole budget, so together they can "

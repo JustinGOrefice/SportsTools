@@ -27,7 +27,7 @@ up in. When the player coming in only fits a slot another starter holds, that st
 moves, and the move is recorded with the change it makes room for.
 """
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
@@ -228,11 +228,38 @@ def best_starters(
     It follows the same rules as `advise` and costs far less, for callers that compare many
     versions of a roster. None marks a slot nobody available can fill.
     """
+    return _Plan(lineup, outlooks, now).lineup()
+
+
+def best_starters_without(
+    lineup: TeamLineup,
+    outlooks: Mapping[str, PlayerOutlook],
+    now: datetime,
+    absent: Callable[[Candidate], bool],
+) -> tuple[tuple[Candidate | None, ...], dict[str, tuple[Candidate | None, ...]]]:
+    """The recommended starter for each slot, and the best lineup without each starter that
+    `absent` picks, by player id.
+
+    Each lineup without a starter is the one `best_starters` gives for the team without
+    him, at less cost, since the team's players are judged once. A starter who stays in his
+    slot because his game has started or he has no projection is never picked.
+    """
     plan = _Plan(lineup, outlooks, now)
-    return tuple(
-        plan.candidates[plan.chosen[index]] if index in plan.chosen else None
-        for index in range(len(plan.slots))
-    )
+    full = plan.lineup()
+    fixed = set(plan.fixed.values())
+    options = plan._options(fillers=True)
+    keep = {index: candidate.player_id for index, candidate in plan.current.items()}
+    without = {}
+    for candidate in full:
+        if candidate is None or candidate.player_id in fixed or not absent(candidate):
+            continue
+        player_id = candidate.player_id
+        chosen = plan._solve(
+            [option for option in options if option.player_id != player_id],
+            {index: other for index, other in keep.items() if other != player_id},
+        )
+        without[player_id] = plan.lineup(chosen)
+    return full, without
 
 
 def _outlook(player: LineupPlayer, outlooks: Mapping[str, PlayerOutlook]) -> PlayerOutlook:
@@ -376,6 +403,15 @@ class _Plan:
             for player_id, arrival in self._arrivals.items()
             for move in arrival.moves
         }
+
+    def lineup(self, chosen: Mapping[int, str] | None = None) -> tuple[Candidate | None, ...]:
+        """The starter for each slot, of the best lineup or of `chosen`. None marks a slot
+        nobody fills."""
+        chosen = self.chosen if chosen is None else chosen
+        return tuple(
+            self.candidates[chosen[index]] if index in chosen else None
+            for index in range(len(self.slots))
+        )
 
     def _eligible(self, candidate: Candidate) -> frozenset[int]:
         """The open slots a player may fill: those for his position, and the one he is in."""

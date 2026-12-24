@@ -1016,17 +1016,19 @@ made-up players:
 ```
 Synthetic League (2026), week 15: Synthetic Squad
   Waiver targets for weeks 15 to 17
-    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): +16.3 points, >99% to add points
+    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): +16.1 points, >99% to add points
          - Suggested bid: $27 of the $63 you have left.
          - Week 15: starts at FLEX for a projected 18.5 points, and Flex Option leaves your lineup (+8.7).
          - Week 17: starts at FLEX for a projected 18.5 points, and Flex Option leaves your lineup (+7.5).
          - Dropping Tad Ender costs your lineup nothing in these weeks.
-    2. Add Spare Back (RB, GB), drop Flex Option (WR, GB) [Questionable]: +7.1 points, >99% to add points
-         - Suggested bid: $11 of the $63 you have left.
+         - Cover for injuries (-0.2): with this move your bench saves 0.2 points less over these weeks when a starter misses a game after this week, at the chance that one does: 6% in week 16, rising to 9% by week 17. The total counts it.
+    2. Add Spare Back (RB, GB), drop Flex Option (WR, GB) [Questionable]: +5.1 points, 89% to add points
+         - Suggested bid: $8 of the $63 you have left.
          - Counted with move 1 made first.
          - Week 15: starts at RB for a projected 8.5 points, and Rush Carrier leaves your lineup (+3.5).
          - Week 17: starts at RB for a projected 8.5 points, and Rush Carrier leaves your lineup (+3.5).
          - Dropping Flex Option costs your lineup nothing in these weeks.
+         - Cover for injuries (-2.0): with this move your bench saves 2.0 points less over these weeks when a starter misses a game after this week, at the chance that one does: 6% in week 16, rising to 9% by week 17. The total counts it.
          - Trending on Sleeper: added 2,600 times in the last 24 hours.
   Most added on Sleeper and free in this league
     New Signing (RB, KC): 700 adds in the last 24 hours. He has no projection.
@@ -1109,8 +1111,27 @@ Synthetic League (2026), week 15: Synthetic Squad
   suggested on points he may not score, and the reason gives the week he went on injured
   reserve, the first week he may play and his chance to be back by the last week shown.
   Any other free agent ruled out by injury is not suggested for this season.
-- A dropped player's worth as cover for an injury, and his worth next season in a keeper
-  league, are not counted, so look at the drop before you make it.
+- **A player's worth as cover for an injury** counts. In each week after this one, every
+  quarterback, running back, receiver and tight end in the best lineup has a chance of
+  missing his game, whatever the reason: 5.5% a week ahead, 8.7% two weeks ahead, rising to
+  26.5% fourteen weeks ahead. When one misses, the best lineup without him takes his place,
+  so a bench player who would fill in saves points. A move's points count what it changes
+  in those savings: a drop who would fill in costs his worth as cover, a pickup who would
+  only sit can be worth adding for it, and a pickup who starts counts his own chance of
+  missing. The reasons say what cover adds or costs. For a pickup who would only sit, the
+  percentage is the chance that a starter he would fill in for misses a game and he then
+  outscores whoever fills in now, so it is low though the move is listed. This week has no
+  such chance, since
+  its injury report says who is ruled out. The chances were measured with
+  `scripts/cover_chance.py` on nflverse's weekly statistics, snap counts and injury
+  reports: starters who played in a week and were not listed out or doubtful before it,
+  and whether they had an offensive snap in each later game. Fitted on 2012 to 2020, they
+  expected 5,186 of the later games in 2021 to 2025 to be missed, and 5,001 were; the
+  chances kept are those of 2012 to 2025 together. Two starters missing the same week are
+  counted one at a time, and kickers, defenses and defensive players are not counted as
+  cover.
+- A dropped player's worth next season in a keeper league is not counted, so look at the
+  drop before you make it.
 - A team with no players gets no targets. In a league that drops a team each week, Sleeper
   shows a team that is out without players, and such a team can claim nobody.
 
