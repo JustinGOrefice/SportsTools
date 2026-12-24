@@ -648,6 +648,40 @@ def test_a_429_that_asks_for_no_time_is_kept_as_a_wait_until_the_next_try(store:
     ]
 
 
+# With no Retry-After too, whose wait ends at the next try.
+@pytest.mark.parametrize(
+    ("retry_after", "said", "minutes"),
+    [
+        ("900", "at Thu Dec 17, 5:30 PM EST, as its push service asked.", 15),
+        (None, "in 5 minutes.", 5),
+    ],
+)
+def test_with_a_clock_that_reads_parts_of_a_second_a_wait_ends_at_the_try_it_names(
+    store: Store, retry_after: str | None, said: str, minutes: int
+) -> None:
+    # As the real clock does: the digest goes a quarter of a second past 5:15.
+    start = DUE + timedelta(milliseconds=250)
+    harness, services = pushed(start, THURSDAY, store)
+    headers = {} if retry_after is None else {"Retry-After": retry_after}
+    services.answers = {LAPTOP.endpoint: [httpx.Response(429, headers=headers)]}
+
+    lines = harness.run()
+
+    # The wait ends on a whole second, as the store keeps it, so the copy goes then, and is
+    # not held back again at a try a second before it.
+    until = DUE + timedelta(minutes=minutes, seconds=1)
+    assert lines[1].endswith(f"Tried again for 1 device {said}")
+    assert [line for line in lines if "again, for" in line] == [
+        (
+            f"The week 15 digest at Thu Dec 17, 5:{15 + minutes} PM EST, before the first "
+            "kickoff at Thu Dec 17, 8:15 PM EST, again, for 1 device whose push service could "
+            f"not take it:\n{DIGEST}\nSent to 1 device."
+        ),
+    ]
+    assert services.times(LAPTOP) == [start, until]
+    assert store.sent_tags(WAITS) == [wait_tag(device_name(LAPTOP.endpoint), until)]
+
+
 def test_a_429_that_asks_for_no_time_leaves_a_later_wait_the_alerts_watch_kept_as_it_is(
     store: Store,
 ) -> None:

@@ -88,6 +88,7 @@ from sportstools.push.watch import (
     wait_prefix,
     wait_tag,
     weeks_waits,
+    whole,
     why,
 )
 from sportstools.push.webpush import Subscription
@@ -154,6 +155,12 @@ def _reached(write: Write) -> bool:
     if write.sent is None or tag.startswith(WAITS):
         return False
     return f"-{OWED}-" not in tag and not tag.endswith(f"-{WAITED}")
+
+
+def _soon(now: datetime) -> datetime:
+    """The next try after one at `now`: RETRY on, rounded up to a whole second, as a wait
+    `ready_after` gives is, so a 429 that asks for no time leaves a wait that ends then."""
+    return whole(now + RETRY)
 
 
 def _joined(*parts: str) -> str:
@@ -541,7 +548,7 @@ class DigestWatch:
         ways: dict[tuple[bool, str], int] = {}
         waited = False
         for device in failed:
-            ready = ready_after(now, late, waits[device]) if device in waits else now + RETRY
+            ready = ready_after(now, late, waits[device]) if device in waits else _soon(now)
             way = self._way(ready, first, now)
             ways[way] = ways.get(way, 0) + 1
             paid = self._owe(name, device, ready, first, now)
@@ -596,7 +603,7 @@ class DigestWatch:
         service, as `held_back` takes it. That its push service asked for the time, only when
         the wait ends after the next try, as `_way` says it: one a 429 that asks for no time
         asked for, of either watch, ends by then."""
-        asked = until > now + RETRY
+        asked = until > _soon(now)
         if until < first:
             return True, f" until {when(until, now.tzinfo)}{', as {its} asked' if asked else ''}"
         if asked:
@@ -607,7 +614,7 @@ class DigestWatch:
         """What comes of the digest for a device that did not get it now, and may be sent it
         at `ready`: whether it is tried again, and when or why not, as the end of a sentence
         with `{its}` for whose push service, as `fate` takes it."""
-        asked = ready > now + RETRY
+        asked = ready > _soon(now)
         if ready < first:
             if asked:
                 return True, f" at {when(ready, now.tzinfo)}, as {{its}} asked"

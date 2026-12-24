@@ -3454,6 +3454,42 @@ def test_a_wait_counts_from_when_the_push_service_answered(store: Store) -> None
     ]
 
 
+# With no Retry-After too, whose wait ends at the next try.
+@pytest.mark.parametrize(
+    ("retry_after", "said", "minutes"),
+    [
+        ("900", "at Sun Dec 20, 12:15 PM EST, as its push service asked.", 15),
+        (None, "in 5 minutes.", 5),
+    ],
+)
+def test_with_a_clock_that_reads_parts_of_a_second_a_wait_ends_at_the_try_it_names(
+    store: Store, retry_after: str | None, said: str, minutes: int
+) -> None:
+    both_watched(store)
+    # As the real clock does: the noon check is a quarter of a second past noon.
+    start = NOON + timedelta(milliseconds=250)
+    harness, services = pushed(start, SUNDAY, store)
+    services.answers = {LAPTOP.endpoint: [busy(retry_after)]}
+
+    lines = harness.run()
+
+    # The wait ends on a whole second, as the store keeps it, so the try it names comes then,
+    # and the laptop is not held back again at a try a second before it.
+    until = NOON + timedelta(minutes=minutes, seconds=1)
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert checked[0].endswith(f"Not sent to 1: {SLOW_DOWN}. Tried again for 1 device {said}")
+    assert checked[1:] == [
+        (
+            f"Checked at Sun Dec 20, 12:{minutes:02} PM EST, before the kickoff at Sun Dec 20, "
+            f"1:00 PM EST: {AGAIN}\n"
+            f"{QB_SLOT}\n"
+            "Sent to 1 device."
+        ),
+    ]
+    assert services.times(LAPTOP) == [start, until]
+    assert store.sent_tags(WAITS) == [wait_tag(device_name(LAPTOP.endpoint), until)]
+
+
 def test_a_device_whose_push_service_asks_to_wait_past_the_kickoff_is_not_sent_it(
     store: Store,
 ) -> None:

@@ -509,12 +509,20 @@ def known_waits(
     return waits
 
 
+def whole(moment: datetime) -> datetime:
+    """A time rounded up to a whole second, as the store keeps it. Each time a watch keeps
+    for a device, and each try it counts from one, is whole, so the time it keeps in memory
+    is the one it reads back from the store: with the clock's parts of a second, a device
+    would be held back again at the try its wait ends, until a second later."""
+    return datetime.fromtimestamp(math.ceil(moment.timestamp()), moment.tzinfo)
+
+
 def ready_after(now: datetime, late: timedelta, wait: timedelta | None) -> datetime:
     """When a device whose push service asked the watch to wait at a try at `now` may be sent
     a copy: at the first try, RETRY apart from `now`, that is no sooner than `wait`, counted
     from `late` after `now`, when the send was over, and at the next try when it asked for no
-    time."""
-    return now + max(math.ceil((late + (wait or timedelta(0))) / RETRY), 1) * RETRY
+    time. Rounded up to a whole second (`whole`), as the next try is."""
+    return whole(now + max(math.ceil((late + (wait or timedelta(0))) / RETRY), 1) * RETRY)
 
 
 @dataclass(frozen=True)
@@ -535,8 +543,9 @@ class _Try:
 
     @property
     def soon(self) -> datetime:
-        """When the next try is: RETRY from now."""
-        return self.now + RETRY
+        """When the next try is: RETRY from now, rounded up to a whole second (`whole`), as
+        the wait a 429 that asks for no time leaves is."""
+        return whole(self.now + RETRY)
 
     @property
     def another(self) -> bool:
@@ -967,11 +976,12 @@ class AlertWatch:
         return " ".join(held_back(way, len(names)) for way, names in devices.items())
 
     def _ready(self, owed: Owed, now: datetime) -> datetime:
-        """When what a device is owed may be tried next, after a try at `now`: RETRY on, or,
-        when its push service asked the watch to wait past `now`, then, sooner or later, so a
-        round's check in between, which sends it nothing, does not put it off."""
+        """When what a device is owed may be tried next, after a try at `now`: RETRY on, as
+        the next try is (`_Try.soon`), or, when its push service asked the watch to wait past
+        `now`, then, sooner or later, so a round's check in between, which sends it nothing,
+        does not put it off."""
         wait = self._waits.get(owed.device, now)
-        return wait if wait > now else now + RETRY
+        return wait if wait > now else whole(now + RETRY)
 
     def _tried_next(self, owed: Owed, at: _Try) -> datetime:
         """When what a device is owed is tried next, after this try: when its push service
