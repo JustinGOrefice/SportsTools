@@ -3791,16 +3791,20 @@ with today's code with the old names and the new:
   setting that fits best, with the range that fits about as well:
   - The usage model over 2013 to 2026 went from 1.00 (0.97 to 1.03) to 1.01 (0.98 to 1.04)
     under half-point scoring, and stayed 0.98 (0.95 to 1.02) with no points. On 2013 to 2019
-    alone it went from 1.02 (0.97 to 1.07) to 1.04 (0.99 to 1.10). The 2016 to 2026 and 2020
-    to 2026 fits moved by less than 0.01. Each of these ranges still holds 0.99.
-  - With a full point for each reception the model went from 1.02 to 1.03, with 0.99 to 1.06
-    about as good both ways. But that range starts just above 0.99, at 0.991 with the old
-    names and 0.995 with the new, so with either the backtest says these calls would have
-    fitted better with wider spreads. The 2026-12-17 run above found a range that held 0.99,
-    so what moved it out is what has changed since in the code or the data, not these teams,
-    which take it a little further. The check above said a run over more seasons that puts
-    one scoring outside the range would justify a separate setting; this run has the same
-    seasons. What to do about it is the owner's decision.
+    alone it went from 1.02 (0.97 to 1.07) to 1.04 (0.99 to 1.10) under half-point scoring,
+    and stayed 1.01 (0.96 to 1.07) with no points. The 2016 to 2026 and 2020 to 2026 fits
+    moved by less than 0.01. Each of these ranges still holds 0.99.
+  - With a full point for each reception the model over 2013 to 2026 went from 1.02 to 1.03,
+    with 0.99 to 1.06 about as good both ways. But that range starts just above 0.99, at
+    0.991 with the old names and 0.995 with the new, so with either the backtest says these
+    calls would have fitted better with wider spreads. The 2026-12-17 run above found a range
+    that held 0.99, so over these seasons what moved it out is what has changed since in the
+    code or the data, not these teams, which take it a little further. On 2013 to 2019 alone
+    the model went from 1.03 (0.99 to 1.08) to 1.04 (0.99 to 1.10), and there it is these
+    teams that move the range off 0.99: it starts at 0.986 with the old names and 0.992 with
+    the new. The check above said a run over more seasons that puts one scoring outside the
+    range would justify a separate setting; this run has the same seasons. What to do about
+    it is the owner's decision.
   - The baseline over 2013 to 2026 went from 1.07 (1.04 to 1.11) to 1.08 (1.04 to 1.12) under
     half-point scoring, stayed 1.09 (1.05 to 1.13) with no points, and went from 1.08 (1.04
     to 1.11) to 1.08 (1.05 to 1.12) with a full point. Over 2016 to 2026 it went from 1.06

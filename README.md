@@ -2676,12 +2676,14 @@ Projections against results, for players projected for 5 points or more
   the setting still fits. The same line gives the setting that would fit best and the
   range around it. Change a setting only when it falls outside that range on a run over
   many seasons. Those runs left out the Rams' players to 2015, the Chargers' to 2016 and
-  the Raiders' to 2019 (see **Which seasons** below). Run again with them, the model's best
-  setting on the 2013 to 2019 seasons under half-point scoring went from 1.02 to 1.04, and
-  every other fit over several seasons moved by 0.01 or less. Each range still held its
-  setting, apart from the model's with a full point for each reception: with today's code
-  that range starts just above 0.99, with those players or without them (ROADMAP.md,
-  Phase 7).
+  the Raiders' to 2019 (see **Which seasons** below). With today's code, replayed without
+  those players and then with them, the model's best setting under half-point scoring went
+  from 1.00 to 1.01 over the 2013 to 2026 seasons and from 1.02 to 1.04 over 2013 to 2019,
+  where with a full point for each reception it went from 1.03 to 1.04. The other fits run
+  again over several seasons moved by 0.01 or less. Every range held its setting either
+  way, apart from the model's with a full point: over 2013 to 2026 that range starts just
+  above 0.99 with those players or without them, and over 2013 to 2019 it does once they
+  are counted (ROADMAP.md, Phase 7).
 - **The gaps behind the confident calls.** A call is confident when the starter is
   projected well ahead of the other player. For the calls stated at 80% or more, the
   backtest compares that projected gap with the gap the two players finished with. When
