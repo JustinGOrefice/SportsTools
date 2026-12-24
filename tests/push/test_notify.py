@@ -286,17 +286,21 @@ def test_a_device_whose_push_service_takes_no_more_for_now_says_how_long_to_wait
     assert "made-up" not in repr(sent)
 
 
-def test_a_503_asks_the_watch_to_wait_only_with_a_retry_after(store: Store) -> None:
+@pytest.mark.parametrize("status", [503, 406])
+def test_a_503_or_a_406_asks_the_watch_to_wait_only_with_a_retry_after(
+    store: Store, status: int
+) -> None:
     store.save_device(PHONE, NOW)
     store.save_device(LAPTOP, NOW)
-    services = PushServices(phone=503, laptop=503)
+    services = PushServices(phone=status, laptop=status)
     services.headers = {LAPTOP.endpoint: {"Retry-After": "120"}}
 
     sent = notifier(store, services).send(NOTE, timedelta(hours=1))
 
     # Both are to send it to again, and the laptop alone no sooner than 2 minutes on, as
-    # with a 429, as the owner chose on 2026-12-22.
-    unavailable = "its push service answered HTTP 503"
+    # with a 429: for a 503 as the owner chose on 2026-12-22, and for a 406 as Microsoft's
+    # page on its push service's answers says.
+    unavailable = f"its push service answered HTTP {status}"
     assert sent == Sent(
         f"Not sent: {unavailable}; {unavailable}.",
         again=True,

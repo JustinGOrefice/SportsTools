@@ -15,7 +15,7 @@ each device is dealt with as the lineup alerts deal with one, as the owner chose
 alone, or with the others owed it, at those tries until it has it: the same notification the
 devices were first sent, held until the week's last kickoff. One whose push service refused
 it for good (HTTP 400, 401, 403 or 413) is not sent it again, and one whose push service
-asked the watch to wait (HTTP 429, or 503 with a Retry-After) is sent it no sooner than
+asked the watch to wait (HTTP 429, or 503 or 406 with a Retry-After) is sent it no sooner than
 asked, rounded up to a try, or, when that is not before the first kickoff, not at all, and
 the line says so. A device that turned notifications off (HTTP 404 or 410) is taken out of
 the store, and the devices that had it get nothing more.
@@ -36,13 +36,15 @@ owed is kept before the digest, so a store that fails between them leaves the wa
 again to send it twice, not to lose it. A digest that reached no device and is owed to none,
 as one every push service refused, is not kept, so a watch started again before the first
 kickoff sends it again; but one that a device's push service asked to wait past the first
-kickoff is, so that device is not sent it sooner. A watch started after a week's first
+kickoff is, under a tag of its own, so that device is not sent it sooner, and the line says
+nothing more is sent for the week, not that it was sent. A watch started after a week's first
 kickoff leaves that week's digest out. With no key, the command line gives the watch no
 store, so it only prints the digest and leaves what was kept as it is.
 """
 
 import math
 from collections.abc import Callable, Collection, Iterable, Sequence
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from sportstools.promos.report import when
@@ -80,8 +82,11 @@ DEFAULT_LEAD = timedelta(hours=3)
 # The week's digest, built at the time given. None when there is nothing to send.
 Build = Callable[[WeekGames, datetime], Notification | None]
 
-# What the tags of the devices a digest is owed to say they are, after the digest's own.
+# What the tags of the devices a digest is owed to say they are, after the digest's own, and
+# what the tag of one that reached no device, while a device's push service asked to wait past
+# the first kickoff, says it is.
 OWED = "owed"
+WAITED = "waited"
 
 
 def span(lead: timedelta) -> str:
@@ -104,6 +109,30 @@ def owed_tag(name: str, device: str, ready: datetime) -> str:
     then the device's name and when it may be sent it next, in seconds since 1970, rounded
     up, as in `digest-2026-15-owed-3f2a9c41d07e5b68-1797546000`."""
     return f"{owed_prefix(name, device)}{math.ceil(ready.timestamp())}"
+
+
+def waited_tag(name: str) -> str:
+    """The tag the digest named `name` is kept by when it reached no device but a device's
+    push service asked to wait past the first kickoff, as in `digest-2026-15-waited`: so a
+    watch started again sends it to no device again, and does not say it was sent."""
+    return f"{name}-{WAITED}"
+
+
+@dataclass(frozen=True)
+class Kept:
+    """What the store keeps of a week's digest: when it reached a device, if it did, and
+    whether it is kept as one that reached none while a device's push service asked to wait
+    past the first kickoff."""
+
+    sent: datetime | None = None
+    waited: bool = False
+
+
+def _reached(write: Write) -> bool:
+    """Whether a write keeps that a digest reached a device: its own tag, not one of what a
+    device is owed nor `waited_tag`'s."""
+    tag = write.tag
+    return write.sent is not None and f"-{OWED}-" not in tag and not tag.endswith(f"-{WAITED}")
 
 
 def _joined(*parts: str) -> str:
@@ -196,7 +225,7 @@ class DigestWatch:
         name = tag(games.season, games.week)
         zone = now.tzinfo
         try:
-            sent = self._read(name)
+            kept = self._read(name)
         except StoreError as error:
             self._tell(
                 f"What was sent cannot be read now ({why(error)}), so it is read again in "
@@ -204,14 +233,14 @@ class DigestWatch:
             )
             return RETRY
         first = times[0]
-        over = None if self._owed and first > now else self._over(games, sent, first, now)
+        over = None if self._owed and first > now else self._over(games, kept, first, now)
         if over is not None:
             return self._wait(over)
         start = first - self._lead
         moment = min(self._owed.values()) if self._owed else max(start, self._retry_at or start)
         if moment <= now:
             if self._owed:
-                self._send_again(games, first, times[-1], now, kept=sent is not None)
+                self._send_again(games, first, times[-1], now, kept=kept)
             else:
                 self._send_digest(games, first, times[-1], now)
             self._announced = None
@@ -224,14 +253,14 @@ class DigestWatch:
         )
         return min(moment - now, RECHECK)
 
-    def _over(
-        self, games: WeekGames, sent: datetime | None, first: datetime, now: datetime
-    ) -> str | None:
+    def _over(self, games: WeekGames, kept: Kept, first: datetime, now: datetime) -> str | None:
         """Why nothing more is sent of the week's digest, with no device owed it before the
-        first kickoff, or None while it is still to be sent."""
-        if sent is not None:
-            return f"The week {games.week} digest was sent at {when(sent, now.tzinfo)}."
-        if tag(games.season, games.week) in self._done:
+        first kickoff, or None while it is still to be sent. It was sent only if it reached a
+        device: one kept as reached by none, as when one device's push service refused it
+        and another's asked to wait past the first kickoff, was not."""
+        if kept.sent is not None:
+            return f"The week {games.week} digest was sent at {when(kept.sent, now.tzinfo)}."
+        if kept.waited or tag(games.season, games.week) in self._done:
             return f"Nothing more is sent for week {games.week}."
         if first <= now:
             return f"The first game of week {games.week} has kicked off, so its digest is left out."
@@ -258,11 +287,11 @@ class DigestWatch:
             self._say(line)
             self._announced = line
 
-    def _read(self, name: str) -> datetime | None:
-        """When the digest was sent, as the store keeps it, after adding the devices it is
-        owed to, once a week. Raises StoreError."""
+    def _read(self, name: str) -> Kept:
+        """What the store keeps of the digest, after adding the devices it is owed to, once a
+        week. Raises StoreError."""
         if self._store is None:
-            return None
+            return Kept()
         if self._unread:
             prefix = f"{name}-{OWED}-"
             for kept in self._store.sent_tags(prefix):
@@ -270,7 +299,10 @@ class DigestWatch:
                 if found is not None:
                     self._owed[found[0]] = found[1]
             self._unread = False
-        return self._store.sent_at(name)
+        sent = self._store.sent_at(name)
+        if sent is not None:
+            return Kept(sent)
+        return Kept(waited=self._store.sent_at(waited_tag(name)) is not None)
 
     def _heading(self, games: WeekGames, first: datetime, now: datetime) -> str:
         zone = now.tzinfo
@@ -311,13 +343,13 @@ class DigestWatch:
             self._say(f"{said} {self._later(name, first, now)}")
             return
         self._built = built
-        self._say(_joined(said, self._settle(name, first, now, sent, failed, kept=False)))
+        self._say(_joined(said, self._settle(name, first, now, sent, failed, kept=Kept())))
 
     def _send_again(
-        self, games: WeekGames, first: datetime, last: datetime, now: datetime, *, kept: bool
+        self, games: WeekGames, first: datetime, last: datetime, now: datetime, *, kept: Kept
     ) -> None:
         """Send the digest again to the devices it is owed to that may be sent it now, to
-        them alone, or say why not. `kept` says whether the store keeps it as sent."""
+        them alone, or say why not. `kept` is what the store keeps of it."""
         name = tag(games.season, games.week)
         due = [device for device, ready in self._owed.items() if ready <= now]
         heading = self._heading(games, first, now)
@@ -370,7 +402,7 @@ class DigestWatch:
         lead: str,
         here: Sequence[str],
         *,
-        kept: bool,
+        kept: Kept,
     ) -> Notification | None:
         """The digest built anew for the devices in `here`, which it is owed to, as by a watch
         started again since it went, or None, having said why it is not sent them now."""
@@ -407,16 +439,18 @@ class DigestWatch:
         sent: Sent,
         failed: Collection[str],
         *,
-        kept: bool,
+        kept: Kept,
     ) -> str:
         """After the digest went to devices, or could not go to those in `failed`: owe it to
         each device in `failed` until the first try no sooner than its push service asked,
         if that is before the first kickoff, and pay each that is not. A copy's other devices
         are paid by `_send_again`, and the first send owes no device anything before it. Keep
-        that, and that it was sent once it reached a device, or a device's push service asked
-        to wait past the first kickoff, unless the store keeps that already (`kept`): kept as
-        owed to none, the digest would go again to that device, sooner than asked, from a
-        watch started again. What to say of it after the send's own words."""
+        that, and that it was sent once it reached a device, unless the store keeps that
+        already (`kept`). One that reached none while a device's push service asked to wait
+        past the first kickoff is kept too, under a tag of its own (`waited_tag`), so the
+        line after says it was not sent: kept as owed to none, the digest would go again to
+        that device, sooner than asked, from a watch started again. What to say of it after
+        the send's own words."""
         late = self._clock() - now
         waits = {device_name(endpoint): wait for endpoint, wait in sent.busy}
         ways: dict[tuple[bool, str], int] = {}
@@ -433,8 +467,13 @@ class DigestWatch:
                 waited = waited or device in waits
         # Kept after what devices are owed, so a store that fails between them leaves the
         # digest to go twice, not to be lost to a device.
-        held = any(write.tag == name for write in self._unkept)
-        writes = [Write(name, now)] if (sent.reached or waited) and not (kept or held) else []
+        held = {write.tag for write in self._unkept}
+        writes = []
+        if sent.reached:
+            if kept.sent is None and name not in held:
+                writes = [Write(name, now)]
+        elif waited and not (kept.sent or kept.waited or {name, waited_tag(name)} & held):
+            writes = [Write(waited_tag(name), now)]
         self._end(name)
         fates = " ".join(fate(way, count) for way, count in ways.items())
         return _joined(fates, refusal(len(sent.refused)), self._keep(writes))
@@ -476,13 +515,14 @@ class DigestWatch:
         error = flush(self._store, self._unkept)
         if error is None:
             return ""
-        if any(write.sent is not None and f"-{OWED}-" not in write.tag for write in self._unkept):
+        if any(_reached(write) for write in self._unkept):
             return (
                 f"It cannot be kept as sent ({why(error)}), so the watch started again may send "
                 "it again."
             )
         # None of what is held is the digest's own row, so what cannot be kept is what a device
-        # is owed: that it is owed it, that it has it, or a later wait.
+        # is owed: that it is owed it, that it has it, a later wait, or, for one that reached
+        # no device, that a push service asked to wait past the first kickoff.
         return (
             f"What the devices are owed cannot be kept ({why(error)}), so the watch started "
             "again may send a device the digest again, or sooner than its push service asked."

@@ -13,7 +13,7 @@ import pytest
 from sportstools.projections.models import Game, Schedule
 from sportstools.projections.nflverse import NflverseError
 from sportstools.push.digest import LEAGUES_PAGE, tag
-from sportstools.push.digest_watch import DEFAULT_LEAD, DigestWatch, owed_tag, span
+from sportstools.push.digest_watch import DEFAULT_LEAD, DigestWatch, owed_tag, span, waited_tag
 from sportstools.push.notify import Notification, Notifier, Sent
 from sportstools.push.watch import WeekGames, device_name, expires
 from sportstools.push.webpush import PushKey, Subscription
@@ -509,6 +509,7 @@ NEXT_AT_5_20 = (
     "PM EST."
 )
 SENT_AT_5_15 = f"The week 15 digest was sent at Thu Dec 17, 5:15 PM EST. {WAITING}"
+NOTHING_MORE = f"Nothing more is sent for week 15. {WAITING}"
 
 
 def test_a_device_whose_push_service_could_not_take_it_gets_it_again_alone(store: Store) -> None:
@@ -669,17 +670,59 @@ def test_a_watch_started_again_sends_no_device_asked_to_wait_past_the_first_kick
         PHONE.endpoint: [httpx.Response(403)],
         LAPTOP.endpoint: [httpx.Response(429, headers={"Retry-After": "14400"})],
     }
-    first.run()
-    # It is kept as sent all the same.
-    assert store.sent_at("digest-2026-15") == DUE
+    lines = first.run()
+
+    # It is kept all the same, under a tag of its own, and neither line says it was sent.
+    assert lines[-1] == NOTHING_MORE
+    assert store.sent_at("digest-2026-15") is None
+    assert store.sent_at(waited_tag("digest-2026-15")) == DUE
     harness, again = pushed(DUE + timedelta(minutes=10), THURSDAY, store)
 
     lines = harness.run()
 
     # So a watch started again, as a deploy does, sends neither device it before the
     # kickoff: not the laptop sooner than its push service asked, nor the phone again.
-    assert lines[1:] == [SENT_AT_5_15]
+    assert lines[1:] == [NOTHING_MORE]
     assert again.requests == []
+
+
+def test_a_digest_kept_as_reaching_no_device_is_kept_as_sent_once_a_copy_reaches_one(
+    store: Store,
+) -> None:
+    harness, services = pushed(DUE, THURSDAY, store)
+    # The laptop's push service asks to wait 4 hours, past the first kickoff, and the
+    # phone's cannot take it now: it reaches no device at 5:15, and the phone at 5:20.
+    services.answers = {
+        PHONE.endpoint: [httpx.Response(500)],
+        LAPTOP.endpoint: [httpx.Response(429, headers={"Retry-After": "14400"})],
+    }
+
+    lines = harness.run()
+
+    assert store.sent_at(waited_tag("digest-2026-15")) == DUE
+    assert store.sent_at("digest-2026-15") == DUE + timedelta(minutes=5)
+    assert lines[-1] == f"The week 15 digest was sent at Thu Dec 17, 5:20 PM EST. {WAITING}"
+
+
+def test_a_digest_kept_as_reaching_no_device_that_cannot_be_kept_says_what_may_come_of_it(
+    tmp_path: Path,
+) -> None:
+    flaky = FlakyStore(tmp_path / FILE_NAME, writes=1, failing=waited_tag("digest-2026-15"))
+    harness, services = pushed(DUE, DUE + timedelta(minutes=2), flaky)
+    services.answers = {
+        PHONE.endpoint: [httpx.Response(403)],
+        LAPTOP.endpoint: [httpx.Response(429, headers={"Retry-After": "14400"})],
+    }
+
+    lines = harness.run()
+
+    # It reached no device, so the line does not say it cannot be kept as sent.
+    assert lines[1].endswith(
+        "What the devices are owed cannot be kept (the store at /data could not be used "
+        "(OperationalError)), so the watch started again may send a device the digest again, "
+        "or sooner than its push service asked."
+    )
+    assert flaky.sent_at(waited_tag("digest-2026-15")) is None
 
 
 def test_a_wait_counts_from_when_the_push_service_answered(store: Store) -> None:

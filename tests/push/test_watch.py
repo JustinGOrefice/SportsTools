@@ -2305,48 +2305,119 @@ def test_what_is_fixed_before_the_next_try_is_not_sent_again(store: Store) -> No
     assert owed_rows(store) == []
 
 
-def test_what_a_device_could_not_take_before_a_round_waits_for_the_next_rounds_check(
+def test_what_a_device_could_not_take_before_a_round_is_tried_every_5_minutes_after_it(
     store: Store,
 ) -> None:
     store.save_device(PHONE, THURSDAY - timedelta(days=1))
     store.save_device(LAPTOP, THURSDAY - timedelta(days=1))
     harness = Harness(THURSDAY - LEAD, SUNDAY)
     harness.store = store
-    # The laptop's push service cannot take a notification until Sunday morning.
-    harness.down = {LAPTOP.endpoint: NOON - timedelta(hours=1)}
+    # The laptop's push service cannot take a notification until 9 PM on Thursday.
+    harness.down = {LAPTOP.endpoint: THURSDAY + timedelta(minutes=45)}
 
     lines = harness.run()
 
     checked = [line for line in lines if line.startswith("Checked")]
-    # Thursday from 7:15 to 8:10, and Sunday at noon.
-    assert len(checked) == 13
-    # At Thursday's last try, the empty slot is of use until Monday, so it waits for Sunday's
-    # check, and the alerts with a game are of no more use.
+    # Thursday from 7:15 to 8:10, from the kickoff to 9:00, and Sunday at noon.
+    assert len(checked) == 12 + 10 + 1
+    # At Thursday's last try, the empty slot is of use until Monday, so it is tried again in
+    # 5 minutes all the same, and the alerts with a game are of no more use.
     assert checked[11] == (
         "Checked at Thu Dec 17, 8:10 PM EST, before the kickoff at Thu Dec 17, 8:15 PM EST: "
         f"{AGAIN}\n"
         f"{EMPTY_SLOT}\n"
-        f"Not sent: {BUSY}. Tried again for 1 device at the next check.\n"
+        f"Not sent: {BUSY}. Tried again for 1 device in 5 minutes.\n"
         f"A{AGAIN[1:]}\n"
         f"{WITH_A_GAME}"
         f"Not sent: {BUSY}. Not sent to 1 device before this kickoff."
     )
+    # After the kickoff, a try for it alone, before the next kickoff, every 5 minutes.
     assert checked[12] == (
-        "Checked at Sun Dec 20, 12:00 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
-        f"{QB_SLOT}\n"
-        "Sent to 2 devices.\n"
-        f"A{AGAIN[1:]}\n"
+        "Checked at Thu Dec 17, 8:15 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+        f"{AGAIN}\n"
+        f"{EMPTY_SLOT}\n"
+        f"Not sent: {BUSY}. Tried again for 1 device in 5 minutes."
+    )
+    assert checked[21] == (
+        "Checked at Thu Dec 17, 9:00 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+        f"{AGAIN}\n"
         f"{EMPTY_SLOT}\n"
         "Sent to 1 device."
     )
+    # A try for what is owed alone sends none of a round's own, which waits for its check.
+    assert checked[22] == (
+        "Checked at Sun Dec 20, 12:00 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+        f"{QB_SLOT}\n"
+        "Sent to 2 devices."
+    )
     # Under the tag it had on Thursday, and held until Monday's kickoff as then.
     thursday = f"{THURSDAY_TAG}-week-{int((THURSDAY - LEAD).timestamp())}"
-    assert harness.went()[-1] == ("1 lineup alert for week 15", MONDAY, to(LAPTOP))
-    assert harness.tagged()[-1] == (thursday, to(LAPTOP))
+    assert harness.went()[-2] == ("1 lineup alert for week 15", MONDAY, to(LAPTOP))
+    assert harness.tagged()[-2] == (thursday, to(LAPTOP))
     assert owed_rows(store) == []
 
 
-def test_what_a_device_is_owed_in_the_weeks_last_round_waits_for_no_check(
+def test_a_catch_up_a_device_could_not_take_is_tried_between_rounds_with_a_new_devices(
+    store: Store,
+) -> None:
+    store.save_device(PHONE, THURSDAY - timedelta(days=1))
+    watched(THURSDAY - LEAD, THURSDAY, store)
+    store.save_device(LAPTOP, FRIDAY)
+    harness = Harness(NOON, SUNDAY + timedelta(hours=3))
+    harness.store = store
+    # The laptop's push service cannot take a notification until 2 PM on Sunday, and the
+    # tablet turns notifications on at 1:30.
+    harness.down = {LAPTOP.endpoint: SUNDAY + timedelta(hours=1)}
+    harness.turned_on = [(SUNDAY + timedelta(minutes=30), TABLET)]
+
+    lines = harness.run()
+
+    checked = [line for line in lines if line.startswith("Checked")]
+    # At the last try before the kickoff, the laptop's catch-up is tried again in 5 minutes,
+    # and the round's alert with a game is of no more use.
+    assert checked[11].endswith(
+        f"{AGAIN}\n{QB_SLOT}\nNot sent: {BUSY}. Not sent to 1 device before this kickoff.\n"
+        f"A{AGAIN[1:]}\n{EMPTY_SLOT}\nNot sent: {BUSY}. Tried again for 1 device in 5 minutes."
+    )
+    # Between rounds, at the try at 1:30, the tablet is caught up too; at 2:00 the laptop has
+    # it, and nothing more is tried before the late games' check.
+    assert checked[18:] == [
+        (
+            "Checked at Sun Dec 20, 1:30 PM EST, before the kickoff at Sun Dec 20, 4:05 PM EST: "
+            f"the {FOR_ONE}\n"
+            f"{EMPTY_SLOT}\n"
+            "Sent to 1 device.\n"
+            f"A{AGAIN[1:]}\n"
+            f"{EMPTY_SLOT}\n"
+            f"Not sent: {BUSY}. Tried again for 1 device in 5 minutes."
+        ),
+        *[
+            (
+                f"Checked at Sun Dec 20, 1:{minute} PM EST, before the kickoff at Sun Dec 20, "
+                f"4:05 PM EST: {AGAIN}\n{EMPTY_SLOT}\nNot sent: {BUSY}. Tried again for 1 "
+                "device in 5 minutes."
+            )
+            for minute in range(35, 60, 5)
+        ],
+        (
+            "Checked at Sun Dec 20, 2:00 PM EST, before the kickoff at Sun Dec 20, 4:05 PM EST: "
+            f"{AGAIN}\n"
+            f"{EMPTY_SLOT}\n"
+            "Sent to 1 device."
+        ),
+        (
+            "Checked at Sun Dec 20, 3:05 PM EST, before the kickoff at Sun Dec 20, 4:05 PM EST: "
+            "nothing to send."
+        ),
+    ]
+    missed = [devices for tag, devices in harness.tagged() if tag.endswith("-missed")]
+    # At noon, at the 11 tries to 12:55, and at the 13 from 1:00 to 2:00, with the tablet's.
+    assert missed.count(to(LAPTOP)) == 1 + 11 + 13
+    assert missed.count(to(TABLET)) == 1
+    assert owed_rows(store) == []
+
+
+def test_what_a_device_is_owed_in_the_weeks_last_round_is_tried_until_its_last_kickoff(
     store: Store,
 ) -> None:
     store.save_device(PHONE, THURSDAY - timedelta(days=1))
@@ -2362,13 +2433,18 @@ def test_what_a_device_is_owed_in_the_weeks_last_round_waits_for_no_check(
     lines = harness.run()
 
     checked = [line for line in lines if line.startswith("Checked")]
-    assert len(checked) == 12
-    # The empty slot is of use until the later game, but no check comes before it.
+    # The empty slot is of use until the later game, so it is tried after the round's first
+    # kickoff too, every 5 minutes until the later one: from 6:30 to 7:25, and 7:30 to 8:10.
+    assert len(checked) == 12 + 9
+    assert checked[11].endswith(f"Not sent: {BUSY}. Tried again for 1 device in 5 minutes.")
+    assert checked[12].startswith(
+        "Checked at Mon Dec 21, 7:30 PM EST, before the kickoff at Mon Dec 21, 8:15 PM EST: "
+    )
     assert checked[-1] == (
-        "Checked at Mon Dec 21, 7:25 PM EST, before the kickoff at Mon Dec 21, 7:30 PM EST: "
+        "Checked at Mon Dec 21, 8:10 PM EST, before the kickoff at Mon Dec 21, 8:15 PM EST: "
         f"{AGAIN}\n"
         f"{EMPTY_SLOT}\n"
-        f"Not sent: {BUSY}. Not sent to 1 device, since no check is left this week."
+        f"Not sent: {BUSY}. Not sent to 1 device before this kickoff."
     )
     assert owed_rows(store) == []
 
@@ -2718,19 +2794,25 @@ def test_a_watch_started_again_after_a_kickoff_sends_only_what_is_still_of_use(
 
     lines = harness.run()
 
-    # The empty slot is of use until Monday, so the laptop is sent it with the round's own.
-    # Thursday's alerts with a game, though their players' games are still to come, are of
-    # no more use as Thursday's, and are taken out.
-    assert lines[2] == (
-        "Checked at Sun Dec 20, 12:00 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
-        f"{QB_SLOT}\n"
-        "Sent to 2 devices.\n"
-        f"A{AGAIN[1:]}\n"
-        f"{EMPTY_SLOT}\n"
-        "Sent to 1 device."
-    )
+    # The empty slot is of use until Monday, so the laptop is sent it at once, alone, before
+    # the round's check. Thursday's alerts with a game, though their players' games are still
+    # to come, are of no more use as Thursday's, and are taken out.
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert checked == [
+        (
+            "Checked at Sun Dec 20, 11:59 AM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+            f"{AGAIN}\n"
+            f"{EMPTY_SLOT}\n"
+            "Sent to 1 device."
+        ),
+        (
+            "Checked at Sun Dec 20, 12:00 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+            f"{QB_SLOT}\n"
+            "Sent to 2 devices."
+        ),
+    ]
     thursday = f"{THURSDAY_TAG}-week-{int((THURSDAY - LEAD).timestamp())}"
-    assert harness.tagged() == [(SUNDAY_TAG, to(PHONE, LAPTOP)), (thursday, to(LAPTOP))]
+    assert harness.tagged() == [(thursday, to(LAPTOP)), (SUNDAY_TAG, to(PHONE, LAPTOP))]
     assert owed_rows(store) == []
 
 
@@ -2827,18 +2909,22 @@ def test_while_the_lineups_cannot_be_read_at_a_last_try_the_line_says_what_is_ow
 
     lines = harness.run()
 
-    # The empty slot waits for Sunday's check, and the alerts with a game are of no more use,
-    # in one sentence, as both are the laptop's.
+    # The empty slot is tried again in 5 minutes, after the kickoff, and the alerts with a
+    # game are of no more use, in one sentence, as both are the laptop's.
     checked = [line for line in lines if line.startswith("Checked")]
-    assert checked[-1] == (
+    assert checked[-2] == (
         "Checked at Thu Dec 17, 8:10 PM EST, before the kickoff at Thu Dec 17, 8:15 PM EST: "
         "the lineups cannot be read now (Sleeper answered 503). Of what 1 device is owed, part "
-        "is tried again at the next check, and part is not sent before this kickoff."
+        "is tried again in 5 minutes, and part is not sent before this kickoff."
+    )
+    assert checked[-1].startswith(
+        "Checked at Thu Dec 17, 8:15 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
+        f"{AGAIN}\n{EMPTY_SLOT}\n"
     )
     assert len(owed_rows(store)) == 1
 
 
-def test_while_the_lineups_cannot_be_read_at_the_weeks_last_try_nothing_owed_waits(
+def test_while_the_lineups_cannot_be_read_at_the_last_rounds_last_try_what_is_owed_waits(
     store: Store,
 ) -> None:
     store.save_device(PHONE, THURSDAY - timedelta(days=1))
@@ -2852,24 +2938,32 @@ def test_while_the_lineups_cannot_be_read_at_the_weeks_last_try_nothing_owed_wai
 
     lines = harness.run()
 
+    # What the laptop is owed is of use until the later game, so it is tried after the
+    # round's first kickoff, until the later one.
     checked = [line for line in lines if line.startswith("Checked")]
-    assert checked[-1] == (
+    assert checked[11] == (
         "Checked at Mon Dec 21, 7:25 PM EST, before the kickoff at Mon Dec 21, 7:30 PM EST: "
-        "the lineups cannot be read now (Sleeper answered 503). What 1 device is owed is not "
-        "sent, since no check is left this week."
+        "the lineups cannot be read now (Sleeper answered 503). What 1 device is owed is tried "
+        "again in 5 minutes."
+    )
+    assert checked[-1] == (
+        "Checked at Mon Dec 21, 8:10 PM EST, before the kickoff at Mon Dec 21, 8:15 PM EST: "
+        f"{AGAIN}\n"
+        f"{EMPTY_SLOT}\n"
+        f"Not sent: {BUSY}. Not sent to 1 device before this kickoff."
     )
     assert owed_rows(store) == []
 
 
 def laptop_owed_thursdays(store: Store) -> None:
     """The phone and the laptop, with notifications on since before the week, and a watch
-    on Thursday whose notifications the laptop's push service cannot take, so on Sunday the
-    laptop is owed the empty slot."""
+    on Thursday, stopped after the kickoff's try, whose notifications the laptop's push
+    service cannot take, so on Sunday the laptop is owed the empty slot."""
     store.save_device(PHONE, THURSDAY - timedelta(days=1))
     store.save_device(LAPTOP, THURSDAY - timedelta(days=1))
     first = Harness(THURSDAY - LEAD, THURSDAY)
     first.store = store
-    first.down = {LAPTOP.endpoint: THURSDAY}
+    first.down = {LAPTOP.endpoint: SUNDAY}
     first.run()
 
 
@@ -3243,11 +3337,13 @@ def test_a_device_whose_push_service_asks_to_wait_past_the_kickoff_is_not_sent_i
 
 
 # What the line says of a device whose push service asked, at Thursday's check, to wait
-# until after the round's kickoff, for the alerts with no game and the alerts with a game.
-FIRST_CHECK_FROM = (
-    "Tried again for 1 device at the first check from Thu Dec 17, 9:15 PM EST, as its push "
-    "service asked."
+# until after the round's kickoff, for the alerts with no game, tried then, between rounds,
+# and the alerts with a game.
+AFTER_THE_KICKOFF = (
+    "Tried again for 1 device at Thu Dec 17, 9:15 PM EST, as its push service asked."
 )
+# When that is.
+THURSDAY_9_15 = THURSDAY + timedelta(hours=1)
 PAST_THE_KICKOFF = "Not sent to 1 device before this kickoff."
 THURSDAY_7_30 = "Tried again for 1 device at Thu Dec 17, 7:30 PM EST, as its push service asked."
 
@@ -3262,9 +3358,9 @@ THURSDAY_7_30 = "Tried again for 1 device at Thu Dec 17, 7:30 PM EST, as its pus
             (THURSDAY_7_30, THURSDAY_7_30),
             [THURSDAY - timedelta(minutes=45), THURSDAY - timedelta(minutes=45), NOON],
         ),
-        # The other way round, the 2 hours hold for both: the empty slot goes after Sunday's
-        # new alert at noon, and the alerts with a game not at all.
-        (["900", "7200"], (FIRST_CHECK_FROM, PAST_THE_KICKOFF), [NOON, NOON]),
+        # The other way round, the 2 hours hold for both: the empty slot goes at 9:15, after
+        # the kickoff, and the alerts with a game not at all. Sunday's new alert goes at noon.
+        (["900", "7200"], (AFTER_THE_KICKOFF, PAST_THE_KICKOFF), [THURSDAY_9_15, NOON]),
     ],
 )
 def test_of_two_waits_a_push_service_asked_for_the_latest_holds(
@@ -3334,8 +3430,8 @@ def test_a_watch_started_again_keeps_to_the_latest_wait(store: Store) -> None:
     ("second", "fate", "times"),
     [
         # A 429 that asks for no time asks for no wait of its own, so the 2 hours it asked for
-        # before hold: the empty slot goes after Sunday's new alert at noon.
-        (None, PAST_THE_KICKOFF, [NOON, NOON]),
+        # before hold: the empty slot goes at 9:15, after the kickoff.
+        (None, PAST_THE_KICKOFF, [THURSDAY_9_15, NOON]),
         # One that asks for none of it is the latest wait, which holds.
         (
             "0",
@@ -3355,7 +3451,7 @@ def test_a_429_that_asks_for_no_time_leaves_a_longer_wait_as_it_is(
     lines = harness.run()
 
     checked = [line for line in lines if line.startswith("Checked")]
-    first = FIRST_CHECK_FROM if second is None else "Tried again for 1 device in 5 minutes."
+    first = AFTER_THE_KICKOFF if second is None else "Tried again for 1 device in 5 minutes."
     assert checked[0].endswith(
         f"{EMPTY_SLOT}\n"
         f"Sent to 1 of 2 devices. Not sent to 1: {SLOW_DOWN}. {first}\n"
@@ -3419,7 +3515,7 @@ def test_while_the_lineups_cannot_be_read_the_line_says_when_a_device_asked_to_w
     lines = harness.run()
 
     # The round is tried again in 5 minutes, and what the laptop is owed later.
-    later = "at the first check from Sun Dec 20, 7:15 PM EST, as its push service asked."
+    later = "at Sun Dec 20, 7:15 PM EST, as its push service asked."
     checked = [line for line in lines if line.startswith("Checked")]
     assert checked[:2] == [
         (
@@ -3433,17 +3529,27 @@ def test_while_the_lineups_cannot_be_read_the_line_says_when_a_device_asked_to_w
             f"Sent to 2 devices. What 1 device is owed is tried again {later}"
         ),
     ]
-    assert checked[-1] == (
-        "Checked at Sun Dec 20, 7:20 PM EST, before the kickoff at Sun Dec 20, 8:20 PM EST: "
-        "1 lineup alert before Sun 8:20 PM EST\n"
-        "Main League, WR: Maybe Wideout is listed Questionable.\n"
-        "Sent to 2 devices.\n"
-        f"A{AGAIN[1:]}\n"
-        f"{EMPTY_SLOT}\n"
-        "Sent to 1 device."
-    )
+    # Then, at 7:15, a try for it alone, before the Sunday night round's check.
+    assert checked[-2:] == [
+        (
+            "Checked at Sun Dec 20, 7:15 PM EST, before the kickoff at Sun Dec 20, 8:20 PM EST: "
+            f"{AGAIN}\n"
+            f"{EMPTY_SLOT}\n"
+            "Sent to 1 device."
+        ),
+        (
+            "Checked at Sun Dec 20, 7:20 PM EST, before the kickoff at Sun Dec 20, 8:20 PM EST: "
+            "1 lineup alert before Sun 8:20 PM EST\n"
+            "Main League, WR: Maybe Wideout is listed Questionable.\n"
+            "Sent to 2 devices."
+        ),
+    ]
     sunday_night = SUNDAY_NIGHT - LEAD
-    assert again.times(LAPTOP) == [NOON + timedelta(minutes=5), sunday_night, sunday_night]
+    assert again.times(LAPTOP) == [
+        NOON + timedelta(minutes=5),
+        sunday_night - timedelta(minutes=5),
+        sunday_night,
+    ]
 
 
 def test_a_new_week_forgets_how_long_a_push_service_asked_to_wait(store: Store) -> None:

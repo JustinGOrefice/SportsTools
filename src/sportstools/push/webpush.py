@@ -95,6 +95,11 @@ BUSY = 429
 # does, as the owner chose on 2026-12-22; with none, it is a failure like any other, tried
 # again at the next try.
 UNAVAILABLE = 503
+# What Microsoft's push service answers once a sender has gone past its throttle limit, as its
+# page on push request and response headers, written for Windows apps, gives it, saying to
+# send again after the Retry-After in the answer. So with one, it asks the watch to wait, as a
+# 503 does, and with none, it is a failure like any other, tried again at the next try.
+THROTTLED = 406
 
 # The longest wait a Retry-After is taken to ask for. No notification is of use for longer,
 # so a longer one comes to the same.
@@ -296,8 +301,8 @@ class Outcome(StrEnum):
     # The push service refused it for good (REFUSED), so it is not sent to the device again.
     REFUSED = "refused"
     # The push service asked the watch to wait before it sends the device more (BUSY, or
-    # UNAVAILABLE with a Retry-After), so it is sent no copy before the time it asked for, or,
-    # when it said none, before the next try.
+    # UNAVAILABLE or THROTTLED with a Retry-After), so it is sent no copy before the time it
+    # asked for, or, when it said none, before the next try.
     BUSY = "busy"
     # Anything else, such as an HTTP 500 or no answer, which a later try may get past.
     FAILED = "failed"
@@ -309,7 +314,7 @@ class Delivery:
     # Why it failed, as the end of a sentence: "its push service answered HTTP 500".
     reason: str = ""
     # For BUSY, how long the push service asked to be left before the next notification, when
-    # its Retry-After said: always, for an UNAVAILABLE.
+    # its Retry-After said: always, for an UNAVAILABLE or a THROTTLED.
     wait: timedelta | None = None
 
 
@@ -378,11 +383,11 @@ def send(  # noqa: PLR0913 - what one request needs, each named
         reason += f", {_REFUSALS[status]}"
     if status in REFUSED:
         return Delivery(Outcome.REFUSED, reason)
-    if status in {BUSY, UNAVAILABLE}:
+    if status in {BUSY, UNAVAILABLE, THROTTLED}:
         wait = retry_after(response.headers.get("Retry-After", ""), now)
         if status == BUSY or wait is not None:
             return Delivery(Outcome.BUSY, reason, wait)
-    # Any other answer is tried again, as is one that never came: what another 4xx means is
-    # each push service's own, and some pass, as Microsoft's 406 for a sender it is holding
-    # back, so taking one as final could lose an alert that a later try would get through.
+    # Any other answer is tried again, as is one that never came, and a 503 or 406 with no
+    # Retry-After it can read: what another 4xx means is each push service's own, and some
+    # pass, so taking one as final could lose an alert that a later try would get through.
     return Delivery(Outcome.FAILED, reason)

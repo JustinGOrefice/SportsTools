@@ -305,12 +305,12 @@ def test_a_subscription_that_has_ended_is_gone(status: int) -> None:
     ("status", "reason"),
     [
         (500, "its push service answered HTTP 500"),
-        # With no Retry-After it can read, a 503 is a failure like any other.
+        # With no Retry-After it can read, a 503 or a 406 is a failure like any other.
         (503, "its push service answered HTTP 503"),
+        (406, "its push service answered HTTP 406"),
         # What another answer means is each push service's own, and some pass, so each is
         # tried again.
         (301, "its push service answered HTTP 301"),
-        (406, "its push service answered HTTP 406"),
     ],
 )
 @pytest.mark.parametrize("headers", [{}, {"Retry-After": "soon"}])
@@ -373,10 +373,29 @@ def test_a_push_service_that_takes_no_more_for_now_says_how_long_to_wait(
     assert delivery == Delivery(Outcome.BUSY, SLOW_DOWN, wait)
 
 
-def test_a_retry_after_is_read_only_with_a_429_or_a_503() -> None:
-    delivery = deliver(PushService(500, headers={"Retry-After": "120"}))
+@pytest.mark.parametrize("status", [500, 408])
+def test_a_retry_after_is_read_only_with_a_429_a_503_or_a_406(status: int) -> None:
+    delivery = deliver(PushService(status, headers={"Retry-After": "120"}))
 
-    assert delivery == Delivery(Outcome.FAILED, "its push service answered HTTP 500")
+    assert delivery == Delivery(Outcome.FAILED, f"its push service answered HTTP {status}")
+
+
+@pytest.mark.parametrize(
+    ("retry_after", "wait"),
+    [
+        ("120", timedelta(minutes=2)),
+        ("Fri, 11 Dec 2026 14:50:00 GMT", timedelta(minutes=10)),
+        ("0", timedelta(0)),
+    ],
+)
+def test_a_push_service_past_its_throttle_limit_asks_the_watch_to_wait(
+    retry_after: str, wait: timedelta
+) -> None:
+    delivery = deliver(PushService(406, headers={"Retry-After": retry_after}))
+
+    # Microsoft's push service answers a sender past its throttle limit so, and its page on
+    # push request and response headers says to send again after the Retry-After.
+    assert delivery == Delivery(Outcome.BUSY, "its push service answered HTTP 406", wait)
 
 
 @pytest.mark.parametrize(
