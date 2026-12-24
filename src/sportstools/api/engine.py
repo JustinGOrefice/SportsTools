@@ -89,6 +89,7 @@ from sportstools.places import WEB_APP
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.nflverse import (
     DUE_MAX_AGE,
+    NflverseError,
     dataset_max_age,
     load_dataset,
     load_schedule,
@@ -111,6 +112,7 @@ from sportstools.promos.same_game import SameGameCheck
 from sportstools.review import report as review_report
 from sportstools.review.draft_review import DraftsReview, Results, review_drafts, rookie_years
 from sportstools.review.season import Past, SeasonReview, past_weeks, review_season
+from sportstools.review.today import LeagueWorths
 from sportstools.review.trade_review import TradesReview, review_trades
 from sportstools.review.waiver_review import WaiversReview, review_waivers
 from sportstools.sleeper import SleeperClient
@@ -125,6 +127,7 @@ from sportstools.values.report import DEFAULT_TOP, ValuesReport
 from sportstools.waivers.report import WaiverReport
 from sportstools.weekly import (
     LAST_WEEK,
+    NO_CALENDAR,
     Offseason,
     PastWeek,
     ReadSchedule,
@@ -138,6 +141,8 @@ from sportstools.weekly import (
     no_leagues_yet,
     offseason,
     player_values,
+    review_week,
+    review_worths,
     start_sit,
     team_trade,
     title_chances,
@@ -629,7 +634,8 @@ class Engine:
         ) -> DraftsReview:
             rookies = rookie_years(client, past.season)
             results = Results(past.dataset, past.season, past.finished, rookies)
-            return review_drafts(client, user, lineups, results)
+            today = self._worths(client, user, lineups, past.season)
+            return review_drafts(client, user, lineups, results, today)
 
         return self._review_roster(season, refresh, grade)
 
@@ -642,7 +648,8 @@ class Engine:
             client: SleeperClient, user: User, lineups: list[LeagueLineup], past: Past
         ) -> TradesReview:
             results = Results(past.dataset, past.season, past.finished)
-            return review_trades(client, user, lineups, results)
+            today = self._worths(client, user, lineups, past.season)
+            return review_trades(client, user, lineups, results, today)
 
         return self._review_roster(season, refresh, grade)
 
@@ -676,6 +683,22 @@ class Engine:
                 return RosterReview(None, year, seasons, message)
             lineups = fetch_lineups(client, user, client.leagues(user.user_id, str(year)))
             return RosterReview(grade(client, user, lineups, past), year, seasons)
+
+    def _worths(
+        self, client: SleeperClient, user: User, lineups: Sequence[LeagueLineup], season: int
+    ) -> LeagueWorths:
+        """What each league's players and picks are worth today, for a review of `season`, or
+        why they have no worth today: only the season under way has one, or the one just over
+        until the next begins."""
+        try:
+            now = week_now(client.state(), self._schedules)
+        except NflverseError:
+            return dict.fromkeys((entry.league.league_id for entry in lineups), NO_CALENDAR)
+        found = review_week(now, season)
+        if isinstance(found, str):
+            return dict.fromkeys((entry.league.league_id for entry in lineups), found)
+        context = replace(self._context(client, user, season, found.week), over=found.over)
+        return review_worths(context, lineups)
 
     def _review_season(
         self, client: SleeperClient, username: str, season: int | None

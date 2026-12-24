@@ -190,11 +190,80 @@ def test_weeks_add_up_with_byes() -> None:
     )
 
     first, off = analysis.yours.weeks
-    assert (first.week, first.gain) == (WEEK, pytest.approx(9.0))
+    assert (first.week, first.gain, first.cover) == (WEEK, pytest.approx(9.0), 0.0)
     # Good Back is on a bye, and Weak Back starts as he would have.
     assert (off.week, off.gain, off.joins, off.leaves) == (WEEK + 1, 0.0, (), ())
-    assert analysis.yours.gain == pytest.approx(9.0)
+    # A week ahead each starter misses his game 5.5% of the time. Before the trade Spare Wide
+    # fills in for Star Wide (losing 3) and nobody for Weak Back (5). After it nobody fills
+    # in for either, since Good Back is on a bye: 15 and 5.
+    # Star Wide and Spare Wide missing together cost 12 more than each alone before it, and
+    # Spare Wide is gone after it.
+    cover = -0.055 * ((15 + 5) - (3 + 5)) + 0.055**2 * 12
+    assert off.cover == pytest.approx(cover)
+    assert analysis.yours.cover == pytest.approx(cover)
+    assert analysis.yours.gain == pytest.approx(9.0 + cover)
+    assert analysis.this_week == WEEK
     assert analysis.weeks == (WEEK, WEEK + 1)
+
+
+def test_giving_away_the_only_backup_costs_his_worth_as_cover() -> None:
+    scrub = player("Scrub Wide", "WR", 2.0)
+    first = [*EVERYONE, scrub]
+
+    analysis = analyze_trade(
+        ours(),
+        theirs([BACKUP_RB, scrub]),
+        Trade(("Spare Wide",), ("Scrub Wide",)),
+        weeks(first, [later_week(item) for item in first]),
+        BEFORE,
+        values=valued(*first),
+        limits=ROOMY,
+    )
+
+    yours = analysis.yours
+    this, ahead = yours.weeks
+    # Neither would start, so no lineup changes in a week everyone plays.
+    assert [(week.gain, week.joins, week.leaves) for week in yours.weeks] == [
+        (0.0, (), ()),
+        (0.0, (), ()),
+    ]
+    # This week's injury report says who is out, so cover counts from next week. Then Scrub
+    # Wide fills in for Star Wide with 2 points where Spare Wide had 12. When both miss, the
+    # one who fills in is lost too: 12 before the trade, 2 after it.
+    cover = -0.055 * 10.0 + 0.055**2 * (12.0 - 2.0)
+    assert this.cover == 0.0
+    assert ahead.cover == pytest.approx(cover)
+    assert yours.gain == pytest.approx(cover)
+    # Whether Star Wide misses is a coin weighted by the chance, and the two who would fill in
+    # are as uncertain as their projections. Whether he misses with Spare Wide before the
+    # trade, or with Scrub Wide after it, is a coin weighted by the chance squared.
+    both = 0.055**2 * (1 - 0.055**2) * (12.0**2 + 2.0**2)
+    assert ahead.variance == pytest.approx(0.055 * 0.945 * 100.0 + 0.055 * 50.0 + both)
+    assert yours.chance < 0.5
+
+
+def test_a_team_over_its_roster_limit_keeps_the_player_who_would_fill_in() -> None:
+    cover_wr = player("Cover Wide", "WR", 4.0)
+    tight = player("Spare End", "TE", 8.0)
+    their_end = player("Their End", "TE", 3.0)
+    lineup = team_lineup([("RB", WEAK_RB), ("WR", STAR_WR)], [cover_wr, tight])
+    first = [*EVERYONE, cover_wr, tight, their_end]
+
+    analysis = analyze_trade(
+        lineup,
+        theirs([BACKUP_RB, their_end]),
+        Trade(("Weak Back",), ("Backup Back", "Their End")),
+        weeks(first, [later_week(item) for item in first]),
+        BEFORE,
+        values=valued(*first),
+        limits=Limits(roster=held(lineup)),
+    )
+
+    (drop,) = analysis.yours.drops
+    # Neither would start, and Cover Wide is projected for fewer points, but he fills in for
+    # Star Wide when Star Wide misses next week. No slot takes a tight end.
+    assert drop.outlook == tight
+    assert drop.cost == 0.0
 
 
 def test_a_team_over_its_roster_limit_drops_the_player_who_costs_least() -> None:
@@ -359,11 +428,18 @@ def test_the_trade_counts_from_next_week_once_a_player_in_it_has_played() -> Non
         limits=ROOMY,
     )
 
-    assert (analysis.played, analysis.weeks) == (WEEK, (WEEK + 1,))
+    assert (analysis.played, analysis.weeks, analysis.this_week) == (WEEK, (WEEK + 1,), WEEK)
     (week,) = analysis.yours.weeks
     # His short absence covers this week, so he counts next week.
-    assert week.week == WEEK + 1
-    assert analysis.yours.gain == pytest.approx(9.0)
+    assert (week.week, week.gain) == (WEEK + 1, pytest.approx(9.0))
+    # Next week is a week ahead of this week's injury report, so its starters may miss it.
+    # Before, Spare Wide fills in for Star Wide (losing 3) and nobody for Weak Back (5). After
+    # it, Weak Back fills in for Good Back (losing 9) and nobody for Star Wide (15).
+    # Missing with the one who fills in for him costs Star Wide 12 more before it, and Good
+    # Back 5 more after it.
+    cover = -0.055 * ((9 + 15) - (3 + 5)) + 0.055**2 * (12 - 5)
+    assert week.cover == pytest.approx(cover)
+    assert analysis.yours.gain == pytest.approx(9.0 + cover)
 
 
 def test_with_no_week_left_to_count_the_trade_adds_nothing_this_season() -> None:
@@ -886,3 +962,29 @@ def test_after_the_season_a_pick_makes_up_what_a_player_is_worth_less() -> None:
     # Their Wide's 10 and the pick's 56 for Spare Wide's 60: not the 17 a trade needs.
     assert analysis.yours.later == pytest.approx(6.0)
     assert analysis.yours.verdict is Verdict.CLOSE
+
+
+def test_a_freed_spot_s_pickup_counts_cover_from_this_week_s_injury_report() -> None:
+    lineup = team_lineup([("RB", WEAK_RB), ("WR", STAR_WR), ("FLEX", SPARE_WR)])
+    wire = player("Wire Wide", "WR", 8.0)
+    first = [*EVERYONE, wire]
+    second = [later_week(item) for item in first]
+
+    analysis = analyze_trade(
+        lineup,
+        theirs(),
+        Trade(("Weak Back", "Spare Wide"), ("Good Back",)),
+        weeks(first, second),
+        AFTER,
+        values=valued(*first),
+        limits=Limits(roster=held(lineup)),
+        free_agents=["Wire Wide"],
+    )
+
+    assert analysis.weeks == (WEEK + 1,)
+    (pickup,) = analysis.yours.adds
+    (week,) = pickup.weeks
+    # Next week is a week ahead of the injury report, so Wire Wide's own chance of missing
+    # it counts: he starts at the flex, and nobody would fill in for him.
+    assert week.week == WEEK + 1
+    assert week.cover == pytest.approx(-0.055 * 8.0)
