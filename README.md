@@ -2223,11 +2223,13 @@ Stakes are 25% of the Kelly amount on a budget of $2,000.00, with at most $40.00
   in your own words with `--event` names no game, so the list names it and says it is not
   counted. A parlay's stake counts whole on each game its legs are matched to, once a game
   however many legs are on it, since losing any one leg loses it all. A parlay with a leg
-  not matched yet counts on the games it is matched to, and the list names it and says so:
-  `bets leg` matches a leg. A bonus bet counts toward no game, because none of your money is
-  on it. When the budget is spent or the loss limit is reached, the prices are still listed,
-  with no stake and the reason. `--bankroll` and `--max-stake` can lower a figure for one run
-  and never raise it. A rules file or a bet log that cannot be read stops the command.
+  not matched yet counts on the games it is matched to, and the list names it and says so,
+  whatever kickoff it was logged with, since a leg can be on a later game: `bets leg`
+  matches a leg. One with no leg matched is named with the bets in your own words. A bonus
+  bet counts toward no game, because none of your money is on it. When the budget is spent
+  or the loss limit is reached, the prices are still listed, with no stake and the reason.
+  `--bankroll` and `--max-stake` can lower a figure for one run and never raise it. A rules
+  file or a bet log that cannot be read stops the command.
 - **A whole-number line can push.** A spread of 3 or a total of 44 can land exactly on
   the line, and the stake comes back. The books' prices leave that out, so for an NFL
   spread or total on a whole number the list says so and works the chance of a push into

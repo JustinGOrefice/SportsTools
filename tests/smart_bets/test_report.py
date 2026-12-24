@@ -224,6 +224,26 @@ def test_open_bets_logged_in_words_are_named_as_not_counted() -> None:
     assert "own words" not in render_text(replace(report, bets=[], uncounted=[4]))
 
 
+def test_a_parlay_logged_in_words_is_named_with_how_its_legs_are_matched() -> None:
+    limits = StakeLimits(budget=440.0, max_stake=25.0)
+    report = one_bet_report(limits=limits, from_rules=True)
+    report = replace(report, bets=size_stakes(report.bets, limits))
+
+    parlay = render_text(replace(report, uncounted=[4], uncounted_parlays=[4])).splitlines()
+    both = render_text(replace(report, uncounted=[4, 7], uncounted_parlays=[7])).splitlines()
+
+    assert parlay[3] == (
+        "1 open bet (number 4) was logged in your own words, with no game at the odds "
+        "provider, so it is not counted toward any game's maximum stake. If it is on a game "
+        "listed here, the stakes shown for that game do not allow for it. `sportstools bets "
+        "leg` matches a parlay's leg to its game."
+    )
+    assert both[3].endswith(
+        "do not allow for it. A bet logged with --game is matched to its game, and "
+        "`sportstools bets leg` matches a parlay's leg to its game."
+    )
+
+
 def test_open_parlays_with_a_leg_not_matched_are_named_as_counted_in_part() -> None:
     limits = StakeLimits(budget=440.0, max_stake=25.0)
     report = one_bet_report(limits=limits, from_rules=True)

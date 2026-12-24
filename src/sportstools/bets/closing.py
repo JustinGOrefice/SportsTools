@@ -659,10 +659,7 @@ def _boost_gain(bet: Bet) -> float | None:
     """
     if bet.boost is None:
         return None
-    plain = bet.stake * (bet.price - 1.0) + bet.cash_staked
-    # Odds of -1e18, a slip the log takes, round to a price of 1, and a bonus bet at it pays
-    # nothing with the boost or without.
-    return bet.boost_extra / plain if plain > 0.0 else 0.0
+    return bet.boost_extra / (bet.stake * (bet.price - 1.0) + bet.cash_staked)
 
 
 def closing_value(bet: Bet) -> ClosingValue | None:

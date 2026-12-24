@@ -102,6 +102,8 @@ class SmartBetReport:
     # The numbers of the open parlays in the log with a leg that could be on a game listed
     # here but is not matched to one. Only the games they are matched to count them.
     part_counted: Sequence[int] = ()
+    # The numbers among `uncounted` that are parlays with no leg matched to a game yet.
+    uncounted_parlays: Sequence[int] = ()
 
 
 def percent(share: float) -> str:
@@ -208,18 +210,31 @@ def _uncounted(report: SmartBetReport) -> str | None:
         return None
     numbers = ", ".join(str(number) for number in report.uncounted)
     if len(report.uncounted) == 1:
-        return (
+        text = (
             f"1 open bet (number {numbers}) was logged in your own words, with no game at the "
             "odds provider, so it is not counted toward any game's maximum stake. If it is on "
-            "a game listed here, the stakes shown for that game do not allow for it. A bet "
-            "logged with --game is matched to its game."
+            "a game listed here, the stakes shown for that game do not allow for it."
         )
-    return (
-        f"{len(report.uncounted)} open bets (numbers {numbers}) were logged in your own words, "
-        "with no game at the odds provider, so they are not counted toward any game's maximum "
-        "stake. If one is on a game listed here, the stakes shown for that game do not allow "
-        "for it. A bet logged with --game is matched to its game."
-    )
+    else:
+        text = (
+            f"{len(report.uncounted)} open bets (numbers {numbers}) were logged in your own "
+            "words, with no game at the odds provider, so they are not counted toward any "
+            "game's maximum stake. If one is on a game listed here, the stakes shown for that "
+            "game do not allow for it."
+        )
+    return f"{text} {_matching(report)}"
+
+
+def _matching(report: SmartBetReport) -> str:
+    """How the bets logged in the owner's words are matched to their games: a parlay by its
+    legs, and any other bet by logging it with --game."""
+    game = "A bet logged with --game is matched to its game"
+    leg = "`sportstools bets leg` matches a parlay's leg to its game"
+    if not report.uncounted_parlays:
+        return f"{game}."
+    if len(report.uncounted_parlays) == len(report.uncounted):
+        return f"{leg}."
+    return f"{game}, and {leg}."
 
 
 def _part_counted(report: SmartBetReport) -> str | None:

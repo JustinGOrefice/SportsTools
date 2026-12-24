@@ -3285,7 +3285,10 @@ the cautious choice and the exposure view's: losing any one leg loses the whole 
 split between the games would let a later stake go higher. The budget and the loss limit
 still count the stake once. A parlay with a leg not matched counts on the games it is matched
 to, and the list names it apart from the bets that name no game and says what it counts
-toward, whatever kickoff it was logged with, since a leg can be on a later game.
+toward, whatever kickoff it was logged with, since a leg can be on a later game. A parlay
+with no leg matched names no game, so it is named with the bets in the owner's words, and
+the list says that `bets leg` matches a parlay's leg. It too is named whatever kickoff it
+was logged with: at first it was dropped once that kickoff passed, as a bet on one game is.
 
 `smart-bets` was run against real prices on 2026-12-11, with the owner's bankroll rules
 set. No price at either book beat the fair price by 1% or more, across the games listed,

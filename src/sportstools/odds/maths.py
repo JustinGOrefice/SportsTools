@@ -27,14 +27,21 @@ MarginMethod = Literal["multiplicative", "power"]
 # How closely the power method's exponent is found, relative to its size.
 _POWER_TOLERANCE = 1e-12
 
+# The smallest price above 1 that a float holds.
+_LEAST_PRICE = math.nextafter(1.0, 2.0)
+
 
 def decimal_from_american(american: float) -> float:
-    """The decimal price for American odds: +150 is 2.5 and -200 is 1.5."""
+    """The decimal price for American odds: +150 is 2.5 and -200 is 1.5.
+
+    A price is always above 1. Odds as short as -1e18 give one too close to 1 for a float
+    to tell apart from it, so they get the smallest price above 1 that a float holds.
+    """
     if not math.isfinite(american) or abs(american) < MIN_AMERICAN:
         raise ValueError(f"American odds are at least +100 or at most -100, not {american!r}")
     if american > 0:
         return 1.0 + american / 100.0
-    return 1.0 + 100.0 / -american
+    return max(1.0 + 100.0 / -american, _LEAST_PRICE)
 
 
 def american_from_decimal(price: float) -> int:

@@ -349,6 +349,34 @@ def test_smart_bets_counts_an_open_parlay_toward_each_of_its_games_maximum_stake
     assert "own words" not in out
 
 
+def test_smart_bets_names_a_parlay_with_no_leg_matched_whatever_kickoff_it_was_logged_with(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings.bankroll_file.write_text(RULES, encoding="utf-8")
+    words = {"event": "Cowboys at Chiefs", "event_id": None, "kickoff": NOW.replace(hour=13)}
+    write_log(
+        settings.bets_file,
+        [
+            # The kickoff it was logged with has passed, but a leg could be on a game to come.
+            parlay(id=1, stake=5, leg_count=2, **words),
+            # A bet on one game that has started cannot be on the list.
+            bet(id=2, stake=5, **words),
+        ],
+    )
+
+    code = main(["smart-bets"], settings=settings, odds=odds_api.client())
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert (
+        "1 open bet (number 1) was logged in your own words, with no game at the odds "
+        "provider, so it is not counted toward any game's maximum stake. If it is on a game "
+        "listed here, the stakes shown for that game do not allow for it. "
+        "`sportstools bets leg` matches a parlay's leg to its game."
+    ) in out
+    assert "open parlay" not in out
+
+
 def test_smart_bets_figures_for_one_run_can_only_lower_the_rules(
     odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
