@@ -2356,7 +2356,8 @@ repository.
   in the log, such as one logged before that column or without `--player`, as the line
   `bets add` prints for it says. The bet's row without its player goes to the log's history
   (below), as `named`. Naming another player in place of one corrects the bet, as `bets
-  edit` does (below), with no reason asked.
+  edit` does (below), so on a settled bet it needs `--reason`. Naming the player of a prop
+  logged without one needs no reason, and a reason given is kept with the earlier row.
 - **Profit boosts.** Give `--odds` as the book listed them, before the boost, and the boost
   in `--boost`: `--boost 50` for a 50% boost on the profit. When the book caps the extra
   winnings, `--boost-cap 25` gives the most it adds, in dollars. The log keeps both beside

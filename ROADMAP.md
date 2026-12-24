@@ -1716,6 +1716,14 @@ log from being read: amounts are now kept to the cent from the start, so it is r
 Where the answers sent the owner to the log's columns, as for a time placed wrong, they now
 name `bets edit` or Correct bet.
 
+As the owner chose on 2026-12-23, `bets player` asks for `--reason` when it replaces the
+player on a settled bet, as `bets edit` does, and keeps the reason with the earlier row.
+Naming the player of a prop logged without one replaces nothing, so it needs none. A reason
+given where none is needed is kept too, as `bets edit` keeps one for an open bet, which was
+Claude's choice while building. No form on the Bets page replaces a settled bet's player
+without a reason: **Name its player** is offered only for an open prop without one, and
+Correct bet needs the reason on a settled bet, as `bets edit` does.
+
 Left out: matching a bet to its game, and naming a prop's player for the first time, also
 change what an import knows a bet by, and kept no earlier row, which followed (see below).
 It was tested with made-up bets.

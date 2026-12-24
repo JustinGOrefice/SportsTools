@@ -317,16 +317,65 @@ def test_an_older_prop_is_given_its_player(
     assert said[2:] == [kept_row(settings)]
 
     settled = bets("settle", "1", "won")
+    (won,) = read_log(settings.bets_file)
     capsys.readouterr()
-    renamed = bets("player", "1", "Made-up Passer")
-    # A settled bet gets no closing price, so the answer says only what changed.
-    assert (settled, renamed) == (0, 0)
+    unexplained = bets("player", "1", "Made-up Passer")
+    refusal = capsys.readouterr().err.strip()
+    blank = bets("player", "1", "Made-up Passer", "--reason", " ")
+    blank_refusal = capsys.readouterr().err.strip()
+    unchanged = read_log(settings.bets_file)
+    renamed = bets("player", "1", "Made-up Passer", "--reason", "named the wrong one")
+    # Another player on a settled bet corrects it, so it needs the reason, as `bets edit`
+    # does. A settled bet gets no closing price, so the answer says only what changed.
+    assert (settled, unexplained, blank, renamed) == (0, 1, 1, 0)
+    assert refusal == (
+        "error: bet #1 has settled already, as won. To correct it, run the command again with "
+        '--reason, saying why, such as "typed it wrong". Its earlier row is kept in the log\'s '
+        "history with the reason."
+    )
+    assert blank_refusal == (
+        "error: give the reason bet #1 is corrected, such as typed it wrong. It is kept with "
+        "the bet's earlier row."
+    )
+    assert unchanged == [won]
     assert capsys.readouterr().out.splitlines() == [
         (
             "Bet #1 is now on Made-up Passer in place of Other Passer: Made-up Passer Over "
             "249.5 (player_pass_yds) -115 at FanDuel, $5.00"
         ),
-        kept_row(settings),
+        kept_row(settings, "named the wrong one"),
+    ]
+    assert corrections(settings)[-1] == ("corrected", "named the wrong one", won)
+
+
+def test_a_reason_given_with_a_player_is_kept_with_the_earlier_row(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    prop = {"market": "player_pass_yds", "selection": "Over", "point": 250.5}
+    write_log(settings.bets_file, [open_bet(**prop), open_bet(id=2, **prop, player="A Backer")])
+    before = read_log(settings.bets_file)
+    log = settings.bets_file.read_bytes()
+    bets.at(THURSDAY)
+
+    unwritable = bets("player", "2", "Other Backer", "--reason", "typed \udcff")
+    refusal = capsys.readouterr().err.strip()
+    unchanged = settings.bets_file.read_bytes()
+    codes = [
+        bets("player", "1", "Quinn Backer", "--reason", "left it out"),
+        bets("player", "2", "Other Backer", "--reason", "named the wrong one"),
+    ]
+
+    assert (unwritable, codes) == (1, [0, 0])
+    assert refusal == (
+        "error: the reason given for bet #2 has a character that cannot be written to the log's "
+        "history, so the bet was left as it was. Type the reason again."
+    )
+    assert unchanged == log
+    # An open bet needs none, but one given is kept, as with `bets edit`.
+    assert capsys.readouterr().out.splitlines()[-1] == kept_row(settings, "named the wrong one")
+    assert corrections(settings) == [
+        ("named", "left it out", before[0]),
+        ("corrected", "named the wrong one", before[1]),
     ]
 
 

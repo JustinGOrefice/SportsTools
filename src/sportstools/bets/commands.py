@@ -264,6 +264,12 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     )
     named.add_argument("id", type=int, help="the bet's number, from `bets list`")
     named.add_argument("name", help='the player\'s full name, such as "Patrick Mahomes"')
+    named.add_argument(
+        "--reason",
+        metavar="TEXT",
+        help='why another player is named, such as "typed it wrong", which a settled bet '
+        "needs. It is kept with the earlier row",
+    )
 
     for add_action in (_add_edit, _add_remove, _add_matching):
         add_action(actions, shared)
@@ -499,7 +505,9 @@ def run(  # noqa: PLR0913 - `ask` and `warn` are how `bets remove` talks with th
         "add": lambda: _add(args, path, settings, now, odds),
         "import": lambda: _import(args.csv, path),
         "settle": lambda: _settle(args, path, now),
-        "player": lambda: name_player(path, args.id, args.name, now, fields=OPTIONS),
+        "player": lambda: name_player(
+            path, args.id, args.name, now, fields=OPTIONS, reason=args.reason
+        ),
         "edit": lambda: _edit(args, path, settings, now),
         "remove": lambda: _remove(args, path, clock, ask, warn),
         "close": lambda: _close(args, path, now, odds),
@@ -1607,6 +1615,7 @@ def name_player(  # noqa: PLR0913 - `fields` names the caller's steps in its ans
     now: datetime,
     *,
     fields: Fields,
+    reason: str | None = None,
     unnamed_only: bool = False,
 ) -> str:
     """Name the player of a prop in the log, and say so, as `bets player` does: one logged
@@ -1616,11 +1625,13 @@ def name_player(  # noqa: PLR0913 - `fields` names the caller's steps in its ans
     named as `fields` names them: the command line's, or the web app's.
 
     The bet's row as it was goes to the log's history first, so an import still knows the
-    bet by it.
+    bet by it, with `reason` when one is given.
 
     The command line can name the player of any prop, settled or not, and name another in
     place of one. That corrects the bet, as `correct_bet` does: a closing price read for the
-    other player is cleared.
+    other player is cleared, and a settled bet needs `reason`, as the owner chose on
+    2026-12-23. Naming the player of one logged without him replaces nothing, so it needs
+    none.
     `unnamed_only` refuses all but a bet the page offers its form for
     (`player_to_name`), for a page that may have been loaded before the bet settled or its
     player was named.
@@ -1637,22 +1648,30 @@ def name_player(  # noqa: PLR0913 - `fields` names the caller's steps in its ans
         raise BetLogError(_no_player_to_name(bet))
     if changed.player == bet.player:
         return f"Bet #{bet.id} is already on {bet.player}: {pick(bet)}"
+    why = " ".join((reason or "").split())
+    if bet.player is not None and not bet.is_open and not why:
+        raise BetLogError(_no_reason_to_correct(bet, reason))
+    if not _writable(why):
+        raise BetLogError(
+            f"the reason given for bet #{bet.id} has a character that cannot be written to the "
+            "log's history, so the bet was left as it was. Type the reason again."
+        )
     named = f"Bet #{changed.id} is now on {changed.player}"
     if bet.player is None:
-        with kept(path, naming(bet, now)):
+        with kept(path, naming(bet, now, why)):
             write_log(path, replace(bets, changed))
         lines = [f"{named}: {pick(changed)}"]
         if changed.is_open:
             lines.append(_closing_hint(changed, None, now, fields))
-        return "\n".join([*lines, _earlier_row(path, "")])
+        return "\n".join([*lines, _earlier_row(path, why)])
     changed = without_stale_close(bet, changed)
-    with kept(path, correction(bet, "", now)):
+    with kept(path, correction(bet, why, now)):
         write_log(path, replace(bets, changed))
     closing = _close_now(bet, changed, now, fields)
     if not closing and changed.is_open and not has_close(changed):
         closing = [_closing_hint(changed, None, now, fields)]
     lines = [f"{named} in place of {bet.player}: {pick(changed)}", *closing]
-    return "\n".join([*lines, _earlier_row(path, "")])
+    return "\n".join([*lines, _earlier_row(path, why)])
 
 
 def _remove(args: argparse.Namespace, path: Path, clock: Clock, ask: Ask, warn: Warn) -> str:
