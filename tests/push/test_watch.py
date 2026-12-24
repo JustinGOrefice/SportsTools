@@ -3155,6 +3155,43 @@ def test_while_the_devices_cannot_be_read_at_the_weeks_last_check_a_new_device_g
     )
 
 
+def test_while_the_devices_cannot_be_read_with_only_a_try_between_rounds_left_a_new_one_waits(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / FILE_NAME
+    laptop_owed_thursdays(Store(path))
+    Store(path).save_device(TABLET, SUNDAY_NIGHT)
+    # A watch started again at 7:26 PM on Monday, at the last try before the 7:30 kickoff
+    # of the week's last round, cannot read the devices at first.
+    harness = Harness(MONDAY_EARLY - timedelta(minutes=4), MONDAY + timedelta(minutes=30))
+    harness.store = FlakyStore(path, device_reads=1)
+    harness.week_at = lambda _: DOUBLEHEADER
+
+    lines = harness.run()
+
+    # The next try, for the laptop's copy, comes after the round's first kickoff, so it is a
+    # try between rounds, which catches up no device turned on since, such as the tablet.
+    checked = [line for line in lines if line.startswith("Checked")]
+    assert checked == [
+        (
+            "Checked at Mon Dec 21, 7:26 PM EST, before the kickoff at Mon Dec 21, 7:30 PM EST: "
+            f"{AGAIN}\n"
+            f"{EMPTY_SLOT}\n"
+            f"Not sent: the devices cannot be read ({UNUSABLE[:-1]}). Tried again for 1 device in "
+            "5 minutes. A device that has not had the alerts with no game found earlier this "
+            "week does not get them, since no check is left this week."
+        ),
+        (
+            "Checked at Mon Dec 21, 7:31 PM EST, before the kickoff at Mon Dec 21, 8:15 PM EST: "
+            f"{AGAIN}\n"
+            f"{EMPTY_SLOT}\n"
+            "Sent to 1 device."
+        ),
+    ]
+    week = f"{THURSDAY_TAG}-week-{int((THURSDAY - LEAD).timestamp())}"
+    assert harness.tagged() == [(week, to(LAPTOP))]
+
+
 # Why each push service refuses a notification for good, as the line says it.
 REFUSALS = [
     (400, "which could not read the request"),
