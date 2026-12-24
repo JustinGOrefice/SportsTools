@@ -328,13 +328,14 @@ What the baseline leaves out:
     player's projection is unchanged. The source that adds them only reads the record, so no
     page, command or digest calls the provider or spends credits. Each such projection is
     labelled as from betting lines and not checked on past seasons wherever it appears:
-    the start/sit, bench and waiver reasons, the chance sentence, the matchup label and
-    cautions, exposure, the `projections` table, the web app's figures, the review's calls
-    and a note in every report of week 1. Values and trades leave these players out, as
-    they did, and none is ever the drop for a waiver pickup. The README's "Week 1's betting
-    lines" says how a line is read. The second part is the command that reads the lines,
-    with the cost shown first; until it is in no record exists, and nothing changes. The
-    third is a free check after week 1 that grades the conversion against the results.
+    the start/sit, bench and waiver reasons, the chance sentence, the matchup label,
+    cautions and swaps, exposure, the `projections` table, the web app's figures, the
+    review's calls and a note in every report of week 1. Values and trades leave these
+    players out, as they did, and none is ever the drop for a waiver pickup. The README's
+    "Week 1's betting lines" says how a line is read. The second part is the command that
+    reads the lines, with the cost shown first; until it is in no record exists, and
+    nothing changes. The third is a free check after week 1 that grades the conversion
+    against the results.
   - The owner's plan, approved on 2026-12-23: week 1 only; only players with no projection;
     seven markets, passing yards and touchdowns, rushing yards, catches, receiving yards and
     an anytime touchdown, and a kicker's kicking points, the owner's "A"; at most 112
@@ -383,9 +384,16 @@ What the baseline leaves out:
     it. The usage model hands none of an absent teammate's chances to such a player, though
     he may be the real replacement and lines read after the news may price it already.
   - Players who do have a projection have week-1 biases of their own, which this leaves
-    as they are, as the owner asked: in the replayed week 1s, players on a new team scored
-    about 0.8 points below their projection (0.97 on 2020 to 2026), tight ends about 1.0
-    and backs about 0.6 below, against about none for either from week 4 on.
+    as they are, since the owner's plan covers only players with none: in the replayed
+    week 1s, players on a new team scored about 0.8 points below their projection (0.97 on
+    2020 to 2026), tight ends about 1.0 and backs about 0.6 below, against about none for
+    either from week 4 on. On 2026-12-23 the owner chose to measure a week-1 adjustment for them
+    after #75: fitted on some seasons and tested on the others, and used only if it helps
+    out of sample, otherwise reported with nothing changed. These figures were measured
+    before a mismatch in nflverse's team codes was found: its schedules call the Rams, the
+    Chargers and the Raiders STL, SD and OAK up to 2015, 2016 and 2019, and its statistics
+    do not, so the replays of those seasons leave some of those teams' players out. The
+    figure on 2020 to 2026 does not rest on them.
 
 Built on 2026-12-10, in `src/sportstools/lineup/`:
 
@@ -5582,7 +5590,7 @@ Settled by the owner on 2026-12-23:
 | The first score is in and the new season has no statistics ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) | Last season's games stand in, with a note, rather than an error |
 | Where a dynasty player's later seasons start from ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)) | The usage model's rate, as before |
 | A dynasty player with no NFL team between seasons ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) | Keeps his rate, with a note that he is unsigned |
-| What week 1's projections rest on for a player with none ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) | Betting lines, as chosen on 2026-12-21: player props on his week-1 game, in seven markets with a kicker's kicking points, at most 112 credits once, labelled as from betting lines and not checked on past seasons. The option shown then wrongly offered season win totals too, which The Odds API does not have for the NFL. Every other player's projection is unchanged |
+| What week 1's projections rest on for a player with none ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) | Betting lines, chosen on 2026-12-21. On 2026-12-23 the owner approved the plan for them: player props on his week-1 game, in seven markets once a kicker's kicking points were added, at most 112 credits once, labelled as from betting lines and not checked on past seasons. The option shown then wrongly offered season win totals too, which The Odds API does not have for the NFL. Every other player's projection is unchanged |
 | NBA same-game parlays without past lines ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)) | Measured on the win chances already kept and a typical total, and said to be weaker |
 | An NBA spread with the total ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)) | Only the favourite's with the over or the underdog's with the under, as in the college bands that lean |
 | Two kinds of college parlay that were left out ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)) | Fixed to focus on the best parlay: football's favourite winning by less than the points, and basketball's moneyline with the total from 10 to 15 points |
@@ -5591,10 +5599,11 @@ Settled by the owner on 2026-12-23:
 | Bonus bets in the average edge against the closing line ([#83](https://github.com/JustinGOrefice/SportsTools/issues/83)) | Left out, and the report says how many |
 | Bringing the player list's daily fetch back to 11:40 AM ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)) | One wait longer than 24 hours, on a Tuesday or a Wednesday |
 | Two fields that Sleeper's documentation does not show, `co_owners` and `draft_rounds` | Both kept: they come from endpoints it documents |
+| Week-1 biases of players who have a projection ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) | Measure a week-1 adjustment after #75's lines, fitted on some seasons and tested on the others, and use it only if it helps out of sample; otherwise report it and change nothing |
 
-Phase 2 has the first and week 1's lines, "Player values" the next two, Phase 5 the
-same-game parlays', Phase 4 the button and the player list's fetch, Phase 6 the bonus bets',
-and Phase 3 and "Player values" the two Sleeper fields.
+Phase 2 has the first, week 1's lines and the week-1 adjustment, "Player values" the next
+two, Phase 5 the same-game parlays', Phase 4 the button and the player list's fetch, Phase 6
+the bonus bets', and Phase 3 and "Player values" the two Sleeper fields.
 
 Still open:
 

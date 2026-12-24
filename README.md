@@ -826,7 +826,8 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
   the cut for being listed questionable, as in `start-sit`.
 - In week 1 a starter projected from [betting lines](#week-1s-betting-lines) is labelled
   `betting lines`, and the report names each one, on either team, as not checked on past
-  seasons, nor his ± range, which the chance counts.
+  seasons, nor his ± range, which the chance counts. A riskier or steadier swap to a bench
+  player projected from them says so too.
 - **A riskier or steadier choice.** The lineup with the most expected points does not
   always give the best chance to win: a team expected to lose needs a score that can swing
   high, and one expected to win a steady one. For each bench player, the report checks
@@ -1124,7 +1125,9 @@ Synthetic League (2026), week 15: Synthetic Squad
   [betting lines](#week-1s-betting-lines) are never suggested as the drop. A line covers
   his first game alone, so he would otherwise look like the cheapest drop of all. A free
   agent projected from them can still be a target, for what he adds in week 1, and his
-  reasons say where his projection comes from.
+  reasons say where his projection comes from. A week's gain that rests on one of your own
+  players projected from them, who goes out of the lineup or comes into it, names him too:
+  "(+7.0, with Rookie from betting lines)".
 - **The moves fit on your roster together.** The first is the move that adds most to your
   roster as it is. Each after it is counted with the moves above it made: their pickups
   are on your bench, their drops are gone and their open roster spots are used, and it

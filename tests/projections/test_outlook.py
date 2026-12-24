@@ -625,7 +625,10 @@ def test_week_one_s_notes_say_how_its_lines_project_players(tmp_path: Path) -> N
     assert lines.startswith(
         "In week 1, a player the projections have no game of from this season or last, such "
         "as a rookie, is projected from the betting lines on his game where books price him, "
-        "read Wed Sep 8, 10:00 AM EDT for 2 of week 1's 2 games."
+        "read Wed Sep 8, 10:00 AM EDT for 2 of week 1's 2 games. A yards or kicking line is "
+        "read as his middle outcome, moved by its price, and a catches or passing-touchdowns "
+        "line as a count from the chance of going over. His touchdowns come from the "
+        "anytime-touchdown price"
     )
     for where in (
         "start/sit calls",
