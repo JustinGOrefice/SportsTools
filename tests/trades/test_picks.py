@@ -84,6 +84,19 @@ def test_a_team_s_whole_name_goes_before_a_part_of_one() -> None:
     assert found is short
 
 
+def test_a_part_of_a_team_s_name_that_fits_its_own_and_another_needs_more() -> None:
+    """Only a name with no team typed is the team's own pick."""
+    held = Giver((OWN_FIRST, RookiePick(2027, 1, 5, "Rival Squad", 1)), "of yours", "Your picks")
+
+    with pytest.raises(TradeError) as error:
+        find_pick("2027 1st from Squad", held, LEAGUE)
+
+    assert str(error.value) == (
+        "'2027 1st from Squad' matches more than one pick of yours: 2027 1st from Synthetic "
+        "Squad; 2027 1st from Rival Squad. Give the team it began with too."
+    )
+
+
 @pytest.mark.parametrize("wanted", ["2027 1st", "2027 round 1", "2027 1ST ROUND PICK"])
 def test_a_name_without_a_team_is_the_team_s_own_pick_of_the_round(wanted: str) -> None:
     """The team also has the rival's 2027 first, which is named with the rival."""
