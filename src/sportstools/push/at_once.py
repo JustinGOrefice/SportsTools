@@ -16,8 +16,13 @@ minutes, as long as a watch leaves before its next try. That length, and countin
 from the answer, not rounded up to a watch's try, are Claude's choices. As a watch's does, a
 wait kept here takes the place of the one before, but for a 429 that asks for no time, which
 leaves a later one kept as it is.
+
+The time a wait ends is named rounded up to a whole minute, as the line gives no seconds, so
+a send at the time it names is not held back: one that ends at 11:10:30 is named as 11:11.
+That is Claude's choice too.
 """
 
+import math
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import replace
@@ -41,6 +46,9 @@ from sportstools.push.watch import (
 )
 from sportstools.push.webpush import Subscription
 from sportstools.store import Store, StoreError
+
+# The seconds in a minute, which a line names a time to.
+MINUTE = 60
 
 
 def kept_waits(store: Store) -> dict[str, datetime]:
@@ -75,7 +83,7 @@ def send_at_once(
     for device in devices:
         until = waits.get(device_name(device.endpoint), now)
         if until > now:
-            ends = when(until, now.tzinfo, now)
+            ends = when(_minute_up(until), now.tzinfo, now)
             held.append(f"its push service asked to wait, and the wait ends at {ends}")
         else:
             ready.append(device)
@@ -127,10 +135,19 @@ def _read(store: Store) -> dict[str, datetime]:
 
 def _nothing_until(devices: int, until: datetime, now: datetime, *, asked: bool) -> str:
     """A sentence on the devices whose push services asked to wait until `until`, which are
-    sent nothing more till then, and, when they asked for the time, that they did."""
+    sent nothing more till then, and, when they asked for the time, that they did. The time
+    is named to the minute after, when it is part of one (`_minute_up`)."""
     count = f"{devices} device{'' if devices == 1 else 's'}"
     whose = "its push service" if devices == 1 else "their push services"
     return (
-        f"Nothing more is sent to {count} until {when(until, now.tzinfo, now)}"
+        f"Nothing more is sent to {count} until {when(_minute_up(until), now.tzinfo, now)}"
         f"{f', as {whose} asked' if asked else ''}."
     )
+
+
+def _minute_up(moment: datetime) -> datetime:
+    """A time rounded up to a whole minute, as a line names the time a wait ends: `when`
+    gives no seconds, so a wait that ends at 11:10:30 would be named as 11:10, and a send at
+    11:10:10 held back with the time it named."""
+    minutes = -(-math.ceil(moment.timestamp()) // MINUTE)
+    return datetime.fromtimestamp(minutes * MINUTE, moment.tzinfo)

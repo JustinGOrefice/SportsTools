@@ -497,9 +497,11 @@ Sent to 1 device.
   minutes, the time between a watch's tries, when a 429 asks for none. The line says
   "Nothing more is sent to 1 device until Sun Dec 20, 12:15 PM EST, as its push service
   asked.", or, for a 429 with no time, "Nothing more is sent to 1 device until Sun Dec 20,
-  12:05 PM EST." As with the watches, it takes the place of the device's last wait, but for
-  a 429 that asks for no time, which leaves a later one as it is. Before, they sent at once
-  and kept no wait they were asked for.
+  12:05 PM EST." Both lines give the time a wait ends rounded up to the minute, so a send
+  at that time goes: a wait that ends at 12:14:30 is given as 12:15. As with the watches, a
+  wait kept takes the place of the device's last, but for a 429 that asks for no time,
+  which leaves a later one as it is. Before, they sent at once and kept no wait they were
+  asked for.
 - HTTP 404 and 410 mean the device turned notifications off. Any other answer, as a 5xx or a
   406 with no `Retry-After`, and no answer, as when the push service cannot be reached or
   does not answer in time, is tried again: what another 4xx means is each push service's

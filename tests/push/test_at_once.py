@@ -153,8 +153,9 @@ def test_a_wait_a_push_service_asks_for_is_kept_where_the_watches_read_it(
     )
 
     assert sent.text.startswith(f"Sent to 1 of 2 devices. Not sent to 1: {reason}")
+    # The wait ends at 11:10:03, and is named by the minute after.
     assert sent.text.endswith(
-        " Nothing more is sent to 1 device until Sun Dec 20, 11:10 AM EST, as its push service "
+        " Nothing more is sent to 1 device until Sun Dec 20, 11:11 AM EST, as its push service "
         "asked."
     )
     assert store.sent_tags(WAITS) == [wait_tag(PHONE_NAME, until)]
@@ -170,6 +171,43 @@ def test_a_wait_a_push_service_asks_for_is_kept_where_the_watches_read_it(
     assert [str(request.url) for request in services.requests] == [LAPTOP.endpoint]
     after = send_at_once(notifier(store, services), NOTE, TTL, clock=Clock(until))
     assert after.reached == 2
+
+
+def test_a_wait_that_ends_partway_through_a_minute_is_named_by_the_minute_after(
+    store: Store,
+) -> None:
+    services = PushServices(phone=429)
+    services.headers[PHONE.endpoint] = {"Retry-After": "600"}
+    # The push service answers at 11:00:30, so the wait ends at 11:10:30.
+    answered = HERE + timedelta(seconds=30)
+
+    sent = send_at_once(
+        notifier(store, services), NOTE, TTL, to=[PHONE], clock=Clock(HERE, answered)
+    )
+
+    assert sent.text.endswith(
+        " Nothing more is sent to 1 device until Sun Dec 20, 11:11 AM EST, as its push service "
+        "asked."
+    )
+    # A send at 11:10:10 is held back, and names the same minute, which is still to come.
+    services.requests.clear()
+    services.statuses[PHONE.endpoint] = 201
+    held = send_at_once(
+        notifier(store, services),
+        NOTE,
+        TTL,
+        to=[PHONE],
+        clock=Clock(HERE + timedelta(minutes=10, seconds=10)),
+    )
+    assert held.text == (
+        "Not sent: its push service asked to wait, and the wait ends at Sun Dec 20, 11:11 AM EST."
+    )
+    assert services.requests == []
+    # A send at the time it names goes.
+    sent_then = send_at_once(
+        notifier(store, services), NOTE, TTL, to=[PHONE], clock=Clock(HERE + timedelta(minutes=11))
+    )
+    assert sent_then.text == "Sent to 1 device."
 
 
 def test_a_429_that_asks_for_no_time_waits_5_minutes(store: Store) -> None:
