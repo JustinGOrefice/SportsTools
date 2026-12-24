@@ -27,6 +27,7 @@ from sportstools.sleeper.models import League
 from sportstools.waivers.targets import (
     STASH_MARGIN,
     TRENDING_HOURS,
+    PastClaims,
     Target,
     WaiverAdvice,
     Watched,
@@ -109,8 +110,16 @@ NOTES = (
     "you do not have enough budget for it. So a move lower in this list that bids more "
     "than one above it is settled first. A bid is at most a dollar over the most any other "
     "team with players and a manager has left, from Sleeper's own figure for what each team "
-    "has used. It knows nothing else about how your league bids, or about the seasons after "
-    "this one.",
+    "has used. It knows nothing about the seasons after this one. Each bid's line says how "
+    "it compares with this season's claims in your league that another team also bid on, "
+    "at the player's position once it has 5 of them, or else at any position, but the bid "
+    "does not change with them. A bid equal to a winning bid does not count as beating it, "
+    "since Sleeper's transactions do not say how a tie was settled.",
+    "In a league without a waiver budget, each move says where you stand in Sleeper's "
+    "waiver order and how many of this season's claims at the player's position, or at any "
+    "position, had another team claiming the same player. Sleeper's help pages say that "
+    "with rolling waivers a claim can lower your rank for later claims. Its API does not "
+    "say which kind of order a league uses.",
     ROLE_NOTE,
     "Trending adds: Sleeper.",
 )
@@ -206,9 +215,47 @@ LAST_WEEK_BID = (
 )
 
 
+def _ordinal(number: int) -> str:
+    if 10 <= number % 100 <= 20:  # noqa: PLR2004 - the teens all take "th"
+        return f"{number}th"
+    return f"{number}{ {1: 'st', 2: 'nd', 3: 'rd'}.get(number % 10, 'th') }"
+
+
+def _claims_label(past: PastClaims) -> str:
+    return f"{past.position} claims" if past.position else "claims at any position"
+
+
+def _compared(amount: int, past: PastClaims | None) -> str | None:
+    """How a bid compares with the league's contested claims this season."""
+    if past is None or not past.bids:
+        return None
+    return (
+        f"Of the {past.contested} {_claims_label(past)} this season that another team also "
+        f"bid on, ${amount} would have beaten the winning bid in {past.beaten(amount)}. The "
+        f"dearest went for ${max(past.bids)}."
+    )
+
+
+def describe_priority(target: Target) -> str | None:
+    """Where the team stands in the waiver order, and how often the league's claims this
+    season met another team's, in a league without a budget."""
+    found = []
+    if (priority := target.priority) is not None:
+        found.append(f"Your waiver priority is {_ordinal(priority.position)} of {priority.teams}.")
+    if (past := target.past) is not None:
+        found.append(
+            f"Of the {past.claims} {_claims_label(past)} this season, {past.contested} had "
+            "another team claiming the same player."
+        )
+    return " ".join(found) or None
+
+
 def describe_bid(target: Target, budget_left: int | None) -> str | None:
+    """The bid's line, or in a league without a budget the line on the waiver order."""
     bid = target.bid
-    if bid is None or budget_left is None:
+    if budget_left is None:
+        return describe_priority(target)
+    if bid is None:
         return None
     if budget_left == 0:
         return "Suggested bid: $0, because your budget is spent."
@@ -224,6 +271,8 @@ def describe_bid(target: Target, budget_left: int | None) -> str | None:
         found.append("No other team with players and a manager has any budget left.")
     elif bid.rival is not None:
         found.append(f"No other team with players and a manager has more than ${bid.rival} left.")
+    if compared := _compared(bid.amount, target.past):
+        found.append(compared)
     return " ".join(found)
 
 

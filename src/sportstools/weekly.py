@@ -68,6 +68,7 @@ from sportstools.projections.models import Schedule
 from sportstools.projections.nflverse import NflverseError
 from sportstools.projections.outlook import PlayerOutlook, Projector
 from sportstools.review.today import Today, league_today
+from sportstools.review.transactions import league_transactions
 from sportstools.sleeper import SleeperClient
 from sportstools.sleeper.lineup import (
     UNKNOWN_SLOT,
@@ -116,6 +117,7 @@ from sportstools.values.picks import (
 )
 from sportstools.values.report import TeamValues, ValuesReport, estimates_note
 from sportstools.values.worth import Ended, Later, LeagueValues, later_values, league_values
+from sportstools.waivers.history import past_claims, priority
 from sportstools.waivers.pool import (
     budget_left,
     free_agents,
@@ -445,6 +447,10 @@ def team_waivers(
         later=later,
         later_cap=context.later_cap,
         returns=returning(context, pool),
+        past=past_claims(
+            league_transactions(context.client, league, [context.week]), context.players
+        ),
+        priority=priority(rosters, mine),
     )
 
 

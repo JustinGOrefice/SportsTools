@@ -1069,9 +1069,25 @@ Synthetic League (2026), week 15: Synthetic Squad
   A team Sleeper shows without players, as it does one knocked out of a league that drops
   a team each week, is not counted, and neither is a team nobody manages, with no owner
   and no co-owner, since it cannot bid. Each team's budget left is the league's budget
-  less what Sleeper says the team has used. Beyond that the bid knows nothing about how
-  your league bids, or about the seasons after this one. [`review waivers`](#waiver-moves)
-  shows what your league's claims have gone for.
+  less what Sleeper says the team has used. The bid knows nothing about the seasons after
+  this one.
+- **This season's claims in the league.** `waivers` reads the league's transactions from
+  week 1 to this week, as [`review waivers`](#waiver-moves) does, and each bid's line says
+  how it compares with the claims that went through and that another team also bid on: "Of
+  the 9 WR claims this season that another team also bid on, $14 would have beaten the
+  winning bid in 6. The dearest went for $31." The claims are those of the player's
+  position once it has 5 of them, or else those of every position, and with fewer than 5
+  in all the line says nothing of them. A bid equal to a winning bid does not count as
+  beating it, since Sleeper's transactions do not say how a tie was settled. The bid itself
+  does not change with them, as the owner chose on 2026-12-24: the players worth a big bid
+  draw more than a position's past claims.
+- **In a league without a waiver budget** each move says where you stand in Sleeper's
+  waiver order, from its rosters call, and how many of this season's claims at the
+  player's position, or at any position, had another team claiming the same player: "Your
+  waiver priority is 3rd of 12. Of the 14 WR claims this season, 2 had another team
+  claiming the same player." Sleeper's help pages say that with rolling waivers a claim
+  can lower your rank for later claims, and its documented API does not say which kind of
+  order a league uses, so whether to use your priority is yours to judge.
 - **Sleeper's trending adds** are not mixed into the points. They settle ties and are given
   as a reason. The most-added free agents the projections do not rate are listed apart,
   because a wave of adds is often the first sign of a change in a player's role.

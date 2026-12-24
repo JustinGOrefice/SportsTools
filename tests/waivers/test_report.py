@@ -1,5 +1,7 @@
 from dataclasses import replace
 
+import pytest
+
 from sportstools.lineup.report import html_prose
 from sportstools.places import COMMANDS, WEB_APP
 from sportstools.projections.baseline import Baseline
@@ -29,7 +31,13 @@ from sportstools.waivers.report import (
     verdict,
     weeks_label,
 )
-from sportstools.waivers.targets import WaiverAdvice, WeekOutlooks, find_targets
+from sportstools.waivers.targets import (
+    PastClaims,
+    Priority,
+    WaiverAdvice,
+    WeekOutlooks,
+    find_targets,
+)
 from tests.fakes import league_json, standard_dataset
 from tests.lineup.builders import BEFORE, player, team_lineup
 
@@ -61,8 +69,16 @@ FOOTER = (
     "you do not have enough budget for it. So a move lower in this list that bids more "
     "than one above it is settled first. A bid is at most a dollar over the most any other "
     "team with players and a manager has left, from Sleeper's own figure for what each team "
-    "has used. It knows nothing else about how your league bids, or about the seasons after "
-    "this one.\n"
+    "has used. It knows nothing about the seasons after this one. Each bid's line says how "
+    "it compares with this season's claims in your league that another team also bid on, "
+    "at the player's position once it has 5 of them, or else at any position, but the bid "
+    "does not change with them. A bid equal to a winning bid does not count as beating it, "
+    "since Sleeper's transactions do not say how a tie was settled.\n"
+    "In a league without a waiver budget, each move says where you stand in Sleeper's "
+    "waiver order and how many of this season's claims at the player's position, or at any "
+    "position, had another team claiming the same player. Sleeper's help pages say that "
+    "with rolling waivers a claim can lower your rank for later claims. Its API does not "
+    "say which kind of order a league uses.\n"
     "The projections are slow to notice a change in a player's role, which is often why a "
     "player is being added. Check the news on the most-added players.\n"
     "Trending adds: Sleeper.\n"
@@ -390,4 +406,50 @@ def test_a_stash_says_it_is_for_the_seasons_after_this_one() -> None:
     assert target.stash
     assert (
         verdict(target) == "stash for later seasons, +40.0 after this season and +0.0 points in it"
+    )
+
+
+def test_a_bid_says_how_it_compares_with_the_league_s_contested_claims() -> None:
+    target = advise(("Wire", 15.0), budget_left=63).targets[0]
+    past = PastClaims("WR", claims=9, contested=5, bids=(5, 10, 31, 32, 40))
+
+    # $32 beats three of the winning bids. The one it equals does not count, since how a tie
+    # was settled is not known.
+    assert describe_bid(replace(target, past=past), 63) == (
+        "Suggested bid: $32 of the $63 you have left. Of the 5 WR claims this season that "
+        "another team also bid on, $32 would have beaten the winning bid in 3. The dearest "
+        "went for $40."
+    )
+    every = replace(past, position=None)
+    assert describe_bid(replace(target, past=every), 63) == (
+        "Suggested bid: $32 of the $63 you have left. Of the 5 claims at any position this "
+        "season that another team also bid on, $32 would have beaten the winning bid in 3. "
+        "The dearest went for $40."
+    )
+    # A spent budget has no bid to compare.
+    spent = advise(("Wire", 15.0), budget_left=0).targets[0]
+    assert describe_bid(replace(spent, past=past), 0) == (
+        "Suggested bid: $0, because your budget is spent."
+    )
+
+
+@pytest.mark.parametrize(
+    ("position", "ordinal"),
+    [(1, "1st"), (2, "2nd"), (3, "3rd"), (4, "4th"), (11, "11th"), (12, "12th"), (21, "21st")],
+)
+def test_a_league_without_a_budget_says_where_you_stand_in_the_waiver_order(
+    position: int, ordinal: str
+) -> None:
+    target = advise(("Wire", 15.0)).targets[0]
+    past = PastClaims("WR", claims=14, contested=2)
+
+    assert describe_bid(replace(target, priority=Priority(position, 24)), None) == (
+        f"Your waiver priority is {ordinal} of 24."
+    )
+    assert describe_bid(replace(target, priority=Priority(position, 24), past=past), None) == (
+        f"Your waiver priority is {ordinal} of 24. Of the 14 WR claims this season, 2 had "
+        "another team claiming the same player."
+    )
+    assert describe_bid(replace(target, past=past), None) == (
+        "Of the 14 WR claims this season, 2 had another team claiming the same player."
     )
