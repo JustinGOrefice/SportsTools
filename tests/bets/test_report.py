@@ -296,7 +296,8 @@ def test_a_boosted_bonus_bet_counts_its_boost_on_what_a_win_pays_without_the_sta
 
 
 def test_a_bet_at_odds_that_pay_next_to_nothing_is_listed_and_reported() -> None:
-    # A slip such as -1e18 for the odds, which the log takes, with a closing fair chance.
+    # A slip such as -1e18 for the odds, with a closing fair chance, in a log from before odds
+    # typed in were held to a limit, which the log still reads.
     slip = {"odds": -1e18, **closed(closing_fair=0.5)}
     bets = [
         bet(**slip),

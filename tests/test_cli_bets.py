@@ -419,6 +419,19 @@ def test_a_total_is_logged_as_over_or_under(bets: Bets, settings: Settings) -> N
             "  American odds are at least +100 or at most -100, not 50.0.",
         ),
         (
+            ("--game", "chiefs", "--pick", "chiefs", "--odds", "-1100000"),
+            "error: the bet cannot be saved:\n"
+            "  Odds of -1,100,000 are past the limit of -100,000 or +100,000, so they are "
+            "taken to be a typo.",
+        ),
+        (
+            ("--event", "A game", "--pick", "chiefs", "--odds", "+100001", "--stake", "0"),
+            "error: the bet cannot be saved:\n"
+            "  Odds of +100,001 are past the limit of -100,000 or +100,000, so they are "
+            "taken to be a typo.\n"
+            "  The stake is a number of dollars, more than 0.",
+        ),
+        (
             ("--event", "A game", "--kickoff", "soon", "--pick", "chiefs", "--odds", "150"),
             "error: --kickoff: soon is not a date or a time, such as 2026-12-13T13:00",
         ),
@@ -2244,6 +2257,11 @@ def test_a_matched_bet_keeps_the_line_it_needs(
             "the bet cannot be saved:\n  A boost cap needs a profit boost.",
         ),
         (("--odds", "50"), "the bet cannot be saved:\n  American odds are at least +100 or "),
+        (
+            ("--odds", "+1500000"),
+            "the bet cannot be saved:\n  Odds of +1,500,000 are past the limit of -100,000 or "
+            "+100,000, so they are taken to be a typo.",
+        ),
         (("--stake", "0"), "the bet cannot be saved:\n  The stake is a number of dollars, more "),
         (("--pick", " "), "the bet cannot be saved:\n  The bet needs its pick."),
         (("--placed", "later"), "--placed: later is not a date or a time, such as "),
@@ -2273,6 +2291,47 @@ def test_a_correction_that_cannot_be_made_says_why_and_changes_nothing(
     assert capsys.readouterr().err.startswith(f"error: {refusal}")
     assert settings.bets_file.read_bytes() == log
     assert not settings.bets_file.with_name("bets.history.csv").exists()
+
+
+def test_odds_at_the_limit_are_logged_and_corrected(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    logged = bets("add", *MONEYLINE, "--odds", "-100000", "--stake", "10")
+    corrected = bets("edit", "1", "--odds", "+100000")
+    capsys.readouterr()
+
+    assert (logged, corrected) == (0, 0)
+    assert read_log(settings.bets_file)[0].odds == 100_000
+
+
+def test_a_bet_in_the_log_past_the_odds_limit_still_reads_and_keeps_them_unless_corrected(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Logged before odds past the limit were refused, as a slip for -110.
+    write_log(settings.bets_file, [open_bet(odds=-1_100_000)])
+
+    listed = bets("list")
+    shown = capsys.readouterr().out
+    restaked = bets("edit", "1", "--stake", "25")
+    # The same odds typed again are not a change to them.
+    retyped = bets("edit", "1", "--odds", "-1100000", "--stake", "30")
+    capsys.readouterr()
+    kept = read_log(settings.bets_file)[0]
+    moved = bets("edit", "1", "--odds", "-1200000")
+    refused = capsys.readouterr().err.strip()
+    fixed = bets("edit", "1", "--odds", "-110")
+    said = capsys.readouterr().out.splitlines()
+
+    assert (listed, restaked, retyped, moved, fixed) == (0, 0, 0, 1, 0)
+    assert "#1 open: Kansas City Chiefs -6.5 -1.1e+06 at FanDuel, $20.00" in shown
+    assert (kept.odds, kept.stake) == (-1_100_000, 30)
+    assert refused == (
+        "error: the bet cannot be saved:\n"
+        "  Odds of -1,200,000 are past the limit of -100,000 or +100,000, so they are taken "
+        "to be a typo."
+    )
+    assert "    Odds: -110, in place of -1.1e+06." in said
+    assert read_log(settings.bets_file)[0].odds == -110
 
 
 def test_a_correction_that_cannot_be_written_leaves_the_log_and_its_history_as_they_were(
@@ -3100,6 +3159,29 @@ def test_an_import_with_a_mistake_names_the_line_and_adds_nothing(
     assert "book" in error
     assert bets("import", str(tmp_path / "absent.csv")) == 1
     assert "could not be read" in capsys.readouterr().err
+    assert not settings.bets_file.exists()
+
+
+def test_an_import_with_odds_past_the_limit_names_the_line_and_adds_nothing(
+    bets: Bets, settings: Settings, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = tmp_path / "slip.csv"
+    source.write_text(
+        "placed,book,event,market,selection,odds,stake\n"
+        "2026-12-09,fanduel,Made-up game,h2h,Home Team,+150,5\n"
+        "2026-12-09,fanduel,Made-up game,h2h,Away Team,-1100000,5\n",
+        encoding="utf-8",
+    )
+
+    code = bets("import", str(source))
+    error = capsys.readouterr().err.strip()
+
+    assert code == 1
+    assert error == (
+        f"error: {source} has problems:\n"
+        "  line 3: odds: odds of -1,100,000 are past the limit of -100,000 or +100,000, so "
+        "they are taken to be a typo"
+    )
     assert not settings.bets_file.exists()
 
 

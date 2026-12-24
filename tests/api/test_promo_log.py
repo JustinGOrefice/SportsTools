@@ -747,6 +747,11 @@ def test_a_bet_whose_prices_are_no_longer_kept_is_not_logged(
     ("changed", "problem"),
     [
         ({"odds": "+50"}, "American odds are at least +100 or at most -100, not 50.0."),
+        (
+            {"odds": "+170000"},
+            "Odds of +170,000 are past the limit of -100,000 or +100,000, so they are taken "
+            "to be a typo.",
+        ),
         ({"odds": "evens"}, "The odds are a number, such as -110 or +150."),
         ({"odds": ""}, "The odds are a number, such as -110 or +150."),
         ({"stake": "0"}, "The stake is a number of dollars, more than 0."),

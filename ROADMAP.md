@@ -3554,6 +3554,38 @@ each leg names its player as it is matched. The owner chose to refuse it everywh
 log that already holds such a row stops loading at that line until its `player` cell is
 cleared, as with any other row the checks refuse.
 
+Odds as short as -1e18, which the log took, give a price that a float rounds to 1, which the
+edge and a bonus bet's worth refuse. A bet at them with a closing fair chance stopped `bets
+list`, `bets report` and the Bets page, and a settled bonus bet at them stopped `bets report`
+even without one. Such odds now get the smallest price above 1 that a float holds
+(`odds/maths.py`), so every one of those reads them.
+
+The log still took any odds of +100 or more, or -100 or less, however extreme. On
+2026-12-24 the owner was asked whether it should refuse odds that must be typos. They were
+told that a bet at such odds now shows like any other, that a long parlay can really pay more
+than +100,000, so a limit could refuse a real bet, and that a limit would not catch the
+likelier typo of a wrong digit, such as -1100 for -110. Claude recommended leaving it as it
+was. The owner answered "A": refuse odds past a limit, such as -100,000 or +100,000,
+everywhere a bet is entered. So odds past -100,000 or +100,000 (`LONGEST_ODDS` in
+`bets/models.py`) are refused by `bets add`, `bets edit` and `bets import`, and on the web app
+by Add a bet, Correct bet and the Promotions page's forms that log a bet, which all go
+through `add_bet` or `correct_bet`. The refusal gives the limit and says that such odds are
+taken to be a typo. `bets leg` and Match leg take no odds. The rest is Claude's choice, not
+the owner's:
+
+- The limit is the -100,000 and +100,000 the option gave as an example. Odds of exactly
+  either are taken.
+- A bet already in the log past the limit still loads and shows: the log's own rows, and the
+  rows of its history, are not held to it. A correction of anything else keeps its odds, and
+  so does one that gives them again as they are, so only odds typed in or changed are
+  refused.
+- A file to import is held to the limit in its closing odds as well, the bet's and its legs',
+  since they are typed as its odds are. A row past it is refused at its line, with the whole
+  file, as any row the checks refuse is, even when the log holds that bet already.
+- A closing price read from The Odds API is not held to it, since it is not typed. Nor is a
+  same-game parlay's price checked with `promos --same-game` or on the Promotions page, until
+  it is logged.
+
 Closing prices are read near each kickoff without the owner since 2026-12-18
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6),
 [#78](https://github.com/JustinGOrefice/SportsTools/issues/78)). `bets close --watch`, in

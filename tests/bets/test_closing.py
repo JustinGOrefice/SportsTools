@@ -310,8 +310,9 @@ def test_a_bonus_bet_s_boost_is_a_share_of_what_a_win_pays_without_the_stake() -
 
 
 def test_a_boosted_bet_at_odds_that_pay_next_to_nothing_can_still_be_read() -> None:
-    # So one slip in the odds does not stop the whole log from being listed. Odds of -1e18
-    # come too close to a price of 1 for a float, and get the smallest price above it.
+    # So one slip in the odds of a bet in the log does not stop the whole log from being
+    # listed. Odds of -1e18 come too close to a price of 1 for a float, and get the smallest
+    # price above it.
     close = {"closing_odds": -110, "closing_fair": 0.5, "closing_seen": SEEN}
     cash, bonus = (bet(odds=-1e18, boost=50, bonus_bet=kind, **close) for kind in (False, True))
     cash_value, bonus_value = closing_value(cash), closing_value(bonus)

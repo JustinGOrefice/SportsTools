@@ -2484,6 +2484,20 @@ repository.
   the odds, in the `boost` and `boost_cap` columns, which a file to import can carry too;
   a log from before them reads as it did. While the bet is open, `bets list` shows what it
   would win with the boost.
+- **Odds that must be typos.** Odds past -100,000 or +100,000 are refused wherever a bet is
+  entered: `bets add`, `bets edit`, `bets import`, and on the web app the Add a bet and
+  Correct bet forms and the Promotions page's forms that log a bet. The refusal says so:
+  "Odds of -1,100,000 are past the limit of -100,000 or +100,000, so they are taken to be a
+  typo." A file to import is held to the limit in its closing odds too, its legs' included,
+  and a row past it stops the import at its line, as any row the checks refuse does, even a
+  bet the log has already. A bet logged past the limit before it was set still loads and
+  shows, and keeps its odds when anything else about it is corrected. The owner chose a
+  limit on 2026-12-24 ("A"), told that a bet at such odds now shows like any other, where
+  one at -1e18 had stopped `bets list`, that a long parlay can pay more than +100,000, so a
+  limit can refuse a real bet, and that a limit misses the likelier typo of a wrong digit,
+  such as -1100 for -110. Claude had recommended no limit. Claude's choices, not the
+  owner's, are the limit at exactly -100,000 and +100,000, from the option's "such as
+  -100,000 or +100,000", and how it applies to an import and to the bets in the log already.
 - **Settling.** The result is `won`, `lost`, `push`, `void` or `cash_out`. What the bet paid
   is worked out from the odds and any profit boost unless `--payout` gives it, which a
   cash-out needs.
