@@ -1146,11 +1146,12 @@ values go by:
 - A dynasty league lists stashes (`waivers/stashes.py`): the free agent worth most after this
   season for the player worth least then, once the open roster spots are used, down to the 17
   points a stash needs during the season. They are the later values that `values` shows. Each
-  move is counted with the moves above it made, as during the season. Pairing the same players
-  another way can list more moves of 17 points or more each, but they add less than 17 points
-  over the moves listed for each move more. A free agent with no NFL team is not suggested, as
-  during the season, because Sleeper does not say who has retired. A player with no later value
-  is not dropped, as in a trade between seasons.
+  move is counted with the moves above it made, as during the season. Pairing the free agents
+  with the players on the roster and the open spots another way can list more moves of 17
+  points or more each, but they add less than 17 points over the moves listed for each move
+  more. A free agent with no NFL team is not suggested, as during the season, because Sleeper
+  does not say who has retired. A player with no later value is not dropped, as in a trade
+  between seasons.
 - No bid is suggested, since a bid goes by the points a move adds this season. The note says
   that Sleeper resets the budget each season, so what is left of it is worth nothing after.
 - The notes on what a pickup adds this season are left out once no league shown is still
