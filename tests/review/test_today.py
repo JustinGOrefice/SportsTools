@@ -176,3 +176,19 @@ def test_a_rookie_draft_without_the_seasons_after_this_one_goes_by_the_place() -
 
     assert not found.rookie
     assert found.picks[1] == PickWorth(5.0, 5.0)
+
+
+def test_a_kept_player_is_left_out_of_the_places_the_picks_are_set_against() -> None:
+    worth = today(star=("RB", 120.0), first=("RB", 50.0), second=("RB", 30.0))
+    picks = [pick(1, "star", keeper=True), pick(2, "first"), pick(3, "second")]
+
+    found = draft_worths(picks, worth, rookie=False)
+
+    # The kept star was never on the board, so the first back taken is set against the
+    # best one left, not against him.
+    assert found.picks == {
+        1: PickWorth(None, 120.0),
+        2: PickWorth(50.0, 50.0),
+        3: PickWorth(30.0, 30.0),
+    }
+    assert worth.ranked("RB", {"star"}) == [50.0, 30.0]

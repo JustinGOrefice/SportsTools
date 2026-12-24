@@ -24,7 +24,7 @@ their own.
 """
 
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from sportstools.review.draft import Pick
@@ -77,12 +77,13 @@ class Today:
     def worth(self, player_id: str) -> Worth | None:
         return self.worths.get(player_id)
 
-    def ranked(self, position: str) -> list[float]:
-        """What the players at a position are worth today, the most valuable first."""
+    def ranked(self, position: str, leaving_out: Collection[str] = ()) -> list[float]:
+        """What the players at a position are worth today, the most valuable first, without
+        the players in `leaving_out`."""
         found = [
             worth.total
             for player_id, worth in self.worths.items()
-            if self.positions.get(player_id) == position
+            if self.positions.get(player_id) == position and player_id not in leaving_out
         ]
         return sorted(found, reverse=True)
 
@@ -160,14 +161,20 @@ def _rookie_then(picks: Sequence[Pick], today: Today) -> dict[int, float]:
 
 def _place_then(picks: Sequence[Pick], today: Today) -> dict[int, float]:
     """What each pick's place at its position is worth today: the Nth player taken at a
-    position is worth what the Nth most valuable one is now."""
+    position is worth what the Nth most valuable one is now.
+
+    A keeper was never on the board, so he takes no place and is left out of the players
+    the places are set against: a kept star would otherwise push every pick at his position
+    down one.
+    """
+    kept = {pick.outcome.player_id for pick in picks if pick.keeper and pick.outcome is not None}
     places: dict[str, int] = defaultdict(int)
     found = {}
     for pick in sorted(picks, key=lambda pick: pick.pick_no):
         if pick.keeper or pick.outcome is None:
             continue
         position = pick.outcome.position
-        ranked = today.ranked(position)
+        ranked = today.ranked(position, kept)
         places[position] += 1
         if places[position] <= len(ranked):
             found[pick.pick_no] = ranked[places[position] - 1]

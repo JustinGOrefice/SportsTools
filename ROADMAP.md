@@ -4180,7 +4180,8 @@ Worth today in the reviews was built on 2026-12-24
   before the season is used, because none is approved; the draft's own order stands in for one.
 - **The draft review** adds a table of the owner's picks on draft day and today, with the
   change, and a line that adds up the picks with both and names the one that rose most and the
-  one that fell most. A keeper takes no place.
+  one that fell most. A keeper takes no place and is left out of the players the places are
+  set against, since he was never on the board.
 - **The trade review** adds each player's worth today as a column, each side's worth today and
   who came out ahead by it, and the same for a league's trades together. A pick still to be used
   is worth its value as a rookie pick, the average over its round until its place is known,

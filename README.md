@@ -1650,7 +1650,8 @@ Synthetic League (2026): Synthetic Squad
   there went on to add. In any other draft it is what the pick's place at its position is
   worth today: the third running back taken is set against today's third most valuable
   running back, so a pick whose player is worth more than that rose and one worth less
-  fell. A keeper has no place, and a player with no value today, such as one with no
+  fell. A keeper has no place and is left out of the players the places are set against,
+  since he was never on the board. A player with no value today, such as one with no
   projection, is shown without one. The pick's line adds up the picks with both, and names
   the one that rose most and the one that fell most. Only the season under way has a worth
   today, or, until the next one begins, the season just over: a review of any other season
