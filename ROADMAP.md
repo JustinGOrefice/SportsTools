@@ -4375,8 +4375,8 @@ since the same day, as the next part records.
   added nothing in their first five seasons, and 17% of those around the first. The first pick
   is the least sure. Its rookies add as much as the best players do or more, and the scale
   can't say how much more they are worth: with the players over 300 points kept apart it came
-  out at 250 with 8 teams, on 7 player-seasons, and from about 88 to 456 with the classes and
-  seasons drawn again 1,000 times. That was scratch code that is not kept.
+  out at 250 with 8 teams, on 7 player-seasons, with a 90% range of about 88 to 456 from
+  drawing the classes and seasons again 1,000 times. That was scratch code that is not kept.
 - What it cannot say. nflverse's player table lacks about one drafted player in nine from
   1999 to 2007, at every position: none of the first 32 picks, 4% of the 33rd to 128th and more
   after that. They most likely never played, so late picks may be worth a little less. It also
