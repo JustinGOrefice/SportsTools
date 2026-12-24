@@ -2047,6 +2047,10 @@ KEPT = (
     "Its closing price is kept, since the book lists one closing line for each side of a main "
     "spread or total: the line as corrected is compared with it."
 )
+LINELESS = (
+    "Its closing price is kept, since the book lists one closing line for each side of a main "
+    "spread or total, but the bet has no closing-line value until it has its line again."
+)
 
 
 def test_a_closing_price_stays_unless_the_bet_moves_to_another_side(
@@ -2063,7 +2067,7 @@ def test_a_closing_price_stays_unless_the_bet_moves_to_another_side(
     moved_line = two_bets("edit", "2", "--point", "-3.5")
     line_said = capsys.readouterr().out.splitlines()[1:]
     relined = read_log(settings.bets_file)[1]
-    # Read again from the prices read a minute ago, which cost nothing.
+    # Read again at the new line: a fresh read gives the same bet.
     read_again = two_bets("close")
     again = read_log(settings.bets_file)[1]
     capsys.readouterr()
@@ -2129,6 +2133,31 @@ def test_a_line_corrected_clears_the_closing_price_read_at_the_bet_s_own_line(
     )
     (after,) = read_log(settings.bets_file)
     assert (after.point, after.closing_odds, after.closing_seen) == (float(line), None, None)
+
+
+def test_a_main_spread_whose_line_is_taken_out_keeps_its_closing_price_for_the_line_again(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Imported with its close, in the owner's own words, so it can go without its line.
+    close = {"closing_odds": -115, "closing_point": -6.5, "closing_seen": THURSDAY}
+    write_log(settings.bets_file, [open_bet(event="Cowboys at Chiefs", event_id=None, **close)])
+
+    codes = [bets("edit", "1", "--clear", "point")]
+    said = capsys.readouterr().out.splitlines()[1:]
+    (lineless,) = read_log(settings.bets_file)
+    codes.append(bets("edit", "1", "--point", "-3"))
+    said_again = capsys.readouterr().out.splitlines()[1:]
+    (relined,) = read_log(settings.bets_file)
+
+    assert codes == [0, 0]
+    assert said == ["    Line: none, in place of -6.5.", LINELESS, kept_row(settings)]
+    assert (lineless.point, lineless.closing_odds, lineless.closing_point) == (None, -115, -6.5)
+    # Without its line the bet is not compared with the close, until it has one again.
+    assert closing_value(lineless) is None
+    assert said_again == ["    Line: -3, in place of none.", KEPT, kept_row(settings)]
+    value = closing_value(relined)
+    assert value is not None
+    assert value.line_gain == 3.5
 
 
 @pytest.mark.parametrize(

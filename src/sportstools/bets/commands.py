@@ -1221,12 +1221,19 @@ def _terms(bet: Bet) -> tuple[float, float, bool, float | None, float | None]:
 def _close_now(bet: Bet, changed: Bet, now: datetime, fields: Fields) -> list[str]:
     """What a correction made of the bet's closing price: that it was cleared, for a price
     read for the bet as it was, and whether it can be read again, or that it was kept for a
-    main spread's or total's line corrected. For an open bet without one, how it can get one,
-    if the correction is what lets it, or stops it."""
+    main spread's or total's line corrected, or taken out. For an open bet without one, how
+    it can get one, if the correction is what lets it, or stops it."""
     cleared = has_close(bet) and not has_close(changed)
     if not cleared:
         # Only a main spread's or total's price is kept through another line.
-        if has_close(changed) and changed.point not in (None, bet.point):
+        if has_close(changed) and changed.point != bet.point:
+            if changed.point is None:
+                # Only a bet not matched to its game can lose its line, and without it the
+                # bet is not compared with the close (`closing._line_missing`).
+                return [
+                    f"Its closing price is kept, {ONE_LINE}, but the bet has no closing-line "
+                    "value until it has its line again."
+                ]
             return [
                 f"Its closing price is kept, {ONE_LINE}: the line as corrected is compared with it."
             ]

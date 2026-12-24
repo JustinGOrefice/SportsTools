@@ -501,6 +501,29 @@ def test_a_line_corrected_keeps_a_main_line_s_closing_price_alone(
     assert printed[2] == said.replace(EDIT_FORM.steps.close_props, COMMANDS.close_props)
 
 
+def test_a_main_spread_s_line_emptied_keeps_its_closing_price_and_says_so(
+    client: TestClient, settings: Settings, command_line: Callable[..., tuple[int, list[str]]]
+) -> None:
+    # Imported with its close, and not matched to its game, so it can go without its line.
+    close = {"closing_odds": -115, "closing_point": -6.5, "closing_seen": THURSDAY}
+    unmatched = {"event_id": None, "kickoff": None, **close}
+    write_log(settings.bets_file, [bet(**unmatched)])
+
+    response = edit(client, 1, point=None)
+    (after,) = read_log(settings.bets_file)
+
+    (_, line, closing, _) = flat(response.json()["lines"])
+    assert line == "    Line: none, in place of -6.5."
+    assert closing == (
+        "Its closing price is kept, since the book lists one closing line for each side of a main "
+        "spread or total, but the bet has no closing-line value until it has its line again."
+    )
+    assert (after.point, after.closing_odds, after.closing_point) == (None, -115, -6.5)
+    write_log(settings.bets_file, [bet(**unmatched)])
+    _, printed = command_line("edit", "1", "--clear", "point")
+    assert printed[2] == closing
+
+
 @dataclass(frozen=True)
 class Refusal:
     """A correction of bet #2, and how what is said against it ends, on the page and at the

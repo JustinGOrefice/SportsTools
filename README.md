@@ -2392,11 +2392,14 @@ repository.
   the line nearest yours. It can be read again until the game kicks off. A main spread's
   or total's stays when its line is corrected, which the answer says: the book lists one
   closing line for each side, read whatever your line, and your line as corrected is
-  compared with it, as after a fresh read. A parlay's is made of its legs', so only its
-  book clears theirs. A bet matched to its game was placed before kickoff, so a time
-  after it is refused: remove a bet placed in play and add it again with `--event`. So is
-  a time still to come. To correct the game, the sport, the market or a parlay's legs,
-  remove the bet and add it again too. The web app's Bets page corrects a bet as well.
+  compared with it, as after a fresh read. It stays too when the line is taken out of a
+  bet not matched to its game, which can do without it, but the bet then has no
+  closing-line value until it has its line again, which the answer says. A parlay's is
+  made of its legs', so only its book clears theirs. A bet matched to its game was placed
+  before kickoff, so a time after it is refused: remove a bet placed in play and add it
+  again with `--event`. So is a time still to come. To correct the game, the sport, the
+  market or a parlay's legs, remove the bet and add it again too. The web app's Bets page
+  corrects a bet as well.
 - **Removing a bet.** `bets remove 3 --reason "logged twice"` takes a bet logged by
   mistake out of the log, open or settled. It first shows the bet and asks
   `Remove bet #3, because "logged twice"? [y/N]`: only `y` or `yes` then Enter removes it,
