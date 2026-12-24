@@ -8,6 +8,7 @@ from sportstools.lineup.advice import (
     Status,
     advise,
     best_starters,
+    best_starters_absent,
     best_starters_without,
     classify,
 )
@@ -708,6 +709,49 @@ def test_the_best_starters_without_only_the_starters_asked_for() -> None:
     )
 
     assert set(without) == {"Runner"}
+
+
+def test_the_best_starters_without_two_at_once_where_their_absences_meet() -> None:
+    passer, runner = player("Passer", "QB", 20.0), player("Runner", "RB", 10.0)
+    rusher, back = player("Rusher", "RB", 9.0), player("Back", "RB", 6.0)
+    catcher, spare = player("Catcher", "WR", 9.0), player("Spare", "WR", 5.0)
+    starters = [("QB", passer), ("RB", runner), ("RB", rusher), ("WR", catcher)]
+    bench = [back, spare]
+    everyone = [passer, runner, rusher, back, catcher, spare]
+    outlooks = {item.player_id: item for item in everyone}
+    lineup = team_lineup(starters, bench)
+
+    found = best_starters_absent(lineup, outlooks, BEFORE, lambda _: True)
+
+    assert found.full == best_starters(lineup, outlooks, BEFORE)
+    assert dict(found.alone) == best_starters_without(lineup, outlooks, BEFORE, lambda _: True)[1]
+    # Back comes in for either back, and Spare for Catcher, each with the one he covers.
+    # Passer has nobody behind him, and the backs' absences never touch the receiver's.
+    assert set(found.pairs) == {
+        ("Back", "Runner"),
+        ("Back", "Rusher"),
+        ("Catcher", "Spare"),
+        ("Runner", "Rusher"),
+    }
+    for (first, second), without in found.pairs.items():
+        rest = [
+            (slot, item if item.player_id not in (first, second) else None)
+            for slot, item in starters
+        ]
+        left = [item for item in bench if item.player_id not in (first, second)]
+        assert without == best_starters(team_lineup(rest, left), outlooks, BEFORE)
+
+
+def test_the_best_starters_without_two_at_once_only_when_asked() -> None:
+    runner, back = player("Runner", "RB", 10.0), player("Back", "RB", 6.0)
+    outlooks = {item.player_id: item for item in (runner, back)}
+
+    found = best_starters_absent(
+        team_lineup([("RB", runner)], [back]), outlooks, BEFORE, lambda _: True, pairs=False
+    )
+
+    assert set(found.alone) == {"Runner"}
+    assert found.pairs == {}
 
 
 def test_a_change_carries_the_chance_that_the_newcomer_outscores_the_player_he_replaces() -> None:
