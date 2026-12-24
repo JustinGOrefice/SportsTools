@@ -70,9 +70,8 @@ STASHES_NOTE = (
 
 # Why a stash has no bid once the season is over, in a league with a waiver budget.
 NO_BID = (
-    "No bid is suggested, because a bid here goes by the points a move adds this season. "
-    "The league's waiver budget is taken to start again each season, which Sleeper leaves to "
-    "the commissioner, so what you have left is worth nothing after this one."
+    "No bid is suggested, because a bid goes by the points a move adds in a season's weeks, "
+    "and none is counted between seasons."
 )
 
 # What the baseline's projections are slow to notice. The usage model has its own below.

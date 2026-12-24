@@ -1383,8 +1383,9 @@ values go by:
   say who has retired. A player with no later value is not dropped, as in a trade between
   seasons.
 - No bid is suggested, since a bid goes by the points a move adds this season. The note says
-  that the budget is taken to start again each season, which Sleeper leaves to the
-  commissioner, so what is left of it is worth nothing after.
+  that a bid goes by the points a move adds in a season's weeks, and that none is counted
+  between seasons. It first said that Sleeper resets the budget each season, which Sleeper's
+  help page says it does not do on its own.
 - The notes on what a pickup adds this season are left out once no league shown is still
   played.
 - After week 18 the command and the tab say that the regular season is over, as before.
@@ -4777,15 +4778,13 @@ is built:
   replaced, the owner is to settle what counts as enough: how narrow a margin, at one
   standard error or about two, and whether an open bonus bet with a closing price counts.
   Deploying what was merged on 2026-12-23 for the end of the season
-  ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) is the owner's call. In the
-  owner's leagues, what #241 changes in `waivers` shows only while Sleeper is in week 18:
-  from about 2027-01-05, after week 17's last game, until Sleeper leaves week 18, which it
-  should do about 2027-01-12. Week 18 is the weekend of 2027-01-09 and 2027-01-10:
-  nflverse's schedule, as fetched on 2026-12-21, gives all 16 of its games the same time,
-  1 PM on the 10th, so their days and times are not known yet. Sleeper's public state is to be
-  looked at about 2027-01-12, after week 18, and again in the offseason, to record what week it
-  gives, when its leagues move on to 2027 and whether a renewed dynasty league has its rosters
-  at once, which its values and trades take as given. From February the rookie picks'
+  ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) is the owner's call. Week 18
+  is the weekend of 2027-01-09 and 2027-01-10: nflverse's schedule, as fetched on 2026-12-21,
+  gives all 16 of its games the same time, 1 PM on the 10th, so their days and times are not
+  known yet. Sleeper should leave week 18 about 2027-01-12. Its public state is to be looked at
+  then, and again in the offseason, to record what week it gives, when its leagues move on to
+  2027 and whether a renewed dynasty league has its rosters at once, which its values and trades
+  take as given. From February the rookie picks'
   figures, like the age curves, can be fitted again with the 2026 season
   ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)).
 - **March to July 2027.** The offseason work. Of the scheduled jobs and notifications that
