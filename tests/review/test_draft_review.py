@@ -21,14 +21,16 @@ from sportstools.review.draft_review import (
     drafter_of,
     is_rookie_draft,
     review_drafts,
+    rostered_before,
     season_outcomes,
     weeks_since,
 )
 from sportstools.review.season import NO_TEAM
+from sportstools.review.today import PickWorth, Today, Worth
 from sportstools.sleeper.lineup import fetch_leagues, fetch_lineups
 from sportstools.sleeper.models import Draft, DraftPick, League, Player, ScoringSettings
 from tests.backtest.builders import season_dataset
-from tests.fakes import LEAGUE_ID, RIVAL_ID, USER_ID, FakeSleeper, league_json
+from tests.fakes import LEAGUE_ID, RIVAL_ID, USER_ID, FakeSleeper, league_json, roster_json
 from tests.review.builders import (
     DRAFT_ID,
     draft_json,
@@ -38,6 +40,7 @@ from tests.review.builders import (
     set_draft,
     traded_picks_json,
 )
+from tests.review.trade_builders import transaction_json
 from tests.waivers.builders import waiver_dataset
 
 DRAFTS = f"/league/{LEAGUE_ID}/drafts"
@@ -612,3 +615,91 @@ def test_no_finished_week_reviews_no_draft(sleeper: FakeSleeper) -> None:
 
     assert (report.season, list(report.weeks), list(report.teams)) == (2026, [], [])
     assert DRAFTS not in sleeper.requests
+
+
+PREVIOUS = "800000000000000009"
+BEGAN = 1_780_000_000_000
+
+
+def carried_over(sleeper: FakeSleeper, rounds: int = 11) -> FakeSleeper:
+    """The synthetic league renewed as a dynasty league, with a draft of `rounds` rounds that
+    began at `BEGAN`, after a season whose rosters held players 301 and 302."""
+    dynasty = league_json(settings={"type": 2}, previous_league_id=PREVIOUS)
+    sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"] = [dynasty]
+    set_draft(sleeper, settings={"rounds": rounds, "teams": 2}, start_time=BEGAN)
+    sleeper.routes[f"/league/{PREVIOUS}/rosters"] = [
+        roster_json(league_id=PREVIOUS, starters=["301", "0"], players=["301"], reserve=None),
+        roster_json(
+            league_id=PREVIOUS,
+            roster_id=2,
+            owner_id=RIVAL_ID,
+            starters=[],
+            players=["302"],
+            reserve=None,
+        ),
+    ]
+    sleeper.routes[f"/league/{LEAGUE_ID}/transactions/1"] = []
+    return sleeper
+
+
+def move(transaction_id: str, made: int, **fields: Any) -> dict[str, Any]:
+    return transaction_json(transaction_id, 1, type="free_agent", status_updated=made, **fields)
+
+
+def test_who_was_rostered_as_a_carried_over_draft_began(sleeper: FakeSleeper) -> None:
+    fake = carried_over(sleeper)
+    fake.routes[f"/league/{LEAGUE_ID}/transactions/1"] = [
+        # Dropped and picked up again before the draft: the later move counts.
+        move("2", BEGAN - 10, adds={"302": 2}),
+        move("1", BEGAN - 20, drops={"302": 2}, adds={"303": 2}),
+        # After the draft began, or never through, a move changes nothing.
+        move("3", BEGAN + 10, drops={"301": 1}),
+        move("4", BEGAN - 5, status="failed", adds={"304": 1}),
+    ]
+    client = fake.client()
+    league = client.leagues(USER_ID, "2026")[0]
+
+    found = rostered_before(client, league, client.draft(DRAFT_ID))
+
+    assert found == {"301", "302", "303"}
+
+
+def test_nobody_is_known_to_be_rostered_without_a_previous_league(sleeper: FakeSleeper) -> None:
+    client = sleeper.client()
+    league = client.leagues(USER_ID, "2026")[0]
+
+    assert rostered_before(client, league, client.draft(DRAFT_ID)) == frozenset()
+
+
+def test_a_draft_with_no_start_goes_by_the_previous_rosters_alone(sleeper: FakeSleeper) -> None:
+    fake = carried_over(sleeper)
+    set_draft(fake, settings={"rounds": 11, "teams": 2})
+    client = fake.client()
+    league = client.leagues(USER_ID, "2026")[0]
+
+    assert rostered_before(client, league, client.draft(DRAFT_ID)) == {"301", "302"}
+
+
+def test_players_already_rostered_are_left_out_of_a_carried_over_draft_s_places(
+    sleeper: FakeSleeper,
+) -> None:
+    fake = carried_over(sleeper)
+    # The best receiver today was on a roster as the draft began, so the first receiver
+    # taken is set against the next best, not against him.
+    today = Today(
+        worths={"301": Worth(300.0), "103": Worth(80.0), "204": Worth(60.0)},
+        positions={"301": "WR", "103": "WR", "204": "WR"},
+    )
+    client = fake.client()
+    user, _, leagues = fetch_leagues(client, "test_manager")
+    lineups = fetch_lineups(client, user, leagues)
+    dataset = waiver_dataset()
+    results = Results(dataset, 2026, finished_weeks(dataset.schedule, 2026))
+
+    report = review_drafts(client, user, lineups, results, {LEAGUE_ID: today})
+
+    [draft] = report.teams[0].drafts
+    assert draft.worths is not None
+    assert not draft.worths.rookie
+    assert draft.worths.picks[1] == PickWorth(80.0, 80.0)
+    assert draft.worths.picks[2] == PickWorth(60.0, 60.0)

@@ -192,3 +192,14 @@ def test_a_kept_player_is_left_out_of_the_places_the_picks_are_set_against() -> 
         3: PickWorth(30.0, 30.0),
     }
     assert worth.ranked("RB", {"star"}) == [50.0, 30.0]
+
+
+def test_players_already_rostered_are_left_out_unless_the_draft_took_them() -> None:
+    worth = today(vet=("RB", 200.0), back=("RB", 80.0), first=("RB", 50.0))
+    picks = [pick(1, "first"), pick(2, "back")]
+
+    # The veteran was on a roster as the draft began; the back was too, but was dropped and
+    # taken in it, so he was on the board after all.
+    found = draft_worths(picks, worth, rookie=False, rostered={"vet", "back"})
+
+    assert found.picks == {1: PickWorth(80.0, 50.0), 2: PickWorth(50.0, 80.0)}

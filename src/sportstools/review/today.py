@@ -159,15 +159,20 @@ def _rookie_then(picks: Sequence[Pick], today: Today) -> dict[int, float]:
     return {number: _rounded(worths[number].later) for number in numbers if number in worths}
 
 
-def _place_then(picks: Sequence[Pick], today: Today) -> dict[int, float]:
+def _place_then(
+    picks: Sequence[Pick], today: Today, rostered: Collection[str] = ()
+) -> dict[int, float]:
     """What each pick's place at its position is worth today: the Nth player taken at a
     position is worth what the Nth most valuable one is now.
 
     A keeper was never on the board, so he takes no place and is left out of the players
     the places are set against: a kept star would otherwise push every pick at his position
-    down one.
+    down one. So are the players in `rostered`, who were on a team as the draft began, but
+    never a player the draft took.
     """
+    taken = {pick.outcome.player_id for pick in picks if pick.outcome is not None}
     kept = {pick.outcome.player_id for pick in picks if pick.keeper and pick.outcome is not None}
+    kept |= {player_id for player_id in rostered if player_id not in taken}
     places: dict[str, int] = defaultdict(int)
     found = {}
     for pick in sorted(picks, key=lambda pick: pick.pick_no):
@@ -181,15 +186,23 @@ def _place_then(picks: Sequence[Pick], today: Today) -> dict[int, float]:
     return found
 
 
-def draft_worths(picks: Sequence[Pick], today: Today, *, rookie: bool) -> DraftWorths:
+def draft_worths(
+    picks: Sequence[Pick],
+    today: Today,
+    *,
+    rookie: bool,
+    rostered: Collection[str] = (),
+) -> DraftWorths:
     """Every pick of a draft, by any team, on draft day against today.
 
     `rookie` says the draft is a dynasty league's rookie draft, whose picks are worth what
     rookies taken there go on to add. That needs the later seasons to count in full; where
-    they do not, the place at the position stands in, as in any other draft.
+    they do not, the place at the position stands in, as in any other draft. `rostered`
+    holds the players already on a team as the draft began, in a league whose rosters
+    carried over into it, who were not there to pick.
     """
     by_rookie = rookie and today.counts_later and bool(today.rates)
-    then = _rookie_then(picks, today) if by_rookie else _place_then(picks, today)
+    then = _rookie_then(picks, today) if by_rookie else _place_then(picks, today, rostered)
     found = {}
     for pick in picks:
         worth = today.worth(pick.outcome.player_id) if pick.outcome is not None else None
