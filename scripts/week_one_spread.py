@@ -225,6 +225,14 @@ def measure(  # noqa: PLR0913 - each is a choice on the command line
     return report(title, calls, player_rows(sums, resamples, rng))
 
 
+def _numbers(text: str) -> list[float]:
+    """Numbers separated by commas, as --ppr takes them."""
+    try:
+        return [float(value) for value in text.split(",")]
+    except ValueError:
+        raise argparse.ArgumentTypeError("--ppr takes numbers separated by commas") from None
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     latest = default_seasons(datetime.now(UTC).astimezone().date())[1]
@@ -234,7 +242,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--sources", default=",".join(SOURCES), help="the sources, separated by commas"
     )
     parser.add_argument(
-        "--ppr", default=",".join(f"{ppr:g}" for ppr in PPRS), help="points a reception"
+        "--ppr",
+        type=_numbers,
+        default=list(PPRS),
+        help="points a reception, separated by commas",
     )
     parser.add_argument("--leagues", type=int, default=20, help="made-up leagues a week")
     parser.add_argument("--min-points", type=float, default=MIN_POINTS, help="smallest projection")
@@ -246,17 +257,13 @@ def main(argv: Sequence[str] | None = None) -> None:
     sources = [name.strip() for name in args.sources.split(",") if name.strip()]
     if unknown := [name for name in sources if name not in SOURCES]:
         parser.error(f"unknown source {', '.join(unknown)}: use {' or '.join(SOURCES)}")
-    try:
-        pprs = [float(value) for value in args.ppr.split(",")]
-    except ValueError:
-        parser.error("--ppr takes numbers separated by commas")
     if args.leagues < 1 or args.resamples < 1:
         parser.error("--leagues and --resamples must be at least 1")
     cache_dir = args.cache_dir or load_settings().cache_dir
     seasons = list(range(args.first, args.last + 1))
     dataset = load_dataset(seasons_to_load(seasons), cache_dir / "nflverse", FileCache(cache_dir))
     for source in sources:
-        for ppr in pprs:
+        for ppr in args.ppr:
             lines = measure(
                 dataset,
                 seasons,
