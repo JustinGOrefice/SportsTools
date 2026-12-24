@@ -19,12 +19,13 @@ fantasy league, and prints only totals, never a player.
 
 The classes are the quarterbacks, running backs, receivers and tight ends in the player
 table with a draft year and a pick, whether or not they ever played: one with no statistics
-added nothing. What a player adds in a season is his points a team game over the
-replacement player's points a game, for every game, or nothing, as in `backtest_stash.py`.
-The replacement player is the one ranked just past the starters at his position that
-season by points a game, among those with at least 6 games. A class that has not finished
-its careers counts for the share of a career's worth that rookies at the position have
-added by then.
+added nothing. A supplemental pick, which the table gives pick 1 of the round it was taken
+in, is left out, as players not drafted are (see `rookie_classes`). What a player adds in a
+season is his points a team game over the replacement player's points a game, for every
+game, or nothing, as in `backtest_stash.py`. The replacement player is the one ranked just
+past the starters at his position that season by points a game, among those with at least 6
+games. A class that has not finished its careers counts for the share of a career's worth
+that rookies at the position have added by then.
 
 To put a pick on the scale of a player's later value, every player near the starters is
 valued as each season ends with the later-value code `sportstools values` uses, from his

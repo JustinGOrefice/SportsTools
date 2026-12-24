@@ -4308,7 +4308,8 @@ since the same day, as the next part records.
   player in every season to 2025. At each position that falls away with the NFL pick he was
   taken with. The league's Nth pick is the Nth best prospect of an average class by position
   and NFL pick, so how many players the league starts at each position decides both who
-  goes first and what he adds.
+  goes first and what he adds. Supplemental draft picks are left out, and nflverse's player
+  table lacks some players drafted before 2008, as "What it cannot say" below records.
 - Fitted on the seasons to 2013 and checked on the drafts of 2014 to 2021, five seasons each:
   with 8 teams and two QB slots the first two picks were said to add 143 points and added 170
   (90% range 115 to 223), the 3rd and 4th 83 and 51, the 5th to 8th 56 and 55, the 9th to 16th
