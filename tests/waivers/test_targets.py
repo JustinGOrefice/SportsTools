@@ -1307,10 +1307,12 @@ def test_a_drop_who_would_fill_in_costs_his_worth_as_cover() -> None:
     passer_misses = 0.055 * 15.0 + 0.087 * 15.0
     assert target.cover == pytest.approx(-lost - passer_misses)
     assert target.gain == pytest.approx(45.0 - lost - passer_misses)
-    assert (
-        f"Dropping Back costs your lineup {lost:.1f} points over these weeks, which the "
-        "total already counts. Nobody costs less."
-    ) in target.reasons
+    # The drop's line is about weeks everyone plays, and the cover line carries the rest.
+    assert "Dropping Back costs your lineup nothing in these weeks." in target.reasons
+    assert any(
+        reason.startswith(f"Cover for injuries ({-lost - passer_misses:+.1f})")
+        for reason in target.reasons
+    )
 
 
 def test_a_free_agent_who_cannot_fill_in_for_a_starter_adds_nothing_as_cover() -> None:

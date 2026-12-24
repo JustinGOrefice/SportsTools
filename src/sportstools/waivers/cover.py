@@ -61,12 +61,13 @@ def miss_chance(ahead: int) -> float:
     return MISS_CHANCES[min(ahead, len(MISS_CHANCES)) - 1]
 
 
-def chances_label(weeks: Sequence[int]) -> str:
-    """The chance a starter misses a game, over the later weeks shown, for a reason."""
-    later = [week - weeks[0] for week in weeks[1:]]
+def chances_label(this_week: int, weeks: Sequence[int]) -> str:
+    """The chance a starter misses a game, over the weeks shown after `this_week`, for a
+    reason."""
+    later = [week for week in weeks if week > this_week]
     if not later:
         return ""
-    first, last = miss_chance(later[0]), miss_chance(later[-1])
+    first, last = miss_chance(later[0] - this_week), miss_chance(later[-1] - this_week)
     if first == last:
         return f"{first:.0%} a game"
-    return f"{first:.0%} in week {weeks[1]}, rising to {last:.0%} by week {weeks[-1]}"
+    return f"{first:.0%} in week {later[0]}, rising to {last:.0%} by week {later[-1]}"

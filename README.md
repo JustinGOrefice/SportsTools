@@ -1027,7 +1027,7 @@ Synthetic League (2026), week 15: Synthetic Squad
          - Counted with move 1 made first.
          - Week 15: starts at RB for a projected 8.5 points, and Rush Carrier leaves your lineup (+3.5).
          - Week 17: starts at RB for a projected 8.5 points, and Rush Carrier leaves your lineup (+3.5).
-         - Dropping Flex Option costs your lineup 2.1 points over these weeks, which the total already counts. Nobody costs less.
+         - Dropping Flex Option costs your lineup nothing in these weeks.
          - Cover for injuries (-2.0): with this move your bench saves 2.0 points less over these weeks when a starter misses a game after this week, at the chance that one does: 6% in week 16, rising to 9% by week 17. The total counts it.
          - Trending on Sleeper: added 2,600 times in the last 24 hours.
   Most added on Sleeper and free in this league

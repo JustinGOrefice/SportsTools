@@ -316,6 +316,7 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     later_cap: int | None = None,
     returns: Mapping[str, Return] | None = None,
     most: int = MAX_TARGETS,
+    this_week: int | None = None,
 ) -> WaiverAdvice:
     """The free agents worth picking up for a team, best first, with a drop for each: moves
     that fit on the roster together.
@@ -330,14 +331,17 @@ def find_targets(  # noqa: PLR0913 - the optional arguments are named
     `later_cap` is the most seasons after this one those values count, where one is set.
     `returns` gives, for free agents on injured reserve, when each may play again and the
     chance that he has by each week. `most` is the most targets to find, at most
-    `MAX_TARGETS`, for a caller that needs fewer. `now` must carry a time zone.
+    `MAX_TARGETS`, for a caller that needs fewer. `this_week` is the week whose injury
+    report is known, from which a starter's chance of missing a later game is counted: the
+    first week given unless it says otherwise, as for a trade whose weeks start with the
+    next one. `now` must carry a time zone.
     """
     if not weeks:
         raise ValueError("at least one week is needed")
     if not has_players(lineup):
         return without_players(week.week for week in weeks)
     pool = list(free_agents)
-    roster = _Roster(lineup, weeks, now, later, returns)
+    roster = _Roster(lineup, weeks, now, later, returns, this_week=this_week)
     trending = trending or {}
     budget = None if budget_left is None else _Budget(budget_left, rival_budget, last_run)
     targets = roster.targets(pool, open_spots, trending, budget, min(most, MAX_TARGETS))
@@ -499,6 +503,11 @@ def _cover(
     return _clean(gain), variance, tuple(misses)
 
 
+def _lineup_gain(weeks: Iterable[WeekGain]) -> float:
+    """What a move adds to the best lineup over the weeks, in weeks everyone plays."""
+    return _clean(sum(week.gain for week in weeks))
+
+
 def _only_cover(weeks: Iterable[WeekGain]) -> bool:
     """Whether a move changes nothing but what the lineup loses when a starter misses: the
     pickup never starts and the drop costs nothing."""
@@ -574,16 +583,21 @@ class _Search:
 class _Roster:
     """One team over the weeks looked at, and what each possible move does to its lineups."""
 
-    def __init__(
+    def __init__(  # noqa: PLR0913 - the week the injury report covers is named
         self,
         lineup: TeamLineup,
         weeks: Sequence[WeekOutlooks],
         now: datetime,
         later_values: Mapping[str, float] | None,
         returns: Mapping[str, Return] | None = None,
+        *,
+        this_week: int | None = None,
     ) -> None:
         self.lineup = lineup
         self.now = now
+        # The week whose injury report is known: the chance of missing a game counts from
+        # the week after it.
+        self.this_week = weeks[0].week if this_week is None else this_week
         # Whether the seasons after this one count, as in a dynasty league.
         self.counts_later = later_values is not None
         # Each player's value in the seasons after this one, where they count. A player
@@ -640,7 +654,7 @@ class _Roster:
 
     def _chance(self, index: int) -> float:
         """The chance a starter misses the game of the week at `index`."""
-        return miss_chance(self.weeks[index].week - self.weeks[0].week)
+        return miss_chance(self.weeks[index].week - self.this_week)
 
     def _lineups(
         self, index: int, lineup: TeamLineup, *, cover: bool = True
@@ -945,7 +959,9 @@ class _Roster:
             self._rated(player_id),
             drop,
             weeks,
-            _gain(alone) - gain,
+            # What the drop costs the lineup in weeks everyone plays. His worth as cover has
+            # a reason of its own.
+            _lineup_gain(alone) - _lineup_gain(weeks),
             _DropNote(counts_later=self.counts_later, passed_over=passed_over),
         )
         if covering := outlook.covering_reason():
@@ -989,7 +1005,7 @@ class _Roster:
     def _cover_reason(self, cover: float) -> str:
         """What a move changes in what the bench saves when a starter misses a game."""
         more = "more" if cover > 0 else "less"
-        label = chances_label([week.week for week in self.weeks])
+        label = chances_label(self.this_week, [week.week for week in self.weeks])
         return (
             f"Cover for injuries ({cover:+.1f}): with this move your bench saves "
             f"{abs(cover):.1f} points {more} over these weeks when a starter misses a game "
