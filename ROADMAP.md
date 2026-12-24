@@ -301,11 +301,12 @@ What the baseline leaves out:
   - What a player scored in week 1 comes from Sleeper, as in any week, and a week's own
     statistics never count in its projections. So on made-up data week 1's start/sit calls,
     matchups and exposure were the same before the statistics came out and after, with both
-    sources. Without them a finished week 1 would grade every player as absent, so the
-    reviews and the backtest wait until the season has any statistics. Once it has, a
-    finished week 1 is graded even if they cover only some of its games, as in any later
-    week: the reviews count a player whose game is not in them yet as absent, and the
-    backtest leaves him out.
+    sources. Without them a finished week 1 would grade every player with earlier statistics
+    as absent, so the reviews and the backtest wait until the season has any statistics.
+    Once it has, a finished week 1 is graded even if they cover only some of its games, as in
+    any later week: the backtest leaves out a player whose game is not in them yet, and the
+    reviews count him as absent if he has earlier statistics. One with none at all, such as a
+    rookie, is not counted as absent.
   - A built dataset is kept for six hours. One whose schedule shows a game played and that has
     no statistics of the season is not kept, so each command builds it again and asks for
     them. Building one took about a second on the owner's computer with the downloads kept.
@@ -1135,10 +1136,13 @@ week only during the regular season:
   again every 30 minutes, as they did in a week without games.
 
 It was tried on made-up data for each week Sleeper might send. Sleeper's documentation lists
-three season types, pre, regular and post. That it says "off" between seasons, and that its
-week counts the preseason's own weeks, are assumed: neither is documented, and no answer of
-Sleeper's has shown either yet. What it does send is to be looked at about 2027-01-12, and
-again in the offseason.
+three season types, pre, regular and post. Between seasons the made-up data tried "off" and
+other words: `week_now` reads any other type through the schedule, so the word does not matter
+to it. It does take it that Sleeper says pre only while the next season, its own or its
+leagues', has its schedule out and has yet to begin, and post only while the season it gives is
+the one just played. Its week may count the preseason's own weeks, so in the preseason it is
+not read. None of this is documented, and no answer of Sleeper's has shown any of it yet. What
+it does send is to be looked at about 2027-01-12, and again in the offseason.
 
 A dynasty league's values and trades followed the same day, on the command line and on the
 league page's Values and Trade tabs: they go on between seasons, and count only the seasons to
@@ -4128,14 +4132,13 @@ both ([#74](https://github.com/JustinGOrefice/SportsTools/issues/74)).
 On 2026-12-23 `review waivers` and the Waivers tab began to show what every waiver claim in a
 league with a waiver budget went for, so the owner can learn how the league bids
 ([#82](https://github.com/JustinGOrefice/SportsTools/issues/82)). It is in `review/claims.py`,
-worded by `review/claim_report.py`, and reads no new transactions. A league where the owner
-made no move but other teams' claims went through, which the review skipped before, now also
-has its users read, to name the teams:
+worded by `review/claim_report.py`, and reads no new transactions:
 
 - The transactions the review already reads hold every team's claims. Sleeper's documentation
   does not say whose failed claims it lists, and on the owner's leagues it lists the other
   teams' too, with their bids. A player with no other bid is said to have none that Sleeper
-  lists.
+  lists. A league where the owner made no move but other teams' claims went through, which
+  the review skipped before, is now shown too, and its users are read to name the teams.
 - A league gets the number of claims that went through, the median winning bid, the middle
   half's range, the highest and how many went for $0, how many had another team bidding for
   the same player with the median gap to that bid, the median for each position with at least
@@ -4505,11 +4508,13 @@ is built:
   ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) is the owner's call. In the
   owner's leagues, what #241 changes in `waivers` shows only while Sleeper is in week 18:
   from about 2027-01-05, after week 17's last game, until Sleeper leaves week 18, which it
-  should do about 2027-01-12. Week 18's games are on 2027-01-10. Sleeper's public state is to
-  be looked at about 2027-01-12, after week 18, and again in the offseason, to record what
-  week it gives, when its leagues move on to 2027 and whether a renewed dynasty league has
-  its rosters at once, which its values and trades take as given. From February the rookie
-  picks' figures, like the age curves, can be fitted again with the 2026 season
+  should do about 2027-01-12. Week 18 is the weekend of 2027-01-09 and 2027-01-10:
+  nflverse's schedule, as fetched on 2026-12-21, gives all 16 of its games the same time,
+  1 PM on the 10th, so their days and times are not known yet. Sleeper's public state is to be
+  looked at about 2027-01-12, after week 18, and again in the offseason, to record what week it
+  gives, when its leagues move on to 2027 and whether a renewed dynasty league has its rosters
+  at once, which its values and trades take as given. From February the rookie picks'
+  figures, like the age curves, can be fitted again with the 2026 season
   ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)).
 - **March to July 2027.** The offseason work. Of the scheduled jobs and notifications that
   waited for hosting, which came early, on 2026-12-20

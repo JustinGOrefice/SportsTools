@@ -82,10 +82,13 @@ you have one in the new season, `leagues`, `lineup` and `review` say that you ha
 `--season 2026` shows the last one. The commands tell this from the season type Sleeper gives,
 not from its week number, which may count the preseason's own weeks in August and could be any
 number after week 18. Sleeper's documentation lists three season types, pre, regular and post.
-The commands read any other type through the schedule, so they do not depend on what it says
-between seasons. The player-list watch takes that to be "off". Neither that word nor how its
-week counts in the preseason is documented or has been seen yet. A dynasty league's `values`
-and `trade` go on in place of this answer, and count [the seasons to come](#between-seasons).
+The commands read any other type through the schedule, so they do not depend on which word it
+uses between seasons. They do take it that Sleeper says pre only while the next season, its own
+or its leagues', has its schedule out and has yet to begin, and post only while the season it
+gives is the one just played. The player-list watch takes the word between seasons to be
+"off". Neither that word nor how its week counts in the preseason is documented or has been
+seen yet. A dynasty league's `values` and `trade` go on in place of this answer, and count
+[the seasons to come](#between-seasons).
 
 ## Sleeper
 

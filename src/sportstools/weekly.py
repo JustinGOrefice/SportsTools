@@ -230,6 +230,12 @@ def week_now(  # noqa: PLR0911 - one return for each place in the NFL's year
     lineups in games that are over. In the offseason Sleeper's leagues, and in time its own
     season, move on to the next one, whose week 1 is looked at once its schedule is out.
 
+    Sleeper documents three season types. Any other is read through the schedule, whatever
+    word Sleeper uses between seasons. Pre, and post until Sleeper's leagues move on, are
+    taken at their word without it: Sleeper is taken to say pre only while the next season,
+    its own or its leagues', has its schedule out and has yet to begin, and post only while
+    the season it gives is the one just played.
+
     `schedule` is read only when what Sleeper says does not settle it, so no week of the
     regular season waits for it. Raises NflverseError when it is needed and cannot be read.
     """
