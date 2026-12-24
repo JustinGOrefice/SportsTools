@@ -308,10 +308,10 @@ What the baseline leaves out:
     them. Building one took about a second on the owner's computer with the downloads kept.
     The web app holds it in memory for five minutes, so that pages opened together do not
     each build it. While the copy of the schedule is from before the game, a dataset is kept
-    for its six hours as before. Until later on 2026-12-23 the web app counted those hours
-    from when it read the dataset, and one read from the cache could already be six hours
-    old, so a page could show one from before the game for about twelve. It now counts them
-    from when the dataset was built, and holds any for five minutes at least.
+    for its six hours as before. The web app used to count those hours from when it read
+    the dataset, and one read from the cache could already be six hours old, so a page could
+    show one from before the game for about twelve. It now counts them from when the dataset
+    was built, and holds any for five minutes at least.
   - Tests run each weekly command and the web app's pages on made-up data with the
     statistics missing, before the first game and the morning after it, and the alert and
     digest watches before it. nflverse answered 404 for 2027's file on 2026-12-23. How far
@@ -3747,9 +3747,9 @@ league's own scoring, so only the spread settings and `SAME_GAME_LINK` needed th
 
 nflverse's statistics name the Rams, Chargers and Raiders LA, LAC and LV in every season, but
 its schedules and injury reports name them as they were then: STL to 2015, SD to 2016 and OAK
-to 2019. Until 2026-12-23 only LA was mapped to Sleeper's name, so in a replay of those seasons
-their players found no game, had no projection and were left out of the grading.
-`scripts/backtest_stash.py` mapped them itself. Since then `TEAM_NAMES` in
+to 2019. Only LA used to be mapped to Sleeper's name, so in a replay of those seasons their
+players found no game, had no projection and were left out of the grading.
+`scripts/backtest_stash.py` mapped them itself. Now `TEAM_NAMES` in
 `src/sportstools/projections/nflverse.py` maps each old name to today's, and the script relies
 on it. The change was measured on nflverse's public results for 2012 to 2026, from files
 already downloaded, with stand-in ids and none of the owner's leagues, replaying each season
@@ -4379,8 +4379,9 @@ had none after week 18:
   though on 2013-2019 alone the range takes in zero. Most of that is the starters rested in it:
   with that week counted they were put 1.6 points a game too low. That was scratch code that is
   not kept. It ran while the library mapped only the Rams' LA (see "Teams that have moved" in
-  Phase 7), so unless it mapped the old names itself, the rows that take in 2013-2019 may have
-  left out some of the Rams', Chargers' and Raiders' players or games. That was not checked.
+  Phase 7), so unless it mapped the old names itself, the rows that take in 2013-2019, and the
+  2020-2024 row, whose 2020 rates read 2019's games as history, may have left out some of the
+  Rams', Chargers' and Raiders' players or games. That was not checked.
 - A player with no NFL team keeps his rate, marked as unsigned, as the owner decided, until the
   next season begins. Sleeper's list does not tell a player who has retired from one who is
   unsigned, so one who played no game in the last season either is given no value. The league's

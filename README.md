@@ -254,7 +254,8 @@ committed or posted anywhere.
   [backtest](#backtest) found no link between them. A call within 5 percentage points of
   50% is a coin flip, and the report says so. The +/-
   figures hold the usage model's spread setting, 0.99, which the [backtest](#backtest) of
-  the 2013 to 2026 seasons fitted best. The confidence figures are estimates. The backtest checks them against past
+  the 2013 to 2026 seasons fitted best on 2026-12-17. The confidence figures are
+  estimates. The backtest checks them against past
   seasons on made-up leagues, counting only players who went on to play and using each
   game's betting line as it stood near kickoff. It does not check them on your own
   rosters, and it does not check the waiver percentages or bids at all.
@@ -277,10 +278,12 @@ committed or posted anywhere.
   player stays in the running, with a warning and the player to start if he sits, but his
   projection for the next game is cut by 11%: players listed questionable before kickoff
   scored that much below their projections when they played, in 2013-2019 and in
-  2020-2026 alike. About 1 in 3 of them sat. The sit chance is not taken off, because you
-  can still start someone else once he is ruled inactive; on the 2020 to 2026 seasons
-  the 11% cut gave better calls whether or not you check, and taking the sit chance off
-  as well only helped when nobody checks. The reasons say how much was cut.
+  2020-2026 alike, though that run may have left out the Rams' players to 2015, the
+  Chargers' to 2016 and the Raiders' to 2019 (ROADMAP.md, Phase 7). About 1 in 3 of them
+  sat. The sit chance is not taken off, because you can still start someone else once he
+  is ruled inactive; on the 2020 to 2026 seasons the 11% cut gave better calls whether or
+  not you check, and taking the sit chance off as well only helped when nobody checks. The
+  reasons say how much was cut.
 - A starter with no projection, such as a team defence, is left where you have him.
   Players on your reserve and taxi lists are not considered.
 - A team whose lineup decides nothing this week gets no calls, only the reason, in the
@@ -2673,10 +2676,12 @@ Projections against results, for players projected for 5 points or more
   the setting still fits. The same line gives the setting that would fit best and the
   range around it. Change a setting only when it falls outside that range on a run over
   many seasons. Those runs left out the Rams' players to 2015, the Chargers' to 2016 and
-  the Raiders' to 2019 (see **Which seasons** below). Run again with them, each fit over
-  several seasons moved by 0.02 or less, and each range still held its setting, apart from
-  the model's with a full point for each reception: with today's code that range starts
-  just above 0.99, with those players or without them (ROADMAP.md, Phase 7).
+  the Raiders' to 2019 (see **Which seasons** below). Run again with them, the model's best
+  setting on the 2013 to 2019 seasons under half-point scoring went from 1.02 to 1.04, and
+  every other fit over several seasons moved by 0.01 or less. Each range still held its
+  setting, apart from the model's with a full point for each reception: with today's code
+  that range starts just above 0.99, with those players or without them (ROADMAP.md,
+  Phase 7).
 - **The gaps behind the confident calls.** A call is confident when the starter is
   projected well ahead of the other player. For the calls stated at 80% or more, the
   backtest compares that projected gap with the gap the two players finished with. When
