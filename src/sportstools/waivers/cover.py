@@ -39,7 +39,8 @@ would have. The share moves a great deal from season to season, from 0.3% of the
 games in 2014 to 14% in 2024, and recent seasons ran above it: fitted on 2013 to 2020, it
 expected 156 of the later games in 2021 to 2025 to be missed, and 408 were. The owner
 chose on 2026-12-24 to count kickers at the share over every season together, which
-likely counts them a little low.
+likely counts them a little low. That run did not put the moved teams in today's names, so
+it left out the Rams' kickers to 2015, the Chargers' to 2016 and the Raiders' to 2019.
 
 A team's defense always plays, so it has no chance of missing a game, and a second
 defense is worth nothing as cover. Defensive players were not measured, so no chance is

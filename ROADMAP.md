@@ -716,7 +716,9 @@ counted for a kicker, so a backup kicker was worth nothing as cover:
   from 2013 to 2025.
 - Over those seasons kickers missed 658 of 13,419 later games, about 38% as often as the
   other positions would have: 1.4% a week ahead, rising to 12.2% fourteen weeks ahead
-  (`KICKER_MISS_CHANCES` in `waivers/cover.py`).
+  (`KICKER_MISS_CHANCES` in `waivers/cover.py`). That run did not map the moved teams' old
+  names, so it left out the Rams' kickers to 2015, the Chargers' to 2016 and the Raiders' to
+  2019 ("Teams that have moved", in Phase 7).
 - The sample does not settle one chance. The share moves a great deal by season, from
   0.3% of the later games in 2014 to 14% in 2024, far more than chance alone would give
   over about 1,000 games a season. Fitted on 2013 to 2020, it expected 156 of the later
@@ -4048,7 +4050,9 @@ with today's code with the old names and the new:
   and 27,873 did. No chance kept moved by more than 0.0005, but three of them, to three
   places, moved by 0.001: five weeks ahead from 0.129 to 0.128, six from 0.140 to 0.141 and
   nine from 0.169 to 0.168. `MISS_CHANCES` in `src/sportstools/waivers/cover.py` and the
-  figures in Phase 3 are the new ones.
+  other positions' figures in Phase 3 are the new ones. The kickers' chances there (#260)
+  were measured without the mapping, so in the seasons before each moved these teams'
+  kickers were not counted, and `KICKER_MISS_CHANCES` is as that run gave it.
 - `scripts/week_one_spread.py` reads nflverse through `load_dataset`, so it now counts these
   teams' players, but its run on 2026-12-24, in Phase 2, did not. Its measure of the players,
   taken again from the replays above, gives Phase 2's figures with the old names. With the

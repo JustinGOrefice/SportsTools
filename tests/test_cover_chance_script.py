@@ -12,9 +12,14 @@ import pytest
 
 SCRIPT = Path(__file__).parents[1] / "scripts" / "cover_chance.py"
 SEASON = 2015
-# The home team's quarterback and a receiver of theirs, by nflverse's two ids for each.
-PLAYERS = {"QB": ("00-0000001", "PlayQu00"), "WR": ("00-0000002", "PlayWr00")}
-# The home team's games, and the weeks its two players had an offensive snap in.
+# The home team's quarterback, a receiver and the kicker, by nflverse's two ids for each.
+PLAYERS = {
+    "QB": ("00-0000001", "PlayQu00"),
+    "WR": ("00-0000002", "PlayWr00"),
+    "K": ("00-0000003", "PlayKi00"),
+}
+# The home team's games, and the weeks its players had a snap in: an offensive snap for the
+# quarterback and receiver, a special-teams snap for the kicker.
 GAMES = range(1, 7)
 PLAYED = range(1, 6)
 
@@ -54,7 +59,7 @@ def schedule(home: str) -> list[dict[str, Any]]:
 
 
 def stats(team: str) -> list[dict[str, Any]]:
-    """The home team's two players, as the statistics name their team, in each game they
+    """The home team's players, as the statistics name their team, in each game they
     played."""
     return [
         {
@@ -66,6 +71,8 @@ def stats(team: str) -> list[dict[str, Any]]:
             "team": team,
             "passing_yards": 250 if position == "QB" else 0,
             "receiving_yards": 80 if position == "WR" else 0,
+            "fg_made_30_39": 2 if position == "K" else 0,
+            "pat_made": 3 if position == "K" else 0,
         }
         for position, (player, _) in PLAYERS.items()
         for week in PLAYED
@@ -79,9 +86,10 @@ def snaps() -> list[dict[str, Any]]:
             "week": week,
             "game_type": "REG",
             "pfr_player_id": pfr_id,
-            "offense_pct": 1.0,
+            "offense_pct": 0.0 if position == "K" else 1.0,
+            "st_snaps": 6 if position == "K" else 0,
         }
-        for _, pfr_id in PLAYERS.values()
+        for position, (_, pfr_id) in PLAYERS.items()
         for week in PLAYED
     ]
 
@@ -132,6 +140,7 @@ def test_a_moved_team_s_starters_are_paired_in_their_team_s_later_games(
     seasons = script.load(SEASON, SEASON, tmp_path)
     found = script.Pairs.empty()
     script.together(seasons, [SEASON], found)
-    # The two are a pair in each later game of their team's, and both missed week 6.
+    # The quarterback and receiver are a pair in each later game of their team's, and both
+    # missed week 6. A kicker is not paired.
     assert {ahead: pairs for ahead, pairs in found.pairs.items() if pairs} == {1: 3, 2: 2, 3: 1}
     assert {ahead: both for ahead, both in found.both.items() if both} == {1: 1, 2: 1, 3: 1}
