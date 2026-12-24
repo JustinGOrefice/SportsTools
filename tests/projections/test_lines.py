@@ -18,6 +18,7 @@ from sportstools.projections.lines import (
     KICK_OFFSET_SLOPE,
     KICKING_POINTS,
     PASSING_TDS,
+    PASSING_TDS_MANY,
     PASSING_TDS_ONE,
     PASSING_TDS_SEVERAL,
     PASSING_YARDS,
@@ -236,11 +237,17 @@ def test_of_two_points_at_one_book_the_one_nearer_even_is_read() -> None:
     assert found[0] == pytest.approx(middle + YARD_OFFSETS[("rec_yd", "WR")])
 
 
-def test_a_receivers_rushing_line_is_his_median_with_no_gap() -> None:
-    found = read_yards(market(at_chance("fanduel", 8.5, 0.55)), "rush_yd", "WR")
+def test_a_receivers_rushing_line_is_his_median_with_the_gap_of_receivers_who_run() -> None:
+    receiver = read_yards(market(at_chance("fanduel", 8.5, 0.55)), "rush_yd", "WR")
+    tight_end = read_yards(market(at_chance("fanduel", 8.5, 0.55)), "rush_yd", "TE")
 
-    assert found is not None
-    assert found[0] == pytest.approx(8.5)
+    # No shape is measured for either, so the price does not move the line.
+    assert receiver is not None
+    assert receiver[0] == pytest.approx(8.5 + 2.9)
+    assert YARD_OFFSETS[("rush_yd", "WR")] == 2.9
+    # No main tight end's half season had a median rushing game above 0.
+    assert tight_end is not None
+    assert tight_end[0] == pytest.approx(8.5)
 
 
 # Counts
@@ -260,12 +267,21 @@ def test_catches_are_read_as_a_poisson_count() -> None:
 def test_passing_touchdowns_are_cut_for_how_little_they_spread() -> None:
     several = read_count(market(at_chance("fanduel", 1.5, 0.5)), passing_touchdowns=True)
     one = read_count(market(at_chance("fanduel", 0.5, 0.7)), passing_touchdowns=True)
+    many = read_count(market(at_chance("fanduel", 2.5, 0.428)), passing_touchdowns=True)
+    plain = read_count(market(at_chance("fanduel", 2.5, 0.428)))
 
     assert several is not None
     assert one is not None
+    assert many is not None
+    assert plain is not None
     assert several[0] == pytest.approx(1.678 / PASSING_TDS_SEVERAL, abs=0.001)
     assert several[0] == pytest.approx(1.598, abs=0.001)
     assert one[0] == pytest.approx(-math.log(0.3) / PASSING_TDS_ONE)
+    # From the chance of 3 or more a Poisson read is about right for the quarterbacks a
+    # line of 2.5 is for, so it is not cut.
+    assert PASSING_TDS_MANY == 1.0
+    assert many[0] == pytest.approx(plain[0])
+    assert many[0] == pytest.approx(2.39, abs=0.01)
 
 
 def test_a_count_is_read_at_a_held_chance() -> None:
@@ -529,6 +545,29 @@ def test_a_quarterback_needs_a_passing_yards_line() -> None:
 
     assert isinstance(found, NotConverted)
     assert "passing-yards" in found.reason
+
+
+@pytest.mark.parametrize("position", ["WR", "TE"])
+def test_a_receiver_or_tight_end_needs_a_receiving_line(position: str) -> None:
+    # His position's average rushing is a yard a game, so a rushing line alone would fill
+    # his receiving at more than ten times his position's.
+    rushing = {RUSHING_YARDS: market(even("fanduel", 10.5))}
+    with_catches = {**rushing, RECEPTIONS: market(even("fanduel", 3.5))}
+
+    alone = convert(player(position, rushing), AVERAGES, {})
+    caught = converted(convert(player(position, with_catches), AVERAGES, {}))
+
+    assert isinstance(alone, NotConverted)
+    assert alone.reason == "no receiving-yards or catches line with both sides priced"
+    assert caught.stats["rec_yd"] < 3 * AVERAGES[position]["rec_yd"]
+
+
+def test_a_back_needs_only_one_of_his_rushing_and_receiving() -> None:
+    receiving = player("RB", {RECEIVING_YARDS: market(even("fanduel", 20.5))})
+
+    found = converted(convert(receiving, AVERAGES, {}))
+
+    assert found.basis.filled == ("passing", "rushing")
 
 
 def test_a_quarterbacks_lines_give_his_passing_and_rushing() -> None:

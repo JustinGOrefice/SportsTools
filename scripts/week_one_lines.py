@@ -20,7 +20,10 @@ in count, as a prop on a player who does not play is void.
 - Catches: a Poisson read of the line just above and the one just below each player-season's
   median, against his actual mean.
 - Touchdowns: a Poisson read from the chance of 1 or more and of 2 or more, in groups of
-  games by the player's mean in his other games that season, against the group's mean.
+  games by the player's mean in his other games that season, against the group's mean, and
+  for passing touchdowns from the chance of 3 or more too.
+- A receiver's rushing: the mean less the median in the halves of a season whose median
+  rushing game is above 0, the receivers a book would price on rushing.
 - Kickers: the share of games on each whole number of plain kicking points (3 for a field
   goal, 1 for an extra point), the offset a kicking line read at its price needs, by line,
   and kickers' points under Sleeper's default scoring over plain kicking points.
@@ -47,6 +50,7 @@ from sportstools.projections.lines import (
     KICK_DENSITY,
     KICK_OFFSET,
     KICK_OFFSET_SLOPE,
+    PASSING_TDS_MANY,
     PASSING_TDS_ONE,
     PASSING_TDS_SEVERAL,
     QUANTILES,
@@ -109,6 +113,9 @@ TOUCHDOWN_ROLES = (QB1, RB1, RB2, RB3, WR1_3, WR4_5, TE1, TE2)
 # The groups of games by the player's mean in his other games, by their upper edges.
 TOUCHDOWN_EDGES = (0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.0)
 PASSING_EDGES = (1.0, 1.25, 1.5, 1.75, 2.0, 2.5)
+# The quarterbacks a line of 2.5 passing touchdowns is for, Claude's choice: those whose
+# other games averaged this many or more.
+HIGH_PASSING = 1.75
 
 
 @dataclass(frozen=True)
@@ -285,11 +292,30 @@ class TouchdownRead:
     # groups' actual means, weighted by their games.
     from_one: float
     from_two: float
+    # From the chance of 3 or more, over every group, and over the groups whose other games
+    # averaged `high` or more.
+    from_three: float
+    from_three_high: float
 
 
-def touchdown_read(seasons: Iterable[Sequence[float]], edges: Sequence[float]) -> TouchdownRead:
+def _poisson_ratio(groups: Iterable[Sequence[float]], count: int) -> float:
+    """A Poisson read from each group's chance of `count` or more, over the groups' actual
+    means, weighted by their games. A group that always or never gets there is left out."""
+    read = actual = 0.0
+    for values in groups:
+        chance = sum(value >= count for value in values) / len(values)
+        if 0 < chance < 1:
+            read += len(values) * poisson_mean(count, chance)
+            actual += len(values) * statistics.mean(values)
+    return read / actual if actual else math.nan
+
+
+def touchdown_read(
+    seasons: Iterable[Sequence[float]], edges: Sequence[float], high: float = math.inf
+) -> TouchdownRead:
     """How a Poisson read of the chance of scoring recovers the mean, in groups of games by
-    the player's mean in his other games that season."""
+    the player's mean in his other games that season. `high` is one of `edges`, or above
+    them all."""
     groups: dict[int, list[float]] = defaultdict(list)
     for values in seasons:
         if len(values) <= OTHER_GAMES:
@@ -299,23 +325,20 @@ def touchdown_read(seasons: Iterable[Sequence[float]], edges: Sequence[float]) -
             groups[_group((total - value) / (len(values) - 1), edges)].append(value)
     games = sum(len(values) for values in groups.values())
     one = [0.0, 0.0]
-    two = [0.0, 0.0]
     for values in groups.values():
         count = len(values)
-        mean = statistics.mean(values)
         at_least_one = sum(value >= 1 for value in values) / count
-        # The counts are whole numbers, so more than 1 is 2 or more.
-        at_least_two = sum(value > 1 for value in values) / count
         if at_least_one < 1:
             one[0] += count * -math.log(1.0 - at_least_one)
-            one[1] += count * mean
-        if 0 < at_least_two < 1:
-            two[0] += count * poisson_mean(2, at_least_two)
-            two[1] += count * mean
+            one[1] += count * statistics.mean(values)
+    # The groups at or above `high`: each group's index is the number of edges below it.
+    above = [values for index, values in groups.items() if index and edges[index - 1] >= high]
     return TouchdownRead(
         games,
         one[0] / one[1] if one[1] else math.nan,
-        two[0] / two[1] if two[1] else math.nan,
+        _poisson_ratio(groups.values(), 2),
+        _poisson_ratio(groups.values(), 3),
+        _poisson_ratio(above, 3),
     )
 
 
@@ -427,6 +450,13 @@ def report_yards(games: Sequence[RoleGame]) -> None:
             f"({halves} halves). lines.py holds {_figures(held)} and "
             f"{YARD_OFFSETS.get((stat, role.position), 0.0):+.1f}."
         )
+    for role in (WR1_3, TE1):
+        halves, gap = yard_offset(seasons_of(games, role, ("rush_yd",)))
+        print(
+            f"  rushing yards, {role.name}: mean less median {gap:+.1f} in the {halves} halves "
+            "with a median above 0. lines.py holds "
+            f"{YARD_OFFSETS.get(('rush_yd', role.position), 0.0):+.1f}."
+        )
 
 
 def report_counts(games: Sequence[RoleGame]) -> None:
@@ -437,12 +467,14 @@ def report_counts(games: Sequence[RoleGame]) -> None:
     for role in CATCHES:
         counted, ratio = catches_read(seasons_of(games, role, ("rec",)))
         print(f"  {role.name}: {ratio:.3f} ({counted} player-seasons)")
-    passing = touchdown_read(seasons_of(games, QB1, ("pass_td",)), PASSING_EDGES)
+    passing = touchdown_read(seasons_of(games, QB1, ("pass_td",)), PASSING_EDGES, HIGH_PASSING)
     print(
         f"\nPassing touchdowns, QB1, {passing.games} games: a Poisson read from the chance of 1 "
-        f"or more gives {passing.from_one:.3f} of the mean, and from the chance of 2 or more "
-        f"{passing.from_two:.3f}. lines.py divides by {PASSING_TDS_ONE:.2f} and "
-        f"{PASSING_TDS_SEVERAL:.2f}."
+        f"or more gives {passing.from_one:.3f} of the mean, from the chance of 2 or more "
+        f"{passing.from_two:.3f}, and from the chance of 3 or more {passing.from_three:.3f}, "
+        f"or {passing.from_three_high:.3f} in the games of quarterbacks whose other games "
+        f"averaged {HIGH_PASSING} or more. lines.py divides by {PASSING_TDS_ONE:.2f}, "
+        f"{PASSING_TDS_SEVERAL:.2f} and {PASSING_TDS_MANY:.2f}."
     )
     print(
         "\nRushing and receiving touchdowns: a Poisson read from the chance of 1 or more, over "

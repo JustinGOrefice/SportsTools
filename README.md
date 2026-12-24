@@ -248,26 +248,35 @@ line is read is Claude's choice:
 - Each book is read on its own, at its point nearest even, with the margin taken off its two
   prices by the power method. A book that prices only one side is skipped, except a Yes on
   its own for a touchdown. A player's figure is the median over the books.
-- A yards line is read as his middle outcome, moved by its price: at a fair 55% over, the
-  line sits at the 45th percentile of a player's games. His mean is then his middle plus the
-  usual gap between the two, such as 4.3 yards for a receiver.
-- Catches and passing touchdowns are read as Poisson counts, and passing touchdowns are
-  divided by 1.05, or by 1.08 for a line of 0.5, because a quarterback's spread less.
+- A yards line is read as his middle outcome, moved by its price, with the fair chance held
+  to 40% to 60%: at a fair 55% over, the line sits at the 45th percentile of a player's
+  games. His mean is then his middle plus the usual gap between the two, such as 4.3 yards
+  for a receiver's receiving and 2.9 for the rushing of a receiver who runs.
+- Catches and passing touchdowns are read as Poisson counts from the fair chance of going
+  over, held to 5% to 95%. Passing touchdowns are divided by 1.08 for a line of 0.5 and by
+  1.05 for one of 1.5, because a quarterback's spread less. A line of 2.5 or more is read
+  as it is: from the chance of 3 or more, a plain read came to 1.005 of the mean for the
+  quarterbacks such a line is for.
 - His rushing and receiving touchdowns come from his chance of an anytime touchdown, held to
   95%, shared between the two as his position's are. A book that prices only Yes has its
   chance read with an exponent fitted on the players another book prices both ways: at
   least 5 of them, and between 1 and 1.5. A player with no touchdown price gets his
   position's rate for his yards.
 - A kicker's line is read as plain kicking points, 3 a field goal and 1 an extra point: the
-  line, plus a point for each 10 percentage points of fair chance over 50%, plus an offset
-  of 0.11 - 0.21 × (line - 7.5), taken at 5.5 or 9.5 for a line beyond them. If the middle
+  line, plus a point for each 10 percentage points of fair chance over 50%, with the chance
+  held to 40% to 60%, plus an offset of 0.11 - 0.21 × (line - 7.5), taken at 5.5 or 9.5
+  for a line beyond them. If the middle
   kicking line of the whole file falls outside 5.5 to 9.5, the market is taken not to count
   that way and no kicker is projected. His position's average game last season is scaled to
   his points, so each league's scoring finds its own kicking points, as the owner asked.
+  The owner said past seasons: last season, the one a week-1 dataset holds, is Claude's
+  reading of it.
 - Every other statistic, such as interceptions, fumbles lost and two-point plays, is his
   position's average game last season, scaled to the volume his lines give him.
-- A player priced only to score a touchdown, or a quarterback with no passing-yards line,
-  gets no projection.
+- A player priced only to score a touchdown, a quarterback with no passing-yards line, and
+  a receiver or tight end with no receiving-yards or catches line get no projection. A
+  receiver's rushing line alone would fill his receiving at its ratio to his position's
+  rushing, which is large because receivers seldom run.
 - The ± range is the usual one for his position and projection size. A player listed
   questionable at every read of the lines he is projected from has no cut, since they knew
   it. One listed only since, or matched only after a read, is cut as anyone is.

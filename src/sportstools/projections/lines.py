@@ -9,7 +9,7 @@ under its own weights. `line_source.py` decides who gets one and when; this only
   the power method, at the book's point nearest even. A book that prices one side alone is
   skipped, apart from a Yes alone on an anytime touchdown, which is read with an exponent
   fitted for that book (`yes_only_exponents`). The player's figure is the median over the
-  books, so one book cannot move it alone.
+  books, so with three books or more one cannot move it alone.
 - A yards line is read as the middle of his outcomes, moved by its price, and his mean is
   that middle plus the usual gap between a player's mean and median.
 - Catches and passing touchdowns are read as Poisson counts. Rushing and receiving
@@ -20,13 +20,14 @@ under its own weights. `line_source.py` decides who gets one and when; this only
   him, so each league's own scoring finds every statistic it scores.
 
 The owner approved projecting these players, and no others, from the lines on their week-1
-game in these seven markets, with a kicker's line scaled to each league's scoring by how
-kickers scored under it last season. How each line is read is Claude's choice. The shapes
-are how a player's games spread around his own season, measured on nflverse's results by
-`scripts/week_one_lines.py`, not how a book's line for one game turns out, and none of this
-has been checked on how such players went on to score, because past player lines are sold
-only on paid plans. The prices are The Odds API's, read one game at a time when the owner
-asks, kept in the data directory outside the repository and never passed on.
+game in these seven markets, with a kicker's line scaled to each league's scoring from past
+seasons. Reading "past seasons" as last season, the one a week-1 dataset holds, is Claude's
+choice, as is how each line is read. The shapes are how a player's games spread around his
+own season, measured on nflverse's results by `scripts/week_one_lines.py`, not how a book's
+line for one game turns out, and none of this has been checked on how such players went on
+to score, because past player lines are sold only on paid plans. The prices are to be The
+Odds API's, read one game at a time by a command still to come, kept in the data directory
+outside the repository and never passed on.
 """
 
 import math
@@ -117,9 +118,12 @@ YARD_OFFSETS: Mapping[tuple[str, str], float] = {
     ("rec_yd", WR): 4.3,
     ("rec_yd", TE): 3.3,
     ("rec_yd", RB): 3.1,
+    # A main receiver's rushing, in the halves whose median rushing game was above 0: the
+    # receivers a book would price on rushing. It has no shape measured, so the line is
+    # taken as his median. No main tight end's half had a median above 0, so a tight end's
+    # rushing line is read as his median with no gap.
+    ("rush_yd", WR): 2.9,
 }
-# A receiver's or tight end's rushing line, which is rare and has no shape measured, is read
-# as his median with no gap: about a yard a game.
 
 # The fair chances a yards line is read at, held to the percentiles the shapes cover.
 YARD_CHANCES = (0.40, 0.60)
@@ -132,13 +136,16 @@ YARD_CHANCES = (0.40, 0.60)
 # touchdowns", so neither is corrected.
 COUNT_CHANCES = (0.05, 0.95)
 
-# A Poisson read of passing touchdowns is divided by these, for a line of 1.5 or more and
-# for one of 0.5, because a starting quarterback's touchdowns spread less than a Poisson
-# count's: read from his chance of 2 or more, a Poisson gave 1.049 of his mean, and from his
-# chance of 1 or more 1.081. Printed by `scripts/week_one_lines.py`, run on 2026-12-24, under
-# "Passing touchdowns". A line of 2.5 was not measured and takes the first.
-PASSING_TDS_SEVERAL = 1.05
+# A Poisson read of passing touchdowns is divided by these, for a line of 0.5, one of 1.5,
+# and one of 2.5 or more. A starting quarterback's touchdowns spread less than a Poisson
+# count's, so read from his chance of 1 or more a Poisson gave 1.081 of his mean, and from
+# his chance of 2 or more 1.049. From his chance of 3 or more it gave 0.975 over every
+# quarterback, and 1.005 over those whose other games averaged 1.75 or more, the ones a line
+# of 2.5 is for, so that line is read as it is. Printed by `scripts/week_one_lines.py`, run
+# on 2026-12-24, under "Passing touchdowns".
 PASSING_TDS_ONE = 1.08
+PASSING_TDS_SEVERAL = 1.05
+PASSING_TDS_MANY = 1.0
 
 # The highest chance of an anytime touchdown read, so that a price near certain cannot give
 # an expected count without limit: Claude's choice.
@@ -450,7 +457,7 @@ def read_count(lines: MarketLines, *, passing_touchdowns: bool = False) -> Readi
         count = math.floor(point) + 1
         mean = poisson_mean(count, _clamp(chance, COUNT_CHANCES))
         if passing_touchdowns:
-            mean /= PASSING_TDS_ONE if count == 1 else PASSING_TDS_SEVERAL
+            mean /= {1: PASSING_TDS_ONE, 2: PASSING_TDS_SEVERAL}.get(count, PASSING_TDS_MANY)
         means.append((book, mean))
     return _median(means)
 
@@ -536,7 +543,8 @@ def _scale(
     A family's scale is its line over the position's average, on yards, or on catches when
     a receiver has only a catches line. The average over families is weighted by the
     position's yards in each, so that a family the position seldom plays, such as a
-    receiver's rushing, cannot scale the rest by its own large ratio.
+    receiver's rushing, cannot scale the rest by its own large ratio. That needs the
+    position's main family priced too, which `_refusal` asks for.
     """
     scales = {}
     for family in FAMILIES:
@@ -644,8 +652,9 @@ def convert(
     `averages` are each position's average game last season, by position and statistic
     (`baseline.position_averages`), and `exponents` each Yes-only book's usable exponent.
     `kickers` is False when a record's kicking lines cannot be read (`kickers_readable`).
-    A player needs a yards or catches line with both sides priced, and a quarterback a
-    passing-yards line, so one priced only to score a touchdown gets no projection.
+    A player needs a yards or catches line with both sides priced, a quarterback a
+    passing-yards line and a receiver or tight end a receiving-yards or catches line, so one
+    priced only to score a touchdown gets no projection.
     """
     position = POSITION_NAMES.get(lines.position, lines.position)
     average = averages.get(position)
@@ -683,6 +692,10 @@ def _refusal(position: str, lined: Mapping[str, float]) -> NotConverted | None:
         return NotConverted("no yards or catches line with both sides priced")
     if position == QB and "pass_yd" not in lined:
         return NotConverted("no passing-yards line with both sides priced")
+    # A receiver's rushing line alone would scale his receiving by its ratio to his position's
+    # rushing, which is large because receivers seldom run.
+    if position in {WR, TE} and not set(lined) & {"rec_yd", "rec"}:
+        return NotConverted("no receiving-yards or catches line with both sides priced")
     return None
 
 

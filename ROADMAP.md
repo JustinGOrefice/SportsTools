@@ -353,15 +353,17 @@ What the baseline leaves out:
     chance; the kicking reading, its offset by line and its 5.5 to 9.5 guard; "past
     seasons" for the kicking scale read as last season, all a week-1 dataset holds;
     filling unpriced statistics by family; no projection for a player priced only to
-    score; no questionable cut for a player listed so at every read his projection uses;
+    score, nor for a receiver or tight end with no receiving line; no questionable cut for a player listed so at every read his projection uses;
     the labels; values and trades leaving them out; never the drop; the review grading the
     last lines read before each game; and the digest's notes after its leagues.
   - Measured by `scripts/week_one_lines.py` on nflverse's 2013 to 2026 regular seasons,
     read through the repository's own loader, with totals printed only: each yards shape
-    and the gap from a player's median to his mean, 4.3 yards for a receiver and 3.4 for a
-    back's rushing; a plain Poisson read of a catches line gives back 0.99 to 1.00 of a
-    player's mean, and of passing touchdowns 1.049 of it from the chance of 2 or more and
-    1.081 from the chance of 1 or more; 8% to 11% of kickers' games fall on each whole
+    and the gap from a player's median to his mean, 4.3 yards for a receiver, 3.4 for a
+    back's rushing and 2.9 for the rushing of a receiver who runs; a plain Poisson read of a
+    catches line gives back 0.99 to 1.00 of a player's mean, and of passing touchdowns 1.049
+    of it from the chance of 2 or more and 1.081 from the chance of 1 or more, while from
+    the chance of 3 or more it gives 0.975, and 1.005 for the quarterbacks a line of 2.5 is
+    for, so that line is read as it is; 8% to 11% of kickers' games fall on each whole
     point from 5 to 9, so 10 points of chance move a kicker's middle by a point; and the
     kicking offset, 0.11 - 0.21 × (line - 7.5), fitted on 2023 to 2026, leaves at most 0.13
     at any line from 5.5 to 9.5, where one fixed offset left up to half a point. On 2013 to

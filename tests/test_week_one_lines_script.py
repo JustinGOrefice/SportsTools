@@ -147,6 +147,27 @@ def test_a_touchdown_read_is_made_in_groups_by_the_other_games(script: ModuleTyp
     assert found.games == 7
     assert found.from_one == pytest.approx(-math.log(1.0 - 2.0 / 7.0) / mean)
     assert found.from_two == pytest.approx(poisson_mean(2, 1.0 / 7.0) / mean)
+    # Nobody scored 3 here.
+    assert math.isnan(found.from_three)
+
+
+def test_a_read_from_three_or_more_is_also_made_on_the_high_groups_alone(
+    script: ModuleType,
+) -> None:
+    low = [0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 3.0]
+    high = [2.0, 2.0, 3.0, 3.0, 2.0, 2.0, 4.0]
+
+    found = script.touchdown_read([low, high], (1.75,), 1.75)
+
+    # Every game of the first is in the group below 1.75, and every game of the second above.
+    low_read = poisson_mean(3, 1.0 / 7.0)
+    high_read = poisson_mean(3, 3.0 / 7.0)
+    assert found.from_three == pytest.approx(
+        (low_read + high_read) / (statistics.mean(low) + statistics.mean(high))
+    )
+    assert found.from_three_high == pytest.approx(high_read / statistics.mean(high))
+    # With no `high`, no group is high.
+    assert math.isnan(script.touchdown_read([low, high], (1.75,)).from_three_high)
 
 
 def test_games_are_grouped_by_the_players_mean_in_his_other_games(script: ModuleType) -> None:
