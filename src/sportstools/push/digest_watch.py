@@ -593,10 +593,15 @@ class DigestWatch:
         """What comes of the digest for a device it was held back from, since its push
         service asked to be sent nothing until `until`: sent it then, if that is before the
         first kickoff, or not at all, as the end of a sentence with `{its}` for whose push
-        service, as `held_back` takes it."""
+        service, as `held_back` takes it. That its push service asked for the time, only when
+        the wait ends after the next try, as `_way` says it: one a 429 that asks for no time
+        asked for, of either watch, ends by then."""
+        asked = until > now + RETRY
         if until < first:
-            return True, f" until {when(until, now.tzinfo)}, as {{its}} asked"
-        return False, ", since {its} asked to wait past the first kickoff"
+            return True, f" until {when(until, now.tzinfo)}{', as {its} asked' if asked else ''}"
+        if asked:
+            return False, ", since {its} asked to wait past the first kickoff"
+        return False, " before the first kickoff"
 
     def _way(self, ready: datetime, first: datetime, now: datetime) -> tuple[bool, str]:
         """What comes of the digest for a device that did not get it now, and may be sent it

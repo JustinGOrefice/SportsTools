@@ -952,14 +952,17 @@ class AlertWatch:
         """What comes of a notification of this try for each device in `held`, which it was
         held back from, since its push service asked to wait: the time it is tried, when its
         wait ends while it is of use, or else that it does not get it, since its push service
-        asked to wait past the kickoff the line names or the week's last. A sentence for each
-        way, with how many devices it is."""
+        asked to wait past the kickoff the line names or the week's last. That its push service
+        asked for the time, only when it did (`_asked`). A sentence for each way, with how many
+        devices it is."""
         zone = at.now.tzinfo
         devices: dict[tuple[bool, str], set[str]] = {}
         for item in held:
             tried, end = self._next(item, at)
             if tried:
-                end = f" until {when(self._ready(item, at.now), zone)}, as {{its}} asked"
+                ready = self._ready(item, at.now)
+                asked = ", as {its} asked" if self._asked(item, ready, at) else ""
+                end = f" until {when(ready, zone)}{asked}"
             devices.setdefault((tried, end), set()).add(item.device)
         return " ".join(held_back(way, len(names)) for way, names in devices.items())
 
@@ -989,18 +992,26 @@ class AlertWatch:
         round names, and one with no game, as the catch-up, until the week's last kickoff,
         between rounds too. Otherwise the device does not get it, before the kickoff the line
         names, or, when that is not the week's last, before the week's last: since its push
-        service asked to wait past it, when it did."""
+        service asked to wait past it, when it asked for a time (`_asked`)."""
         zone = at.now.tzinfo
         ready = self._tried_next(owed, at)
-        waiting = self._held_off(owed.device, at)
+        asked = self._asked(owed, ready, at)
         if ready == at.soon < owed.until:
             return True, f" in {minutes(RETRY)}"
         if ready < owed.until:
-            return True, f" at {when(ready, zone)}{', as {its} asked' if waiting else ''}"
+            return True, f" at {when(ready, zone)}{', as {its} asked' if asked else ''}"
         past = "this kickoff" if owed.until <= at.slate.first else "the week's last kickoff"
-        if waiting:
+        if asked:
             return False, f", since {{its}} asked to wait past {past}"
         return False, f" before {past}"
+
+    def _asked(self, owed: Owed, ready: datetime, at: _Try) -> bool:
+        """Whether the device's push service asked for the time it is tried next, `ready`, as
+        the line may say: it asked the watch to wait, and the wait ends after the next try. One
+        that a 429 asked for no time of ends by then, at the next try after the one that got
+        it, as the watch chose; one with a time may too, and its line then names the time
+        alone."""
+        return self._held_off(owed.device, at) and ready > at.soon
 
     def _fates(self, owed: Iterable[Owed], at: _Try, *, waiting: bool = False) -> str:
         """What comes of the notifications in `owed` for their devices, which did not get them

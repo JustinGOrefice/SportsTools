@@ -477,11 +477,13 @@ Sent to 1 device.
   if that is before the kickoff it is of use until: the round's first, the week's last for
   alerts with no game, or the first for the digest. The line says "Held back from 1 device
   until Sun Dec 20, 12:15 PM EST, as its push service asked.", or, when the wait ends past
-  that, "Not sent to 1 device, since its push service asked to wait past this kickoff." So
-  a 429 on Sunday at noon that asks to wait past the late kickoffs keeps their alerts from
-  that device. The other devices get them as before. The store keeps each device's latest
-  wait for every week, not for the week alone, so it holds into the next week, and after a
-  restart of either watch.
+  that, "Not sent to 1 device, since its push service asked to wait past this kickoff." A
+  wait that ends by the next try, as one a 429 that asks for no time does, is not said to
+  be asked for, here or in the lines above: "Held back from 1 device until Sun Dec 20, 12:05
+  PM EST.", or "Not sent to 1 device before this kickoff." So a 429 on Sunday at noon that
+  asks to wait past the late kickoffs keeps their alerts from that device. The other devices
+  get them as before. The store keeps each device's latest wait for every week, not for the
+  week alone, so it holds into the next week, and after a restart of either watch.
 - HTTP 404 and 410 mean the device turned notifications off. Any other answer, as a 5xx or a
   406 with no `Retry-After`, and no answer, as when the push service cannot be reached or
   does not answer in time, is tried again: what another 4xx means is each push service's
@@ -698,9 +700,12 @@ The week 15 digest was sent at Sun Dec 20, 10:00 AM EST. The week is read again 
   the digest got holds back the lineup alerts. The digest is owed to it and sent once the
   wait ends, if that is before the first kickoff: "Held back from 1 device until Thu Dec 17,
   5:40 PM EST, as its push service asked." Otherwise it is not: "Not sent to 1 device, since
-  its push service asked to wait past the first kickoff." When a copy is all there is and
-  every device it is owed to is held back, the line says "again, for 1 device whose push
-  service could not take it: nothing is sent now." then when it is held back until.
+  its push service asked to wait past the first kickoff." A wait that ends by the next try,
+  as one a 429 that asks for no time does, is not said to be asked for: "Held back from 1
+  device until Thu Dec 17, 5:20 PM EST.", or "Not sent to 1 device before the first
+  kickoff." When a copy is all there is and every device it is owed to is held back, the
+  line says "again, for 1 device whose push service could not take it: nothing is sent
+  now." then when it is held back until.
 - A digest that reached no device and is owed to none, as one every push service refused,
   is not kept, so a watch started again before the first kickoff sends it again. One that a
   device's push service asked to wait past the first kickoff is kept all the same, as one

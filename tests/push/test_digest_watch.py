@@ -846,6 +846,29 @@ def test_a_device_whose_push_service_asked_the_alerts_watch_to_wait_is_not_sent_
     assert owed_rows(store) == []
 
 
+@pytest.mark.parametrize(
+    ("start", "said"),
+    [
+        (DUE, "Held back from 1 device until Thu Dec 17, 5:20 PM EST."),
+        # Three minutes before the first kickoff, with the wait ending at it.
+        (THURSDAY - timedelta(minutes=3), "Not sent to 1 device before the first kickoff."),
+    ],
+)
+def test_a_wait_that_ends_by_the_next_try_is_not_said_to_be_asked_for(
+    store: Store, start: datetime, said: str
+) -> None:
+    harness, services = pushed(start, THURSDAY, store)
+    # The laptop's push service answered the alerts watch a 429 that asks for no time, which
+    # it keeps as a wait until its next try, 5 minutes on.
+    asked_to_wait(store, LAPTOP, start + timedelta(minutes=5), at=start)
+
+    lines = harness.run()
+
+    # So the line names the time, or the kickoff, alone.
+    assert lines[1].endswith(f"Sent to 1 device. {said}")
+    assert services.times(LAPTOP) == ([] if start != DUE else [DUE + timedelta(minutes=5)])
+
+
 def test_a_device_whose_push_service_asked_the_alerts_watch_to_wait_past_the_first_kickoff(
     store: Store,
 ) -> None:
