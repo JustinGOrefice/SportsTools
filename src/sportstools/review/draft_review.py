@@ -22,6 +22,7 @@ from sportstools.review.draft import (
     summarize,
 )
 from sportstools.review.season import NO_TEAM
+from sportstools.review.today import DraftWorths, LeagueWorths, Today, draft_worths
 from sportstools.sleeper import SleeperClient
 from sportstools.sleeper.lineup import LeagueLineup, find_roster
 from sportstools.sleeper.models import (
@@ -33,6 +34,7 @@ from sportstools.sleeper.models import (
     ScoringSettings,
     User,
 )
+from sportstools.values.picks import MOST_ROOKIE_ROUNDS
 
 NO_DRAFT = "Sleeper lists no draft for this league."
 UNFINISHED = "This draft has not finished."
@@ -61,6 +63,9 @@ class DraftReview:
     # The picks that began as the owner's team's and were made by another team, after a
     # trade: what was taken with what he gave up.
     traded_away: tuple[GradedPick, ...] = ()
+    # Every pick on draft day against today, by its number in the draft. None when the
+    # league has no worth today.
+    worths: DraftWorths | None = None
 
 
 @dataclass(frozen=True)
@@ -69,6 +74,9 @@ class TeamDrafts:
     drafts: tuple[DraftReview, ...] = ()
     # Why there is nothing to review, when there is not.
     skipped: str | None = None
+    # Why the league's picks have no worth today, when the review was asked for it and they
+    # have none.
+    no_today: str | None = None
 
 
 @dataclass(frozen=True)
@@ -232,19 +240,29 @@ class LeagueResults:
     taken: Collection[str] = ()
 
 
-def review_draft(
+def is_rookie_draft(draft: Draft, league: League) -> bool:
+    """Whether a draft is a dynasty league's rookie draft: its rosters carried over into it,
+    and it has few enough rounds to be one."""
+    rounds = draft.settings.rounds or 0
+    return carries_rosters_over(league) and 0 < rounds <= MOST_ROOKIE_ROUNDS
+
+
+def review_draft(  # noqa: PLR0913 - the worth today is optional and named
     draft: Draft,
     picks: Sequence[DraftPick],
     league: League,
     owner: Sequence[str],
     scored: LeagueResults,
+    *,
+    today: Today | None = None,
 ) -> DraftReview:
     """Grade one finished draft and pick out the owner's part of it.
 
     `draft` should come from the call for one draft, which says which roster each column
     of the board began with: without that no pick is known to have been traded. `owner`
     holds the names the owner's picks can go under: the name of his roster, and his user
-    id for a draft whose picks name no roster.
+    id for a draft whose picks name no roster. With `today`, every pick is also set against
+    what its place in the draft was worth.
     """
     carried_over = carries_rosters_over(league)
     teams = _teams(draft, league, picks)
@@ -271,23 +289,32 @@ def review_draft(
     drafter = next((name for name in owner if name in teams_on_board), None)
     if drafter is None:
         return DraftReview(draft, carried_over=carried_over, skipped=NO_PICKS)
+    worths = None
+    if today is not None:
+        worths = draft_worths(board, today, rookie=is_rookie_draft(draft, league))
     return DraftReview(
         draft,
         picks=tuple(pick for pick in graded if pick.pick.drafter == drafter),
         summary=summarize(graded, drafter),
         carried_over=carried_over,
         traded_away=tuple(pick for pick in graded if pick.pick.traded_from == drafter),
+        worths=worths,
     )
 
 
-def review_team(
+def review_team(  # noqa: PLR0913 - the worth today is optional and named
     client: SleeperClient,
     user: User,
     entry: LeagueLineup,
     players: Mapping[str, Player],
     results: Results,
+    *,
+    today: Today | str | None = None,
 ) -> TeamDrafts:
-    """The owner's part of each draft of one league."""
+    """The owner's part of each draft of one league.
+
+    `today` is the league's worth today, or why it has none.
+    """
     league = entry.league
     roster = find_roster(client.rosters(league.league_id), user.user_id)
     if entry.lineup is None or roster is None:
@@ -296,6 +323,7 @@ def review_team(
     if not drafts:
         return TeamDrafts(entry, skipped=NO_DRAFT)
     owner = (roster_name(roster.roster_id), user.user_id)
+    worth = today if isinstance(today, Today) else None
     # Every finished draft's picks, an auction's too: a league can hold a draft for its
     # veterans and another for its rookies, and a player one took was not left for the other.
     picked = {
@@ -321,21 +349,32 @@ def review_team(
             )
             # Only the call for one draft says which roster each column began with.
             board = client.draft(draft.draft_id)
-            review = review_draft(board, picked[draft.draft_id], league, owner, scored)
+            review = review_draft(board, picked[draft.draft_id], league, owner, scored, today=worth)
             late = weeks if len(weeks) < len(results.weeks) else ()
             reviews.append(replace(review, late_weeks=tuple(late)))
-    return TeamDrafts(entry, tuple(reviews))
+    no_today = today if isinstance(today, str) else None
+    return TeamDrafts(entry, tuple(reviews), no_today=no_today)
 
 
 def review_drafts(
-    client: SleeperClient, user: User, lineups: Sequence[LeagueLineup], results: Results
+    client: SleeperClient,
+    user: User,
+    lineups: Sequence[LeagueLineup],
+    results: Results,
+    today: LeagueWorths | None = None,
 ) -> DraftsReview:
     """Review the owner's picks in each league's drafts.
 
-    With no finished week to grade them on, no draft is reviewed.
+    With no finished week to grade them on, no draft is reviewed. `today` holds each
+    league's worth today, or why it has none, for the picks to be set against what their
+    places were worth.
     """
     if not results.weeks:
         return DraftsReview(results.season, results.weeks, [])
     players = client.players()
-    teams = [review_team(client, user, entry, players, results) for entry in lineups]
+    found = today or {}
+    teams = [
+        review_team(client, user, entry, players, results, today=found.get(entry.league.league_id))
+        for entry in lineups
+    ]
     return DraftsReview(results.season, results.weeks, teams)

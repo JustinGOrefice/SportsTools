@@ -93,8 +93,9 @@ from sportstools.push.command import (
     watch_alerts,
     watch_digest,
 )
-from sportstools.review.command import add_review_command, run_review
-from sportstools.review.season import past_weeks
+from sportstools.review.command import ReadWorths, add_review_command, run_review
+from sportstools.review.season import Past, past_weeks
+from sportstools.review.today import LeagueWorths
 from sportstools.sleeper import SleeperClient, SleeperError
 from sportstools.sleeper.cache import FileCache
 from sportstools.sleeper.command import add_refresh_command, run_refresh
@@ -125,6 +126,7 @@ from sportstools.waivers import report as waiver_report
 from sportstools.waivers.report import WaiverReport
 from sportstools.weekly import (
     LAST_WEEK,
+    NO_CALENDAR,
     Offseason,
     PastWeek,
     ReadSchedule,
@@ -139,6 +141,8 @@ from sportstools.weekly import (
     offseason,
     places,
     player_values,
+    review_week,
+    review_worths,
     roster_outlooks,
     start_sit,
     team_trade,
@@ -800,7 +804,38 @@ def run(
     year = int(season)
     source = args.source or settings.projection_source
     past = past_weeks(read_dataset(settings, dataset, year), year, source, args.week)
-    return run_review(args, client, user, lineups, past)
+    worths = review_worths_reader(args, client, settings, user, past, dataset)
+    return run_review(args, client, user, lineups, past, worths=worths)
+
+
+def review_worths_reader(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passed on whole
+    args: argparse.Namespace,
+    client: SleeperClient,
+    settings: Settings,
+    user: User,
+    past: Past,
+    dataset: Dataset | None,
+) -> ReadWorths:
+    """What reads each league's worth today for the draft and trade reviews.
+
+    Only the season under way has one, or the one just over until the next begins: it is
+    read from the projections of the week it is, as the values are. It is read only when a
+    review asks for it.
+    """
+
+    def read(lineups: Sequence[LeagueLineup]) -> LeagueWorths:
+        try:
+            now = week_now(client.state(), schedule_reader(settings, dataset))
+        except NflverseError:
+            return dict.fromkeys((entry.league.league_id for entry in lineups), NO_CALENDAR)
+        found = review_week(now, past.season)
+        if isinstance(found, str):
+            return dict.fromkeys((entry.league.league_id for entry in lineups), found)
+        chosen = ChosenWeek(past.season, found.week, found.week)
+        context = week_context(args, client, settings, user, past.dataset, chosen, over=found.over)
+        return review_worths(context, lineups)
+
+    return read
 
 
 def run_weekly(
