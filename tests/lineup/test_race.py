@@ -12,6 +12,7 @@ from sportstools.lineup.race import (
     Record,
     Score,
     games_left,
+    median_chance,
     race_odds,
     reseed,
     seeded_in_order,
@@ -286,3 +287,35 @@ def test_a_league_that_re_seeds_has_its_title_chance_through_each_seeding_re_see
     assert seeded.title[11] == pytest.approx(0.5 * alone.title(11) + 0.5 * swapped.title(11))
     assert seeded.final[16] == pytest.approx(0.5 * alone.reach_final(16))
     assert sum(seeded.title.values()) == pytest.approx(1.0)
+
+
+def test_a_team_in_a_league_of_two_wins_the_median_game_as_it_wins_the_week() -> None:
+    # With two teams the top half is the higher score: ahead by 10 with the gap's spread at
+    # 10, which is one standard deviation, wins 84% of the time.
+    scores = {1: Score(110.0, math.sqrt(50.0)), 2: Score(100.0, math.sqrt(50.0))}
+
+    chance = median_chance(week([(1, 2)], scores, median=True), 1, runs=RUNS)
+
+    assert chance == pytest.approx(0.841, abs=0.03)
+
+
+def test_a_team_expected_like_every_other_finishes_in_the_top_half_half_the_time() -> None:
+    teams = even(1, 2, 3, 4, 5, 6)
+
+    chance = median_chance(week([(1, 2), (3, 4), (5, 6)], teams, median=True), 1, runs=RUNS)
+
+    assert chance == pytest.approx(0.5, abs=0.05)
+
+
+def test_the_median_chance_is_kept_off_0_and_1() -> None:
+    scores = {1: Score(200.0, 1.0), 2: Score(100.0, 1.0), 3: Score(100.0, 1.0), 4: Score(0.0, 1.0)}
+    games = week([(1, 2), (3, 4)], scores, median=True)
+
+    assert median_chance(games, 1, runs=RUNS) == 1.0 - UNSETTLED
+    assert median_chance(games, 4, runs=RUNS) == UNSETTLED
+
+
+def test_the_median_chance_is_the_same_each_time_from_the_fixed_seed() -> None:
+    games = week([(1, 2), (3, 4)], even(1, 2, 3, 4), median=True)
+
+    assert median_chance(games, 3, runs=RUNS) == median_chance(games, 3, runs=RUNS)

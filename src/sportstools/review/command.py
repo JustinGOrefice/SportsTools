@@ -16,11 +16,15 @@ from sportstools.review.html import lineups_html, roster_html
 from sportstools.review.layout import draft_layout, trades_layout, waivers_layout
 from sportstools.review.report import not_finished, nothing_finished, render_text
 from sportstools.review.season import Past, review_season
+from sportstools.review.today import LeagueWorths
 from sportstools.review.trade_review import review_trades
 from sportstools.review.waiver_review import review_waivers
 from sportstools.sleeper import SleeperClient
 from sportstools.sleeper.lineup import LeagueLineup
 from sportstools.sleeper.models import User
+
+# What reads each league's worth today, for the draft and trade reviews.
+ReadWorths = Callable[[Sequence[LeagueLineup]], LeagueWorths]
 
 # What there is to review.
 LINEUPS = "lineups"
@@ -92,14 +96,17 @@ def _lineups_only(args: argparse.Namespace, why: str) -> bool:
     return True
 
 
-def run_draft_review(
+def run_draft_review(  # noqa: PLR0913 - what reads the worth today is optional and named
     args: argparse.Namespace,
     client: SleeperClient,
     user: User,
     lineups: Sequence[LeagueLineup],
     past: Past,
+    *,
+    worths: ReadWorths | None = None,
 ) -> int:
-    """Print the review of the picks made in each league's drafts."""
+    """Print the review of the picks made in each league's drafts. `worths` reads what each
+    league's players and picks are worth today, for the picks to be set against it."""
     why = "A draft is graded on every finished week, and the tool made no pick of its own."
     if _lineups_only(args, why):
         return 2
@@ -107,27 +114,32 @@ def run_draft_review(
         return _nothing_finished(past)
     rookies = rookie_years(client, past.season)
     results = Results(past.dataset, past.season, past.finished, rookies)
-    report = review_drafts(client, user, lineups, results)
+    today = worths(lineups) if worths is not None else None
+    report = review_drafts(client, user, lineups, results, today)
     print(draft_report.render_text(report))
     write_html(args.html, lambda: roster_html(draft_layout(report), tables="picks"))
     return 0
 
 
-def run_trade_review(
+def run_trade_review(  # noqa: PLR0913 - what reads the worth today is optional and named
     args: argparse.Namespace,
     client: SleeperClient,
     user: User,
     lineups: Sequence[LeagueLineup],
     past: Past,
+    *,
+    worths: ReadWorths | None = None,
 ) -> int:
-    """Print the review of the trades the owner's team made in each league."""
+    """Print the review of the trades the owner's team made in each league, with what each
+    side is worth today where `worths` reads it."""
     why = "A trade is graded on every finished week after it, and the tool made no trade."
     if _lineups_only(args, why):
         return 2
     if not past.finished:
         return _nothing_finished(past)
     results = Results(past.dataset, past.season, past.finished)
-    report = review_trades(client, user, lineups, results)
+    today = worths(lineups) if worths is not None else None
+    report = review_trades(client, user, lineups, results, today)
     print(trade_report.render_text(report))
     write_html(args.html, lambda: roster_html(trades_layout(report)))
     return 0
@@ -153,18 +165,21 @@ def run_waiver_review(
     return 0
 
 
-def run_review(
+def run_review(  # noqa: PLR0913 - what reads the worth today is optional and named
     args: argparse.Namespace,
     client: SleeperClient,
     user: User,
     lineups: Sequence[LeagueLineup],
     past: Past,
+    *,
+    worths: ReadWorths | None = None,
 ) -> int:
-    """Print the review asked for. 1 when no week can be reviewed."""
+    """Print the review asked for. 1 when no week can be reviewed. `worths` reads each
+    league's worth today, which the draft and trade reviews show."""
     if args.kind == DRAFT:
-        return run_draft_review(args, client, user, lineups, past)
+        return run_draft_review(args, client, user, lineups, past, worths=worths)
     if args.kind == TRADES:
-        return run_trade_review(args, client, user, lineups, past)
+        return run_trade_review(args, client, user, lineups, past, worths=worths)
     if args.kind == WAIVERS:
         return run_waiver_review(args, client, user, lineups, past)
     report = review_season(client, user, lineups, past)
