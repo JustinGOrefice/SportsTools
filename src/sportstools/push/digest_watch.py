@@ -20,6 +20,14 @@ asked, rounded up to a try, or, when that is not before the first kickoff, not a
 the line says so. A device that turned notifications off (HTTP 404 or 410) is taken out of
 the store, and the devices that had it get nothing more.
 
+A device whose push service asked to wait is sent nothing before the time it asked for, as
+the owner chose on 2026-12-23, and so not the digest, nor a copy. The store keeps each
+device's latest wait for every week, by the device alone, and this watch and the alerts
+watch each keep to the other's, so a wait either was asked for holds back both. A device the
+digest is held back from is owed it, and sent it once the wait ends, if that is before the
+first kickoff, and the line says when, or else that its push service asked to wait past the
+first kickoff.
+
 It is tried until the first kickoff, as a round of lineup alerts is until its own, not three
 times, as before. The digest goes once a week, to be read before the first game, and three
 tries over ten minutes lost the week's to a push service, or Sleeper, down for a quarter of
@@ -29,21 +37,22 @@ cannot be read, a build of the digest: a copy is not built again, unless the wat
 started again since.
 
 The store keeps which weeks' digests reached a device, and each device the week's is owed
-to, by a digest of its endpoint, with when it may be sent it next, until it has it. So the
-watch started again, as every deploy does, never sends one twice, and sends a device it owes
-the digest to it alone, built anew, no sooner than its push service asked. What a device is
-owed is kept before the digest, so a store that fails between them leaves the watch started
-again to send it twice, not to lose it. A digest that reached no device and is owed to none,
-as one every push service refused, is not kept, so a watch started again before the first
-kickoff sends it again; but one that a device's push service asked to wait past the first
-kickoff is, under a tag of its own, so that device is not sent it sooner, and the line says
-nothing more is sent for the week, not that it was sent. A watch started after a week's first
-kickoff leaves that week's digest out. With no key, the command line gives the watch no
-store, so it only prints the digest and leaves what was kept as it is.
+to, by a digest of its endpoint, with when it may be sent it next, until it has it, and the
+waits. So the watch started again, as every deploy does, never sends one twice, and sends a
+device it owes the digest to it alone, built anew, no sooner than its push service asked.
+What a device is owed is kept before the digest, so a store that fails between them leaves
+the watch started again to send it twice, not to lose it. A digest that reached no device
+and is owed to none, as one every push service refused, is not kept, so a watch started
+again before the first kickoff sends it again; but one that a device's push service asked to
+wait past the first kickoff is, under a tag of its own, so that device is not sent it
+sooner, and the line says nothing more is sent for the week, not that it was sent. A watch
+started after a week's first kickoff leaves that week's digest out. With no key, the command
+line gives the watch no store, so it only prints the digest and leaves what was kept as it
+is.
 """
 
 import math
-from collections.abc import Callable, Collection, Iterable, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -54,6 +63,7 @@ from sportstools.push.watch import (
     FAILURES,
     RECHECK,
     RETRY,
+    WAITS,
     Clock,
     ReadWeek,
     Say,
@@ -66,12 +76,17 @@ from sportstools.push.watch import (
     device_name,
     fate,
     flush,
+    held_back,
     minutes,
     nothing_on,
+    read_waits,
     ready_after,
     refusal,
+    wait_prefix,
+    wait_tag,
     why,
 )
+from sportstools.push.webpush import Subscription
 from sportstools.store import Store, StoreError
 from sportstools.weekly import PastWeek
 
@@ -130,9 +145,11 @@ class Kept:
 
 def _reached(write: Write) -> bool:
     """Whether a write keeps that a digest reached a device: its own tag, not one of what a
-    device is owed nor `waited_tag`'s."""
+    device is owed, a wait, nor `waited_tag`'s."""
     tag = write.tag
-    return write.sent is not None and f"-{OWED}-" not in tag and not tag.endswith(f"-{WAITED}")
+    if write.sent is None or tag.startswith(WAITS):
+        return False
+    return f"-{OWED}-" not in tag and not tag.endswith(f"-{WAITED}")
 
 
 def _joined(*parts: str) -> str:
@@ -193,6 +210,9 @@ class DigestWatch:
         self._unread = False
         self._built: Notification | None = None
         self._unkept: list[Write] = []
+        # When each device's push service last asked either watch to wait until, by name,
+        # for every week: the store's, and this watch's, which may not be kept yet.
+        self._waits: dict[str, datetime] = {}
 
     def run(self) -> None:
         """Watch until stopped, which Ctrl+C does."""
@@ -275,7 +295,8 @@ class DigestWatch:
             self._owed = {}
             self._unread = self._store is not None
             self._built = None
-            self._unkept.clear()
+            # A wait is for every week, so one not kept yet still is at the next keeping.
+            self._unkept = [write for write in self._unkept if write.tag.startswith(WAITS)]
 
     def _wait(self, line: str) -> timedelta:
         self._tell(f"{line} The week is read again every {minutes(RECHECK)}.")
@@ -314,7 +335,8 @@ class DigestWatch:
     def _send_digest(
         self, games: WeekGames, first: datetime, last: datetime, now: datetime
     ) -> None:
-        """Build the digest and send it to every device, or say why not."""
+        """Build the digest and send it to every device whose push service has not asked to
+        wait, or say why not."""
         name = tag(games.season, games.week)
         heading = self._heading(games, first, now)
         try:
@@ -330,20 +352,50 @@ class DigestWatch:
                 "there is nothing to send."
             )
             return
+        held: dict[str, datetime] = {}
         try:
+            to, held = self._split(now)
             # It is of use until the week's last kickoff, to a phone that was off till then.
-            sent = self._send(built, last)
+            sent = self._send(built, last, to=to) if to is None or to or not held else Sent("")
         except FAILURES as error:
             sent = Sent(f"Not sent: the devices cannot be read ({why(error)}).", again=True)
-        said = f"{heading}:\n{built.title}\n{built.body}\n{sent.text}"
+        said = f"{heading}:\n{built.title}\n{built.body}\n"
         failed = self._named(sent.failed)
         if sent.again and not failed:
             # It went to no device, as when the devices cannot be read, or, with no store,
             # none can be named to send it to alone: it is tried again as a whole.
-            self._say(f"{said} {self._later(name, first, now)}")
+            self._say(f"{said}{sent.text} {self._later(name, first, now)}")
             return
         self._built = built
-        self._say(_joined(said, self._settle(name, first, now, sent, failed, kept=Kept())))
+        settled = self._settle(name, first, now, sent, failed, kept=Kept(), held=held)
+        self._say(f"{said}{_joined(sent.text, settled)}")
+
+    def _split(self, now: datetime) -> tuple[list[Subscription] | None, dict[str, datetime]]:
+        """The devices to send the digest to now, and those, by name, it is held back from,
+        each with the time still to come before which their push services asked either watch
+        to send them nothing. None for the devices to send it
+        to, as with no store or no wait still to come, leaves the sender to read them. Raises
+        StoreError."""
+        if self._store is None:
+            return None, {}
+        self._learn(read_waits(self._store.sent_tags(WAITS)))
+        if not any(until > now for until in self._waits.values()):
+            return None, {}
+        to: list[Subscription] = []
+        held: dict[str, datetime] = {}
+        for device in self._store.devices():
+            name = device_name(device.endpoint)
+            if self._waits.get(name, now) > now:
+                held[name] = self._waits[name]
+            else:
+                to.append(device)
+        return to, held
+
+    def _learn(self, waits: Mapping[str, datetime]) -> None:
+        """Add the waits the store keeps, as the alerts watch's, to those known: of two for a
+        device, the later holds, so that nothing goes to it before either ends."""
+        for name, until in waits.items():
+            self._waits[name] = max(until, self._waits.get(name, until))
 
     def _send_again(
         self, games: WeekGames, first: datetime, last: datetime, now: datetime, *, kept: Kept
@@ -354,26 +406,30 @@ class DigestWatch:
         due = [device for device, ready in self._owed.items() if ready <= now]
         heading = self._heading(games, first, now)
         try:
-            devices = [] if self._store is None else self._store.devices()
+            if self._store is None:
+                devices = []
+            else:
+                devices = self._store.devices()
+                self._learn(read_waits(self._store.sent_tags(WAITS)))
         except StoreError as error:
             settled = self._settle(name, first, now, Sent(""), due, kept=kept)
             lead = f"{heading}, {again_for(len(due), first=True)}"
             self._say(_joined(f"{lead} the devices cannot be read now ({why(error)}).", settled))
             return
-        to = [device for device in devices if device_name(device.endpoint) in due]
+        to, off, held = self._sort(name, due, devices, now)
         here = [device_name(device.endpoint) for device in to]
-        # A device taken out of the store since, as by turning notifications off in the app,
-        # is owed it no more.
-        off = [device for device in due if device not in here]
-        for device in off:
-            self._pay(name, device)
-        if not to:
+        if not to and not held:
             self._end(name)
             lead = f"{heading}, {again_for(len(off), first=True)}"
             self._say(_joined(f"{lead} {_off(len(off))}, so nothing is sent.", self._keep([])))
             return
+        if not to:
+            settled = self._settle(name, first, now, Sent(""), [], kept=kept, held=held)
+            lead = f"{heading}, {again_for(len(held), first=True)}"
+            self._say(_joined(f"{lead} nothing is sent now.", settled))
+            return
         lead = f"{heading}, {again_for(len(to), first=True)}"
-        built = self._built or self._rebuild(games, first, now, lead, here, kept=kept)
+        built = self._built or self._rebuild(games, first, now, lead, here, kept=kept, held=held)
         if built is None:
             return
         try:
@@ -391,8 +447,25 @@ class DigestWatch:
         for device in here:
             if device not in failed:
                 self._pay(name, device)
-        settled = self._settle(name, first, now, sent, failed, kept=kept)
+        settled = self._settle(name, first, now, sent, failed, kept=kept, held=held)
         self._say(_joined(f"{lead}\n{built.title}\n{built.body}\n{sent.text}", settled))
+
+    def _sort(
+        self, name: str, due: Sequence[str], devices: Sequence[Subscription], now: datetime
+    ) -> tuple[list[Subscription], list[str], dict[str, datetime]]:
+        """Of the devices, by name, that the digest is owed to and may be sent it now: those
+        in the store to send it to; those taken out of it since, as by turning notifications
+        off in the app, which are owed it no more; and those whose push services have since
+        asked the alerts watch to wait, which it is held back from until then."""
+        on = [device for device in devices if device_name(device.endpoint) in due]
+        here = [device_name(device.endpoint) for device in on]
+        off = [device for device in due if device not in here]
+        for device in off:
+            self._pay(name, device)
+        held = {
+            device: self._waits[device] for device in here if self._waits.get(device, now) > now
+        }
+        return [device for device in on if device_name(device.endpoint) not in held], off, held
 
     def _rebuild(  # noqa: PLR0913 - what the line and the devices owed it need, each named
         self,
@@ -403,18 +476,20 @@ class DigestWatch:
         here: Sequence[str],
         *,
         kept: Kept,
+        held: Mapping[str, datetime],
     ) -> Notification | None:
         """The digest built anew for the devices in `here`, which it is owed to, as by a watch
-        started again since it went, or None, having said why it is not sent them now."""
+        started again since it went, or None, having said why it is not sent them now, nor
+        later to those it is `held` back from."""
         name = tag(games.season, games.week)
         try:
             built = self._build(games, now)
         except FAILURES as error:
-            settled = self._settle(name, first, now, Sent(""), here, kept=kept)
+            settled = self._settle(name, first, now, Sent(""), here, kept=kept, held=held)
             self._say(_joined(f"{lead} the leagues cannot be read now ({why(error)}).", settled))
             return None
         if built is None:
-            for device in here:
+            for device in [*here, *held]:
                 self._pay(name, device)
             self._end(name)
             said = (
@@ -440,17 +515,20 @@ class DigestWatch:
         failed: Collection[str],
         *,
         kept: Kept,
+        held: Mapping[str, datetime] | None = None,
     ) -> str:
-        """After the digest went to devices, or could not go to those in `failed`: owe it to
-        each device in `failed` until the first try no sooner than its push service asked,
-        if that is before the first kickoff, and pay each that is not. A copy's other devices
-        are paid by `_send_again`, and the first send owes no device anything before it. Keep
-        that, and that it was sent once it reached a device, unless the store keeps that
-        already (`kept`). One that reached none while a device's push service asked to wait
-        past the first kickoff is kept too, under a tag of its own (`waited_tag`), so the
-        line after says it was not sent: kept as owed to none, the digest would go again to
-        that device, sooner than asked, from a watch started again. What to say of it after
-        the send's own words."""
+        """After the digest went to devices, or could not go to those in `failed`, nor to
+        those it was `held` back from, by name, each with when its push service asked to be
+        sent nothing until: owe it to each device in `failed` until the first try no sooner
+        than its push service asked, and to each in `held` until its wait ends, if that is
+        before the first kickoff, and pay each that is not. A copy's other devices are paid
+        by `_send_again`, and the first send owes no device anything before it. Keep that,
+        each wait a push service asked for now, and that it was sent once it reached a
+        device, unless the store keeps that already (`kept`). One that reached none while a
+        device's push service asked to wait past the first kickoff is kept too, under a tag
+        of its own (`waited_tag`), so the line after says it was not sent: kept as owed to
+        none, the digest would go again to that device, sooner than asked, from a watch
+        started again. What to say of it after the send's own words."""
         late = self._clock() - now
         waits = {device_name(endpoint): wait for endpoint, wait in sent.busy}
         ways: dict[tuple[bool, str], int] = {}
@@ -459,24 +537,58 @@ class DigestWatch:
             ready = ready_after(now, late, waits[device]) if device in waits else now + RETRY
             way = self._way(ready, first, now)
             ways[way] = ways.get(way, 0) + 1
-            if ready < first:
-                self._owed[device] = ready
-                self._hold(Write(owed_tag(name, device, ready), now, owed_prefix(name, device)))
-            else:
-                self._pay(name, device)
-                waited = waited or device in waits
+            paid = self._owe(name, device, ready, first, now)
+            waited = waited or (paid and device in waits)
+            if device in waits:
+                self._note_wait(device, ready, now, timed=waits[device] is not None)
+        holds: dict[tuple[bool, str], int] = {}
+        for device, until in (held or {}).items():
+            way = self._held_way(until, first, now)
+            holds[way] = holds.get(way, 0) + 1
+            waited = self._owe(name, device, until, first, now) or waited
         # Kept after what devices are owed, so a store that fails between them leaves the
         # digest to go twice, not to be lost to a device.
-        held = {write.tag for write in self._unkept}
+        unkept = {write.tag for write in self._unkept}
         writes = []
         if sent.reached:
-            if kept.sent is None and name not in held:
+            if kept.sent is None and name not in unkept:
                 writes = [Write(name, now)]
-        elif waited and not (kept.sent or kept.waited or {name, waited_tag(name)} & held):
+        elif waited and not (kept.sent or kept.waited or {name, waited_tag(name)} & unkept):
             writes = [Write(waited_tag(name), now)]
         self._end(name)
         fates = " ".join(fate(way, count) for way, count in ways.items())
-        return _joined(fates, refusal(len(sent.refused)), self._keep(writes))
+        kept_back = " ".join(held_back(way, count) for way, count in holds.items())
+        return _joined(fates, refusal(len(sent.refused)), kept_back, self._keep(writes))
+
+    def _owe(self, name: str, device: str, ready: datetime, first: datetime, now: datetime) -> bool:
+        """Owe the digest to a device until `ready`, if that is before the first kickoff, and
+        pay it otherwise. Whether it was paid."""
+        if ready < first:
+            self._owed[device] = ready
+            self._hold(Write(owed_tag(name, device, ready), now, owed_prefix(name, device)))
+            return False
+        self._pay(name, device)
+        return True
+
+    def _note_wait(self, device: str, until: datetime, now: datetime, *, timed: bool) -> None:
+        """Note that a device's push service asked to be sent nothing before `until`, and
+        hold it to keep, in place of its last, so the alerts watch, and a watch started
+        again, send it nothing sooner. The latest wait holds, as the owner chose on
+        2026-12-22, but a 429 that asks for no time leaves a longer one as it is."""
+        if not timed:
+            until = max(until, self._waits.get(device, until))
+        if self._waits.get(device) != until:
+            self._waits[device] = until
+            self._hold(Write(wait_tag(device, until), now, wait_prefix(device)))
+
+    def _held_way(self, until: datetime, first: datetime, now: datetime) -> tuple[bool, str]:
+        """What comes of the digest for a device it was held back from, since its push
+        service asked to be sent nothing until `until`: sent it then, if that is before the
+        first kickoff, or not at all, as the end of a sentence with `{its}` for whose push
+        service, as `held_back` takes it."""
+        if until < first:
+            return True, f" until {when(until, now.tzinfo)}, as {{its}} asked"
+        return False, ", since {its} asked to wait past the first kickoff"
 
     def _way(self, ready: datetime, first: datetime, now: datetime) -> tuple[bool, str]:
         """What comes of the digest for a device that did not get it now, and may be sent it

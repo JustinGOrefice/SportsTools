@@ -15,7 +15,7 @@ from sportstools.projections.nflverse import NflverseError
 from sportstools.push.digest import LEAGUES_PAGE, tag
 from sportstools.push.digest_watch import DEFAULT_LEAD, DigestWatch, owed_tag, span, waited_tag
 from sportstools.push.notify import Notification, Notifier, Sent
-from sportstools.push.watch import WeekGames, device_name, expires
+from sportstools.push.watch import WAITS, WeekGames, device_name, expires, wait_prefix, wait_tag
 from sportstools.push.webpush import PushKey, Subscription
 from sportstools.sleeper import SleeperError
 from sportstools.store import FILE_NAME, Store, StoreError
@@ -225,12 +225,20 @@ class FlakyStore(Store):
         # What the tags whose writes fail begin with: any, unless a test says.
         self.failing = failing
         self.device_reads = 0
+        # How many reads of the waits push services asked for fail in turn.
+        self.wait_reads = 0
 
     def devices(self) -> list[Subscription]:
         if self.device_reads:
             self.device_reads -= 1
             raise StoreError("the store at /data could not be used (OperationalError).")
         return super().devices()
+
+    def sent_tags(self, prefix: str) -> list[str]:
+        if self.wait_reads and prefix == WAITS:
+            self.wait_reads -= 1
+            raise StoreError("the store at /data could not be used (OperationalError).")
+        return super().sent_tags(prefix)
 
     def sent_at(self, tag: str) -> datetime | None:
         if self.reads:
@@ -609,6 +617,23 @@ def test_a_device_whose_push_service_asks_to_wait_is_sent_it_no_sooner(
         ),
     ]
     assert services.times(LAPTOP) == [DUE, DUE + timedelta(minutes=15)]
+    # For every week, so the alerts watch keeps to it too.
+    assert store.sent_tags(WAITS) == [
+        wait_tag(device_name(LAPTOP.endpoint), DUE + timedelta(minutes=15))
+    ]
+
+
+def test_a_429_that_asks_for_no_time_is_kept_as_a_wait_until_the_next_try(store: Store) -> None:
+    harness, services = pushed(DUE, THURSDAY, store)
+    services.answers = {LAPTOP.endpoint: [httpx.Response(429)]}
+
+    lines = harness.run()
+
+    assert lines[1].endswith("Tried again for 1 device in 5 minutes.")
+    assert services.times(LAPTOP) == [DUE, DUE + timedelta(minutes=5)]
+    assert store.sent_tags(WAITS) == [
+        wait_tag(device_name(LAPTOP.endpoint), DUE + timedelta(minutes=5))
+    ]
 
 
 def test_each_device_owed_it_is_sent_it_when_it_may_be(store: Store) -> None:
@@ -723,6 +748,191 @@ def test_a_digest_kept_as_reaching_no_device_that_cannot_be_kept_says_what_may_c
         "or sooner than its push service asked."
     )
     assert flaky.sent_at(waited_tag("digest-2026-15")) is None
+
+
+def asked_to_wait(
+    store: Store, device: Subscription, until: datetime, at: datetime = DUE - timedelta(minutes=15)
+) -> None:
+    """Keep that a device's push service asked the alerts watch at `at`, 5 PM unless a test
+    says, to be sent nothing before `until`, as that watch keeps it."""
+    name = device_name(device.endpoint)
+    store.save_sent(wait_tag(name, until), at, replacing=wait_prefix(name))
+
+
+AT_5_40 = DUE + timedelta(minutes=25)
+COPY_AT_5_40 = (
+    "The week 15 digest at Thu Dec 17, 5:40 PM EST, before the first kickoff at Thu Dec 17, "
+    "8:15 PM EST, again, for 1 device whose push service could not take it:"
+)
+
+
+def test_a_device_whose_push_service_asked_the_alerts_watch_to_wait_is_not_sent_it_sooner(
+    store: Store,
+) -> None:
+    harness, services = pushed(DUE, THURSDAY, store)
+    asked_to_wait(store, LAPTOP, AT_5_40)
+
+    lines = harness.run()
+
+    # As the owner chose on 2026-12-23, it is sent nothing before then, the digest included,
+    # and the phone is sent it at 5:15 as ever.
+    assert lines[1:] == [
+        (
+            f"{HEADING}:\n{DIGEST}\n"
+            "Sent to 1 device. Held back from 1 device until Thu Dec 17, 5:40 PM EST, as its "
+            "push service asked."
+        ),
+        (
+            f"{NEXT_COPY} Thu Dec 17, 5:40 PM EST, before the week's first kickoff at Thu "
+            "Dec 17, 8:15 PM EST."
+        ),
+        f"{COPY_AT_5_40}\n{DIGEST}\nSent to 1 device.",
+        SENT_AT_5_15,
+    ]
+    assert harness.sent_to == [(PHONE.endpoint,), (LAPTOP.endpoint,)]
+    assert services.times(PHONE) == [DUE]
+    assert services.times(LAPTOP) == [AT_5_40]
+    assert harness.built == [DUE]
+    assert owed_rows(store) == []
+
+
+def test_a_device_whose_push_service_asked_the_alerts_watch_to_wait_past_the_first_kickoff(
+    store: Store,
+) -> None:
+    harness, services = pushed(DUE, THURSDAY, store)
+    asked_to_wait(store, LAPTOP, THURSDAY + timedelta(hours=1))
+
+    lines = harness.run()
+
+    assert lines[1:] == [
+        (
+            f"{HEADING}:\n{DIGEST}\n"
+            "Sent to 1 device. Not sent to 1 device, since its push service asked to wait past "
+            "the first kickoff."
+        ),
+        SENT_AT_5_15,
+    ]
+    assert services.times(LAPTOP) == []
+    assert owed_rows(store) == []
+
+
+def test_a_digest_held_back_from_every_device_past_the_first_kickoff_is_not_sent(
+    store: Store,
+) -> None:
+    harness, services = pushed(DUE, THURSDAY, store)
+    asked_to_wait(store, PHONE, THURSDAY + timedelta(hours=1))
+    asked_to_wait(store, LAPTOP, THURSDAY + timedelta(hours=1))
+
+    lines = harness.run()
+
+    # It reached no device, so it is kept under a tag of its own, and not said to be sent.
+    assert lines[1:] == [
+        (
+            f"{HEADING}:\n{DIGEST}\n"
+            "Not sent to 2 devices, since their push services asked to wait past the first "
+            "kickoff."
+        ),
+        NOTHING_MORE,
+    ]
+    assert services.requests == []
+    assert store.sent_at("digest-2026-15") is None
+    assert store.sent_at(waited_tag("digest-2026-15")) == DUE
+
+
+def test_a_watch_started_again_sends_a_digest_held_back_from_every_device_when_it_may(
+    store: Store,
+) -> None:
+    first, services = pushed(DUE, DUE + timedelta(minutes=2), store)
+    asked_to_wait(store, PHONE, AT_5_40)
+    asked_to_wait(store, LAPTOP, AT_5_40)
+
+    lines = first.run()
+
+    assert lines[1] == (
+        f"{HEADING}:\n{DIGEST}\n"
+        "Held back from 2 devices until Thu Dec 17, 5:40 PM EST, as their push services asked."
+    )
+    assert services.requests == []
+    # Owed to both, and not kept as sent.
+    assert store.sent_at("digest-2026-15") is None
+    assert len(owed_rows(store)) == 2
+    harness, again = pushed(DUE + timedelta(minutes=10), THURSDAY, store)
+
+    lines = harness.run()
+
+    assert lines[1:] == [
+        (
+            "Next copy of the digest, for 2 devices whose push services could not take it, at "
+            "Thu Dec 17, 5:40 PM EST, before the week's first kickoff at Thu Dec 17, 8:15 PM EST."
+        ),
+        (
+            "The week 15 digest at Thu Dec 17, 5:40 PM EST, before the first kickoff at Thu Dec "
+            "17, 8:15 PM EST, again, for 2 devices whose push services could not take it:\n"
+            f"{DIGEST}\nSent to 2 devices."
+        ),
+        f"The week 15 digest was sent at Thu Dec 17, 5:40 PM EST. {WAITING}",
+    ]
+    assert again.times(PHONE) == [AT_5_40]
+    assert again.times(LAPTOP) == [AT_5_40]
+    assert harness.built == [AT_5_40]
+    assert owed_rows(store) == []
+
+
+def test_a_copy_is_held_back_from_a_device_whose_push_service_asked_to_wait_since(
+    store: Store,
+) -> None:
+    harness, services = pushed(DUE, THURSDAY, store)
+    services.answers = {LAPTOP.endpoint: [httpx.Response(500)]}
+    # At 5:18, before the laptop's copy, its push service asks the alerts watch to wait
+    # until 5:45.
+    later = DUE + timedelta(minutes=30)
+    harness.events = [
+        (DUE + timedelta(minutes=3), lambda: asked_to_wait(store, LAPTOP, later, at=DUE))
+    ]
+
+    lines = harness.run()
+
+    assert lines[1:] == [
+        (
+            f"{HEADING}:\n{DIGEST}\n"
+            "Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 500. Tried "
+            "again for 1 device in 5 minutes."
+        ),
+        NEXT_AT_5_20,
+        (
+            f"{AGAIN} nothing is sent now. Held back from 1 device until Thu Dec 17, 5:45 PM "
+            "EST, as its push service asked."
+        ),
+        (
+            f"{NEXT_COPY} Thu Dec 17, 5:45 PM EST, before the week's first kickoff at Thu "
+            "Dec 17, 8:15 PM EST."
+        ),
+        (
+            "The week 15 digest at Thu Dec 17, 5:45 PM EST, before the first kickoff at Thu Dec "
+            "17, 8:15 PM EST, again, for 1 device whose push service could not take it:\n"
+            f"{DIGEST}\nSent to 1 device."
+        ),
+        SENT_AT_5_15,
+    ]
+    assert services.times(LAPTOP) == [DUE, later]
+    assert owed_rows(store) == []
+
+
+def test_while_the_waits_cannot_be_read_the_digest_is_tried_again(tmp_path: Path) -> None:
+    flaky = FlakyStore(tmp_path / FILE_NAME)
+    flaky.wait_reads = 1
+    harness, services = pushed(DUE, THURSDAY, flaky)
+
+    lines = harness.run()
+
+    # Without them, what each device may be sent cannot be known, so none is sent it.
+    assert lines[1] == (
+        f"{HEADING}:\n{DIGEST}\n"
+        "Not sent: the devices cannot be read (the store at /data could not be used "
+        "(OperationalError)). Tried again in 5 minutes."
+    )
+    assert services.times(PHONE) == [DUE + timedelta(minutes=5)]
+    assert services.times(LAPTOP) == [DUE + timedelta(minutes=5)]
 
 
 def test_a_wait_counts_from_when_the_push_service_answered(store: Store) -> None:

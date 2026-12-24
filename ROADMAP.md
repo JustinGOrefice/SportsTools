@@ -1434,17 +1434,18 @@ The owner decided three more cases on 2026-12-22, and they were built the same d
   device owed it, and no copy of anything it is owed goes to it, at that try or later,
   before the time the `Retry-After` asks, in seconds or as an HTTP date, counted from the
   answer, rounded up to a try and at most a week, or before the next try when it asks for
-  none; the other devices' tries, and every new notification, go on as before. The line says
-  when, as "Tried again for 1 device at Sun Dec 20, 12:15 PM EST, as its push service
-  asked.", or that it is not sent, before the kickoff or past the week's last. Each wait is
-  kept in `push_sent`, as `lineup-2026-15-wait-3f2a9c41d07e5b68-1797790500`, so a watch
-  started again keeps to it. HTTP 404 and 410 stay a device that turned notifications off,
-  and a 5xx, no answer and a timeout are tried again, as before. So is any other answer, a
-  405, 406 or 408 among them: RFC 8030 gives them no meaning, so each push service uses them
-  its own way, and some pass; one taken as final could lose an alert a later try would get
-  through. A 401 was among them, and a 503's `Retry-After` was not read, until the decisions
-  below, nor a 406's until the corrections of 2026-12-23 below. A digest that every push
-  service refused was not tried again either.
+  none; the other devices' tries, and every new notification, go on as before, until the
+  owner's choice of 2026-12-23 below. The line says when, as "Tried again for 1 device at
+  Sun Dec 20, 12:15 PM EST, as its push service asked.", or that it is not sent, before the
+  kickoff or past the week's last. Each wait is kept in `push_sent`, as
+  `lineup-2026-15-wait-3f2a9c41d07e5b68-1797790500`, so a watch started again keeps to it,
+  and since 2026-12-23 for every week, as below. HTTP 404 and 410 stay a device that turned
+  notifications off, and a 5xx, no answer and a timeout are tried again, as before. So is
+  any other answer, a 405, 406 or 408 among them: RFC 8030 gives them no meaning, so each
+  push service uses them its own way, and some pass; one taken as final could lose an alert
+  a later try would get through. A 401 was among them, and a 503's `Retry-After` was not
+  read, until the decisions below, nor a 406's until the corrections of 2026-12-23 below. A
+  digest that every push service refused was not tried again either.
 - **A round sent anew holds its first copy's alerts.** For each notification that reached a
   device or is owed to one, `push_sent` keeps the alerts it held, by its tag, as
   `lineup-2026-15-in-["lineup-2026-15-1797789600",["<league>","QB","<player>","out"]]`, in
@@ -1479,7 +1480,8 @@ The owner decided five more on 2026-12-22, and they were built the same day
   new round's notification still goes to it, as to every device, and so does the catch-up,
   so a 429 at noon on Sunday holds back no alert of the late games. Holding back every copy
   the device is owed at a try, as the change before this one did, holds back no new
-  notification: the sends of new notifications read no wait, and a test now says so.
+  notification: the sends of new notifications read no wait, and a test now says so. The
+  owner chose on 2026-12-23 to send such a device nothing instead, as below.
 - **A 503's `Retry-After` is a wait, as a 429's is.** A 503 with a `Retry-After` the
   sender can read, in seconds or as an HTTP date, asks the watch to wait, as a 429 does:
   no copy goes to the device before then, the wait is kept, and the lines are the 429's,
@@ -1589,6 +1591,51 @@ A review of the change found three more, corrected on 2026-12-23
 They were tested with made-up leagues and devices, a store in a test folder, and the real
 notifier and web push against stand-in push services answering HTTP 406 with and without a
 `Retry-After`. The schema is unchanged.
+
+On 2026-12-23 the owner chose to send a device nothing while its push service has asked the
+watch to wait, until the wait ends, in place of their choice of 2026-12-22 that such a
+device still gets new notifications
+([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)). They chose it after being
+told that RFC 8030, the web push standard, has a 429's `Retry-After` say how long the
+sender "is requested to wait before it makes another request" to the device, and that a
+push service may cancel subscriptions that get too many messages. It was built the same day:
+- **Nothing goes to a device while it waits.** While a push service has asked to wait, by a
+  429, or a 503 or 406 with a `Retry-After`, the device is sent nothing before that time: no
+  new round's notification, no catch-up, no copy, and no weekly digest. What it would have
+  been sent is owed to it, as a copy is, and goes once the wait ends, if that is before the
+  kickoff it is of use until: the round's first, the week's last for alerts with no game,
+  and the week's first for the digest. Otherwise it does not get it. The line says "Held
+  back from 1 device until Sun Dec 20, 12:15 PM EST, as its push service asked.", or "Not
+  sent to 1 device, since its push service asked to wait past this kickoff.", where a copy
+  of what it was owed said "Not sent to 1 device before this kickoff." The other devices
+  are not affected. So a 429 on Sunday at noon that asks to wait past the late kickoffs
+  keeps their alerts from that device.
+- **One wait for both watches.** The alerts watch and the digest watch send with the same
+  key, so to a push service they are one sender. Each device's wait is now kept in
+  `push_sent` as `push-wait-3f2a9c41d07e5b68-1797790500`, by the device alone and for every
+  week, one row a device, in place of the one before, and both watches keep to it and write
+  it: the alerts watch reads the waits at each try that reads the devices, and the digest
+  watch before each send. So a 429 the lineup alerts got holds back the digest, and one the
+  digest got holds back the lineup alerts. A wait now holds into the next week, where the
+  alerts watch forgot its waits at a new week. A watch started again also reads the waits
+  kept by week before, so one deployed during a wait keeps to it. While the waits cannot be
+  read, nothing is sent, as while the devices cannot be read. A round held back from every
+  device is kept as done with and owed to them, so a watch started again sends it when the
+  wait ends, not anew. The schema is unchanged.
+- **Choices made in building it, not the owner's.** Holding back the digest too, as Claude
+  said in answer to the choice, reading "nothing" to take it in, since it goes to the same
+  devices with the same key; the shared row and its tag; reading the rows kept by week;
+  holding a wait into the next week; the lines' wording; and, for the digest, "again, for 1
+  device whose push service could not take it: nothing is sent now." when every device a
+  copy is owed to is held back. With nothing sent to a device while it waits, a second wait
+  can now come only when both watches send to it at about the same time. The owner's
+  choices that the latest wait holds (2026-12-22) and that a 429 that asks for no time
+  leaves a longer wait as it is (kept on 2026-12-23) still hold then, and the test of the
+  second within one watch, which can no longer happen, was taken out.
+
+It was tested with made-up leagues and devices, a store in a test folder, waits kept by each
+watch and read by the other, and the real notifier and web push against stand-in push
+services answering HTTP 429 with and without a `Retry-After`, 503 and 500.
 
 The player list's daily fetch followed on 2026-12-21
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), so that the alerts' check

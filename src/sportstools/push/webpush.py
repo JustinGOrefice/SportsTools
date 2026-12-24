@@ -301,7 +301,7 @@ class Outcome(StrEnum):
     # The push service refused it for good (REFUSED), so it is not sent to the device again.
     REFUSED = "refused"
     # The push service asked the watch to wait before it sends the device more (BUSY, or
-    # UNAVAILABLE or THROTTLED with a Retry-After), so it is sent no copy before the time it
+    # UNAVAILABLE or THROTTLED with a Retry-After), so it is sent nothing before the time it
     # asked for, or, when it said none, before the next try.
     BUSY = "busy"
     # Anything else, such as an HTTP 500 or no answer, which a later try may get past.

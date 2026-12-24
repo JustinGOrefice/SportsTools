@@ -440,8 +440,9 @@ def test_a_device_whose_push_service_asks_to_wait_is_sent_it_no_sooner(
     # Held until the kickoff, 45 minutes from 12:15.
     assert [request.headers["TTL"] for request in tablet] == ["3600", "2700"]
     tablet_name = device_name(TABLET.endpoint)
-    waits = store.sent_tags("lineup-2026-15-wait-")
-    assert waits == [f"lineup-2026-15-wait-{tablet_name}-{int(KICKOFF.timestamp()) - 45 * 60}"]
+    # For every week, so the digest watch keeps to it too.
+    waits = store.sent_tags("push-wait-")
+    assert waits == [f"push-wait-{tablet_name}-{int(KICKOFF.timestamp()) - 45 * 60}"]
 
 
 def test_without_a_key_no_device_is_sent_the_alerts_with_no_game_alone(

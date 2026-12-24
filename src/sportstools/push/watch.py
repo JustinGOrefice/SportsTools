@@ -44,18 +44,24 @@ that they are not.
 What sending again cannot change is not sent again, as the owner chose on 2026-12-22: a push
 service that refuses a notification for good, with HTTP 400, 401, 403 or 413, leaves its
 device owed nothing, and the line says once why. One that asks the watch to wait, with HTTP
-429, or 503 with a Retry-After, leaves its device owed it, and the device is sent no copy of
-anything it is owed before the time the Retry-After asked for, rounded up to a try, or
-before the next try when a 429 asked for none, and is tried at that time, even when a
-round's check comes first and sends it none. So does a 406 with a Retry-After, which
-Microsoft's push service answers a sender past its throttle limit, as its page on the
-answers, written for Windows apps, says, with the Retry-After to send again after. When a
-push service asks for two waits, the latest holds, as the owner chose on 2026-12-22, and the
-store keeps that one alone; a 429 that asks for none leaves a longer wait asked for before as
-it is. The other devices' tries go on as before. A new notification still goes to a device
-that was asked to wait, as to every device, as the owner chose on 2026-12-22: only the copies
-of what it is owed wait. HTTP 404 and 410 say the device turned notifications off. Any other
-answer, a 503 or 406 with no Retry-After among them, or none, is tried again.
+429, or 503 with a Retry-After, leaves its device owed it, and the device is sent nothing
+before the time the Retry-After asked for, rounded up to a try, or before the next try when
+a 429 asked for none: no notification of a round, no catch-up and no copy, nor the digest
+from the digest watch. The owner chose on 2026-12-23 that it be sent nothing, in place of
+their choice of 2026-12-22 that only the copies of what it was owed wait. Each it would have
+been sent is owed to it, and it is tried at that time, even when a round's check comes first
+and sends it none, with what is still of use then; what is not, the line says it does not
+get, since its push service asked to wait past the kickoff it was of use until. So does a
+406 with a Retry-After, which Microsoft's push service answers a sender past its throttle
+limit, as its page on the answers, written for Windows apps, says, with the Retry-After to
+send again after. The other devices are sent to as before. The store keeps a device's latest
+wait alone, as the owner chose on 2026-12-22, and a 429 that asks for none leaves a longer
+wait asked for before as it is; with nothing sent to a device while it waits, a push service
+is asked again only once its wait is over, unless both watches send to the device at once.
+Each wait is kept for every week, not by week, and the digest watch keeps its waits the same
+way and reads this one's, so a wait either watch was asked for holds back both, into the
+next week too. HTTP 404 and 410 say the device turned notifications off. Any other answer, a
+503 or 406 with no Retry-After among them, or none, is tried again.
 
 The store keeps the alerts that reached a device or are owed to one, the rounds done with
 once something of theirs did, what each device is owed until it has it, and, for each
@@ -69,9 +75,10 @@ on a phone that had the first it takes no line away. What could not be kept is k
 next check that can. The alerts a notification held are kept before what a device is owed
 of it, and that before the round and the devices, so a store that fails between them leaves
 the watch started again to send a notification twice, not to lose it or a line of it. The
-store keeps too how long a device's push service last asked the watch to wait, so the watch
-started again sends it no copy sooner. A watch started between a round's tries checks it at
-once, and one started while a device is owed something tries at once, between rounds too.
+store keeps too how long a device's push service last asked to be sent nothing, so the watch
+started again sends it nothing sooner; it reads too the waits it kept by week before they
+were kept for every week. A watch started between a round's tries checks it at once, and one
+started while a device is owed something tries at once, between rounds too.
 While the store cannot be read, a round due is checked and printed but not sent, since what
 was sent before cannot be known, and tried again as when the devices cannot be read.
 
@@ -82,10 +89,11 @@ them to it. So the store keeps, for the week, each device that was sent the week
 with no game, by a digest of its endpoint: every device that a check's notification of new
 ones went to, and each that a catch-up went to. Any other device has not had them, whenever
 it was added, and one that turns notifications off and on again has a new endpoint, so it is
-another device. One whose push service could not take them is owed them, as above, so a
-device gets each of the week's alerts with no game once. One added after the week's last
-check and its tries gets nothing more that week. An alert with no game that reached no
-device, as when none had notifications on, is kept once a device gets it this way.
+another device. One whose push service could not take them, or asked the watch to wait, is
+owed them, as above, so a device gets each of the week's alerts with no game once. One added
+after the week's last check and its tries gets nothing more that week. An alert with no game
+that reached no device, as when none had notifications on, is kept once a device gets it
+this way.
 """
 
 import hashlib
@@ -202,7 +210,11 @@ ALERT = "alert"
 DEVICE = "device"
 OWED = "owed"
 IN = "in"
+# A wait, as this watch kept it by week before each was kept for every week (`WAITS`): still
+# read, so a watch started on this version keeps to one asked of the version before.
 WAIT = "wait"
+# What the tag of each wait a watch keeps begins with, for every week and both watches.
+WAITS = "push-wait-"
 
 # A device's name in a tag, as `device_name` makes it.
 _DEVICE_NAME = re.compile(r"[0-9a-f]{16}")
@@ -284,18 +296,30 @@ def in_tag(season: int, week: int, tag: str, key: Key) -> str:
     return f"{week_tag(season, week)}{IN}-{_json([tag, list(key)])}"
 
 
-def wait_prefix(season: int, week: int, name: str) -> str:
+def wait_prefix(name: str) -> str:
     """What the tag of each wait kept for a device begins with, so that a wait is kept in
     place of the one before."""
-    return f"{week_tag(season, week)}{WAIT}-{name}-"
+    return f"{WAITS}{name}-"
 
 
-def wait_tag(season: int, week: int, name: str, until: datetime) -> str:
-    """The tag a device is kept by once its push service asked the watch to send it no copy
-    of what it is owed before a time: its name, then that time, in seconds since 1970,
-    rounded up, as in `lineup-2026-15-wait-3f2a9c41d07e5b68-1797557400`. The store keeps
-    the latest alone."""
-    return f"{wait_prefix(season, week, name)}{math.ceil(until.timestamp())}"
+def wait_tag(name: str, until: datetime) -> str:
+    """The tag a device is kept by once its push service asked a watch to send it nothing
+    before a time: its name, then that time, in seconds since 1970, rounded up, as in
+    `push-wait-3f2a9c41d07e5b68-1797557400`. It names no week, so it holds into the next, and
+    no watch, so the alerts and digest watches each keep to the other's. The store keeps the
+    latest alone."""
+    return f"{wait_prefix(name)}{math.ceil(until.timestamp())}"
+
+
+def read_waits(tags: Iterable[str]) -> dict[str, datetime]:
+    """The time before which each device's push service asked to be sent nothing, by the
+    device's name, from the tags `wait_tag` makes. A tag that reads as none is left out."""
+    waits: dict[str, datetime] = {}
+    for tag in tags:
+        waiting = device_and_time(tag.removeprefix(WAITS))
+        if tag.startswith(WAITS) and waiting is not None:
+            waits[waiting[0]] = waiting[1]
+    return waits
 
 
 def _kickoff(text: str) -> datetime | None:
@@ -374,7 +398,8 @@ class Kept:
     """What the store kept for a week: the kickoffs whose rounds are done with, the alerts
     sent, the devices, by name, that were sent the week's alerts with no game, what devices
     are owed, the alerts each notification held, by its tag, and the time before which each
-    device's push service last asked to be sent nothing, by the device's name."""
+    device's push service last asked to be sent nothing, by the device's name, as the watch
+    kept it by week before each wait was kept for every week."""
 
     done: set[datetime] = field(default_factory=set)
     sent: set[Key] = field(default_factory=set)
@@ -401,7 +426,7 @@ def read_kept(tags: Iterable[str], prefix: str) -> Kept:
         elif kind == IN and (held := _held(text)) is not None:
             kept.held.setdefault(held[0], set()).add(held[1])
         elif kind == WAIT and (waiting := device_and_time(text)) is not None:
-            # The store keeps a device's latest wait alone, in place of the one before.
+            # The store kept a device's latest wait alone, in place of the one before.
             device, until = waiting
             kept.waits[device] = until
     return kept
@@ -479,14 +504,18 @@ class _Next(NamedTuple):
 
 @dataclass(frozen=True)
 class _Shown:
-    """What to print of a notification of a try: what it is and what came of it, and, said
-    once the try is over, when every wait its push services asked for is known, what comes
-    of it for the devices that are owed it, and how many devices it is not sent again, since
-    their push services refused it."""
+    """What to print of a notification of a try: what it is, and what came of sending it, or
+    "" when it went to no device, since each it was for was held back; and, said once the try
+    is over, when every wait its push services asked for is known, what comes of it for the
+    devices that are owed it, how many devices it is not sent again, since their push
+    services refused it, and what comes of it for those it was held back from, since their
+    push services had asked the watch to wait."""
 
     text: str
+    sent: str
     owing: Sequence[Owed] = ()
     refused: int = 0
+    held: Sequence[Owed] = ()
 
 
 @dataclass
@@ -564,8 +593,8 @@ class AlertWatch:
         # The alerts each notification that reached a device or is owed to one held, by its
         # tag, so that one sent anew under that tag holds them too.
         self._contents: dict[str, set[Key]] = {}
-        # The devices, by name, whose push services asked the watch to send them no copy of
-        # what they are owed before a time, and that time.
+        # The devices, by name, whose push services asked this watch or the digest watch to
+        # send them nothing before a time, and that time, which a new week keeps.
         self._waits: dict[str, datetime] = {}
         # The alerts with no game sent that reached no device, as when none had notifications
         # on, which the store does not keep: one that the catch-up gets to a device is kept
@@ -649,19 +678,19 @@ class AlertWatch:
             self._had = set()
             self._owed = []
             self._contents = {}
-            self._waits = {}
             self._unreached = set()
             self._retry_at.clear()
             self._tried_at = None
             self._unread = self._store is not None
             # What could not be kept of the last week is of no use to a watch started again
-            # in this one.
-            self._unkept.clear()
+            # in this one, but for a wait, which holds into it, as `_waits` does.
+            self._unkept = [write for write in self._unkept if write.tag.startswith(WAITS)]
         if not self._unread or self._store is None:
             return None
         prefix = week_tag(games.season, games.week)
         try:
             kept = read_kept(self._store.sent_tags(prefix), prefix)
+            waits = read_waits(self._store.sent_tags(WAITS))
         except StoreError as error:
             return error
         self._done |= kept.done
@@ -671,9 +700,20 @@ class AlertWatch:
         self._owed += kept.owed
         for tag, keys in kept.held.items():
             self._contents.setdefault(tag, set()).update(keys)
-        self._waits.update(kept.waits)
+        # So the line of a try that cannot read the lineups says when each is tried. Each try
+        # that reads the devices reads the waits again, for the digest watch's.
+        self._learn(kept.waits)
+        self._learn(waits)
         self._unread = False
         return None
+
+    def _learn(self, waits: dict[str, datetime]) -> None:
+        """Add the waits the store keeps, as the digest watch's, or those this watch kept by
+        week before, to those known: of two for a device, the later holds, so that nothing
+        goes to it before either ends. With nothing sent to a device while it waits, one
+        asked later ends later, unless both watches were asked at once."""
+        for name, until in waits.items():
+            self._waits[name] = max(until, self._waits.get(name, until))
 
     def _next_try(self, rounds: Sequence[Slate], now: datetime) -> _Next | None:
         """The try to make next, and when: the next check of a round (`_next_check`), or,
@@ -762,24 +802,33 @@ class AlertWatch:
         if self._store is not None:
             self._unkept.append(Write(tag, sent, instead))
 
-    def _owe(
-        self, sends: _Sends, batch: Batch, at: _Try, reached: Sequence[str], failed: Sequence[str]
-    ) -> list[Owed]:
+    def _owe(  # noqa: PLR0913 - the devices of each kind, each named
+        self,
+        sends: _Sends,
+        batch: Batch,
+        at: _Try,
+        reached: Sequence[str],
+        *,
+        failed: Sequence[str],
+        held: Sequence[str],
+    ) -> tuple[list[Owed], list[Owed]]:
         """After a notification went to devices, by name, before the round now tried: those
-        it `reached`, and those in `failed`, whose push services could not take it, are owed
+        it `reached`, those in `failed`, whose push services could not take it, and those it
+        was `held` back from, since their push services had asked the watch to wait, are owed
         no more what they were owed before of which it holds every alert still found, so no
         copy brings them an alert twice, or one older than this one. One sent anew under a
         tag holds every alert still found that one before under it held (`_carry`), so it
-        settles what a device was owed under that tag. Those in `failed` are owed this one.
-        What they are now owed, which this try does not send them again."""
+        settles what a device was owed under that tag. Those in `failed` and `held` are owed
+        this one. What each of the two are now owed, which this try does not send them."""
         keys = [item.key for item in batch.alerts]
-        for owed in [owed for owed in self._owed if owed.device in {*reached, *failed}]:
+        for owed in [owed for owed in self._owed if owed.device in {*reached, *failed, *held}]:
             if all(key in keys or key not in sends.found for key in owed.keys):
                 self._pay(owed)
         tag = batch.notification.tag
         owing = [self._add(name, tag, at, batch.until, keys) for name in failed]
-        sends.owing += owing
-        return owing
+        waiting = [self._add(name, tag, at, batch.until, keys) for name in held]
+        sends.owing += [*owing, *waiting]
+        return owing, waiting
 
     def _contain(self, batch: Batch, at: _Try) -> None:
         """Keep the alerts of a notification that reached a device or is owed to one, by its
@@ -808,11 +857,12 @@ class AlertWatch:
 
     def _note_waits(self, sent: Sent, devices: Sequence[Subscription] | None, at: _Try) -> None:
         """Note when each device in `devices` whose push service asked the watch to wait may
-        be sent a copy of what it is owed (`ready_after`), so that no copy goes to it at this
-        try: the latest wait it asked for holds, in place of any before, as the owner chose on
+        be sent anything (`ready_after`), so that nothing more goes to it at this try: the
+        latest wait it asked for holds, in place of any before, as the owner chose on
         2026-12-22. A 429 that asks for no time asks for no wait of its own, so it leaves a
         longer one asked for before as it is. Each wait is held to keep, in place of the
-        device's last, so a watch started again sends it no copy sooner."""
+        device's last, so a watch started again, and the digest watch, send it nothing
+        sooner."""
         waits = dict(sent.busy)
         late = self._clock() - at.now
         for device in devices or ():
@@ -826,17 +876,40 @@ class AlertWatch:
             if self._waits.get(name) == until:
                 continue
             self._waits[name] = until
-            self._hold(wait_tag(*self._week, name, until), at.now, wait_prefix(*self._week, name))
+            self._hold(wait_tag(name, until), at.now, wait_prefix(name))
 
     def _held_off(self, name: str, at: _Try) -> bool:
-        """Whether a device's push service asked the watch to send it no copy of what it is
-        owed before a time still to come."""
+        """Whether a device's push service asked this watch or the digest watch to send it
+        nothing before a time still to come."""
         return self._waits.get(name, at.now) > at.now
+
+    def _held_back(self, devices: Sequence[Subscription] | None, at: _Try) -> list[str]:
+        """The devices in `devices`, by name, in order, that a notification of this try is
+        held back from, since their push services asked to be sent nothing before a time
+        still to come (`_held_off`), as the owner chose on 2026-12-23. None for `devices`, as
+        with no store, names none."""
+        names = [device_name(device.endpoint) for device in devices or ()]
+        return [name for name in names if self._held_off(name, at)]
+
+    def _kept_back(self, held: Iterable[Owed], at: _Try) -> str:
+        """What comes of a notification of this try for each device in `held`, which it was
+        held back from, since its push service asked to wait: the time it is tried, when its
+        wait ends while it is of use, or else that it does not get it, since its push service
+        asked to wait past the kickoff the line names or the week's last. A sentence for each
+        way, with how many devices it is."""
+        zone = at.now.tzinfo
+        devices: dict[tuple[bool, str], set[str]] = {}
+        for item in held:
+            tried, end = self._next(item, at)
+            if tried:
+                end = f" until {when(self._ready(item, at.now), zone)}, as {{its}} asked"
+            devices.setdefault((tried, end), set()).add(item.device)
+        return " ".join(held_back(way, len(names)) for way, names in devices.items())
 
     def _ready(self, owed: Owed, now: datetime) -> datetime:
         """When what a device is owed may be tried next, after a try at `now`: RETRY on, or,
         when its push service asked the watch to wait past `now`, then, sooner or later, so a
-        round's check in between, which sends it no copy, does not put it off."""
+        round's check in between, which sends it nothing, does not put it off."""
         wait = self._waits.get(owed.device, now)
         return wait if wait > now else now + RETRY
 
@@ -858,19 +931,19 @@ class AlertWatch:
         use: one of alerts with a game until its round's first kickoff, which a try of the
         round names, and one with no game, as the catch-up, until the week's last kickoff,
         between rounds too. Otherwise the device does not get it, before the kickoff the line
-        names, or, when that is not the week's last, before the week's last."""
+        names, or, when that is not the week's last, before the week's last: since its push
+        service asked to wait past it, when it did."""
         zone = at.now.tzinfo
         ready = self._tried_next(owed, at)
-        asked = ", as {its} asked" if self._held_off(owed.device, at) and ready != at.soon else ""
+        waiting = self._held_off(owed.device, at)
         if ready == at.soon < owed.until:
             return True, f" in {minutes(RETRY)}"
         if ready < owed.until:
-            return True, f" at {when(ready, zone)}{asked}"
-        if owed.until <= at.slate.first:
-            return False, " before this kickoff"
-        if asked:
-            return False, ", since {its} asked to wait past the week's last kickoff"
-        return False, " before the week's last kickoff"
+            return True, f" at {when(ready, zone)}{', as {its} asked' if waiting else ''}"
+        past = "this kickoff" if owed.until <= at.slate.first else "the week's last kickoff"
+        if waiting:
+            return False, f", since {{its}} asked to wait past {past}"
+        return False, f" before {past}"
 
     def _fates(self, owed: Iterable[Owed], at: _Try, *, waiting: bool = False) -> str:
         """What comes of the notifications in `owed` for their devices, which did not get them
@@ -982,10 +1055,16 @@ class AlertWatch:
         kept = self._keep(games, at, sends, fresh, held)
         # Said now, when every wait a push service asked for at this try is known.
         shown = [
-            _joined(
-                item.text,
-                self._fates([owed for owed in item.owing if owed.device not in gone], at),
-                refusal(item.refused),
+            "\n".join(
+                [
+                    item.text,
+                    _joined(
+                        item.sent,
+                        self._fates([owed for owed in item.owing if owed.device not in gone], at),
+                        refusal(item.refused),
+                        self._kept_back(item.held, at),
+                    ),
+                ]
             )
             for item in sends.shown
         ] or ["nothing to send."]
@@ -1016,9 +1095,11 @@ class AlertWatch:
 
     def _devices(self, unread: StoreError | None, sends: _Sends) -> list[Subscription] | None:
         """The devices with notifications turned on, read once for the try, so that each of
-        its notifications goes to the same ones. None with no store, which leaves the sender
-        to say why nothing goes, or when nothing can be sent, with what each notification
-        says of it in `sends`: while what was sent before cannot be read, or the devices."""
+        its notifications goes to the same ones, with the waits the store keeps, the digest
+        watch's among them (`_learn`). None with no store, which leaves the sender to say why
+        nothing goes, or when nothing can be sent, with what each notification says of it in
+        `sends`: while what was sent before cannot be read, or the devices, or the waits,
+        without which what each device may be sent cannot be known."""
         if unread is not None:
             sends.blocked = Sent(
                 f"Not sent: what was sent before cannot be read now ({why(unread)}).", again=True
@@ -1027,13 +1108,15 @@ class AlertWatch:
         if self._store is None:
             return None
         try:
-            return self._store.devices()
+            devices = self._store.devices()
+            self._learn(read_waits(self._store.sent_tags(WAITS)))
         except StoreError as error:
             sends.unreadable = error
             sends.blocked = Sent(
                 f"Not sent: the devices cannot be read ({why(error)}).", again=True
             )
             return None
+        return devices
 
     def _tried(self, at: _Try, unsent: Sequence[Batch], *, last_try: bool) -> str:
         """Make the round done with once each of its notifications went. What to say of the
@@ -1064,30 +1147,34 @@ class AlertWatch:
         """Send the round's notifications in turn, to `devices`, or to every device when
         that is None, and keep the alerts of each that went as sent. A device whose push
         service could not take one is owed it, and one whose push service refused it for
-        good is not. After one that could not be sent, and that no device is owed, as when
-        the devices cannot be read, the rest wait for the next try, so that what is sent at
-        every try is not sent twice; on the round's last try, with no next one, they go
-        anyway. A device that turned notifications off is sent none after the one that found
-        it so."""
+        good is not. One whose push service asked the watch to wait, at this try or before,
+        is sent none before then, and is owed each. After one that could not be sent, and
+        that no device is owed, as when the devices cannot be read, the rest wait for the
+        next try, so that what is sent at every try is not sent twice; on the round's last
+        try, with no next one, they go anyway. A device that turned notifications off is sent
+        none after the one that found it so."""
         for batch in batches:
             shown = f"{batch.notification.title}\n{batch.notification.body}"
             if sends.unsent and not last_try:
                 sends.shown.append(
-                    _Shown(f"{shown}\nNot sent, since the notification before it was not.")
+                    _Shown(shown, "Not sent, since the notification before it was not.")
                 )
                 sends.unsent.append(batch)
                 continue
             on = None if devices is None else _on(devices, sends.gone)
-            sent = self._deliver(batch, sends, on)
+            held = self._held_back(on, at)
+            ready = None if on is None else [d for d in on if device_name(d.endpoint) not in held]
+            # Held back from every device it was for, it is sent to none.
+            sent = self._deliver(batch, sends, ready) if ready or not held else Sent("")
             failed = _named(sent.failed, devices)
             if sent.again and not failed:
-                sends.shown.append(_Shown(f"{shown}\n{sent.text}"))
+                sends.shown.append(_Shown(shown, sent.text))
                 sends.unsent.append(batch)
                 continue
             keys = [item.key for item in batch.alerts]
             gameless = [item.key for item in batch.alerts if item.kickoff is None]
             self._sent.update(keys)
-            if sent.reached or failed:
+            if sent.reached or failed or held:
                 sends.kept.extend(keys)
                 self._contain(batch, at)
             else:
@@ -1097,10 +1184,10 @@ class AlertWatch:
             reached = _named(sent.endpoints, devices)
             refused = _named(sent.refused, devices)
             if gameless:
-                sends.targets.update([*reached, *failed, *refused])
+                sends.targets.update([*reached, *failed, *refused, *held])
             self._note_waits(sent, devices, at)
-            owing = self._owe(sends, batch, at, reached, failed)
-            sends.shown.append(_Shown(f"{shown}\n{sent.text}", owing, len(refused)))
+            owing, waiting = self._owe(sends, batch, at, reached, failed=failed, held=held)
+            sends.shown.append(_Shown(shown, sent.text, owing, len(refused), waiting))
 
     def _catch_up(
         self,
@@ -1115,29 +1202,32 @@ class AlertWatch:
         adding what to print of it, and the devices it went to, to `sends`. A device that
         has had them gets nothing more, nor does one that a notification of this try found to
         have turned notifications off, and one whose push service could not take them is owed
-        them. Sent anew, it holds every alert still found that the one before held, so on a
-        phone that had that one it takes no line away."""
+        them, as is one whose push service asked the watch to wait, which is sent nothing
+        before then. Sent anew, it holds every alert still found that the one before held, so
+        on a phone that had that one it takes no line away."""
         new = _on(new, sends.gone)
         if not missed or not new:
             return
-        held: Collection[Key] = self._contents.get(missed_tag(*self._week), frozenset())
-        batch = catch_up(report, held_too(report, missed, held), at.last)
-        sent = self._deliver(batch, sends, new)
-        failed = _missed_by(sent, new)
-        reached = _named(sent.endpoints, new)
-        refused = _named(sent.refused, new)
-        sends.targets.update([*reached, *failed, *refused])
-        if sent.reached or failed:
+        held = self._held_back(new, at)
+        ready = [device for device in new if device_name(device.endpoint) not in held]
+        contents: Collection[Key] = self._contents.get(missed_tag(*self._week), frozenset())
+        batch = catch_up(report, held_too(report, missed, contents), at.last)
+        sent = self._deliver(batch, sends, ready) if ready else Sent("")
+        failed = _missed_by(sent, ready)
+        reached = _named(sent.endpoints, ready)
+        refused = _named(sent.refused, ready)
+        sends.targets.update([*reached, *failed, *refused, *held])
+        if sent.reached or failed or held:
             first = [item.key for item in missed if item.key in self._unreached]
             sends.first.extend(first)
             self._unreached.difference_update(first)
             self._contain(batch, at)
-        self._note_waits(sent, new, at)
-        owing = self._owe(sends, batch, at, reached, failed)
+        self._note_waits(sent, ready, at)
+        owing, waiting = self._owe(sends, batch, at, reached, failed=failed, held=held)
         note = batch.notification
         lead = _for_whom(len(new), first=not sends.shown)
-        text = f"{lead}\n{note.title}\n{note.body}\n{sent.text}"
-        sends.shown.append(_Shown(text, owing, len(refused)))
+        text = f"{lead}\n{note.title}\n{note.body}"
+        sends.shown.append(_Shown(text, sent.text, owing, len(refused), waiting))
 
     def _resend(
         self,
@@ -1151,9 +1241,9 @@ class AlertWatch:
         owed the same, built from the alerts still found, adding what to print of it to
         `sends`. A device that has it is owed it no more, nor is one that has turned
         notifications off, nor one whose alerts are all fixed. One whose push service asked
-        the watch to wait, or took no more for now, at this try or before, is sent nothing
-        before then, and owed it still. While the devices cannot be read, `devices` is None,
-        and each is printed as not sent, and owed still."""
+        this watch or the digest watch to wait, or took no more for now, at this try or
+        before, is sent nothing before then, and owed it still. While the devices cannot be
+        read, `devices` is None, and each is printed as not sent, and owed still."""
         if devices is None and sends.blocked is None:
             # With no store, no device is owed anything.
             return
@@ -1210,8 +1300,8 @@ class AlertWatch:
                 self._pay(item)
         note = batch.notification
         lead = again_for(len(owing), first=not sends.shown)
-        text = f"{lead}\n{note.title}\n{note.body}\n{sent.text}"
-        sends.shown.append(_Shown(text, unpaid, len(refused)))
+        text = f"{lead}\n{note.title}\n{note.body}"
+        sends.shown.append(_Shown(text, sent.text, unpaid, len(refused)))
 
     def _unseen(self, sends: _Sends, missed: Sequence[Due], at: _Try) -> str:
         """While the devices cannot be read and a device that has not had the alerts with no
@@ -1332,6 +1422,16 @@ def _part(way: tuple[bool, str], devices: int) -> str:
 
 def _whose(devices: int) -> str:
     return "its push service" if devices == 1 else "their push services"
+
+
+def held_back(way: tuple[bool, str], devices: int) -> str:
+    """A sentence on what comes of a notification for `devices` devices that it was held back
+    from, since their push services had asked the watch to wait, from `way`: whether they
+    are sent it once the wait ends, and until when, or why not, as the end of a sentence with
+    `{its}` for whose push service, as `fate` takes it."""
+    tried, end = way
+    end = end.format(its=_whose(devices))
+    return f"{'Held back from' if tried else 'Not sent to'} {_count(devices)}{end}."
 
 
 def refusal(devices: int) -> str:

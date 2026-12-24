@@ -94,7 +94,7 @@ class Sent:
     failed: tuple[str, ...] = field(default=(), repr=False)
     # Of those, the devices whose push services asked to be left for now (HTTP 429, or 503 or
     # 406 with a Retry-After), each with how long, when its Retry-After said, so the watches
-    # send them no copy before then. Left out of the repr, as above.
+    # send them nothing before then. Left out of the repr, as above.
     busy: tuple[tuple[str, timedelta | None], ...] = field(default=(), repr=False)
     # The endpoints of the devices whose push services refused it for good (HTTP 400, 401,
     # 403 or 413), as sending it again would get the same answer, so the watches do not.
