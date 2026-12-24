@@ -15,7 +15,15 @@ from sportstools.projections.nflverse import NflverseError
 from sportstools.push.digest import LEAGUES_PAGE, tag
 from sportstools.push.digest_watch import DEFAULT_LEAD, DigestWatch, owed_tag, span, waited_tag
 from sportstools.push.notify import Notification, Notifier, Sent
-from sportstools.push.watch import WAITS, WeekGames, device_name, expires, wait_prefix, wait_tag
+from sportstools.push.watch import (
+    WAITS,
+    WeekGames,
+    device_name,
+    expires,
+    wait_prefix,
+    wait_tag,
+    week_tag,
+)
 from sportstools.push.webpush import PushKey, Subscription
 from sportstools.sleeper import SleeperError
 from sportstools.store import FILE_NAME, Store, StoreError
@@ -766,11 +774,26 @@ COPY_AT_5_40 = (
 )
 
 
+# The laptop's wait until 5:40, as the alerts watch kept it by week before each wait was kept
+# for every week, this week or the one before.
+WEEKS_WAIT = f"{week_tag(2026, 15)}wait-{device_name(LAPTOP.endpoint)}-{int(AT_5_40.timestamp())}"
+LAST_WEEKS_WAIT = WEEKS_WAIT.replace(week_tag(2026, 15), week_tag(2026, 14))
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        wait_tag(device_name(LAPTOP.endpoint), AT_5_40),
+        # As the version before this one kept it, so a watch deployed during it keeps to it.
+        WEEKS_WAIT,
+        LAST_WEEKS_WAIT,
+    ],
+)
 def test_a_device_whose_push_service_asked_the_alerts_watch_to_wait_is_not_sent_it_sooner(
-    store: Store,
+    store: Store, row: str
 ) -> None:
     harness, services = pushed(DUE, THURSDAY, store)
-    asked_to_wait(store, LAPTOP, AT_5_40)
+    store.save_sent(row, DUE - timedelta(minutes=15))
 
     lines = harness.run()
 

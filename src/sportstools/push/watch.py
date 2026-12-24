@@ -76,9 +76,10 @@ next check that can. The alerts a notification held are kept before what a devic
 of it, and that before the round and the devices, so a store that fails between them leaves
 the watch started again to send a notification twice, not to lose it or a line of it. The
 store keeps too how long a device's push service last asked to be sent nothing, so the watch
-started again sends it nothing sooner; it reads too the waits it kept by week before they
-were kept for every week. A watch started between a round's tries checks it at once, and one
-started while a device is owed something tries at once, between rounds too.
+started again sends it nothing sooner. Both watches read too, once, the waits this watch kept
+by week before they were kept for every week, of any week, so either deployed during one
+keeps to it. A watch started between a round's tries checks it at once, and one started
+while a device is owed something tries at once, between rounds too.
 While the store cannot be read, a round due is checked and printed but not sent, since what
 was sent before cannot be known, and tried again as when the devices cannot be read.
 
@@ -211,13 +212,19 @@ DEVICE = "device"
 OWED = "owed"
 IN = "in"
 # A wait, as this watch kept it by week before each was kept for every week (`WAITS`): still
-# read, so a watch started on this version keeps to one asked of the version before.
+# read, of any week, so either watch started on this version keeps to one asked of the
+# version before (`weeks_waits`).
 WAIT = "wait"
+# What every tag this watch keeps by week begins with, whatever the week.
+LINEUP = "lineup-"
 # What the tag of each wait a watch keeps begins with, for every week and both watches.
 WAITS = "push-wait-"
 
 # A device's name in a tag, as `device_name` makes it.
 _DEVICE_NAME = re.compile(r"[0-9a-f]{16}")
+# A wait kept by week, as in `lineup-2026-15-wait-3f2a9c41d07e5b68-1797557400`, with what
+# follows the kind.
+_WEEKS_WAIT = re.compile(rf"{LINEUP}\d+-\d+-{WAIT}-(.*)")
 
 
 @dataclass(frozen=True)
@@ -322,6 +329,22 @@ def read_waits(tags: Iterable[str]) -> dict[str, datetime]:
     return waits
 
 
+def weeks_waits(tags: Iterable[str]) -> dict[str, datetime]:
+    """The time before which each device's push service asked to be sent nothing, by the
+    device's name, as this watch kept it by week before each wait was kept for every week, of
+    any week, from tags that begin with `LINEUP`: of two for a device, the later, so that
+    nothing goes to it before either ends. No version keeps them now, so a watch reads them
+    once. A tag that reads as none is left out."""
+    waits: dict[str, datetime] = {}
+    for tag in tags:
+        matched = _WEEKS_WAIT.fullmatch(tag)
+        waiting = None if matched is None else device_and_time(matched[1])
+        if waiting is not None:
+            name, until = waiting
+            waits[name] = max(until, waits.get(name, until))
+    return waits
+
+
 def _kickoff(text: str) -> datetime | None:
     """A time, such as a kickoff, from its tag's seconds since 1970, or None for text that is
     not one."""
@@ -397,21 +420,19 @@ def device_and_time(text: str) -> tuple[str, datetime] | None:
 class Kept:
     """What the store kept for a week: the kickoffs whose rounds are done with, the alerts
     sent, the devices, by name, that were sent the week's alerts with no game, what devices
-    are owed, the alerts each notification held, by its tag, and the time before which each
-    device's push service last asked to be sent nothing, by the device's name, as the watch
-    kept it by week before each wait was kept for every week."""
+    are owed, and the alerts each notification held, by its tag."""
 
     done: set[datetime] = field(default_factory=set)
     sent: set[Key] = field(default_factory=set)
     had: set[str] = field(default_factory=set)
     owed: list[Owed] = field(default_factory=list)
     held: dict[str, set[Key]] = field(default_factory=dict)
-    waits: dict[str, datetime] = field(default_factory=dict)
 
 
 def read_kept(tags: Iterable[str], prefix: str) -> Kept:
     """What the store kept for a week, from its tags, which begin with `prefix`. A tag that
-    reads as none of them is left out."""
+    reads as none of them is left out, as a wait kept by week is: `weeks_waits` reads those,
+    of any week."""
     kept = Kept()
     for tag in tags:
         kind, _, text = tag.removeprefix(prefix).partition("-")
@@ -425,10 +446,6 @@ def read_kept(tags: Iterable[str], prefix: str) -> Kept:
             kept.owed.append(owed)
         elif kind == IN and (held := _held(text)) is not None:
             kept.held.setdefault(held[0], set()).add(held[1])
-        elif kind == WAIT and (waiting := device_and_time(text)) is not None:
-            # The store kept a device's latest wait alone, in place of the one before.
-            device, until = waiting
-            kept.waits[device] = until
     return kept
 
 
@@ -594,8 +611,10 @@ class AlertWatch:
         # tag, so that one sent anew under that tag holds them too.
         self._contents: dict[str, set[Key]] = {}
         # The devices, by name, whose push services asked this watch or the digest watch to
-        # send them nothing before a time, and that time, which a new week keeps.
+        # send them nothing before a time, and that time, which a new week keeps; and those
+        # this watch kept by week before, read once, since no version keeps them now.
         self._waits: dict[str, datetime] = {}
+        self._by_week: dict[str, datetime] | None = None
         # The alerts with no game sent that reached no device, as when none had notifications
         # on, which the store does not keep: one that the catch-up gets to a device is kept
         # then.
@@ -690,7 +709,9 @@ class AlertWatch:
         prefix = week_tag(games.season, games.week)
         try:
             kept = read_kept(self._store.sent_tags(prefix), prefix)
-            waits = read_waits(self._store.sent_tags(WAITS))
+            # So the line of a try that cannot read the lineups says when each is tried. Each
+            # try that reads the devices reads the waits again, for the digest watch's.
+            self._read_waits(self._store)
         except StoreError as error:
             return error
         self._done |= kept.done
@@ -700,12 +721,16 @@ class AlertWatch:
         self._owed += kept.owed
         for tag, keys in kept.held.items():
             self._contents.setdefault(tag, set()).update(keys)
-        # So the line of a try that cannot read the lineups says when each is tried. Each try
-        # that reads the devices reads the waits again, for the digest watch's.
-        self._learn(kept.waits)
-        self._learn(waits)
         self._unread = False
         return None
+
+    def _read_waits(self, store: Store) -> None:
+        """Read the waits the store keeps, the digest watch's among them, and, once, those
+        this watch kept by week before (`weeks_waits`). Raises StoreError."""
+        if self._by_week is None:
+            self._by_week = weeks_waits(store.sent_tags(LINEUP))
+            self._learn(self._by_week)
+        self._learn(read_waits(store.sent_tags(WAITS)))
 
     def _learn(self, waits: dict[str, datetime]) -> None:
         """Add the waits the store keeps, as the digest watch's, or those this watch kept by
@@ -1096,9 +1121,9 @@ class AlertWatch:
     def _devices(self, unread: StoreError | None, sends: _Sends) -> list[Subscription] | None:
         """The devices with notifications turned on, read once for the try, so that each of
         its notifications goes to the same ones, with the waits the store keeps, the digest
-        watch's among them (`_learn`). None with no store, which leaves the sender to say why
-        nothing goes, or when nothing can be sent, with what each notification says of it in
-        `sends`: while what was sent before cannot be read, or the devices, or the waits,
+        watch's among them (`_read_waits`). None with no store, which leaves the sender to say
+        why nothing goes, or when nothing can be sent, with what each notification says of it
+        in `sends`: while what was sent before cannot be read, or the devices, or the waits,
         without which what each device may be sent cannot be known."""
         if unread is not None:
             sends.blocked = Sent(
@@ -1109,7 +1134,7 @@ class AlertWatch:
             return None
         try:
             devices = self._store.devices()
-            self._learn(read_waits(self._store.sent_tags(WAITS)))
+            self._read_waits(self._store)
         except StoreError as error:
             sends.unreadable = error
             sends.blocked = Sent(

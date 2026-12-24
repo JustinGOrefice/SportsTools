@@ -29,6 +29,7 @@ from sportstools.push.watch import (
     round_tag,
     wait_tag,
     week_tag,
+    weeks_waits,
 )
 from sportstools.push.webpush import PushKey, Subscription
 from sportstools.sleeper import SleeperError
@@ -3967,12 +3968,13 @@ def test_a_new_notification_is_held_back_from_a_device_whose_push_service_asked_
 
 # The laptop's wait until 12:15 on Sunday, as the store keeps it: for every week, as the
 # digest watch keeps the waits its push service asks of it, or by week, as this watch kept
-# them before.
+# them before, in this week or the one before.
 LAPTOP_WAIT = NOON + timedelta(minutes=15)
 SHARED_WAIT = wait_tag(device_name(LAPTOP.endpoint), LAPTOP_WAIT)
 WEEKS_WAIT = (
     f"{week_tag(2026, 15)}wait-{device_name(LAPTOP.endpoint)}-{int(LAPTOP_WAIT.timestamp())}"
 )
+LAST_WEEKS_WAIT = WEEKS_WAIT.replace(week_tag(2026, 15), week_tag(2026, 14))
 UNTIL_12_15 = "Held back from 1 device until Sun Dec 20, 12:15 PM EST, as its push service asked."
 
 
@@ -3981,8 +3983,10 @@ UNTIL_12_15 = "Held back from 1 device until Sun Dec 20, 12:15 PM EST, as its pu
     [
         # Kept by the digest watch while this one runs, which reads it at the check.
         (SHARED_WAIT, NOON - timedelta(minutes=10)),
-        # Kept by this watch, by week, before it was started again.
+        # Kept by this watch, by week, before it was started again, as the version before
+        # this one kept it: this week, or, asked of a round of the week before, then.
         (WEEKS_WAIT, NOON - timedelta(minutes=30)),
+        (LAST_WEEKS_WAIT, NOON - timedelta(minutes=30)),
     ],
 )
 def test_a_wait_kept_in_the_store_holds_back_a_new_notification(
@@ -4536,12 +4540,6 @@ def test_a_tag_that_reads_as_nothing_kept_is_left_out() -> None:
         device_tag(2026, 15, phone),
         owed_tag(2026, 15, owed),
         in_tag(2026, 15, f"{prefix}missed", key),
-        # A wait, as the watch kept it by week before each was kept for every week.
-        f"{prefix}wait-{phone}-{int(THURSDAY.timestamp()) + 301}",
-        # Of two for a device, which the store kept one in place of the other, the last read
-        # holds, not the longer.
-        f"{prefix}wait-{laptop}-{int(THURSDAY.timestamp()) + 600}",
-        f"{prefix}wait-{laptop}-{int(THURSDAY.timestamp()) + 300}",
     ]
     good = f'["{prefix}missed",{int(THURSDAY.timestamp())},{int(MONDAY.timestamp())}'
     rb = f'["{LEAGUE_ID}","RB",null,"empty"]'
@@ -4573,10 +4571,9 @@ def test_a_tag_that_reads_as_nothing_kept_is_left_out() -> None:
         f'{prefix}in-["{prefix}missed",["{LEAGUE_ID}","RB"]]',
         f'{prefix}in-["{prefix}missed"]',
         f"{prefix}in-not json",
-        # A wait, with a device that is not one, or a time that is not one.
-        f"{prefix}wait-{phone[:15]}-{int(MONDAY.timestamp())}",
-        f"{prefix}wait-{phone}-soon",
-        f"{prefix}wait-{phone}-{10**20}",
+        # A wait, as the watch kept it by week before each was kept for every week, which
+        # `weeks_waits` reads, of any week.
+        f"{prefix}wait-{laptop}-{int(THURSDAY.timestamp())}",
     ]
 
     found = read_kept([*kept, *odd], prefix)
@@ -4587,18 +4584,45 @@ def test_a_tag_that_reads_as_nothing_kept_is_left_out() -> None:
         f"lineup-2026-15-device-{phone}",
         f'lineup-2026-15-owed-{phone}-["lineup-2026-15-missed",1797556500,1797902100,[{rb}]]',
         f'lineup-2026-15-in-["lineup-2026-15-missed",{rb}]',
-        f"lineup-2026-15-wait-{phone}-1797556801",
-        f"lineup-2026-15-wait-{laptop}-1797557100",
-        f"lineup-2026-15-wait-{laptop}-1797556800",
     ]
     assert found.done == {THURSDAY}
     assert found.sent == {key}
     assert found.had == {phone}
     assert found.owed == [owed]
     assert found.held == {f"{prefix}missed": {key}}
-    assert found.waits == {
+
+
+def test_a_wait_kept_by_week_before_is_read_whatever_the_week() -> None:
+    phone = device_name(PHONE.endpoint)
+    laptop = device_name(LAPTOP.endpoint)
+    thursday = int(THURSDAY.timestamp())
+    kept = [
+        f"{week_tag(2026, 15)}wait-{phone}-{thursday + 301}",
+        # Of two for a device, kept in two weeks, the later holds, so nothing goes to it
+        # before either ends.
+        f"{week_tag(2026, 14)}wait-{laptop}-{thursday + 600}",
+        f"{week_tag(2026, 15)}wait-{laptop}-{thursday + 300}",
+    ]
+    odd = [
+        # With a device that is not one, a time that is not one, or of another kind.
+        f"{week_tag(2026, 15)}wait-{phone[:15]}-{int(MONDAY.timestamp())}",
+        f"{week_tag(2026, 15)}wait-{phone}-soon",
+        f"{week_tag(2026, 15)}wait-{phone}-{10**20}",
+        f"lineup-2026-x-wait-{phone}-{int(MONDAY.timestamp())}",
+        f"{week_tag(2026, 15)}device-{phone}",
+        wait_tag(phone, MONDAY),
+    ]
+
+    found = weeks_waits([*kept, *odd])
+
+    assert kept == [
+        f"lineup-2026-15-wait-{phone}-1797556801",
+        f"lineup-2026-14-wait-{laptop}-1797557100",
+        f"lineup-2026-15-wait-{laptop}-1797556800",
+    ]
+    assert found == {
         phone: THURSDAY + timedelta(seconds=301),
-        laptop: THURSDAY + timedelta(minutes=5),
+        laptop: THURSDAY + timedelta(minutes=10),
     }
 
 

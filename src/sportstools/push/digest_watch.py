@@ -23,7 +23,8 @@ the store, and the devices that had it get nothing more.
 A device whose push service asked to wait is sent nothing before the time it asked for, as
 the owner chose on 2026-12-23, and so not the digest, nor a copy. The store keeps each
 device's latest wait for every week, by the device alone, and this watch and the alerts
-watch each keep to the other's, so a wait either was asked for holds back both. A device the
+watch each keep to the other's, so a wait either was asked for holds back both. This watch
+reads too, once, the waits the alerts watch kept by week before, of any week. A device the
 digest is held back from is owed it, and sent it once the wait ends, if that is before the
 first kickoff, and the line says when, or else that its push service asked to wait past the
 first kickoff.
@@ -61,6 +62,7 @@ from sportstools.push.digest import kickoffs, tag
 from sportstools.push.notify import Notification, Sent
 from sportstools.push.watch import (
     FAILURES,
+    LINEUP,
     RECHECK,
     RETRY,
     WAITS,
@@ -84,6 +86,7 @@ from sportstools.push.watch import (
     refusal,
     wait_prefix,
     wait_tag,
+    weeks_waits,
     why,
 )
 from sportstools.push.webpush import Subscription
@@ -211,8 +214,10 @@ class DigestWatch:
         self._built: Notification | None = None
         self._unkept: list[Write] = []
         # When each device's push service last asked either watch to wait until, by name,
-        # for every week: the store's, and this watch's, which may not be kept yet.
+        # for every week: the store's, and this watch's, which may not be kept yet; and those
+        # the alerts watch kept by week before, read once, since no version keeps them now.
         self._waits: dict[str, datetime] = {}
+        self._by_week: dict[str, datetime] | None = None
 
     def run(self) -> None:
         """Watch until stopped, which Ctrl+C does."""
@@ -373,12 +378,11 @@ class DigestWatch:
     def _split(self, now: datetime) -> tuple[list[Subscription] | None, dict[str, datetime]]:
         """The devices to send the digest to now, and those, by name, it is held back from,
         each with the time still to come before which their push services asked either watch
-        to send them nothing. None for the devices to send it
-        to, as with no store or no wait still to come, leaves the sender to read them. Raises
-        StoreError."""
+        to send them nothing. None for the devices to send it to, as with no store or no wait
+        still to come, leaves the sender to read them. Raises StoreError."""
         if self._store is None:
             return None, {}
-        self._learn(read_waits(self._store.sent_tags(WAITS)))
+        self._read_waits(self._store)
         if not any(until > now for until in self._waits.values()):
             return None, {}
         to: list[Subscription] = []
@@ -390,6 +394,14 @@ class DigestWatch:
             else:
                 to.append(device)
         return to, held
+
+    def _read_waits(self, store: Store) -> None:
+        """Read the waits the store keeps, the alerts watch's among them, and, once, those
+        the alerts watch kept by week before (`weeks_waits`). Raises StoreError."""
+        if self._by_week is None:
+            self._by_week = weeks_waits(store.sent_tags(LINEUP))
+            self._learn(self._by_week)
+        self._learn(read_waits(store.sent_tags(WAITS)))
 
     def _learn(self, waits: Mapping[str, datetime]) -> None:
         """Add the waits the store keeps, as the alerts watch's, to those known: of two for a
@@ -410,7 +422,7 @@ class DigestWatch:
                 devices = []
             else:
                 devices = self._store.devices()
-                self._learn(read_waits(self._store.sent_tags(WAITS)))
+                self._read_waits(self._store)
         except StoreError as error:
             settled = self._settle(name, first, now, Sent(""), due, kept=kept)
             lead = f"{heading}, {again_for(len(due), first=True)}"

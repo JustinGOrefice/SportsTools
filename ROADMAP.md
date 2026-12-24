@@ -1618,11 +1618,11 @@ push service may cancel subscriptions that get too many messages. It was built o
   it: the alerts watch reads the waits at each try that reads the devices, and the digest
   watch before each send. So a 429 the lineup alerts got holds back the digest, and one the
   digest got holds back the lineup alerts. A wait now holds into the next week, where the
-  alerts watch forgot its waits at a new week. A watch started again also reads the waits
-  kept by week before, so one deployed during a wait keeps to it. While the waits cannot be
-  read, nothing is sent, as while the devices cannot be read. A round held back from every
-  device is kept as done with and owed to them, so a watch started again sends it when the
-  wait ends, not anew. The schema is unchanged.
+  alerts watch forgot its waits at a new week. Each watch also reads, once a run, the waits
+  the alerts watch kept by week before, of any week, so either deployed during one keeps to
+  it. While the waits cannot be read, nothing is sent, as while the devices cannot be read.
+  A round held back from every device is kept as done with and owed to them, so a watch
+  started again sends it when the wait ends, not anew. The schema is unchanged.
 - **Choices made in building it, not the owner's.** Holding back the digest too, as Claude
   said in answer to the choice, reading "nothing" to take it in, since it goes to the same
   devices with the same key; the shared row and its tag; reading the rows kept by week;
