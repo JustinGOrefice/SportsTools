@@ -2221,16 +2221,17 @@ Stakes are 25% of the Kelly amount on a budget of $2,000.00, with at most $40.00
   Your own money on open bets counts toward the maximum stake on their game, so the list
   never takes a game past it. A bet logged with `--game` is matched to its game. One logged
   in your own words with `--event` names no game, so the list names it and says it is not
-  counted: `bets link` matches it to its game. A parlay's stake counts whole on each game
-  its legs are matched to, once a game however many legs are on it, since losing any one
-  leg loses it all. A parlay with a leg not matched yet counts on the games it is matched
-  to, and the list names it and says so, whatever kickoff it was logged with, since a leg
-  can be on a later game: `bets leg` matches a leg. A parlay logged in your own words with
-  no leg matched names no game, so it is named with the other bets logged that way. A bonus
-  bet counts toward no game, because none of your money is on it. When the budget is spent
-  or the loss limit is reached, the prices are still listed, with no stake and the reason.
-  `--bankroll` and `--max-stake` can lower a figure for one run and never raise it. A rules
-  file or a bet log that cannot be read stops the command.
+  counted: `bets link` matches it to its game, unless it is a parlay. A parlay's stake
+  counts whole on each game its legs are matched to, once a game however many legs are on
+  it, since losing any one leg loses it all. A parlay with a leg not matched yet counts on
+  the games it is matched to, and the list names it and says so, whatever kickoff it was
+  logged with, since a leg can be on a later game: `bets leg` matches a leg. A parlay logged
+  in your own words with no leg matched names no game, so it is named with the other bets
+  logged that way, and the list says that `bets leg` matches its legs. A bonus bet counts
+  toward no game, because none of your money is on it. When the budget is spent or the loss
+  limit is reached, the prices are still listed, with no stake and the reason. `--bankroll`
+  and `--max-stake` can lower a figure for one run and never raise it. A rules file or a bet
+  log that cannot be read stops the command.
 - **A whole-number line can push.** A spread of 3 or a total of 44 can land exactly on
   the line, and the stake comes back. The books' prices leave that out, so for an NFL
   spread or total on a whole number the list says so and works the chance of a push into
