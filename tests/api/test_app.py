@@ -395,7 +395,7 @@ def test_waivers_rank_the_targets_with_a_drop_and_a_bid(client: TestClient) -> N
     assert (first["later"], first["stash"]) == (0, False)
     assert first["verdict"] == f"{first['gain']:+.1f} points, >99% to add points"
     assert not first["trending"]
-    assert first["reasons"][0] == "Suggested bid: $27 of the $63 you have left."
+    assert first["reasons"][0] == "Suggested bid: $26 of the $63 you have left."
     assert second["player"]["name"] == "Spare Back"
     assert second["trending"]
     # The moves fit on the roster together: the second drops someone else, is counted with the

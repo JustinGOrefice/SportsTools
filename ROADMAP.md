@@ -474,10 +474,10 @@ Built on 2026-12-10, in `src/sportstools/waivers/`:
 
 What the waiver engine leaves out:
 
-- Two starters missing the same week. A player's worth as cover (below) counts one
-  absence at a time, so a bench player who would fill in for two at once is worth a little
-  more than it shows. Kickers, defenses and defensive players are not counted as cover,
-  since their chance of missing a game was not measured.
+- Three or more players missing the same week. A player's worth as cover (below) counts
+  each absence and each pair of them, so three that meet are left out. Kickers, defenses
+  and defensive players are not counted as cover, since their chance of missing a game
+  was not measured.
 - The day a player on injured reserve will be back. No documented source gives it, so
   only the first week he may play and the chance that he does are counted.
 - The best set of moves taken together. The moves are chosen one at a time, each the
@@ -664,6 +664,37 @@ backup at a position looked better than it was:
 - This week counts no cover, since its injury report says who is ruled out. When a player in
   the trade has played this week and the trade counts from next week, next week counts as a
   week ahead.
+- It was tested with made-up teams only. No result is recorded here.
+
+On 2026-12-24 the cover counted two players missing the same week too
+([#259](https://github.com/JustinGOrefice/SportsTools/issues/259), split from
+[#82](https://github.com/JustinGOrefice/SportsTools/issues/82)). Before, each absence was
+counted alone, so a bench player who would fill in for two starters at once was worth a
+little more than shown:
+
+- Each player misses on his own at the chance above, so two miss the same week at the
+  chance squared. What a roster is expected to lose in a week is now the chance times what
+  each starter costs alone, plus the chance squared times what each pair costs together
+  beyond that, in `waivers/targets.py`. A pair can be two starters or a starter and the
+  bench player who would fill in for him, so a pickup who would fill in but misses the
+  game too is worth a little less. `best_starters_absent` in `lineup/advice.py` works out
+  the lineup without a pair only when their absences meet: the lineups without each share
+  a slot whose starter changes or a player who comes in, or one comes in for the other.
+  Two that do not meet cost together what they cost apart. Three or more that meet are
+  left out.
+- The search for each move stays exact. A free agent's bound adds, for each pair, the
+  chance squared times the lesser of what the pair costs together and his points over his
+  gain, and the lineups without pairs are worked out only for a free agent whose move
+  could still beat the best found with each absence alone counted. On a made-up team of
+  15 with 300 free agents and 16 weeks counted, a run takes about 5.5 seconds, beside 4.7
+  before; 50 made-up searches with the bound and without it found the same moves.
+- `scripts/cover_chance.py` checks that two absences are unrelated. Of the pairs of
+  starters looked at in the same later week from 2021 to 2025, the chances fitted on 2012
+  to 2020, squared, expected 30,652 to have both missed it, and 27,873 did: 9% fewer,
+  about what the 4% fewer single absences give squared.
+- For a pickup who would only sit, the percentage still takes each absence alone.
+- The trade analyzer (#262) counts the pairs too, through `lineups_without`, `week_cover`
+  and `expected_loss` in `waivers/targets.py`.
 - It was tested with made-up teams only. No result is recorded here.
 
 On 2026-12-24 the moves began to say how each bid compares with the league's claims this
@@ -4702,7 +4733,7 @@ owner. Merged is not deployed: Phase 4 records what went to the server.
 | [#75](https://github.com/JustinGOrefice/SportsTools/issues/75) | A season with no statistics yet, which loads from the season before, with a test of each weekly command, the reviews, the pages and the alert and digest watches in week 1 (#231); the end of the season, where each of them says that it is over and points to its review, and looks at week 1 of the next one once its schedule is out (#232); opening night, where last season's games stand in until the new season has statistics, with a note in each report saying so (#237); a dynasty league's values and trades between seasons (#238); waivers in week 18, which suggest only stashes for later seasons, and those only in a dynasty league, once a league's playoffs are over (#241) | A try on the 2027 schedule and lines, and `scripts/week_one_spread.py` again once its regular season is played: how far week 1's projections miss was measured on 2026-12-24 (#247), and its confidence figures need no change | Box 2: the owner chose betting lines on 2026-12-21. Which lines, player props or season win totals, and the weekly odds credit budget wait for the owner |
 | [#76](https://github.com/JustinGOrefice/SportsTools/issues/76) | A two-week playoff round (#87), its score so far and projected total (#106), kept in view in both weeks (#198), start/sit's words for a team without a playoff game (#211), and the game against the median and best-ball leagues (#251) | A best-ball league's game against the median; a check against past seasons, which needs opponents in the backtest; a run of the round's lines against the owner's leagues | Nothing |
 | [#77](https://github.com/JustinGOrefice/SportsTools/issues/77) | Sleeper's documentation read: it names no tiebreaker, division or seeding, so points stay the only tiebreaker and a league with divisions stays left out, with its reason (#205). The owner struck seeding a league with divisions from the issue on 2026-12-22, since nothing documents it | A check of a league that plays a median game against Sleeper's standings, once one is at hand: none of the owner's leagues plays one | Whether to wait for such a league or look for one sooner |
-| [#82](https://github.com/JustinGOrefice/SportsTools/issues/82) | The league's last playoff week (#103), injured free agents worth stashing (#144), moves made together with no shared drop or open spot (#203), and bids held to a dollar over the richest rival with a manager, lifted in the last week, each from the whole budget, with the order Sleeper settles claims in (#199, #210, #212); what every waiver claim in a league went for, with the next bid, in the review of the waiver moves (#242); a player's worth as injury cover (#248); each bid set against this season's contested claims, and the waiver order and contested claims in a league without a budget (#249) | Two starters missing the same week, and cover at kicker and defense; which kind of waiver order a league without a budget uses, which Sleeper's API does not say. Whether a free agent is on waivers stays out while Sleeper's API does not say | Nothing |
+| [#82](https://github.com/JustinGOrefice/SportsTools/issues/82) | The league's last playoff week (#103), injured free agents worth stashing (#144), moves made together with no shared drop or open spot (#203), and bids held to a dollar over the richest rival with a manager, lifted in the last week, each from the whole budget, with the order Sleeper settles claims in (#199, #210, #212); what every waiver claim in a league went for, with the next bid, in the review of the waiver moves (#242); a player's worth as injury cover (#248); each bid set against this season's contested claims, and the waiver order and contested claims in a league without a budget (#249); two players missing the same week (#259) | Three or more players missing the same week, and cover at kicker and defense; which kind of waiver order a league without a budget uses, which Sleeper's API does not say. Whether a free agent is on waivers stays out while Sleeper's API does not say | Nothing |
 | [#83](https://github.com/JustinGOrefice/SportsTools/issues/83) | The one-sided prop estimate measured again and held to 20 points from the main line (#109, #112); what the logged bonus bets returned and were worth at the close, with counts and margins (#206), and each one's own closing line in the same terms (#233) | Nothing to build | Parked: the owner chose on 2026-12-23 to keep the 70% until they say that the log holds enough bonus bets. What counts as enough is not settled |
 | [#188](https://github.com/JustinGOrefice/SportsTools/issues/188) | A boost for a sport other than the NFL says why no same-game parlay is listed (#204); the sources the owner accepted for college sides and totals, and SportsDataverse's box scores (#207); same-game parlays of college basketball and college football games, two or three legs from a game's moneyline, spread and total, measured on those sources, listing only the sides with the total that a band's lean makes likelier (#219); same-game parlays of NBA games, measured on Bet Better's win chances and a typical total for want of past lines, a weaker method the owner agreed to, and what a boost on 3 legs of one game is worth (#236) | Nothing to build now. SGP+ and SGPx moved to their own issue, #223, as the owner chose on 2026-12-22 | NBA player props need past lines, or a measurement of their own, and paid data is parked by the owner. Measuring the NBA's links, and the college links as the owner said yes to on 2026-12-22, again on closing lines waits for a documented source of them to be allowed: the one found is paid. College player props are not offered in Pennsylvania, so none are planned ("Pennsylvania and college player props") |
 | [#189](https://github.com/JustinGOrefice/SportsTools/issues/189) | The data sources recorded: SportsDataverse's play-by-play and Bet Better's pre-game win chance, NBA 2021-22 to mid-March 2026 (#207); Early Win on NBA moneylines, `kind = "early_win"` with a lead of 5 to 20 points, valued from the measured chance of leading by it and still losing, with its hedge, its report lines and the Promotions form (#216) | Nothing to build now. Other sports were not measured, so none is valued, and a lead under 5 or over 20 points is refused | Paid play-by-play, parked by the owner. Should Early Win be measured again once SportsDataverse's rollback copy of the NBA play-by-play is gone, what replaces it is the owner's to pick |

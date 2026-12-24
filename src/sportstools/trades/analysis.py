@@ -68,7 +68,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
 
-from sportstools.lineup.advice import Candidate, Status, classify
+from sportstools.lineup.advice import Absences, Candidate, Status, classify
 from sportstools.lineup.confidence import chance_to_outscore, is_coin_flip
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, LineupSlot, TeamLineup
@@ -82,6 +82,7 @@ from sportstools.waivers.targets import (
     Target,
     WeekOutlooks,
     counted_weeks,
+    expected_loss,
     find_targets,
     lineups_without,
     week_cover,
@@ -95,9 +96,9 @@ LATER_MARGIN = STASH_MARGIN
 # Differences smaller than this come from the order numbers were added in.
 _EPSILON = 1e-9
 
-# A team's best lineup in a week, and the best lineup without each starter who could miss
+# A team's best lineup in a week, and the best lineups without the players who could miss
 # the week's game.
-_Lineups = tuple[tuple[Candidate | None, ...], Mapping[str, tuple[Candidate | None, ...]]]
+_Lineups = Absences
 
 
 class TradeError(Exception):
@@ -455,14 +456,14 @@ def verdict(gain: float, chance: float, later: float, *, counts_later: bool) -> 
 def _change(week: int, chance: float, before: _Lineups, after: _Lineups) -> TradeWeek:
     """What a trade does in one week, from the best lineups before it and after it, at the
     chance a starter misses the week's game."""
-    was = {candidate.player_id: candidate for candidate in before[0] if candidate}
-    now = {candidate.player_id: candidate for candidate in after[0] if candidate}
+    was = {candidate.player_id: candidate for candidate in before.full if candidate}
+    now = {candidate.player_id: candidate for candidate in after.full if candidate}
     joins = tuple(candidate.outlook for key, candidate in now.items() if key not in was)
     leaves = tuple(candidate.outlook for key, candidate in was.items() if key not in now)
-    cover, variance = week_cover(chance, (before[0], after[0]), (before[1], after[1]))
+    cover, variance = week_cover(chance, before, after)
     return TradeWeek(
         week=week,
-        gain=_clean(_total(after[0]) - _total(before[0])),
+        gain=_clean(_total(after.full) - _total(before.full)),
         variance=variance + sum((outlook.spread or 0.0) ** 2 for outlook in (*joins, *leaves)),
         joins=joins,
         leaves=leaves,
@@ -472,10 +473,8 @@ def _change(week: int, chance: float, before: _Lineups, after: _Lineups) -> Trad
 
 def _expected(lineups: _Lineups, chance: float) -> float:
     """What a team's best lineup is expected to score in a week, less what it is expected to
-    lose when a starter misses the game."""
-    full, absent = lineups
-    points = _total(full)
-    return points - chance * sum(points - _total(without) for without in absent.values())
+    lose when players miss the game."""
+    return _total(lineups.full) - expected_loss(chance, lineups)
 
 
 class _Found:

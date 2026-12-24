@@ -24,6 +24,11 @@ is what `waivers` knows of a starter it expects to play this week. For each late
 the regular season in which his team has a game, he missed it when nflverse's snap counts
 have no offensive snap for him, whatever the reason: an injury, an illness, a suspension or
 a benching. Week 18 is left out, since fantasy seasons end before it.
+
+It also checks, on the seasons held out, that two starters miss the same later week about
+as often as the chance squared, as `waivers` counts two absences (#259): it counts the
+pairs of starters expected to play at a week whose teams play a later week, and the pairs
+who both missed it.
 """
 
 import argparse
@@ -183,6 +188,60 @@ def tally(seasons: Seasons, years: Iterable[int], by_position: Mapping[str, Tall
                         by_position[position].missed[ahead] += 1
 
 
+@dataclass
+class Pairs:
+    """Pairs of starters looked at in the same later week, and those of which both missed
+    it, by weeks ahead."""
+
+    pairs: defaultdict[int, int]
+    both: defaultdict[int, int]
+
+    @classmethod
+    def empty(cls) -> Pairs:
+        return cls(defaultdict(int), defaultdict(int))
+
+
+def together(seasons: Seasons, years: Iterable[int], found: Pairs) -> None:
+    """Count, for the starters expected to play at a week, the pairs of them whose teams
+    play a later week, and the pairs who both missed it (#259)."""
+    for season in years:
+        if (season, 1) not in seasons.played:
+            continue
+        for week in range(FEWEST_GAMES, LAST_WEEK):
+            played = seasons.played.get((season, week), frozenset())
+            out = seasons.listed_out.get((season, week), frozenset())
+            expected = [
+                (player, team)
+                for player, _ in starters(seasons, season, week)
+                if player in played
+                and player not in out
+                and (team := seasons.teams.get((player, season, week))) is not None
+            ]
+            for later in range(week + 1, LAST_WEEK + 1):
+                playing = [
+                    player
+                    for player, team in expected
+                    if later in seasons.games.get((team, season), frozenset())
+                ]
+                then = seasons.played.get((season, later), frozenset())
+                missed = sum(player not in then for player in playing)
+                found.pairs[later - week] += len(playing) * (len(playing) - 1) // 2
+                found.both[later - week] += missed * (missed - 1) // 2
+
+
+def check_together(found: Pairs, fitted: Mapping[int, float]) -> None:
+    """The pairs of starters who both missed a later week beside the chance squared, which
+    `waivers` counts for two absences, as if each starter missed on his own."""
+    print("ahead    pairs   both  expected")
+    total = (0, 0.0)
+    for ahead in sorted(found.pairs):
+        expected = chance(fitted, ahead) ** 2 * found.pairs[ahead]
+        print(f"{ahead:>5} {found.pairs[ahead]:>8} {found.both[ahead]:>6} {expected:>9.0f}")
+        total = (total[0] + found.both[ahead], total[1] + expected)
+    print(f"all: both missed {total[0]}, expected {total[1]:.0f}")
+    print()
+
+
 def shares(tallies: Mapping[str, Tally]) -> dict[int, float]:
     """The share of later games missed, by weeks ahead, over every position together."""
     games: defaultdict[int, int] = defaultdict(int)
@@ -253,6 +312,10 @@ def main(argv: Sequence[str] | None = None) -> None:
                 every[position].games[ahead] += games
                 every[position].missed[ahead] += found.missed[ahead]
     kept = shares(every)
+    pairs = Pairs.empty()
+    together(seasons, range(args.held_out_from, args.last + 1), pairs)
+    print("Held out, two starters missing the same later week beside the chances squared:")
+    check_together(pairs, shares(fitted))
     print(f"Fitted on {args.first} to {args.last}, the chances to keep:")
     print(", ".join(f"{value:.3f}" for value in kept.values()))
     print(f"Kept now: {', '.join(f'{value:.3f}' for value in MISS_CHANCES)}")

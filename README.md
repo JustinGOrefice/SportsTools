@@ -1143,8 +1143,10 @@ Synthetic League (2026), week 15: Synthetic Squad
   reports: starters who played in a week and were not listed out or doubtful before it,
   and whether they had an offensive snap in each later game. Fitted on 2012 to 2020, they
   expected 5,186 of the later games in 2021 to 2025 to be missed, and 5,001 were; the
-  chances kept are those of 2012 to 2025 together. Two starters missing the same week are
-  counted one at a time, and kickers, defenses and defensive players are not counted as
+  chances kept are those of 2012 to 2025 together. Two players missing the same week are
+  counted as well, at the chance squared, so a bench player who would fill in for two
+  starters is worth a little more and one who would miss the game too a little less;
+  three or more are not. Kickers, defenses and defensive players are not counted as
   cover.
 - A dropped player's worth next season in a keeper league is not counted, so look at the
   drop before you make it.
@@ -1463,8 +1465,8 @@ Synthetic League (2026), week 15: Synthetic Squad
   worth as cover counted too. The line `Cover for injuries` says what the trade changes in
   what each team's lineups are expected to lose this way, when that rounds to a tenth of a
   point or more. Trading away a starter can lower it too, since a weaker starter costs less
-  to lose. Two starters missing the same week are counted one at a time, and kickers and
-  defenses are not counted as cover.
+  to lose. Two players missing the same week are counted too, as `waivers` counts them,
+  and kickers and defenses are not counted as cover.
 - **The verdict** calls the trade worth making when it adds points and the probability
   that it does is more than 5 percentage points from 50%, not worth making when it costs
   points as clearly, and too close to call otherwise. The other team gets its own verdict,

@@ -1106,8 +1106,12 @@ def test_a_free_agent_on_injured_reserve_counts_the_chance_that_he_is_back() -> 
     assert [week.gain for week in target.weeks] == pytest.approx([0.0, 2.0, 12.0])
     # When the one who starts misses a game, the other fills in: Scrub for Starter before
     # the move, losing 7, and Starter for Hurt after it, losing 2 in week 16 and 12 in 17.
-    assert [week.cover for week in target.weeks] == pytest.approx([0.0, 0.055 * 5.0, 0.087 * -5.0])
-    assert target.gain == pytest.approx(14.0 + 0.055 * 5.0 - 0.087 * 5.0)
+    # When both miss, the lineup loses what the one who fills in would have scored too:
+    # Scrub's 1 before the move, and Starter's 8 after it.
+    week_16 = 0.055 * 5.0 + 0.055**2 * (1.0 - 8.0)
+    week_17 = 0.087 * -5.0 + 0.087**2 * (1.0 - 8.0)
+    assert [week.cover for week in target.weeks] == pytest.approx([0.0, week_16, week_17])
+    assert target.gain == pytest.approx(14.0 + week_16 + week_17)
     # He is shown as he is listed now.
     assert target.player.injury_status == "IR"
     assert target.player.points == 40.0
@@ -1235,11 +1239,12 @@ def test_a_pickup_who_would_only_sit_is_worth_his_cover_for_a_starter_who_misses
     assert targets(advice) == [("Spare", None)]
     target = advice.targets[0]
     # He never starts, but in a week Starter misses he scores 6 in place of nothing: a
-    # 5.5% chance a week ahead and 8.7% two weeks ahead. This week has no chance, since its
-    # injury report says who is ruled out.
+    # 5.5% chance a week ahead and 8.7% two weeks ahead, unless he misses the game too.
+    # This week has no chance, since its injury report says who is ruled out.
     assert [week.gain for week in target.weeks] == [0.0, 0.0, 0.0]
-    assert [week.cover for week in target.weeks] == pytest.approx([0.0, 0.055 * 6.0, 0.087 * 6.0])
-    assert target.gain == pytest.approx(0.142 * 6.0)
+    covers = [0.0, 0.055 * 0.945 * 6.0, 0.087 * 0.913 * 6.0]
+    assert [week.cover for week in target.weeks] == pytest.approx(covers)
+    assert target.gain == pytest.approx(sum(covers))
     assert target.cover == pytest.approx(target.gain)
     # He adds points only if Starter misses a game and he then scores more than nobody,
     # which his spread of 5 around 6 points gives as the chance he outscores zero.
@@ -1250,7 +1255,7 @@ def test_a_pickup_who_would_only_sit_is_worth_his_cover_for_a_starter_who_misses
         "fills in: 12% over these weeks."
     ) in target.reasons
     assert (
-        "Cover for injuries (+0.9): with this move your bench saves 0.9 points more over "
+        "Cover for injuries (+0.8): with this move your bench saves 0.8 points more over "
         "these weeks when a starter misses a game after this week, at the chance that one "
         "does: 6% in week 16, rising to 9% by week 17. The total counts it."
     ) in target.reasons
@@ -1291,8 +1296,9 @@ def test_the_drop_is_not_the_only_cover_at_his_position() -> None:
 
     assert targets(advice) == [("Passer", "Back One")]
     target = advice.targets[0]
-    # Back Two covers Runner as well as Back One did, so only Passer's own absences count.
-    assert target.cover == pytest.approx(-0.142 * 15.0)
+    # Back Two covers Runner as well as Back One did, so Passer's own absences count, and
+    # the 5 points Back Two would score when Runner and Back One both miss are gone.
+    assert target.cover == pytest.approx(-0.142 * 15.0 - (0.055**2 + 0.087**2) * 5.0)
     assert "Dropping Back One costs your lineup nothing in these weeks." in target.reasons
 
 
@@ -1306,8 +1312,9 @@ def test_a_drop_who_would_fill_in_costs_his_worth_as_cover() -> None:
 
     assert targets(advice) == [("Passer", "Back")]
     target = advice.targets[0]
-    # Back would score 5 in a week Runner misses, and Passer's own absences cost 15.
-    lost = 0.055 * 5.0 + 0.087 * 5.0
+    # Back would score 5 in a week Runner misses and he plays, and Passer's own absences
+    # cost 15.
+    lost = 0.055 * 0.945 * 5.0 + 0.087 * 0.913 * 5.0
     passer_misses = 0.055 * 15.0 + 0.087 * 15.0
     assert target.cover == pytest.approx(-lost - passer_misses)
     assert target.gain == pytest.approx(45.0 - lost - passer_misses)
@@ -1319,9 +1326,28 @@ def test_a_drop_who_would_fill_in_costs_his_worth_as_cover() -> None:
     )
 
 
+def test_two_starters_who_miss_the_same_week_cost_more_than_each_alone() -> None:
+    # Back covers either back alone; when both miss, only one of them is covered.
+    runner, rusher = player("Runner", "RB", 10.0), player("Rusher", "RB", 10.0)
+    back, deep = player("Back", "RB", 5.0), player("Deep", "RB", 4.0)
+    passer = player("Passer", "QB", 15.0)
+    each = [runner, rusher, back, deep, passer]
+    lineup = team_lineup([("QB", None), ("RB", runner), ("RB", rusher)], [back, deep])
+
+    advice = find_targets(lineup, ["Passer"], weeks(each, each, each), BEFORE)
+
+    assert targets(advice) == [("Passer", "Deep")]
+    # Alone, each back costs 5 with Deep or without him, and Passer's absences cost 15.
+    # Together, before the move, two of Runner, Rusher and Back missing cost 1 more than
+    # each alone, since Deep fills the other slot; without Deep they cost 5 more.
+    together = (0.055**2 + 0.087**2) * 3 * (5.0 - 1.0)
+    assert advice.targets[0].cover == pytest.approx(-0.142 * 15.0 - together)
+
+
 def test_a_free_agent_who_cannot_fill_in_for_a_starter_adds_nothing_as_cover() -> None:
-    # Extra Back could fill in only at running back or the flex, where a backup already
-    # would. The tight end has no backup, but a running back cannot play there.
+    # Extra Back could fill in only at running back or the flex, where two backups already
+    # would, even when one of them misses too. The tight end has no backup, but a running
+    # back cannot play there.
     starters = [
         ("RB", player("Runner", "RB", 10.0)),
         ("WR", player("Catcher", "WR", 10.0)),
@@ -1329,7 +1355,11 @@ def test_a_free_agent_who_cannot_fill_in_for_a_starter_adds_nothing_as_cover() -
         ("FLEX", player("Slot", "WR", 10.0)),
         ("K", player("Kicker", "K", 10.0)),
     ]
-    bench = [player("Spare Runner", "RB", 9.0), player("Spare Catcher", "WR", 9.0)]
+    bench = [
+        player("Spare Runner", "RB", 9.0),
+        player("Second Runner", "RB", 9.0),
+        player("Spare Catcher", "WR", 9.0),
+    ]
     leg, extra = player("Leg", "K", 10.8), player("Extra Back", "RB", 8.5)
     each = [*(item for _, item in starters), *bench, leg, extra]
 
