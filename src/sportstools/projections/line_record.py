@@ -10,9 +10,10 @@ Every read is kept, in order: when it was made, the markets asked for and return
 books that answered, what it cost, each book's prices with the time it last changed them,
 and the injury status of each matched player at that read. Which Sleeper player each line
 names is kept beside them, by the name the books give him. The prices used are each
-market's latest read that returned it, and the season's credits are added up from the reads,
-so neither is kept twice. Every priced player is kept, so the conversion can be checked
-after week 1.
+market's latest read before the game's kickoff that returned it, so a read made once the
+game is on, which may hold prices made during it, is never used. The season's credits are
+added up from every read, so neither is kept twice. Every priced player is kept, so the
+conversion can be checked after week 1.
 
 The prices are the provider's: its terms allow keeping them and showing them to the owner,
 not passing them on. The file holds no API key and is never committed; every record in the
@@ -133,20 +134,23 @@ class Game(_Kept):
     unmatched: tuple[Text, ...] = ()
     ambiguous: tuple[Text, ...] = ()
 
+    def before_kickoff(self) -> tuple[Read, ...]:
+        """The reads made before the game kicked off. A read at or after kickoff may hold
+        prices made during the game, so none of its prices is used."""
+        return tuple(read for read in self.reads if read.at < self.kickoff)
+
     def latest(self, market: str) -> Read | None:
-        """The latest read that returned the market. None when none did."""
-        found = [(read.at, order, read) for order, read in enumerate(self.reads)]
+        """The latest read before kickoff that returned the market. None when none did."""
+        found = [(read.at, order, read) for order, read in enumerate(self.before_kickoff())]
         returned = [entry for entry in found if market in entry[2].returned]
         return max(returned, key=lambda entry: entry[:2])[2] if returned else None
 
     def prices_used(self) -> dict[str, tuple[Read, tuple[BookMarket, ...]]]:
-        """Each market's prices, from its latest read that returned it, by market.
-
-        Every read is made before the game kicks off, so these are the last lines read
-        before it.
-        """
+        """Each market's prices, from its latest read before kickoff that returned it, by
+        market: the last lines read before the game."""
         used = {}
-        for market in dict.fromkeys(market for read in self.reads for market in read.returned):
+        reads = self.before_kickoff()
+        for market in dict.fromkeys(market for read in reads for market in read.returned):
             read = self.latest(market)
             if read is not None:
                 used[market] = (

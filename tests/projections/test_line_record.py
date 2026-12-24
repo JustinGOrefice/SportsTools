@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -17,6 +18,7 @@ from sportstools.projections.line_record import (
 )
 from sportstools.projections.lines import ANYTIME_TD, RECEIVING_YARDS, RECEPTIONS
 from tests.projections.line_records import (
+    KICKOFF,
     LATER,
     READ,
     SEASON,
@@ -29,6 +31,9 @@ from tests.projections.line_records import (
     write,
     yes,
 )
+
+# An hour into the made-up game.
+IN_PLAY = KICKOFF + timedelta(hours=1)
 
 
 def yards(point: float, book: str = "fanduel") -> BookMarket:
@@ -64,6 +69,23 @@ def test_each_market_uses_its_latest_read_that_returned_it() -> None:
     assert used[RECEPTIONS][0] is first
     assert used[RECEIVING_YARDS][1][0].outcomes[0].point == pytest.approx(60.5)
     assert found.latest(ANYTIME_TD) is None
+
+
+def test_a_read_at_or_after_kickoff_is_never_used_but_its_credits_count() -> None:
+    before = read(yards(54.5), priced("fanduel", RECEPTIONS, over_under("Rookie Wideout", 4.5)))
+    # A read once the game is on may hold prices made during it.
+    at_kickoff = read(yards(80.5), at=KICKOFF, credits=2)
+    during = read(priced("fanduel", RECEPTIONS, over_under("Rookie Wideout", 7.5)), at=IN_PLAY)
+    found = game("KC", "DAL", before, at_kickoff, during)
+
+    used = found.prices_used()
+
+    assert found.before_kickoff() == (before,)
+    assert used[RECEIVING_YARDS][0] is before
+    assert used[RECEPTIONS][0] is before
+    assert found.latest(RECEIVING_YARDS) is before
+    assert game("KC", "DAL", during).prices_used() == {}
+    assert record(found).credits().spent == 2 + 2 + 1
 
 
 def test_of_two_reads_at_the_same_time_the_later_kept_is_used() -> None:
