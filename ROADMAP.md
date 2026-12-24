@@ -475,9 +475,9 @@ Built on 2026-12-10, in `src/sportstools/waivers/`:
 What the waiver engine leaves out:
 
 - Three or more players missing the same week. A player's worth as cover (below) counts
-  each absence and each pair of them, so three that meet are left out. Kickers, defenses
-  and defensive players are not counted as cover, since their chance of missing a game
-  was not measured.
+  each absence and each pair of them, so three that meet are left out. Defensive players
+  are not counted as cover, since their chance of missing a game was not measured, and a
+  team's defense always plays.
 - The day a player on injured reserve will be back. No documented source gives it, so
   only the first week he may play and the chance that he does are counted.
 - The best set of moves taken together. The moves are chosen one at a time, each the
@@ -695,6 +695,34 @@ little more than shown:
 - For a pickup who would only sit, the percentage still takes each absence alone.
 - The trade analyzer (#262) counts the pairs too, through `lineups_without`, `week_cover`
   and `expected_loss` in `waivers/targets.py`.
+- It was tested with made-up teams only. No result is recorded here.
+
+On 2026-12-24 the cover began to count kickers
+([#260](https://github.com/JustinGOrefice/SportsTools/issues/260), split from
+[#82](https://github.com/JustinGOrefice/SportsTools/issues/82)). Before, no chance was
+counted for a kicker, so a backup kicker was worth nothing as cover:
+
+- `scripts/cover_chance.py` measures kickers as it does the other positions: the 12
+  kickers ranked first by Sleeper's default kicking points a game, with three games at
+  least, who played in a week and were not listed out or doubtful before it. A kicker
+  missed a later game when he had no special-teams snap in it, whatever the reason,
+  including being released. nflverse has no kickers' snaps for 2012, so the measure runs
+  from 2013 to 2025.
+- Over those seasons kickers missed 658 of 13,419 later games, about 38% as often as the
+  other positions would have: 1.4% a week ahead, rising to 12.2% fourteen weeks ahead
+  (`KICKER_MISS_CHANCES` in `waivers/cover.py`).
+- The sample does not settle one chance. The share moves a great deal by season, from
+  0.3% of the later games in 2014 to 14% in 2024, far more than chance alone would give
+  over about 1,000 games a season. Fitted on 2013 to 2020, it expected 156 of the later
+  games in 2021 to 2025 to be missed, and 408 were; fitted on the odd seasons, it
+  expected 330 in the even ones, and 265 were. The owner chose on 2026-12-24 to count
+  kickers at the chance over every season together, which likely counts recent seasons a
+  little low.
+- A team's defense always plays, so it has no chance of missing a game, and a second
+  defense is worth nothing as cover. Defensive players were not measured.
+- Kickers count in the trade analyzer too, through the same code, and the waiver and
+  trade notes give their chance beside the other positions'. A kicker pickup's cover line
+  gives the kickers' chances.
 - It was tested with made-up teams only. No result is recorded here.
 
 On 2026-12-24 the moves began to say how each bid compares with the league's claims this
@@ -4733,7 +4761,7 @@ owner. Merged is not deployed: Phase 4 records what went to the server.
 | [#75](https://github.com/JustinGOrefice/SportsTools/issues/75) | A season with no statistics yet, which loads from the season before, with a test of each weekly command, the reviews, the pages and the alert and digest watches in week 1 (#231); the end of the season, where each of them says that it is over and points to its review, and looks at week 1 of the next one once its schedule is out (#232); opening night, where last season's games stand in until the new season has statistics, with a note in each report saying so (#237); a dynasty league's values and trades between seasons (#238); waivers in week 18, which suggest only stashes for later seasons, and those only in a dynasty league, once a league's playoffs are over (#241) | A try on the 2027 schedule and lines, and `scripts/week_one_spread.py` again once its regular season is played: how far week 1's projections miss was measured on 2026-12-24 (#247), and its confidence figures need no change | Box 2: the owner chose betting lines on 2026-12-21. Which lines, player props or season win totals, and the weekly odds credit budget wait for the owner |
 | [#76](https://github.com/JustinGOrefice/SportsTools/issues/76) | A two-week playoff round (#87), its score so far and projected total (#106), kept in view in both weeks (#198), start/sit's words for a team without a playoff game (#211), and the game against the median and best-ball leagues (#251) | A best-ball league's game against the median; a check against past seasons, which needs opponents in the backtest; a run of the round's lines against the owner's leagues | Nothing |
 | [#77](https://github.com/JustinGOrefice/SportsTools/issues/77) | Sleeper's documentation read: it names no tiebreaker, division or seeding, so points stay the only tiebreaker and a league with divisions stays left out, with its reason (#205). The owner struck seeding a league with divisions from the issue on 2026-12-22, since nothing documents it | A check of a league that plays a median game against Sleeper's standings, once one is at hand: none of the owner's leagues plays one | Whether to wait for such a league or look for one sooner |
-| [#82](https://github.com/JustinGOrefice/SportsTools/issues/82) | The league's last playoff week (#103), injured free agents worth stashing (#144), moves made together with no shared drop or open spot (#203), and bids held to a dollar over the richest rival with a manager, lifted in the last week, each from the whole budget, with the order Sleeper settles claims in (#199, #210, #212); what every waiver claim in a league went for, with the next bid, in the review of the waiver moves (#242); a player's worth as injury cover (#248); each bid set against this season's contested claims, and the waiver order and contested claims in a league without a budget (#249); two players missing the same week (#259) | Three or more players missing the same week, and cover at kicker and defense; which kind of waiver order a league without a budget uses, which Sleeper's API does not say. Whether a free agent is on waivers stays out while Sleeper's API does not say | Nothing |
+| [#82](https://github.com/JustinGOrefice/SportsTools/issues/82) | The league's last playoff week (#103), injured free agents worth stashing (#144), moves made together with no shared drop or open spot (#203), and bids held to a dollar over the richest rival with a manager, lifted in the last week, each from the whole budget, with the order Sleeper settles claims in (#199, #210, #212); what every waiver claim in a league went for, with the next bid, in the review of the waiver moves (#242); a player's worth as injury cover (#248); each bid set against this season's contested claims, and the waiver order and contested claims in a league without a budget (#249); two players missing the same week (#259); cover at kicker, with a defense, which always plays, worth none (#260) | Three or more players missing the same week, and cover for defensive players; which kind of waiver order a league without a budget uses, which Sleeper's API does not say. Whether a free agent is on waivers stays out while Sleeper's API does not say | Nothing |
 | [#83](https://github.com/JustinGOrefice/SportsTools/issues/83) | The one-sided prop estimate measured again and held to 20 points from the main line (#109, #112); what the logged bonus bets returned and were worth at the close, with counts and margins (#206), and each one's own closing line in the same terms (#233) | Nothing to build | Parked: the owner chose on 2026-12-23 to keep the 70% until they say that the log holds enough bonus bets. What counts as enough is not settled |
 | [#188](https://github.com/JustinGOrefice/SportsTools/issues/188) | A boost for a sport other than the NFL says why no same-game parlay is listed (#204); the sources the owner accepted for college sides and totals, and SportsDataverse's box scores (#207); same-game parlays of college basketball and college football games, two or three legs from a game's moneyline, spread and total, measured on those sources, listing only the sides with the total that a band's lean makes likelier (#219); same-game parlays of NBA games, measured on Bet Better's win chances and a typical total for want of past lines, a weaker method the owner agreed to, and what a boost on 3 legs of one game is worth (#236) | Nothing to build now. SGP+ and SGPx moved to their own issue, #223, as the owner chose on 2026-12-22 | NBA player props need past lines, or a measurement of their own, and paid data is parked by the owner. Measuring the NBA's links, and the college links as the owner said yes to on 2026-12-22, again on closing lines waits for a documented source of them to be allowed: the one found is paid. College player props are not offered in Pennsylvania, so none are planned ("Pennsylvania and college player props") |
 | [#189](https://github.com/JustinGOrefice/SportsTools/issues/189) | The data sources recorded: SportsDataverse's play-by-play and Bet Better's pre-game win chance, NBA 2021-22 to mid-March 2026 (#207); Early Win on NBA moneylines, `kind = "early_win"` with a lead of 5 to 20 points, valued from the measured chance of leading by it and still losing, with its hedge, its report lines and the Promotions form (#216) | Nothing to build now. Other sports were not measured, so none is valued, and a lead under 5 or over 20 points is refused | Paid play-by-play, parked by the owner. Should Early Win be measured again once SportsDataverse's rollback copy of the NBA play-by-play is gone, what replaces it is the owner's to pick |

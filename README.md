@@ -1146,8 +1146,12 @@ Synthetic League (2026), week 15: Synthetic Squad
   chances kept are those of 2012 to 2025 together. Two players missing the same week are
   counted as well, at the chance squared, so a bench player who would fill in for two
   starters is worth a little more and one who would miss the game too a little less;
-  three or more are not. Kickers, defenses and defensive players are not counted as
-  cover.
+  three or more are not. Kickers count too, at their own chances, measured the same way
+  from 2013 to 2025 with a special-teams snap standing for a game played: about 1.4% a
+  week ahead, rising to 12%, so a backup kicker is worth a little as cover. That share
+  moves a lot from season to season (0.3% of later games in 2014, 14% in 2024), and recent
+  seasons ran above it, so it likely counts them a little low. A defense always plays, so
+  a second defense is worth nothing as cover, and defensive players are not counted.
 - A dropped player's worth next season in a keeper league is not counted, so look at the
   drop before you make it.
 - A team with no players gets no targets. In a league that drops a team each week, Sleeper
@@ -1466,7 +1470,8 @@ Synthetic League (2026), week 15: Synthetic Squad
   what each team's lineups are expected to lose this way, when that rounds to a tenth of a
   point or more. Trading away a starter can lower it too, since a weaker starter costs less
   to lose. Two players missing the same week are counted too, as `waivers` counts them,
-  and kickers and defenses are not counted as cover.
+  and kickers count at their own chances. A defense always plays, and defensive players
+  are not counted as cover.
 - **The verdict** calls the trade worth making when it adds points and the probability
   that it does is more than 5 percentage points from 50%, not worth making when it costs
   points as clearly, and too close to call otherwise. The other team gets its own verdict,
