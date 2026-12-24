@@ -641,6 +641,27 @@ def _week_gain(
     )
 
 
+def lineups_without(
+    lineup: TeamLineup, outlooks: Mapping[str, PlayerOutlook], now: datetime, chance: float
+) -> tuple[tuple[Candidate | None, ...], _Absences]:
+    """A team's best lineup in a week, and, when a starter has `chance` of missing its game,
+    the best lineup without each starter who could miss, as the waiver targets count them."""
+    if chance <= 0:
+        return best_starters(lineup, outlooks, now), {}
+    return best_starters_without(lineup, outlooks, now, _covered)
+
+
+def week_cover(
+    chance: float,
+    full: tuple[Sequence[Candidate | None], Sequence[Candidate | None]],
+    without: tuple[_Absences, _Absences],
+) -> tuple[float, float]:
+    """What a change to a roster saves in a week when a starter misses, and its variance,
+    counted as a waiver move's is, from `lineups_without` before the change and after it."""
+    saved, variance, _ = _cover(chance, full, without)
+    return saved, variance
+
+
 @dataclass(frozen=True)
 class _Search:
     """What the search for each move looks at."""
@@ -732,10 +753,8 @@ class _Roster:
     ) -> tuple[tuple[Candidate | None, ...], _Absences]:
         """The best lineup in the week at `index`, and, where its starters have a chance of
         missing the game and `cover` is asked for, the best lineup without each of them."""
-        outlooks = self.weeks[index].outlooks
-        if not cover or self._chance(index) <= 0:
-            return best_starters(lineup, outlooks, self.now), {}
-        return best_starters_without(lineup, outlooks, self.now, _covered)
+        chance = self._chance(index) if cover else 0.0
+        return lineups_without(lineup, self.weeks[index].outlooks, self.now, chance)
 
     def made(self, move: _Move) -> _Roster:
         """The roster once a move is made: the pickup on the bench, and the drop gone."""

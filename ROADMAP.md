@@ -632,8 +632,38 @@ nothing and dropping one cost nothing, even when he was the only cover at his po
   on the first seasons, did no better on the later ones, so one chance serves every
   position. The chances kept are those of 2012 to 2025 together. The seasons from 2023 on
   missed about 15% fewer games than the chances expect.
-- The trade analyzer's own moves do not count cover yet, but the waiver move it takes for
-  a roster spot a trade frees does.
+- The trade analyzer's own moves did not count cover at first, but the waiver move it
+  takes for a roster spot a trade frees did. They count it since
+  [#262](https://github.com/JustinGOrefice/SportsTools/issues/262), below.
+- It was tested with made-up teams only. No result is recorded here.
+
+On 2026-12-24 the trade analyzer began to count a player's worth as cover for an injury
+([#262](https://github.com/JustinGOrefice/SportsTools/issues/262), split from
+[#82](https://github.com/JustinGOrefice/SportsTools/issues/82)). Before, its own lineups
+counted every player as playing in every week, so a trade that sent away a team's only
+backup at a position looked better than it was:
+
+- Each team's points in a week after this one are its best lineup's points less what it is
+  expected to lose when a starter misses the game, with the chances and the counting of
+  `waivers` (`waivers/cover.py`; `lineups_without` and `week_cover` in
+  `waivers/targets.py`, which the waiver targets use too). A trade's gain
+  counts what it changes in that, for both teams, and the variance behind its percentage
+  counts whether a starter misses and how uncertain the player filling in is.
+- A team over its roster limit drops the player whose loss costs least with his worth as
+  cover counted, so its only backup at a position is kept over a player no slot takes.
+- The reasons gain a line for each team, `Cover for injuries`, that says what the trade
+  changes in what its lineups are expected to lose to starters who miss a game, at the
+  chances of the weeks shown, when it rounds to a tenth of a point or more. A trade that
+  sends away a starter can lower that too, since the weaker starter in his place costs less
+  to lose, so the line speaks of the lineups and not only of the bench.
+- The percentage stays the normal approximation from the gain and its variance, so it is
+  above 50% exactly when the gain is above zero. The waiver targets give a pickup who would
+  only sit another chance, that some starter he would fill in for misses and he then
+  outscores whoever fills in now. A trade has no such case: one that changes no lineup in a
+  week everyone plays is judged from its gain and variance like any other.
+- This week counts no cover, since its injury report says who is ruled out. When a player in
+  the trade has played this week and the trade counts from next week, next week counts as a
+  week ahead.
 - It was tested with made-up teams only. No result is recorded here.
 
 On 2026-12-24 the moves began to say how each bid compares with the league's claims this
