@@ -80,7 +80,7 @@ def test_a_supplemental_pick_is_left_out(script: ModuleType) -> None:
         drafted("first", "QB", 2010, 1, 1),
         drafted("end-of-first", "LB", 2010, 32, 1),
         drafted("second", "RB", 2010, 33, 2),
-        # A supplemental pick, which nflverse gives pick 1 of the round it was taken in.
+        # A supplemental pick as nflverse gives those of 2002 to 2007: pick 1 of its round.
         drafted("supplemental", "RB", 2010, 1, 2),
         # Any pick numbered no later than the end of an earlier round.
         drafted("in-a-later-round", "WR", 2010, 30, 3),
@@ -580,7 +580,7 @@ def test_the_whole_run_checks_later_classes_and_prints_the_rows(
 def test_the_classes_read_the_round_of_each_pick(
     script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    # A supplemental pick, which nflverse gives pick 1 of the round it was taken in.
+    # A supplemental pick as nflverse gives those of 2002 to 2007: pick 1 of its round.
     players = [*made_up_players(), drafted("supplemental", "RB", 2005, 1, 2)]
     monkeypatch.setattr(sys.modules["nflreadpy"], "load_players", lambda: Frame(players))
 
