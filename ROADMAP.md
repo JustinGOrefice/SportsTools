@@ -2824,7 +2824,8 @@ chose for them under "Phase 0 findings":
   teamrankings, which has all three markets for 2013 to 2023, the most seasons of any; the
   consensus has them only for 2018 to 2023. In college football it is Bovada, with spreads
   and totals for 2019 to 2025 and moneylines from 2021; the consensus there has no
-  moneylines, and DraftKings' and ESPN Bet's start in 2023. The lines carry no price for
+  moneylines, DraftKings' lines start in 2023 with moneylines, and ESPN Bet's start in 2023
+  too but have moneylines only from 2024. The lines carry no price for
   either side of a spread or a total, so each side counts as an even chance; the
   moneylines' margin is removed by the power method, as the tool does. Bowl games and the
   basketball tournaments count like any other game, and on their own they show no link
