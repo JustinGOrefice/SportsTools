@@ -1118,7 +1118,10 @@ Synthetic League (2026), week 15: Synthetic Squad
   so a bench player who would fill in saves points. A move's points count what it changes
   in those savings: a drop who would fill in costs his worth as cover, a pickup who would
   only sit can be worth adding for it, and a pickup who starts counts his own chance of
-  missing. The reasons say what cover adds or costs. This week has no such chance, since
+  missing. The reasons say what cover adds or costs. For a pickup who would only sit, the
+  percentage is the chance that a starter he would fill in for misses a game and he then
+  outscores whoever fills in now, so it is low though the move is listed. This week has no
+  such chance, since
   its injury report says who is ruled out. The chances were measured with
   `scripts/cover_chance.py` on nflverse's weekly statistics, snap counts and injury
   reports: starters who played in a week and were not listed out or doubtful before it,

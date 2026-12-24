@@ -591,6 +591,10 @@ nothing and dropping one cost nothing, even when he was the only cover at his po
   rule use the points with cover in them, and the reasons say what cover adds or costs.
   The variance behind each move's percentage counts whether a starter misses and how
   uncertain the player filling in is.
+  For a pickup who would only sit, whose move changes nothing in a week everyone plays,
+  the percentage is instead the chance that some starter he would fill in for misses a
+  game and he then outscores whoever fills in now, each absence taken alone, and the
+  reasons say so. Such a move is listed when it adds points, though that chance is low.
 - The chances were measured with `scripts/cover_chance.py` on nflverse's weekly
   statistics, snap counts and injury reports for 2012 to 2025. A starter at a week is a
   quarterback, running back, receiver or tight end ranked among the starters of a league

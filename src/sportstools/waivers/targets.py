@@ -68,6 +68,7 @@ from sportstools.lineup.advice import (
     is_ruled_out,
 )
 from sportstools.lineup.confidence import chance_to_outscore, is_coin_flip
+from sportstools.lineup.report import percent
 from sportstools.projections.models import Schedule
 from sportstools.projections.outlook import SHORT_TERM, PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, LineupSlot, TeamLineup
@@ -137,6 +138,9 @@ class WeekGain:
     # bench has someone better to fill in. Negative when the drop would have filled in.
     # Zero this week, whose injury report already says who is ruled out.
     cover: float = 0.0
+    # For each starter whose absence the move changes what the lineup loses, the chance that
+    # he misses the week and the move then adds points.
+    misses: tuple[float, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -465,8 +469,9 @@ def _cover(
     chance: float,
     full: tuple[Sequence[Candidate | None], Sequence[Candidate | None]],
     without: tuple[_Absences, _Absences],
-) -> tuple[float, float]:
-    """What a move saves in a week when a starter misses, and its variance.
+) -> tuple[float, float, tuple[float, ...]]:
+    """What a move saves in a week when a starter misses, its variance, and for each starter
+    whose absence it changes the chance that he misses and the move then adds points.
 
     `full` holds the best lineup before the move and after it, and `without` the best
     lineup without each starter who could miss, before and after. A player who does not
@@ -474,10 +479,11 @@ def _cover(
     week are not counted together.
     """
     if chance <= 0:
-        return 0.0, 0.0
+        return 0.0, 0.0, ()
     before, after = full
     gain = 0.0
     variance = 0.0
+    misses = []
     for player_id in without[0].keys() | without[1].keys():
         was = without[0].get(player_id, before)
         now = without[1].get(player_id, after)
@@ -486,9 +492,30 @@ def _cover(
         gain += chance * saved
         # Whether he misses is a coin weighted by the chance, and when he does, the players
         # who fill in are as uncertain as their projections.
-        extra = _variance(_changed(was, now)) - _variance(_changed(before, after))
-        variance += chance * (1.0 - chance) * saved**2 + chance * max(extra, 0.0)
-    return _clean(gain), variance
+        extra = max(_variance(_changed(was, now)) - _variance(_changed(before, after)), 0.0)
+        variance += chance * (1.0 - chance) * saved**2 + chance * extra
+        if abs(saved) > _EPSILON:
+            misses.append(chance * chance_to_outscore(saved, math.sqrt(extra), 0.0, 0.0))
+    return _clean(gain), variance, tuple(misses)
+
+
+def _only_cover(weeks: Iterable[WeekGain]) -> bool:
+    """Whether a move changes nothing but what the lineup loses when a starter misses: the
+    pickup never starts and the drop costs nothing."""
+    weeks = list(weeks)
+    return any(week.misses for week in weeks) and all(
+        week.slot is None and abs(week.gain) < _EPSILON for week in weeks
+    )
+
+
+def _any_miss(weeks: Iterable[WeekGain]) -> float:
+    """The chance that the move adds points in some week through a starter who misses,
+    each absence taken alone."""
+    none = 1.0
+    for week in weeks:
+        for chance in week.misses:
+            none *= 1.0 - chance
+    return 1.0 - none
 
 
 def _swapped(lineup: TeamLineup, move: _Move) -> TeamLineup:
@@ -647,10 +674,12 @@ class _Roster:
             if not cover:
                 found.append(gained)
                 continue
-            saved, variance = _cover(
+            saved, variance, misses = _cover(
                 self._chance(index), (before, after), (self.absent[index], absent)
             )
-            found.append(replace(gained, cover=saved, variance=gained.variance + variance))
+            found.append(
+                replace(gained, cover=saved, variance=gained.variance + variance, misses=misses)
+            )
         return tuple(found)
 
     def _outlook(self, player_id: str) -> PlayerOutlook | None:
@@ -832,8 +861,13 @@ class _Roster:
     ) -> _Judged:
         """What a move adds, and whether it is worth listing."""
         gain = _gain(weeks)
-        spread = math.sqrt(sum(week.variance for week in weeks))
-        chance = chance_to_outscore(gain, spread, 0.0, 0.0)
+        if _only_cover(weeks):
+            # He never starts and the lineup never changes, so the move adds points only in
+            # a week a starter misses and he does better than whoever would fill in now.
+            chance = _any_miss(weeks)
+        else:
+            spread = math.sqrt(sum(week.variance for week in weeks))
+            chance = chance_to_outscore(gain, spread, 0.0, 0.0)
         later = self.later.get(player_id, 0.0) - (
             self.later.get(drop.player_id, 0.0) if drop else 0.0
         )
@@ -919,6 +953,11 @@ class _Roster:
         cover = sum(week.cover for week in weeks)
         if abs(cover) >= SHOWN_COVER:
             reasons.append(self._cover_reason(cover))
+        if _only_cover(weeks):
+            reasons.append(
+                "He would only sit, so the move adds points only in a week a starter misses "
+                f"and he fills in: {percent(judged.chance)} over these weeks."
+            )
         if self.counts_later:
             reasons.append(self._later_reason(player_id, drop, later))
         reasons += self._injury_reasons(player_id)

@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
+from sportstools.lineup.confidence import chance_to_outscore
 from sportstools.projections.models import Schedule
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, TeamLineup
@@ -1236,7 +1237,14 @@ def test_a_pickup_who_would_only_sit_is_worth_his_cover_for_a_starter_who_misses
     assert [week.cover for week in target.weeks] == pytest.approx([0.0, 0.055 * 6.0, 0.087 * 6.0])
     assert target.gain == pytest.approx(0.142 * 6.0)
     assert target.cover == pytest.approx(target.gain)
-    assert 0.55 < target.chance < 1.0
+    # He adds points only if Starter misses a game and he then scores more than nobody,
+    # which his spread of 5 around 6 points gives as the chance he outscores zero.
+    beats = chance_to_outscore(6.0, 5.0, 0.0, 0.0)
+    assert target.chance == pytest.approx(1 - (1 - 0.055 * beats) * (1 - 0.087 * beats))
+    assert (
+        "He would only sit, so the move adds points only in a week a starter misses and he "
+        "fills in: 12% over these weeks."
+    ) in target.reasons
     assert (
         "Cover for injuries (+0.9): with this move your bench saves 0.9 points more over "
         "these weeks when a starter misses a game after this week, at the chance that one "
