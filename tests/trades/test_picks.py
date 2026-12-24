@@ -111,15 +111,23 @@ def test_two_picks_of_a_round_from_other_teams_need_their_team() -> None:
     )
 
 
-def test_a_name_for_every_team_needs_the_team_where_two_have_their_own() -> None:
-    others = Giver((THIRD_FIRST, pick(2027, 1, 4, 4)), "on another team in Everlasting", None)
+@pytest.mark.parametrize(
+    "second",
+    [pick(2027, 1, 4, 4), pick(2027, 1, 2, 4)],
+    ids=["its own", "one it got from another team"],
+)
+def test_a_name_for_every_team_needs_the_team_where_two_have_a_pick_of_the_round(
+    second: RookiePick,
+) -> None:
+    """Every other team's picks are not one team's, so that none is the side's own."""
+    others = Giver((THIRD_FIRST, second), "on another team in Everlasting", None)
 
     with pytest.raises(TradeError) as error:
         find_pick("2027 1st", others, LEAGUE)
 
     assert str(error.value) == (
         "'2027 1st' matches more than one pick on another team in Everlasting: 2027 1st from "
-        "Third Team; 2027 1st from Rival. Give the team it began with too."
+        f"Third Team; {second.full_name}. Give the team it began with too."
     )
 
 
@@ -168,6 +176,30 @@ def test_a_pick_the_owner_has_already_is_said_to_be_his() -> None:
         "No pick on another team in Everlasting League matches '2027 1st from Rival Manager'. "
         "Synthetic Squad has the 2027 1st from Rival Manager."
     )
+
+
+@pytest.mark.parametrize(
+    ("holders", "giver", "message"),
+    [
+        # Yours is with the rival manager, and only the third team still has its own.
+        ((2, 4, 3, 2), (1, "of yours", "Your picks"), "Your picks: 2027 2nd."),
+        # The rival has none, and only you still have your own.
+        ((1, 3, 2, 3), (4, "of Rival's", "Rival's picks"), "Rival's picks: none."),
+    ],
+    ids=["yours", "the partner's"],
+)
+def test_a_pick_no_one_team_has_is_not_said_to_be_with_one(
+    holders: tuple[int, ...], giver: tuple[int, str, str], message: str
+) -> None:
+    """Every team's 2027 first fits "2027 1st", so that no team is said to have it."""
+    firsts = [pick(2027, 1, first, holder) for first, holder in zip(NAMES, holders, strict=True)]
+    league = LeaguePicks(NAMES, (*firsts, pick(2027, 2, 1, 1)))
+    team, where, whose = giver
+
+    with pytest.raises(TradeError) as error:
+        find_pick("2027 1st", Giver(league.held_by(team), where, whose), league)
+
+    assert str(error.value) == f"No pick {where} matches '2027 1st'. {message}"
 
 
 def test_a_team_with_no_pick_says_so_with_why_any_are_missing() -> None:
@@ -225,3 +257,16 @@ def test_once_the_order_is_set_a_place_names_the_pick_that_has_it() -> None:
         "No pick of yours matches '2027 1.01'. Third Team has the 2027 1.01. "
         "Your picks: 2027 1.04; 2027 1.03 from Rival Manager."
     )
+
+
+def test_where_only_some_places_are_known_a_place_names_the_pick_known_to_have_it() -> None:
+    """The draft board has no column for the team's own pick, and the rival's is the 3rd."""
+    held = (pick(2027, 1, 1, 1), pick(2027, 1, 2, 1, place=3))
+    giver = Giver(held, "of yours", "Your picks")
+    league = LeaguePicks(NAMES, (*held, pick(2027, 1, 3, 3, place=1), pick(2027, 1, 4, 4, place=2)))
+
+    assert find_pick("2027 1.03", giver, league) is held[1]
+    assert find_pick("2027 1st", giver, league) is held[0]
+    # A place no pick is known to have stands in for the own pick's, which is not known.
+    found = find_pick("2027 1.04", giver, league)
+    assert (found.pick_id, found.place, found.expected) == (held[0].pick_id, 4, True)

@@ -1297,10 +1297,10 @@ included, each with its later value on the same scale as a player's `Later`:
       Your 7 picks are worth +139.6 in all.
 ```
 
-- **Which picks.** Those of the next three rookie drafts, and of a later one if a pick of it
-  has been traded. The league's draft for its own season counts until it is held, or until
-  that season's first game kicks off, and while it is under way the picks already made are
-  left out.
+- **Which picks.** Those of the next three rookie drafts, and of a later one if a team has a
+  pick of it that was traded. The league's draft for its own season counts until it is held,
+  or until that season's first game kicks off, and while it is under way the picks already
+  made are left out.
 - **What each is worth** comes from what past rookies went on to do, as
   [What a rookie pick is worth](#what-a-rookie-pick-is-worth) says, for the pick's number in
   the draft and the league's own teams and starting slots.
@@ -1449,7 +1449,7 @@ uv run sportstools trade --give "2027 1.03" --get "Wire Wonder"
   picks, is refused with the picks there are. The picks you get say which team the trade is
   with, as players do, and all of what you get must be on one team.
 - **A pick to get with no player beside it** is looked for on every other team, where
-  `2027 1st` fits each team's own, so give its team too: `2027 1st from Team 3`.
+  `2027 1st` fits each 2027 first they have, so give its team too: `2027 1st from Team 3`.
 - **`2027 1.03`** also says where you expect a pick to fall. Until the draft's order is set it
   names the team's pick in round 1, counted as the 3rd pick of the round and not as the round's
   average, and is shown as `2027 1st (as 1.03)`. Once the order is set it names the pick with

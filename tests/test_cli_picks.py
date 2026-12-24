@@ -305,6 +305,19 @@ def test_after_the_season_a_player_goes_for_a_pick(run: Run) -> None:
     ]
 
 
+def test_a_pick_to_get_with_no_player_needs_its_team_where_two_teams_have_the_round(
+    run: Run,
+) -> None:
+    """The rival has your 2027 first and you theirs, and the third team keeps its own: the
+    third team's is not taken for the one meant because it is a team's own."""
+    swapped = everlasting(WEEK_17, MOVES[1], pick_json(2027, 1, 1, 2), *MOVES[2:])
+
+    assert run.error(swapped, *trade("Rush", "2027 1st")) == (
+        "'2027 1st' matches more than one pick on another team in Everlasting League: 2027 1st "
+        "from Synthetic Squad; 2027 1st from Team 3. Give the team it began with too."
+    )
+
+
 def test_the_place_you_expect_counts_in_place_of_the_average(run: Run) -> None:
     out = run(everlasting(), *trade("2027 1.03 from Synthetic", "2027 2nd from Synth"))
 

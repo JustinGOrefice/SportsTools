@@ -4390,10 +4390,10 @@ Rookie picks in the values and the trade analyzer were built on 2026-12-23
 - **Which picks a team holds.** Sleeper's documented `traded_picks` call lists only the picks
   that changed hands, each with the roster it began with and the one that has it now, so every
   other pick is its first owner's. It goes on listing those of drafts already held, which are
-  left out. The next three drafts are counted, and any later one a traded pick is of. The next
-  draft is the league's own season's until that is complete, or until the season's first game
-  has kicked off whatever Sleeper lists. Picks already made in a draft under way are left out,
-  which takes a call for that draft's picks.
+  left out. The next three drafts are counted, and any later one a team has a traded pick of.
+  The next draft is the league's own season's until that is complete, or until the season's
+  first game has kicked off whatever Sleeper lists. Picks already made in a draft under way are
+  left out, which takes a call for that draft's picks.
 - **How many rounds.** Sleeper sends the number in a league's settings and does not document it,
   so it is read as something that may be missing. The owner chose on 2026-12-23 to keep using
   it, since the call it comes from is documented. Without it the league's latest draft of ten
@@ -4416,9 +4416,10 @@ Rookie picks in the values and the trade analyzer were built on 2026-12-23
 - **How a pick is typed.** `2027 1st`, `2027 round 1` or `2027 1.03`, with `from` and a team's
   name where the team holds more than one of the round. Without a team it is the team's own
   pick where it still has it, as the values list that pick. A pick to get with no player beside
-  it is looked for on every other team, where `2027 1st` fits each team's own, so it needs its
-  team too. Whatever begins with four digits and a space is read as a pick, which no player's
-  name or Sleeper id does. The web app sends an id, such as `pick-2027-1-4`.
+  it is looked for on every other team, where `2027 1st` fits each 2027 first they have, so it
+  needs its team where there is more than one. Whatever begins with four digits and a space is
+  read as a pick, which no player's name or Sleeper id does. The web app sends an id, such as
+  `pick-2027-1-4`.
 - **Where there is none.** With `--seasons N` no pick has a value, because what is measured is a
   whole career. An auction has no picks. The draft that begins a new league is not a rookie
   draft. Each says so in words. When Sleeper's picks cannot be read the report stops, as it does

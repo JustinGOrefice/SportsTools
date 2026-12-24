@@ -154,8 +154,18 @@ def test_the_drafts_between_the_next_three_and_a_later_traded_pick_are_left_out(
     assert names(found, 2)[-4:] == ["2032 1st", "2032 2nd", "2032 2nd from Third Team", "2034 2nd"]
 
 
-def test_a_later_pick_of_a_round_the_draft_does_not_have_adds_no_draft() -> None:
-    assert to_come(traded(2031, 5, 2, 1)) == to_come()
+@pytest.mark.parametrize(
+    "move",
+    [traded(2031, 5, 2, 1), traded(2031, 1, 2, None), traded(2031, 1, 2, 9), traded(2031, 1, 9, 1)],
+    ids=[
+        "a round the draft does not have",
+        "with no team",
+        "with a roster not of the league",
+        "from a roster not of the league",
+    ],
+)
+def test_a_later_pick_that_is_not_listed_adds_no_draft(move: TradedPick) -> None:
+    assert to_come(move) == to_come()
 
 
 @pytest.mark.parametrize("owner", [None, 9])

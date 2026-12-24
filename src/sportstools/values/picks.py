@@ -3,7 +3,8 @@
 - **Which picks there are.** Every team begins with one pick in each round of each rookie
   draft. Sleeper lists only those that changed hands, each with the team that has it now, so
   any other pick is still its first owner's. The drafts counted are the next `DRAFTS_AHEAD`,
-  and any later one that a traded pick is from.
+  and any later one that a traded pick listed here is from: one of a round the draft has, that
+  began with a team of the league and that a team of it has now.
 - **Which draft is next.** A league's draft for its own season, until it is held, and from
   then on the next season's. Sleeper goes on listing the traded picks of drafts already held,
   which are left out here. Once a season's first game has kicked off its draft is over,
@@ -297,11 +298,15 @@ def picks_to_come(
     """
     holders = _holders(traded)
     first, draft, columns = upcoming.season, upcoming.draft, _columns(upcoming.draft)
-    # A later draft is counted only when a pick of it was traded, not every draft up to it.
+    # A later draft is counted only for a traded pick of it that the loop below lists, and not
+    # every draft up to it.
     later = {
         season
-        for season, number, _ in holders
-        if season >= first + DRAFTS_AHEAD and number <= rounds
+        for (season, number, roster), holder in holders.items()
+        if season >= first + DRAFTS_AHEAD
+        and 1 <= number <= rounds
+        and roster in names
+        and holder in names
     }
     found = []
     for season in [*range(first, first + DRAFTS_AHEAD), *sorted(later)]:
