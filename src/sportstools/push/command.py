@@ -86,7 +86,8 @@ def add_digest_command(
     choice.add_argument(
         "--send",
         action="store_true",
-        help="also send it now to each device with notifications turned on in the web app",
+        help="also send it now to each device with notifications turned on in the web app, "
+        "but not to one whose push service asked to wait",
     )
     choice.add_argument(
         "--watch",

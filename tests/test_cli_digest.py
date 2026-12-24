@@ -237,6 +237,19 @@ def test_a_wait_send_is_given_is_kept_so_the_watch_keeps_to_it(
     assert len(push_service.requests) == 1
 
 
+def test_send_s_help_says_a_device_that_waits_is_left_out(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit):
+        main(["digest", "--help"])
+
+    out = " ".join(capsys.readouterr().out.split())
+    assert (
+        "also send it now to each device with notifications turned on in the web app, but not "
+        "to one whose push service asked to wait"
+    ) in out
+
+
 def test_with_no_team_in_any_league_there_is_no_digest(
     sleeper: FakeSleeper,
     settings: Settings,

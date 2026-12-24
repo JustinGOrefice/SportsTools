@@ -487,8 +487,9 @@ def flush(store: Store, unkept: list[Write]) -> StoreError | None:
 
 def _later_kept(store: Store, tag: str, prefix: str) -> bool:
     """Whether the store keeps a wait for the device of the wait `tag`, among the tags that
-    begin with `prefix`, that ends later. Read as the write is made, since the other watch may
-    have kept one since this one was asked for. Raises StoreError."""
+    begin with `prefix`, that ends later. Read as the write is made, since a watch,
+    `digest --send` or the web app's test may have kept one since this one was asked for.
+    Raises StoreError."""
     asked = read_waits([tag])
     kept = read_waits(store.sent_tags(prefix))
     return any(kept.get(name, until) > until for name, until in asked.items())
@@ -497,13 +498,13 @@ def _later_kept(store: Store, tag: str, prefix: str) -> bool:
 def known_waits(
     by_week: Mapping[str, datetime], tags: Iterable[str], unkept: Iterable[Write]
 ) -> dict[str, datetime]:
-    """The time before which each device's push service asked either watch to send it
-    nothing, by the device's name, as a watch knows it: the wait the store keeps for the
-    device, from `tags`, which is the one kept last, shorter or longer, with each wait in
-    `unkept`, which this watch has yet to keep, as the store will keep it: in place of that
-    one, unless it leaves a later one as it is. Of that and one kept by week before
-    (`by_week`), the later holds. So both watches know the waits the store keeps, as a watch
-    started again does."""
+    """The time before which each device's push service asked either watch, `digest --send`
+    or the web app's test to send it nothing, by the device's name, as a watch knows it: the
+    wait the store keeps for the device, from `tags`, which is the one kept last, shorter or
+    longer, with each wait in `unkept`, which this watch has yet to keep, as the store will
+    keep it: in place of that one, unless it leaves a later one as it is. Of that and one kept
+    by week before (`by_week`), the later holds. So both watches know the waits the store
+    keeps, as a watch started again does."""
     kept = read_waits(tags)
     for write in unkept:
         asked = read_waits([write.tag]) if write.sent is not None else {}

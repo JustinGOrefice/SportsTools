@@ -473,7 +473,8 @@ class DigestWatch:
         """Of the devices, by name, that the digest is owed to and may be sent it now: those
         in the store to send it to; those taken out of it since, as by turning notifications
         off in the app, which are owed it no more; and those whose push services have since
-        asked the alerts watch to wait, which it is held back from until then."""
+        asked the alerts watch, `digest --send` or the web app's test to wait, which it is
+        held back from until then."""
         on = [device for device in devices if device_name(device.endpoint) in due]
         here = [device_name(device.endpoint) for device in on]
         off = [device for device in due if device not in here]
