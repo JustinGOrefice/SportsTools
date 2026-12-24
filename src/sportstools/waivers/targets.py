@@ -597,16 +597,18 @@ class _Roster:
         In a week a starter misses, the move adds at most the free agent's own points to the
         lineup without that starter, and it already adds his gain to the full lineup, so it
         saves at most his points less that gain. It saves no more than the lineup loses
-        without the starter either. When the free agent starts, his own chance of missing
-        takes his gain away. So this is never less than what `swap` counts, and it costs no
-        lineups to work out.
+        without the starter either. When the free agent starts at a position whose chance of
+        missing a game is counted, his own chance of missing takes his gain away. So this is
+        never less than what `swap` counts, and it costs no lineups to work out.
         """
+        can_miss = self.listed[player_id].position in COVERED_POSITIONS
         most = 0.0
         for index, (points, week) in enumerate(zip(self._points(player_id), weeks, strict=True)):
             chance = self._chance(index)
             room = max(points - week.gain, 0.0)
             saved = sum(min(room, loss) for loss in self.losses[index].values())
-            most += chance * (saved - (week.gain if week.slot is not None else 0.0))
+            missed = week.gain if can_miss and week.slot is not None else 0.0
+            most += chance * (saved - missed)
         return most
 
     def _chance(self, index: int) -> float:

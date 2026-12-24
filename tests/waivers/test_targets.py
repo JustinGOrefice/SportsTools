@@ -1331,3 +1331,22 @@ def test_a_free_agent_who_cannot_fill_in_for_a_starter_adds_nothing_as_cover() -
     assert targets(advice) == [("Leg", None)]
     assert advice.targets[0].gain == pytest.approx(0.8 * 6)
     assert advice.targets[0].cover == 0.0
+
+
+def test_a_kicker_s_own_absence_is_not_counted_against_him() -> None:
+    # Kickers are not counted as missing games, so Leg's 30 points beat Passer's, which
+    # lose a little to the chance that Passer misses one.
+    runner, spare = player("Runner", "RB", 10.0), player("Spare", "RB", 9.0)
+    kick, leg = player("Kick", "K", 5.0), player("Leg", "K", 15.0)
+    passer = player("Passer", "QB", 10.25)
+    each = [runner, spare, kick, leg, passer]
+    lineup = team_lineup([("QB", None), ("RB", runner), ("K", kick)], [spare])
+
+    first = find_targets(
+        lineup, ["Leg", "Passer"], weeks(each, each, each), BEFORE, open_spots=1, most=1
+    )
+    both = find_targets(lineup, ["Leg", "Passer"], weeks(each, each, each), BEFORE, open_spots=2)
+
+    assert targets(first) == [("Leg", None)]
+    assert first.targets[0].gain == pytest.approx(30.0)
+    assert [name for name, _ in targets(both)] == ["Leg", "Passer"]
