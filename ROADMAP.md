@@ -564,7 +564,9 @@ is no longer counted as a rival
   manages and that has players. A team with an owner or a co-owner in Sleeper's rosters
   call is managed: co-owners count, as they already do when the tool finds the owner's own
   team. Sleeper's API documentation, read on 2026-12-21, does not say how it shows a team
-  nobody manages, so a roster with no `owner_id` and no `co_owners` is taken as one.
+  nobody manages, so a roster with no `owner_id` and no `co_owners` is taken as one. Nor
+  does it show `co_owners`, which comes in the answer to a call that it documents. The owner
+  chose on 2026-12-23 to keep using it.
 - The bid's line says "No other team with players and a manager has more than $5 left.",
   and the notes and the README say the same.
 
@@ -4362,7 +4364,8 @@ Rookie picks in the values and the trade analyzer were built on 2026-12-23
   has kicked off whatever Sleeper lists. Picks already made in a draft under way are left out,
   which takes a call for that draft's picks.
 - **How many rounds.** Sleeper sends the number in a league's settings and does not document it,
-  so it is read as something that may be missing. Without it the league's latest draft of ten
+  so it is read as something that may be missing. The owner chose on 2026-12-23 to keep using
+  it, since the call it comes from is documented. Without it the league's latest draft of ten
   rounds or fewer gives it, and with neither no pick is valued and the values say why. Ten is a
   judgement: a league's first draft fills whole rosters, and a rookie draft has a few rounds.
 - **A pick's number** in the draft is known once the draft's order is set, in a linear draft or
@@ -5478,7 +5481,8 @@ Settled by the owner on 2026-12-23:
 | Two fields that Sleeper's documentation does not show, `co_owners` and `draft_rounds` | Both kept: they come from endpoints it documents |
 
 Phase 2 has the first, "Player values" the next two, Phase 5 the NBA's, Phase 4 the button and
-the player list's fetch, and Phase 6 the bonus bets'.
+the player list's fetch, Phase 6 the bonus bets', and Phase 3 and "Player values" the two
+Sleeper fields.
 
 Still open:
 
