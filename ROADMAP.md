@@ -502,9 +502,10 @@ On 2026-12-21 the bid began to count the other teams' budgets and the end of the
   ([How does FAAB bidding work?](https://support.sleeper.com/en/articles/1876040-how-does-faab-bidding-work)),
   read on 2026-12-24, says that budgets do not reset or roll over between seasons on their
   own, and that the commissioner resets them. The owner said on 2026-12-21 that their dynasty
-  league's budget resets each season. The owner was asked about that league alone: lifting
-  the cap in the other leagues too was Claude's choice while building, and whether their
-  budgets start again has not been checked. A bid over half of the budget left says why.
+  league's budget resets each season. The owner was asked about that league alone. Lifting
+  the cap in redraft and keeper leagues was in the plan the owner said yes to that day, but
+  whether their budgets start again was not asked and has not been checked. A bid over half
+  of the budget left says why.
 - Both are said in the bid's own sentence, so the web app shows them with nothing new.
 
 On 2026-12-21 the targets became moves that can all be made together
