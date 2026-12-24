@@ -1709,8 +1709,10 @@ bet still standing for one row, with the rows shared out so that none is left ov
 bets have come to read alike. `bets player`, naming another player in place of one, kept the
 closing price read for the first and no record of the change: it now clears that price and
 keeps the earlier row, as `bets edit` does, but it asks no reason, even for a settled bet.
-And a stake under half a cent was taken but written as 0.00, which then stopped the
-log from being read: amounts are now kept to the cent from the start, so it is refused.
+The owner chose on 2026-12-23 that it should ask for one when it replaces a settled bet's
+player; that is still to do. And a stake under half a cent was taken but written as 0.00,
+which then stopped the log from being read: amounts are now kept to the cent from the
+start, so it is refused.
 Where the answers sent the owner to the log's columns, as for a time placed wrong, they now
 name `bets edit` or Correct bet.
 
