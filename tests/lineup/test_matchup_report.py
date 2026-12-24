@@ -419,11 +419,15 @@ def test_best_ball_cautions_name_what_the_chance_rests_on() -> None:
 
     assert cautions(outlook, median=True) == [
         "No projection, so each counts as 0: Defence (DEF, KC).",
-        "Games on now, counted at the points so far and the share of each projection for the "
-        "time left, which is rough: Passer (QB, KC). Run this again once they end.",
+        (
+            "Games on now, counted at the points so far and the share of each projection for "
+            "the time left, which is rough: Passer (QB, KC). Run this again once they end."
+        ),
         BEST_BALL_HOW,
-        "This playoff round lasts weeks 15 and 16, but in a best-ball league the chance is "
-        "for this week alone.",
+        (
+            "This playoff round lasts weeks 15 and 16, but in a best-ball league the chance "
+            "is for this week alone."
+        ),
         MEDIAN,
     ]
     assert cautions(best_ball_outlook(), median=False) == [BEST_BALL_HOW]
