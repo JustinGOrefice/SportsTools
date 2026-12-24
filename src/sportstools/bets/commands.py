@@ -1283,7 +1283,7 @@ def close_at_stake(bet: Bet, now: datetime) -> str | None:
     before it is corrected. None for a bet without one."""
     if not has_close(bet):
         return None
-    kept = ""
+    line_kept = ""
     if bet.is_parlay:
         prices = "its legs' closing prices" if _legs_priced(bet) else "its closing price"
         text = f"Changing the book clears {prices}"
@@ -1293,7 +1293,7 @@ def close_at_stake(bet: Bet, now: datetime) -> str | None:
         text = "Changing the book, pick, line or player clears its closing price"
         if one_line(bet.market):
             text = "Changing the book or pick clears its closing price"
-            kept = f" Correcting the line keeps it, {ONE_LINE}."
+            line_kept = f" Correcting the line keeps it, {ONE_LINE}."
         game = "the game"
         gone = _kicked_off(bet, None, now)
     if not bet.is_open:
@@ -1305,7 +1305,7 @@ def close_at_stake(bet: Bet, now: datetime) -> str | None:
         again = "cannot be read again as the bet is logged"
     else:
         again = f"can be read again until {game} kicks off"
-    return f"{text}, which {again}.{kept}"
+    return f"{text}, which {again}.{line_kept}"
 
 
 def _earlier_row(path: Path, why: str) -> str:
