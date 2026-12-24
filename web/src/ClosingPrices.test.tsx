@@ -78,8 +78,11 @@ describe("the closing prices on the Bets page", () => {
   it("take away what an open bet was told of how to get one, once they are read, and no more", async () => {
     const told: BetChanged = {
       lines: [
-        item("Corrected bet #3: Dallas Cowboys +3 -105 at DraftKings, $10.00"),
-        item("Its closing price was cleared, since it was read for the bet as it was."),
+        item("Corrected bet #3: Kansas City Chiefs -3.5 -105 at DraftKings, $10.00"),
+        item(
+          "Its closing price was cleared, since it was read for the bet as it was. Press Read " +
+            "closing prices within an hour of kickoff to read its closing price.",
+        ),
       ],
     };
     const settled: BetChanged = { lines: [item("Corrected bet #2: Over 44.5 -110 at FanDuel, $11.00")] };
