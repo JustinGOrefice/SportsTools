@@ -436,11 +436,12 @@ def test_a_pick_still_to_come_has_its_worth_today() -> None:
     gone = TradedPick(season="2028", round=3, roster_id=1, previous_owner_id=1, owner_id=2)
     first = TradedPick(season="2027", round=1, roster_id=3, previous_owner_id=3, owner_id=1)
 
-    assert pick_lines([FUTURE, first, gone], 1, NAMES, worth) == [
+    got = (
         "You also got Rival Manager's 2027 round 2 pick, worth 7.08 today (6.07 to 8.10 by its "
-        "place in the round) and team 3's 2027 round 1 pick, worth 27.00 today.",
-        "You also gave up your 2028 round 3 pick (no value today).",
-    ]
+        "place in the round) and team 3's 2027 round 1 pick, worth 27.00 today."
+    )
+    gave = "You also gave up your 2028 round 3 pick (no value today)."
+    assert pick_lines([FUTURE, first, gone], 1, NAMES, worth) == [got, gave]
 
 
 def test_a_league_s_trades_added_up_by_their_worth_today() -> None:
