@@ -1,18 +1,22 @@
 from dataclasses import replace
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
+from sportstools.projections.baseline import Baseline
+from sportstools.projections.line_source import LineFilled
 from sportstools.projections.models import Placement, Schedule
 from sportstools.projections.nflverse import NflverseError
 from sportstools.projections.outlook import Projector
 from sportstools.sleeper.lineup import fetch_leagues
-from sportstools.sleeper.models import League, NflState, Player, User
+from sportstools.sleeper.models import League, NflState, Player, Roster, User
 from sportstools.weekly import (
     PastWeek,
     ReadSchedule,
     Week,
     WeekNow,
+    _LeagueWeeks,
     between,
     first_week,
     is_dynasty,
@@ -30,9 +34,17 @@ from tests.fakes import (
     FakeSleeper,
     game,
     league_json,
+    roster_json,
     standard_dataset,
 )
 from tests.offseason import LEAGUES_2026, LEAGUES_2027, RENEWED_ID, dynasty_sleeper, renew
+from tests.projections.line_records import READ, record, write
+from tests.projections.line_records import SEASON as LINED_SEASON
+from tests.projections.test_line_source import ROOKIE as LINED_ROOKIE
+from tests.projections.test_line_source import VETERAN as LINED_VETERAN
+from tests.projections.test_line_source import away_game, home_game
+from tests.projections.test_line_source import dataset as line_dataset
+from tests.projections.test_outlook import LINED_SCORING, lined_players
 
 THIS_WEEK = WeekNow(2026, 15)
 NO_WEEK_LEFT = "the 2026 regular season is over, so there is no week left to look at."
@@ -366,3 +378,63 @@ def test_once_the_next_season_has_a_week_1_only_a_league_not_renewed_is_without_
     # Nothing is left to say of the league of one season by then.
     assert before == (2026, [], [LEAGUE_ID], [])
     assert after == (2026, [RENEWED_ID], [], [])
+
+
+# Week 1 of the season `test_line_source`'s made-up record of betting lines is of. The rookie
+# has no game behind him, so only his lines project him; the veteran has last season's.
+LINED_LEAGUE = league_json(
+    season=str(LINED_SEASON), scoring_settings=LINED_SCORING, roster_positions=["WR", "BN"]
+)
+LINED_TEAMS = {1: [LINED_ROOKIE], 2: [LINED_VETERAN]}
+
+
+def lined_weeks(data_dir: Path) -> _LeagueWeeks:
+    """Both teams' weeks for the playoffs and the race, each team's one player set to start in
+    week 1, with the lines kept in `data_dir` if any are."""
+    data = line_dataset()
+    fake = FakeSleeper()
+    fake.routes[f"/league/{LEAGUE_ID}/matchups/1"] = [
+        {"roster_id": team, "matchup_id": 1, "points": 0.0, "starters": ids, "players": ids}
+        for team, ids in LINED_TEAMS.items()
+    ]
+    projector = Projector(data, source=LineFilled(Baseline(data), data, data_dir))
+    context = Week(
+        fake.client(), User(user_id=USER_ID), projector, lined_players(), LINED_SEASON, 1, READ
+    )
+    rosters = [
+        Roster.model_validate(roster_json(roster_id=team, starters=ids, players=ids, reserve=None))
+        for team, ids in LINED_TEAMS.items()
+    ]
+    league = League.model_validate(LINED_LEAGUE)
+    return _LeagueWeeks(context, league, rosters, {1: "Synthetic Squad", 2: "Rival Manager"})
+
+
+def test_the_race_and_the_title_count_a_starter_from_week_one_s_lines_in_week_1_only(
+    tmp_path: Path,
+) -> None:
+    write(tmp_path / "lined", record(home_game(), away_game()))
+    lined = lined_weeks(tmp_path / "lined")
+    plain = lined_weeks(tmp_path / "plain")
+    league = League.model_validate(LINED_LEAGUE)
+    found = lined.context.projector.outlooks(
+        league, [LINED_ROOKIE], lined_players(), LINED_SEASON, 1
+    )
+    assert len(found) == 1
+    rookie = found[0]
+
+    # In week 1, as set, the rookie counts at his projection from the lines.
+    assert rookie.lines is not None
+    assert rookie.points is not None
+    assert rookie.points > 0
+    [entry] = lined.side(1, 1).entries
+    assert entry.player is not None
+    assert entry.player.lines is not None
+    assert lined.side(1, 1).points == pytest.approx(rookie.points)
+    assert lined.race_week(1, [(1, 2)]).scores[1].points == pytest.approx(rookie.points)
+    # Week 2 has no lines, and without them week 1 counts nothing for him.
+    assert lined.side(1, 2).points == 0.0
+    assert plain.side(1, 1).points == 0.0
+    assert plain.race_week(1, [(1, 2)]).scores[1].points == 0.0
+    # The veteran counts the same either way.
+    assert lined.side(2, 1).points == pytest.approx(plain.side(2, 1).points)
+    assert plain.side(2, 1).points > 0
