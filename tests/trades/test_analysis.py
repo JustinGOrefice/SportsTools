@@ -886,3 +886,29 @@ def test_after_the_season_a_pick_makes_up_what_a_player_is_worth_less() -> None:
     # Their Wide's 10 and the pick's 56 for Spare Wide's 60: not the 17 a trade needs.
     assert analysis.yours.later == pytest.approx(6.0)
     assert analysis.yours.verdict is Verdict.CLOSE
+
+
+def test_a_freed_spot_s_pickup_counts_cover_from_this_week_s_injury_report() -> None:
+    lineup = team_lineup([("RB", WEAK_RB), ("WR", STAR_WR), ("FLEX", SPARE_WR)])
+    wire = player("Wire Wide", "WR", 8.0)
+    first = [*EVERYONE, wire]
+    second = [later_week(item) for item in first]
+
+    analysis = analyze_trade(
+        lineup,
+        theirs(),
+        Trade(("Weak Back", "Spare Wide"), ("Good Back",)),
+        weeks(first, second),
+        AFTER,
+        values=valued(*first),
+        limits=Limits(roster=held(lineup)),
+        free_agents=["Wire Wide"],
+    )
+
+    assert analysis.weeks == (WEEK + 1,)
+    (pickup,) = analysis.yours.adds
+    (week,) = pickup.weeks
+    # Next week is a week ahead of the injury report, so Wire Wide's own chance of missing
+    # it counts: he starts at the flex, and nobody would fill in for him.
+    assert week.week == WEEK + 1
+    assert week.cover == pytest.approx(-0.055 * 8.0)

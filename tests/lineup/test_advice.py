@@ -3,7 +3,14 @@ from typing import Any
 
 import pytest
 
-from sportstools.lineup.advice import Advice, Status, advise, best_starters, classify
+from sportstools.lineup.advice import (
+    Advice,
+    Status,
+    advise,
+    best_starters,
+    best_starters_without,
+    classify,
+)
 from sportstools.lineup.confidence import chance_to_outscore
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, LineupSlot, TeamLineup
@@ -661,6 +668,46 @@ def test_the_best_starters_are_the_recommended_lineup_without_the_reasons() -> N
         ("RB", "Backup"),
         ("K", None),
     ]
+
+
+def test_the_best_starters_without_each_starter_are_those_of_the_team_without_him() -> None:
+    passer, runner = player("Passer", "QB", 20.0), player("Runner", "RB", 10.0)
+    catcher, backup = player("Catcher", "WR", 9.0), player("Backup", "RB", 8.0)
+    # Unknown has no projection, so he stays in the slot he is in and is never picked.
+    unknown = player("Unknown", "TE", None)
+    starters = [("QB", passer), ("RB", runner), ("WR", catcher), ("FLEX", None), ("TE", unknown)]
+    outlooks = {item.player_id: item for item in (passer, runner, catcher, backup, unknown)}
+    lineup = team_lineup(starters, [backup])
+
+    full, without = best_starters_without(lineup, outlooks, BEFORE, lambda _: True)
+
+    def names(found: tuple[object, ...]) -> list[str | None]:
+        return [getattr(candidate, "name", None) for candidate in found]
+
+    assert full == best_starters(lineup, outlooks, BEFORE)
+    assert names(full) == ["Passer", "Runner", "Catcher", "Backup", "Unknown"]
+    assert set(without) == {"Passer", "Runner", "Catcher", "Backup"}
+    # Without Runner, Backup moves to running back and the flex is left empty.
+    assert names(without["Runner"]) == ["Passer", "Backup", "Catcher", None, "Unknown"]
+    for player_id, found in without.items():
+        rest = [
+            (slot, item if item and item.player_id != player_id else None)
+            for slot, item in starters
+        ]
+        bench = [item for item in [backup] if item.player_id != player_id]
+        assert found == best_starters(team_lineup(rest, bench), outlooks, BEFORE)
+
+
+def test_the_best_starters_without_only_the_starters_asked_for() -> None:
+    passer, runner = player("Passer", "QB", 20.0), player("Runner", "RB", 10.0)
+    outlooks = {item.player_id: item for item in (passer, runner)}
+    lineup = team_lineup([("QB", passer), ("RB", runner)])
+
+    _, without = best_starters_without(
+        lineup, outlooks, BEFORE, lambda candidate: candidate.outlook.position == "RB"
+    )
+
+    assert set(without) == {"Runner"}
 
 
 def test_a_change_carries_the_chance_that_the_newcomer_outscores_the_player_he_replaces() -> None:

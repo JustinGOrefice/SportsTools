@@ -3,6 +3,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
+from sportstools.lineup.confidence import chance_to_outscore
 from sportstools.projections.models import Schedule
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, TeamLineup
@@ -334,7 +335,10 @@ def test_a_week_the_lineup_is_worse_off_is_given_as_a_reason() -> None:
 
     assert targets(advice) == [("Wire", "Starter")]
     target = advice.targets[0]
-    assert target.gain == pytest.approx(6.0)
+    # 30 over 12 this week, then 12 lost in week 16, less the 5.5% chance that Starter
+    # would have missed that game anyway.
+    assert target.gain == pytest.approx(6.0 + 0.055 * 12.0)
+    assert target.cover == pytest.approx(0.055 * 12.0)
     assert [week.slot for week in target.weeks] == ["WR", None]
     assert target.weeks[1].points is None
     assert target.weeks[1].leaver is None
@@ -1096,7 +1100,10 @@ def test_a_free_agent_on_injured_reserve_counts_the_chance_that_he_is_back() -> 
     target = advice.targets[0]
     # Nothing in week 15; then 10 and 20 points, each over the starter's 8.
     assert [week.gain for week in target.weeks] == pytest.approx([0.0, 2.0, 12.0])
-    assert target.gain == pytest.approx(14.0)
+    # When the one who starts misses a game, the other fills in: Scrub for Starter before
+    # the move, losing 7, and Starter for Hurt after it, losing 2 in week 16 and 12 in 17.
+    assert [week.cover for week in target.weeks] == pytest.approx([0.0, 0.055 * 5.0, 0.087 * -5.0])
+    assert target.gain == pytest.approx(14.0 + 0.055 * 5.0 - 0.087 * 5.0)
     # He is shown as he is listed now.
     assert target.player.injury_status == "IR"
     assert target.player.points == 40.0
@@ -1207,3 +1214,149 @@ def test_in_a_dynasty_league_a_player_with_no_later_value_is_said_to_count_as_no
         "counted (Sleeper gives no birth date or age for him, or no age curve covers his "
         "position), so he counts as 0 (+0.0)."
     )
+
+
+def one_back_team(starter: PlayerOutlook, bench: list[PlayerOutlook] | None = None) -> TeamLineup:
+    return team_lineup([("RB", starter)], bench or [])
+
+
+def test_a_pickup_who_would_only_sit_is_worth_his_cover_for_a_starter_who_misses() -> None:
+    starter, spare = player("Starter", "RB", 10.0), player("Spare", "RB", 6.0)
+    each = [starter, spare]
+
+    advice = find_targets(
+        one_back_team(starter), ["Spare"], weeks(each, each, each), BEFORE, open_spots=1
+    )
+
+    assert targets(advice) == [("Spare", None)]
+    target = advice.targets[0]
+    # He never starts, but in a week Starter misses he scores 6 in place of nothing: a
+    # 5.5% chance a week ahead and 8.7% two weeks ahead. This week has no chance, since its
+    # injury report says who is ruled out.
+    assert [week.gain for week in target.weeks] == [0.0, 0.0, 0.0]
+    assert [week.cover for week in target.weeks] == pytest.approx([0.0, 0.055 * 6.0, 0.087 * 6.0])
+    assert target.gain == pytest.approx(0.142 * 6.0)
+    assert target.cover == pytest.approx(target.gain)
+    # He adds points only if Starter misses a game and he then scores more than nobody,
+    # which his spread of 5 around 6 points gives as the chance he outscores zero.
+    beats = chance_to_outscore(6.0, 5.0, 0.0, 0.0)
+    assert target.chance == pytest.approx(1 - (1 - 0.055 * beats) * (1 - 0.087 * beats))
+    assert (
+        "He would only sit, so the move adds points only in a week a starter misses and he "
+        "fills in: 12% over these weeks."
+    ) in target.reasons
+    assert (
+        "Cover for injuries (+0.9): with this move your bench saves 0.9 points more over "
+        "these weeks when a starter misses a game after this week, at the chance that one "
+        "does: 6% in week 16, rising to 9% by week 17. The total counts it."
+    ) in target.reasons
+
+
+def test_cover_counts_only_the_weeks_after_this_one() -> None:
+    starter, spare = player("Starter", "RB", 10.0), player("Spare", "RB", 6.0)
+
+    advice = find_targets(
+        one_back_team(starter), ["Spare"], weeks([starter, spare]), BEFORE, open_spots=1
+    )
+
+    assert advice.targets == ()
+
+
+def test_kickers_are_not_counted_as_cover() -> None:
+    starter, spare = player("Starter", "K", 10.0), player("Spare", "K", 6.0)
+    each = [starter, spare]
+
+    advice = find_targets(
+        team_lineup([("K", starter)]), ["Spare"], weeks(each, each, each), BEFORE, open_spots=1
+    )
+
+    assert advice.targets == ()
+
+
+def test_the_drop_is_not_the_only_cover_at_his_position() -> None:
+    # Receiver Backup is projected for the fewest points, so without cover he would be the
+    # drop. But he is the only cover for Receiver, and either back covers Runner.
+    runner, receiver = player("Runner", "RB", 10.0), player("Receiver", "WR", 10.0)
+    backs = [player("Back One", "RB", 5.0), player("Back Two", "RB", 5.0)]
+    backup = player("Receiver Backup", "WR", 4.0)
+    passer = player("Passer", "QB", 15.0)
+    each = [runner, receiver, *backs, backup, passer]
+    lineup = team_lineup([("QB", None), ("RB", runner), ("WR", receiver)], [*backs, backup])
+
+    advice = find_targets(lineup, ["Passer"], weeks(each, each, each), BEFORE)
+
+    assert targets(advice) == [("Passer", "Back One")]
+    target = advice.targets[0]
+    # Back Two covers Runner as well as Back One did, so only Passer's own absences count.
+    assert target.cover == pytest.approx(-0.142 * 15.0)
+    assert "Dropping Back One costs your lineup nothing in these weeks." in target.reasons
+
+
+def test_a_drop_who_would_fill_in_costs_his_worth_as_cover() -> None:
+    runner, back = player("Runner", "RB", 10.0), player("Back", "RB", 5.0)
+    passer = player("Passer", "QB", 15.0)
+    each = [runner, back, passer]
+    lineup = team_lineup([("QB", None), ("RB", runner)], [back])
+
+    advice = find_targets(lineup, ["Passer"], weeks(each, each, each), BEFORE)
+
+    assert targets(advice) == [("Passer", "Back")]
+    target = advice.targets[0]
+    # Back would score 5 in a week Runner misses, and Passer's own absences cost 15.
+    lost = 0.055 * 5.0 + 0.087 * 5.0
+    passer_misses = 0.055 * 15.0 + 0.087 * 15.0
+    assert target.cover == pytest.approx(-lost - passer_misses)
+    assert target.gain == pytest.approx(45.0 - lost - passer_misses)
+    # The drop's line is about weeks everyone plays, and the cover line carries the rest.
+    assert "Dropping Back costs your lineup nothing in these weeks." in target.reasons
+    assert any(
+        reason.startswith(f"Cover for injuries ({-lost - passer_misses:+.1f})")
+        for reason in target.reasons
+    )
+
+
+def test_a_free_agent_who_cannot_fill_in_for_a_starter_adds_nothing_as_cover() -> None:
+    # Extra Back could fill in only at running back or the flex, where a backup already
+    # would. The tight end has no backup, but a running back cannot play there.
+    starters = [
+        ("RB", player("Runner", "RB", 10.0)),
+        ("WR", player("Catcher", "WR", 10.0)),
+        ("TE", player("Tight", "TE", 10.0)),
+        ("FLEX", player("Slot", "WR", 10.0)),
+        ("K", player("Kicker", "K", 10.0)),
+    ]
+    bench = [player("Spare Runner", "RB", 9.0), player("Spare Catcher", "WR", 9.0)]
+    leg, extra = player("Leg", "K", 10.8), player("Extra Back", "RB", 8.5)
+    each = [*(item for _, item in starters), *bench, leg, extra]
+
+    advice = find_targets(
+        team_lineup(starters, bench),
+        ["Leg", "Extra Back"],
+        weeks(*([each] * 6)),
+        BEFORE,
+        open_spots=2,
+    )
+
+    # Leg's 0.8 points a week are all the moves add: kickers are not counted as cover.
+    assert targets(advice) == [("Leg", None)]
+    assert advice.targets[0].gain == pytest.approx(0.8 * 6)
+    assert advice.targets[0].cover == 0.0
+
+
+def test_a_kicker_s_own_absence_is_not_counted_against_him() -> None:
+    # Kickers are not counted as missing games, so Leg's 30 points beat Passer's, which
+    # lose a little to the chance that Passer misses one.
+    runner, spare = player("Runner", "RB", 10.0), player("Spare", "RB", 9.0)
+    kick, leg = player("Kick", "K", 5.0), player("Leg", "K", 15.0)
+    passer = player("Passer", "QB", 10.25)
+    each = [runner, spare, kick, leg, passer]
+    lineup = team_lineup([("QB", None), ("RB", runner), ("K", kick)], [spare])
+
+    first = find_targets(
+        lineup, ["Leg", "Passer"], weeks(each, each, each), BEFORE, open_spots=1, most=1
+    )
+    both = find_targets(lineup, ["Leg", "Passer"], weeks(each, each, each), BEFORE, open_spots=2)
+
+    assert targets(first) == [("Leg", None)]
+    assert first.targets[0].gain == pytest.approx(30.0)
+    assert [name for name, _ in targets(both)] == ["Leg", "Passer"]
