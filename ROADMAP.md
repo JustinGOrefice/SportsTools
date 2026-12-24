@@ -302,7 +302,9 @@ What the baseline leaves out:
     statistics never count in its projections. So on made-up data week 1's start/sit calls,
     matchups and exposure were the same before the statistics came out and after, with both
     sources. Without them a finished week 1 would grade every player as absent, so the
-    reviews and the backtest wait for them.
+    reviews and the backtest wait until the season has any statistics. Once it has, a
+    finished week 1 is graded even if they cover only some of its games, and a player whose
+    game is not in them yet counts as absent, as in any later week.
   - A built dataset is kept for six hours. One whose schedule shows a game played and that has
     no statistics of the season is not kept, so each command builds it again and asks for
     them. Building one took about a second on the owner's computer with the downloads kept.
@@ -491,10 +493,13 @@ On 2026-12-21 the bid began to count the other teams' budgets and the end of the
   `waiver_budget_used`, from the rosters call the waiver targets already made, so no new
   call is made.
 - In the league's last week of playoffs, or week 17 where the settings do not say, the cap
-  of half the budget left is lifted, because Sleeper resets the budget each season and
-  what is left after that week is worth nothing. The owner confirmed on 2026-12-21 that
-  it resets in their dynasty league too, so the rule holds in every league. A bid over half
-  of the budget left says why.
+  of half the budget left is lifted, because what is left after that week is taken as worth
+  nothing. Sleeper does not reset a budget itself: its help page
+  ([How do FAAB and waivers work?](https://support.sleeper.com/en/articles/4678615-how-do-faab-and-waivers-work))
+  says that what is left does not roll over to the next season on its own, and that the
+  commissioner sets the budgets. The owner confirmed on 2026-12-21 that their dynasty league
+  starts each season with a new one, so the rule holds in every league. A bid over half of
+  the budget left says why.
 - Both are said in the bid's own sentence, so the web app shows them with nothing new.
 
 On 2026-12-21 the targets became moves that can all be made together
@@ -1119,8 +1124,8 @@ week only during the regular season:
 - After week 18 each command and page says that the regular season is over and points to the
   season's review by its number, also once Sleeper's leagues are 2027's and the owner has none
   yet. An explicit week or season that is over gets the same answer.
-- In the preseason, whose own weeks Sleeper counts, and once the next season's schedule is
-  out, they look at its week 1. Until the owner has a league in it, the last season is named.
+- In the preseason, whatever week Sleeper gives, and once the next season's schedule is out,
+  they look at its week 1. Until the owner has a league in it, the last season is named.
 - It is read before the leagues and the statistics, so the answer never waits for statistics
   that a new season does not have. During the regular season nothing more is read than before,
   and week 18 behaves as it did. The season is then the NFL's own, so week 18 still shows
@@ -1128,8 +1133,11 @@ week only during the regular season:
 - The server's alert and digest watches say it in one line, send nothing, and read the week
   again every 30 minutes, as they did in a week without games.
 
-It was tried on made-up data for each week Sleeper might send. What it does send is to be
-looked at about 2027-01-12, and again when its season type turns to the offseason.
+It was tried on made-up data for each week Sleeper might send. Sleeper's documentation lists
+three season types, pre, regular and post. That it says "off" between seasons, and that its
+week counts the preseason's own weeks, are assumed: neither is documented, and no answer of
+Sleeper's has shown either yet. What it does send is to be looked at about 2027-01-12, and
+again when its season type turns to the offseason.
 
 A dynasty league's values and trades followed the same day, on the command line and on the
 league page's Values and Trade tabs: they go on between seasons, and count only the seasons to
@@ -1150,7 +1158,8 @@ values go by:
   say who has retired. A player with no later value is not dropped, as in a trade between
   seasons.
 - No bid is suggested, since a bid goes by the points a move adds this season. The note says
-  that Sleeper resets the budget each season, so what is left of it is worth nothing after.
+  that Sleeper does not carry what is left of the budget into the next season on its own, so
+  it is taken as worth nothing after.
 - The notes on what a pickup adds this season are left out once no league shown is still
   played.
 - After week 18 the command and the tab say that the regular season is over, as before.
@@ -4118,7 +4127,9 @@ both ([#74](https://github.com/JustinGOrefice/SportsTools/issues/74)).
 On 2026-12-23 `review waivers` and the Waivers tab began to show what every waiver claim in a
 league with a waiver budget went for, so the owner can learn how the league bids
 ([#82](https://github.com/JustinGOrefice/SportsTools/issues/82)). It is in `review/claims.py`,
-worded by `review/claim_report.py`, and makes no new call:
+worded by `review/claim_report.py`, and reads no new transactions. A league where the owner
+made no move but other teams' claims went through, which the review skipped before, now also
+has its users read, to name the teams:
 
 - The transactions the review already reads hold every team's claims. Sleeper's documentation
   does not say whose failed claims it lists, and on the owner's leagues it lists the other
@@ -4130,10 +4141,13 @@ worded by `review/claim_report.py`, and makes no new call:
   5 claims, and a table of the 15 dearest. The owner's own claims that went through each say
   the next bid and what would have been enough, as hindsight.
 - The next bid is the highest from another team that was no higher than the winning one. A
-  higher bid can fail, when the team had no room for the player or not enough budget, so it is
-  named apart with Sleeper's note and nothing is read out of the note. The winner's own other
-  claims for the player do not count. On equal bids Sleeper's own order decides, which the
-  transactions do not give, so nothing is said about what would have won him.
+  higher bid can fail, when the team had no room for the player or not enough budget, both
+  among the reasons Sleeper's help page
+  ([Why was my waiver claim invalid?](https://support.sleeper.com/en/articles/3978623-why-was-my-waiver-claim-invalid))
+  gives for an invalid claim, so it is named apart with Sleeper's note and nothing is read
+  out of the note. The winner's own other claims for the player do not count. On equal bids
+  Sleeper's own order decides, which the transactions do not give, so nothing is said about
+  what would have won him.
 - A failed claim is set against the claim that took the player in the same run of claims, and
   the heading of a claim of the owner's that failed goes by that too. Sleeper gives the claims
   of a run the same time, so times within 5 minutes are taken as one run. The week is no
@@ -4262,11 +4276,12 @@ had none after week 18:
   league, where its trades are made from then on. That takes it that Sleeper carries the rosters
   over as a league is renewed, which could not be checked before one is: with empty rosters
   every player would show as a free agent. Any other league says that its season is over.
-- Each player starts from the rate the owner decided that day to keep, the usage model's, from
-  his games before week 18, against an average opponent, with no betting line and nobody
-  absent. Leaving week 18 out was measured on nflverse's seasons, on players near the starters
-  of a 12-team league, by how far the rate was from the points a game each scored the next
-  season (the root of the mean square, in half-PPR points):
+- Each player starts from the usage model's rate, which the owner decided that day later values
+  keep. Taking it between seasons from his games before week 18, against an average opponent,
+  with no betting line and nobody absent, was Claude's choice while building. Leaving week 18
+  out was measured on nflverse's seasons, on players near the starters of a 12-team league,
+  by how far the rate was from the points a game each scored the next season (the root of
+  the mean square, in half-PPR points):
 
   | Seasons | Player-seasons | After every game | Before week 18 (17 until 2020) | Before it, with its opponent and line |
   | --- | --- | --- | --- | --- |
@@ -4485,13 +4500,15 @@ is built:
   Promotions page, merged on 2026-12-23, puts a recommended one on its game. Before the 70% is
   replaced, the owner is to settle what counts as enough: how narrow a margin, at one
   standard error or about two, and whether an open bonus bet with a closing price counts.
-  What was merged on 2026-12-23 for the end of the season
-  ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) is to be on the server
-  before about 2027-01-12, when Sleeper should leave week 18. Sleeper's public state is to be
-  looked at then, and again when its season type turns to the offseason, to record what week
-  it gives, when its leagues move on to 2027 and whether a renewed dynasty league has its
-  rosters at once, which its values and trades take as given. From February the rookie picks'
-  figures, like the age curves, can be fitted again with the 2026 season
+  Deploying what was merged on 2026-12-23 for the end of the season
+  ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) is the owner's call. In the
+  owner's leagues, what #241 changes in `waivers` shows only while Sleeper is in week 18, from
+  about 2027-01-05 to the week-18 games on 2027-01-10. Sleeper's public state is to be
+  looked at about 2027-01-12, after week 18, and again when its season type turns to the
+  offseason, to record what week it gives, when its leagues move on to 2027 and whether a
+  renewed dynasty league has its rosters at once, which its values and trades take as given.
+  From February the rookie picks' figures, like the age curves, can be fitted again with the
+  2026 season
   ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)).
 - **March to July 2027.** The offseason work. Of the scheduled jobs and notifications that
   waited for hosting, which came early, on 2026-12-20
@@ -4521,7 +4538,7 @@ owner. Merged is not deployed: Phase 4 records what went to the server.
 | [#7](https://github.com/JustinGOrefice/SportsTools/issues/7) | The odds client and maths, promotion entry and its form, a valuation for each kind and the optimizer (#17, #20, #166); Pennsylvania's markets only (#111, #186); a boost for a sport other than the NFL says why no same-game parlay is listed (#204); Early Win on NBA moneylines (#216); same-game parlays of college games (#219) and of NBA games (#236); a recommended bet logged from the page (#239) | The real API's error format, seen only when a real error comes; the promotion kinds of #190 and #223 | As for #188, #190 and #223 |
 | [#10](https://github.com/JustinGOrefice/SportsTools/issues/10) | Lineup alerts (#40, #60), the chance to win a matchup and the playoff odds (#56, #57, #61, #62, #63, #64, #67, #87), the exposure view (#58, #59) and the trade analyzer (#147, #177) | The draft assistant, for August 2027; the daily fantasy optimizer, once the CSV exchange and Pennsylvania's contest rules are confirmed (#11); Yahoo leagues through its documented API, as ESPN's is undocumented; a weekly brief written with the Claude API, whose terms are to be read first | Prop lines as projection input wait for an odds credit budget or a paid plan; whether the weekly digest (#201) makes the written brief not needed |
 | [#11](https://github.com/JustinGOrefice/SportsTools/issues/11) | Sleeper's, The Odds API's and the books' Pennsylvania terms, the projection licences, the notice, the login, the tax rules and the log's fields (#12, #15, #17, #22, #44, #146, #181); the official text of 58 Pa. Code §§ 1401a.7 and 1408a.4 ("Pennsylvania's sports wagering regulations") | Pennsylvania's fantasy contest rules and the sites' rules on CSV files, before the daily fantasy optimizer; the yearly re-read before each season, which now takes in CollegeBasketballData's, CollegeFootballData's, Bet Better's and SportsDataverse's terms and the two sections of the Pennsylvania Code, and each August the Gaming Control Board's records on college player props (#188) | Where to track the yearly re-read, since a yearly box cannot stay ticked |
-| [#75](https://github.com/JustinGOrefice/SportsTools/issues/75) | A season with no statistics yet, which loads from the season before, with a test of each weekly command, the reviews, the pages and the alert and digest watches in week 1 (#231); the end of the season, where each of them says that it is over and points to its review, and looks at week 1 of the next one once its schedule is out (#232); opening night, where last season's games stand in until the new season has statistics, with a note in each report saying so (#237); a dynasty league's values and trades between seasons (#238); waivers in week 18, which suggest only stashes for later seasons, and those only in a dynasty league, once a league's playoffs are over (#241) | How far week 1's projections miss, which is not measured yet, so that its confidence figures are honest; a try on the 2027 schedule and lines | Box 2: the owner chose betting lines on 2026-12-21. Which lines, player props or season win totals, and the weekly odds credit budget wait for the owner |
+| [#75](https://github.com/JustinGOrefice/SportsTools/issues/75) | A season with no statistics yet, which loads from the season before, with a test of each weekly command, the reviews, the pages and the alert and digest watches in week 1 (#231); the end of the season, where each of them says that it is over and points to its review, and looks at week 1 of the next one once its schedule is out (#232); opening night, where last season's games stand in until the new season has statistics, with a note in each report saying so (#237); a dynasty league's values and trades between seasons (#238); waivers in week 18, which suggest only stashes for later seasons, and those only in a dynasty league, once a league's playoffs are over (#241) | How far week 1's projections miss, which is not measured yet, so that its confidence figures are honest; a try on the 2027 schedule and lines | Box 2: the owner chose betting lines on 2026-12-21. The option shown offered week-1 player props or season win totals from The Odds API, but it has no season win totals: its only NFL futures market is the Super Bowl winner. Which lines and the weekly odds credit budget wait for the owner |
 | [#76](https://github.com/JustinGOrefice/SportsTools/issues/76) | A two-week playoff round (#87), its score so far and projected total (#106), kept in view in both weeks (#198), and start/sit's words for a team without a playoff game (#211) | The game against the median; best-ball leagues; a check against past seasons, which needs opponents in the backtest; a run of the round's lines against the owner's leagues | Nothing |
 | [#77](https://github.com/JustinGOrefice/SportsTools/issues/77) | Sleeper's documentation read: it names no tiebreaker, division or seeding, so points stay the only tiebreaker and a league with divisions stays left out, with its reason (#205). The owner struck seeding a league with divisions from the issue on 2026-12-22, since nothing documents it | A check of a league that plays a median game against Sleeper's standings, once one is at hand: none of the owner's leagues plays one | Whether to wait for such a league or look for one sooner |
 | [#82](https://github.com/JustinGOrefice/SportsTools/issues/82) | The league's last playoff week (#103), injured free agents worth stashing (#144), moves made together with no shared drop or open spot (#203), and bids held to a dollar over the richest rival with a manager, lifted in the last week, each from the whole budget, with the order Sleeper settles claims in (#199, #210, #212); what every waiver claim in a league went for, with the next bid, in the review of the waiver moves (#242) | Depth, a player's worth as injury cover; the use of what claims have gone for in the bids suggested; what a waiver priority is worth without a budget. Whether a free agent is on waivers stays out while Sleeper's API does not say | Nothing |
@@ -5522,7 +5539,7 @@ Still open:
 |----------|----------------|
 | Web app or native apps | PWA first; wrap it for the stores later if needed |
 | FiveThirtyEight's and Neil Paine's NBA Elo | Recorded as available, not decided ("FiveThirtyEight and Neil Paine: not decided") |
-| What week 1's projections rest on ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) | Betting lines, as the owner chose on 2026-12-21. Which lines, player props or season win totals, and the weekly odds credit budget wait for the owner. Until they are added, last season's games, with a note |
+| What week 1's projections rest on ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) | Betting lines, as the owner chose on 2026-12-21. The option shown that day offered player props or season win totals from The Odds API, but it has no season win totals: its only NFL futures market is the Super Bowl winner. Which lines and the weekly odds credit budget wait for the owner. Until they are added, last season's games, with a note |
 
 When to move a service off its free tier:
 

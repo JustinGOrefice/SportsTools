@@ -25,7 +25,9 @@ changes slowly and is mostly luck from week to week.
 
 The result is blended with the baseline, which supplies everything not modelled here:
 kickers, fumbles, sacks and special teams. Like the baseline it assumes the player plays.
-Player prop lines are not used: they need a paid odds plan.
+Player prop lines are not used. The free odds plan returns the current ones, one game at a
+time, but checking them against past seasons needs past prop lines, which are on paid
+plans only and start in May 2023.
 
 The settings in `ModelConfig` were fitted on the 2013 to 2019 seasons with half a point
 for each reception, and on no later season, so that later seasons can grade the model

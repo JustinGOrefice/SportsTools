@@ -127,7 +127,8 @@ def test_once_the_next_schedule_is_out_its_week_1_is_looked_at(week: int) -> Non
 
 @pytest.mark.parametrize("week", [0, 1, 2, 4])
 def test_the_preseason_s_week_is_not_one_of_the_season(week: int) -> None:
-    """Sleeper counts the preseason's own weeks, so its week 2 is not the season's."""
+    """Sleeper's week may count the preseason's own weeks, which it does not document, so
+    its week 2 in the preseason is not taken as the season's."""
     assert week_now(state("pre", week), unread) == WeekNow(2026, 1, ahead=True)
 
 
