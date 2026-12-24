@@ -1364,11 +1364,12 @@ whose device turned notifications off, is owed no more, and the devices that had
 nothing more. The devices are read once a try, so each of its notifications goes to the same
 ones, but none to a device that an earlier one of the try found to have turned notifications
 off. Each try's line says what went to how many devices and why some did not, then that they
-are tried again in 5 minutes, or "Not sent to 1 device before this kickoff." While the
-devices cannot be read, it shows each notification a device is owed as not sent, and while
-the lineups cannot be read, it says "What 1 device is owed is tried again in 5 minutes."
-when the round itself is not tried again then. The store's `push_sent` table keeps what a
-device is owed until it has it, by a tag such as
+are tried again in 5 minutes, or "Not sent to 1 device before this kickoff.", or, when the
+line names a kickoff before the week's last, "Not sent to 1 device before the week's last
+kickoff." While the devices cannot be read, it shows each notification a device is owed as
+not sent, and while the lineups cannot be read, it says "What 1 device is owed is tried
+again in 5 minutes." when the round itself is not tried again then. The store's `push_sent`
+table keeps what a device is owed until it has it, by a tag such as
 `lineup-2026-15-owed-3f2a9c41d07e5b68-["lineup-2026-15-1797789600",1797789600,1797789600,[["<league>","QB","<player>","out"]]]`:
 the device's digest, the notification's tag, its round's first kickoff, when it is of no
 more use, and its alerts. So a watch started again sends it to that device alone, at its
@@ -1553,14 +1554,20 @@ A review of the change found three more, corrected on 2026-12-23
   later after Thursday night's game. Now, while a device is owed one, there is a try every 5
   minutes until the week's last kickoff, between rounds and after a round's first kickoff
   too. Such a try reads the lineups from Sleeper, as a round's tries do and at the same
-  rate, and sends what devices are owed and the catch-up, a device turned on since among
-  them, but none of a round's own notifications, which wait for its check, so an alert first
-  found then still waits for the next round's check. Its line names the next kickoff, as
-  "Checked at Mon Dec 21, 9:00 AM EST, before the kickoff at Mon Dec 21, 8:15 PM EST:". A
-  watch started again while a device is owed something tries at once, and a wait a push
-  service asked for holds as before. So a try's line says "Tried again for 1 device in 5
-  minutes." where it said "Tried again for 1 device at the next check.", and the time a push
-  service asked for, where it said "at the first check from" it.
+  rate, and sends what devices are owed, but none of a round's own notifications, which wait
+  for its check, so an alert first found then still waits for the next round's check. Nor
+  does it send the week's alerts with no game to a device turned on since that was never
+  sent them: that device gets them at the next check, or at the next try of a round while a
+  device is owed something, as before. Its line names the next kickoff, as "Checked at Mon
+  Dec 21, 9:00 AM EST, before the kickoff at Mon Dec 21, 8:15 PM EST:". A try after a
+  round's check and before its first kickoff is a try of that round, as before, and its line
+  names that kickoff, even when a kickoff of the round before is still to come. A watch
+  started again while a device is owed something tries at once, and a wait a push service
+  asked for holds as before. So a try's line says "Tried again for 1 device in 5 minutes."
+  where it said "Tried again for 1 device at the next check.", the time a push service asked
+  for, where it said "at the first check from" it, and, with no try left before the week's
+  last kickoff while the line names an earlier one, "Not sent to 1 device before the week's
+  last kickoff." where it said "Not sent to 1 device, since no check is left this week."
 - **A 406's `Retry-After` is a wait.** The text above cited Microsoft's 406 as a failure
   that may pass, tried again 5 minutes later, but Microsoft's page on its push service's
   request and response headers, written for Windows apps, gives a 406 to a sender past its

@@ -394,22 +394,22 @@ Sent to 1 device.
   together as one notification titled for the round. The Alerts page lists every alert
   all along.
 - A device that turns notifications on in the middle of a week, after its alerts with no
-  game went out, gets those still found at the next check, or at the next try while a device
-  is owed a notification, between rounds too, as below: one notification titled for the
-  week, held until the week's last kickoff, and sent to it alone. One fixed since is left
-  out, the devices that had them get nothing more, and an alert with no game found later
-  goes to every device, as above. The check's line shows that notification after the round's
-  own, if any, as "the alerts with no game found earlier this week, for 1 device not known
-  to have had them". A device counts as having had them once a check's notification of new
-  alerts with no game, or this one, went to it, whether its push service took it or not: one
-  that could not is sent it again, as below. So a device gets each of the week's alerts with
-  no game once, though one turned on since, at a check that finds a new one, gets two
-  notifications titled for the week: the new one, which goes to every device, and those
-  found earlier. Turning notifications off and on again gives a device a new address at its
-  push service, so it counts as a new device. A device turned on after the week's last
-  check, such as during Monday night's game, gets nothing more that week, since nothing more
-  is checked: the Alerts page has them, and from the next week it gets the alerts as every
-  device does.
+  game went out, gets those still found at the next check, or at the next try of a round
+  while a device is owed a notification, as below, but not at a try between rounds: one
+  notification titled for the week, held until the week's last kickoff, and sent to it
+  alone. One fixed since is left out, the devices that had them get nothing more, and an
+  alert with no game found later goes to every device, as above. The check's line shows that
+  notification after the round's own, if any, as "the alerts with no game found earlier this
+  week, for 1 device not known to have had them". A device counts as having had them once a
+  check's notification of new alerts with no game, or this one, went to it, whether its push
+  service took it or not: one that could not is sent it again, as below. So a device gets
+  each of the week's alerts with no game once, though one turned on since, at a check that
+  finds a new one, gets two notifications titled for the week: the new one, which goes to
+  every device, and those found earlier. Turning notifications off and on again gives a
+  device a new address at its push service, so it counts as a new device. A device turned on
+  after the week's last check and its tries, such as during Monday night's game, gets
+  nothing more that week: the Alerts page has them, and from the next week it gets the
+  alerts as every device does.
 - When a device's push service cannot take a notification, as when it answers with an error
   or cannot be reached, the device is sent it again at the next try, 5 minutes later, to it
   alone, or with the devices that missed the same, as the owner chose on 2026-12-22. The
@@ -419,17 +419,20 @@ Sent to 1 device.
   fixed is not sent again. A notification of alerts with a game is tried until the round's
   first kickoff, and one with no game, of use all week, the one for a device turned on since
   among them, every 5 minutes until the week's last kickoff, between rounds too. Such a try
-  between rounds reads the lineups from Sleeper and sends what devices are owed, and the
-  alerts with no game to a device turned on since, but none of a round's own notifications,
-  which wait for its check; its line names the next kickoff, as "Checked at Mon Dec 21, 9:00
-  AM EST, before the kickoff at Mon Dec 21, 8:15 PM EST:". The devices that had it get
-  nothing more, and a device that turned notifications off is not sent it again, nor
-  anything more at that try. Each try's line says what went to how many devices and why some
-  did not, then "Tried again for 1 device in 5 minutes." or, with no try left, "Not sent to
-  1 device before this kickoff." A copy's line begins "again, for 1 device whose push
-  service could not take it:". While the devices cannot be read, the line shows each copy as
-  not sent, and while the lineups cannot be read, it says "What 1 device is owed is tried
-  again in 5 minutes." when the round itself is not tried again then.
+  between rounds reads the lineups from Sleeper and sends what devices are owed, but none of
+  a round's own notifications, which wait for its check, and not the alerts with no game to
+  a device turned on since that was never sent them; its line names the next kickoff, as
+  "Checked at Mon Dec 21, 9:00 AM EST, before the kickoff at Mon Dec 21, 8:15 PM EST:". A
+  try after a round's check and before its first kickoff is a try of that round, and its
+  line names that kickoff. The devices that had it get nothing more, and a device that
+  turned notifications off is not sent it again, nor anything more at that try. Each try's
+  line says what went to how many devices and why some did not, then "Tried again for 1
+  device in 5 minutes." or, with no try left, "Not sent to 1 device before this kickoff.",
+  or "Not sent to 1 device before the week's last kickoff." when the line names an earlier
+  kickoff. A copy's line begins "again, for 1 device whose push service could not take it:".
+  While the devices cannot be read, the line shows each copy as not sent, and while the
+  lineups cannot be read, it says "What 1 device is owed is tried again in 5 minutes." when
+  the round itself is not tried again then.
 - What sending again cannot change is not sent again, as the owner chose on 2026-12-22. A
   push service that answers HTTP 400 (it could not read the request), 401 (it refused the
   request's signature, which this sender always makes), 403 (the key is not the one the

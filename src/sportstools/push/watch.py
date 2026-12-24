@@ -29,13 +29,15 @@ found, with the same tag and held until the same time. It does so at every try a
 the device has it: for a notification of alerts with a game, until the round's first
 kickoff, and for one with no game, which is of use all week, the catch-up among them, until
 the week's last kickoff. So between rounds too, while a device is owed one, there is a try
-every 5 minutes, which reads the lineups and sends what devices are owed, and the catch-up,
-but none of a round's own notifications, which wait for its check. One with no alert left,
-or whose device turned notifications off, is owed no more, and the devices that had it get
-nothing more. A device found at a try to have turned notifications off is sent nothing more
-at that try. A notification that reaches a device, or that its push service could not take,
-settles what the device was owed of which it holds every alert still found. The line for
-each try says what went to how many devices, why some did not get it, and when they are
+every 5 minutes, which reads the lineups and sends what devices are owed, but none of a
+round's own notifications, which wait for its check, and no catch-up to a device that was
+not sent it before. A try after a round's check and before its kickoff is of that round,
+and names its kickoff, until which its alerts with a game are of use. One with no alert
+left, or whose device turned notifications off, is owed no more, and the devices that had it
+get nothing more. A device found at a try to have turned notifications off is sent nothing
+more at that try. A notification that reaches a device, or that its push service could not
+take, settles what the device was owed of which it holds every alert still found. The line
+for each try says what went to how many devices, why some did not get it, and when they are
 tried again, or that they are not.
 
 What sending again cannot change is not sent again, as the owner chose on 2026-12-22: a push
@@ -72,16 +74,16 @@ While the store cannot be read, a round due is checked and printed but not sent,
 was sent before cannot be known, and tried again as when the devices cannot be read.
 
 A device that turns notifications on after the week's alerts with no game went out gets
-those still found at the next check, or at the next try while a device is owed something,
-to it alone, as the owner chose on 2026-12-22. Such a try comes between rounds too. So the
-store keeps, for the week, each device that was sent the week's alerts with no game, by a
-digest of its endpoint: every device that a check's notification of new ones went to, and
-each that a catch-up went to. Any other device has not had them, whenever it was added, and
-one that turns notifications off and on again has a new endpoint, so it is another device.
-One whose push service could not take them is owed them, as above, so a device gets each of
-the week's alerts with no game once. One added after the week's last try gets nothing more
-that week. An alert with no game that reached no device, as when none had notifications on,
-is kept once a device gets it this way.
+those still found at the next check, or at the next try of a round while a device is owed
+something, to it alone, as the owner chose on 2026-12-22. A try between rounds does not send
+them to it. So the store keeps, for the week, each device that was sent the week's alerts
+with no game, by a digest of its endpoint: every device that a check's notification of new
+ones went to, and each that a catch-up went to. Any other device has not had them, whenever
+it was added, and one that turns notifications off and on again has a new endpoint, so it is
+another device. One whose push service could not take them is owed them, as above, so a
+device gets each of the week's alerts with no game once. One added after the week's last
+check and its tries gets nothing more that week. An alert with no game that reached no
+device, as when none had notifications on, is kept once a device gets it this way.
 """
 
 import hashlib
@@ -440,8 +442,8 @@ def ready_after(now: datetime, late: timedelta, wait: timedelta | None) -> datet
 @dataclass(frozen=True)
 class _Try:
     """A try: the round it is before, the week's rounds, the time now, and whether it is a
-    try for what devices are owed `alone`, as between rounds, which sends none of the
-    round's own notifications."""
+    try for what devices are owed `alone`, between rounds, which sends none of the round's
+    own notifications and catches up no device turned on since."""
 
     slate: Slate
     rounds: tuple[Slate, ...]
@@ -466,7 +468,7 @@ class _Try:
 
 class _Next(NamedTuple):
     """The try to make next: the round it is before, when, and whether it is for what
-    devices are owed alone."""
+    devices are owed alone, between rounds."""
 
     slate: Slate
     moment: datetime
@@ -672,27 +674,37 @@ class AlertWatch:
         return None
 
     def _next_try(self, rounds: Sequence[Slate], now: datetime) -> _Next | None:
-        """The try to make next, and when: of the first round yet to kick off that is not
-        done with, at its check or its next try, or, while a device is owed a notification
-        still of use and that comes sooner, a try for what devices are owed alone, before the
-        next kickoff to come, of those still to come. None when no try of the week is left."""
+        """The try to make next, and when: the next check of a round (`_next_check`), or,
+        while a device is owed a notification still of use and that comes sooner, a try for
+        it. That is a try of the round done with that has yet to kick off, as after its
+        check, since what a device is owed of alerts with a game is of that round; or, with
+        none, a try for what devices are owed alone, between rounds, before the kickoffs
+        still to come of the next round. None when no try of the week is left."""
         owed = self._owed_next(now)
-        for slate in rounds:
-            if slate.first <= now or self._finished(slate):
-                continue
-            moment = self._check_at(slate)
-            if moment >= slate.first:
-                continue
-            if owed is None or moment <= owed:
-                return _Next(slate, moment)
-            break
+        check = self._next_check(rounds, now)
+        if check is not None and (owed is None or check.moment <= owed):
+            return check
         if owed is None:
             return None
         after = max(owed, now)
         for slate in rounds:
+            if slate.first > after and self._finished(slate):
+                return _Next(slate, owed)
+        for slate in rounds:
             ahead = tuple(kickoff for kickoff in slate.kickoffs if kickoff > after)
             if ahead:
                 return _Next(Slate(ahead), owed, alone=True)
+        return None
+
+    def _next_check(self, rounds: Sequence[Slate], now: datetime) -> _Next | None:
+        """The first round yet to kick off that is not done with, at its check or its next
+        try, while that is before its first kickoff. None when no round is left to check."""
+        for slate in rounds:
+            if slate.first <= now or self._finished(slate):
+                continue
+            moment = self._check_at(slate)
+            if moment < slate.first:
+                return _Next(slate, moment)
         return None
 
     def _owed_next(self, now: datetime) -> datetime | None:
@@ -832,8 +844,10 @@ class AlertWatch:
         whether it is tried again, and when or why not, as the end of a sentence with `{its}`
         for whose push service. It is tried again at the next try, or later, if its push
         service asked the watch to wait, while it is of use: one of alerts with a game until
-        its round's first kickoff, and one with no game, as the catch-up, until the week's
-        last kickoff, between rounds too. Otherwise the device does not get it."""
+        its round's first kickoff, which a try of the round names, and one with no game, as
+        the catch-up, until the week's last kickoff, between rounds too. Otherwise the device
+        does not get it, before the kickoff the line names, or, when that is not the week's
+        last, before the week's last."""
         zone = at.now.tzinfo
         ready = self._ready(owed, at)
         asked = ", as {its} asked" if ready > at.soon else ""
@@ -843,7 +857,7 @@ class AlertWatch:
             return False, " before this kickoff"
         if asked:
             return False, ", since {its} asked to wait past the week's last kickoff"
-        return False, ", since no check is left this week"
+        return False, " before the week's last kickoff"
 
     def _fates(self, owed: Iterable[Owed], at: _Try, *, waiting: bool = False) -> str:
         """What comes of the notifications in `owed` for their devices, which did not get them
@@ -933,7 +947,13 @@ class AlertWatch:
             ]
         )
         devices = self._devices(unread, sends) if batches or missed or owed else None
-        new = [device for device in devices or [] if device_name(device.endpoint) not in self._had]
+        # Between rounds, a device that has not had the alerts with no game waits for the next
+        # check, or a try of a round.
+        new = [
+            device
+            for device in devices or []
+            if not at.alone and device_name(device.endpoint) not in self._had
+        ]
         last_try = not at.another
         self._send_each(batches, sends, devices, at, last_try=last_try)
         later = "" if at.alone else self._tried(at, sends.unsent, last_try=last_try)
@@ -1182,10 +1202,10 @@ class AlertWatch:
 
     def _unseen(self, sends: _Sends, missed: Sequence[Due], at: _Try) -> str:
         """While the devices cannot be read and a device that has not had the alerts with no
-        game found earlier this week may be sent them alone: why, unless a notification's
-        line said so, and when it gets them."""
+        game found earlier this week may be sent them alone, at a try that is not between
+        rounds: why, unless a notification's line said so, and when it gets them."""
         error = sends.unreadable
-        if error is None or not missed:
+        if error is None or not missed or at.alone:
             return ""
         waits = self._then(at, f"a device that has not had {FOUND_EARLIER}")
         if sends.said:
@@ -1218,11 +1238,14 @@ class AlertWatch:
 
     def _then(self, at: _Try, device: str) -> str:
         """A sentence on when `device`, which has not had the alerts with no game found
-        earlier this week, gets them: at the next check, a try of the round, for what
-        devices are owed or of a later round, or, with no check left this week, not at all.
-        After `_wrap_up`, which sets when the round, and what devices are owed, are tried
-        next."""
-        if self._next_try(at.rounds, at.now) is not None:
+        earlier this week, gets them: at the next check, a round's or a try of the round done
+        with for what devices are owed, but not one between rounds, or, with no check left
+        this week, not at all. After `_wrap_up`, which sets when the round, and what devices
+        are owed, are tried next."""
+        upcoming = self._next_try(at.rounds, at.now)
+        if self._next_check(at.rounds, at.now) is not None or (
+            upcoming is not None and not upcoming.alone
+        ):
             return f"{device} gets them at the next check."
         return f"{device} does not get them, since no check is left this week."
 
