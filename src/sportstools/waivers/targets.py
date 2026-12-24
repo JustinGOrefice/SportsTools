@@ -26,7 +26,9 @@ to the roster as it is. Each after it is the move that adds most with the moves 
 made: their pickups are on the bench, their drops are gone and their open roster spots are
 used. So no two moves drop the same player or fill the same open spot, a player picked up
 above is never the drop, and a move that no longer clearly adds points once those are made
-is left out. Each bid is worked out from the whole budget left, as if no bid above it were
+is left out. The first two are a pair: when another of the moves that add most, with the
+best move after it, adds clearly more than the first move and the best after it, that pair
+comes first. Each bid is worked out from the whole budget left, as if no bid above it were
 placed, since not every claim wins, so the bids together can come to more than the budget.
 
 In a dynasty league each player's value in the seasons after this one can be given (from
@@ -105,6 +107,11 @@ MAX_BID_SHARE = 0.5
 # and after it together: a point a game over a season of 17 games. Later values are
 # estimates from the age curves, so a stash has to add clearly more than nothing.
 STASH_MARGIN = 17.0
+
+# How many of the moves that add most to the roster as it is are each looked at with the
+# best move after it, for a pair that adds clearly more than the best move and the best
+# after it.
+LEADING_FIRSTS = 3
 
 # The least a move's worth as cover has to change for its reasons to say so: less rounds to
 # nothing.
@@ -1025,7 +1032,9 @@ class _Roster:
 
         The first is the move that adds most to the roster as it is. Each after it is the
         move that adds most to the roster with the moves above it made, which use the open
-        spots first. Its bid comes from the whole budget, as the first move's does.
+        spots first. Its bid comes from the whole budget, as the first move's does. The
+        first two are a pair that adds clearly more together, where one does
+        (`_leading_pair`).
         """
         pool = list(pool)
         shortlist = self._shortlist(pool)
@@ -1040,6 +1049,10 @@ class _Roster:
         )
         roster = self
         found: list[Target] = []
+        if most > 1:
+            found, roster = self._leading_pair(search, open_spots, budget)
+            if len(found) < 2:  # noqa: PLR2004 - a pair
+                return tuple(found)
         while len(found) < most:
             target = roster.best(search, max(open_spots - len(found), 0), budget)
             if target is None:
@@ -1051,9 +1064,54 @@ class _Roster:
             roster = roster.made(_Move.of(target))
         return tuple(found)
 
+    def _leading_pair(
+        self, search: _Search, open_spots: int, budget: _Budget | None
+    ) -> tuple[list[Target], _Roster]:
+        """The first two moves, and the roster with them made.
+
+        They are the move that adds most and the move that adds most after it, unless
+        another of the `LEADING_FIRSTS` moves that add most, with the move that adds most
+        after it, adds clearly more together: more, and by a margin outside the coin-flip
+        range given the spread of all four moves. The most that pair adds then puts it
+        first. Fewer come back when fewer are worth listing.
+        """
+        options = []
+        for first in self.leading(search, open_spots, budget, LEADING_FIRSTS):
+            after = self.made(_Move.of(first))
+            second = after.best(search, max(open_spots - 1, 0), budget)
+            options.append((first, second, after))
+        if not options:
+            return [], self
+        chosen = options[0]
+        for option in options[1:]:
+            if _together(option[:2]) > _together(chosen[:2]) and _clearly_more(
+                option[:2], options[0][:2]
+            ):
+                chosen = option
+        first, second, after = chosen
+        if chosen is not options[0]:
+            more = _together((first, second)) - _together(options[0][:2])
+            reason = (
+                f"Listed first with move 2: together they add {more:.1f} points more than "
+                f"adding {options[0][0].player.name} and the best move after it."
+            )
+            first = replace(first, reasons=(reason, *first.reasons))
+        if second is None:
+            return [first], after
+        second = replace(second, made=1, reasons=(made_first(1), *second.reasons))
+        return [first, second], after.made(_Move.of(second))
+
     def best(self, search: _Search, open_spots: int, budget: _Budget | None) -> Target | None:
         """The move that adds most to the roster as it is, or None when no move is worth
         listing. A free agent picked up by a move made on it is not looked at again."""
+        found = self.leading(search, open_spots, budget, 1)
+        return found[0] if found else None
+
+    def leading(
+        self, search: _Search, open_spots: int, budget: _Budget | None, count: int
+    ) -> list[Target]:
+        """The `count` moves that add most to the roster as it is, each picking up someone
+        else, best first: fewer when fewer are worth listing."""
         # What each free agent adds if nobody has to be dropped: the most he can add, this
         # season and, with his later value, after it. His worth as cover is at first only
         # bounded, and worked out for those who could beat the move found.
@@ -1072,11 +1130,11 @@ class _Roster:
             key=lambda item: (-item[0], item[1]),
         )
         droppable = None if open_spots > 0 else self._droppable()
-        found: Target | None = None
+        found: list[Target] = []
         for ceiling, player_id in promising:
-            floor = -math.inf if found is None else found.total
+            floor = -math.inf if len(found) < count else found[-1].total
             if ceiling < floor:
-                break  # nobody further down the list can add as much as the move found
+                break  # nobody further down the list can add as much as the moves found
             each = self.swap(player_id, None, pairs=False)
             reach = _gain(each) + self._most_together(player_id, each)
             if reach + self.later.get(player_id, 0.0) < floor:
@@ -1085,8 +1143,8 @@ class _Roster:
             if _gain(weeks) + self.later.get(player_id, 0.0) < floor:
                 continue
             target = self._target(player_id, weeks, droppable, search.trending, budget, floor=floor)
-            if target is not None and (found is None or _order(target) < _order(found)):
-                found = target
+            if target is not None:
+                found = sorted([*found, target], key=_order)[:count]
         return found
 
     def _judge(
@@ -1294,6 +1352,24 @@ class _Roster:
                 why = "The projections do not rate him among the best pickups for your team."
             watched.append(Watched(outlook, adds, why))
         return tuple(watched[:MAX_WATCHED])
+
+
+def _together(moves: Sequence[Target | None]) -> float:
+    """What moves made one after another add together, this season and after it."""
+    return sum(move.total for move in moves if move is not None)
+
+
+def _clearly_more(moves: Sequence[Target | None], than: Sequence[Target | None]) -> bool:
+    """Whether `moves` add more than `than`, by a margin outside the coin-flip range.
+
+    The spread counts every player who enters or leaves a lineup in either, as if they
+    were apart, which they often are not, so the margin is wide.
+    """
+    variance = sum(
+        week.variance for move in (*moves, *than) if move is not None for week in move.weeks
+    )
+    more = _together(moves) - _together(than)
+    return more > 0 and not is_coin_flip(chance_to_outscore(more, math.sqrt(variance), 0.0, 0.0))
 
 
 def _week_reason(week: WeekGain, drop: Candidate | None) -> str | None:
