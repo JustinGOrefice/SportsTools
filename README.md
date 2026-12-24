@@ -1070,10 +1070,13 @@ Synthetic League (2026), week 15: Synthetic Squad
   and suggests no pickup for the weeks left. In a dynasty league it then lists stashes, which
   count only the seasons to come: the free agent worth most after this season
   goes with the player on your roster worth least then, and open roster spots are filled
-  first. Each move has to add at least 17 points, and a player with no later value is never
-  the drop. No bid is suggested, because a bid goes by the points a move adds this season. In
-  most leagues this is week 18. After it, every weekly command says that the regular season
-  is over. Where a league's settings don't say when its playoffs end, week 18 still counts.
+  first. Each move has to add at least 17 points with the moves above it made, as a stash does
+  during the season, and a player with no later value is never the drop. Pairing the same
+  players another way can list more moves of 17 points or more each, but they add less than
+  17 points over the moves listed for each move more. No bid is suggested, because a bid goes
+  by the points a move adds this season. In most leagues this is week 18. After it, every
+  weekly command says that the regular season is over. Where a league's settings don't say
+  when its playoffs end, week 18 still counts.
 - **A free agent on injured reserve** is counted from the first week he may play. Since
   2022 a player on injured reserve has to miss four of his team's games, and nflverse's
   weekly rosters say which week he went on it. No documented source says when he will

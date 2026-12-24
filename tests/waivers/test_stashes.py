@@ -95,6 +95,32 @@ def test_the_open_spots_go_first() -> None:
     ]
 
 
+def test_each_move_is_counted_with_the_moves_above_it_made() -> None:
+    star, good = player("Star", "WR", 8.0), player("Good", "WR", 8.0)
+    mine = (worth(PASSER, 300.0), worth(STARTER, 40.0), worth(SCRUB, 0.0))
+
+    # Star for Starter and Good for Scrub would show 60 and 50, but the two together add 10
+    # to Star for Scrub: Good for Starter, with move 1 made.
+    assert moves(find([worth(star, 100.0), worth(good, 50.0)], mine=mine)) == [
+        ("Star", "Scrub", 100.0)
+    ]
+    # Star for Scrub and Fair into the open spot would show 80 and 30, and add 10 the same way.
+    fair, kept = player("Fair", "WR", 8.0), team_lineup([("QB", PASSER)], [SCRUB])
+    found = [worth(star, 100.0), worth(fair, 30.0)]
+    mine = (worth(PASSER, 300.0), worth(SCRUB, 20.0))
+    assert moves(find(found, kept, mine, open_spots=1)) == [("Star", None, 100.0)]
+
+
+def test_more_moves_of_the_margin_each_are_not_listed_for_less_in_all() -> None:
+    star, weak = player("Star", "WR", 8.0), player("Weak", "WR", 8.0)
+    mine = (worth(PASSER, 300.0), worth(STARTER, 80.0), worth(SCRUB, 0.0))
+
+    # Star for Starter and Weak for Scrub would show 20 each, 40 in all.
+    assert moves(find([worth(star, 100.0), worth(weak, 20.0)], mine=mine)) == [
+        ("Star", "Scrub", 100.0)
+    ]
+
+
 def test_no_more_moves_are_listed_than_during_the_season() -> None:
     advice = find(free(MAX_TARGETS + 2), open_spots=MAX_TARGETS + 2)
 
