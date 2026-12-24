@@ -317,22 +317,25 @@ What the baseline leaves out:
   - How far week 1's projections miss was measured on 2026-12-24
     ([#247](https://github.com/JustinGOrefice/SportsTools/issues/247)), and its confidence
     figures need no change. Each spread is the typical miss of weeks 4 and later, which week
-    1 borrows. `scripts/week_one_spread.py` replays nflverse's 2013 to 2026 seasons with the
-    backtest's code, 14 of each week before week 4 and 199 later weeks, for both sources
+    1 borrows. `scripts/week_one_spread.py` replays nflverse's 2014 to 2026 seasons with the
+    backtest's code, 13 of each week before week 4 and 185 later weeks, for both sources
     under no points, half a point and a full point for each reception, with nflverse's own
-    ids standing in for DynastyProcess's table:
+    ids standing in for DynastyProcess's table. It starts in 2014 so that every week 1 has
+    last season's snap counts behind it, which the usage model reads: nflverse has them from
+    2013.
 
     | Week | Start/sit calls: best-fitting multiple of the spreads shown | Players: miss over spread, against weeks 4 and later |
     |------|------|------|
-    | 1 | 0.89 to 0.99, every range reaching 1.00; right 0.2 to 1.2 percentage points more often than stated | 0.99 to 1.03, every range holding 1 |
-    | 2 | 1.01 to 1.06, every range holding 1 | 0.98 to 1.00, every range holding 1 |
-    | 3 | 1.05 to 1.13, every range holding 1 | 1.02 to 1.06; with a full point for each reception 1.05, ranges 1.01 to 1.09 |
+    | 1 | 0.88 to 0.97, every range reaching 1.00 but the baseline's with a full point for each reception, 0.79 to 0.99; right 0.3 to 1.3 percentage points more often than stated | 0.98 to 1.03, every range holding 1 |
+    | 2 | 1.00 to 1.07, every range holding 1 | 0.98 to 1.00, every range holding 1 |
+    | 3 | 1.08 to 1.15, every range holding 1 | 1.02 to 1.06; with a full point for each reception 1.05 with the model and 1.06 with the baseline, ranges 1.01 to 1.09 and 1.02 to 1.09 |
 
-    With the usage model and half a point for each reception, week 1's 23,520 calls stated
-    61.0% and were right 62.1% of the time (± 1.3), and its 2,943 players projected for 5
-    points or more missed, for their spread, 1.024 times as far as the later weeks' (0.98 to
-    1.07). Week 3 leans the other way under a full point for each reception, but its calls
-    still fit the spreads shown, so no week has a setting of its own. A rookie has no
+    With the usage model and half a point for each reception, week 1's 21,840 calls stated
+    60.8% and were right 61.9% of the time (± 1.4), and its 2,751 players projected for 5
+    points or more missed, for their spread, 1.018 times as far as the later weeks' (0.97 to
+    1.06). Under a full point for each reception, week 1's calls with the baseline would fit
+    spreads a little narrower and week 3's players lean the other way, but in each the other
+    measure still fits the spreads shown, so no week has a setting of its own. A rookie has no
     projection in week 1, so none is counted. The script is to be run again once 2027's
     regular season is played: a season counts in a week's ratio only with its later weeks.
 

@@ -2797,7 +2797,7 @@ Projections against results, for players projected for 5 points or more
   nflverse's statistics, no league of yours, and prints only totals:
 
   ```bash
-  uv run python scripts/week_one_spread.py                       # both sources, 2013 to the last season
+  uv run python scripts/week_one_spread.py                       # both sources, 2014 to the last season
   uv run python scripts/week_one_spread.py --first 2020 --sources model --ppr 0.5
   ```
 
@@ -2805,8 +2805,10 @@ Projections against results, for players projected for 5 points or more
   made-up leagues stated, how often they were right and the multiple of the spreads shown
   that fits them, and for players projected for `--min-points` or more their typical miss
   over the spread shown, with that figure over the later weeks' and a 95% range from
-  drawing the seasons again. On 2026-12-24, over 2013 to 2026, week 1's spreads were as
-  honest as the later weeks', and no week has a setting of its own.
+  drawing the seasons again. It starts in 2014, the first season whose week 1 has last
+  season's snap counts behind it for the usage model. On 2026-12-24, over 2014 to 2026,
+  week 1's spreads were about as honest as the later weeks', and no week has a setting of
+  its own.
 - **The gaps behind the confident calls.** A call is confident when the starter is
   projected well ahead of the other player. For the calls stated at 80% or more, the
   backtest compares that projected gap with the gap the two players finished with. When
