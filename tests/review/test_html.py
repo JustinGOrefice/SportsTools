@@ -147,7 +147,7 @@ def test_a_keeper_league_s_draft_ends_with_its_note(
 
     _, html = write(tmp_path, capsys, ["draft"], sleeper, waiver_dataset())
 
-    assert f'<p class="soft">{draft_report.KEEPER_NOTE}</p></section>' in html
+    assert f'<p class="soft">{draft_report.LATER_KEEPER_NOTE}</p></section>' in html
 
 
 def test_the_trades_page_says_what_the_command_says(
@@ -158,7 +158,11 @@ def test_the_trades_page_says_what_the_command_says(
     page = Page(html)
     assert "<h4>You got</h4>" in html
     assert "<h4>You gave up</h4>" in html
-    assert ["Wire Wonder (WR)", "24.00", "2 of 14", "266.00"] in page.rows
+    # The last column is the worth today, by the projections the settings name.
+    assert ["Wire Wonder (WR)", "24.00", "2 of 14", "266.00"] in [row[:4] for row in page.rows]
+    assert ["Player", "In the lineup", "Weeks started", "Since the trade", "Worth today"] in (
+        page.rows
+    )
     # What a page shows is escaped.
     assert "Rival Manager&#x27;s 2027 round 2 pick" in html
     says_what_the_command_says(page, out)
