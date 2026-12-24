@@ -1,6 +1,11 @@
 import pytest
 
-from sportstools.waivers.cover import MISS_CHANCES, chances_label, miss_chance
+from sportstools.waivers.cover import (
+    KICKER_MISS_CHANCES,
+    MISS_CHANCES,
+    chances_label,
+    miss_chance,
+)
 
 
 @pytest.mark.parametrize(
@@ -12,8 +17,28 @@ def test_the_chance_to_miss_a_game_rises_with_the_weeks_ahead(ahead: int, chance
 
 
 def test_the_chances_never_fall_further_ahead() -> None:
-    assert list(MISS_CHANCES) == sorted(MISS_CHANCES)
-    assert all(0.0 < chance < 1.0 for chance in MISS_CHANCES)
+    for chances in (MISS_CHANCES, KICKER_MISS_CHANCES):
+        assert list(chances) == sorted(chances)
+        assert all(0.0 < chance < 1.0 for chance in chances)
+    assert len(KICKER_MISS_CHANCES) == len(MISS_CHANCES)
+
+
+@pytest.mark.parametrize(
+    ("position", "ahead", "chance"),
+    [
+        ("K", 1, 0.014),
+        ("K", 14, 0.122),
+        ("K", 20, KICKER_MISS_CHANCES[-1]),
+        ("K", 0, 0.0),
+        ("QB", 1, 0.055),
+        ("DEF", 3, 0.0),
+        ("LB", 3, 0.0),
+    ],
+)
+def test_the_chance_is_a_kicker_s_for_a_kicker_and_none_for_a_defense(
+    position: str, ahead: int, chance: float
+) -> None:
+    assert miss_chance(ahead, position) == chance
 
 
 @pytest.mark.parametrize(
@@ -29,3 +54,7 @@ def test_the_chances_never_fall_further_ahead() -> None:
 )
 def test_the_chances_are_named_for_the_weeks_shown(weeks: list[int], label: str) -> None:
     assert chances_label(15, weeks) == label
+
+
+def test_a_kicker_s_chances_are_named_for_a_kicker() -> None:
+    assert chances_label(15, [15, 16, 17], "K") == "1% in week 16, rising to 3% by week 17"

@@ -31,8 +31,19 @@ same later week from 2021 to 2025, the chances fitted on 2012 to 2020, squared, 
 30,499 to have both missed it, and 27,873 did: 9% fewer, about what the 3% fewer single
 absences give squared, so two absences are counted as unrelated.
 
-Kickers, defenses and defensive players were not measured, so no chance is counted for
-them, and a bench player at those positions is worth nothing as cover.
+A kicker's chance was measured the same way (#260), with the kickers ranked among the 12
+starters by Sleeper's default kicking points, and a game missed when he had no
+special-teams snap in it. From 2013 to 2025 (nflverse has no kickers' snaps for 2012),
+over 13,419 later games, kickers missed 658, about 38% as often as the other positions
+would have. The share moves a great deal from season to season, from 0.3% of the later
+games in 2014 to 14% in 2024, and recent seasons ran above it: fitted on 2013 to 2020, it
+expected 156 of the later games in 2021 to 2025 to be missed, and 408 were. The owner
+chose on 2026-12-24 to count kickers at the share over every season together, which
+likely counts them a little low.
+
+A team's defense always plays, so it has no chance of missing a game, and a second
+defense is worth nothing as cover. Defensive players were not measured, so no chance is
+counted for them either.
 """
 
 from collections.abc import Sequence
@@ -57,24 +68,48 @@ MISS_CHANCES = (
     0.265,
 )
 
+# The same for a kicker: a week ahead first, the last for any week further ahead.
+KICKER_MISS_CHANCES = (
+    0.014,
+    0.027,
+    0.036,
+    0.046,
+    0.047,
+    0.051,
+    0.055,
+    0.061,
+    0.066,
+    0.067,
+    0.092,
+    0.104,
+    0.116,
+    0.122,
+)
+
 # The positions the chance was measured for.
-COVERED_POSITIONS = frozenset({"QB", "RB", "WR", "TE"})
+COVERED_POSITIONS = frozenset({"QB", "RB", "WR", "TE", "K"})
 
 
-def miss_chance(ahead: int) -> float:
-    """The chance a starter misses a game `ahead` weeks from this one: none this week."""
-    if ahead <= 0:
+def miss_chance(ahead: int, position: str | None = None) -> float:
+    """The chance a starter misses a game `ahead` weeks from this one: none this week.
+
+    It is a kicker's for `position` K, and none for a position that was not measured, such
+    as a defense. With no position given it is that of the other positions measured.
+    """
+    if ahead <= 0 or (position is not None and position not in COVERED_POSITIONS):
         return 0.0
-    return MISS_CHANCES[min(ahead, len(MISS_CHANCES)) - 1]
+    chances = KICKER_MISS_CHANCES if position == "K" else MISS_CHANCES
+    return chances[min(ahead, len(chances)) - 1]
 
 
-def chances_label(this_week: int, weeks: Sequence[int]) -> str:
+def chances_label(this_week: int, weeks: Sequence[int], position: str | None = None) -> str:
     """The chance a starter misses a game, over the weeks shown after `this_week`, for a
-    reason."""
+    reason: a kicker's for `position` K."""
     later = [week for week in weeks if week > this_week]
     if not later:
         return ""
-    first, last = miss_chance(later[0] - this_week), miss_chance(later[-1] - this_week)
+    first = miss_chance(later[0] - this_week, position)
+    last = miss_chance(later[-1] - this_week, position)
     if first == last:
         return f"{first:.0%} a game"
     return f"{first:.0%} in week {later[0]}, rising to {last:.0%} by week {later[-1]}"

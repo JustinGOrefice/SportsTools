@@ -25,6 +25,11 @@ the regular season in which his team has a game, he missed it when nflverse's sn
 have no offensive snap for him, whatever the reason: an injury, an illness, a suspension or
 a benching. Week 18 is left out, since fantasy seasons end before it.
 
+Kickers are measured the same way (#260), ranked by Sleeper's default kicking points,
+with a game missed when he had no special-teams snap in it. nflverse has no kickers' snaps
+for 2012, so their chances rest on 2013 on. It prints their games missed beside the other
+positions' chances, and beside those chances times a factor fitted on the first seasons.
+
 It also checks, on the seasons held out, that two starters miss the same later week about
 as often as the chance squared, as `waivers` counts two absences (#259): it counts the
 pairs of starters expected to play at a week whose teams play a later week, and the pairs
@@ -50,10 +55,25 @@ from sportstools.projections.nflverse import (
     stat_line,
 )
 from sportstools.values.ages import HALF_PPR
-from sportstools.waivers.cover import MISS_CHANCES
+from sportstools.waivers.cover import KICKER_MISS_CHANCES, MISS_CHANCES
 
 # How many starters a league of 12 teams has at each position, as in backtest_stash.py.
-STARTERS: Mapping[str, int] = {"QB": 12, "RB": 30, "WR": 42, "TE": 12}
+STARTERS: Mapping[str, int] = {"QB": 12, "RB": 30, "WR": 42, "TE": 12, "K": 12}
+
+# The positions whose chances `MISS_CHANCES` holds, measured together.
+SKILL = ("QB", "RB", "WR", "TE")
+
+# Sleeper's default points for a kicker's field goal by its distance, in nflverse's
+# buckets, and for an extra point. A miss of either costs a point. Only used to rank them.
+FIELD_GOALS: Mapping[str, float] = {
+    "fg_made_0_19": 3.0,
+    "fg_made_20_29": 3.0,
+    "fg_made_30_39": 3.0,
+    "fg_made_40_49": 4.0,
+    "fg_made_50_59": 5.0,
+    "fg_made_60_": 5.0,
+}
+KICKING_COLUMNS = (*FIELD_GOALS, "fg_missed", "pat_made", "pat_missed")
 
 # The fewest games a player needs before he is ranked.
 FEWEST_GAMES = 3
@@ -113,6 +133,37 @@ def _listed_out(rows: Iterable[Mapping[str, object]]) -> dict[tuple[int, int], f
     return {when: frozenset(ids) for when, ids in found.items()}
 
 
+def kicker_points(row: Mapping[str, object]) -> float:
+    """A kicker's points in a game, by Sleeper's default scoring."""
+
+    def number(column: str) -> float:
+        value = row.get(column)
+        return float(value) if isinstance(value, int | float) else 0.0
+
+    made = sum(points * number(column) for column, points in FIELD_GOALS.items())
+    return made + number("pat_made") - number("fg_missed") - number("pat_missed")
+
+
+def kicked(
+    snap_rows: Iterable[Mapping[str, object]], player_rows: Iterable[Mapping[str, object]]
+) -> dict[tuple[int, int], set[str]]:
+    """The players with a special-teams snap in each regular-season game, by season and
+    week: how a kicker is known to have played."""
+    ids = {
+        str(row["pfr_id"]).strip(): str(row["gsis_id"]).strip()
+        for row in player_rows
+        if isinstance(row.get("pfr_id"), str) and isinstance(row.get("gsis_id"), str)
+    }
+    found: defaultdict[tuple[int, int], set[str]] = defaultdict(set)
+    for row in snap_rows:
+        gsis_id = ids.get(str(row.get("pfr_player_id")))
+        snaps = row.get("st_snaps")
+        regular = row.get("game_type") == "REG"
+        if gsis_id and regular and isinstance(snaps, int | float) and snaps > 0:
+            found[(int(float(str(row["season"]))), int(float(str(row["week"]))))].add(gsis_id)
+    return found
+
+
 def load(first: int, last: int, cache_dir: Path) -> Seasons:
     """The seasons from `first` to `last`, from nflverse."""
     import nflreadpy  # noqa: PLC0415 - slow to load
@@ -120,7 +171,9 @@ def load(first: int, last: int, cache_dir: Path) -> Seasons:
 
     update_config(cache_mode="filesystem", cache_dir=cache_dir)
     seasons = list(range(first, last + 1))
-    stats = nflreadpy.load_player_stats(seasons).select(STAT_FRAME_COLUMNS)
+    stats = nflreadpy.load_player_stats(seasons).select(
+        list(dict.fromkeys((*STAT_FRAME_COLUMNS, *KICKING_COLUMNS)))
+    )
     points: defaultdict[tuple[str, int], dict[int, float]] = defaultdict(dict)
     positions: dict[str, str] = {}
     teams: dict[tuple[str, int, int], str] = {}
@@ -131,15 +184,19 @@ def load(first: int, last: int, cache_dir: Path) -> Seasons:
             continue
         player, season, week = str(row["player_id"]), int(row["season"]), int(row["week"])
         positions[player] = position
-        points[(player, season)][week] = HALF_PPR.points(stat_line(row, position))
+        points[(player, season)][week] = (
+            kicker_points(row) if position == "K" else HALF_PPR.points(stat_line(row, position))
+        )
         teams[(player, season, week)] = team_name(row.get("team"))
-    snaps = nflreadpy.load_snap_counts(seasons).select(SNAP_COLUMNS)
+    snaps = nflreadpy.load_snap_counts(seasons).select((*SNAP_COLUMNS, "st_snaps"))
     players = nflreadpy.load_players().select(PLAYER_COLUMNS)
     shares = snap_shares(snaps.iter_rows(named=True), players.iter_rows(named=True))
     played: defaultdict[tuple[int, int], set[str]] = defaultdict(set)
     for (player, season, week), share in shares.items():
-        if share > 0:
+        if share > 0 and positions.get(player) != "K":
             played[(season, week)].add(player)
+    for when, ids in kicked(snaps.iter_rows(named=True), players.iter_rows(named=True)).items():
+        played[when] |= {player for player in ids if positions.get(player) == "K"}
     schedule = nflreadpy.load_schedules(seasons).select(SCHEDULE_COLUMNS)
     return Seasons(
         points,
@@ -224,8 +281,9 @@ def together(seasons: Seasons, years: Iterable[int], found: Pairs) -> None:
             out = seasons.listed_out.get((season, week), frozenset())
             expected = [
                 (player, team)
-                for player, _ in starters(seasons, season, week)
-                if player in played
+                for player, position in starters(seasons, season, week)
+                if position in SKILL
+                and player in played
                 and player not in out
                 and (team := seasons.teams.get((player, season, week))) is not None
             ]
@@ -299,6 +357,27 @@ def check(tallies: Mapping[str, Tally], fitted: Mapping[int, float]) -> None:
     print()
 
 
+def kickers(fitted: Tally, held_out: Tally, chances: Mapping[int, float]) -> None:
+    """Kickers' games missed beside the other positions' chances, and beside those chances
+    times a factor fitted on the first seasons (#260)."""
+
+    def expected(found: Tally) -> float:
+        return sum(chance(chances, ahead) * games for ahead, games in found.games.items())
+
+    factor = sum(fitted.missed.values()) / expected(fitted)
+    missed = sum(held_out.missed.values())
+    print(f"Kickers fitted: missed {sum(fitted.missed.values())} of {sum(fitted.games.values())}")
+    print(
+        f"Kickers fitted: expected {expected(fitted):.0f} at the other chances, factor {factor:.3f}"
+    )
+    print(
+        f"Kickers held out: missed {missed} of {sum(held_out.games.values())}, expected "
+        f"{expected(held_out):.0f} at the other chances, {factor * expected(held_out):.0f} "
+        "with the factor"
+    )
+    print()
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--first", type=int, default=SNAP_FIRST_SEASON)
@@ -313,24 +392,30 @@ def main(argv: Sequence[str] | None = None) -> None:
     held_out = {position: Tally.empty() for position in STARTERS}
     tally(seasons, range(args.first, args.held_out_from), fitted)
     tally(seasons, range(args.held_out_from, args.last + 1), held_out)
+    skill = {position: fitted[position] for position in SKILL}
     print_table(f"Fitted on {args.first} to {args.held_out_from - 1}", fitted)
     print_table(f"Held out, {args.held_out_from} to {args.last}", held_out)
     print("Held out, games missed beside the chances fitted on the seasons before:")
-    check(held_out, shares(fitted))
+    check(held_out, shares(skill))
+    kickers(fitted["K"], held_out["K"], shares(skill))
     every = {position: Tally.empty() for position in STARTERS}
     for position in STARTERS:
         for found in (fitted[position], held_out[position]):
             for ahead, games in found.games.items():
                 every[position].games[ahead] += games
                 every[position].missed[ahead] += found.missed[ahead]
-    kept = shares(every)
+    kept = shares({position: every[position] for position in SKILL})
     pairs = Pairs.empty()
     together(seasons, range(args.held_out_from, args.last + 1), pairs)
     print("Held out, two starters missing the same later week beside the chances squared:")
-    check_together(pairs, shares(fitted))
+    check_together(pairs, shares(skill))
     print(f"Fitted on {args.first} to {args.last}, the chances to keep:")
     print(", ".join(f"{value:.3f}" for value in kept.values()))
     print(f"Kept now: {', '.join(f'{value:.3f}' for value in MISS_CHANCES)}")
+    kicked = shares({"K": every["K"]})
+    print(f"Kickers, {args.first} to {args.last}, the chances to keep:")
+    print(", ".join(f"{value:.3f}" for value in kicked.values()))
+    print(f"Kept now: {', '.join(f'{value:.3f}' for value in KICKER_MISS_CHANCES)}")
 
 
 if __name__ == "__main__":
