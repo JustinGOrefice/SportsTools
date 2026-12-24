@@ -613,6 +613,51 @@ def test_a_player_projected_from_betting_lines_is_never_the_drop() -> None:
     assert targets(advice) == [("Wire", "Depth")]
 
 
+def test_a_gain_that_rests_on_a_starter_from_betting_lines_says_so() -> None:
+    # The rookie starts in week 1 on his lines, and the free agent pushes him out.
+    rookie, scrub = lined("Rookie", "WR", 8.0), player("Scrub", "WR", 1.0)
+    wire = player("Wire", "WR", 15.0)
+
+    advice = find_targets(
+        one_receiver_team(rookie, [scrub]),
+        ["Wire"],
+        weeks([rookie, scrub, wire], [unlined(rookie), next_week(scrub), next_week(wire)]),
+        BEFORE,
+    )
+
+    assert targets(advice) == [("Wire", "Scrub")]
+    target = advice.targets[0]
+    assert [week.lined for week in target.weeks] == [("Rookie",), ()]
+    assert target.reasons[:2] == (
+        f"Week {WEEK}: starts at WR for a projected 15.0 points, and Rookie leaves your lineup "
+        "(+7.0, with Rookie from betting lines).",
+        "Dropping Scrub costs your lineup nothing in these weeks.",
+    )
+    # The target's own projection is not from betting lines.
+    assert not any(LINES_REASON in reason for reason in target.reasons)
+
+
+def test_a_loss_that_rests_on_a_bench_player_from_betting_lines_says_so() -> None:
+    # The free agent is on a bye in week 1, so dropping the starter for him lets the bench
+    # rookie in on his lines.
+    starter, rookie = player("Starter", "WR", 6.0), lined("Rookie", "WR", 5.0)
+    wire = player("Wire", "WR", 15.0)
+
+    advice = find_targets(
+        one_receiver_team(starter, [rookie]),
+        ["Wire"],
+        weeks([starter, rookie, bye(wire)], [next_week(starter), unlined(rookie), wire]),
+        BEFORE,
+    )
+
+    assert targets(advice) == [("Wire", "Starter")]
+    assert advice.targets[0].reasons[:2] == (
+        f"Week {WEEK}: your lineup loses 1.0 points without Starter, with Rookie from betting "
+        "lines.",
+        f"Week {WEEK + 1}: starts at WR for a projected 15.0 points, in place of Starter (+9.0).",
+    )
+
+
 def test_in_a_dynasty_league_a_player_from_betting_lines_is_never_the_drop() -> None:
     starter, depth = player("Starter", "WR", 8.0), player("Depth", "WR", 3.0)
     rookie = lined("Rookie", "WR", 4.0)

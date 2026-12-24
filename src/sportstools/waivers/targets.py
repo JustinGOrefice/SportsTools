@@ -70,7 +70,7 @@ from sportstools.lineup.advice import (
 )
 from sportstools.lineup.confidence import chance_to_outscore, is_coin_flip
 from sportstools.projections.models import Schedule
-from sportstools.projections.outlook import SHORT_TERM, PlayerOutlook
+from sportstools.projections.outlook import SHORT_TERM, PlayerOutlook, joined
 from sportstools.sleeper.lineup import LineupPlayer, LineupSlot, TeamLineup
 from sportstools.values.worth import healed
 from sportstools.waivers.returns import Return
@@ -128,6 +128,9 @@ class WeekGain:
     leaver: PlayerOutlook | None
     # The variance of `gain`: the squared spreads of the players who enter or leave.
     variance: float
+    # The names of the players other than the target who enter or leave and are projected
+    # from the betting lines on their week-1 game, which `gain` rests on too.
+    lined: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -465,6 +468,11 @@ def _week_gain(
         points=now[move.add].expected if index is not None else None,
         leaver=leaver,
         variance=sum((candidate.outlook.spread or 0.0) ** 2 for candidate in changed),
+        lined=tuple(
+            candidate.name
+            for candidate in changed
+            if candidate.player_id != move.add and candidate.outlook.lines is not None
+        ),
     )
 
 
@@ -899,16 +907,20 @@ class _Roster:
 def _week_reason(week: WeekGain, drop: Candidate | None) -> str | None:
     if week.gain == 0:
         return None
+    # The points also rest on anyone else who comes in or goes out projected from betting
+    # lines, as a start/sit change says (`lineup.report.describe_change`).
+    lined = f", with {joined(week.lined)} from betting lines" if week.lined else ""
     if week.slot is None:
         # Only a drop who would have started can cost points in a week the target sits.
         name = drop.name if drop else "the player dropped"
-        return f"Week {week.week}: your lineup loses {-week.gain:.1f} points without {name}."
+        return f"Week {week.week}: your lineup loses {-week.gain:.1f} points without {name}{lined}."
     start = f"Week {week.week}: starts at {week.slot} for a projected {week.points:.1f} points"
+    gain = f"({week.gain:+.1f}{lined})"
     if week.leaver is None:
-        return f"{start}, in a slot that would be empty ({week.gain:+.1f})."
+        return f"{start}, in a slot that would be empty {gain}."
     if drop is not None and week.leaver.player_id == drop.player_id:
-        return f"{start}, in place of {week.leaver.name} ({week.gain:+.1f})."
-    return f"{start}, and {week.leaver.name} leaves your lineup ({week.gain:+.1f})."
+        return f"{start}, in place of {week.leaver.name} {gain}."
+    return f"{start}, and {week.leaver.name} leaves your lineup {gain}."
 
 
 @dataclass(frozen=True)

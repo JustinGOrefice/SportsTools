@@ -1,8 +1,18 @@
 from typing import Any
 
 from sportstools.lineup import alerts
-from sportstools.lineup.advice import Change
-from sportstools.lineup.matchup import Basis, Counted, Entry, MatchupOutlook, OtherWeek, Side, Swap
+from sportstools.lineup.advice import Change, advise
+from sportstools.lineup.matchup import (
+    Basis,
+    Counted,
+    Entry,
+    MatchupOutlook,
+    OtherWeek,
+    Side,
+    Swap,
+    assess,
+    side,
+)
 from sportstools.lineup.matchup_report import (
     BEST_ALREADY,
     FAVOURITE,
@@ -90,6 +100,53 @@ def test_an_underdog_is_told_why_a_riskier_player_helps() -> None:
             "points, against 3.0."
         ),
     ]
+
+
+def test_a_swap_to_a_bench_player_from_betting_lines_says_so_and_names_his_range() -> None:
+    steady = player("Steady", "RB", 12.0, team="KC", opponent="DAL", spread=3.0)
+    rookie = player(
+        "Risky Rookie", "RB", 11.0, team="DET", opponent="GB", spread=12.0, lines=LINES, games=0
+    )
+    passer = player("Passer", "QB", 15.0, team="MIA", opponent="BUF", spread=4.0)
+    lineup = team_lineup([("QB", passer), ("RB", steady)], [rookie])
+    advice = advise(lineup, {found.player_id: found for found in (steady, rookie, passer)}, BEFORE)
+    mine = side("Synthetic Squad", [("QB", passer), ("RB", steady)], BEFORE, {})
+    rival = side(
+        "Rival Squad",
+        [
+            ("QB", player("Other", "QB", 25.0, team="SEA", opponent="NYJ", spread=3.0)),
+            ("RB", player("Their Back", "RB", 14.0, team="NYJ", opponent="SEA", spread=3.0)),
+        ],
+        BEFORE,
+        {},
+    )
+
+    outlook = assess(mine, advice, rival, BEFORE, {})
+
+    # He is in neither lineup the cautions name, so the swap itself says what he rests on.
+    assert [swap.start.name for swap in outlook.swaps] == ["Risky Rookie"]
+    assert cautions(outlook, median=False) == []
+    assert risk(outlook)[1].endswith(
+        "his projection typically misses by 12.0 points, against 3.0. Risky Rookie is "
+        "projected from betting lines, not checked on past seasons, and his ± range is the "
+        "usual one for his position and projection size, measured on other projections."
+    )
+
+
+def test_a_swap_between_two_players_from_betting_lines_names_both() -> None:
+    swap = Swap(
+        player("Wild Rookie", "WR", 9.0, spread=11.0, lines=LINES),
+        player("Calm Rookie", "WR", 10.0, spread=4.0, lines=LINES),
+        "WR",
+        1.0,
+        0.2,
+    )
+
+    assert describe_swap(swap, 0.1).endswith(
+        "against 4.0. Wild Rookie and Calm Rookie are projected from betting lines, not checked "
+        "on past seasons, and their ± ranges are the usual ones for their positions and "
+        "projection sizes, measured on other projections."
+    )
 
 
 def test_a_favourite_is_told_a_steadier_score_helps() -> None:

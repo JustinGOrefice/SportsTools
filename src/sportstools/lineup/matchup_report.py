@@ -26,6 +26,7 @@ from sportstools.lineup.matchup import (
 from sportstools.lineup.report import describe, describe_change, opponent, percent
 from sportstools.places import COMMANDS, Places, capital
 from sportstools.projections.nflverse import ATTRIBUTION
+from sportstools.projections.outlook import joined
 from sportstools.sleeper.lineup import LeagueLineup
 
 SLOT_WIDTH = 12
@@ -275,18 +276,37 @@ def headline(outlook: MatchupOutlook) -> list[str]:
 
 
 def describe_swap(swap: Swap, chance: float) -> str:
-    """A swap that raises the chance to win, and what it costs."""
+    """A swap that raises the chance to win, and what it costs.
+
+    Either player may be projected from the betting lines on his week-1 game, and the bench
+    player is in neither lineup the cautions name, so the swap says so itself, with his ±
+    range, which the chance rests on.
+    """
     cost = (
         f"gives up {swap.cost:.1f} expected points"
         if swap.cost >= 0.05  # noqa: PLR2004 - what rounds to 0.1 points or more
         else "gives up no expected points"
     )
-    return (
+    text = (
         f"Starting {describe(swap.start)} in place of {swap.sit.name} at {swap.slot} {cost} "
         f"and raises the chance to win from {percent(chance)} to {percent(swap.chance)}: his "
         f"projection typically misses by {swap.start.spread or 0.0:.1f} points, against "
         f"{swap.sit.spread or 0.0:.1f}."
     )
+    lined = [player.name for player in (swap.start, swap.sit) if player.lines is not None]
+    if len(lined) == 1:
+        text += (
+            f" {lined[0]} is projected from betting lines, not checked on past seasons, and his "
+            "± range is the usual one for his position and projection size, measured on other "
+            "projections."
+        )
+    elif lined:
+        text += (
+            f" {joined(lined)} are projected from betting lines, not checked on past seasons, "
+            "and their ± ranges are the usual ones for their positions and projection sizes, "
+            "measured on other projections."
+        )
+    return text
 
 
 def locked(outlook: MatchupOutlook) -> str | None:
