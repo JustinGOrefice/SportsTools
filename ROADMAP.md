@@ -1343,6 +1343,56 @@ values go by:
   played.
 - After week 18 the command and the tab say that the regular season is over, as before.
 
+That stash list was then withdrawn, because it suggested moves that Sleeper does not keep
+([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)). Sleeper's help page "Waivers
+for the offseason" says that a league's offseason starts once its championship ends, that a
+move made after the championship and before the league is moved on to the next season does not
+carry over, and that once the next season's rookie or supplemental draft is scheduled, moves
+before it need "Allow Moves Pre-Draft" turned on.
+
+On 2026-12-24 the owner was first asked whether the week-18 list should show a longer set of
+stash moves when it adds more in all, even where each extra move adds less than 17 points. The
+owner answered "waivers close before the season ends, this question needs to be reevaluated".
+The question was asked again with that help page, and with the note that #241 lists up to five
+stashes after a dynasty league's last playoff week, so it suggests moves that can't be made or
+won't last:
+
+- **A. Follow Sleeper's rules.** Once the championship is over, waivers say moves are closed
+  until the next season's league opens them. Once the renewed league allows moves (before the
+  draft if it allows that, otherwise after it), waivers list stashes there, counting only later
+  seasons until week 1.
+- **B. Keep the list as now,** as a plan for when moves open again.
+
+The owner answered A. That answer replaces the first question, so the stashes keep the rule
+they had: each move has to add at least 17 points with the moves above it made. What was
+built:
+
+- Once a league's championship is over, `waivers` and the Waivers tab suggest no move in it,
+  whatever kind of league it is. They say that Sleeper does not carry a move made before the
+  league is renewed into the next season, and that moves open again in the next season's
+  league. Between seasons the command says so of each league not renewed yet when the owner
+  has a dynasty league, and the tab of a dynasty league not renewed yet says so too.
+- A dynasty league renewed for the next season lists up to five stashes, counting the seasons
+  from the next one on, as its values do then, until that season has a week 1. The Waivers tab
+  then has no week to pick. No bid is suggested, because a bid goes by the points a move adds in
+  a season's weeks.
+- Sleeper's API does not say which setting is "Allow Moves Pre-Draft". Neither of the settings
+  `offseason_adds` and `disable_adds` is documented, and in the 14 leagues of the owner's kept
+  in the local cache, from 2021 to 2026, both are 0. In the owner's dynasty league no free-agent
+  add or waiver claim went through from its renewal to the last pick of its rookie draft in
+  2024, 2025 and 2026, while drops and trades did, and the first add came within two minutes of
+  that pick. So a renewed dynasty league whose draft of the new season is not over, and whose
+  `offseason_adds` is 0, gets no move and the line that adds open after the draft, as long as
+  the new season has not begun. With any other value the moves are listed, with a line that
+  they may have to wait for the draft. A league with no draft of the new season listed is not
+  held back.
+
+Claude chose these details: reading Sleeper's league status "complete" as a championship that
+is over, which values and trades do not do; saying it of every kind of league; taking
+`offseason_adds` 0 as closed and any other value as unknown, on one league's history; and
+giving `waivers --html` between seasons the answer `start-sit --html` gets, since that page has
+the start/sit calls.
+
 The Settings page's own install button did not show that evening, though Chrome offered the
 install from the address bar ([#69](https://github.com/JustinGOrefice/SportsTools/issues/69)).
 What held it back that evening was not pinned down. Chrome's rule that held a page's offer

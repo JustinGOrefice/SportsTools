@@ -517,8 +517,13 @@ class Engine:
     def waivers(
         self, league_id: str, week: int | None = None, *, refresh: bool = False
     ) -> WaiverWeek:
-        """The waiver targets for one league."""
-        with self._week(week, refresh, league_id) as (context, lineups, weeks):
+        """The waiver targets for one league.
+
+        Between seasons a dynasty league with no week to look at goes on, as `waivers` does:
+        once its championship is over it says that moves wait for the renewed league, and the
+        renewed league lists stashes for the seasons to come.
+        """
+        with self._week(week, refresh, league_id, later=True) as (context, lineups, weeks):
             return WaiverWeek(waiver_targets(context, lineups, WEB_APP), weeks)
 
     def matchup(

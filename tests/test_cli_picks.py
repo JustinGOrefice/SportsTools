@@ -215,14 +215,14 @@ def test_only_a_dynasty_league_has_picks(run: Run) -> None:
 
 @pytest.mark.parametrize("over", [False, True], ids=["in season", "its season over"])
 def test_the_waiver_wire_reads_no_picks(run: Run, over: bool) -> None:
-    """Nor do the stashes it lists once the league's playoffs have ended."""
+    """Nor does it once the league's playoffs have ended, when it suggests no move."""
     fake = everlasting(WEEK_18 if over else WEEK_17)
     if over:
         run.now, run.data = datetime(2027, 1, 7, 12, tzinfo=UTC), season_dataset(17)
 
     out = run(fake, "waivers", *DYNASTY)
 
-    assert ("A move now counts only the seasons after it." in out) == over
+    assert ("No move is suggested: Sleeper does not carry a move" in out) == over
     assert "rookie pick" not in out.casefold()
     assert not [path for path in fake.requests if "traded_picks" in path]
 

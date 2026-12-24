@@ -148,9 +148,10 @@ export interface Waivers {
 export interface WaiversPage {
   league: League;
   season: number;
-  week: number;
+  /** Null between seasons, in a league with no week to look at. */
+  week: number | null;
   weeks: number[];
-  current_week: number;
+  current_week: number | null;
   waivers: Waivers | null;
   notes: string[];
 }

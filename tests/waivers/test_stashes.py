@@ -1,4 +1,5 @@
-"""The stashes suggested once a dynasty league's season is over. The players are made up."""
+"""The stashes suggested between seasons in a dynasty league renewed for the next one. The
+players are made up."""
 
 from collections.abc import Sequence
 from dataclasses import replace
@@ -27,7 +28,9 @@ from tests.fakes import league_json
 from tests.lineup.builders import player, team_lineup
 
 DYNASTY = League.model_validate(league_json(settings={"type": 2}))
-OVER = "This league's season is over."
+COUNTED = "the seasons from 2027 on"
+OVER = f"The 2026 season is over, so a move counts only {COUNTED}."
+CAUTION = "The league's 2027 draft is not over."
 
 PASSER, STARTER = player("Passer", "QB", 20.0), player("Starter", "WR", 12.0)
 SCRUB, HURT = player("Scrub", "WR", 2.0), player("Hurt", "RB", 9.0)
@@ -60,7 +63,9 @@ def find(
 ) -> WaiverAdvice:
     values = LeagueValues((), 2, (*mine, *found), {}, True, None, Ended(2026, 18))
     pool = [value.player_id for value in found]
-    return find_stashes(lineup, pool, values, OVER, open_spots=open_spots, budget_left=budget_left)
+    return find_stashes(
+        lineup, pool, values, OVER, counted=COUNTED, open_spots=open_spots, budget_left=budget_left
+    )
 
 
 def moves(advice: WaiverAdvice) -> list[tuple[str, str | None, float]]:
@@ -72,7 +77,7 @@ def moves(advice: WaiverAdvice) -> list[tuple[str, str | None, float]]:
 
 def report(advice: WaiverAdvice) -> str:
     entry = LeagueLineup(DYNASTY, LINEUP)
-    return render_text(WaiverReport(2026, 18, [TeamWaivers(entry, advice)], notes=()))
+    return render_text(WaiverReport(2026, None, [TeamWaivers(entry, advice)], notes=()))
 
 
 def test_the_best_free_agent_goes_with_the_player_worth_least() -> None:
@@ -187,8 +192,8 @@ def test_the_reasons_say_what_both_players_are_worth() -> None:
 
     assert first.reasons == (
         (
-            "After this season: Free 0 is worth 100.0 points over a replacement player, and "
-            "Scrub 3.0 (+97.0)."
+            "Over the seasons from 2027 on: Free 0 is worth 100.0 points over a replacement "
+            "player, and Scrub 3.0 (+97.0)."
         ),
         (
             "He scores 10.0 points in an average game, and players of his position and age go on "
@@ -198,7 +203,8 @@ def test_the_reasons_say_what_both_players_are_worth() -> None:
     assert second.reasons[0] == "Counted with move 1 made first."
     alone = find(free(1), open_spots=1).targets[0]
     assert alone.reasons[0] == (
-        "After this season: Free 0 is worth 100.0 points over a replacement player (+100.0)."
+        "Over the seasons from 2027 on: Free 0 is worth 100.0 points over a replacement player "
+        "(+100.0)."
     )
 
 
@@ -206,15 +212,28 @@ def test_the_report_says_the_season_is_over_and_lists_the_stashes() -> None:
     text = report(find(free(1)))
 
     assert text.startswith(
-        "Synthetic League (2026), week 18: Synthetic Squad\n"
+        "Synthetic League (2026): Synthetic Squad\n"
         f"  {OVER}\n"
         "  Stashes for later seasons\n"
-        "    1. Add Free 0 (WR, KC), drop Scrub (WR, KC): stash for later seasons, +97.0 after "
-        "this season\n"
-        "         - After this season: Free 0 is worth 100.0 points"
+        "    1. Add Free 0 (WR, KC), drop Scrub (WR, KC): stash for later seasons, +97.0\n"
+        "         - Over the seasons from 2027 on: Free 0 is worth 100.0 points"
     )
     assert f"  {STASHES_NOTE}\n" in text
-    assert "week" not in text.split("\n", 1)[1]
+    assert "week" not in text
+
+
+def test_the_report_says_why_the_moves_may_have_to_wait() -> None:
+    advice = replace(find(free(1)), caution=CAUTION)
+
+    assert report(advice).split("\n")[1:4] == [
+        f"  {OVER}",
+        f"  {CAUTION}",
+        "  Stashes for later seasons",
+    ]
+    assert html_section(DYNASTY, advice).startswith(
+        "<h3>Stashes for later seasons</h3>\n"
+        f'<p class="soft">{html_prose(f"{OVER} {CAUTION} {STASHES_INTRO}")}</p>\n'
+    )
 
 
 def test_the_report_says_when_there_is_no_stash() -> None:
@@ -232,10 +251,8 @@ def test_a_league_with_a_budget_is_told_why_there_is_no_bid() -> None:
     assert league_note(DYNASTY, find(free(1), budget_left=0)) == f"{STASHES_NOTE} {NO_BID}"
 
 
-def test_the_note_gives_the_cap_on_the_seasons_counted() -> None:
-    note = league_note(DYNASTY, replace(find(free(1)), later_cap=2))
-
-    assert note == f"{STASHES_NOTE} The later values count up to 2 seasons after this one."
+def test_the_note_leaves_the_seasons_counted_to_the_line_above() -> None:
+    assert league_note(DYNASTY, replace(find(free(1)), later_cap=2)) == STASHES_NOTE
 
 
 def test_the_page_shows_each_stash_as_a_card() -> None:
@@ -246,6 +263,6 @@ def test_the_page_shows_each_stash_as_a_card() -> None:
         f'<p class="soft">{html_prose(OVER)} {STASHES_INTRO}</p>\n'
     )
     assert "Add 1" in section
-    figures = "stash for later seasons, +97.0 after this season"
+    figures = "stash for later seasons, +97.0"
     assert f'<span class="figures">{figures}</span>' in section
     assert f'<p class="soft">{html_prose(STASHES_NOTE)}</p>' in section

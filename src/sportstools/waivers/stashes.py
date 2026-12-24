@@ -1,9 +1,9 @@
-"""The free agents worth picking up once a dynasty league's season is over.
+"""The free agents worth picking up between seasons in a dynasty league renewed for the next.
 
-After the league's last week of playoffs no week is left for a pickup to add points in, so a
-move counts only the seasons after this one: the target's later value less the drop's, from
-the league's values (`values/worth.py`). Every move is a stash then, and it needs what a stash
-needs during the season, `STASH_MARGIN` points.
+Until the next season has a week 1, no week is left for a pickup to add points in, so a move
+counts only the seasons to come: the target's later value less the drop's, from the league's
+values (`values/worth.py`), as `values` counts them then. Every move is a stash, and it needs
+what a stash needs during the season, `STASH_MARGIN` points.
 
 As during the season, the first move is the one that adds most to the roster as it is, and
 each after it the one that adds most with the moves above it made. With no lineup to look at,
@@ -14,7 +14,7 @@ moves of `STASH_MARGIN` points or more each, but they add less than `STASH_MARGI
 the moves listed for each move more. A player with no later value is never the drop, because
 what he would cost is not known, as in a trade between seasons.
 
-No bid is suggested: a bid goes by the points a move adds this season.
+No bid is suggested: a bid goes by the points a move adds in a season's weeks.
 """
 
 from collections.abc import Iterable
@@ -36,8 +36,10 @@ def _later(value: PlayerValue) -> float:
     return value.later or 0.0
 
 
-def _reasons(target: PlayerValue, drop: PlayerValue | None, made: int) -> tuple[str, ...]:
-    """What a move is counted with, and what both players are worth after this season."""
+def _reasons(
+    target: PlayerValue, drop: PlayerValue | None, made: int, counted: str
+) -> tuple[str, ...]:
+    """What a move is counted with, and what both players are worth in the seasons counted."""
     name, later = target.outlook.name, _later(target)
     worth = f"{name} is worth {later:.1f} points over a replacement player"
     if drop is not None:
@@ -47,7 +49,7 @@ def _reasons(target: PlayerValue, drop: PlayerValue | None, made: int) -> tuple[
         f"He scores {target.rate:.1f} points in an average game, and players of his position "
         f"and age go on to play {target.seasons or 0.0:.1f} more seasons on average."
     )
-    found = (f"After this season: {worth} ({later:+.1f}).", plays)
+    found = (f"Over {counted}: {worth} ({later:+.1f}).", plays)
     return (made_first(made), *found) if made else found
 
 
@@ -57,13 +59,15 @@ def find_stashes(  # noqa: PLR0913 - the optional arguments are named
     values: LeagueValues,
     over: str,
     *,
+    counted: str,
     open_spots: int = 0,
     budget_left: int | None = None,
 ) -> WaiverAdvice:
-    """The free agents worth picking up for the seasons after this one, best first, with a
-    drop for each once the open roster spots are used.
+    """The free agents worth picking up for the seasons to come, best first, with a drop for
+    each once the open roster spots are used.
 
-    `values` are the league's values once its season is over, and `over` says that it is.
+    `values` are the league's values between seasons, `over` says that the season before is
+    over, and `counted` names the seasons the values count, as in "the seasons from 2027 on".
     """
     if not has_players(lineup):
         return without_players(())
@@ -96,7 +100,7 @@ def find_stashes(  # noqa: PLR0913 - the optional arguments are named
                 weeks=(),
                 adds=None,
                 bid=None,
-                reasons=_reasons(target, drop, made),
+                reasons=_reasons(target, drop, made, counted),
                 later=later,
                 stash=True,
                 made=made,
