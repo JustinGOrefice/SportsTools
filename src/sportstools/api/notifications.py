@@ -5,8 +5,9 @@ watch the lineup alerts (`push/watch.py`), and the digest watch each week's dige
 (`push/digest_watch.py`). So the service itself only adds, takes out and tests a device.
 A test keeps to a push service's wait, as the watches do (`push/at_once.py`): a device whose
 push service asked to be sent nothing before a time still to come is not sent it, and the
-answer says when the wait ends. Like every path under /api, these need the login when the
-service asks for one, so only the owner's own devices can be added.
+answer says when the wait ends; a wait a test is asked for is kept for the watches. Like
+every path under /api, these need the login when the service asks for one, so only the
+owner's own devices can be added.
 """
 
 import time
