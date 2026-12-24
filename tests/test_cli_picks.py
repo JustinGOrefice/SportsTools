@@ -334,7 +334,7 @@ def test_your_own_pick_is_taken_by_the_name_values_lists_it_by(run: Run) -> None
 
     assert "  You give the 2027 1st.\n" in out
     worth = FIRST_ROUND.split(maxsplit=1)[0]
-    gives = f"    Give   2027 1st{' ' * 39}-    {worth}    {worth}\n"
+    gives = f"    Give   2027 1st{' ' * 39}-{worth:>9}{worth:>9}\n"
     assert gives in out
 
 
