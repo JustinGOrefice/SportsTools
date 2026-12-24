@@ -1797,9 +1797,9 @@ push service may cancel subscriptions that get too many messages. It was built o
   the next try, as one a 429 that asks for no time does, is not said to be asked for, in
   these lines or a copy's: "Held back from 1 device until Sun Dec 20, 12:05 PM EST." The
   other devices are not affected. So a 429 on Sunday at noon that asks to wait past the
-  late kickoffs keeps their alerts from that device. Only the two watches keep to a wait:
-  `digest --send` and the web app's **Send a test** send at once, and keep no wait they are
-  asked for. Whether they should is a question for the owner.
+  late kickoffs keeps their alerts from that device. Only the two watches kept to a wait
+  then: `digest --send` and the web app's **Send a test** sent at once, and kept no wait
+  they were asked for, until the owner's choice of 2026-12-24, below.
 - **One wait for both watches.** The alerts watch and the digest watch send with the same
   key, so to a push service they are one sender. Each device's wait is now kept in
   `push_sent` as `push-wait-3f2a9c41d07e5b68-1797790500`, by the device alone and for every
@@ -1824,19 +1824,20 @@ push service may cancel subscriptions that get too many messages. It was built o
   holding a wait into the next week; the lines' wording; and, for the digest, "again, for 1
   device whose push service could not take it: nothing is sent now." when every device a
   copy is owed to is held back. With nothing sent to a device while it waits, a second wait
-  can now come only when both watches send to it at about the same time, each before it
-  knows of the other's. The owner's choices that the latest wait holds (2026-12-22) and that
-  a 429 that asks for no time leaves a longer wait as it is (kept on 2026-12-23) are kept
-  then this way: the wait kept last holds, shorter or longer, and each watch reads the waits
-  at each send and takes the store's in place of its own, so both, and a watch started
-  again, keep to the same one; and a 429 that asks for no time is not kept when the store
-  keeps a later wait for the device, which the watch reads as it keeps it. A shorter wait
-  kept after a watch's own is kept to from that watch's next try: the alerts watch tries a
-  device that waits when the wait it knew ends, unless a round's check or another device's
-  try comes sooner, and the digest watch still sends a copy no sooner than its own push
-  service asked, though a shorter wait the alerts watch kept later holds for the rest. The
-  test of a second wait within one watch, which can no longer happen, was taken out, and
-  tests of both watches asked at once added.
+  could then come only when both watches sent to it at about the same time, each before it
+  knew of the other's; since the owner's choice of 2026-12-24, below, `digest --send` or a
+  test sent at about the same time as a watch can bring one too. The owner's choices that
+  the latest wait holds (2026-12-22) and that a 429 that asks for no time leaves a longer
+  wait as it is (kept on 2026-12-23) are kept then this way: the wait kept last holds,
+  shorter or longer, and each watch reads the waits at each send and takes the store's in
+  place of its own, so both, and a watch started again, keep to the same one; and a 429 that
+  asks for no time is not kept when the store keeps a later wait for the device, which the
+  watch reads as it keeps it. A shorter wait kept after a watch's own is kept to from that
+  watch's next try: the alerts watch tries a device that waits when the wait it knew ends,
+  unless a round's check or another device's try comes sooner, and the digest watch still
+  sends a copy no sooner than its own push service asked, though a shorter wait the alerts
+  watch kept later holds for the rest. The test of a second wait within one watch, which can
+  no longer happen, was taken out, and tests of both watches asked at once added.
 
 It was tested with made-up leagues and devices, a store in a test folder, waits kept by each
 watch and read by the other, and the real notifier and web push against stand-in push
