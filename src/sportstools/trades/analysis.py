@@ -453,14 +453,14 @@ def verdict(gain: float, chance: float, later: float, *, counts_later: bool) -> 
     return Verdict.CLOSE
 
 
-def _change(week: int, chance: float, before: _Lineups, after: _Lineups) -> TradeWeek:
-    """What a trade does in one week, from the best lineups before it and after it, at the
-    chance a starter misses the week's game."""
+def _change(week: int, ahead: int, before: _Lineups, after: _Lineups) -> TradeWeek:
+    """What a trade does in one week, `ahead` weeks after the one whose injury report is
+    known, from the best lineups before it and after it."""
     was = {candidate.player_id: candidate for candidate in before.full if candidate}
     now = {candidate.player_id: candidate for candidate in after.full if candidate}
     joins = tuple(candidate.outlook for key, candidate in now.items() if key not in was)
     leaves = tuple(candidate.outlook for key, candidate in was.items() if key not in now)
-    cover, variance = week_cover(chance, before, after)
+    cover, variance = week_cover(ahead, before, after)
     return TradeWeek(
         week=week,
         gain=_clean(_total(after.full) - _total(before.full)),
@@ -471,10 +471,11 @@ def _change(week: int, chance: float, before: _Lineups, after: _Lineups) -> Trad
     )
 
 
-def _expected(lineups: _Lineups, chance: float) -> float:
-    """What a team's best lineup is expected to score in a week, less what it is expected to
-    lose when players miss the game."""
-    return _total(lineups.full) - expected_loss(chance, lineups)
+def _expected(lineups: _Lineups, ahead: int) -> float:
+    """What a team's best lineup is expected to score in a week `ahead` weeks from the one
+    whose injury report is known, less what it is expected to lose when players miss the
+    game."""
+    return _total(lineups.full) - expected_loss(ahead, lineups)
 
 
 class _Found:
@@ -532,7 +533,7 @@ class _Found:
             adds.append(pickup)
             after = replace(after, bench=(*after.bench, _listed(pickup.player)))
         weeks = tuple(
-            _change(week.week, self._chance(week.week), before, now)
+            _change(week.week, self._ahead(week.week), before, now)
             for week, before, now in zip(
                 self.weeks, self._lineups(team), self._lineups(after), strict=True
             )
@@ -566,9 +567,15 @@ class _Found:
             gets_picks=trade.get_picks,
         )
 
+    def _ahead(self, week: int) -> int:
+        """How many weeks `week` is after the one whose injury report is known: none when
+        no such week is known."""
+        return 0 if self.this_week is None else week - self.this_week
+
     def _chance(self, week: int) -> float:
-        """The chance a starter misses his game in `week`."""
-        return 0.0 if self.this_week is None else miss_chance(week - self.this_week)
+        """The chance a starter at a position other than kicker misses his game in `week`:
+        none in a week with no chance for anyone."""
+        return miss_chance(self._ahead(week))
 
     def _lineups(self, lineup: TeamLineup) -> list[_Lineups]:
         """The team's best lineup in each week counted, and in the weeks after this one the
@@ -582,7 +589,7 @@ class _Found:
         """What the team's best lineups are expected to score over the weeks counted, less
         what they are expected to lose when a starter misses a game."""
         return sum(
-            _expected(found, self._chance(week.week))
+            _expected(found, self._ahead(week.week))
             for week, found in zip(self.weeks, self._lineups(lineup), strict=True)
         )
 
