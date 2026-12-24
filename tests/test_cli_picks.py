@@ -338,6 +338,17 @@ def test_your_own_pick_is_taken_by_the_name_values_lists_it_by(run: Run) -> None
     assert gives in out
 
 
+def test_the_partner_s_own_pick_is_taken_by_the_name_its_picks_are_listed_by(run: Run) -> None:
+    """The rival's own 2027 second is "2027 2nd", as `THEIR_PICKS` lists it, though the rival
+    has yours too. The player to get says the pick is the rival's."""
+    out = run(everlasting(), *trade("Rush", ["Wire", "2027 2nd"]))
+
+    assert "  You get Wire Wonder (WR, DET) and the 2027 2nd.\n" in out
+    worth = SECOND_ROUND.split(maxsplit=1)[0]
+    gets = f"    Get    2027 2nd{' ' * 39}-{worth:>9}{worth:>9}\n"
+    assert gets in out
+
+
 # The trades README's "Naming a rookie pick" gives.
 README_TRADES = (
     trade(["Rush Carrier", "2027 1st from Rival"], "Wire Wonder"),

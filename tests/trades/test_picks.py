@@ -103,13 +103,31 @@ def test_a_name_without_a_team_is_the_team_s_own_pick_of_the_round(wanted: str) 
     assert find_pick(wanted, YOURS, LEAGUE) is OWN_FIRST
 
 
-def test_every_pick_a_team_has_is_found_by_the_name_it_is_listed_by() -> None:
-    placed = (pick(2027, 1, 1, 1, place=4), pick(2027, 1, 2, 1, place=3))
-    league = LeaguePicks(NAMES, (*placed, pick(2027, 1, 3, 3, place=1)))
+def side(league: LeaguePicks, team: int) -> Giver:
+    """A team's picks as one side of a trade: yours, or those of the team a player to get is
+    on, as `sportstools trade` looks for them."""
+    if team == 1:
+        return Giver(league.held_by(1), "of yours", "Your picks")
+    whose = f"{NAMES[team]}'s"
+    return Giver(league.held_by(team), f"of {whose}", f"{whose} picks")
 
-    for picks, giver in ((LEAGUE, YOURS), (league, Giver(placed, "of yours", "Your picks"))):
-        for each in picks.held_by(1):
-            assert find_pick(each.name, giver, picks) is each
+
+def test_every_pick_a_team_has_is_found_by_the_name_it_is_listed_by() -> None:
+    """On either side of a trade, as a refusal lists a side's picks."""
+    placed = (pick(2027, 1, 1, 1, place=4), pick(2027, 1, 2, 1, place=3))
+    # The rival has its own 2027 first and yours, and you the third team's.
+    swapped = (pick(2027, 1, 1, 2), pick(2027, 1, 2, 2), pick(2027, 1, 3, 1))
+    leagues = (
+        LEAGUE,
+        LeaguePicks(NAMES, (*placed, pick(2027, 1, 3, 3, place=1))),
+        LeaguePicks(NAMES, swapped),
+    )
+
+    for league in leagues:
+        for team in NAMES:
+            giver = side(league, team)
+            for each in giver.picks:
+                assert find_pick(each.name, giver, league) is each
 
 
 def test_two_picks_of_a_round_from_other_teams_need_their_team() -> None:
