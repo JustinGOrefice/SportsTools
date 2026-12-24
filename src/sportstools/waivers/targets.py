@@ -110,8 +110,9 @@ STASH_MARGIN = 17.0
 
 # How many of the moves that add most to the roster as it is are each looked at with the
 # best move after it, for a pair that adds clearly more than the best move and the best
-# after it.
-LEADING_FIRSTS = 3
+# after it. A third doubled the time the check costs and changed no list in made-up
+# searches.
+LEADING_FIRSTS = 2
 
 # The least a move's worth as cover has to change for its reasons to say so: less rounds to
 # nothing.
@@ -1069,11 +1070,10 @@ class _Roster:
     ) -> tuple[list[Target], _Roster]:
         """The first two moves, and the roster with them made.
 
-        They are the move that adds most and the move that adds most after it, unless
-        another of the `LEADING_FIRSTS` moves that add most, with the move that adds most
-        after it, adds clearly more together: more, and by a margin outside the coin-flip
-        range given the spread of all four moves. The most that pair adds then puts it
-        first. Fewer come back when fewer are worth listing.
+        They are the move that adds most and the move that adds most after it, unless the
+        move that adds second most, with the move that adds most after it, adds clearly more
+        together: more, by a margin outside the coin-flip range given the spread of all four
+        moves. Fewer come back when fewer are worth listing.
         """
         options = []
         for first in self.leading(search, open_spots, budget, LEADING_FIRSTS):

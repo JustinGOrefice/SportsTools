@@ -1050,7 +1050,7 @@ Synthetic League (2026), week 15: Synthetic Squad
   says so: "Counted with move 1 made first." So no two moves drop the same player or fill
   the same open spot, a player picked up above is never the drop, and a move that no
   longer clearly adds points once those are made is left out. The first two are checked as
-  a pair: each of the three moves that add most to your roster as it is is counted with
+  a pair: each of the two moves that add most to your roster as it is is counted with
   the best move after it, and when another pair adds clearly more than the best move and
   the best after it, more by a margin outside the same coin-flip range, that pair comes
   first, and its first move says so: "Listed first with move 2: together they add 5.8

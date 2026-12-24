@@ -702,7 +702,7 @@ On 2026-12-24 the first two moves began to be checked as a pair
 best with the ones above it made, so two moves that are not the best alone could add more
 together than the list's first two:
 
-- Each of the three moves that add most to the roster as it is, each picking up someone
+- Each of the two moves that add most to the roster as it is, each picking up someone
   else (`LEADING_FIRSTS` and `_Roster.leading` in `waivers/targets.py`), is counted with
   the best move after it. When another pair adds more than the best move and the best
   after it, by a margin outside the coin-flip range given the spread of all four moves
@@ -712,10 +712,12 @@ together than the list's first two:
   as before. Each bid still comes from the whole budget.
 - A pair wins, for example, when the best move alone takes the slot a later pickup
   would fill better, so the second-best move and that pickup add more together.
-- On a made-up team of 15 with 300 free agents and 16 weeks counted, a run takes about a
-  third longer: two more rosters with a move made, and two more searches. On 120 made-up
-  searches with 2 to 8 weeks counted, no pair beat the moves found one at a time, so the
-  check rarely changes a list; it is there for the roster it does.
+- On a made-up team of 15 with 300 free agents and 16 weeks counted, a run takes about
+  17% longer in processor time: one more roster with a move made, and one more search.
+  Looking at three leading moves took 34% longer. On 120 made-up searches with 2 to 8
+  weeks counted, no pair beat the moves found one at a time, with two leading moves or
+  three, so the check rarely changes a list; it is there for the roster it does. The
+  owner chose on 2026-12-24 to look at two.
 - It was tested with made-up teams only. No result is recorded here.
 
 On 2026-12-24 the cover began to count kickers
