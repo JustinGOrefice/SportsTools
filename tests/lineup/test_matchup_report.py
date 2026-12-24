@@ -2,11 +2,23 @@ from typing import Any
 
 from sportstools.lineup import alerts
 from sportstools.lineup.advice import Change
-from sportstools.lineup.matchup import Basis, Counted, Entry, MatchupOutlook, OtherWeek, Side, Swap
+from sportstools.lineup.matchup import (
+    Basis,
+    BestBall,
+    Counted,
+    Entry,
+    MatchupOutlook,
+    OtherWeek,
+    Side,
+    Swap,
+)
 from sportstools.lineup.matchup_report import (
     BEST_ALREADY,
+    BEST_BALL_HOW,
+    BEST_BALL_SET,
     FAVOURITE,
     MEDIAN,
+    MEDIAN_HOW,
     NO_OPPONENT,
     NOTES,
     ROUND,
@@ -21,6 +33,7 @@ from sportstools.lineup.matchup_report import (
     render_text,
     risk,
     round_total,
+    titles,
 )
 from sportstools.sleeper.lineup import LeagueLineup
 from sportstools.sleeper.models import League
@@ -364,3 +377,63 @@ def test_a_starter_in_a_game_on_now_shows_his_points_so_far() -> None:
     assert f"{row}  4.2 so far, game on\n" in text
     assert "  - Games on now, counted at the points so far" in text
     assert text.endswith(f"{NOTES[-1]}\n{ATTRIBUTION}")
+
+
+def best_ball_outlook(*, round_weeks: tuple[int, ...] = ()) -> MatchupOutlook:
+    found = BestBall(0.712, 34.26, 5.81, 30.04, 5.12, round_weeks)
+    return MatchupOutlook(MINE, RIVAL, found.chance, best_ball=found)
+
+
+def test_a_best_ball_headline_gives_the_chance_and_the_scores_of_the_best_lineups() -> None:
+    assert headline(best_ball_outlook()) == [
+        "Chance to win: 71%, with each team scoring its best lineup of the week.",
+        "Projected score: 34.3 ± 5.8 against 30.0 ± 5.1.",
+    ]
+
+
+def test_a_best_ball_league_has_nothing_to_choose() -> None:
+    assert risk(best_ball_outlook()) == [BEST_BALL_SET]
+
+
+def test_a_best_ball_league_lists_everyone_who_can_score() -> None:
+    assert titles(best_ball_outlook()) == (
+        "Your players who can score",
+        "Players who can score for Rival Squad",
+    )
+    assert titles(MatchupOutlook(MINE, RIVAL, 0.5)) == (
+        "Your starters as set",
+        "Starters for Rival Squad",
+    )
+
+
+def test_best_ball_cautions_name_what_the_chance_rests_on() -> None:
+    mine = Side(
+        MINE.team_name,
+        (
+            entry("QB", "Passer", 20.0, basis=Basis.LIVE, so_far=6.0, position="QB"),
+            entry("DEF", "Defence", 0.0, basis=Basis.UNPROJECTED, position="DEF"),
+        ),
+    )
+    found = BestBall(0.6, 30.0, 4.0, 28.0, 4.0, (15, 16))
+    outlook = MatchupOutlook(mine, RIVAL, 0.6, best_ball=found)
+
+    assert cautions(outlook, median=True) == [
+        "No projection, so each counts as 0: Defence (DEF, KC).",
+        "Games on now, counted at the points so far and the share of each projection for the "
+        "time left, which is rough: Passer (QB, KC). Run this again once they end.",
+        BEST_BALL_HOW,
+        "This playoff round lasts weeks 15 and 16, but in a best-ball league the chance is "
+        "for this week alone.",
+        MEDIAN,
+    ]
+    assert cautions(best_ball_outlook(), median=False) == [BEST_BALL_HOW]
+
+
+def test_the_median_game_follows_the_chance_to_win_with_the_lineup_as_set() -> None:
+    outlook = MatchupOutlook(MINE, RIVAL, 0.6382, median=0.5512)
+
+    assert headline(outlook)[-1] == (
+        "Chance to finish in the top half of the week's scores, for the game against the "
+        "median: 55% with your lineup as set."
+    )
+    assert cautions(outlook, median=True) == [MEDIAN_HOW]
