@@ -484,8 +484,12 @@ What the waiver engine leaves out:
   best with the ones above it made (below), so two moves that are not the best alone can
   sometimes add more together than the list's first two.
 - Whether a free agent is on waivers or free to add at once. Sleeper's API does not say.
-- How the league bids, beyond the most each other team with players and a manager has left,
-  and what a waiver priority is worth in leagues without a budget.
+- What a bid needs to win, beyond the most each other team with players and a manager has
+  left. Each bid is compared with this season's contested claims in the league (below),
+  but not set from them, by the owner's choice of 2026-12-24.
+- Which kind of waiver order a league without a budget uses, rolling or by the standings.
+  Sleeper's documented API does not say, so the moves give the team's place in the order
+  and how often the league's claims met another team's, and leave the call to the owner.
 - Whether budget traded between teams is in Sleeper's figure for what each team has used.
   The bid takes that figure as Sleeper gives it.
 - Next season in a keeper league, which gets a warning that a drop can cost more than it
@@ -631,6 +635,36 @@ nothing and dropping one cost nothing, even when he was the only cover at his po
 - The trade analyzer's own moves do not count cover yet, but the waiver move it takes for
   a roster spot a trade frees does.
 - It was tested with made-up teams only. No result is recorded here.
+
+On 2026-12-24 the moves began to say how each bid compares with the league's claims this
+season, and where the team stands in the waiver order in a league without a budget
+([#249](https://github.com/JustinGOrefice/SportsTools/issues/249), part of
+[#82](https://github.com/JustinGOrefice/SportsTools/issues/82)):
+
+- `waivers` reads the league's transactions from week 1 to the week looked at, with the
+  call the review of the waiver moves makes, which the client caches. The claims that went
+  through are matched with the failed ones for the same player in the same run as that
+  review matches them (#242), in `waivers/history.py`. A claim is contested when Sleeper
+  lists another team's claim for the same player in that run.
+- In a league with a budget, each bid's line gives how many of this season's contested
+  claims its amount is over the winning bid of, and the dearest. They are the claims at the
+  player's position once it has 5, or else at every position, and with fewer than 5 in all
+  the line leaves them out. A bid equal to a winning bid does not count as beating it,
+  since Sleeper's transactions do not say how a tie was settled.
+- The owner chose on 2026-12-24 that the comparison only be shown, and the bid stays a rule
+  of thumb from the gain: "Show only". The other choice was to pull the bid down when it is
+  far over every past claim and up when it would have lost most of them. It was set aside
+  because the players worth a big bid, like a starter's backup the day after an injury,
+  draw more than a position's past claims, so a cap from them could lose the claim that
+  matters most. It can come later if the comparison shows the bids are often off.
+- In a league without a budget, each move gives the team's place in the waiver order, from
+  `waiver_position` in Sleeper's rosters call, and how many of this season's claims at the
+  player's position, or at every position, had another team claiming the same player.
+  Sleeper's help page on waivers, read on 2026-12-24, says that with rolling waivers a
+  claim can lower a team's rank for later claims, and does not say how the order changes
+  or when it resets. Its API documentation does not say which kind of order a league
+  uses, so the moves do not say whether a claim is worth the priority.
+- It was tested with made-up leagues only. No result is recorded here.
 
 ### Phase 4: Web app
 
@@ -4625,7 +4659,7 @@ owner. Merged is not deployed: Phase 4 records what went to the server.
 | [#75](https://github.com/JustinGOrefice/SportsTools/issues/75) | A season with no statistics yet, which loads from the season before, with a test of each weekly command, the reviews, the pages and the alert and digest watches in week 1 (#231); the end of the season, where each of them says that it is over and points to its review, and looks at week 1 of the next one once its schedule is out (#232); opening night, where last season's games stand in until the new season has statistics, with a note in each report saying so (#237); a dynasty league's values and trades between seasons (#238); waivers in week 18, which suggest only stashes for later seasons, and those only in a dynasty league, once a league's playoffs are over (#241) | A try on the 2027 schedule and lines, and `scripts/week_one_spread.py` again once its regular season is played: how far week 1's projections miss was measured on 2026-12-24 (#247), and its confidence figures need no change | Box 2: the owner chose betting lines on 2026-12-21. Which lines, player props or season win totals, and the weekly odds credit budget wait for the owner |
 | [#76](https://github.com/JustinGOrefice/SportsTools/issues/76) | A two-week playoff round (#87), its score so far and projected total (#106), kept in view in both weeks (#198), start/sit's words for a team without a playoff game (#211), and the game against the median and best-ball leagues (#251) | A best-ball league's game against the median; a check against past seasons, which needs opponents in the backtest; a run of the round's lines against the owner's leagues | Nothing |
 | [#77](https://github.com/JustinGOrefice/SportsTools/issues/77) | Sleeper's documentation read: it names no tiebreaker, division or seeding, so points stay the only tiebreaker and a league with divisions stays left out, with its reason (#205). The owner struck seeding a league with divisions from the issue on 2026-12-22, since nothing documents it | A check of a league that plays a median game against Sleeper's standings, once one is at hand: none of the owner's leagues plays one | Whether to wait for such a league or look for one sooner |
-| [#82](https://github.com/JustinGOrefice/SportsTools/issues/82) | The league's last playoff week (#103), injured free agents worth stashing (#144), moves made together with no shared drop or open spot (#203), and bids held to a dollar over the richest rival with a manager, lifted in the last week, each from the whole budget, with the order Sleeper settles claims in (#199, #210, #212); what every waiver claim in a league went for, with the next bid, in the review of the waiver moves (#242); a player's worth as injury cover (#248) | Two starters missing the same week, and cover at kicker and defense; the use of what claims have gone for in the bids suggested (#249); what a waiver priority is worth without a budget. Whether a free agent is on waivers stays out while Sleeper's API does not say | Nothing |
+| [#82](https://github.com/JustinGOrefice/SportsTools/issues/82) | The league's last playoff week (#103), injured free agents worth stashing (#144), moves made together with no shared drop or open spot (#203), and bids held to a dollar over the richest rival with a manager, lifted in the last week, each from the whole budget, with the order Sleeper settles claims in (#199, #210, #212); what every waiver claim in a league went for, with the next bid, in the review of the waiver moves (#242); a player's worth as injury cover (#248); each bid set against this season's contested claims, and the waiver order and contested claims in a league without a budget (#249) | Two starters missing the same week, and cover at kicker and defense; which kind of waiver order a league without a budget uses, which Sleeper's API does not say. Whether a free agent is on waivers stays out while Sleeper's API does not say | Nothing |
 | [#83](https://github.com/JustinGOrefice/SportsTools/issues/83) | The one-sided prop estimate measured again and held to 20 points from the main line (#109, #112); what the logged bonus bets returned and were worth at the close, with counts and margins (#206), and each one's own closing line in the same terms (#233) | Nothing to build | Parked: the owner chose on 2026-12-23 to keep the 70% until they say that the log holds enough bonus bets. What counts as enough is not settled |
 | [#188](https://github.com/JustinGOrefice/SportsTools/issues/188) | A boost for a sport other than the NFL says why no same-game parlay is listed (#204); the sources the owner accepted for college sides and totals, and SportsDataverse's box scores (#207); same-game parlays of college basketball and college football games, two or three legs from a game's moneyline, spread and total, measured on those sources, listing only the sides with the total that a band's lean makes likelier (#219); same-game parlays of NBA games, measured on Bet Better's win chances and a typical total for want of past lines, a weaker method the owner agreed to, and what a boost on 3 legs of one game is worth (#236) | Nothing to build now. SGP+ and SGPx moved to their own issue, #223, as the owner chose on 2026-12-22 | NBA player props need past lines, or a measurement of their own, and paid data is parked by the owner. Measuring the NBA's links, and the college links as the owner said yes to on 2026-12-22, again on closing lines waits for a documented source of them to be allowed: the one found is paid. College player props are not offered in Pennsylvania, so none are planned ("Pennsylvania and college player props") |
 | [#189](https://github.com/JustinGOrefice/SportsTools/issues/189) | The data sources recorded: SportsDataverse's play-by-play and Bet Better's pre-game win chance, NBA 2021-22 to mid-March 2026 (#207); Early Win on NBA moneylines, `kind = "early_win"` with a lead of 5 to 20 points, valued from the measured chance of leading by it and still losing, with its hedge, its report lines and the Promotions form (#216) | Nothing to build now. Other sports were not measured, so none is valued, and a lead under 5 or over 20 points is refused | Paid play-by-play, parked by the owner. Should Early Win be measured again once SportsDataverse's rollback copy of the NBA play-by-play is gone, what replaces it is the owner's to pick |

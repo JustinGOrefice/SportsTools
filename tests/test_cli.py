@@ -906,8 +906,16 @@ WAIVER_FOOTER = (
     "you do not have enough budget for it. So a move lower in this list that bids more "
     "than one above it is settled first. A bid is at most a dollar over the most any other "
     "team with players and a manager has left, from Sleeper's own figure for what each team "
-    "has used. It knows nothing else about how your league bids, or about the seasons after "
-    "this one.\n"
+    "has used. It knows nothing about the seasons after this one. Each bid's line says how "
+    "it compares with this season's claims in your league that another team also bid on, "
+    "at the player's position once it has 5 of them, or else at any position, but the bid "
+    "does not change with them. A bid equal to a winning bid does not count as beating it, "
+    "since Sleeper's transactions do not say how a tie was settled.\n"
+    "In a league without a waiver budget, each move says where you stand in Sleeper's "
+    "waiver order and how many of this season's claims at the player's position, or at any "
+    "position, had another team claiming the same player. Sleeper's help pages say that "
+    "with rolling waivers a claim can lower your rank for later claims. Its API does not "
+    "say which kind of order a league uses.\n"
     "The projections are slow to notice a change in a player's role, which is often why a "
     "player is being added. Check the news on the most-added players.\n"
     "Trending adds: Sleeper.\n"
@@ -1078,6 +1086,86 @@ def test_waivers_suggest_no_bid_in_a_league_without_a_budget(
     assert code == 0
     assert "Add Wire Wonder" in out
     assert "Suggested bid" not in out
+
+
+def _claims_json(week: int, player_id: str, bids: list[tuple[int, int]]) -> list[dict[str, Any]]:
+    """Claims for one player in each run of a week, one a day: each went through for the
+    first roster and bid, and failed for the second."""
+    found = []
+    for run, (winning, losing) in enumerate(bids):
+        when = int(datetime(2026, 12, 9 + run, 12, tzinfo=UTC).timestamp() * 1000)
+        for roster, bid, status in ((2, winning, "complete"), (1, losing, "failed")):
+            found.append(
+                {
+                    "transaction_id": f"{run}-{roster}",
+                    "type": "waiver",
+                    "status": status,
+                    "leg": week,
+                    "status_updated": when,
+                    "roster_ids": [roster],
+                    "settings": {"waiver_bid": bid},
+                    "adds": {player_id: roster},
+                    "drops": None,
+                    "creator": None,
+                    "created": when,
+                }
+            )
+    return found
+
+
+@pytest.mark.usefixtures("friday")
+def test_waivers_compare_each_bid_with_the_league_s_claims_this_season(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = waiver_sleeper()
+    # Five runs in which the other team took Sore Catcher, a receiver, over a bid of ours.
+    fake.routes[f"/league/{LEAGUE_ID}/transactions/14"] = _claims_json(
+        14, "204", [(4, 2), (9, 6), (15, 10), (27, 20), (40, 30)]
+    )
+
+    code = main(
+        ["waivers", "--league", LEAGUE_ID],
+        settings=settings,
+        client=fake.client(),
+        dataset=waiver_dataset(),
+    )
+
+    lines = capsys.readouterr().out.splitlines()
+    assert code == 0
+    assert (
+        "         - Suggested bid: $27 of the $63 you have left. Of the 5 WR claims this season "
+        "that another team also bid on, $27 would have beaten the winning bid in 3. The "
+        "dearest went for $40."
+    ) in lines
+    # Spare Back is a running back, and the league's claims at any position are the same
+    # five, so his bid is set against those.
+    assert any(
+        line.startswith(
+            "         - Suggested bid: $8 of the $63 you have left. Of the 5 claims at any position"
+        )
+        for line in lines
+    )
+
+
+@pytest.mark.usefixtures("friday")
+def test_waivers_without_a_budget_say_where_you_stand_in_the_waiver_order(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = waiver_sleeper()
+    leagues = fake.routes[f"/user/{USER_ID}/leagues/nfl/2026"]
+    leagues[0]["settings"] = {**leagues[0]["settings"], "waiver_type": 0}
+    fake.routes[f"/league/{LEAGUE_ID}/rosters"][0]["settings"]["waiver_position"] = 2
+
+    code = main(
+        ["waivers", "--league", LEAGUE_ID],
+        settings=settings,
+        client=fake.client(),
+        dataset=waiver_dataset(),
+    )
+
+    lines = capsys.readouterr().out.splitlines()
+    assert code == 0
+    assert "         - Your waiver priority is 2nd of 2." in lines
 
 
 @pytest.mark.usefixtures("friday")

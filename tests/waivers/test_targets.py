@@ -14,11 +14,15 @@ from sportstools.waivers.targets import (
     NO_PLAYERS,
     STASH_MARGIN,
     Bid,
+    PastClaims,
+    Priority,
+    Target,
     WaiverAdvice,
     WeekOutlooks,
     find_targets,
     has_players,
     horizon,
+    past_for,
     suggested_bid,
 )
 from tests.fakes import game
@@ -1360,3 +1364,48 @@ def test_a_kicker_s_own_absence_is_not_counted_against_him() -> None:
     assert targets(first) == [("Leg", None)]
     assert first.targets[0].gain == pytest.approx(30.0)
     assert [name for name, _ in targets(both)] == ["Leg", "Passer"]
+
+
+def test_each_target_carries_the_claims_it_is_compared_with() -> None:
+    starter, wire = player("Starter", "WR", 8.0), player("Wire", "WR", 20.0)
+    each = [starter, wire]
+    receivers = PastClaims("WR", claims=12, contested=6, bids=(1, 2, 3, 4, 5, 6))
+    few = PastClaims("RB", claims=12, contested=2, bids=(1, 2))
+    every = PastClaims(None, claims=30, contested=9, bids=tuple(range(9)))
+    past = {"WR": receivers, "RB": few, None: every}
+
+    def first(
+        budget_left: int | None = None,
+        past: dict[str | None, PastClaims] | None = None,
+        priority: Priority | None = None,
+    ) -> Target:
+        advice = find_targets(
+            one_receiver_team(starter),
+            ["Wire"],
+            weeks(each),
+            BEFORE,
+            open_spots=1,
+            budget_left=budget_left,
+            past=past,
+            priority=priority,
+        )
+        return advice.targets[0]
+
+    budget = first(budget_left=50, past=past, priority=Priority(2, 12))
+    assert (budget.past, budget.priority) == (receivers, None)
+    free = first(past=past, priority=Priority(2, 12))
+    assert (free.past, free.priority) == (receivers, Priority(2, 12))
+    assert first().past is None
+
+
+def test_a_position_with_too_few_claims_is_compared_with_every_position() -> None:
+    few = PastClaims("RB", claims=12, contested=2, bids=(1, 2))
+    every = PastClaims(None, claims=30, contested=9, bids=tuple(range(9)))
+
+    # In a league with a budget only the contested claims count; without one, every claim.
+    assert past_for("RB", {"RB": few, None: every}, budget=True) == every
+    assert past_for("RB", {"RB": few, None: every}, budget=False) == few
+    assert past_for(None, {"RB": few, None: every}, budget=True) == every
+    assert past_for("RB", {"RB": few}, budget=True) is None
+    assert past_for("TE", {None: replace(every, contested=4)}, budget=True) is None
+    assert few.beaten(2) == 1
