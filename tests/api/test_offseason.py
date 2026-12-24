@@ -17,7 +17,7 @@ from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.values.pick_report import PICKS_NOTE
 from sportstools.values.report import UNSIGNED_NOTE, ended_note, estimates_note
 from sportstools.values.worth import Ended
-from sportstools.waivers.report import NO_BID, after_draft
+from sportstools.waivers.report import NO_BID, after_draft, no_draft
 from tests.api.builders import ReviewRecorder, make_client, make_engine, make_settings
 from tests.fakes import LEAGUE_ID, OTHER_LEAGUE_ID
 from tests.offseason import (
@@ -307,6 +307,9 @@ def test_between_seasons_the_waivers_tab_says_moves_wait_for_the_renewed_league(
 
 
 def test_the_waivers_tab_of_a_renewed_league_lists_stashes(march: Service) -> None:
+    """Once its draft is over."""
+    hold_draft(march.sleeper, "complete", offseason_adds=0)
+
     body = march.get(waivers_path(RENEWED_ID))
     # A page of 2026's league, still open or bookmarked.
     old = march.get(waivers_path())
@@ -329,6 +332,19 @@ def test_the_waivers_tab_of_a_renewed_league_lists_stashes(march: Service) -> No
     assert (first["stash"], first["gain"], first["trending"]) == (True, 0.0, False)
     assert NO_BID in waivers["keeper_note"]
     assert body["notes"] == [estimates_note(WEB_APP), ATTRIBUTION]
+
+
+def test_with_no_draft_listed_the_waivers_tab_says_the_moves_may_not_be_open(
+    march: Service,
+) -> None:
+    body = march.get(waivers_path(RENEWED_ID))
+
+    waivers = body["waivers"]
+    assert waivers["intro"].startswith(
+        "The 2026 season is over, so a move counts only the seasons from 2027 on. "
+        f"{no_draft('2027')} What each move"
+    )
+    assert waivers["targets"][0]["verdict"] == "stash for later seasons, +911.8"
 
 
 def test_before_its_draft_the_waivers_tab_says_when_adds_open(march: Service) -> None:

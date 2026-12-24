@@ -1410,13 +1410,16 @@ built:
   `offseason_adds` is 0, gets no move and the line that adds open after the draft, as long as
   the new season has not begun. With any other value the moves are listed, with a line that
   they may have to wait for the draft. A league with no draft of the new season listed is not
-  held back.
+  held back either, and its moves get a line that they may not be open yet: the help page
+  says that between seasons "only Custom Daily Waivers apply", and the API does not document
+  those settings.
 
 Claude chose these details: reading Sleeper's league status "complete" as a championship that
 is over, which values and trades do not do; saying it of every kind of league; taking
-`offseason_adds` 0 as closed and any other value as unknown, on one league's history; and
-giving `waivers --html` between seasons the answer `start-sit --html` gets, since that page has
-the start/sit calls.
+`offseason_adds` 0 as closed and any other value as unknown, on one league's history; listing
+the moves of a renewed league with no draft of the new season listed, with the line that they
+may not be open yet, where nothing shows whether it takes adds; and giving `waivers --html`
+between seasons the answer `start-sit --html` gets, since that page has the start/sit calls.
 
 The Settings page's own install button did not show that evening, though Chrome offered the
 install from the address bar ([#69](https://github.com/JustinGOrefice/SportsTools/issues/69)).

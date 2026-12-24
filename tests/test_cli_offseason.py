@@ -29,7 +29,7 @@ from sportstools.values.report import (
     later_note,
 )
 from sportstools.values.worth import Ended
-from sportstools.waivers.report import FOOTNOTES, NO_BID, after_draft, may_wait
+from sportstools.waivers.report import FOOTNOTES, NO_BID, after_draft, may_wait, no_draft
 from sportstools.waivers.targets import NO_PLAYERS
 from tests.fakes import LEAGUE_ID, OTHER_LEAGUE_ID, FakeSleeper
 from tests.offseason import (
@@ -498,14 +498,11 @@ def test_before_its_draft_a_renewed_league_that_takes_no_add_suggests_no_move(
     assert REDRAFT_CLOSED in shown.league(REDRAFT)
 
 
-@pytest.mark.parametrize("draft", [None, "complete"], ids=["no draft listed", "after the draft"])
-def test_a_renewed_league_lists_stashes_for_the_seasons_to_come(
-    run: Run, draft: str | None
-) -> None:
+def test_a_renewed_league_lists_stashes_for_the_seasons_to_come(run: Run) -> None:
+    """Once its draft is over."""
     fake = dynasty_sleeper(OFFSEASON)
     renew(fake)
-    if draft is not None:
-        hold_draft(fake, draft, offseason_adds=0)
+    hold_draft(fake, "complete", offseason_adds=0)
 
     shown = run(fake, "waivers")
 
@@ -540,6 +537,30 @@ def test_a_renewed_league_with_another_setting_says_its_moves_may_wait(run: Run)
         "  The 2026 season is over, so a move counts only the seasons from 2027 on.",
         f"  {may_wait('2027')}",
         "  Stashes for later seasons",
+    ]
+
+
+@pytest.mark.parametrize("offseason_adds", [None, 0])
+def test_a_renewed_league_with_no_draft_listed_says_its_moves_may_not_be_open(
+    run: Run, offseason_adds: int | None
+) -> None:
+    """Nothing shows whether it takes adds, whatever its settings."""
+    fake = dynasty_sleeper(OFFSEASON)
+    renew(fake)
+    league = fake.routes[LEAGUES_2027][0]
+    league["settings"] = league["settings"] | {"offseason_adds": offseason_adds}
+
+    shown = run(fake, "waivers")
+
+    assert (shown.code, shown.err) == (0, "")
+    assert shown.league(DYNASTY).split("\n")[:4] == [
+        "  The 2026 season is over, so a move counts only the seasons from 2027 on.",
+        f"  {no_draft('2027')}",
+        "  Stashes for later seasons",
+        (
+            "    1. Add Sore Catcher (WR, BUF) [Out], drop Last Man (WR, DAL): stash for later "
+            "seasons, +911.8"
+        ),
     ]
 
 
@@ -586,7 +607,8 @@ def test_once_the_schedule_is_out_a_renewed_league_waits_for_its_draft(run: Run)
 
 
 def test_with_no_draft_to_come_a_league_s_pickups_count_week_1_on(run: Run) -> None:
-    """A draft of an earlier season is over, whatever Sleeper lists."""
+    """A draft of an earlier season is over, whatever Sleeper lists, and with none of the new
+    season's listed nothing shows whether the league takes adds."""
     fake = dynasty_sleeper(PRESEASON)
     renew(fake)
     hold_draft(fake, "pre_draft", offseason_adds=0)
@@ -594,7 +616,10 @@ def test_with_no_draft_to_come_a_league_s_pickups_count_week_1_on(run: Run) -> N
 
     shown = run(fake, "waivers", data=with_2027(season_dataset()))
 
-    assert "  Waiver targets for weeks 1 to 17\n" in shown.league(DYNASTY)
+    assert shown.league(DYNASTY).startswith(
+        f"  {no_draft('2027')}\n  Waiver targets for weeks 1 to 17\n"
+    )
+    assert "Suggested bid" in shown.league(DYNASTY)
 
 
 def test_a_team_out_of_its_league_brings_no_notes_on_this_season(run: Run) -> None:

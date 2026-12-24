@@ -102,6 +102,16 @@ def may_wait(season: str) -> str:
     )
 
 
+def no_draft(season: str) -> str:
+    """Why the moves of a dynasty league renewed for `season` may not be open yet, when it has
+    no draft of that season listed: between seasons Sleeper's help pages say only its daily
+    waiver settings apply, which its API does not document."""
+    return (
+        f"The league has no {season} draft listed, and Sleeper does not document whether this "
+        "league takes adds between seasons, so these moves may not be open yet."
+    )
+
+
 # What the baseline's projections are slow to notice. The usage model has its own below.
 ROLE_NOTE = (
     "The projections are slow to notice a change in a player's role, which is often why a "
