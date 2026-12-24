@@ -2815,7 +2815,9 @@ Projections against results, for players projected for 5 points or more
   that fits them, and for players projected for `--min-points` or more their typical miss
   over the spread shown, with that figure over the later weeks' and a 95% range from
   drawing the seasons again. On 2026-12-24, over 2013 to 2026, week 1's spreads were as
-  honest as the later weeks', and no week has a setting of its own.
+  honest as the later weeks', and no week has a setting of its own. That run left out the
+  Rams' players to 2015, the Chargers' to 2016 and the Raiders' to 2019; counted, the
+  players' figures moved by 0.01 or less (ROADMAP.md, Phase 7).
 - **The gaps behind the confident calls.** A call is confident when the starter is
   projected well ahead of the other player. For the calls stated at 80% or more, the
   backtest compares that projected gap with the gap the two players finished with. When

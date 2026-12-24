@@ -41,7 +41,8 @@ DEFAULT_SPREAD = 6.0
 # missed, for their spread, 0.99 to 1.03 times as far as the later weeks', each range
 # holding 1. Weeks 2 and 3 held 1 too, but for one measure: with a full point for each
 # reception, the players of week 3 missed 1.05 times as far (1.01 to 1.09), where the calls
-# still fitted 1.
+# still fitted 1. That run left out the Rams', Chargers' and Raiders' players before they
+# moved; ROADMAP.md, Phase 7, says what counting them moves.
 FIRST_TEST_WEEK = 4
 
 # How much wider every spread is than the typical miss it is measured from, for each

@@ -338,6 +338,8 @@ What the baseline leaves out:
     still fit the spreads shown, so no week has a setting of its own. A rookie has no
     projection in week 1, so none is counted. The script is to be run again once 2027's
     regular season is played: a season counts in a week's ratio only with its later weeks.
+    That run left out the Rams' players to 2015, the Chargers' to 2016 and the Raiders' to
+    2019 ("Teams that have moved", in Phase 7).
 
 Built on 2026-12-10, in `src/sportstools/lineup/`:
 
@@ -4019,6 +4021,15 @@ with today's code with the old names and the new:
   places, moved by 0.001: five weeks ahead from 0.129 to 0.128, six from 0.140 to 0.141 and
   nine from 0.169 to 0.168. `MISS_CHANCES` in `src/sportstools/waivers/cover.py` and the
   figures in Phase 3 are the new ones.
+- `scripts/week_one_spread.py` reads nflverse through `load_dataset`, so it now counts these
+  teams' players, but its run on 2026-12-24, in Phase 2, did not. Its measure of the players,
+  taken again from the replays above, gives Phase 2's figures with the old names. With the
+  new, each week's figure against the later weeks' moved by 0.01 or less for both sources
+  under each scoring, and every range that held 1 still does: week 1 is 0.99 to 1.04 and
+  week 2 0.99 to 1.00, where they were 0.99 to 1.03 and 0.98 to 1.00, and week 3 is as it
+  was. With the usage model under half-point scoring, week 1 has 3,043 players in place of
+  2,943, at 1.026 (0.982 to 1.075) in place of 1.024 (0.981 to 1.073). Its start/sit calls
+  were not graded again, so Phase 2's table is left as it was run.
 
 #### Injuries in the usage model
 
