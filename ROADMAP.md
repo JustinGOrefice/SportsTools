@@ -1143,12 +1143,14 @@ week only during the regular season:
 
 It was tried on made-up data for each week Sleeper might send. Sleeper's documentation lists
 three season types, pre, regular and post. Between seasons the made-up data tried "off" and
-other words: `week_now` reads any other type through the schedule, so the word does not matter
-to it. It does take it that Sleeper says pre only while the next season, its own or its
-leagues', has its schedule out and has yet to begin, and post only while the season it gives is
-the one just played. Its week may count the preseason's own weeks, so in the preseason it is
-not read. None of this is documented, and no answer of Sleeper's has shown any of it yet. What
-it does send is to be looked at about 2027-01-12, and again in the offseason.
+other words: `week_now` reads any other type through the schedule, so such a word does not
+matter to it. It does take it that Sleeper says regular, with a week from 1 to 18, only from
+the regular season's week 1 until it leaves week 18, pre only while the next season, its own or
+its leagues', has its schedule out and has yet to begin, and post only while the season it
+gives is the one just played. Its week may count the preseason's own weeks, so in the preseason
+it is not read. None of this is documented, and no answer of Sleeper's from outside the regular
+season has been seen yet. What it does send is to be looked at about 2027-01-12, and again in
+the offseason.
 
 A dynasty league's values and trades followed the same day, on the command line and on the
 league page's Values and Trade tabs: they go on between seasons, and count only the seasons to

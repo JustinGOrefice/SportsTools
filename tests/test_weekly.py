@@ -68,7 +68,9 @@ def unread(season: int) -> Schedule:
 def test_a_week_of_the_regular_season_is_sleeper_s_and_reads_no_schedule(
     week: int, leagues: str
 ) -> None:
-    """Week 18 too, and also when Sleeper's leagues have moved on to 2027 by then."""
+    """Week 18 too, and also when Sleeper's leagues have moved on to 2027 by then. Sleeper is
+    taken to say regular with such a week only from the season's week 1 until it leaves week
+    18, so the schedule is not read to check it."""
     assert week_now(state("regular", week, leagues=leagues), unread) == WeekNow(2026, week)
 
 
