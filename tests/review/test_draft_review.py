@@ -774,3 +774,27 @@ def test_a_player_an_earlier_draft_took_and_a_team_then_dropped_was_on_the_board
     found = rostered_before(client, league, client.draft(DRAFT_ID), earlier)
 
     assert found == {"301", "302", "501", "503"}
+
+
+def test_a_short_carried_over_draft_without_rookie_worths_leaves_rostered_players_out(
+    sleeper: FakeSleeper,
+) -> None:
+    # A rookie draft whose worth today does not count the later seasons in full goes by the
+    # places, so the veteran on a roster as it began is not set against its first receiver.
+    fake = carried_over(sleeper, rounds=5)
+    today = Today(
+        worths={"301": Worth(300.0), "103": Worth(80.0), "204": Worth(60.0)},
+        positions={"301": "WR", "103": "WR", "204": "WR"},
+    )
+    client = fake.client()
+    user, _, leagues = fetch_leagues(client, "test_manager")
+    lineups = fetch_lineups(client, user, leagues)
+    dataset = waiver_dataset()
+    results = Results(dataset, 2026, finished_weeks(dataset.schedule, 2026))
+
+    report = review_drafts(client, user, lineups, results, {LEAGUE_ID: today})
+
+    [draft] = report.teams[0].drafts
+    assert draft.worths is not None
+    assert not draft.worths.rookie
+    assert draft.worths.picks[1] == PickWorth(80.0, 80.0)

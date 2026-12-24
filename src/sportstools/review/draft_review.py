@@ -22,7 +22,13 @@ from sportstools.review.draft import (
     summarize,
 )
 from sportstools.review.season import NO_TEAM
-from sportstools.review.today import DraftWorths, LeagueWorths, Today, draft_worths
+from sportstools.review.today import (
+    DraftWorths,
+    LeagueWorths,
+    Today,
+    by_rookie_worth,
+    draft_worths,
+)
 from sportstools.sleeper import SleeperClient
 from sportstools.sleeper.lineup import LeagueLineup, find_roster
 from sportstools.sleeper.models import (
@@ -433,7 +439,9 @@ def review_team(  # noqa: PLR0913 - the worth today is optional and named
             # Who was on a team as the draft began matters only to a draft whose places go by
             # today's players: those carried over, and those an earlier draft took.
             rostered: frozenset[str] = frozenset()
-            if worth is not None and not is_rookie_draft(board, league):
+            if worth is not None and not by_rookie_worth(
+                worth, rookie=is_rookie_draft(board, league)
+            ):
                 earlier = taken_earlier(board, drafts, picked)
                 rostered = rostered_before(client, league, board, earlier)
             review = review_draft(

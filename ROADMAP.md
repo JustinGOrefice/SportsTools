@@ -4254,7 +4254,9 @@ Worth today in the reviews was built on 2026-12-24
   league's week 1 of transactions, taken to list the moves made before the season, which
   could not be checked on a renewed league. The players taken in any of the league's drafts
   that ended before this one began are left out too, such as a rookie draft held before a
-  draft for veterans, unless a team dropped them before it began. A rookie draft goes by the rookie pick worth and needs none of this.
+  draft for veterans, unless a team dropped them before it began. A rookie draft that goes by
+  the rookie pick worth, with the later seasons counted in full, needs none of this; one that
+  falls back on the places gets it too.
 - **The trade review** adds each player's worth today as a column, each side's worth today and
   who came out ahead by it, and the same for a league's trades together. A pick still to be used
   is worth its value as a rookie pick, the average over its round until its place is known,

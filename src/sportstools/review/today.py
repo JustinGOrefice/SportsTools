@@ -186,6 +186,13 @@ def _place_then(
     return found
 
 
+def by_rookie_worth(today: Today, *, rookie: bool) -> bool:
+    """Whether a draft's places go by the rookie pick worth: a dynasty league's rookie draft,
+    with the later seasons counted in full. Any other draft goes by today's players at the
+    same place at each position."""
+    return rookie and today.counts_later and bool(today.rates)
+
+
 def draft_worths(
     picks: Sequence[Pick],
     today: Today,
@@ -201,7 +208,7 @@ def draft_worths(
     holds the players already on a team as the draft began, in a league whose rosters
     carried over into it, who were not there to pick.
     """
-    by_rookie = rookie and today.counts_later and bool(today.rates)
+    by_rookie = by_rookie_worth(today, rookie=rookie)
     then = _rookie_then(picks, today) if by_rookie else _place_then(picks, today, rostered)
     found = {}
     for pick in picks:
