@@ -23,12 +23,14 @@ the store, and the devices that had it get nothing more.
 A device whose push service asked to wait is sent nothing before the time it asked for, as
 the owner chose on 2026-12-23, and so not the digest, nor a copy. The store keeps the wait
 kept last for each device, for every week, by the device alone, and this watch and the
-alerts watch each take it in place of their own, so a wait either was asked for holds back
-both; a 429 that asks for no time leaves a later one kept as it is. This watch reads too,
-once, the waits the alerts watch kept by week before, of any week. A device the
-digest is held back from is owed it, and sent it once the wait ends, if that is before the
-first kickoff, and the line says when, or else that its push service asked to wait past the
-first kickoff.
+alerts watch each take it in place of their own as they read it, this one before each send,
+so a wait either was asked for holds back both; a 429 that asks for no time leaves a later
+one kept as it is. A copy, though, is tried no sooner than this watch's own push service
+asked: a shorter wait the alerts watch kept after it holds back nothing then, and the copy
+waits for its own time. This watch reads too, once, the waits the alerts watch kept by week
+before, of any week. A device the digest is held back from is owed it, and sent it once the
+wait ends, if that is before the first kickoff, and the line says when, or else that its
+push service asked to wait past the first kickoff.
 
 It is tried until the first kickoff, as a round of lineup alerts is until its own, not three
 times, as before. The digest goes once a week, to be read before the first game, and three

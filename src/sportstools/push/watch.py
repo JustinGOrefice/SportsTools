@@ -58,8 +58,11 @@ send again after. The other devices are sent to as before. With nothing sent to 
 while it waits, a push service is asked again only once its wait is over, unless both
 watches send to the device at once. Then the wait kept last holds, shorter or longer, as the
 latest does by the owner's choice of 2026-12-22: the store keeps it alone, and each watch
-takes the store's in place of its own; and a 429 that asks for none leaves a later one kept
-as it is, as the owner kept on 2026-12-23. Each wait is kept for every week, not by week,
+takes the store's in place of its own as it reads it, this one at each try that reads the
+devices; and a 429 that asks for none leaves a later one kept as it is, as the owner kept on
+2026-12-23. So a shorter one the digest watch kept since holds from this watch's next try,
+which, for a device that waits, is when the wait it knew ends, unless a round's check or
+another device's try comes first. Each wait is kept for every week, not by week,
 and the digest watch keeps its waits the same way and reads this one's, so a wait either
 watch was asked for holds back both, into the next week too. HTTP 404 and 410 say the
 device turned notifications off. Any other answer, a 503 or 406 with no Retry-After among

@@ -1645,10 +1645,13 @@ push service may cancel subscriptions that get too many messages. It was built o
   then this way: the wait kept last holds, shorter or longer, and each watch reads the waits
   at each send and takes the store's in place of its own, so both, and a watch started
   again, keep to the same one; and a 429 that asks for no time is not kept when the store
-  keeps a later wait for the device, which the watch reads as it keeps it. The digest watch
-  still sends a copy no sooner than its own push service asked, though a shorter wait the
-  alerts watch kept later holds for the rest. The test of a second wait within one watch,
-  which can no longer happen, was taken out, and tests of both watches asked at once added.
+  keeps a later wait for the device, which the watch reads as it keeps it. A shorter wait
+  kept after a watch's own is kept to from that watch's next try: the alerts watch tries a
+  device that waits when the wait it knew ends, unless a round's check or another device's
+  try comes sooner, and the digest watch still sends a copy no sooner than its own push
+  service asked, though a shorter wait the alerts watch kept later holds for the rest. The
+  test of a second wait within one watch, which can no longer happen, was taken out, and
+  tests of both watches asked at once added.
 
 It was tested with made-up leagues and devices, a store in a test folder, waits kept by each
 watch and read by the other, and the real notifier and web push against stand-in push

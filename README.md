@@ -457,15 +457,18 @@ Sent to 1 device.
   time, the one kept last holds, shorter or longer, as the latest does by the owner's choice
   of 2026-12-22, and the store keeps it alone, so both watches, and a watch started again,
   keep to it; a 429 that asks for no time leaves a later wait kept as it is, as the owner
-  kept on 2026-12-23. The line says "Tried again for 1 device at Sun Dec 20, 12:15 PM EST,
-  as its push service asked.", even for an alert with no game held past the round, which is
-  tried then, between rounds, or, past what it is of use for, "Not sent to 1 device, since
-  its push service asked to wait past this kickoff." or "Not sent to 1 device, since its
-  push service asked to wait past the week's last kickoff." Each says what comes of it once
-  every notification of the try has gone. A later try's line that sends it nothing says
-  "What 1 device is owed is tried again at Sun Dec 20, 12:15 PM EST, as its push service
-  asked." A round's check that comes first sends it nothing and does not put it off. The
-  other devices' tries go on as before.
+  kept on 2026-12-23. Each watch reads the waits as it sends, so a shorter one kept after its
+  own is kept to from its next try: the lineup alerts try a device that waits when the wait
+  they knew ends, unless a round's check, or a copy to another device, comes sooner, and the
+  digest watch tries its copy no sooner than its own push service asked. The line says
+  "Tried again for 1 device at Sun Dec 20, 12:15 PM EST, as its push service asked.", even
+  for an alert with no game held past the round, which is tried then, between rounds, or,
+  past what it is of use for, "Not sent to 1 device, since its push service asked to wait
+  past this kickoff." or "Not sent to 1 device, since its push service asked to wait past
+  the week's last kickoff." Each says what comes of it once every notification of the try
+  has gone. A later try's line that sends it nothing says "What 1 device is owed is tried
+  again at Sun Dec 20, 12:15 PM EST, as its push service asked." A round's check that comes
+  first sends it nothing and does not put it off. The other devices' tries go on as before.
 - While a push service has asked the watch to wait, the device is sent nothing before that
   time, as the owner chose on 2026-12-23: no new round's notification, no alerts with no
   game found earlier this week, and no copy. The weekly digest keeps to the same waits, as
@@ -707,7 +710,9 @@ The week 15 digest was sent at Sun Dec 20, 10:00 AM EST. The week is read again 
   device until Thu Dec 17, 5:20 PM EST.", or "Not sent to 1 device before the first
   kickoff." When a copy is all there is and every device it is owed to is held back, the
   line says "again, for 1 device whose push service could not take it: nothing is sent
-  now." then when it is held back until.
+  now." then when it is held back until. A copy to a device whose push service asked the
+  digest to wait is tried no sooner than that, though a shorter wait the lineup alerts got
+  was kept after it.
 - A digest that reached no device and is owed to none, as one every push service refused,
   is not kept, so a watch started again before the first kickoff sends it again. One that a
   device's push service asked to wait past the first kickoff is kept all the same, as one

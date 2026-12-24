@@ -4232,6 +4232,24 @@ def test_the_wait_kept_last_holds_in_both_watches_though_it_is_shorter(store: St
     assert services.times(LAPTOP) == [NOON, LAPTOP_WAIT]
 
 
+def test_a_shorter_wait_kept_since_holds_from_this_watch_s_next_try(store: Store) -> None:
+    both_watched(store)
+    harness, services = pushed(NOON, SUNDAY, store)
+    # As in the test before, but with no other device owed anything: at noon the laptop's
+    # push service asks to wait 30 minutes, and the digest watch then keeps that it asked to
+    # wait until 12:15.
+    services.answers = {LAPTOP.endpoint: [busy("1800")]}
+    later = NOON + timedelta(minutes=2)
+    harness.events = [(later, kept_meanwhile(store, LAPTOP_WAIT, later))]
+
+    harness.run()
+
+    # So no try comes before 12:30, when the wait this watch knew ends, and reads the shorter
+    # one.
+    assert services.times(LAPTOP) == [NOON, TWELVE_30]
+    assert store.sent_tags(WAITS) == [wait_tag(device_name(LAPTOP.endpoint), LAPTOP_WAIT)]
+
+
 @pytest.mark.parametrize(
     ("answer", "meanwhile", "until"),
     [

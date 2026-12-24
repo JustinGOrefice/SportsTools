@@ -705,6 +705,27 @@ def test_a_429_that_asks_for_no_time_leaves_a_later_wait_the_alerts_watch_kept_a
     assert store.sent_tags(WAITS) == [wait_tag(device_name(LAPTOP.endpoint), AT_5_40)]
 
 
+def test_a_copy_is_tried_no_sooner_than_asked_though_a_shorter_wait_was_kept_since(
+    store: Store,
+) -> None:
+    harness, services = pushed(DUE, THURSDAY, store)
+    # At 5:15 the laptop's push service asks to wait 30 minutes, and then the alerts watch,
+    # whose request to the laptop was on its way, keeps that it asked to wait until 5:25.
+    services.answers = {LAPTOP.endpoint: [httpx.Response(429, headers={"Retry-After": "1800"})]}
+    at, shorter = DUE + timedelta(minutes=5), DUE + timedelta(minutes=10)
+    harness.events = [(at, lambda: asked_to_wait(store, LAPTOP, shorter, at=at))]
+
+    lines = harness.run()
+
+    # The store keeps the shorter one, kept last, but the copy waits for the time this
+    # watch's own push service asked.
+    assert lines[1].endswith(
+        "Tried again for 1 device at Thu Dec 17, 5:45 PM EST, as its push service asked."
+    )
+    assert services.times(LAPTOP) == [DUE, DUE + timedelta(minutes=30)]
+    assert store.sent_tags(WAITS) == [wait_tag(device_name(LAPTOP.endpoint), shorter)]
+
+
 def test_each_device_owed_it_is_sent_it_when_it_may_be(store: Store) -> None:
     harness, services = pushed(DUE, THURSDAY, store)
     # The phone's push service cannot take it now, and the laptop's asks to wait 15 minutes.
