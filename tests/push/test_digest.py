@@ -1,5 +1,6 @@
 """The weekly digest, from made-up reports. Every league, team and player here is made up."""
 
+import json
 from collections.abc import Sequence
 from dataclasses import replace
 
@@ -31,6 +32,7 @@ from sportstools.push.digest import (
     title_line,
 )
 from sportstools.push.notify import Notification
+from sportstools.push.webpush import MOST_OCTETS
 from sportstools.sleeper.lineup import LeagueLineup
 from tests.lineup.builders import player, recommend
 from tests.lineup.test_alerts import named
@@ -228,16 +230,36 @@ def test_with_statuses_that_may_be_out_of_date_the_digest_starts_with_the_warnin
     assert current.body == "Main League: No changes to make."
 
 
-def test_what_the_projections_rest_on_comes_before_the_leagues() -> None:
+def test_what_the_projections_rest_on_comes_after_the_leagues() -> None:
     main, notes = league("Main League"), ["The projections rest on last season's games."]
 
     current = reports([(main, SET)], season_notes=notes)
     unknown = reports([(main, SET)], data_age=DataAge(NOW, statuses_as_of=None), season_notes=notes)
 
+    # A phone that shows only the start of the digest shows the leagues.
     assert current is not None
-    assert current.body == f"{notes[0]}\nMain League: No changes to make."
+    assert current.body == f"Main League: No changes to make.\n{notes[0]}"
     assert unknown is not None
+    # The warning on the statuses still comes first.
     assert unknown.body == f"WARNING: {TEAM_WARNING}\n{current.body}"
+
+
+def test_a_digest_too_long_for_one_message_drops_notes_before_leagues() -> None:
+    leagues = [league(f"League {number}") for number in range(3)]
+    # Week 1's notes are long: the one on the statistics and the one on the betting lines.
+    notes = ["A long note on what the projections rest on. " * 100, "Another long note. " * 40]
+
+    found = reports([(each, SET) for each in leagues], season_notes=notes)
+
+    assert found is not None
+    sent = json.loads(found.payload())
+    assert len(found.payload()) <= MOST_OCTETS
+    assert sent["body"] == (
+        "League 0: No changes to make.\n"
+        "League 1: No changes to make.\n"
+        "League 2: No changes to make.\n"
+        "And 2 more in the app."
+    )
 
 
 def test_the_title_counts_every_league_s_changes_and_alerts() -> None:

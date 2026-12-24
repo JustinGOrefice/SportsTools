@@ -121,7 +121,7 @@ def test_after_a_game_of_week_1_the_season_before_still_stands_in(
     assert {log.season for log in logs} == {LAST}
     games = [game for game in dataset.schedule.games if game.season == SEASON and game.played]
     assert [game.week for game in games] == [1] * played
-    assert Projector(dataset).season_notes(SEASON) == (NOTE,)
+    assert Projector(dataset).season_notes(SEASON, 1) == (NOTE,)
     assert [(record.levelname, record.message) for record in caplog.records] == NONE_YET
 
 
@@ -143,7 +143,7 @@ def test_statistics_that_are_due_are_read_on_the_first_run_after_they_come_out(
     # From then on it is a dataset like any other, and says nothing of the season.
     assert cache.get(KEY, 60) is not None
     assert dataset_max_age(dataset, SEASON) == DATASET_MAX_AGE
-    assert Projector(dataset).season_notes(SEASON) == ()
+    assert Projector(dataset).season_notes(SEASON, 1) == ()
 
 
 def test_a_dataset_kept_from_before_the_first_game_is_used_until_it_is_too_old(
@@ -158,7 +158,7 @@ def test_a_dataset_kept_from_before_the_first_game_is_used_until_it_is_too_old(
 
     assert len(nflverse.asked) == asked
     assert dataset_max_age(before, SEASON) == DATASET_MAX_AGE
-    assert Projector(kept).season_notes(SEASON) == (NOTE,)
+    assert Projector(kept).season_notes(SEASON, 1) == (NOTE,)
 
 
 def test_the_season_s_other_files_are_warned_about_once_its_statistics_are_out(

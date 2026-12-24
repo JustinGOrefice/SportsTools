@@ -10,7 +10,7 @@ import io
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from http import HTTPStatus
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -20,6 +20,7 @@ from nflreadpy.downloader import get_downloader
 from requests import PreparedRequest, Response, Session
 from requests.adapters import BaseAdapter
 
+from sportstools.projections.lines import ANYTIME_TD, RECEIVING_YARDS, RECEPTIONS, RUSHING_YARDS
 from sportstools.projections.nflverse import (
     INJURY_COLUMNS,
     ROSTER_COLUMNS,
@@ -29,6 +30,8 @@ from sportstools.projections.nflverse import (
 )
 from sportstools.promos.models import PENNSYLVANIA
 from tests.fakes import LEAGUE_ID, USER_ID, FakeSleeper, league_json, set_week
+from tests.projections.line_records import game as lined_game
+from tests.projections.line_records import match, over_under, priced, read, record, write, yes
 from tests.waivers.builders import waiver_dataset, waiver_sleeper
 
 SEASON = 2027
@@ -59,6 +62,18 @@ OPENER_POINTS = {"101": 31.5, "102": 6.4}
 NOTE = (
     "nflverse has no statistics of the 2027 season yet, so the projections rest on last "
     "season's games, and a player without any, such as a rookie, has no projection."
+)
+# The same, when a record of week 1's betting lines projects some of those players.
+LINES_NOTE = (
+    "nflverse has no statistics of the 2027 season yet, so the projections rest on last "
+    "season's games, and a player without any, such as a rookie, has none unless the betting "
+    "lines on his week-1 game give him one."
+)
+# How the rookie's projection from his lines starts, wherever a reason gives it.
+ROOKIE_LINES = (
+    "Projected from betting lines read Wed Sep 8, 10:00 AM EDT, because the projections have "
+    "no game of his from this season or last: his rushing yards, catches, receiving yards and "
+    "touchdowns from 2 books."
 )
 
 
@@ -219,6 +234,27 @@ def new_season_files() -> dict[str, pl.DataFrame]:
     players = sorted({*waiver_dataset().logs, ROOKIE})
     ids = [{"gsis_id": gsis(one), "sleeper_id": int(one), "pfr_id": pfr(one)} for one in players]
     return files | {PLAYER_IDS: frame(ids), PLAYERS: frame(ids)}
+
+
+def keep_rookie_lines(
+    data_dir: Path, rushing: float = 55.5, catches: float = 5.5, receiving: float = 60.5
+) -> Path:
+    """Keep a made-up record of week 1's betting lines on the rookie's game, DET at home to
+    GB, in the data directory: two made-up books price him in four markets, at the points
+    given."""
+    markets = (
+        (RUSHING_YARDS, over_under("Rookie Runner", rushing)),
+        (RECEPTIONS, over_under("Rookie Runner", catches)),
+        (RECEIVING_YARDS, over_under("Rookie Runner", receiving)),
+        (ANYTIME_TD, yes("Rookie Runner", 2.5, 1.5)),
+    )
+    prices = [
+        priced(book, market, outcomes)
+        for book in ("book a", "book b")
+        for market, outcomes in markets
+    ]
+    matches = {"Rookie Runner": match(ROOKIE, "RB", "DET")}
+    return write(data_dir, record(lined_game("DET", "GB", read(*prices), matches=matches)))
 
 
 def new_season_sleeper() -> FakeSleeper:

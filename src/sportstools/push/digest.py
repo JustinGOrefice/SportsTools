@@ -5,8 +5,10 @@ gain, the chance to win the matchup as set and with the changes, the chance to w
 title, and how many lineup alerts the lineup has, in the words the reports use. A lineup
 that decides nothing this week, with no game in the league's playoffs, once the league's
 season is over or in a best-ball league, gets the lineup alerts' reason in place of its
-changes. It rests on the news as it stands when it is built. What changes after that
-reaches the phone through the lineup alerts before each round of kickoffs.
+changes. The notes on the season's projections, such as that nflverse has no statistics of
+it yet, come after the leagues, so a phone that shows only its start shows the leagues. It
+rests on the news as it stands when it is built. What changes after that reaches the phone
+through the lineup alerts before each round of kickoffs.
 """
 
 from collections.abc import Sequence
@@ -138,7 +140,9 @@ def digest(
         return None
     return Notification(
         title_line(report.week, changes, flagged),
-        "\n".join([*([STALE] if stale(report) else []), *report.season_notes, *lines]),
+        # The leagues come before the notes, so a phone that shows only the start shows the
+        # leagues, and a body too long for one message drops notes before leagues.
+        "\n".join([*([STALE] if stale(report) else []), *lines, *report.season_notes]),
         LEAGUES_PAGE,
         tag(report.season, report.week),
     )

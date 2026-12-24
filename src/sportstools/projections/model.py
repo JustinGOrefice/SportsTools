@@ -25,7 +25,12 @@ changes slowly and is mostly luck from week to week.
 
 The result is blended with the baseline, which supplies everything not modelled here:
 kickers, fumbles, sacks and special teams. Like the baseline it assumes the player plays.
-Player prop lines are not used: they need a paid odds plan.
+
+Player prop lines are not used here. Current ones are on The Odds API's free plan, one game
+at a time, and week 1 uses them only for the players the projections have no game of from
+this season or last (`line_source.py`), whom this model hands no absent teammate's chances.
+Checking props against past seasons needs historical odds, which are on paid plans only and
+start in May 2023.
 
 The settings in `ModelConfig` were fitted on the 2013 to 2019 seasons with half a point
 for each reception, and on no later season, so that later seasons can grade the model

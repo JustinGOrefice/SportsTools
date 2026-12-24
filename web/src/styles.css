@@ -247,6 +247,12 @@ select,
   white-space: nowrap;
 }
 
+/* What a player's figures rest on, when the engine says: a line of its own under them. */
+.basis {
+  flex-basis: 100%;
+  font-size: 0.85rem;
+}
+
 .tag {
   border: 1px solid var(--line);
   border-radius: 999px;

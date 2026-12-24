@@ -21,7 +21,7 @@ from sportstools.waivers.targets import (
     suggested_bid,
 )
 from tests.fakes import game
-from tests.lineup.builders import AFTER, BEFORE, KICKOFF, player, team_lineup
+from tests.lineup.builders import AFTER, BEFORE, KICKOFF, LINES_REASON, lined, player, team_lineup
 
 WEEK = 15
 
@@ -571,6 +571,86 @@ def test_a_target_projected_from_few_games_is_called_out(games: int, reason: str
     )
 
     assert advice.targets[0].reasons[-1] == reason
+
+
+def test_a_target_projected_from_betting_lines_says_so() -> None:
+    starter, scrub = player("Starter", "WR", 8.0), player("Scrub", "WR", 1.0)
+    rookie = lined("Rookie", "WR", 15.0)
+
+    advice = find_targets(
+        one_receiver_team(starter, [scrub]),
+        ["Rookie"],
+        weeks([starter, scrub, rookie], [next_week(starter), next_week(scrub), unlined(rookie)]),
+        BEFORE,
+    )
+
+    # A free agent from betting lines is a target, for what he adds in week 1 alone.
+    assert targets(advice) == [("Rookie", "Scrub")]
+    target = advice.targets[0]
+    assert [week.gain for week in target.weeks] == [pytest.approx(7.0), 0.0]
+    assert target.reasons[-1] == LINES_REASON
+    assert not any("past game" in reason for reason in target.reasons)
+
+
+def unlined(outlook: PlayerOutlook) -> PlayerOutlook:
+    """A player from week 1's betting lines a week later, when the projections have nothing."""
+    return replace(next_week(outlook), points=None, spread=None, lines=None)
+
+
+def test_a_player_projected_from_betting_lines_is_never_the_drop() -> None:
+    # The bench rookie has points in week 1 only, so he would cost the lineup least of all.
+    starter, depth = player("Starter", "WR", 8.0), player("Depth", "WR", 3.0)
+    rookie = lined("Rookie", "WR", 4.0)
+    wire = player("Wire", "WR", 15.0)
+    first = [starter, depth, rookie, wire]
+    later = [next_week(starter), next_week(depth), unlined(rookie), next_week(wire)]
+
+    advice = find_targets(
+        one_receiver_team(starter, [rookie, depth]), ["Wire"], weeks(first, later), BEFORE
+    )
+
+    # The next cheapest is dropped.
+    assert targets(advice) == [("Wire", "Depth")]
+
+
+def test_in_a_dynasty_league_a_player_from_betting_lines_is_never_the_drop() -> None:
+    starter, depth = player("Starter", "WR", 8.0), player("Depth", "WR", 3.0)
+    rookie = lined("Rookie", "WR", 4.0)
+    wire = player("Wire", "WR", 15.0)
+    first = [starter, depth, rookie, wire]
+    later = [next_week(starter), next_week(depth), unlined(rookie), next_week(wire)]
+    # Values leave him out, so he has no later value either.
+    values = {"Starter": 10.0, "Depth": 2.0, "Wire": 4.0}
+
+    advice = find_targets(
+        one_receiver_team(starter, [rookie, depth]),
+        ["Wire"],
+        weeks(first, later),
+        BEFORE,
+        later=values,
+    )
+
+    assert targets(advice) == [("Wire", "Depth")]
+
+
+def test_a_trending_free_agent_from_betting_lines_says_where_his_points_come_from() -> None:
+    starter, scrub = player("Starter", "WR", 30.0), player("Scrub", "WR", 20.0)
+    rookie = lined("Rookie", "WR", 6.0)
+
+    advice = find_targets(
+        one_receiver_team(starter, [scrub]),
+        ["Rookie"],
+        weeks([starter, scrub, rookie]),
+        BEFORE,
+        trending={"Rookie": 800},
+    )
+
+    assert [(item.player.name, item.why) for item in advice.watched] == [
+        (
+            "Rookie",
+            f"The projections do not rate him among the best pickups for your team. {LINES_REASON}",
+        )
+    ]
 
 
 def test_targets_are_moves_that_can_all_be_made_together() -> None:

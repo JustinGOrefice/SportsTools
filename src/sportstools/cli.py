@@ -489,7 +489,9 @@ def format_outlook(place: str, outlook: PlayerOutlook) -> str:
         why = "no NFL team" if outlook.teamless else "no projection"
         return start + ("bye" if outlook.bye else why)
     opponent = f"{'' if outlook.home else '@'}{outlook.opponent}"
-    return f"{start}{opponent:<6}{outlook.points:>6.1f}{outlook.spread:>6.1f}{outlook.games:>7}"
+    # A projection from betting lines rests on no past game: its Games say so.
+    games = "lines" if outlook.lines is not None else str(outlook.games)
+    return f"{start}{opponent:<6}{outlook.points:>6.1f}{outlook.spread:>6.1f}{games:>7}"
 
 
 def format_outlooks(entry: LeagueLineup, outlooks: Sequence[PlayerOutlook], week: int) -> str:

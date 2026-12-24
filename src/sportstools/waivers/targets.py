@@ -15,7 +15,9 @@ started is locked, and one ruled out by injury is not started.
 The drop for a target is the player whose loss costs the lineup least once the target is
 on the team. Among players who cost nothing, it is the one projected for the fewest points.
 A player the tool cannot judge is never the drop: one with no projection, one ruled out by
-injury, or one whose game has started.
+injury, one whose game has started, or one projected from the betting lines on his week-1
+game, since a line on one game says nothing of the weeks after it. A free agent projected
+from them can still be a target, for what he adds in week 1.
 
 A target is listed only when he clearly beats the bench: the move has to add points, and
 the probability that it does has to be outside the coin-flip range the start/sit calls use.
@@ -618,16 +620,23 @@ class _Roster:
         found.sort(key=lambda item: (-item[0], item[1]))
         return [player_id for _, player_id in found[: 2 * MAX_TARGETS]]
 
+    def _lined(self, player_id: str) -> bool:
+        """Whether a player is projected from the betting lines on his game in any week."""
+        outlooks = (week.outlooks.get(player_id) for week in self.weeks)
+        return any(outlook is not None and outlook.lines is not None for outlook in outlooks)
+
     def _droppable(self) -> list[Candidate]:
         """The players who may be dropped, the one projected for the fewest points first.
 
-        A player picked up by a move above is not one of them.
+        A player picked up by a move above is not one of them, nor one projected from the
+        betting lines on his week-1 game: with no projection after it, he would look like
+        the cheapest drop of all.
         """
         members = [item.player for item in self.lineup.starters if item.player is not None]
         members += self.lineup.bench
         valued = []
         for member in members:
-            if member.player_id in self.added:
+            if member.player_id in self.added or self._lined(member.player_id):
                 continue
             outlook = self._outlook(member.player_id)
             if outlook is None or not self._projected(member.player_id):
@@ -881,6 +890,8 @@ class _Roster:
                 why = "He has no projection."
             else:
                 why = "The projections do not rate him among the best pickups for your team."
+                if lines := outlook.lines_reason():
+                    why = f"{why} {lines}"
             watched.append(Watched(outlook, adds, why))
         return tuple(watched[:MAX_WATCHED])
 
@@ -965,7 +976,9 @@ def _reasons(
             f"Listed {outlook.injury_status}: check that he is expected to play before you "
             "pick him up."
         )
-    if outlook.games < THIN_HISTORY:
+    if lines := outlook.lines_reason():
+        reasons.append(lines)
+    elif outlook.games < THIN_HISTORY:
         games = outlook.games
         reasons.append(
             f"His projection rests on only {games} past game{'' if games == 1 else 's'}."

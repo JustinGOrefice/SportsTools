@@ -124,12 +124,14 @@ def _listing(items: Sequence[str]) -> str:
 
 
 def _points(stake: Stake) -> str:
-    """What a starter still has to score in one league."""
+    """What a starter still has to score in one league, and that it is from betting lines
+    when his projection is."""
     if stake.basis is Basis.UNPROJECTED:
         return "no projection"
+    lined = " from betting lines" if stake.player.lines is not None else ""
     if stake.basis is Basis.LIVE:
-        return f"{stake.so_far:.1f} scored and {stake.to_come:.1f} to come"
-    return f"{stake.to_come:.1f}"
+        return f"{stake.so_far:.1f} scored and {stake.to_come:.1f} to come{lined}"
+    return f"{stake.to_come:.1f}{lined}"
 
 
 def _chances(stake: Stake) -> str:

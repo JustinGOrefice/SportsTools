@@ -26,12 +26,15 @@ from tests.new_season import (
     FRIDAY,
     KICKOFF,
     LAST,
+    LINES_NOTE,
     NOTE,
+    ROOKIE_LINES,
     SCHEDULE,
     SEASON,
     STATS,
     NflverseServer,
     frame,
+    keep_rookie_lines,
     new_season_files,
     new_season_sleeper,
     opener_stats,
@@ -426,6 +429,166 @@ def test_any_other_failure_stops_a_command_and_says_why(  # noqa: PLR0913, PLR09
     assert said in printed.err
 
 
+CHECKED = "Neither this way of projecting nor its ± range has been checked on past seasons."
+# Each weekly command with a record of week 1's betting lines in the data directory that
+# projects the rookie on the bench, and the lines that show it. The figures are the
+# baseline's, and his are from the made-up lines.
+WITH_LINES = [
+    (
+        ["projections"],
+        ["  BN          Rookie Runner (RB, DET)                     GB      12.0   0.7  lines"],
+    ),
+    (
+        ["start-sit"],
+        [
+            (
+                "    Start Rookie Runner (RB, DET) at RB in place of Rush Carrier (RB, DAL) (+7.1, "
+                "with Rookie Runner from betting lines)"
+            ),
+            f"                  - {ROOKIE_LINES} {CHECKED}",
+            (
+                "                  - This chance uses the usual ± range for Rookie Runner's "
+                "position and projection size, measured on other projections, not on ones from "
+                "betting lines."
+            ),
+        ],
+    ),
+    (
+        ["matchups"],
+        [
+            (
+                "  - Projected from betting lines, not checked on past seasons, nor are their ± "
+                "ranges, which the win chance counts: Rookie Runner (RB, DET)."
+            ),
+        ],
+    ),
+    # He is on the bench, and never the drop.
+    (["waivers"], ["  No move this week: nobody available clearly beats your bench."]),
+    # Values leave him out, as they do with no lines.
+    (
+        ["values"],
+        [
+            "  Values for weeks 1 to 15, with 2 teams.",
+            "      Not valued: 2 with no projection or no slot to start in.",
+        ],
+    ),
+    # Trades leave him out too, and the race counts him in week 1 alone.
+    (
+        TRADE,
+        [
+            "  A trade with Rival Manager, counted over weeks 1 to 15.",
+            "  Worth making: it clearly adds points to your lineups.",
+        ],
+    ),
+    (["playoffs"], ["  Chance to make the playoffs: 100%."]),
+    (
+        ["digest"],
+        [
+            "Week 1: 2 changes to make, 1 lineup alert",
+            (
+                "Synthetic League: 2 changes to make (+17.2 points). Chance to win: >99% with "
+                "your lineup as set, >99% with the start/sit changes. Chance to win the title: "
+                ">99%. Chance to reach the final: >99%. 1 lineup alert."
+            ),
+        ],
+    ),
+]
+
+
+def lines_note(out: str) -> list[str]:
+    """The note that says how week 1's betting lines project the players."""
+    return [line for line in out.splitlines() if line.startswith("In week 1, a player the")]
+
+
+@pytest.mark.parametrize(("argv", "expected"), WITH_LINES, ids=[argv[0] for argv, _ in WITH_LINES])
+def test_a_record_of_week_one_s_lines_projects_the_rookie_and_says_so(  # noqa: PLR0913, PLR0917 - the fixtures and the cases' parts
+    argv: list[str],
+    expected: list[str],
+    nflverse: NflverseServer,
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert settings.data_dir is not None
+    keep_rookie_lines(settings.data_dir)
+
+    code = run(sleeper, settings, *argv)
+    assert code == 0
+
+    printed = capsys.readouterr()
+    lines = printed.out.splitlines()
+    assert [line for line in expected if line not in lines] == []
+    assert lines.count(LINES_NOTE) == 1
+    assert NOTE not in lines
+    [note] = lines_note(printed.out)
+    assert "read Wed Sep 8, 10:00 AM EDT for 1 of week 1's 4 games." in note
+    assert printed.err == ""
+
+
+def test_the_digest_s_notes_on_week_one_s_lines_come_after_its_league(
+    nflverse: NflverseServer,
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert settings.data_dir is not None
+    keep_rookie_lines(settings.data_dir)
+
+    code = run(sleeper, settings, "digest")
+    assert code == 0
+
+    title, league, statistics, lines, *_ = capsys.readouterr().out.splitlines()
+    assert title == "Week 1: 2 changes to make, 1 lineup alert"
+    assert league.startswith("Synthetic League: 2 changes to make")
+    assert statistics == LINES_NOTE
+    assert lines.startswith("In week 1, a player the projections have no game of")
+
+
+@pytest.mark.parametrize("dynasty", [False, True], ids=["redraft", "dynasty"])
+def test_a_rookie_projected_from_week_one_s_lines_is_never_the_drop(
+    dynasty: bool,
+    nflverse: NflverseServer,
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert settings.data_dir is not None
+    # His lines give him a few points in week 1 and nothing after it, so he would cost the
+    # lineup least of anyone over the season.
+    keep_rookie_lines(settings.data_dir, rushing=8.5, catches=0.5, receiving=4.5)
+    # A free agent who clearly beats the bench, so a pickup needs a drop.
+    sleeper.routes["/players/nfl"]["204"]["injury_status"] = None
+    if dynasty:
+        [league] = sleeper.routes[f"/user/{USER_ID}/leagues/nfl/{SEASON}"]
+        league["settings"]["type"] = 2
+
+    code = run(sleeper, settings, "waivers")
+    assert code == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    [target] = [line for line in lines if line.startswith("    1. Add Sore Catcher")]
+    assert target.startswith("    1. Add Sore Catcher (WR, BUF), drop Last Man (WR, DAL): ")
+    assert not any("drop Rookie Runner" in line for line in lines)
+
+
+def test_week_two_has_no_projection_from_week_one_s_lines(
+    nflverse: NflverseServer,
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert settings.data_dir is not None
+    keep_rookie_lines(settings.data_dir)
+
+    code = run(sleeper, settings, "projections", "--week", "2")
+    assert code == 0
+
+    out = capsys.readouterr().out
+    assert "  BN          Rookie Runner (RB, DET)                     no projection" in out
+    assert out.splitlines().count(NOTE) == 1
+    assert lines_note(out) == []
+
+
 @pytest.fixture
 def push_service(monkeypatch: pytest.MonkeyPatch) -> PushService:
     service = PushService()
@@ -474,10 +637,10 @@ def test_the_digest_watch_sends_week_1_s_digest(  # noqa: PLR0913, PLR0917 - the
     [request] = push_service.requests
     sent = json.loads(decrypt(request.content))
     assert sent["tag"] == "digest-2027-1"
-    # The note comes before the leagues, so a phone that shows only the start shows it.
+    # The leagues come before the note, so a phone that shows only the start shows them.
     first, second = sent["body"].split("\n")
-    assert first == NOTE
-    assert second.startswith("Synthetic League: 1 change to make")
+    assert first.startswith("Synthetic League: 1 change to make")
+    assert second == NOTE
 
 
 def test_the_digest_watch_tries_again_while_nflverse_cannot_be_reached(  # noqa: PLR0913, PLR0917 - the fixtures

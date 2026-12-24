@@ -71,6 +71,9 @@ class Swap:
     absent: bool = False
     # Whether `sit` was on a bye that week, which the schedule says beforehand.
     bye: bool = False
+    # The names of the two whose projections came from the betting lines on their week-1
+    # game, which `confidence` rests on. Empty when neither's did.
+    lines: tuple[str, ...] = ()
 
     @property
     def gain(self) -> float:
@@ -250,6 +253,7 @@ def _foresight(
         points=projected.projected,
         spread=projected.spread,
         games=projected.games,
+        lines=projected.lines,
     )
 
 
@@ -289,6 +293,11 @@ def _swaps(
             continue  # nobody could take his place, and he scored nothing either way
         played = not bye and not absent
         confidence = _stated(start, sit) if stated and start and sit and played else None
+        lined = tuple(
+            player.name
+            for player in (start, sit)
+            if confidence is not None and player is not None and player.lines is not None
+        )
         swaps.append(
             Swap(
                 slot=change.slot,
@@ -297,6 +306,7 @@ def _swaps(
                 confidence=confidence,
                 absent=absent,
                 bye=bye,
+                lines=lined,
             )
         )
     return tuple(swaps)

@@ -40,21 +40,28 @@ export function PlayerName({ player, children }: { player: Player; children?: Re
   );
 }
 
-/** Projected points and the spread around them, then a verdict in bold. */
+/**
+ * Projected points and the spread around them, then a verdict in bold. When the engine says
+ * what the figures rest on, as for a projection from betting lines, its words follow on a
+ * line of their own.
+ */
 export function Figures({ player, verdict }: { player: Player; verdict?: string }) {
-  const { points: expected, spread } = player;
+  const { points: expected, spread, basis } = player;
   const projected = expected !== null && spread !== null;
   if (!projected && !verdict) return null;
   return (
-    <span className="figures">
-      {projected && (
-        <>
-          {points(expected)} <span className="soft">± {points(spread)}</span>
-        </>
-      )}
-      {projected && verdict && " · "}
-      {verdict && <strong>{verdict}</strong>}
-    </span>
+    <>
+      <span className="figures">
+        {projected && (
+          <>
+            {points(expected)} <span className="soft">± {points(spread)}</span>
+          </>
+        )}
+        {projected && verdict && " · "}
+        {verdict && <strong>{verdict}</strong>}
+      </span>
+      {projected && basis && <span className="basis soft">{basis}</span>}
+    </>
   );
 }
 

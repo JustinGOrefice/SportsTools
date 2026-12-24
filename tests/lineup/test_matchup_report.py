@@ -18,6 +18,7 @@ from sportstools.lineup.matchup_report import (
     cautions,
     describe_swap,
     headline,
+    label,
     render_text,
     risk,
     round_total,
@@ -25,7 +26,7 @@ from sportstools.lineup.matchup_report import (
 from sportstools.sleeper.lineup import LeagueLineup
 from sportstools.sleeper.models import League
 from tests.fakes import league_json
-from tests.lineup.builders import BEFORE, player, team_lineup
+from tests.lineup.builders import BEFORE, LINES, player, team_lineup
 
 ATTRIBUTION = (
     "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
@@ -292,6 +293,30 @@ def test_cautions_name_what_the_figures_rest_on() -> None:
         MEDIAN,
     ]
     assert cautions(MatchupOutlook(MINE, RIVAL, 0.5), median=False) == []
+
+
+def test_a_starter_projected_from_betting_lines_is_labelled_and_named_in_the_cautions() -> None:
+    rookie = entry("WR", "Rookie", 9.0, lines=LINES, games=0)
+    started = entry("RB", "Started", 7.0, lines=LINES, games=0, basis=Basis.LIVE, so_far=2.0)
+    scored = entry("TE", "Scored", 6.0, lines=LINES, games=0, basis=Basis.SCORED)
+    theirs = Side("Rival Squad", (RIVAL.entries[0], entry("WR", "Their Rookie", 8.0, lines=LINES)))
+    mine = Side(MINE.team_name, (MINE.entries[0], rookie, started, scored))
+    better = Side(MINE.team_name, (MINE.entries[0], entry("WR", "Bench Rookie", 9.5, lines=LINES)))
+    change = Change("WR", better.entries[1].player, rookie.player, 0.5)
+
+    found = cautions(MatchupOutlook(mine, theirs, 0.5, (change,), better, 0.55), median=False)
+
+    assert label(rookie) == "betting lines"
+    # A live or scored starter's label says what his points are instead.
+    assert label(started) == "2.0 so far, game on"
+    assert label(scored) == "scored"
+    assert label(MINE.entries[1]) == ""
+    # Everyone whose projection the chances count, on either side and either lineup, once.
+    assert found[0] == (
+        "Projected from betting lines, not checked on past seasons, nor are their ± ranges, "
+        "which the win chance counts: Rookie (WR, KC), Started (WR, KC), Bench Rookie (WR, KC), "
+        "Their Rookie (WR, KC)."
+    )
 
 
 def test_the_report_lists_both_lineups_and_the_notes() -> None:

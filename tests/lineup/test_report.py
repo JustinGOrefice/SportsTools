@@ -31,7 +31,15 @@ from sportstools.projections.model import UsageModel
 from sportstools.sleeper.lineup import LeagueLineup
 from sportstools.sleeper.models import League
 from tests.fakes import league_json, standard_dataset
-from tests.lineup.builders import BEFORE, KICKOFF, Starters, player, recommend, team_lineup
+from tests.lineup.builders import (
+    BEFORE,
+    KICKOFF,
+    Starters,
+    lined,
+    player,
+    recommend,
+    team_lineup,
+)
 
 LEAGUE = League.model_validate(league_json())
 
@@ -131,6 +139,27 @@ def test_changes_are_described_by_who_comes_in_and_who_goes_out() -> None:
     moves = (Move(resting, "FLEX", "K"),)
     assert describe_change(Change("FLEX", backup, None, 6.0, moves)) == (
         "Start Backup (RB, KC) at FLEX, with nobody going out (+6.0)"
+    )
+
+
+def test_a_change_that_rests_on_betting_lines_says_whose() -> None:
+    rookie, veteran = lined("Rookie", "WR", 9.0), player("Veteran", "WR", 7.0)
+
+    assert describe_change(Change("WR", rookie, veteran, 2.0, chance=0.6)) == (
+        "Start Rookie (WR, KC) at WR in place of Veteran (WR, KC) (+2.0, with Rookie from "
+        "betting lines)"
+    )
+    assert describe_change(Change("WR", veteran, rookie, 0.1, chance=0.51)) == (
+        "Start Veteran (WR, KC) at WR in place of Rookie (WR, KC) (+0.1, a coin flip, with "
+        "Rookie from betting lines)"
+    )
+    assert describe_change(Change("FLEX", rookie, None, 9.0)) == (
+        "Start Rookie (WR, KC) at FLEX, which is empty now (+9.0, with Rookie from betting lines)"
+    )
+    second = lined("Second", "WR", 8.0)
+    assert describe_change(Change("WR", rookie, second, 1.0)) == (
+        "Start Rookie (WR, KC) at WR in place of Second (WR, KC) (+1.0, with Rookie and Second "
+        "from betting lines)"
     )
 
 

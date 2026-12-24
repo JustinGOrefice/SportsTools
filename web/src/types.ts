@@ -13,6 +13,11 @@ export interface Player {
   game: string;
   kickoff: string | null;
   bye: boolean;
+  /**
+   * What the points and spread are, in the engine's words, when they are not the
+   * projections' own: in week 1, from betting lines. Null otherwise.
+   */
+  basis: string | null;
 }
 
 export interface Call {

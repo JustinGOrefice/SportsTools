@@ -58,6 +58,18 @@ def test_a_player_is_described_with_his_position_and_his_points() -> None:
             "It stated 53%, a coin flip.",
         ),
         (
+            swap(9.0, 8.0, confidence=0.64, lines=("Wade Receiver",)),
+            "Wade Receiver (WR, 9.00) at FLEX in place of Rush Carrier (RB, 8.00): +1.00. "
+            "It stated 64%, with Wade Receiver projected from betting lines, a method not "
+            "checked on past seasons.",
+        ),
+        (
+            swap(9.0, 8.0, confidence=0.52, lines=("Wade Receiver", "Rush Carrier")),
+            "Wade Receiver (WR, 9.00) at FLEX in place of Rush Carrier (RB, 8.00): +1.00. "
+            "It stated 52%, a coin flip, with Wade Receiver and Rush Carrier projected from "
+            "betting lines, a method not checked on past seasons.",
+        ),
+        (
             swap(6.0, 0.0, absent=True),
             "Wade Receiver (WR, 6.00) at FLEX in place of Rush Carrier (RB), who did not play: "
             "+6.00",

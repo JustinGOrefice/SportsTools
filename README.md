@@ -129,7 +129,8 @@ Synthetic League (2026), week 15: Synthetic Squad
   position, missed under the same scoring, made 1% narrower. The miss is measured by
   projecting each earlier week from only what was known before it, and the 1% is the
   setting that the [backtest](#backtest) fitted best for the usage model.
-- **Games** is how many past games the projection rests on.
+- **Games** is how many past games the projection rests on, or `lines` for a week-1
+  projection from [betting lines](#week-1s-betting-lines), which rests on none.
 
 These figures are estimates. The [backtest](#backtest) checks them against past seasons,
 counting only players who went on to play and using each game's betting line as it stood
@@ -174,7 +175,15 @@ uv run sportstools start-sit --source baseline
 - **Blend.** The result is four parts model to one part baseline. Kickers, and the
   statistics the model leaves alone, such as fumbles, keep the baseline's figures.
 - **What it leaves out.** A questionable player's teammates get nothing from him. It does
-  not use player prop lines, which need a paid odds plan.
+  not use player prop lines: week 1 uses them only for the players the projections have no
+  game of, as [Week 1's betting lines](#week-1s-betting-lines) says. Nor does it hand an
+  absent teammate's chances to such a player. When a veteran is ruled out, 40% of his
+  chances goes to the teammates it projects, and none to a rookie projected from his lines,
+  though he may be the real replacement and lines read after the news may already price
+  the bigger role. Then that volume is partly counted twice. The other way round, a rookie
+  from his lines who is ruled out hands nothing on. Neither has been measured. It is left so
+  because changing the handoff would change other players' projections, which the owner
+  asked to keep as they are.
 
 Its settings were fitted on the 2013 to 2019 seasons and on no later one. On the 2020 to
 2026 seasons it missed by less than the baseline and its lineups scored more, which is why
@@ -202,8 +211,10 @@ nflverse publishes a season's statistics once games are played, so there are non
 its first game, nor for some hours after it. Until its schedule shows a game of week 2 or
 later played, a file of statistics that is not there yet is no error: the commands and the
 web app work from last season's games, which count at half weight, and a player who had
-none, such as a rookie, has no projection. Each report and page that rests on the
-projections has a note that says so, until the season has statistics. What a player has
+none, such as a rookie, has no projection, unless the
+[betting lines on his week-1 game](#week-1s-betting-lines) give him one. Each report and
+page that rests on the projections has a note that says so, until the season has
+statistics. What a player has
 already scored in week 1 comes from Sleeper, as in any other week. The reviews say that
 there is nothing to review yet. Once the schedule shows the season's first game played, each
 command asks nflverse for the statistics again, and the web app does when a page is opened,
@@ -211,6 +222,76 @@ at most every five minutes. The schedule is one of the downloads kept, so it can
 so behind. Once it shows a game of a later week played, statistics still missing are an
 error, as they are at any time when nflverse cannot be reached or a past season's are
 missing.
+
+### Week 1's betting lines
+
+In week 1 of a season, and only then, a player the projections have no game of from this
+season or last, such as a rookie or a player back from a season out, is projected from the
+betting lines on his week-1 game, if books priced him. On the 2020 to 2026 seasons that was
+about 7 of each week 1's best 84 quarterbacks, backs, receivers and tight ends, and about
+1.4 of the best 12 kickers. Every other player's projection is the usual one, unchanged.
+
+The lines are The Odds API's player props, one game at a time on its free plan, in seven
+markets: passing yards, passing touchdowns, rushing yards, catches, receiving yards, an
+anytime touchdown and a kicker's kicking points. They are kept in one file a season in the
+data directory, `week-one-lines-<season>.json` (`/data/store` on the server). The file holds
+the provider's prices and when each was read, so it stays outside the repository and is
+never committed or passed on. The commands, the web app and the digest only read it: none of
+them calls the provider, needs a key or spends credits, and a page shows a new read when it
+is next opened. Without the file nothing changes. The command that reads the lines, with
+their cost shown first and at most 112 credits spent once, is still to come (#75).
+
+The owner chose this: week 1 only, only players with no projection, these seven markets, and
+each such projection labelled as from betting lines and not checked on past seasons. How a
+line is read is Claude's choice:
+
+- Each book is read on its own, at its point nearest even, with the margin taken off its two
+  prices by the power method. A book that prices only one side is skipped, except a Yes on
+  its own for a touchdown. A player's figure is the median over the books.
+- A yards line is read as his middle outcome, moved by its price: at a fair 55% over, the
+  line sits at the 45th percentile of a player's games. His mean is then his middle plus the
+  usual gap between the two, such as 4.3 yards for a receiver.
+- Catches and passing touchdowns are read as Poisson counts, and passing touchdowns are
+  divided by 1.05, or by 1.08 for a line of 0.5, because a quarterback's spread less.
+- His rushing and receiving touchdowns come from his chance of an anytime touchdown, held to
+  95%, shared between the two as his position's are. A book that prices only Yes has its
+  chance read with an exponent fitted on the players another book prices both ways: at
+  least 5 of them, and between 1 and 1.5. A player with no touchdown price gets his
+  position's rate for his yards.
+- A kicker's line is read as plain kicking points, 3 a field goal and 1 an extra point: the
+  line, plus a point for each 10 percentage points of fair chance over 50%, plus an offset
+  of 0.11 - 0.21 × (line - 7.5), taken at 5.5 or 9.5 for a line beyond them. If the middle
+  kicking line of the whole file falls outside 5.5 to 9.5, the market is taken not to count
+  that way and no kicker is projected. His position's average game last season is scaled to
+  his points, so each league's scoring finds its own kicking points, as the owner asked.
+- Every other statistic, such as interceptions, fumbles lost and two-point plays, is his
+  position's average game last season, scaled to the volume his lines give him.
+- A player priced only to score a touchdown, or a quarterback with no passing-yards line,
+  gets no projection.
+- The ± range is the usual one for his position and projection size. A player listed
+  questionable at every read of the lines he is projected from has no cut, since they knew
+  it. One listed only since, or matched only after a read, is cut as anyone is.
+
+`uv run python scripts/week_one_lines.py` measures the shapes, gaps and kicking figures from
+nflverse's results, which it downloads like the commands, and prints totals only.
+
+None of it has been checked on how such players went on to score, because past player lines
+are sold only on paid plans, from May 2023. Each shape is how a player's games spread around
+his own season, not how a book's line for one game turns out. Two choices matter most. How
+the margin is taken off a touchdown price moves the fair chance of a touchdown by about 15%
+in a test read, which is why a Yes on its own is read with its own exponent. And the ± range
+is close to as narrow as a player's own games allow (6.02 points for a back projected for 5
+to 10, against 5.89), so any error in reading a rookie's level makes his real miss wider than
+shown.
+
+Wherever such a player appears, his projection is labelled. The start/sit and waiver reasons
+say when his lines were read and from how many books, and a call that shows a chance says
+that his ± range was measured on other projections. `projections` shows `lines` under
+Games, `matchups` labels him `betting lines` and names him in its cautions, `exposure` says
+`from betting lines`, the web app shows the label under his figures, and in week 1 every
+report has a note on how these projections are made. Values and trades leave him out, as
+they did, because a line covers one game, and he is never the drop for a waiver pickup.
+Weeks 2 and later have no projection of him until he has played.
 
 ## Start/sit
 
@@ -271,7 +352,9 @@ committed or posted anywhere.
   fewer points as more, so keeping your starter is a fair choice.
 - Under each call are the main reasons for it: the gap to the alternative, who a new
   starter replaces and why, and anything to check, such as an injury status or a
-  projection that rests on only a few games.
+  projection that rests on only a few games. A week-1 projection from
+  [betting lines](#week-1s-betting-lines) says so, and so does a change or a chance that
+  rests on one.
 - A player whose game has kicked off is locked where he is. A player on a bye, or listed
   as out, doubtful, on injured reserve or suspended, is not started. A questionable
   player stays in the running, with a warning and the player to start if he sits, but his
@@ -599,7 +682,11 @@ Synthetic League: 1 change to make (+9.9 points). Chance to win: 7% with your li
   nothing is sent.
 - When the injury statuses may be out of date, it starts with the warning `start-sit`
   gives. While nflverse has no statistics of the season, before its first game and until they
-  are out, it says before the leagues that the projections rest on last season's games.
+  are out, it says after the leagues that the projections rest on last season's games, and
+  in week 1 how [betting lines](#week-1s-betting-lines) project the players with no games.
+  These notes come after the leagues so that a phone, which may show only the first lines,
+  shows the leagues, and a digest too long for one notification drops notes before leagues.
+  The app has them all.
 - It looks from the week it is now, as `playoffs` does, so it takes no `--week`. `--league`
   and `--source` work as on the other commands.
 - `--send` also sends it, once, to each device with notifications turned on. A tap opens
@@ -728,6 +815,9 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
   no projection, such as a team defence. The report names each one without a projection,
   on either team. A questionable starter counts as if he plays, at his projection less
   the cut for being listed questionable, as in `start-sit`.
+- In week 1 a starter projected from [betting lines](#week-1s-betting-lines) is labelled
+  `betting lines`, and the report names each one, on either team, as not checked on past
+  seasons, nor his ± range, which the chance counts.
 - **A riskier or steadier choice.** The lineup with the most expected points does not
   always give the best chance to win: a team expected to lose needs a score that can swing
   high, and one expected to win a steady one. For each bench player, the report checks
@@ -946,7 +1036,9 @@ Leagues left out
   as `matchups` counts them: his projection, or in a game that is on, the share of it for
   the time left. Both lineups count as they are set now. A starter on a bye, ruled out or
   without an NFL team rides on nothing and is left out, as is a game that is over. A
-  league that `matchups` skips is left out for the same reason.
+  league that `matchups` skips is left out for the same reason. In week 1 a starter
+  projected from [betting lines](#week-1s-betting-lines) has `from betting lines` after his
+  points.
 - **Chance to win.** The two chances after a starter's points are your chance to win
   that matchup if he scores one spread below his points, then one spread above them, the
   spread `matchups` counts for him. The further apart they are, the more his score moves
@@ -1019,7 +1111,11 @@ Synthetic League (2026), week 15: Synthetic Squad
   would only sit on your bench adds nothing.
 - **The drop** is the player whose loss costs your lineup least over those weeks. With an
   open roster spot nobody is dropped. A player with no projection, one ruled out by
-  injury and one whose game has started are never suggested as the drop.
+  injury, one whose game has started and, in week 1, one projected from
+  [betting lines](#week-1s-betting-lines) are never suggested as the drop. A line covers
+  his first game alone, so he would otherwise look like the cheapest drop of all. A free
+  agent projected from them can still be a target, for what he adds in week 1, and his
+  reasons say where his projection comes from.
 - **The moves fit on your roster together.** The first is the move that adds most to your
   roster as it is. Each after it is counted with the moves above it made: their pickups
   are on your bench, their drops are gone and their open roster spots are used, and it
@@ -1137,6 +1233,9 @@ Synthetic League (2026): Synthetic Squad
   Injured reserve and the other statuses that rule a player out count nothing in any week.
 - Team defences and individual defenders have no projections, so they are not valued and
   their slots are left out of the count.
+- A player projected in week 1 from [betting lines](#week-1s-betting-lines) is not valued
+  from them, nor counted in a trade: a line covers one game and says nothing of the season.
+  He is "Not valued" until he has played, as before.
 - Outside a dynasty league the values cover this season only, so in a keeper league a
   player can be worth more than he shows.
 
@@ -1424,7 +1523,8 @@ Synthetic League (2026), week 15: Synthetic Squad
 - **Left out.** Rookie picks count only in a dynasty league, and waiver budget that changes
   hands is not counted. Sleeper's documented API lists no proposed trades, so the trade is the
   one you name. Team defences and individual defenders have no projections, so they count in no
-  lineup here.
+  lineup here, and nor does a player projected in week 1 only from
+  [betting lines](#week-1s-betting-lines), since a line covers one game.
 
 ### Naming a rookie pick
 
@@ -1555,7 +1655,11 @@ list, so every player who was not starting counts as bench, and the best lineup 
 player you could not have started without a roster move. Positions are the ones Sleeper
 lists now. The replay uses each game's betting line as it stood near kickoff. The usage
 model reads each week's injury report as it stood before kickoff to hand on an absent
-player's chances, but a starter is only sat when he turned out not to play.
+player's chances, but a starter is only sat when he turned out not to play. In week 1 a
+player projected from [betting lines](#week-1s-betting-lines) is projected from the last
+lines read before his game, by the same rule, which need not be the ones a page showed
+when you set your lineup. A call that rests on him says so: "with Rookie Runner projected
+from betting lines, a method not checked on past seasons".
 
 The output holds your real league data, like the other reports, so it should not be
 committed or posted anywhere.

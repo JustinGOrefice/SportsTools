@@ -34,7 +34,7 @@ from enum import StrEnum
 
 from sportstools.lineup.confidence import SAME_GAME_LINK, chance_to_outscore, is_coin_flip
 from sportstools.lineup.optimizer import Option, best_lineup
-from sportstools.projections.outlook import RULED_OUT, PlayerOutlook
+from sportstools.projections.outlook import RULED_OUT, PlayerOutlook, joined
 from sportstools.sleeper.lineup import LineupPlayer, TeamLineup
 from sportstools.sleeper.models import RosterSlots
 
@@ -317,6 +317,31 @@ def _covering_reasons(ahead: Candidate, behind: Candidate | None) -> list[str]:
     return reasons
 
 
+def _lines_reasons(candidate: Candidate) -> list[str]:
+    """Where his projection comes from, when it is from the betting lines on his game."""
+    reason = candidate.outlook.lines_reason()
+    return [reason] if reason and candidate.outlook.points is not None else []
+
+
+def _lines_chance(*candidates: Candidate | None) -> list[str]:
+    """That the chance in a call between two players rests on a ± range never measured on
+    projections from betting lines, when either player's projection is one."""
+    names = [
+        candidate.name
+        for candidate in candidates
+        if candidate is not None and candidate.outlook.lines is not None
+    ]
+    if not names:
+        return []
+    if len(names) == 1:
+        ranges = f"the usual ± range for {names[0]}'s position and projection size"
+    else:
+        ranges = f"the usual ± ranges for the positions and projection sizes of {joined(names)}"
+    return [
+        f"This chance uses {ranges}, measured on other projections, not on ones from betting lines."
+    ]
+
+
 def _alone(candidate: Candidate) -> float:
     """His expected points without the chances of absent teammates."""
     return candidate.expected - (candidate.outlook.covering_points if candidate.expected else 0.0)
@@ -487,7 +512,7 @@ class _Plan:
             reasons=(
                 self._start_reasons(starter, alternative, confidence)
                 if judged
-                else self._held_reasons(starter)
+                else (*self._held_reasons(starter), *_lines_reasons(starter))
             ),
         )
 
@@ -549,11 +574,15 @@ class _Plan:
                 else (f"Listed {status}")
             )
             reasons.append(f"{listed}: check that he is active before kickoff.{fallback}")
-        if starter.outlook.games < THIN_HISTORY:
+        if starter.outlook.lines is not None:
+            reasons += _lines_reasons(starter)
+        elif starter.outlook.games < THIN_HISTORY:
             games = starter.outlook.games
             reasons.append(
                 f"His projection rests on only {games} past game{'' if games == 1 else 's'}."
             )
+        if confidence is not None:
+            reasons += _lines_chance(starter, alternative)
         return tuple(reasons)
 
     def _arrival(self, starter: Candidate) -> str:
@@ -586,6 +615,7 @@ class _Plan:
             reasons = [f"He {why}."]
             if self.stale and candidate.status is Status.OUT and not candidate.outlook.teamless:
                 reasons.append("Check his status before kickoff: he may be able to play.")
+            reasons += _lines_reasons(candidate)
             return BenchCall(candidate.outlook, candidate.status, None, None, None, tuple(reasons))
         starter = self._displaced_by(candidate.player_id)
         # A starter without a projection cannot be compared with him either.
@@ -596,7 +626,10 @@ class _Plan:
                 None,
                 None,
                 None,
-                ("Every slot he could fill is locked or better left as it is.",),
+                (
+                    "Every slot he could fill is locked or better left as it is.",
+                    *_lines_reasons(candidate),
+                ),
             )
         slot = self.slots[self.slot_of[starter.player_id]]
         chance = _chance(candidate, starter)
@@ -609,6 +642,8 @@ class _Plan:
             reasons.append(_close_call(candidate, starter))
         reasons += _covering_reasons(starter, candidate)
         reasons += _questionable_reasons(candidate)
+        reasons += _lines_reasons(candidate)
+        reasons += _lines_chance(candidate, starter)
         return BenchCall(
             candidate.outlook, candidate.status, starter.outlook, slot, chance, tuple(reasons)
         )

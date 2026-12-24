@@ -527,7 +527,12 @@ def test_the_review_grades_a_player_projected_from_his_lines(tmp_path: Path) -> 
     assert (rookie.week, rookie.games, rookie.opponent) == (1, 0, "DAL")
     assert rookie.actual == pytest.approx(0.5 * 3.0 + 0.1 * 41.0)
     assert rookie.projected > 0
+    # The review labels the calls on him from what his projection rested on.
+    assert rookie.lines is not None
+    assert rookie.lines.read_at == (READ,)
     # Without the lines he has nothing to go on, and everyone else is graded the same.
     assert [player for player in week.players if player.player_id != ROOKIE] == list(
         plain[0].players
     )
+    # The backtest has no past lines, so none of its players rests on any.
+    assert all(player.lines is None for player in plain[0].players)

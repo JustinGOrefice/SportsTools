@@ -184,7 +184,7 @@ class Week:
     @property
     def season_notes(self) -> tuple[str, ...]:
         """What every report of the week that rests on its projections says of them all."""
-        return self.projector.season_notes(self.season)
+        return self.projector.season_notes(self.season, self.week)
 
 
 @dataclass(frozen=True)
@@ -500,11 +500,13 @@ def _ahead(context: Week, league: League) -> tuple[int, ...]:
 def _league_outlooks(
     context: Week, league: League, wanted: Sequence[str], ahead: Sequence[int]
 ) -> list[dict[str, PlayerOutlook]]:
-    """Each week's outlooks for the players wanted, by id.
+    """Each week's outlooks for the players wanted, by id, for the values and trades.
 
     Before a season begins, a player with no NFL team counts in a dynasty league's every week
     at his rate, as he has since the season before ended. Elsewhere, and once the season has
-    begun, he counts nothing.
+    begun, he counts nothing. A player projected from the betting lines on his week-1 game
+    has no projection here, as when no lines are read: a line on one game says nothing of a
+    season, a later one or what he is worth in a trade.
     """
     unsigned = {}
     if _counts_unsigned(context, league):
@@ -516,7 +518,7 @@ def _league_outlooks(
         {
             outlook.player_id: outlook
             for outlook in context.projector.outlooks(
-                league, wanted, context.players, context.season, week
+                league, wanted, context.players, context.season, week, lines=False
             )
         }
         | unsigned

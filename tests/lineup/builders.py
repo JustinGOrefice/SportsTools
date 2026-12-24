@@ -5,6 +5,8 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sportstools.lineup.advice import Advice, advise
+from sportstools.projections.base import LineBasis
+from sportstools.projections.lines import ANYTIME_TD, RECEIVING_YARDS, RECEPTIONS
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, LineupSlot, TeamLineup
 
@@ -24,6 +26,34 @@ def player(name: str, position: str | None, points: float | None, **fields: Any)
         "games": 10,
     }
     return PlayerOutlook(name, name, position, points=points, **(values | fields))
+
+
+# When made-up week-1 lines were read: Tuesday 15 December 2026, 10:00 AM Eastern.
+LINES_READ = datetime(2026, 12, 15, 15, tzinfo=UTC)
+# What a made-up projection from betting lines rests on: a receiver's catches and yards
+# from two books, and his touchdowns from three.
+LINES = LineBasis(
+    read_at=(LINES_READ,),
+    oldest_line=LINES_READ,
+    books=(
+        (RECEPTIONS, ("book a", "book b")),
+        (RECEIVING_YARDS, ("book a", "book b")),
+        (ANYTIME_TD, ("book a", "book b", "book c")),
+    ),
+    filled=("passing", "rushing"),
+    touchdowns="price",
+)
+LINES_REASON = (
+    "Projected from betting lines read Tue Dec 15, 10:00 AM EST, because the projections have "
+    "no game of his from this season or last: his catches and receiving yards from 2 books, "
+    "his touchdowns from 3 books. Neither this way of projecting nor its ± range has been "
+    "checked on past seasons."
+)
+
+
+def lined(name: str, position: str | None, points: float | None, **fields: Any) -> PlayerOutlook:
+    """A made-up player projected from betting lines, with no past game behind it."""
+    return player(name, position, points, **({"games": 0, "lines": LINES} | fields))
 
 
 def team_lineup(

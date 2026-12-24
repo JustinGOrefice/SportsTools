@@ -20,7 +20,7 @@ from sportstools.projections.base import ProjectionSource
 from sportstools.projections.line_source import underlying
 from sportstools.projections.model import UsageModel
 from sportstools.projections.nflverse import ATTRIBUTION
-from sportstools.projections.outlook import QUESTIONABLE_NOTE, PlayerOutlook
+from sportstools.projections.outlook import QUESTIONABLE_NOTE, PlayerOutlook, joined
 from sportstools.sleeper.lineup import LeagueLineup
 
 SLOT_WIDTH = 12
@@ -159,19 +159,27 @@ def opponent(player: PlayerOutlook) -> str:
     return f"{'' if player.home else '@'}{player.opponent}"
 
 
+def _lined(*players: PlayerOutlook | None) -> str:
+    """What a change's points rest on, after them, when a player's projection is from the
+    betting lines on his game. Empty when none is."""
+    names = [player.name for player in players if player is not None and player.lines is not None]
+    return f", with {joined(names)} from betting lines" if names else ""
+
+
 def describe_change(change: Change) -> str:
     sit = describe(change.sit) if change.sit else None
+    lined = _lined(change.start, change.sit)
     if change.start is None:
         return f"Take {sit} out of {change.slot}: nobody available can replace him"
     start = f"Start {describe(change.start)} at {change.slot}"
     if sit is None and change.moves:
         # The slot he takes is not the empty one: a starter moves out of it to make room.
-        return f"{start}, with nobody going out ({change.gain:+.1f})"
+        return f"{start}, with nobody going out ({change.gain:+.1f}{lined})"
     if sit is None:
-        return f"{start}, which is empty now ({change.gain:+.1f})"
+        return f"{start}, which is empty now ({change.gain:+.1f}{lined})"
     # A change the two players' spreads cannot tell apart is listed, and marked.
     flip = ", a coin flip" if change.coin_flip else ""
-    return f"{start} in place of {sit} ({change.gain:+.1f}{flip})"
+    return f"{start} in place of {sit} ({change.gain:+.1f}{flip}{lined})"
 
 
 def describe_move(move: Move) -> str:

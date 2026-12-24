@@ -68,6 +68,9 @@ class PlayerOut(Schema):
     game: str
     kickoff: datetime | None
     bye: bool
+    # What the points and spread are, shown beside them, when they are not the projections'
+    # own: in week 1, "From betting lines, not checked on past seasons". None otherwise.
+    basis: str | None
 
 
 class CallOut(Schema):
@@ -574,6 +577,7 @@ def player_out(player: PlayerOutlook) -> PlayerOut:
         game=lineup_report.opponent(player),
         kickoff=player.kickoff,
         bye=player.bye,
+        basis=player.basis_label(),
     )
 
 

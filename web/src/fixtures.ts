@@ -43,6 +43,7 @@ export function player(name: string, fields: Partial<Player> = {}): Player {
     game: "BUF",
     kickoff: "2026-12-20T18:00:00Z",
     bye: false,
+    basis: null,
     ...fields,
   };
 }

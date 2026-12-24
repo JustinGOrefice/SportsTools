@@ -2,21 +2,40 @@ import math
 from collections.abc import Collection, Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
+from pathlib import Path
 
 import pytest
 
 from sportstools.projections.base import PointsProjection, StatProjection
-from sportstools.projections.baseline import BaselineConfig
+from sportstools.projections.baseline import Baseline, BaselineConfig
+from sportstools.projections.line_record import Game
+from sportstools.projections.line_source import LineFilled
+from sportstools.projections.lines import RECEIVING_YARDS
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.outlook import (
     QUESTIONABLE_SCORE,
     PlayerOutlook,
     Projector,
     no_statistics_note,
+    read_times,
 )
 from sportstools.projections.spread import BASELINE_SPREAD_SCALE, DEFAULT_SPREAD
 from sportstools.sleeper.models import League, Player, ScoringSettings
 from tests.fakes import game, league_json, players_json, standard_dataset
+from tests.projections.line_records import LATER, over_under, read
+from tests.projections.line_records import SEASON as LINED_SEASON
+from tests.projections.test_line_source import (
+    RETURNING,
+    ROOKIE,
+    ROOKIE_BACK,
+    ROOKIE_KICKER,
+    VETERAN,
+    filled,
+    home_game,
+    home_read,
+    two_books,
+)
+from tests.projections.test_line_source import dataset as line_dataset
 
 # Plain averages, so the expected points can be worked out by hand.
 PLAIN = BaselineConfig(decay=1.0, last_season=1.0, prior_games=0.0)
@@ -428,9 +447,202 @@ def test_a_season_has_a_note_until_nflverse_has_statistics_of_it() -> None:
     projector = Projector(standard_dataset())
 
     # The made-up results are all of 2026.
-    assert projector.season_notes(2026) == ()
-    assert projector.season_notes(2027) == (no_statistics_note(2027),)
+    assert projector.season_notes(2026, 1) == ()
+    assert projector.season_notes(2027, 1) == (no_statistics_note(2027),)
     assert no_statistics_note(2027) == (
         "nflverse has no statistics of the 2027 season yet, so the projections rest on last "
         "season's games, and a player without any, such as a rookie, has no projection."
     )
+
+
+# Week 1 of a season whose betting lines are kept, in `test_line_source`'s made-up record.
+LINED_NAMES = {
+    VETERAN: ("Veteran", "Wideout", "WR", "KC"),
+    ROOKIE: ("Rookie", "Wideout", "WR", "KC"),
+    ROOKIE_BACK: ("Rookie", "Back", "RB", "DAL"),
+    ROOKIE_KICKER: ("Rookie", "Kicker", "K", "DAL"),
+    RETURNING: ("Returning", "Wideout", "WR", "MIA"),
+}
+LINED_SCORING = {"rec": 0.5, "rec_yd": 0.1, "rush_yd": 0.1, "rec_td": 6, "rush_td": 6, "fgm": 3}
+
+
+def lined_players(statuses: Mapping[str, str] | None = None) -> dict[str, Player]:
+    """The made-up record's players, as Sleeper lists them, with the statuses given."""
+    found = {}
+    for player_id, (first, last, position, team) in LINED_NAMES.items():
+        found[player_id] = Player.model_validate(
+            {
+                "player_id": player_id,
+                "first_name": first,
+                "last_name": last,
+                "full_name": f"{first} {last}",
+                "position": position,
+                "team": team,
+                "injury_status": (statuses or {}).get(player_id),
+            }
+        )
+    return found
+
+
+def lined_outlooks(
+    tmp_path: Path, *games: Game, week: int = 1, lines: bool = True, **statuses: str
+) -> tuple[dict[str, PlayerOutlook], Projector, League]:
+    source, data = filled(tmp_path, *games)
+    projector = Projector(data, source=source)
+    league = League.model_validate(league_json(scoring_settings=LINED_SCORING))
+    players = lined_players({LINED_IDS[name]: status for name, status in statuses.items()})
+    found = projector.outlooks(league, list(LINED_NAMES), players, LINED_SEASON, week, lines=lines)
+    return {outlook.player_id: outlook for outlook in found}, projector, league
+
+
+LINED_IDS = {"rookie": ROOKIE, "back": ROOKIE_BACK, "veteran": VETERAN}
+
+
+def test_week_one_projects_a_player_the_projections_have_no_game_of_from_his_lines(
+    tmp_path: Path,
+) -> None:
+    found, projector, league = lined_outlooks(tmp_path)
+    rookie, veteran = found[ROOKIE], found[VETERAN]
+
+    assert rookie.lines is not None
+    assert rookie.games == 0
+    assert rookie.points is not None
+    assert rookie.opponent == "DAL"
+    # The usual spread for his position and projection size.
+    spreads = projector.spread_model(league.scoring, LINED_SEASON, 1)
+    assert rookie.spread == pytest.approx(spreads.spread("WR", rookie.points))
+    assert rookie.basis_label() == "From betting lines, not checked on past seasons"
+    # A player the projections have keeps their projection, with nothing from the lines.
+    assert veteran.lines is None
+    assert veteran.games > 0
+    assert veteran.basis_label() is None
+    assert veteran.lines_reason() is None
+
+
+def test_without_the_lines_he_has_no_projection_and_the_rest_are_the_same(
+    tmp_path: Path,
+) -> None:
+    lined, _, _ = lined_outlooks(tmp_path)
+    plain, _, _ = lined_outlooks(tmp_path, lines=False)
+
+    assert plain[ROOKIE].points is None
+    assert plain[ROOKIE].lines is None
+    assert plain[VETERAN] == lined[VETERAN]
+
+
+def test_his_lines_are_not_cut_for_a_status_they_already_knew(tmp_path: Path) -> None:
+    listed = home_game(home_read(statuses={ROOKIE: "Questionable"}))
+    knew, _, _ = lined_outlooks(tmp_path / "knew", listed, rookie="Questionable")
+    after, _, _ = lined_outlooks(tmp_path / "after", home_game(), rookie="Questionable")
+    plain, _, _ = lined_outlooks(tmp_path / "plain", home_game())
+
+    # Listed questionable at the read his prices come from: they knew it.
+    assert knew[ROOKIE].questionable_cut == 0.0
+    assert knew[ROOKIE].points == pytest.approx(plain[ROOKIE].points)
+    reason = knew[ROOKIE].lines_reason()
+    assert reason is not None
+    assert "He was listed questionable when they were read" in reason
+    # Listed only since, or matched after a read, so his status then is not known: cut.
+    assert after[ROOKIE].questionable_cut > 0
+    assert after[ROOKIE].points == pytest.approx(plain[ROOKIE].points * QUESTIONABLE_SCORE)
+
+
+def test_a_later_read_listing_him_questionable_is_not_enough_if_another_did_not(
+    tmp_path: Path,
+) -> None:
+    later = read(
+        *two_books(RECEIVING_YARDS, over_under("Rookie Wideout", 60.5)),
+        at=LATER,
+        statuses={ROOKIE: "Questionable"},
+    )
+
+    found, _, _ = lined_outlooks(tmp_path, home_game(home_read(), later), rookie="Questionable")
+
+    # His catches and touchdowns are from the first read, which did not list him.
+    assert found[ROOKIE].questionable_cut > 0
+
+
+def test_the_lines_reason_says_where_his_projection_comes_from(tmp_path: Path) -> None:
+    found, _, _ = lined_outlooks(tmp_path)
+
+    assert found[ROOKIE].lines_reason() == (
+        "Projected from betting lines read Wed Sep 8, 10:00 AM EDT, because the projections "
+        "have no game of his from this season or last: his catches, receiving yards and "
+        "touchdowns from 2 books. Neither this way of projecting nor its ± range has been "
+        "checked on past seasons."
+    )
+    # Two seasons back is not last season: the same is said of him.
+    returning = found[RETURNING].lines_reason()
+    assert returning is not None
+    assert "no game of his from this season or last: his receiving yards from 2 books." in (
+        returning
+    )
+    assert found[ROOKIE_KICKER].lines_reason() == (
+        "Projected from betting lines read Wed Sep 8, 10:00 AM EDT, because the projections "
+        "have no game of his from this season or last: his kicking points from 2 books. "
+        "Neither this way of projecting nor its ± range has been checked on past seasons."
+    )
+
+
+def test_the_lines_reason_says_what_his_position_s_averages_filled(tmp_path: Path) -> None:
+    found, _, _ = lined_outlooks(tmp_path)
+
+    # The books priced only his rushing yards: no catches, and no touchdown either.
+    assert found[ROOKIE_BACK].lines_reason() == (
+        "Projected from betting lines read Wed Sep 8, 10:00 AM EDT, because the projections "
+        "have no game of his from this season or last: his rushing yards from 2 books. Books "
+        "priced no receiving for him, so his receiving is his position's usual share of his "
+        "rushing. No touchdown price could be used, so his touchdowns are his position's usual "
+        "rate for his yards. Neither this way of projecting nor its ± range has been checked "
+        "on past seasons."
+    )
+
+
+def test_lines_read_at_two_times_are_read_between_them(tmp_path: Path) -> None:
+    later = read(*two_books(RECEIVING_YARDS, over_under("Rookie Wideout", 60.5)), at=LATER)
+
+    found, _, _ = lined_outlooks(tmp_path, home_game(home_read(), later))
+
+    reason = found[ROOKIE].lines_reason()
+    assert reason is not None
+    assert reason.startswith(
+        "Projected from betting lines read between Wed Sep 8, 10:00 AM EDT and Fri Sep 10, "
+        "10:00 AM EDT, because"
+    )
+    assert read_times(()) == "at a time not kept"
+
+
+def test_week_one_s_notes_say_how_its_lines_project_players(tmp_path: Path) -> None:
+    _, projector, _ = lined_outlooks(tmp_path)
+
+    first, lines = projector.season_notes(LINED_SEASON, 1)
+
+    assert first == no_statistics_note(LINED_SEASON, lines=True)
+    assert first.endswith(
+        "a player without any, such as a rookie, has none unless the betting lines on his "
+        "week-1 game give him one."
+    )
+    assert lines.startswith(
+        "In week 1, a player the projections have no game of from this season or last, such "
+        "as a rookie, is projected from the betting lines on his game where books price him, "
+        "read Wed Sep 8, 10:00 AM EDT for 2 of week 1's 2 games."
+    )
+    for where in (
+        "start/sit calls",
+        "matchups",
+        "the chances to make the playoffs and to win the title",
+        "exposure",
+        "waiver pickups",
+    ):
+        assert where in lines
+    assert "Values and trades leave them out, and none is ever the drop for a waiver" in lines
+    assert "have been checked on past seasons" in lines
+    # Week 2 has no lines, and the note on the statistics is the usual one.
+    assert projector.season_notes(LINED_SEASON, 2) == (no_statistics_note(LINED_SEASON),)
+
+
+def test_without_a_record_week_one_s_notes_are_the_usual_ones(tmp_path: Path) -> None:
+    data = line_dataset()
+    projector = Projector(data, source=LineFilled(Baseline(data), data, tmp_path))
+
+    assert projector.season_notes(LINED_SEASON, 1) == (no_statistics_note(LINED_SEASON),)

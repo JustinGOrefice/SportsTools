@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass
 
+from sportstools.projections.base import LineBasis
+
 
 @dataclass(frozen=True)
 class GradedPlayer:
@@ -20,6 +22,9 @@ class GradedPlayer:
     actual: float
     # How many past games the projection rested on.
     games: int = 0
+    # What it rested on when it came from the betting lines on his week-1 game, as the review
+    # replays them. The backtest has no past lines, so its players never have any.
+    lines: LineBasis | None = None
 
     @property
     def miss(self) -> float:

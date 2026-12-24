@@ -287,7 +287,8 @@ What the baseline leaves out:
   until games are played, and before 2026-12-23 the missing file would have stopped every
   command that reads them. Now a 404 for the newest season's file means there are none yet,
   as long as the schedule shows no game played after week 1: projections rest on last season's
-  games, which both sources count at half weight, and a rookie has none. That holds on
+  games, which both sources count at half weight, and a rookie has none, unless week 1's
+  betting lines give him one (below). That holds on
   opening night too, once the first score is in and the statistics are not out, as the owner
   chose on 2026-12-23 over an error. A file missing once a game of a later week has been
   played, or for a past season, a failing server and no network are still errors. The schedule
@@ -295,9 +296,11 @@ What the baseline leaves out:
   for a season at a time, so a season without them no longer costs last season's.
   - Each report and page that rests on the projections says that nflverse has no statistics
     of the season yet, so that they rest on last season's games and a player without any has
-    none. The projector gives the note, the last before the credits, so that every report has
-    the same words, and the digest puts it before its leagues. It goes once the season has a
-    statistic, though most players then still rest on last season alone.
+    none, unless the betting lines on his week-1 game give him one. The projector gives the
+    note, the last before the credits, so that every report has the same words. The digest
+    put it before its leagues until 2026-12-24, and puts it after them since, so that a
+    digest too long for one message drops notes first: the app has them all. It goes once
+    the season has a statistic, though most players then still rest on last season alone.
   - What a player scored in week 1 comes from Sleeper, as in any week, and a week's own
     statistics never count in its projections. So on made-up data week 1's start/sit calls,
     matchups and exposure were the same before the statistics came out and after, with both
@@ -312,8 +315,75 @@ What the baseline leaves out:
   - Tests run each weekly command and the web app's pages on made-up data with the
     statistics missing, before the first game and the morning after it, and the alert and
     digest watches before it. nflverse answered 404 for 2027's file on 2026-12-23. How far
-    week 1's projections miss is not measured, and the betting lines the owner chose for it
-    are still to come ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)).
+    week 1's projections miss is not measured. The betting lines the owner chose for the
+    players they leave out are the next bullet's.
+  - Week 1's betting lines ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)),
+    the first of three parts, built on 2026-12-24 in `projections/lines.py`,
+    `projections/line_record.py` and `projections/line_source.py`. In week 1 only, a player
+    the projections have no game of from this season or last is projected from the player
+    props on his week-1 game, when the data directory holds a record of them,
+    `week-one-lines-<season>.json`. On the 2020 to 2026 seasons such players were about 7 of
+    each week 1's best 84 quarterbacks, backs, receivers and tight ends, about 6 of them
+    rookies and 1 back from a season out, and about 1.4 of the best 12 kickers. Every other
+    player's projection is unchanged. The source that adds them only reads the record, so no
+    page, command or digest calls the provider or spends credits. Each such projection is
+    labelled as from betting lines and not checked on past seasons wherever it appears:
+    the start/sit, bench and waiver reasons, the chance sentence, the matchup label and
+    cautions, exposure, the `projections` table, the web app's figures, the review's calls
+    and a note in every report of week 1. Values and trades leave these players out, as
+    they did, and none is ever the drop for a waiver pickup. The README's "Week 1's betting
+    lines" says how a line is read. The second part is the command that reads the lines,
+    with the cost shown first; until it is in no record exists, and nothing changes. The
+    third is a free check after week 1 that grades the conversion against the results.
+  - The owner's plan, approved on 2026-12-23: week 1 only; only players with no projection;
+    seven markets, passing yards and touchdowns, rushing yards, catches, receiving yards and
+    an anytime touchdown, and a kicker's kicking points, the owner's "A"; at most 112
+    credits, 16 games of 7 markets, spent once; each projection labelled as from betting
+    lines and not checked on past seasons; and the kicking line scaled to each league's
+    scoring from past seasons. The choice shown on 2026-12-21 wrongly offered season win
+    totals beside player props: The Odds API has none for the NFL.
+  - The rest is Claude's choice, which the owner can overrule. Five came with the plan and
+    the owner did not object to them: a line read as the middle outcome, moved by its
+    price; touchdowns from the anytime-touchdown chance; the other statistics from position
+    averages; the usual ± range, labelled as unchecked; and lines read only by a command
+    that shows the cost first, never by a watch. The others were added after: how the
+    margin is taken off, by the power method and, for a book that prices only Yes, an
+    exponent fitted in each record; the yards shapes and gaps; the Poisson reads and the
+    passing-touchdown corrections; the median over books; the 95% cap on a touchdown
+    chance; the kicking reading, its offset by line and its 5.5 to 9.5 guard; "past
+    seasons" for the kicking scale read as last season, all a week-1 dataset holds;
+    filling unpriced statistics by family; no projection for a player priced only to
+    score; no questionable cut for a player listed so at every read his projection uses;
+    the labels; values and trades leaving them out; never the drop; the review grading the
+    last lines read before each game; and the digest's notes after its leagues.
+  - Measured by `scripts/week_one_lines.py` on nflverse's 2013 to 2026 regular seasons,
+    read through the repository's own loader, with totals printed only: each yards shape
+    and the gap from a player's median to his mean, 4.3 yards for a receiver and 3.4 for a
+    back's rushing; a plain Poisson read of a catches line gives back 0.99 to 1.00 of a
+    player's mean, and of passing touchdowns 1.049 of it from the chance of 2 or more and
+    1.081 from the chance of 1 or more; 8% to 11% of kickers' games fall on each whole
+    point from 5 to 9, so 10 points of chance move a kicker's middle by a point; and the
+    kicking offset, 0.11 - 0.21 × (line - 7.5), fitted on 2023 to 2026, leaves at most 0.13
+    at any line from 5.5 to 9.5, where one fixed offset left up to half a point. On 2013 to
+    2026 its slope was -0.23 and its level 0.04 lower.
+  - In the test read of one game on 2026-12-23, five of the six books priced the anytime
+    touchdown as Yes only. Within each, the margin grew as the price lengthened: its
+    median ratio to the fair chance was 1.26 to 1.52 for its longest third of prices,
+    against 1.10 to 1.21 for its shortest. Fitted exponents of 1.11 to 1.19 missed a
+    player's fair chance, left out in turn, by a median 3.4% to 11.1%, against 7.5% to
+    14.7% for one ratio a book. How the margin is taken off moved the fair chance of a
+    touchdown by about 15%, which is why the exponent is fitted in each record.
+  - Not checked: none of it has been tested on how such players went on to score, since
+    past player lines are on paid plans only, from May 2023. Each shape is how a player's
+    games spread around his own season, not how a book's line for one game turns out. The
+    ± range is near the floor a player's own games allow, 6.02 points for a back projected
+    for 5 to 10 against 5.89, so an error in a rookie's level widens his real miss beyond
+    it. The usage model hands none of an absent teammate's chances to such a player, though
+    he may be the real replacement and lines read after the news may price it already.
+  - Players who do have a projection have week-1 biases of their own, which this leaves
+    as they are, as the owner asked: in the replayed week 1s, players on a new team scored
+    about 0.8 points below their projection (0.97 on 2020 to 2026), tight ends about 1.0
+    and backs about 0.6 below, against about none for either from week 4 on.
 
 Built on 2026-12-10, in `src/sportstools/lineup/`:
 
@@ -3684,7 +3754,9 @@ fitted again in the same change
   2020 to 2026 seasons were still too confident: stated 92.1%, right 86.7%, across 562
   calls, with a margin of 5.4. In the calls stated at 80% or more the starter was
   projected 10.0 points ahead and finished 9.7 ahead, so the projected gaps held up.
-- Player prop lines are left for later, as the owner asked.
+- Player prop lines are left for later, as the owner asked. Since 2026-12-24 week 1 uses
+  them for the players the projections have no game of, beside the model and not in it,
+  as Phase 2 records.
 
 Left out of the model:
 
@@ -3692,6 +3764,8 @@ Left out of the model:
   as Phase 5 found on 2026-12-11, but the backtest would need past prop lines, which are
   historical odds and on paid plans only. Reading them every day is also one of the points
   where "Decisions" moves the odds data off its free plan. Both are the owner's decision.
+  The owner's plan of 2026-12-23 reads them once, before week 1, for the players the
+  projections have no game of (Phase 2); the model itself still does not use them.
 - Injuries, until 2026-12-17. The section below adds them.
 - Each replayed game uses the betting line as it stood near kickoff, as the baseline's
   replay does. The model leans on that line a little more than the baseline, so the
@@ -4504,8 +4578,10 @@ is built:
   defenders, which need projections first. Week 1 of 2027
   ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) has been tried only on a
   made-up schedule, so it is to be tried again once the NFL's is out. The owner chose betting
-  lines for it on 2026-12-21, and which lines and the weekly odds credit budget wait for the
-  owner. The other open items in the table below fit here too.
+  lines for it on 2026-12-21, and on 2026-12-23 player props for the players it leaves out,
+  read once before week 1 at most 112 credits. Their projections are built; the command
+  that reads the lines and the check after week 1 are to come. The other open items in the
+  table below fit here too.
 - **August 2027.** Draft tools from the extras list.
 - **September 2027.** The first full season on the complete tool.
 
@@ -4839,9 +4915,10 @@ rough order of value for the effort:
    Playoffs tab showed the same lines. No result of that run is recorded here.
 3. **Prop lines as projection input.** Player prop markets are a strong signal for the
    start/sit engine. The Phase 5 client reads them one game at a time, and since 2026-12-11
-   the promotions read them for a boosted price on a prop, but no projection uses them yet:
-   reading them every day is one of the points where "Decisions" moves the odds data off
-   its free plan.
+   the promotions read them for a boosted price on a prop. Since 2026-12-24 week 1 projects
+   the players the projections have no game of from them, read once at most 112 credits, as
+   Phase 2 records. No other projection uses them: reading them every day is one of the
+   points where "Decisions" moves the odds data off its free plan.
 4. **Exposure view.** How much rides on one player or one game across every league and every
    open bet. Built on 2026-12-11 in `src/sportstools/exposure/`, with
    `sportstools exposure` to show it and an Exposure page in the web app:
@@ -5503,6 +5580,7 @@ Settled by the owner on 2026-12-23:
 | The first score is in and the new season has no statistics ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) | Last season's games stand in, with a note, rather than an error |
 | Where a dynasty player's later seasons start from ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)) | The usage model's rate, as before |
 | A dynasty player with no NFL team between seasons ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) | Keeps his rate, with a note that he is unsigned |
+| What week 1's projections rest on for a player with none ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) | Betting lines, as chosen on 2026-12-21: player props on his week-1 game, in seven markets with a kicker's kicking points, at most 112 credits once, labelled as from betting lines and not checked on past seasons. The option shown then wrongly offered season win totals too, which The Odds API does not have for the NFL. Every other player's projection is unchanged |
 | NBA same-game parlays without past lines ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)) | Measured on the win chances already kept and a typical total, and said to be weaker |
 | An NBA spread with the total ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)) | Only the favourite's with the over or the underdog's with the under, as in the college bands that lean |
 | Two kinds of college parlay that were left out ([#188](https://github.com/JustinGOrefice/SportsTools/issues/188)) | Fixed to focus on the best parlay: football's favourite winning by less than the points, and basketball's moneyline with the total from 10 to 15 points |
@@ -5512,9 +5590,9 @@ Settled by the owner on 2026-12-23:
 | Bringing the player list's daily fetch back to 11:40 AM ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)) | One wait longer than 24 hours, on a Tuesday or a Wednesday |
 | Two fields that Sleeper's documentation does not show, `co_owners` and `draft_rounds` | Both kept: they come from endpoints it documents |
 
-Phase 2 has the first, "Player values" the next two, Phase 5 the same-game parlays', Phase 4
-the button and the player list's fetch, Phase 6 the bonus bets', and Phase 3 and "Player
-values" the two Sleeper fields.
+Phase 2 has the first and week 1's lines, "Player values" the next two, Phase 5 the
+same-game parlays', Phase 4 the button and the player list's fetch, Phase 6 the bonus bets',
+and Phase 3 and "Player values" the two Sleeper fields.
 
 Still open:
 
@@ -5522,7 +5600,6 @@ Still open:
 |----------|----------------|
 | Web app or native apps | PWA first; wrap it for the stores later if needed |
 | FiveThirtyEight's and Neil Paine's NBA Elo | Recorded as available, not decided ("FiveThirtyEight and Neil Paine: not decided") |
-| What week 1's projections rest on ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) | Betting lines, as the owner chose on 2026-12-21. Which lines, player props or season win totals, and the weekly odds credit budget wait for the owner. Until they are added, last season's games, with a note |
 
 When to move a service off its free tier:
 

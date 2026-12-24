@@ -26,12 +26,16 @@ from tests.fakes import LEAGUE_ID
 from tests.new_season import (
     FRIDAY,
     LAST,
+    LINES_NOTE,
     NOTE,
+    ROOKIE,
+    ROOKIE_LINES,
     SCHEDULE,
     SEASON,
     STATS,
     NflverseServer,
     frame,
+    keep_rookie_lines,
     new_season_files,
     new_season_sleeper,
     opener_stats,
@@ -155,6 +159,53 @@ def test_a_record_of_week_one_s_lines_kept_after_the_projections_were_built_is_r
     assert engine._projector(SEASON).source is source
     assert source.conversions(SEASON).read_at == (READ,)
     assert source.conversions(SEASON).games == {frozenset({"KC", "DAL"})}
+
+
+def no_odds(_: object) -> Any:
+    """An odds provider no page may call: the lines are read from the record alone."""
+    raise AssertionError("A page asked the odds provider.")
+
+
+@pytest.mark.parametrize("path", WEEKLY)
+def test_a_record_of_week_one_s_lines_is_noted_on_every_page_with_no_odds_call(
+    path: str, recorder: Recorder, nflverse: NflverseServer, tmp_path: Path
+) -> None:
+    keep_rookie_lines(tmp_path / "data")
+    settings = make_settings(tmp_path, data_dir=tmp_path / "data")
+    engine = Engine(settings, clients=recorder.clients, clock=recorder.clock, odds=no_odds)
+
+    response = make_client(engine).get(path)
+
+    assert response.status_code == 200
+    notes = response.json()["notes"]
+    assert notes.count(LINES_NOTE) == (0 if path == ALERTS else 1)
+    assert NOTE not in notes
+    lines = [note for note in notes if note.startswith("In week 1, a player the projections")]
+    assert len(lines) == (0 if path == ALERTS else 1)
+
+
+@pytest.mark.usefixtures("nflverse")
+def test_a_player_projected_from_betting_lines_carries_the_engine_s_label(
+    recorder: Recorder, tmp_path: Path
+) -> None:
+    keep_rookie_lines(tmp_path / "data")
+    settings = make_settings(tmp_path, data_dir=tmp_path / "data")
+    client = make_client(Engine(settings, clients=recorder.clients, clock=recorder.clock))
+
+    lineup = client.get(f"{LEAGUE}/lineup").json()["lineup"]
+    matchup = client.get(f"{LEAGUE}/matchup").json()["matchup"]
+
+    players = [call["player"] for call in lineup["calls"] if call["player"]]
+    players += [call["player"] for call in lineup["bench"]]
+    basis = {player["player_id"]: player["basis"] for player in players}
+    assert basis.pop(ROOKIE) == "From betting lines, not checked on past seasons"
+    assert set(basis.values()) == {None}
+    [rookie] = [
+        call for call in lineup["calls"] if call["player"] and call["player"]["player_id"] == ROOKIE
+    ]
+    assert any(reason.startswith(ROOKIE_LINES) for reason in rookie["reasons"])
+    # He starts only in the lineup with the changes, which the cautions name him in.
+    assert any("Rookie Runner (RB, DET)" in caution for caution in matchup["cautions"])
 
 
 @pytest.mark.usefixtures("nflverse")

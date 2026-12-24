@@ -1,8 +1,16 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { DataTable, Lines, Outline, PricesBar, Prose, WeekPicker } from "./components";
-import { item } from "./fixtures";
+import {
+  DataTable,
+  Figures,
+  Lines,
+  Outline,
+  PricesBar,
+  Prose,
+  WeekPicker,
+} from "./components";
+import { item, player } from "./fixtures";
 import type { Prices } from "./types";
 
 describe("Prose", () => {
@@ -58,6 +66,31 @@ describe("Prose", () => {
       "bets close",
     ]);
     expect(container.textContent).toBe("Run bets close, then ` again.");
+  });
+});
+
+describe("Figures", () => {
+  it("shows the engine's words for what the figures rest on, beside them", () => {
+    const basis = "From betting lines, not checked on past seasons";
+    const { container } = render(
+      <p>
+        <Figures player={player("Rookie Wideout", { points: 8.4, spread: 5.8, basis })} verdict="64%" />
+      </p>,
+    );
+
+    expect(container.querySelector(".figures")?.textContent).toBe("8.4 ± 5.8 · 64%");
+    expect(container.querySelector(".basis")?.textContent).toBe(basis);
+  });
+
+  it("shows nothing more for a projection from past games", () => {
+    const { container } = render(
+      <p>
+        <Figures player={player("Wade Receiver", { points: 12.3, spread: 5.7 })} />
+      </p>,
+    );
+
+    expect(container.textContent).toBe("12.3 ± 5.7");
+    expect(container.querySelector(".basis")).toBeNull();
   });
 });
 

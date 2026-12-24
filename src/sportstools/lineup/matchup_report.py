@@ -125,10 +125,22 @@ def their_title(team_name: str) -> str:
     return f"Starters for {team_name}"
 
 
+# What a starter's points are when they are his projection from the betting lines on his
+# game, which the cautions say more of.
+LINES = "betting lines"
+
+
 def label(entry: Entry) -> str:
-    """What a starter's points are, when they are not his projection. Empty when they are."""
+    """What a starter's points are, when they are not his projection from past games. Empty
+    when they are."""
     if entry.basis is Basis.LIVE:
         return f"{entry.so_far:.1f} so far, game on"
+    if (
+        entry.basis is Basis.PROJECTED
+        and entry.player is not None
+        and entry.player.lines is not None
+    ):
+        return LINES
     labels = {
         Basis.SCORED: "scored",
         Basis.OUT: "ruled out",
@@ -353,6 +365,19 @@ def cautions(outlook: MatchupOutlook, *, median: bool, unpaired: int | None = No
     ]
     if unprojected:
         lines.append(f"No projection, so each counts as 0: {_named(unprojected)}.")
+    lined = [
+        entry
+        for team in (outlook.mine, *(side for pair in weeks for side in pair))
+        for entry in team.entries
+        if entry.basis in (Basis.PROJECTED, Basis.LIVE)
+        and entry.player is not None
+        and entry.player.lines is not None
+    ]
+    if lined:
+        lines.append(
+            "Projected from betting lines, not checked on past seasons, nor are their ± ranges, "
+            f"which the win chance counts: {_named(lined)}."
+        )
     live = [entry for mine, rival in weeks for entry in (*mine.live(), *rival.live())]
     if live:
         lines.append(

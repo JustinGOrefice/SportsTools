@@ -11,6 +11,7 @@ from sportstools.backtest.replay import finished_weeks
 from sportstools.lineup.report import percent
 from sportstools.places import COMMANDS, Places
 from sportstools.projections.nflverse import ATTRIBUTION
+from sportstools.projections.outlook import joined
 from sportstools.projections.sources import DESCRIPTIONS
 from sportstools.review.lineups import Calls, Scored, Summary, Swap, WeekReview, summarize
 from sportstools.review.season import Past, SeasonReview, TeamReview
@@ -117,7 +118,13 @@ def describe_swap(swap: Swap) -> str:
     if swap.confidence is None:
         return text
     flip = ", a coin flip" if swap.coin_flip else ""
-    return f"{text}. It stated {percent(swap.confidence)}{flip}."
+    lined = ""
+    if swap.lines:
+        lined = (
+            f", with {joined(swap.lines)} projected from betting lines, a method not checked "
+            "on past seasons"
+        )
+    return f"{text}. It stated {percent(swap.confidence)}{flip}{lined}."
 
 
 def result(week: WeekReview) -> str:

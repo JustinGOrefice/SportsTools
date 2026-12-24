@@ -100,6 +100,7 @@ def replay_season(
                     spread=scored.sd,
                     actual=scoring.points(log.stats),
                     games=projection.games,
+                    lines=projection.lines,
                 )
             )
         weeks.append(WeekReplay(season, week, tuple(players)))

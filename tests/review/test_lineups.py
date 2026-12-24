@@ -15,6 +15,7 @@ from sportstools.review.lineups import (
     summarize,
 )
 from tests.backtest.builders import graded
+from tests.lineup.builders import LINES
 from tests.review.builders import league, people, side, swap, week
 
 LEAGUE = league("QB", "RB", "FLEX", "BN", "BN")
@@ -65,6 +66,19 @@ def test_a_week_is_graded_against_the_best_lineup_and_the_tool_s() -> None:
     # No opponent was given.
     assert week.score is None
     assert week.opponent_score is None
+
+
+def test_a_call_on_a_player_projected_from_betting_lines_names_him() -> None:
+    projected = PROJECTED | {
+        "tad": graded("tad", "TE", team="SEA", opponent="NYJ", projected=10.0, lines=LINES)
+    }
+
+    week = review_week(LEAGUE, 1, side(STARTERS, SCORED), PLAYERS, projected)
+
+    # The tool's call rests on his lines. Hindsight's does not.
+    (swap,) = week.tool_swaps
+    assert (swap.start, swap.lines) == (scored("tad"), ("Tad",))
+    assert all(found.lines == () for found in week.best_swaps)
 
 
 def test_a_week_in_which_nothing_would_have_changed() -> None:

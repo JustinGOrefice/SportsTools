@@ -30,7 +30,7 @@ from tests.exposure.test_tally import (
     prop,
     wager,
 )
-from tests.lineup.builders import KICKOFF
+from tests.lineup.builders import KICKOFF, LINES
 
 ATTRIBUTION = (
     "Player statistics, schedules, rosters and injury reports: nflverse (CC BY 4.0). "
@@ -190,6 +190,32 @@ def test_a_game_on_now_and_a_player_for_and_against_you() -> None:
                 "Shield (DEF, DAL): for you in Beta League (no projection); against you in "
                 "Alpha League (no projection)"
             ),
+        ],
+    )
+
+
+def test_a_starter_projected_from_betting_lines_says_so() -> None:
+    now = KICKOFF + timedelta(hours=1)
+    teams = [
+        team("Alpha League", [starter("Rookie", "KC", 8.25, lines=LINES, games=0)], []),
+        team(
+            "Beta League",
+            [starter("Rookie", "KC", 8.25, lines=LINES, games=0, basis=Basis.LIVE, so_far=2.0)],
+            [],
+        ),
+    ]
+
+    (games, players) = sections(tally(report(*teams, now=now), SCHEDULE, None), steps=COMMANDS)
+
+    assert games[1][2] == (
+        "    Rookie (WR, KC): 8.2 from betting lines in Alpha League and 2.0 scored and 6.2 to "
+        "come from betting lines in Beta League"
+    )
+    assert players == (
+        PLAYERS,
+        [
+            "Rookie (WR, KC): for you in Alpha League (8.2 from betting lines) and Beta League "
+            "(2.0 scored and 6.2 to come from betting lines)"
         ],
     )
 

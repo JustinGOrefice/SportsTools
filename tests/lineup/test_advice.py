@@ -5,6 +5,7 @@ import pytest
 
 from sportstools.lineup.advice import Advice, Status, advise, best_starters, classify
 from sportstools.lineup.confidence import chance_to_outscore
+from sportstools.projections.base import LineBasis
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, LineupSlot, TeamLineup
 from sportstools.sleeper.models import RosterSlots
@@ -12,7 +13,10 @@ from tests.lineup.builders import (
     AFTER,
     BEFORE,
     KICKOFF,
+    LINES,
+    LINES_REASON,
     Starters,
+    lined,
     player,
     recommend,
     team_lineup,
@@ -616,6 +620,87 @@ def test_a_projection_from_few_games_is_called_out(games: int, reason: str) -> N
     advice = recommend([("RB", player("Newcomer", "RB", 8.0, games=games))])
 
     assert advice.calls[0].reasons[-1] == reason
+
+
+def test_a_projection_from_betting_lines_says_so_and_not_how_few_games_it_rests_on() -> None:
+    rookie = lined("Rookie", "WR", 9.0)
+
+    advice = recommend([("WR", rookie)])
+
+    assert classify(rookie, BEFORE) is Status.AVAILABLE
+    assert advice.calls[0].reasons[-1] == LINES_REASON
+    assert not any("past game" in reason for reason in advice.calls[0].reasons)
+
+
+def test_a_call_against_a_player_from_betting_lines_says_whose_range_it_borrows() -> None:
+    advice = recommend([("WR", player("Veteran", "WR", 10.0))], [lined("Rookie", "WR", 8.0)])
+
+    (call,), (bench,) = advice.calls, advice.bench
+    chance = (
+        "This chance uses the usual ± range for Rookie's position and projection size, "
+        "measured on other projections, not on ones from betting lines."
+    )
+    assert call.confidence is not None
+    assert call.reasons[-1] == chance
+    # His own card says where his projection comes from.
+    assert bench.reasons[-2:] == (LINES_REASON, chance)
+    assert LINES_REASON not in call.reasons
+
+
+def test_a_call_between_two_players_from_betting_lines_names_both() -> None:
+    advice = recommend([("WR", lined("First", "WR", 10.0))], [lined("Second", "WR", 8.0)])
+
+    assert advice.calls[0].reasons[-2:] == (
+        LINES_REASON,
+        "This chance uses the usual ± ranges for the positions and projection sizes of First "
+        "and Second, measured on other projections, not on ones from betting lines.",
+    )
+
+
+def test_a_call_with_no_chance_says_nothing_of_the_range() -> None:
+    advice = recommend([("WR", lined("Rookie", "WR", 9.0))])
+
+    assert advice.calls[0].confidence is None
+    assert not any("This chance" in reason for reason in advice.calls[0].reasons)
+
+
+def test_a_locked_player_from_betting_lines_still_says_where_his_points_come_from() -> None:
+    started = lined("Started", "WR", 9.0, kickoff=BEFORE - timedelta(hours=1))
+    sitting = lined("Sitting", "WR", 7.0, kickoff=BEFORE - timedelta(hours=1))
+
+    advice = recommend([("WR", started)], [sitting])
+
+    assert advice.calls[0].reasons == (
+        "His game has started, so this slot is locked.",
+        LINES_REASON,
+    )
+    assert advice.bench[0].reasons == ("He is locked, because his game has started.", LINES_REASON)
+
+
+def test_the_lines_reason_says_what_his_position_s_averages_filled_in() -> None:
+    back = lined(
+        "Back",
+        "RB",
+        7.0,
+        lines=LineBasis(
+            read_at=LINES.read_at,
+            oldest_line=None,
+            books=(("player_rush_yds", ("book a",)),),
+            filled=("passing", "receiving"),
+            touchdowns="yards",
+        ),
+    )
+
+    (reason,) = [item for item in recommend([("RB", back)]).calls[0].reasons if "lines" in item]
+
+    assert reason == (
+        "Projected from betting lines read Tue Dec 15, 10:00 AM EST, because the projections "
+        "have no game of his from this season or last: his rushing yards from 1 book. Books "
+        "priced no receiving for him, so his receiving is his position's usual share of his "
+        "rushing. No touchdown price could be used, so his touchdowns are his position's usual "
+        "rate for his yards. Neither this way of projecting nor its ± range has been checked "
+        "on past seasons."
+    )
 
 
 def test_a_starter_stays_eligible_for_the_slot_sleeper_put_him_in() -> None:
