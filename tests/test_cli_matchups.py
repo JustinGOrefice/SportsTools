@@ -9,7 +9,17 @@ from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.lineup.alerts import NO_GAME
-from sportstools.lineup.matchup_report import BEST_ALREADY, LOCKED, MEDIAN, NO_OPPONENT, NOTES
+from sportstools.lineup.matchup_report import (
+    BEST_ALREADY,
+    BEST_BALL_HOW,
+    BEST_BALL_SET,
+    LOCKED,
+    MEDIAN,
+    MEDIAN_HOW,
+    NO_OPPONENT,
+    NO_RIVAL_PLAYERS,
+    NOTES,
+)
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.sources import BASELINE
 from tests.fakes import (
@@ -260,7 +270,29 @@ def test_an_opponent_who_will_not_score_in_a_slot_may_still_change_his_lineup(
     ) in out
 
 
-def test_a_league_that_also_plays_the_median_says_that_game_is_left_out(
+def test_a_league_that_also_plays_the_median_gives_the_chance_to_win_that_game(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with_rival(sleeper)
+    leagues = sleeper.routes["/user/900000000000000001/leagues/nfl/2026"]
+    leagues[0]["settings"]["league_average_match"] = 1
+    leagues[0]["settings"]["playoff_week_start"] = 16
+
+    assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
+
+    out = capsys.readouterr().out
+    # With two teams the top half is the higher score, so the median game goes as the week's
+    # game does, within the roughness of the runs: 6% as set against the week's 7%, and
+    # over 99% with the changes.
+    assert (
+        "  Chance to finish in the top half of the week's scores, for the game against the "
+        "median: 6% with your lineup as set, >99% with the start/sit changes.\n"
+    ) in out
+    assert f"  - {MEDIAN_HOW}\n" in out
+    assert MEDIAN not in out
+
+
+def test_the_median_game_is_left_out_in_the_playoffs(
     sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
     with_rival(sleeper)
@@ -269,7 +301,9 @@ def test_a_league_that_also_plays_the_median_says_that_game_is_left_out(
 
     assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
 
-    assert f"  - {MEDIAN}\n" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert f"  - {MEDIAN}\n" in out
+    assert "top half" not in out
 
 
 def test_an_opponent_without_an_owner_is_named_by_his_roster(
@@ -420,20 +454,81 @@ def test_matchups_say_sleeper_lists_no_opponent_in_a_playoff_round_it_has_not_pa
     assert skipped(capsys.readouterr().out, NO_OPPONENT)
 
 
-def test_matchups_skip_a_best_ball_league(
-    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
-) -> None:
+def best_ball_league(sleeper: FakeSleeper) -> None:
+    """Make the synthetic league best ball, with the rival's roster as his week-15 players."""
+    with_rival(sleeper)
     leagues = sleeper.routes["/user/900000000000000001/leagues/nfl/2026"]
     leagues[0]["settings"]["best_ball"] = 1
+    rosters = sleeper.routes[f"/league/{LEAGUE_ID}/rosters"]
+    rosters[1] |= {"starters": RIVAL_STARTERS, "players": RIVAL_STARTERS}
+
+
+def test_matchups_give_a_best_ball_league_the_chance_for_each_team_s_best_lineup(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    best_ball_league(sleeper)
 
     assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
 
     out = capsys.readouterr().out
-    assert skipped(
-        out,
-        "Sleeper sets the lineup itself in a best-ball league, so the chance to win is left out.",
+    head = "Synthetic League (2026), week 15: Synthetic Squad against Rival Manager\n"
+    assert head in out
+    lines = out[out.index(head) :].splitlines()
+    # Your best lineup fills the flex the lineup as set leaves empty, with Tad Ender's 9.9,
+    # so it is expected to outscore the rival's 57.6 by far. The rival's five players all
+    # start, so his best lineup is the lineup he set, and its spread is the runs'.
+    assert lines[1] == (
+        "  Chance to win: >99%, with each team scoring its best lineup of the week."
     )
-    assert f"/league/{LEAGUE_ID}/matchups/15" not in sleeper.requests
+    assert lines[2].startswith("  Projected score: 65.")
+    assert lines[2].endswith(" against 57.6 ± 1.1.")
+    assert lines[3:5] == ["  A riskier or steadier choice", f"    {BEST_BALL_SET}"]
+    assert "  Your players who can score\n" in out
+    assert "  Players who can score for Rival Manager\n" in out
+    assert f"  - {BEST_BALL_HOW}\n" in out
+    assert "The start/sit changes" not in out
+
+
+def test_a_best_ball_league_that_also_plays_the_median_says_that_game_is_left_out(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    best_ball_league(sleeper)
+    leagues = sleeper.routes["/user/900000000000000001/leagues/nfl/2026"]
+    leagues[0]["settings"]["league_average_match"] = 1
+    leagues[0]["settings"]["playoff_week_start"] = 16
+
+    assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
+
+    out = capsys.readouterr().out
+    assert f"  - {MEDIAN}\n" in out
+    assert "top half" not in out
+
+
+def test_matchups_skip_a_best_ball_rival_with_nobody_who_can_score(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    best_ball_league(sleeper)
+    sleeper.routes[f"/league/{LEAGUE_ID}/rosters"][1] |= {"starters": [], "players": []}
+
+    assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
+
+    assert skipped(capsys.readouterr().out, NO_RIVAL_PLAYERS)
+
+
+def test_matchups_leave_a_best_ball_week_to_sleeper_once_every_game_has_kicked_off(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    best_ball_league(sleeper)
+    leagues = sleeper.routes["/user/900000000000000001/leagues/nfl/2026"]
+    leagues[0]["settings"]["playoff_week_start"] = 16
+    monkeypatch.setattr(cli, "current_time", lambda: SUNDAY_NIGHT)
+
+    assert run(sleeper, settings, "--league", LEAGUE_ID) == 0
+
+    assert skipped(capsys.readouterr().out, LOCKED)
 
 
 def test_matchups_once_every_game_of_the_week_has_kicked_off_read_nothing_more(

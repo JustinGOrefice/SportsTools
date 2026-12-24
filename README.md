@@ -770,7 +770,30 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
     A riskier or steadier choice
       Every game this week has kicked off, so the lineup is locked. Week 16's lineup is still to set.
   ```
-- A best-ball league is skipped. So is a team with nobody to start, as `start-sit` counts
+- **The game against the median.** In the regular season of a league that also plays each
+  team against the median score each week, the report gives the chance to finish in the top
+  half of the week's scores, which wins that game, with your lineup as set and with the
+  start/sit changes. Every other team counts as its lineup is set now, as `playoffs` counts
+  it, and the week is played out 20,000 times from a fixed seed, so the same lineups give
+  the same chance. In the playoffs that game is left out, and the report says so.
+- **A best-ball league.** Sleeper starts each team's highest-scoring lineup once the week is
+  over, so the chance to win is for each team's best lineup of the week. Each player who
+  can score is counted as a starter is above, his score is drawn around that, independent
+  of the others, each team's best lineup is taken from the draws, and the week is played out
+  5,000 times from a fixed seed. With made-up players:
+
+  ```
+    Chance to win: >99%, with each team scoring its best lineup of the week.
+    Projected score: 65.5 ± 1.2 against 57.6 ± 1.1.
+    A riskier or steadier choice
+      Sleeper sets the lineup itself in a best-ball league, so there is nothing to choose.
+  ```
+
+  The projected scores are the best lineups', so a deep bench raises them. The report then
+  lists every player on each team who can score in place of the starters. A best-ball
+  league's chance is for this week alone, also in a playoff round over two weeks, and its
+  game against the median is left out.
+- A team with nobody to start is skipped, as `start-sit` counts
   players, since one on the reserve or taxi list cannot score this week. So is a team
   whose lineup decides nothing this week, in the same words as `start-sit`: Sleeper lists
   no game for it in a week of the league's playoffs, because it has a bye or is out, or
@@ -780,8 +803,7 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
   playoff round Sleeper has not paired yet, such as next week's. Everything else is
   skipped once the week's last game has kicked off, since Sleeper has the score, except in
   a playoff round over two weeks whose other week Sleeper pairs the same two teams in, as
-  above. A league that also plays each team against the median score says that game is
-  left out.
+  above, and except that a best-ball week is left to Sleeper even then.
 - `--league` looks at one league, `--week` at another week and `--source baseline` uses the
   baseline's projections in place of the usage model's.
 - The backtest checks the start/sit calls against past seasons, not this chance to win.
