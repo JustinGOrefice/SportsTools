@@ -63,6 +63,7 @@ from sportstools.lineup.advice import (
     Candidate,
     Status,
     best_starters,
+    best_starters_without,
     classify,
     is_ruled_out,
 )
@@ -71,6 +72,7 @@ from sportstools.projections.models import Schedule
 from sportstools.projections.outlook import SHORT_TERM, PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, LineupSlot, TeamLineup
 from sportstools.values.worth import healed
+from sportstools.waivers.cover import COVERED_POSITIONS, chances_label, miss_chance
 from sportstools.waivers.returns import Return
 
 # The last week counted when a league's settings do not say when its playoffs end: the
@@ -99,6 +101,10 @@ MAX_BID_SHARE = 0.5
 # estimates from the age curves, so a stash has to add clearly more than nothing.
 STASH_MARGIN = 17.0
 
+# The least a move's worth as cover has to change for its reasons to say so: less rounds to
+# nothing.
+SHOWN_COVER = 0.05
+
 # Differences smaller than this come from the order numbers were added in.
 _EPSILON = 1e-9
 
@@ -124,8 +130,13 @@ class WeekGain:
     points: float | None
     # The player who leaves the lineup to make room for him.
     leaver: PlayerOutlook | None
-    # The variance of `gain`: the squared spreads of the players who enter or leave.
+    # The variance of `gain` and `cover`: the squared spreads of the players who enter or
+    # leave, and of those who would fill in for a starter who misses.
     variance: float
+    # The expected points the move saves when a starter misses the week's game, because the
+    # bench has someone better to fill in. Negative when the drop would have filled in.
+    # Zero this week, whose injury report already says who is ruled out.
+    cover: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -166,6 +177,11 @@ class Target:
     stash: bool = False
     # How many moves above this one it is counted with, as made first. Zero for the first.
     made: int = 0
+
+    @property
+    def cover(self) -> float:
+        """What the move saves when a starter misses a later week, which `gain` counts."""
+        return _clean(sum(week.cover for week in self.weeks))
 
     @property
     def total(self) -> float:
@@ -342,7 +358,8 @@ def _clean(amount: float) -> float:
 
 
 def _gain(weeks: Iterable[WeekGain]) -> float:
-    return _clean(sum(week.gain for week in weeks))
+    """What a move adds over the weeks: to the best lineup, and when a starter misses."""
+    return _clean(sum(week.gain + week.cover for week in weeks))
 
 
 def _returning(week: WeekOutlooks, returns: Mapping[str, Return]) -> WeekOutlooks:
@@ -418,6 +435,62 @@ def _order(target: Target) -> tuple[float, int, str]:
     return (-target.total, -(target.adds or 0), target.player.name)
 
 
+def _changed(
+    before: Sequence[Candidate | None], after: Sequence[Candidate | None]
+) -> list[Candidate]:
+    """The players in one lineup and not the other."""
+    was = {candidate.player_id: candidate for candidate in before if candidate}
+    now = {candidate.player_id: candidate for candidate in after if candidate}
+    return [
+        candidate
+        for player_id, candidate in (was | now).items()
+        if (player_id in was) != (player_id in now)
+    ]
+
+
+def _variance(players: Iterable[Candidate]) -> float:
+    return sum((candidate.outlook.spread or 0.0) ** 2 for candidate in players)
+
+
+# The best lineup without each starter who could miss the week, by player id.
+_Absences = Mapping[str, tuple[Candidate | None, ...]]
+
+
+def _covered(candidate: Candidate) -> bool:
+    """Whether a starter's chance of missing a game was measured."""
+    return candidate.outlook.position in COVERED_POSITIONS
+
+
+def _cover(
+    chance: float,
+    full: tuple[Sequence[Candidate | None], Sequence[Candidate | None]],
+    without: tuple[_Absences, _Absences],
+) -> tuple[float, float]:
+    """What a move saves in a week when a starter misses, and its variance.
+
+    `full` holds the best lineup before the move and after it, and `without` the best
+    lineup without each starter who could miss, before and after. A player who does not
+    start on one side costs nothing there when he misses. Two starters missing the same
+    week are not counted together.
+    """
+    if chance <= 0:
+        return 0.0, 0.0
+    before, after = full
+    gain = 0.0
+    variance = 0.0
+    for player_id in without[0].keys() | without[1].keys():
+        was = without[0].get(player_id, before)
+        now = without[1].get(player_id, after)
+        # What the move adds in a week he misses, beyond what it adds in a week he plays.
+        saved = (_total(now) - _total(was)) - (_total(after) - _total(before))
+        gain += chance * saved
+        # Whether he misses is a coin weighted by the chance, and when he does, the players
+        # who fill in are as uncertain as their projections.
+        extra = _variance(_changed(was, now)) - _variance(_changed(before, after))
+        variance += chance * (1.0 - chance) * saved**2 + chance * max(extra, 0.0)
+    return _clean(gain), variance
+
+
 def _swapped(lineup: TeamLineup, move: _Move) -> TeamLineup:
     """The team with a free agent on its bench, and without the player dropped for him."""
     starters = tuple(
@@ -439,11 +512,6 @@ def _week_gain(
     """What a move does in one week, from the best lineup before it and after it."""
     was = {candidate.player_id: candidate for candidate in before if candidate}
     now = {candidate.player_id: candidate for candidate in after if candidate}
-    changed = [
-        candidate
-        for player_id, candidate in (was | now).items()
-        if (player_id in was) != (player_id in now)
-    ]
     starting = [
         index
         for index, candidate in enumerate(after)
@@ -462,7 +530,7 @@ def _week_gain(
         slot=slots[index].slot if index is not None else None,
         points=now[move.add].expected if index is not None else None,
         leaver=leaver,
-        variance=sum((candidate.outlook.spread or 0.0) ** 2 for candidate in changed),
+        variance=_variance(_changed(before, after)),
     )
 
 
@@ -510,9 +578,50 @@ class _Roster:
 
     def _rebase(self, lineup: TeamLineup) -> None:
         self.lineup = lineup
-        # The best lineup each week with the roster as it is.
-        self.base = [best_starters(lineup, week.outlooks, self.now) for week in self.weeks]
+        # The best lineup each week with the roster as it is, and in the weeks after this
+        # one the best lineup without each starter who could miss.
+        found = [self._lineups(index, lineup) for index in range(len(self.weeks))]
+        self.base = [starters for starters, _ in found]
+        self.absent = [absent for _, absent in found]
         self.points = sum(_total(starters) for starters in self.base)
+        # What the lineup loses without each of them.
+        self.losses = [
+            {player_id: _total(starters) - _total(without) for player_id, without in absent.items()}
+            for starters, absent in zip(self.base, self.absent, strict=True)
+        ]
+
+    def _most_cover(self, player_id: str, weeks: Sequence[WeekGain]) -> float:
+        """The most a free agent picked up with nobody dropped can add as cover, from what
+        he adds to each week's best lineup, `weeks`.
+
+        In a week a starter misses, the move adds at most the free agent's own points to the
+        lineup without that starter, and it already adds his gain to the full lineup, so it
+        saves at most his points less that gain. It saves no more than the lineup loses
+        without the starter either. When the free agent starts, his own chance of missing
+        takes his gain away. So this is never less than what `swap` counts, and it costs no
+        lineups to work out.
+        """
+        most = 0.0
+        for index, (points, week) in enumerate(zip(self._points(player_id), weeks, strict=True)):
+            chance = self._chance(index)
+            room = max(points - week.gain, 0.0)
+            saved = sum(min(room, loss) for loss in self.losses[index].values())
+            most += chance * (saved - (week.gain if week.slot is not None else 0.0))
+        return most
+
+    def _chance(self, index: int) -> float:
+        """The chance a starter misses the game of the week at `index`."""
+        return miss_chance(self.weeks[index].week - self.weeks[0].week)
+
+    def _lineups(
+        self, index: int, lineup: TeamLineup, *, cover: bool = True
+    ) -> tuple[tuple[Candidate | None, ...], _Absences]:
+        """The best lineup in the week at `index`, and, where its starters have a chance of
+        missing the game and `cover` is asked for, the best lineup without each of them."""
+        outlooks = self.weeks[index].outlooks
+        if not cover or self._chance(index) <= 0:
+            return best_starters(lineup, outlooks, self.now), {}
+        return best_starters_without(lineup, outlooks, self.now, _covered)
 
     def made(self, move: _Move) -> _Roster:
         """The roster once a move is made: the pickup on the bench, and the drop gone."""
@@ -521,20 +630,26 @@ class _Roster:
         after._rebase(_swapped(self.lineup, move))
         return after
 
-    def swap(self, add: str, drop: str | None) -> tuple[WeekGain, ...]:
-        """What picking up `add`, and dropping `drop` for him, does to each week's lineup."""
+    def swap(self, add: str, drop: str | None, *, cover: bool = True) -> tuple[WeekGain, ...]:
+        """What picking up `add`, and dropping `drop` for him, does to each week's lineup.
+
+        Without `cover`, what the move saves when a starter misses is left out, which saves
+        working out the lineups without each starter.
+        """
         move = _Move(add, drop)
         lineup = _swapped(self.lineup, move)
-        return tuple(
-            _week_gain(
-                week.week,
-                lineup.starters,
-                before,
-                best_starters(lineup, week.outlooks, self.now),
-                move,
+        found = []
+        for index, (week, before) in enumerate(zip(self.weeks, self.base, strict=True)):
+            after, absent = self._lineups(index, lineup, cover=cover)
+            gained = _week_gain(week.week, lineup.starters, before, after, move)
+            if not cover:
+                found.append(gained)
+                continue
+            saved, variance = _cover(
+                self._chance(index), (before, after), (self.absent[index], absent)
             )
-            for week, before in zip(self.weeks, self.base, strict=True)
-        )
+            found.append(replace(gained, cover=saved, variance=gained.variance + variance))
+        return tuple(found)
 
     def _outlook(self, player_id: str) -> PlayerOutlook | None:
         return self.weeks[0].outlooks.get(player_id)
@@ -680,26 +795,31 @@ class _Roster:
         """The move that adds most to the roster as it is, or None when no move is worth
         listing. A free agent picked up by a move made on it is not looked at again."""
         # What each free agent adds if nobody has to be dropped: the most he can add, this
-        # season and, with his later value, after it.
+        # season and, with his later value, after it. His worth as cover is at first only
+        # bounded, and worked out for those who could beat the move found.
         alone = [
-            (self.swap(player_id, None), player_id)
+            (self.swap(player_id, None, cover=False), player_id)
             for player_id in search.looked_at
             if player_id not in self.added
         ]
         promising = sorted(
             (
-                (_gain(weeks) + self.later.get(player_id, 0.0), player_id, weeks)
+                (bound + self.later.get(player_id, 0.0), player_id)
                 for weeks, player_id in alone
-                if _gain(weeks) > 0 or player_id in search.stashes
+                if (bound := _gain(weeks) + self._most_cover(player_id, weeks)) > 0
+                or player_id in search.stashes
             ),
             key=lambda item: (-item[0], item[1]),
         )
         droppable = None if open_spots > 0 else self._droppable()
         found: Target | None = None
-        for ceiling, player_id, weeks in promising:
+        for ceiling, player_id in promising:
             floor = -math.inf if found is None else found.total
             if ceiling < floor:
                 break  # nobody further down the list can add as much as the move found
+            weeks = self.swap(player_id, None)
+            if _gain(weeks) + self.later.get(player_id, 0.0) < floor:
+                continue
             target = self._target(player_id, weeks, droppable, search.trending, budget, floor=floor)
             if target is not None and (found is None or _order(target) < _order(found)):
                 found = target
@@ -794,6 +914,9 @@ class _Roster:
         )
         if covering := outlook.covering_reason():
             reasons.append(f"Week {self.weeks[0].week}: {covering}")
+        cover = sum(week.cover for week in weeks)
+        if abs(cover) >= SHOWN_COVER:
+            reasons.append(self._cover_reason(cover))
         if self.counts_later:
             reasons.append(self._later_reason(player_id, drop, later))
         reasons += self._injury_reasons(player_id)
@@ -820,6 +943,16 @@ class _Roster:
             reasons=tuple(reasons),
             later=later,
             stash=stash,
+        )
+
+    def _cover_reason(self, cover: float) -> str:
+        """What a move changes in what the bench saves when a starter misses a game."""
+        more = "more" if cover > 0 else "less"
+        label = chances_label([week.week for week in self.weeks])
+        return (
+            f"Cover for injuries ({cover:+.1f}): with this move your bench saves "
+            f"{abs(cover):.1f} points {more} over these weeks when a starter misses a game "
+            f"after this week, at the chance that one does: {label}. The total counts it."
         )
 
     def _injury_reasons(self, player_id: str) -> list[str]:

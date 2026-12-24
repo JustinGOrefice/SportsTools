@@ -1,0 +1,72 @@
+"""A player's worth as cover for an injury: what the bench saves when a starter misses a game.
+
+In each week after this one, every starter at a position the chance was measured for has a
+chance of missing his game, whatever the reason: an injury, an illness, a suspension or a
+benching. This week's injury report already says who is ruled out this week, so this week
+has none. When a starter misses, the best lineup without him takes his place, so a roster
+loses less when its bench has someone to fill in. What a roster is expected to lose to
+absences in a week is the sum, over its starters, of the chance each misses times what the
+lineup loses without him. Two starters missing the same week are not counted together, so
+the figure is a first approximation, which leaves out a bench player covering two
+absences at once.
+
+The chance, by how many weeks ahead the game is, was measured on nflverse's public weekly
+statistics, snap counts and injury reports (CC BY 4.0) with `scripts/cover_chance.py`. A
+starter there is a quarterback, running back, receiver or tight end ranked among the
+starters of a league of 12 teams by half-PPR points a game, who played in a week and was
+not listed out or doubtful before it. He missed a later game when he had no offensive snap
+in it. Fitted on 2012 to 2020, over 60,394 later games, the chances held on 2021 to
+2025, which the fit did not see: they expected 5,186 of the games looked at to be missed,
+and 5,001 were. By position they were within about 11%: quarterbacks and receivers missed
+fewer games than expected, running backs and tight ends a few more. A factor for each
+position, fitted on the first seasons, did no better on the later ones, so one chance
+serves every position.
+The chances kept are those of every season from 2012 to 2025 together. Seasons from 2023
+on missed about 15% fewer games than they expect.
+
+Kickers, defenses and defensive players were not measured, so no chance is counted for
+them, and a bench player at those positions is worth nothing as cover.
+"""
+
+from collections.abc import Sequence
+
+# The chance that a starter expected to play this week misses his team's game, by how many
+# weeks ahead the game is: a week ahead first. Further ahead than the table goes keeps its
+# last chance, which rests on the fewest games.
+MISS_CHANCES = (
+    0.055,
+    0.087,
+    0.107,
+    0.121,
+    0.129,
+    0.140,
+    0.148,
+    0.159,
+    0.169,
+    0.181,
+    0.192,
+    0.208,
+    0.230,
+    0.265,
+)
+
+# The positions the chance was measured for.
+COVERED_POSITIONS = frozenset({"QB", "RB", "WR", "TE"})
+
+
+def miss_chance(ahead: int) -> float:
+    """The chance a starter misses a game `ahead` weeks from this one: none this week."""
+    if ahead <= 0:
+        return 0.0
+    return MISS_CHANCES[min(ahead, len(MISS_CHANCES)) - 1]
+
+
+def chances_label(weeks: Sequence[int]) -> str:
+    """The chance a starter misses a game, over the later weeks shown, for a reason."""
+    later = [week - weeks[0] for week in weeks[1:]]
+    if not later:
+        return ""
+    first, last = miss_chance(later[0]), miss_chance(later[-1])
+    if first == last:
+        return f"{first:.0%} a game"
+    return f"{first:.0%} in week {weeks[1]}, rising to {last:.0%} by week {weeks[-1]}"

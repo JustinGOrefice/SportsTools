@@ -1087,8 +1087,24 @@ Synthetic League (2026), week 15: Synthetic Squad
   suggested on points he may not score, and the reason gives the week he went on injured
   reserve, the first week he may play and his chance to be back by the last week shown.
   Any other free agent ruled out by injury is not suggested for this season.
-- A dropped player's worth as cover for an injury, and his worth next season in a keeper
-  league, are not counted, so look at the drop before you make it.
+- **A player's worth as cover for an injury** counts. In each week after this one, every
+  quarterback, running back, receiver and tight end in the best lineup has a chance of
+  missing his game, whatever the reason: 5.5% a week ahead, 8.7% two weeks ahead, rising to
+  26.5% fourteen weeks ahead. When one misses, the best lineup without him takes his place,
+  so a bench player who would fill in saves points. A move's points count what it changes
+  in those savings: a drop who would fill in costs his worth as cover, a pickup who would
+  only sit can be worth adding for it, and a pickup who starts counts his own chance of
+  missing. The reasons say what cover adds or costs. This week has no such chance, since
+  its injury report says who is ruled out. The chances were measured with
+  `scripts/cover_chance.py` on nflverse's weekly statistics, snap counts and injury
+  reports: starters who played in a week and were not listed out or doubtful before it,
+  and whether they had an offensive snap in each later game. Fitted on 2012 to 2020, they
+  expected 5,186 of the later games in 2021 to 2025 to be missed, and 5,001 were; the
+  chances kept are those of 2012 to 2025 together. Two starters missing the same week are
+  counted one at a time, and kickers, defenses and defensive players are not counted as
+  cover.
+- A dropped player's worth next season in a keeper league is not counted, so look at the
+  drop before you make it.
 - A team with no players gets no targets. In a league that drops a team each week, Sleeper
   shows a team that is out without players, and such a team can claim nobody.
 

@@ -883,16 +883,21 @@ def test_start_sit_does_not_write_a_report_unless_asked(
 WAIVER_FOOTER = (
     "\n"
     "A target's points are the expected points the move adds to your best lineup over the "
-    "weeks shown. The moves fit on your roster together: each is counted with the moves above "
-    "it made first, so no two drop the same player or fill the same open roster spot, and a "
-    "move that no longer adds points once they are made is left out.\n"
+    "weeks shown, counting what your bench saves when a starter misses a game. The moves "
+    "fit on your roster together: each is counted with the moves above it made first, so no "
+    "two drop the same player or fill the same open roster spot, and a move that no longer "
+    "adds points once they are made is left out.\n"
     "The percentage is the probability that the move adds points. A move within 5 percentage "
     "points of 50% is left out, except a stash in a dynasty league, so no move is a normal "
     "result.\n"
     "These figures are estimates. `sportstools backtest` checks the projections behind them "
     "against past seasons, but not the waiver percentages or the bids.\n"
-    "A dropped player's worth as cover for an injury is not counted, so look at the drop "
-    "before you make it.\n"
+    "In each week after this one, a quarterback, running back, receiver or tight end in your "
+    "lineup misses his game about 1 time in 18 a week ahead and about 1 in 4 three months "
+    "ahead, whatever the reason, as measured on past seasons. A move's points count what "
+    "your bench saves when that happens, so a drop who would fill in costs points and a "
+    "pickup who would sit can add them. Two starters missing the same week are counted one "
+    "at a time, and kickers, defenses and defensive players are not counted as cover.\n"
     "A bid is a rule of thumb from the size of the gain this season: at most half of the "
     "budget you have left, or all of it in the league's last week, since Sleeper resets the "
     "budget each season. Each move's bid is from your whole budget, so together they can "
@@ -932,7 +937,7 @@ def test_waivers_rank_moves_that_can_all_be_made_together(
     assert capsys.readouterr().out == (
         "Synthetic League (2026), week 15: Synthetic Squad\n"
         "  Waiver targets for weeks 15 to 17\n"
-        "    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): +16.3 points, >99% to "
+        "    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): +16.1 points, >99% to "
         "add points\n"
         "         - Suggested bid: $27 of the $63 you have left.\n"
         "         - Week 15: starts at FLEX for a projected 18.5 points, and Flex Option "
@@ -940,23 +945,31 @@ def test_waivers_rank_moves_that_can_all_be_made_together(
         "         - Week 17: starts at FLEX for a projected 18.5 points, and Flex Option "
         "leaves your lineup (+7.5).\n"
         "         - Dropping Tad Ender costs your lineup nothing in these weeks.\n"
-        "    2. Add Spare Back (RB, GB), drop Flex Option (WR, GB) [Questionable]: +7.1 "
-        "points, >99% to add points\n"
-        "         - Suggested bid: $11 of the $63 you have left.\n"
+        "         - Cover for injuries (-0.2): with this move your bench saves 0.2 points "
+        "less over these weeks when a starter misses a game after this week, at the chance "
+        "that one does: 6% in week 16, rising to 9% by week 17. The total counts it.\n"
+        "    2. Add Spare Back (RB, GB), drop Flex Option (WR, GB) [Questionable]: +5.1 "
+        "points, 89% to add points\n"
+        "         - Suggested bid: $8 of the $63 you have left.\n"
         "         - Counted with move 1 made first.\n"
         "         - Week 15: starts at RB for a projected 8.5 points, and Rush Carrier leaves "
         "your lineup (+3.5).\n"
         "         - Week 17: starts at RB for a projected 8.5 points, and Rush Carrier leaves "
         "your lineup (+3.5).\n"
-        "         - Dropping Flex Option costs your lineup nothing in these weeks.\n"
+        "         - Dropping Flex Option costs your lineup 2.1 points over these weeks, which "
+        "the total already counts. Nobody costs less.\n"
+        "         - Cover for injuries (-2.0): with this move your bench saves 2.0 points "
+        "less over these weeks when a starter misses a game after this week, at the chance "
+        "that one does: 6% in week 16, rising to 9% by week 17. The total counts it.\n"
         "         - Trending on Sleeper: added 2,600 times in the last 24 hours.\n"
-        "    3. Add Deep Reserve (TE, MIA), drop Last Man (WR, DAL): +0.4 points, 59% to add "
+        "    3. Add Deep Reserve (TE, MIA), drop Last Man (WR, DAL): +0.4 points, 57% to add "
         "points\n"
         "         - Suggested bid: $1 of the $63 you have left.\n"
         "         - Counted with moves 1 and 2 made first.\n"
         "         - Week 16: starts at FLEX for a projected 3.9 points, in place of Last Man "
         "(+0.4).\n"
-        "         - Dropping Last Man costs your lineup nothing in these weeks.\n"
+        "         - Dropping Last Man costs your lineup 0.8 points over these weeks, which the "
+        "total already counts. Nobody costs less.\n"
         "         - Trending on Sleeper: added 300 times in the last 24 hours.\n"
         f"{MOST_ADDED}"
         "\n"
@@ -1006,18 +1019,19 @@ def test_waivers_need_no_drop_when_the_roster_has_room(
 
     lines = capsys.readouterr().out.splitlines()
     assert code == 0
-    assert lines[2] == "    1. Add Wire Wonder (WR, DET): +16.3 points, >99% to add points"
+    assert lines[2] == "    1. Add Wire Wonder (WR, DET): +16.1 points, >99% to add points"
     open_spot = "         - You have an open roster spot, so nobody has to be dropped."
     # The first move takes the one open spot, so the moves after it need a drop.
     assert lines.count(open_spot) == 1
     assert (
-        "    2. Add Spare Back (RB, GB), drop Tad Ender (TE, DET): +7.1 points, >99% to add points"
+        "    2. Add Spare Back (RB, GB), drop Tad Ender (TE, DET): +7.2 points, >99% to add points"
     ) in lines
     # Without Last Man, nobody on the team can fill the flex slot in week 16, so Deep Reserve
-    # adds more than he does with Last Man on the team.
+    # adds more there than he does with Last Man on the team, less Flex Option's worth as
+    # cover for the receivers.
     assert (
-        "    3. Add Deep Reserve (TE, MIA), drop Flex Option (WR, GB) [Questionable]: +3.9 "
-        "points, >99% to add points"
+        "    3. Add Deep Reserve (TE, MIA), drop Flex Option (WR, GB) [Questionable]: +1.6 "
+        "points, 66% to add points"
     ) in lines
     assert (
         "         - Week 16: starts at FLEX for a projected 3.9 points, in a slot that would be "
@@ -1189,7 +1203,7 @@ def test_waivers_for_another_week(settings: Settings, capsys: pytest.CaptureFixt
     assert code == 0
     # Wire Wonder's team has a bye in week 16, so he only adds points in week 17.
     first_target = (
-        "    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): +7.5 points, >99% to "
+        "    1. Add Wire Wonder (WR, DET), drop Tad Ender (TE, DET): +7.4 points, >99% to "
         "add points"
     )
     assert lines[:3] == [
@@ -1277,7 +1291,7 @@ def test_waivers_write_the_page_with_the_start_sit_calls(
     assert "<li>Drop Tad Ender (TE, DET).</li>" in page
     assert "<li>Suggested bid: $27 of the $63 you have left.</li>" in page
     assert '<span class="slot">Add 2</span><span class="name">Spare Back ' in page
-    assert "<li>Suggested bid: $11 of the $63 you have left.</li>" in page
+    assert "<li>Suggested bid: $8 of the $63 you have left.</li>" in page
     assert "<li>Counted with move 1 made first.</li>" in page
     assert "<h3>Most added on Sleeper and free in this league</h3>" in page
     # The league without a team has no waiver section.
