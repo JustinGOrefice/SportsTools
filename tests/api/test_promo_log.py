@@ -771,6 +771,45 @@ def test_odds_or_a_stake_that_cannot_be_used_is_refused_in_plain_words(
     assert not settings.bets_file.exists()
 
 
+def even_game(number: int) -> dict[str, Any]:
+    """A made-up game with each side at -110 at both books."""
+    teams = (f"Home Side {number}", f"Away Side {number}")
+    return event_json(
+        f"even-game-{number}",
+        home_team=teams[0],
+        away_team=teams[1],
+        commence_time="2026-12-13T18:00:00Z",
+        bookmakers=[
+            book_json(key, title, [moneyline(*teams, (1.91, 1.91))])
+            for key, title in (("fanduel", "FanDuel"), ("draftkings", "DraftKings"))
+        ],
+    )
+
+
+def test_a_parlay_recommended_past_the_odds_limit_is_refused_at_the_page_s_own_price(
+    client: TestClient, settings: Settings, odds_api: FakeOddsApi
+) -> None:
+    games = [even_game(number) for number in range(11)]
+    odds_api.routes[ODDS_PATH] = games
+    odds_api.routes[EVENTS_PATH] = listed(*games)
+    settings.promos_file.write_text(
+        entry("parlay_insurance", "legs = 11", "max_stake = 25"), encoding="utf-8"
+    )
+    play = only_play(read_page(client))
+
+    response = press(client, play)
+
+    # Eleven legs at -110 come to more than +100,000. The page offers the bet at that price,
+    # and the log holds it to the limit as it holds odds typed in.
+    assert play["odds"] == "+123315"
+    assert response.status_code == 409
+    assert response.json() == {
+        "detail": "The bet cannot be saved:\n  Odds of +123,315 are past the limit of -100,000 "
+        "or +100,000, so they are taken to be a typo."
+    }
+    assert not settings.bets_file.exists()
+
+
 def test_a_box_left_out_is_refused(client: TestClient, settings: Settings) -> None:
     play = only_play(read_page(client))
     body = {"promotion": play["promotion"], "version": play["version"], "odds": "+170"}

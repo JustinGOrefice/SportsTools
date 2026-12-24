@@ -3586,6 +3586,13 @@ odds. The rest is Claude's choice, not the owner's:
 - A closing price read from The Odds API is not held to it, since it is not typed. Nor is a
   same-game parlay's price checked with `promos --same-game` or on the Promotions page, until
   it is logged.
+- A bet the Promotions page recommends is held to it when it is logged, at the price the
+  page gave as well as at one typed in, since Log this bet is one of the web forms. The page
+  can recommend a bet past the limit: a parlay of eleven legs at -110 each is about +122,700,
+  and a parlay boost or parlay insurance can ask for any number of legs, with no longest odds
+  unless the promotion gives `max_odds`. Nothing says so before the bet is placed, and once it
+  is, neither Log this bet nor `bets add` takes it. Whether the page should say so first,
+  leave such bets out, or take the price it gave is open.
 
 Closing prices are read near each kickoff without the owner since 2026-12-18
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6),
