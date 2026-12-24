@@ -3568,10 +3568,11 @@ likelier typo of a wrong digit, such as -1100 for -110. Claude recommended leavi
 was. The owner answered "A": refuse odds past a limit, such as -100,000 or +100,000,
 everywhere a bet is entered. So odds past -100,000 or +100,000 (`LONGEST_ODDS` in
 `bets/models.py`) are refused by `bets add`, `bets edit` and `bets import`, and on the web app
-by Add a bet, Correct bet and the Promotions page's forms that log a bet, which all go
-through `add_bet` or `correct_bet`. The refusal gives the limit and says that such odds are
-taken to be a typo. `bets leg` and Match leg take no odds. The rest is Claude's choice, not
-the owner's:
+by Add a bet, Correct bet and the Promotions page's forms that log a bet. Those forms go
+through `add_bet` or `correct_bet`, as `bets add` and `bets edit` do, and `bets import` holds
+each row to the limit as the file is read (`read_import` in `bets/log.py`). The refusal gives
+the limit and says that such odds are taken to be a typo. `bets leg` and Match leg take no
+odds. The rest is Claude's choice, not the owner's:
 
 - The limit is the -100,000 and +100,000 the option gave as an example. Odds of exactly
   either are taken.
