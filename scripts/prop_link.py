@@ -39,6 +39,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from statistics import median
 
+from sportstools.projections.nflverse import TEAM_NAMES
 from sportstools.promos.same_game import latent_joint
 
 FIRST = 2006
@@ -130,6 +131,18 @@ class Pair:
     win: bool | None
 
 
+def team_name(name: object) -> str:
+    """A team's name as both nflverse's player stats and its schedules give it.
+
+    Its schedules name the Rams STL to 2015, the Chargers SD to 2016 and the Raiders OAK to
+    2019, where its player stats name them as they are now in every season. Both are put in
+    today's names, or in those seasons their players would count as the visitors in their own
+    home games.
+    """
+    text = str(name)
+    return TEAM_NAMES.get(text, text)
+
+
 def _games(first: int, last: int) -> dict[str, Game]:
     import nflreadpy  # noqa: PLC0415 - polars is slow to load
 
@@ -142,7 +155,9 @@ def _games(first: int, last: int) -> dict[str, Game]:
             continue
         # nflverse's spread_line is the home team's expected margin.
         margin = home - away
-        found[row["game_id"]] = Game(home + away - line, margin - spread, margin, row["home_team"])
+        found[row["game_id"]] = Game(
+            home + away - line, margin - spread, margin, team_name(row["home_team"])
+        )
     return found
 
 
@@ -184,7 +199,7 @@ def load(first: int, last: int) -> dict[str, list[Pair]]:
                 if line is None or values[index] == line:
                     continue
                 game = games[str(row["game_id"])]
-                side = 1.0 if row["team"] == game.home else -1.0
+                side = 1.0 if team_name(row["team"]) == game.home else -1.0
                 found[market.key].append(
                     Pair(
                         season,

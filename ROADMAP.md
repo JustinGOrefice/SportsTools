@@ -3827,6 +3827,19 @@ with today's code with the old names and the new:
   with 2019 as history, may have left these teams' players out. In the check of the model's
   settings above, the handoff's best share came out at about 0.44 with the added players and
   without them, where 0.4 is in use.
+- `scripts/prop_link.py`, `scripts/prop_parlay_check.py` and `scripts/narrow_win_prop.py`
+  read nflverse's player stats and schedules themselves. They compared a player's team in the
+  one with the game's home team, or its favourite, in the other, so in these teams' home
+  games, and in `narrow_win_prop.py` whenever one of them was favoured, their players were
+  counted as the other team's. The three now put both in today's names through `TEAM_NAMES`.
+  `scripts/prop_pair_link.py` compares players' teams in the statistics alone, so it was not
+  affected. Running the three again over 2006 to 2025 needs nflverse's statistics before
+  2012, which are not among the files kept, so `PROP_LINKS` in
+  `src/sportstools/promos/same_game.py` and the figures from these scripts in Phase 5 are left
+  as they were run. On the kept 2012 to 2025 files, the corrected names moved the links with
+  covering and winning by 0.021 at most (pass attempts with covering, from -0.314 to -0.335),
+  none of them crossed two standard errors from zero either way, and the links with the over
+  did not move.
 
 #### Injuries in the usage model
 
