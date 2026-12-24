@@ -28,6 +28,20 @@ MIN_SAMPLES = 30
 DEFAULT_SPREAD = 6.0
 
 # The first week of a season to test against, so every projection has some games behind it.
+#
+# Weeks 1 to 3 are not tested against, yet their spreads come from the weeks that are, and
+# they need no setting of their own. Week 1's projections rest on last season's games alone,
+# and they missed about as far, for the spread shown, as those of week 4 and later:
+# `scripts/week_one_spread.py`, run on 2026-12-24 on nflverse's 2013 to 2026 seasons, 14 of
+# each week before week 4 and 199 later weeks, for both sources under no points, half a
+# point and a full point for each reception, with nflverse's own ids standing in for
+# DynastyProcess's table. The start/sit calls of week 1, 23,520 a run, fitted best with
+# spreads 0.89 to 0.99 times those shown, each range reaching 1.00, and were right a little
+# more often than they stated. Its 2,486 to 3,255 players projected for 5 points or more
+# missed, for their spread, 0.99 to 1.03 times as far as the later weeks', each range
+# holding 1. Weeks 2 and 3 held 1 too, but for one measure: with a full point for each
+# reception, the players of week 3 missed 1.05 times as far (1.01 to 1.09), where the calls
+# still fitted 1.
 FIRST_TEST_WEEK = 4
 
 # How much wider every spread is than the typical miss it is measured from, for each
