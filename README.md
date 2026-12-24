@@ -2746,6 +2746,9 @@ Result: the model did not beat the baseline. Its projections were further off by
 - **Which seasons.** The model's settings were fitted on the 2013 to 2019 seasons, so
   those seasons flatter it and the report says so. Replay 2020 or later to grade it
   fairly. Snap counts start in 2012, so earlier seasons run the model without them.
+  nflverse's schedules call the Rams STL to 2015, the Chargers SD to 2016 and the Raiders
+  OAK to 2019, and the backtest counts each under today's name, so their players are graded
+  in those seasons too.
 
 Without `--compare` the report grades the usage model alone, and `--source baseline` grades
 the baseline alone: its calibration bands, the spread that fits its calls best and the

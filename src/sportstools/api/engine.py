@@ -87,7 +87,12 @@ from sportstools.odds.pa_markets import PaMarkets, load_pa_markets
 from sportstools.odds.the_odds_api import ODDS_MAX_AGE, credit_cost
 from sportstools.places import WEB_APP
 from sportstools.projections.models import Dataset, Schedule
-from sportstools.projections.nflverse import dataset_max_age, load_dataset, load_schedule
+from sportstools.projections.nflverse import (
+    DUE_MAX_AGE,
+    dataset_max_age,
+    load_dataset,
+    load_schedule,
+)
 from sportstools.projections.outlook import Projector
 from sportstools.projections.sources import build_source
 from sportstools.promos.entry import PromoEntryError, add_promotion, remove_promotion
@@ -476,6 +481,7 @@ class Engine:
         self._limiter = RateLimiter(MAX_CALLS_PER_MINUTE, MINUTE)
         # The engine's caches are plain dictionaries, so requests take turns.
         self._lock = threading.Lock()
+        # Each season's projector, with the time its data is due to be read again.
         self._projectors: dict[int, tuple[datetime, Projector]] = {}
 
     def overview(self, week: int | None = None, *, refresh: bool = False) -> WeekReport:
@@ -1332,17 +1338,22 @@ class Engine:
         return username
 
     def _projector(self, season: int) -> Projector:
-        """The projector for a season, built again once its data is due to be read again."""
+        """The projector for a season, built again once its data is due to be read again.
+
+        The data's age counts from when the dataset was built, not from when it was read
+        here, since one read from the cache may already be hours old. It is kept for
+        `DUE_MAX_AGE` at least, so that pages opened together share it.
+        """
         now = self._clock()
         kept = self._projectors.get(season)
-        if kept is not None:
-            max_age = timedelta(seconds=dataset_max_age(kept[1].dataset, season))
-            if now - kept[0] < max_age:
-                return kept[1]
+        if kept is not None and now < kept[0]:
+            return kept[1]
         dataset = self._datasets([season - 1, season])
         source = build_source(self.settings.projection_source, dataset)
         projector = Projector(dataset, source=source)
-        self._projectors[season] = (now, projector)
+        built = dataset.fetched_at or now
+        due = built + timedelta(seconds=dataset_max_age(dataset, season))
+        self._projectors[season] = (max(due, now + timedelta(seconds=DUE_MAX_AGE)), projector)
         return projector
 
     @contextmanager
@@ -1363,7 +1374,13 @@ class Engine:
 
     def _load_dataset(self, seasons: list[int]) -> Dataset:
         cache_dir = self.settings.cache_dir
-        return load_dataset(seasons, cache_dir / "nflverse", FileCache(cache_dir))
+
+        # The engine's own clock, by which the projector counts the dataset's age.
+        def clock() -> float:
+            return self._clock().timestamp()
+
+        cache = FileCache(cache_dir, clock=clock)
+        return load_dataset(seasons, cache_dir / "nflverse", cache, clock=clock)
 
     def _load_schedule(self, season: int) -> Schedule:
         cache_dir = self.settings.cache_dir

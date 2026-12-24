@@ -308,7 +308,10 @@ What the baseline leaves out:
     them. Building one took about a second on the owner's computer with the downloads kept.
     The web app holds it in memory for five minutes, so that pages opened together do not
     each build it. While the copy of the schedule is from before the game, a dataset is kept
-    for its six hours as before.
+    for its six hours as before. Until later on 2026-12-23 the web app counted those hours
+    from when it read the dataset, and one read from the cache could already be six hours
+    old, so a page could show one from before the game for about twelve. It now counts them
+    from when the dataset was built, and holds any for five minutes at least.
   - Tests run each weekly command and the web app's pages on made-up data with the
     statistics missing, before the first game and the morning after it, and the alert and
     digest watches before it. nflverse answered 404 for 2027's file on 2026-12-23. How far
@@ -3739,6 +3742,45 @@ league's own scoring, so only the spread settings and `SAME_GAME_LINK` needed th
 - The owner can run `sportstools backtest --league` on their own leagues, for each one's
   scoring and lineup shape. Its output names the league, so it stays out of the
   repository.
+
+#### Teams that have moved, in replays of 2019 and earlier
+
+nflverse's statistics name the Rams, Chargers and Raiders LA, LAC and LV in every season, but
+its schedules and injury reports name them as they were then: STL to 2015, SD to 2016 and OAK
+to 2019. Until 2026-12-23 only LA was mapped to Sleeper's name, so in a replay of those seasons
+their players found no game, had no projection and were left out of the grading.
+`scripts/backtest_stash.py` mapped them itself. Since then `TEAM_NAMES` in
+`src/sportstools/projections/nflverse.py` maps each old name to today's, and the script relies
+on it. The change was measured the same day on nflverse's public results with stand-in ids and
+none of the owner's leagues, replaying each season with the usage model under half-point
+scoring with the old names and the new:
+
+- From 2020 on the schedules use today's names, so the weekly commands and the web app, which
+  read this season and the last, are unchanged: the datasets for 2020-2021, 2024-2025 and
+  2025-2026 came out the same. A replay of 2020 reads 2019's games too: 137 of its 5,999
+  graded projections moved, most of them Raiders', by 0.004 points on average over all of
+  them.
+- The replays of 2013 to 2019 now grade all 32 teams, where they graded 29 in 2013-2015, 30 in
+  2016 and 31 in 2017-2019: 41,433 player-weeks against 38,752, 7% more. For the players
+  projected for 5 points or more the typical miss went from 6.521 to 6.502, because the
+  players added missed by less (6.21), and the misses stayed the size of their spreads. With
+  today's code the model was 0.109 ± 0.022 points closer than the baseline on those seasons
+  with the old names and 0.111 ± 0.021 with the new.
+- No script that fits `ModelConfig` is kept, so its fit cannot be run again as it was. As a
+  guide, eight of its settings were each moved a step either way on the corrected seasons. The
+  value each did best at, read from the three points, moved by under a sixth of a step when
+  the added players were counted, apart from `score_prior`, which changed the typical miss by
+  less than 0.001 points across its steps. So the corrected data alone would barely move the
+  settings. The same check found that on these seasons some settings score a little better
+  away from their values, with or without the added players, by up to 0.005 points of
+  typical miss (`snap_weight` at 0.6 in place of 0.5). The model has changed since the fit,
+  with the injury handoff added on 2026-12-17. Fitting it again is the owner's decision.
+- Every figure in this phase from replays of 2013 to 2020 was run without those players and
+  is left as it was run: the model against the baseline on the fitted seasons and on
+  2020-2026, the spread settings and their checks over 2013-2026 and 2016-2026, the injury
+  handoff's share and the questionable players' cut. None was run again. The 2013-2019
+  replays behind them graded about 7% fewer player-weeks than they now do, and 2020's
+  barely changed.
 
 #### Injuries in the usage model
 
