@@ -17,9 +17,12 @@ from tests.review.builders import (
     DRAFT_ID,
     draft_json,
     draft_sleeper,
+    keep_week_one_lines,
     review_dataset,
     review_sleeper,
     traded_picks_json,
+    week_one_dataset,
+    week_one_sleeper,
 )
 from tests.review.trade_builders import trade_sleeper, transactions_path
 from tests.review.waiver_builders import waiver_moves_dataset, waiver_moves_sleeper
@@ -139,6 +142,30 @@ def test_review_of_one_week_and_one_league(
         "scores: 1-0. With the best lineups: 1-0.\n"
     )
     assert "Commissioner Only" not in out
+
+
+def test_review_of_week_one_projects_a_rookie_from_the_lines_kept_and_says_so(
+    sleeper: FakeSleeper, settings: Settings, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    data_dir = tmp_path / "data"
+    keep_week_one_lines(data_dir)
+    lined = replace(settings, data_dir=data_dir)
+
+    def run(chosen: Settings) -> str:
+        argv = ["review", "--week", "1", "--league", "synthetic"]
+        client = week_one_sleeper().client()
+        assert main(argv, settings=chosen, client=client, dataset=week_one_dataset()) == 0
+        return capsys.readouterr().out
+
+    with_lines, without = run(lined), run(settings)
+
+    call = (
+        "      Rookie Runner (RB, 20.00) at RB in place of Rush Carrier (RB, 5.00): +15.00. It "
+        "stated >99%, with Rookie Runner projected from betting lines, a method not checked on "
+        "past seasons."
+    )
+    assert call in with_lines.splitlines()
+    assert "betting lines" not in without
 
 
 def test_review_uses_the_source_asked_for(

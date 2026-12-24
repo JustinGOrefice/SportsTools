@@ -20,7 +20,13 @@ from tests.api.builders import (
     make_settings,
 )
 from tests.fakes import LEAGUE_ID, OTHER_LEAGUE_ID, league_json, standard_dataset
-from tests.review.builders import review_dataset, review_sleeper
+from tests.review.builders import (
+    keep_week_one_lines,
+    review_dataset,
+    review_sleeper,
+    week_one_dataset,
+    week_one_sleeper,
+)
 
 REVIEW = "/api/review"
 LEAGUES = [
@@ -183,6 +189,29 @@ def test_one_week_is_reviewed_alone(client: TestClient) -> None:
     assert body["finished"] == list(range(1, 15))
     assert body["title"] == "Review of the lineups you set in week 13 of 2026"
     assert [week["text"][:7] for week in body["teams"][0]["weeks"]] == ["Week 13"]
+
+
+def test_the_review_of_week_one_uses_the_lines_kept_in_the_data_directory(tmp_path: Path) -> None:
+    data_dir = tmp_path / "data"
+    keep_week_one_lines(data_dir)
+    recorder = ReviewRecorder(leagues_from(week_one_sleeper()), week_one_dataset())
+    engine = make_engine(recorder, make_settings(tmp_path, data_dir=data_dir))
+
+    body = make_client(engine).get(REVIEW, params={"week": 1}).json()
+
+    [week] = body["teams"][0]["weeks"]
+    assert week["items"][0] == item(
+        "The tool would have started",
+        item(
+            "Rookie Runner (RB, 20.00) at RB in place of Rush Carrier (RB, 5.00): +15.00. It "
+            "stated >99%, with Rookie Runner projected from betting lines, a method not checked "
+            "on past seasons."
+        ),
+        item(
+            "Flex Option (WR, 12.50) at FLEX in place of Tad Ender (TE, 4.00): +8.50. It stated "
+            "91%."
+        ),
+    )
 
 
 def test_a_week_not_finished_has_nothing_to_review(client: TestClient) -> None:

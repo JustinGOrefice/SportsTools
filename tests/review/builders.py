@@ -1,9 +1,13 @@
 """Made-up leagues, weeks and players for the review tests. Nothing here is real league data."""
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 
-from sportstools.projections.models import Dataset
+from sportstools.projections.lines import ANYTIME_TD, RECEIVING_YARDS, RECEPTIONS, RUSHING_YARDS
+from sportstools.projections.models import Dataset, Schedule
 from sportstools.review.lineups import Scored, Swap, WeekReview
 from sportstools.sleeper.models import League, Matchup, Player
 from tests.fakes import (
@@ -11,9 +15,12 @@ from tests.fakes import (
     RIVAL_ID,
     USER_ID,
     FakeSleeper,
+    log,
     standard_dataset,
     standard_sleeper,
 )
+from tests.projections.line_records import game as lined_game
+from tests.projections.line_records import match, over_under, priced, read, record, write, yes
 from tests.waivers.builders import waiver_sleeper
 
 
@@ -173,6 +180,91 @@ def review_dataset() -> Dataset:
     logs = dict(standard.logs)
     logs["102"] = [log for log in logs["102"] if log.week != 14]
     return Dataset(logs, standard.positions, standard.schedule)
+
+
+# A made-up rookie back for DAL, who has no game before 2026.
+ROOKIE = "301"
+
+
+def week_one_dataset() -> Dataset:
+    """`review_dataset` with the same games a season earlier, so that week 1 of 2026 has
+    projections, and the rookie, who plays every week of 2026 alone."""
+    base = review_dataset()
+    logs = {
+        player_id: [*(replace(found, season=2025) for found in games), *games]
+        for player_id, games in base.logs.items()
+    }
+    logs[ROOKIE] = [
+        log(week, "DAL", "KC", rush_yd=40.0, rec=2.0, rec_yd=15.0) for week in range(1, 15)
+    ]
+    earlier = [
+        replace(
+            found,
+            season=2025,
+            kickoff=found.kickoff - timedelta(weeks=52) if found.kickoff else None,
+            played=True,
+        )
+        for found in base.schedule.games
+        if found.week < 15
+    ]
+    return Dataset(
+        logs, {**base.positions, ROOKIE: "RB"}, Schedule([*earlier, *base.schedule.games])
+    )
+
+
+def week_one_sleeper() -> FakeSleeper:
+    """`review_sleeper`, with a lineup in week 1 too: Rush Carrier starts at RB, and the
+    rookie on the bench outscores him."""
+    fake = review_sleeper()
+    fake.routes["/players/nfl"][ROOKIE] = fake.routes["/players/nfl"]["102"] | {
+        "player_id": ROOKIE,
+        "first_name": "Rookie",
+        "last_name": "Runner",
+        "full_name": "Rookie Runner",
+        "years_exp": 0,
+    }
+    fake.routes[matchups_path(1)] = [
+        week_json(
+            ["101", "102", "103", "106", "105"],
+            {
+                "101": 18.0,
+                "102": 5.0,
+                "103": 17.0,
+                "105": 14.8,
+                "106": 4.0,
+                "108": 12.5,
+                ROOKIE: 20.0,
+            },
+        ),
+        rival_json(60.0),
+    ]
+    return fake
+
+
+def keep_week_one_lines(data_dir: Path) -> Path:
+    """Keep a made-up record of week 1's betting lines on the rookie's game, DAL at KC, read
+    three days before it: two made-up books price him in four markets."""
+    kickoff = datetime(2026, 9, 13, 18, tzinfo=UTC)
+    at = kickoff - timedelta(days=3)
+    markets = (
+        (RUSHING_YARDS, over_under("Rookie Runner", 95.5)),
+        (RECEPTIONS, over_under("Rookie Runner", 4.5)),
+        (RECEIVING_YARDS, over_under("Rookie Runner", 40.5)),
+        (ANYTIME_TD, yes("Rookie Runner", 1.6, 2.3)),
+    )
+    prices = [
+        priced(book, market, outcomes, updated=at)
+        for book in ("book a", "book b")
+        for market, outcomes in markets
+    ]
+    found = lined_game(
+        "KC",
+        "DAL",
+        read(*prices, at=at),
+        matches={"Rookie Runner": match(ROOKIE, "RB", "DAL")},
+        kickoff=kickoff,
+    )
+    return write(data_dir, record(found, season=2026), season=2026)
 
 
 DRAFT_ID = "700000000000000001"

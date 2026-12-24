@@ -31,7 +31,7 @@ from sportstools.projections.lines import (
 )
 from sportstools.projections.models import Dataset, GameLog, Schedule
 from sportstools.projections.outlook import Projector
-from sportstools.projections.spread import backtest, backtest_weeks
+from sportstools.projections.spread import FIRST_TEST_WEEK, backtest, backtest_weeks
 from sportstools.sleeper.models import ScoringSettings
 from tests.fakes import game, log
 from tests.projections.line_records import (
@@ -513,6 +513,22 @@ def played_week_one() -> Dataset:
     ]
     logs = dict(data.logs) | {ROOKIE: [log(1, "KC", "DAL", season=SEASON, rec=3.0, rec_yd=41.0)]}
     return Dataset(logs, {**data.positions, ROOKIE: "WR"}, Schedule(games))
+
+
+def test_no_projection_from_lines_is_a_sample_even_of_a_played_week_one(tmp_path: Path) -> None:
+    write(tmp_path, record(home_game()))
+    data = played_week_one()
+    source = LineFilled(Baseline(data), data, tmp_path)
+
+    # The rookie played in week 1, so his projection from the lines would be a sample of its
+    # own if a past week were ever projected with it.
+    assert ROOKIE in source.project_week(SEASON, 1, TEAMS)
+    assert backtest(source, data, SCORING, [(SEASON, 1)]) == backtest(
+        Baseline(data), data, SCORING, [(SEASON, 1)]
+    )
+    # The spreads never measure a week as early as week 1 in any case, played or not.
+    assert FIRST_TEST_WEEK > 1
+    assert (SEASON, 1) not in backtest_weeks(data.schedule, SEASON, 2)
 
 
 def test_the_review_grades_a_player_projected_from_his_lines(tmp_path: Path) -> None:

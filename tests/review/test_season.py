@@ -22,6 +22,7 @@ from sportstools.sleeper.lineup import fetch_leagues, fetch_lineups
 from sportstools.sleeper.models import Player
 from tests.fakes import USER_ID, FakeSleeper, game, league_json, log, standard_dataset
 from tests.review.builders import (
+    keep_week_one_lines,
     league,
     matchups_path,
     people,
@@ -30,6 +31,8 @@ from tests.review.builders import (
     rival_json,
     side,
     week_json,
+    week_one_dataset,
+    week_one_sleeper,
 )
 
 
@@ -124,6 +127,24 @@ def test_with_no_record_of_week_one_s_lines_the_review_is_the_same(
     sleeper: FakeSleeper, tmp_path: Path
 ) -> None:
     assert review(sleeper, lines_dir=tmp_path) == review(sleeper)
+
+
+def test_week_one_s_lines_project_a_rookie_in_the_review_of_week_one(tmp_path: Path) -> None:
+    keep_week_one_lines(tmp_path)
+
+    lined = review(week_one_sleeper(), week_one_dataset(), week=1, lines_dir=tmp_path)
+    plain = review(week_one_sleeper(), week_one_dataset(), week=1)
+
+    # On his lines the tool starts the rookie, and the call that rests on him says so.
+    [week] = lined.teams[0].weeks
+    [swap] = [swap for swap in week.tool_swaps if swap.slot == "RB"]
+    assert swap.start is not None
+    assert (swap.start.name, swap.gain, swap.lines) == ("Rookie Runner", 15.0, ("Rookie Runner",))
+    assert swap.confidence is not None
+    # With no lines he has no projection, and the tool leaves Rush Carrier in.
+    [without] = plain.teams[0].weeks
+    assert [swap.slot for swap in without.tool_swaps] == ["FLEX"]
+    assert all(swap.lines == () for swap in without.tool_swaps)
 
 
 def test_one_week_can_be_asked_for(sleeper: FakeSleeper) -> None:

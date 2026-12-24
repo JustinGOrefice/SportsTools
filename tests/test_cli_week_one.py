@@ -17,6 +17,7 @@ import requests
 from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
+from sportstools.odds import TheOddsApiClient
 from sportstools.projections.sources import BASELINE, MODEL
 from sportstools.push import notify
 from sportstools.push.webpush import PushKey
@@ -472,14 +473,18 @@ WITH_LINES = [
             "      Not valued: 2 with no projection or no slot to start in.",
         ],
     ),
-    # Trades leave him out too, and the race counts him in week 1 alone.
+    # Trades leave him out too: handing him over costs nothing in week 1, where his lines
+    # would start him in place of Rush Carrier.
     (
-        TRADE,
+        ["trade", "--give", "Rookie Runner", "--get", "Wire Wonder"],
         [
             "  A trade with Rival Manager, counted over weeks 1 to 15.",
-            "  Worth making: it clearly adds points to your lineups.",
+            "    - Week 1: +8.0. In: Wire Wonder (WR, DET). Out: Flex Option (WR, GB) "
+            "[Questionable].",
         ],
     ),
+    # The race answers. He sits on the bench in week 1 as set, which is how this week counts,
+    # so nothing in it moves with his lines.
     (["playoffs"], ["  Chance to make the playoffs: 100%."]),
     (
         ["digest"],
@@ -641,6 +646,38 @@ def test_the_digest_watch_sends_week_1_s_digest(  # noqa: PLR0913, PLR0917 - the
     first, second = sent["body"].split("\n")
     assert first.startswith("Synthetic League: 1 change to make")
     assert second == NOTE
+
+
+def test_the_digest_watch_sends_week_1_s_digest_with_its_lines_and_no_odds_call(  # noqa: PLR0913, PLR0917 - the fixtures
+    nflverse: NflverseServer,
+    sleeper: FakeSleeper,
+    settings: Settings,
+    push_service: PushService,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert settings.data_dir is not None
+    keep_rookie_lines(settings.data_dir)
+
+    def no_odds(*_: object, **__: object) -> None:
+        raise AssertionError("The digest watch asked the odds provider.")
+
+    # The lines are read from the record alone: no odds client is ever built.
+    monkeypatch.setattr(TheOddsApiClient, "__init__", no_odds)
+    start = KICKOFF - timedelta(hours=4)
+
+    code = watch("digest", sleeper, settings, monkeypatch, start)
+    assert code == 0
+
+    out = capsys.readouterr().out
+    # The rookie on his lines is one more change than without them.
+    assert "Week 1: 2 changes to make, 1 lineup alert\n" in out
+    [request] = push_service.requests
+    first, second, third = json.loads(decrypt(request.content))["body"].split("\n")
+    assert first.startswith("Synthetic League: 2 changes to make (+17.2 points)")
+    assert second == LINES_NOTE
+    assert third.startswith("In week 1, a player the projections have no game of")
+    assert "read Wed Sep 8, 10:00 AM EDT for 1 of week 1's 4 games." in third
 
 
 def test_the_digest_watch_tries_again_while_nflverse_cannot_be_reached(  # noqa: PLR0913, PLR0917 - the fixtures

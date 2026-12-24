@@ -83,12 +83,13 @@ def game(
     *reads: Read,
     matches: Mapping[str, Match] | None = None,
     event_id: str = "e1",
+    kickoff: datetime = KICKOFF,
 ) -> Game:
     return Game(
         event_id=event_id,
         home=home,
         away=away,
-        kickoff=KICKOFF,
+        kickoff=kickoff,
         reads=reads,
         matches=dict(matches or {}),
     )
