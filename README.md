@@ -2818,7 +2818,9 @@ Projections against results, for players projected for 5 points or more
   full one a setting in proportion between the two, which was not measured, were Claude's
   choices. The baseline keeps 1.06 for every scoring: its range with a full point, 1.05 to
   1.12, holds it. The backtest's `Spreads:` line names the setting it replayed with, and
-  with `--league` adds any position whose catches score another.
+  with `--league` adds any position whose catches score another. The best-fitting spread
+  gives that position's setting times the one multiple fitted on every call, since the
+  calls are not fitted by position.
 - **Weeks 1 to 3.** Every spread is measured on weeks 4 and later, including the spreads
   of weeks 1 to 3, whose projections rest on few or none of the season's games. A script
   checks them against the later weeks on past seasons, with the backtest's code. It reads

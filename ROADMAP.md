@@ -4102,7 +4102,9 @@ of his current leagues uses it.
 - The backtest's `Spreads:` line and its best-fitting spread name the setting the replay used:
   with `--ppr 1` and the usage model, 1.03 (`MODEL_FULL_POINT_SPREAD_SCALE`). With
   `--league`, the players whose catches score another setting through a bonus for their
-  position are named beside it, with the setting that would fit them best.
+  position are named beside it, with their setting times the multiple fitted on every call.
+  Their calls are not fitted apart, so that figure takes the same multiple for them as for
+  the rest.
 - The replays of 2013 to 2026 with the new names and a full point for each reception were
   graded again with every spread at 1.03 in place of 0.99, which is all the setting changes
   under that scoring. The calls fitted best at 1.00 times the spreads used (0.97 to 1.03), so

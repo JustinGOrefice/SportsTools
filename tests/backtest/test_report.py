@@ -372,14 +372,31 @@ def test_spread_line_gives_the_setting_of_the_players_with_another() -> None:
         "weeks can tell. The spreads used already hold the setting of 0.99 "
         "(MODEL_SPREAD_SCALE), and 1.03 for tight ends (MODEL_FULL_POINT_SPREAD_SCALE), so "
         "the setting that fits best is 1.01 (1.05 for tight ends), and 0.97 to 1.05 (1.01 to "
-        "1.09 for tight ends) would do about as well."
+        "1.09 for tight ends) would do about as well. The figures for tight ends are their "
+        "setting times the same multiple, since the calls are fitted together and not by "
+        "position."
     )
     assert spread_line(SpreadFit(1.1, None, 1), 0.99, MODEL_SETTING, others).endswith(
         "so the setting that fits these calls best is 1.09 (1.13 for tight ends). These "
-        "calls cannot say how steady that figure is."
+        "calls cannot say how steady that figure is. The figures for tight ends are their "
+        "setting times the same multiple, since the calls are fitted together and not by "
+        "position."
     )
     assert spread_line(SpreadFit(1.0, 1.6, 2), 0.99, MODEL_SETTING, others).endswith(
-        "so the setting that fits best is 0.99 (1.03 for tight ends), which says little yet."
+        "so the setting that fits best is 0.99 (1.03 for tight ends), which says little yet. "
+        "The figures for tight ends are their setting times the same multiple, since the "
+        "calls are fitted together and not by position."
+    )
+    # With two other settings, both are named.
+    two = [*others, ("kickers", 1.01, "between")]
+    assert spread_line(SpreadFit(1.02, 1.04, 241), 0.99, MODEL_SETTING, two).endswith(
+        "The figures for tight ends and kickers are their setting times the same multiple, "
+        "since the calls are fitted together and not by position."
+    )
+    # A wide range's note comes after it.
+    assert spread_line(SpreadFit(0.82, 1.17, 17), 0.99, MODEL_SETTING, others).endswith(
+        "not by position. That range is wide because the weeks are few: more seasons narrow "
+        "it, and more leagues hardly do."
     )
 
 

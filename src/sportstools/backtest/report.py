@@ -292,10 +292,18 @@ def spread_line(
     The fit is measured against the spreads as used, which already hold the `applied`
     setting, named `setting` in `spread.py`, so the setting that would have fitted best is
     the two multiplied. `others` are the players with another setting, as `other_scales`
-    gives them, and theirs is said beside it. With a range, the verdict is whether the
-    spreads as used are inside it.
+    gives them, and theirs is said beside it: their setting times the same multiple, since
+    the fit takes every call together and none by position. With a range, the verdict is
+    whether the spreads as used are inside it.
     """
     scale = fit.scale
+    # What the figures beside the setting are, when there are any.
+    apart = (
+        f" The figures for {join([who for who, _, _ in others])} are their setting times the "
+        "same multiple, since the calls are fitted together and not by position."
+        if others
+        else ""
+    )
 
     def best(multiple: float, high: float | None = None) -> str:
         """The setting a multiple of the spreads used comes to, or a range of them, with
@@ -326,13 +334,13 @@ def spread_line(
             )
         return (
             f"{start}, {verdict}. {holds}, so the setting that fits these calls best is "
-            f"{best(scale)}. These calls cannot say how steady that figure is."
+            f"{best(scale)}. These calls cannot say how steady that figure is.{apart}"
         )
     if fit.margin > NO_RANGE:
         return (
             f"{start}, but these {fit.weeks:,} weeks are too few to pin it down: spreads "
             f"far narrower and far wider fit them about as well. {holds}, so the setting "
-            f"that fits best is {best(scale)}, which says little yet."
+            f"that fits best is {best(scale)}, which says little yet.{apart}"
         )
     if fit.fits(1.0):
         verdict = "so the spreads are the right size as far as these weeks can tell"
@@ -344,7 +352,7 @@ def spread_line(
     line = (
         f"{start}. Anything from {fit.low:.2f} to {fit.high:.2f} fits these {fit.weeks:,} "
         f"weeks about as well, {verdict}. {holds}, so the setting that fits best is "
-        f"{best(scale)}, and {best(fit.low, fit.high)} would do about as well."
+        f"{best(scale)}, and {best(fit.low, fit.high)} would do about as well.{apart}"
     )
     if fit.margin > WIDE_RANGE:
         line += (
