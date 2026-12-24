@@ -17,16 +17,18 @@ statistics, snap counts and injury reports (CC BY 4.0) with `scripts/cover_chanc
 starter there is a quarterback, running back, receiver or tight end ranked among the
 starters of a league of 12 teams by half-PPR points a game, who played in a week and was
 not listed out or doubtful before it. He missed a later game when he had no offensive snap
-in it. Fitted on 2012 to 2020, over 60,394 later games, the chances held on 2021 to
-2025, which the fit did not see: they expected 5,186 of the games looked at to be missed,
-and 5,001 were. By position they were within about 11%: quarterbacks and receivers missed
-fewer games than expected, running backs and tight ends a few more. A factor for each
-position, fitted on the first seasons, did no better on the later ones, so one chance
-serves every position.
+in it. nflverse's schedules call the Rams STL to 2015, the Chargers SD to 2016 and the
+Raiders OAK to 2019, and its statistics name them as they are now, so both are put in
+today's names. Fitted on 2012 to 2020, over 63,973 later games, the chances held on 2021
+to 2025, which the fit did not see: they expected 5,173 of the games looked at to be
+missed, and 5,001 were. By position they were within about 11%: quarterbacks and
+receivers missed fewer games than expected, running backs and tight ends a few more. A
+factor for each position, fitted on the first seasons, did no better on the later ones, so
+one chance serves every position.
 The chances kept are those of every season from 2012 to 2025 together. Seasons from 2023
 on missed about 15% fewer games than they expect. Of the pairs of starters looked at in the
 same later week from 2021 to 2025, the chances fitted on 2012 to 2020, squared, expected
-30,652 to have both missed it, and 27,873 did: 9% fewer, about what the 4% fewer single
+30,499 to have both missed it, and 27,873 did: 9% fewer, about what the 3% fewer single
 absences give squared, so two absences are counted as unrelated.
 
 Kickers, defenses and defensive players were not measured, so no chance is counted for
@@ -43,11 +45,11 @@ MISS_CHANCES = (
     0.087,
     0.107,
     0.121,
-    0.129,
-    0.140,
+    0.128,
+    0.141,
     0.148,
     0.159,
-    0.169,
+    0.168,
     0.181,
     0.192,
     0.208,

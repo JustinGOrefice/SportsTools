@@ -629,12 +629,13 @@ nothing and dropping one cost nothing, even when he was the only cover at his po
   of 12 teams by half-PPR points a game, with three games at least, who played in that
   week and was not listed out or doubtful before it. He missed a later game when he had no
   offensive snap in it, whatever the reason. Fitted on 2012 to 2020, the chances expected
-  5,186 of the 39,311 later games in 2021 to 2025 to be missed, and 5,001 were. By
+  5,173 of the 39,311 later games in 2021 to 2025 to be missed, and 5,001 were. By
   position they were within about 11%: quarterbacks and receivers missed fewer than
   expected, running backs and tight ends a few more. A factor for each position, fitted
   on the first seasons, did no better on the later ones, so one chance serves every
   position. The chances kept are those of 2012 to 2025 together. The seasons from 2023 on
-  missed about 15% fewer games than the chances expect.
+  missed about 15% fewer games than the chances expect. The Rams, Chargers and Raiders count
+  under today's names in the seasons before they moved ("Teams that have moved", in Phase 7).
 - The trade analyzer's own moves did not count cover at first, but the waiver move it
   takes for a roster spot a trade frees did. They count it since
   [#262](https://github.com/JustinGOrefice/SportsTools/issues/262), below.
@@ -693,8 +694,8 @@ little more than shown:
   before; 50 made-up searches with the bound and without it found the same moves.
 - `scripts/cover_chance.py` checks that two absences are unrelated. Of the pairs of
   starters looked at in the same later week from 2021 to 2025, the chances fitted on 2012
-  to 2020, squared, expected 30,652 to have both missed it, and 27,873 did: 9% fewer,
-  about what the 4% fewer single absences give squared.
+  to 2020, squared, expected 30,499 to have both missed it, and 27,873 did: 9% fewer,
+  about what the 3% fewer single absences give squared.
 - For a pickup who would only sit, the percentage still takes each absence alone.
 - The trade analyzer (#262) counts the pairs too, through `lineups_without`, `week_cover`
   and `expected_loss` in `waivers/targets.py`.
@@ -4006,6 +4007,18 @@ with today's code with the old names and the new:
   covering and winning by 0.021 at most (pass attempts with covering, from -0.314 to -0.335),
   none of them crossed two standard errors from zero either way, and the links with the over
   did not move.
+- `scripts/cover_chance.py` compared a starter's team in nflverse's statistics with the
+  teams in its schedules, so in the seasons before each moved these teams' starters had no
+  later games, and none of theirs was counted. It now puts both in today's names through
+  `TEAM_NAMES`. Run again on the kept files for 2012 to 2025, the later games in the fit on
+  2012 to 2020 went from 60,394 to 63,973. The 2021 to 2025 seasons it checks the fit on use
+  today's names, so their counts are the same, but the chances fitted on the seasons before
+  now expect 5,173 of their later games to be missed, where they expected 5,186, and 5,001
+  were; and 30,499 pairs of starters to both miss the same week, where they expected 30,652,
+  and 27,873 did. No chance kept moved by more than 0.0005, but three of them, to three
+  places, moved by 0.001: five weeks ahead from 0.129 to 0.128, six from 0.140 to 0.141 and
+  nine from 0.169 to 0.168. `MISS_CHANCES` in `src/sportstools/waivers/cover.py` and the
+  figures in Phase 3 are the new ones.
 
 #### Injuries in the usage model
 

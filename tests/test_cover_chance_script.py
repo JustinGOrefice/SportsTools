@@ -1,0 +1,137 @@
+"""`scripts/cover_chance.py`: that a team that has moved is one team in nflverse's schedules
+and its statistics. Every game and player here is made up; no data is read."""
+
+import importlib.util
+import sys
+from collections.abc import Iterator, Sequence
+from pathlib import Path
+from types import ModuleType
+from typing import Any
+
+import pytest
+
+SCRIPT = Path(__file__).parents[1] / "scripts" / "cover_chance.py"
+SEASON = 2015
+# The home team's quarterback and a receiver of theirs, by nflverse's two ids for each.
+PLAYERS = {"QB": ("00-0000001", "PlayQu00"), "WR": ("00-0000002", "PlayWr00")}
+# The home team's games, and the weeks its two players had an offensive snap in.
+GAMES = range(1, 7)
+PLAYED = range(1, 6)
+
+
+@pytest.fixture(scope="module")
+def script() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("cover_chance_script", SCRIPT)
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    # A dataclass looks its module up by name.
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+class Frame:
+    """The little of a data frame that the script uses."""
+
+    def __init__(self, rows: Sequence[dict[str, Any]]) -> None:
+        self.rows = rows
+
+    def select(self, columns: Sequence[str]) -> Frame:
+        return self
+
+    def iter_rows(self, *, named: bool) -> Iterator[dict[str, Any]]:
+        assert named
+        return iter(self.rows)
+
+
+def schedule(home: str) -> list[dict[str, Any]]:
+    """`home` at home to Buffalo in each of its games."""
+    return [
+        {"season": SEASON, "week": week, "game_type": "REG", "home_team": home, "away_team": "BUF"}
+        for week in GAMES
+    ]
+
+
+def stats(team: str) -> list[dict[str, Any]]:
+    """The home team's two players, as the statistics name their team, in each game they
+    played."""
+    return [
+        {
+            "player_id": player,
+            "season": SEASON,
+            "week": week,
+            "season_type": "REG",
+            "position": position,
+            "team": team,
+            "passing_yards": 250 if position == "QB" else 0,
+            "receiving_yards": 80 if position == "WR" else 0,
+        }
+        for position, (player, _) in PLAYERS.items()
+        for week in PLAYED
+    ]
+
+
+def snaps() -> list[dict[str, Any]]:
+    return [
+        {
+            "season": SEASON,
+            "week": week,
+            "game_type": "REG",
+            "pfr_player_id": pfr_id,
+            "offense_pct": 1.0,
+        }
+        for _, pfr_id in PLAYERS.values()
+        for week in PLAYED
+    ]
+
+
+# How nflverse's statistics and its schedules name the Rams, Chargers and Raiders in a season
+# before each moved, and the Rams after.
+MOVED = [("LA", "STL"), ("LAC", "SD"), ("LV", "OAK"), ("LA", "LA")]
+
+
+@pytest.fixture(params=MOVED, ids=[schedule for _, schedule in MOVED])
+def nflverse(request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch) -> None:
+    team, home = request.param
+    fake = ModuleType("nflreadpy")
+    config = ModuleType("nflreadpy.config")
+    config.__dict__.update(update_config=lambda **kwargs: None)
+    fake.__dict__.update(
+        config=config,
+        load_player_stats=lambda seasons: Frame(stats(team)),
+        load_snap_counts=lambda seasons: Frame(snaps()),
+        load_players=lambda: Frame(
+            [{"gsis_id": player, "pfr_id": pfr_id} for player, pfr_id in PLAYERS.values()]
+        ),
+        load_schedules=lambda seasons: Frame(schedule(home)),
+        load_injuries=lambda seasons: Frame([]),
+    )
+    monkeypatch.setitem(sys.modules, "nflreadpy", fake)
+    monkeypatch.setitem(sys.modules, "nflreadpy.config", config)
+
+
+@pytest.mark.usefixtures("nflverse")
+def test_a_moved_team_s_starters_have_their_team_s_later_games(
+    script: ModuleType, tmp_path: Path
+) -> None:
+    seasons = script.load(SEASON, SEASON, tmp_path)
+    found = {position: script.Tally.empty() for position in script.STARTERS}
+    script.tally(seasons, [SEASON], found)
+    # Each counts at weeks 3, 4 and 5, which he played, for each later game of his team's,
+    # and missed week 6.
+    for position in PLAYERS:
+        assert dict(found[position].games) == {1: 3, 2: 2, 3: 1}
+        assert dict(found[position].missed) == {1: 1, 2: 1, 3: 1}
+
+
+@pytest.mark.usefixtures("nflverse")
+def test_a_moved_team_s_starters_are_paired_in_their_team_s_later_games(
+    script: ModuleType, tmp_path: Path
+) -> None:
+    seasons = script.load(SEASON, SEASON, tmp_path)
+    found = script.Pairs.empty()
+    script.together(seasons, [SEASON], found)
+    # The two are a pair in each later game of their team's, and both missed week 6.
+    assert {ahead: pairs for ahead, pairs in found.pairs.items() if pairs} == {1: 3, 2: 2, 3: 1}
+    assert {ahead: both for ahead, both in found.both.items() if both} == {1: 1, 2: 1, 3: 1}

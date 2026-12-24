@@ -5,7 +5,7 @@ from sportstools.waivers.cover import MISS_CHANCES, chances_label, miss_chance
 
 @pytest.mark.parametrize(
     ("ahead", "chance"),
-    [(0, 0.0), (-1, 0.0), (1, 0.055), (2, 0.087), (14, 0.265), (20, MISS_CHANCES[-1])],
+    [(0, 0.0), (-1, 0.0), (1, 0.055), (2, 0.087), (5, 0.128), (14, 0.265), (20, MISS_CHANCES[-1])],
 )
 def test_the_chance_to_miss_a_game_rises_with_the_weeks_ahead(ahead: int, chance: float) -> None:
     assert miss_chance(ahead) == chance
