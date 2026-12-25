@@ -979,3 +979,28 @@ def test_a_league_you_have_no_team_in_says_so(run: Run) -> None:
     shown = run(fake, "values")
 
     assert "You have no team in this league." in shown.league(REDRAFT)
+
+
+def test_waivers_show_a_dynasty_league_not_renewed_yet_beside_the_next_season_s(
+    run: Run,
+) -> None:
+    """Before week 1, the next season's leagues from week 1, then the dynasty league of the
+    season just played, whose moves are closed till it is renewed."""
+    fake = dynasty_sleeper(PRESEASON)
+    renew(fake, redraft=True)
+    fake.routes[LEAGUES_2027].pop(0)
+
+    shown = run(fake, "waivers", data=with_2027(season_dataset()))
+
+    assert shown.code == 0
+    headings = [line for line in shown.out.splitlines() if re.match(r"\S.* \(20\d\d\)", line)]
+    assert headings == [
+        f"{REDRAFT} (2027), week 1: Synthetic Squad",
+        f"{DYNASTY} (2026): Synthetic Squad",
+    ]
+    assert "  Waiver targets for weeks 1 to 16\n" in shown.league(REDRAFT)
+    assert shown.league(DYNASTY) == f"{DYNASTY_CLOSED}\n"
+    assert FOOTNOTES[0] in shown.out
+    # Only the next season's leagues rest on last season's games alone.
+    assert shown.out.count(no_statistics_note(2027)) == 1
+    assert f"For the 2027 leagues: {no_statistics_note(2027)}" in shown.out
