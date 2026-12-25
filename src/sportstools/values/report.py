@@ -106,6 +106,14 @@ UNSIGNED_NOTE = (
     "has no value."
 )
 
+# How a rookie who has yet to play counts, where one does.
+DRAFTED_NOTE = (
+    "[pick 2026 1.04] marks a rookie taken with that pick of the league's rookie draft who has "
+    "yet to play an NFL game. He has no points a game to carry forward, so his Later is what "
+    "the pick is worth, as a rookie pick's Later is, and Seasons is not counted. Once he plays "
+    "a game he is valued from his points a game, as any other player is."
+)
+
 # How a player's points a game are carried through the seasons after this one.
 _CARRIED = (
     "carried forward a season at a time by how players at his position and age scored the "
@@ -215,14 +223,22 @@ def header(first: str, values: LeagueValues) -> list[str]:
     return [first, "Points", "Value", "Plays", *later]
 
 
+def valued_name(value: PlayerValue) -> str:
+    """A player as the values name him: marked with his rookie pick where its worth is his
+    later value."""
+    name = named(value.outlook)
+    return f"{name} [pick {value.drafted}]" if value.drafted is not None else name
+
+
 def cells(value: PlayerValue, values: LeagueValues) -> list[str]:
     """A player and his figures, as text, under the titles `header` gives: "-" for a later
-    value he has none of."""
+    value he has none of, or seasons not counted."""
     seasons = "-" if value.seasons is None else f"{value.seasons:.1f}"
     later = "-" if value.later is None else f"{value.later:+.1f}"
+    name = valued_name(value)
     if values.ended is not None:
-        return [named(value.outlook), f"{value.rate:.1f}", seasons, later]
-    found = [named(value.outlook), f"{value.points:.1f}", f"{value.value:+.1f}"]
+        return [name, f"{value.rate:.1f}", seasons, later]
+    found = [name, f"{value.points:.1f}", f"{value.value:+.1f}"]
     found.append(f"{value.weeks} wk")
     return [*found, seasons, later, f"{value.total:+.1f}"] if values.counts_later else found
 
@@ -383,6 +399,8 @@ def notes_for(report: ValuesReport, places: Places) -> list[str]:
     notes += [ended_note(ended, cap) for ended, cap in over.items()]
     if any(value.outlook.unsigned for values in found for value in values.values):
         notes.append(UNSIGNED_NOTE)
+    if any(value.drafted is not None for values in found for value in values.values):
+        notes.append(DRAFTED_NOTE)
     if any(team.picks is not None and team.picks.values for team in report.teams):
         notes += TABLE_NOTES
     elif over:

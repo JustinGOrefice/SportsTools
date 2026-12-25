@@ -68,6 +68,7 @@ from sportstools.places import Places
 from sportstools.projections.models import Schedule
 from sportstools.projections.nflverse import NflverseError
 from sportstools.projections.outlook import PlayerOutlook, Projector
+from sportstools.review.draft_review import is_rookie_draft
 from sportstools.review.today import Today, league_today
 from sportstools.review.transactions import league_transactions
 from sportstools.sleeper import SleeperClient, SleeperNotFoundError
@@ -89,6 +90,8 @@ from sportstools.sleeper.models import (
     TWO_WEEK_FINAL,
     TWO_WEEK_ROUNDS,
     BracketMatch,
+    Draft,
+    DraftPick,
     League,
     Matchup,
     NflState,
@@ -118,7 +121,16 @@ from sportstools.values.picks import (
     value_picks,
 )
 from sportstools.values.report import TeamValues, ValuesReport, estimates_note
-from sportstools.values.worth import Ended, Later, LeagueValues, later_values, league_values
+from sportstools.values.rookies import pick_worths
+from sportstools.values.worth import (
+    DraftedRookie,
+    Ended,
+    Later,
+    LeagueValues,
+    later_values,
+    league_values,
+    with_drafted,
+)
 from sportstools.waivers.history import past_claims, priority
 from sportstools.waivers.pool import (
     budget_left,
@@ -574,7 +586,56 @@ def _league_values(
 ) -> LeagueValues:
     teams = league.total_rosters or len(rosters)
     later = later_seasons(context, league)
-    return league_values(league.roster_slots.starting, teams, ahead, outlooks, later)
+    values = league_values(league.roster_slots.starting, teams, ahead, outlooks, later)
+    return _with_drafted(context, league, values, outlooks[0] if outlooks else {})
+
+
+def _rookie(player: Player | None) -> bool:
+    """Whether a player is in his first NFL season, as Sleeper's player list counts them."""
+    return player is not None and player.years_exp == 0
+
+
+def _with_drafted(
+    context: Week,
+    league: League,
+    values: LeagueValues,
+    outlooks: Mapping[str, PlayerOutlook],
+) -> LeagueValues:
+    """A dynasty league's values with each rookie who has yet to play counting his pick.
+    `outlooks` holds every player valued, those with no projection included. A rookie is a
+    player in his first NFL season, so the drafts are read only when one has yet to play.
+
+    The picks are those of the league's completed rookie drafts, as the draft review tells
+    them, the latest first: a keeper's pick is not a rookie's, and an auction has no numbers.
+    """
+    if not is_dynasty(league) or not values.counts_later or values.later_cap is not None:
+        return values
+    unplayed = {
+        player_id
+        for player_id, outlook in outlooks.items()
+        if outlook.games == 0 and _rookie(context.players.get(player_id))
+    }
+    if not unplayed:
+        return values
+    taken: dict[str, tuple[Draft, DraftPick, int]] = {}
+    for draft in context.client.drafts(league.league_id):
+        if not draft.is_complete or draft.is_auction or not is_rookie_draft(draft, league):
+            continue
+        teams = draft.settings.teams or league.total_rosters or 1
+        for pick in context.client.draft_picks(draft.draft_id):
+            if pick.player_id in unplayed and not pick.is_keeper:
+                taken.setdefault(pick.player_id, (draft, pick, teams))
+    if not taken:
+        return values
+    worths = pick_worths(sorted({pick.pick_no for _, pick, _ in taken.values()}), values.rates)
+    drafted = {
+        player_id: DraftedRookie(
+            f"{draft.season} {pick.round}.{pick.pick_no - (pick.round - 1) * teams:02}",
+            worths[pick.pick_no].later,
+        )
+        for player_id, (draft, pick, teams) in taken.items()
+    }
+    return with_drafted(values, drafted, outlooks)
 
 
 def _ended(context: Week, league: League) -> Ended | None:
@@ -611,7 +672,8 @@ def _later_values(
         league, wanted, context.players, context.season, context.week
     )
     teams = league.total_rosters or len(rosters)
-    return later_values(league.roster_slots.starting, teams, context.week, averages, later)
+    values = later_values(league.roster_slots.starting, teams, context.week, averages, later)
+    return _with_drafted(context, league, values, averages)
 
 
 def team_values(context: Week, entry: LeagueLineup) -> TeamValues:

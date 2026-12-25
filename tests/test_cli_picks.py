@@ -15,6 +15,7 @@ from sportstools.projections.models import Dataset
 from sportstools.projections.sources import BASELINE
 from sportstools.values.pick_report import PICKS_NOTE, PICKS_TITLE, TABLE_NOTES, TRADE_NOTES
 from sportstools.values.picks import NO_ROUNDS, capped
+from sportstools.values.report import DRAFTED_NOTE
 from tests.fakes import LEAGUE_ID, OTHER_LEAGUE_ID, FakeSleeper
 from tests.offseason import (
     LEAGUES_2026,
@@ -437,6 +438,89 @@ def test_two_dynasty_leagues_each_list_their_own_picks(run: Run) -> None:
     assert your_picks(second)[-1].startswith("Your 2 picks are worth ")
     # The notes come once, after every league.
     assert out.count(TABLE_NOTES[0]) == 1
+
+
+def drafted_rookie(fake: FakeSleeper, league_id: str = RENEWED_ID, *, keeper: bool = False) -> None:
+    """The league's 2027 rookie draft is over: the owner took a rookie receiver with the
+    draft's first pick, from the rival, and he has yet to play. Team 3 kept a veteran."""
+    fake.routes["/players/nfl"]["301"] = {
+        "player_id": "301",
+        "first_name": "New",
+        "last_name": "Rookie",
+        "full_name": "New Rookie",
+        "position": "WR",
+        "fantasy_positions": ["WR"],
+        "team": "KC",
+        "status": "Active",
+        "active": True,
+        "injury_status": None,
+        "birth_date": "2005-10-01",
+        "years_exp": 0,
+    }
+    fake.routes[f"/league/{LEAGUE_ID}/rosters"][0]["players"].append("301")
+    draft = {
+        "draft_id": "7",
+        "season": "2027",
+        "type": "snake",
+        "status": "complete",
+        "settings": {"rounds": 2, "teams": 3},
+        "draft_order": {"a user": 1},
+    }
+    fake.routes[f"/league/{league_id}/drafts"] = [draft]
+    fake.routes["/draft/7"] = draft | {"slot_to_roster_id": {"1": 2, "2": 3, "3": 1}}
+    fake.routes["/draft/7/picks"] = [
+        {"player_id": "301", "pick_no": 1, "round": 1, "draft_slot": 1, "is_keeper": keeper},
+        {"player_id": "204", "pick_no": 2, "round": 1, "draft_slot": 2, "is_keeper": True},
+    ]
+
+
+def after_the_rookie_draft(run: Run, **drafted: Any) -> tuple[FakeSleeper, Dataset]:
+    fake = everlasting(PRESEASON)
+    renew(fake)
+    run.now = datetime(2027, 8, 20, 12, tzinfo=UTC)
+    drafted_rookie(fake, **drafted)
+    return fake, with_2027(season_dataset())
+
+
+def rookie_row(out: str) -> list[str]:
+    return next(line for line in out.splitlines() if "New Rookie" in line).split()
+
+
+def test_a_drafted_rookie_counts_his_pick_until_he_plays(run: Run) -> None:
+    fake, data = after_the_rookie_draft(run)
+
+    out = run(fake, "values", *DYNASTY, data=data)
+    traded = run(fake, *trade("New Rookie", "Wire"), data=data)
+
+    # Nothing this season, and after it what the draft's first pick counted before the draft.
+    assert rookie_row(out)[:12] == [
+        *("New", "Rookie", "(WR,", "KC)", "[pick", "2027", "1.01]"),
+        *("0.0", "+0.0", "0", "wk", "-"),
+    ]
+    assert rookie_row(out)[12:14] == ["+43.3", "+43.3"]
+    assert DRAFTED_NOTE in out
+    assert "    Give   New Rookie (WR, KC) [pick 2027 1.01]" in traded
+    assert DRAFTED_NOTE in traded
+
+
+@pytest.mark.parametrize("why", ["keeper", "not a rookie draft", "capped", "a free agent"])
+def test_a_rookie_not_taken_with_a_rookie_pick_counts_nothing_until_he_plays(
+    run: Run, why: str
+) -> None:
+    fake, data = after_the_rookie_draft(run, keeper=why == "keeper")
+    capped_seasons = ("--seasons", "3") if why == "capped" else ()
+    if why == "a free agent":
+        # Nobody took him in the draft: he was picked up after it.
+        fake.routes["/draft/7/picks"] = fake.routes["/draft/7/picks"][1:]
+    if why == "not a rookie draft":
+        # The renewed league's only draft fills whole rosters.
+        fake.routes["/draft/7"]["settings"]["rounds"] = 15
+        fake.routes[f"/league/{RENEWED_ID}/drafts"][0]["settings"]["rounds"] = 15
+
+    out = run(fake, "values", *DYNASTY, *capped_seasons, data=data)
+
+    assert "New Rookie (WR, KC) [pick" not in out
+    assert DRAFTED_NOTE not in out
 
 
 def standings(fake: FakeSleeper, league_id: str = LEAGUE_ID, **wins: int) -> None:
