@@ -283,8 +283,10 @@ def survival_swing(
         return None
     his = found[0]
     together = moves_with(mine.entries, his, link)
+    # Your score's variance, with the same link: how far it moves with each starter's, added up.
+    variance = sum(moves_with(mine.entries, entry, link) for entry in mine.entries)
     shift = together / his.spread
-    left = math.sqrt(max(mine.spread**2 - together * together / (his.spread * his.spread), 0.0))
+    left = math.sqrt(max(variance - together * together / (his.spread * his.spread), 0.0))
     scores = outlook.scores()
 
     def chance(points: float) -> float:
