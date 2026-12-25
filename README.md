@@ -795,8 +795,12 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
 
   The projected scores are the best lineups', so a deep bench raises them. The report then
   lists every player on each team who can score in place of the starters. A best-ball
-  league's chance is for this week alone, also in a playoff round over two weeks, and its
-  game against the median is left out.
+  league's chance is for this week alone, also in a playoff round over two weeks. In the
+  regular season of a best-ball league that also plays the median, the report gives the
+  chance to finish in the top half of the week's scores from the same runs: every other
+  team's players are drawn the same way, from a seed of their own, each team scores its
+  best lineup of the draws, and a tie at the line between the halves shares the places
+  left above it. Drawing every team's best lineup takes a few seconds in a league of 12.
 - A team with nobody to start is skipped, as `start-sit` counts
   players, since one on the reserve or taxi list cannot score this week. So is a team
   whose lineup decides nothing this week, in the same words as `start-sit`: Sleeper lists
