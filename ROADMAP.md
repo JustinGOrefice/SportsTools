@@ -4877,11 +4877,24 @@ Rookie picks in the values and the trade analyzer were built on 2026-12-23
   rounds or fewer gives it, and with neither no pick is valued and the values say why. Ten is a
   judgement: a league's first draft fills whole rosters, and a rookie draft has a few rounds.
 - **A pick's number** in the draft is known once the draft's order is set, in a linear draft or
-  a snake one, which turns round in the even rounds. Until then it counts the plain average over
-  its round, shown with the least and the most it could be: in an 8-team league with two QB
-  slots a first is worth 50 on average and from 8 to 217 by its place. A weak team's pick is
-  likely to fall early, and nothing here says so. In a trade the owner can say where they
-  expect one to fall instead, as `2027 1.03`.
+  a snake one, which turns round in the even rounds. Until then a pick of a later draft counts
+  the plain average over its round, shown with the least and the most it could be: in an
+  8-team league with two QB slots a first is worth 50 on average and from 8 to 217 by its
+  place. In a trade the owner can say where they expect one to fall instead, as `2027 1.03`.
+- **Where the next draft's picks are likely to fall** was added on 2026-12-25
+  ([#271](https://github.com/JustinGOrefice/SportsTools/issues/271)). Until its order is set,
+  the next draft is taken to go in the reverse of the regular season's standings, ranked as
+  `playoffs` ranks them: by record, then points scored. A snake draft turns round in the even
+  rounds, and one Sleeper does not list yet goes as the league's latest rookie draft went. Sleeper doesn't document how a league
+  sets its rookie draft's order, so this is an assumption, and a league that orders its draft
+  another way (by its playoffs, by points or by a lottery) is not followed. Each pick counts
+  every place its first team may finish in, by its chance. Once the regular season is over the
+  places come from its final standings, where only teams level on both record and points share
+  places. Until then they come from playing out the weeks left, as the race to the playoffs
+  does (`lineup/race.py`, `finish_chances`). Before a season begins, a renewed league's draft
+  takes the previous season's final standings when its rosters are the same ones. Where the
+  standings can't be read, because the results don't add up to the weeks played, a week's
+  games aren't all paired, or the teams changed, the pick counts its round's plain average.
 - **Later drafts are not discounted**, because later seasons are not. A pick three drafts away
   counts like one in the next, and the notes say so.
 - **A pick's worth uses the league's own replacement players** by points a game, the ones its
@@ -4904,8 +4917,8 @@ Rookie picks in the values and the trade analyzer were built on 2026-12-23
   its draft order, and the snake drafts that turn round a second time in the third round, whose
   places from that round on would come out reversed.
 
-Left for later: where in a round a weak team's pick is likely to fall, a drafted rookie who has not played yet, who has no value until he does,
-and picks in the waiver targets.
+Left for later: a drafted rookie who has not played yet, who has no value until he does, and
+picks in the waiver targets.
 
 Still to do:
 
