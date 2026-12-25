@@ -2520,16 +2520,17 @@ repository.
   and a row past it stops the import at its line, as any row the checks refuse does, even a
   bet the log has already. A bet logged past the limit before it was set still loads and
   shows, and keeps its odds when anything else about it is corrected. The Promotions page's
-  **Log this bet** holds the price the page gave to the limit as well: the page can
-  recommend a parlay of eleven legs at -110 each, about +122,700, without saying that it
-  cannot be logged, and then refuses it as a typo. The owner chose a limit on 2026-12-24
+  **Log this bet** holds the price the page gave to the limit as well, and the page
+  recommends no bet past it: a parlay is held to +100,000 as to a promotion's own
+  `max_odds`, no leg or hedge past either limit is offered, and a parlay promotion whose
+  every parlay of the legs it asks for pays more, as eleven legs at -110 each do, says so,
+  as the owner chose on 2026-12-25. The owner chose a limit on 2026-12-24
   ("A"), told that a bet at such odds now shows like any other, where one at -1e18 had
   stopped `bets list`, that a long parlay can pay more than +100,000, so a limit can refuse
   a real bet, and that a limit misses the likelier typo of a wrong digit, such as -1100 for
   -110. Claude had recommended no limit. Claude's choices, not the owner's, are the limit at
   exactly -100,000 and +100,000, from the option's "such as -100,000 or +100,000", and how
-  it applies to an import, to the bets in the log already and to a price the Promotions page
-  gave.
+  it applies to an import and to the bets in the log already.
 - **Settling.** The result is `won`, `lost`, `push`, `void` or `cash_out`. What the bet paid
   is worked out from the odds and any profit boost unless `--payout` gives it, which a
   cash-out needs.

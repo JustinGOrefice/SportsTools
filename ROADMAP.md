@@ -3611,11 +3611,15 @@ odds. The rest is Claude's choice, not the owner's:
   it is logged.
 - A bet the Promotions page recommends is held to it when it is logged, at the price the
   page gave as well as at one typed in, since Log this bet is one of the web forms. The page
-  can recommend a bet past the limit: a parlay of eleven legs at -110 each is about +122,700,
-  and a parlay boost or parlay insurance can ask for any number of legs, with no longest odds
-  unless the promotion gives `max_odds`. Nothing says so before the bet is placed, and once it
-  is, neither Log this bet nor `bets add` takes it. Whether the page should say so first,
-  leave such bets out, or take the price it gave is open.
+  could recommend a bet past the limit, which neither Log this bet nor `bets add` would then
+  take: a parlay of eleven legs at -110 each is about +123,000, and a parlay boost or parlay
+  insurance can ask for any number of legs, with no longest odds unless the promotion gives
+  `max_odds`. Told so on 2026-12-25, with the choices of an override for a real bet, taking
+  the page's own price, or leaving such bets out, the owner chose to leave them out. So the
+  optimizer holds a parlay to +100,000 as to a promotion's own `max_odds`, and finds the best
+  parlay inside it; it offers no leg and no hedge past either limit; and a parlay promotion
+  whose every parlay of the legs it asks for pays more says so in place of "No current market
+  fits". A real bet past the limit that the owner places on their own still cannot be logged.
 
 Closing prices are read near each kickoff without the owner since 2026-12-18
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6),

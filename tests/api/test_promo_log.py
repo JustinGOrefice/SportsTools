@@ -22,6 +22,7 @@ from sportstools.bets.closing import capturable, complete
 from sportstools.bets.log import BetLogError, read_log
 from sportstools.bets.models import Bet
 from sportstools.config import Settings
+from sportstools.promos.optimizer import TOO_LONG_TO_LOG
 from sportstools.promos.plays import MANY_BETS, RECORDS_ONLY
 from sportstools.sleeper.cache import MemoryCache
 from tests.api.builders import (
@@ -786,7 +787,7 @@ def even_game(number: int) -> dict[str, Any]:
     )
 
 
-def test_a_parlay_recommended_past_the_odds_limit_is_refused_at_the_page_s_own_price(
+def test_a_parlay_past_the_odds_limit_is_not_recommended(
     client: TestClient, settings: Settings, odds_api: FakeOddsApi
 ) -> None:
     games = [even_game(number) for number in range(11)]
@@ -795,19 +796,29 @@ def test_a_parlay_recommended_past_the_odds_limit_is_refused_at_the_page_s_own_p
     settings.promos_file.write_text(
         entry("parlay_insurance", "legs = 11", "max_stake = 25"), encoding="utf-8"
     )
+
+    page = read_page(client)
+
+    # Eleven legs at -110 come to about +123,315, past the +100,000 the log takes, so the
+    # page recommends no bet it could not log, as the owner chose on 2026-12-25, and says why.
+    assert page["plays"] == []
+    assert TOO_LONG_TO_LOG.format(legs=11) in str(page)
+
+
+def test_a_parlay_inside_the_odds_limit_is_recommended(
+    client: TestClient, settings: Settings, odds_api: FakeOddsApi
+) -> None:
+    games = [even_game(number) for number in range(10)]
+    odds_api.routes[ODDS_PATH] = games
+    odds_api.routes[EVENTS_PATH] = listed(*games)
+    settings.promos_file.write_text(
+        entry("parlay_insurance", "legs = 10", "max_stake = 25"), encoding="utf-8"
+    )
     play = only_play(read_page(client))
 
-    response = press(client, play)
-
-    # Eleven legs at -110 come to more than +100,000. The page offers the bet at that price,
-    # and the log holds it to the limit as it holds odds typed in.
-    assert play["odds"] == "+123315"
-    assert response.status_code == 409
-    assert response.json() == {
-        "detail": "The bet cannot be saved:\n  Odds of +123,315 are past the limit of -100,000 "
-        "or +100,000, so they are taken to be a typo."
-    }
-    assert not settings.bets_file.exists()
+    # Ten legs at -110 come to about +64,515, inside the limit, so it is offered and logged.
+    assert play["odds"] == "+64515"
+    assert logged(client, play, settings).odds == 64515
 
 
 def test_a_box_left_out_is_refused(client: TestClient, settings: Settings) -> None:
