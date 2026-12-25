@@ -4649,13 +4649,13 @@ not dropped because none of the owner's current leagues uses it.
     with the same gaps and results and every spread 0.99/1.03 times as wide, and they fitted
     best at the same 1.039 (0.988 to 1.093). So grading the calls at another setting by the
     ratio of the two gives what a replay at that setting gives. `sportstools backtest --source
-    model --ppr 1` over 2013 to 2019 gives 1.04 with 0.99 to 1.09, with today's code and with
-    the code as [#280](https://github.com/JustinGOrefice/SportsTools/pull/280) merged it. Over
-    2013 to 2026 the calls as a whole fit best at 1.026 (0.992 to 1.062) with either, where the
-    run behind 1.03 gave 1.029 (0.995 to 1.064). So the code merged since did not move these
-    figures. Whether the files read from nflverse or the code that run used before it was
-    merged did, this check cannot tell. 1.026 still rounds to 1.03, and that range still starts
-    just past 0.99.
+    model --ppr 1` over 2013 to 2019 gives 1.04 with 0.99 to 1.09, with that day's code and
+    with the code as [#280](https://github.com/JustinGOrefice/SportsTools/pull/280) merged it.
+    Over 2013 to 2026 the calls as a whole fit best at 1.026 (0.992 to 1.062) with either,
+    where the run behind 1.03 gave 1.029 (0.995 to 1.064). So the code merged since did not
+    move these figures. Whether the files read from nflverse or the code that run used before
+    it was merged did, this check cannot tell. 1.026 still rounds to 1.03, and that range
+    still starts just past 0.99.
   - On 2020 to 2026, at 1.04 the log loss was 0.644212 and the Brier score 0.225741, and the
     calls stated 62.0% and were right 62.7% of the time (± 0.6), which is too cautious by more
     than the margin. At 0.99 they were 0.644213 and 0.225722, with 62.5% stated, and at 1.03
