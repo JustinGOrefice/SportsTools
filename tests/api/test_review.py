@@ -20,7 +20,7 @@ from tests.api.builders import (
     make_settings,
 )
 from tests.fakes import LEAGUE_ID, OTHER_LEAGUE_ID, league_json, standard_dataset
-from tests.review.builders import review_dataset, review_sleeper
+from tests.review.builders import cut_each_week, review_dataset, review_sleeper
 
 REVIEW = "/api/review"
 LEAGUES = [
@@ -212,6 +212,27 @@ def test_the_weeks_end_with_the_league_s_last(recorder: ReviewRecorder, client: 
         "Week 14 comes after this league's last week, week 13, so it is not reviewed."
     )
     assert (after["teams"], after["title"], after["finished"]) == ([], "", list(range(1, 14)))
+
+
+@pytest.mark.parametrize("back", [False, True], ids=["still out", "back"])
+def test_the_weeks_end_with_the_week_a_league_that_cut_a_team_each_week_ended(
+    recorder: ReviewRecorder, client: TestClient, back: bool
+) -> None:
+    """Sleeper lists it as complete, and its matchups show that it was down to its winner,
+    the test manager's team, after week 13."""
+    cut_each_week(recorder.sleeper, range(1, 15), back=back)
+
+    every = client.get(REVIEW).json()
+    after = client.get(REVIEW, params={"week": 14}).json()
+
+    assert every["finished"] == list(range(1, 14))
+    assert every["title"] == "Review of the lineups you set in weeks 1 to 13 of 2026"
+    shown = [week["text"].split(":")[0] for week in every["teams"][0]["weeks"]]
+    assert shown == ["Week 5", "Week 13"]
+    assert after["message"] == (
+        "Week 14 comes after this league's last week, week 13, so it is not reviewed."
+    )
+    assert (after["teams"], after["finished"]) == ([], list(range(1, 14)))
 
 
 def test_a_season_with_no_finished_week_has_nothing_to_review(

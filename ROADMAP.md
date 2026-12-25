@@ -1558,13 +1558,94 @@ with the moves above it made; the owner was not asked about that again. What was
 
 Claude chose these details: keeping the stashes' rule of 17 points a move, which the first
 question asked about; reading Sleeper's league status "complete" as a championship that
-is over, which values and trades do not do; saying it of every kind of league; looking for a
+is over, which values and trades did not do until 2026-12-25 (below); saying it of every kind
+of league; looking for a
 renewed league in the NFL's last weeks for waivers only, once a championship is counted as
 over; taking `offseason_adds` 0 as closed and any other value as unknown, on one league's
 history; listing the moves of a renewed league with no draft of the new season listed, with
 the line that they may not be open yet, where nothing shows whether it takes adds; and giving
 `waivers --html` between seasons the answer `start-sit --html` gets, since that page has the
 start/sit calls.
+
+The check before the renewed league's draft first ran in dynasty leagues only. A keeper league
+renewed for the next season, which is shown from week 1 once that season's schedule is out, got
+ordinary pickups before its draft, with no line on the draft
+([#292](https://github.com/JustinGOrefice/SportsTools/issues/292)). Now `waivers` and the
+Waivers tab make the check in any renewed league where the team has players, so a keeper
+league gets the same three answers as a dynasty league: no move and the line that adds open
+after the draft where its `offseason_adds` is 0, the moves with the line that they may have to
+wait for the draft with any other value, and the moves with the line that they may not be open
+yet where no draft of the new season is listed. Once its draft is over it lists its pickups
+from week 1, not stashes, since only a dynasty league counts later seasons. A team with no
+players gets no pickup in any league, and is told so with no line on the draft; until then a
+dynasty team with no players before its draft, in a league whose `offseason_adds` is 0, got
+the line that adds open after the draft in its place. The question the owner answered on
+2026-12-24 was asked about dynasty leagues. Applying the answer to keeper leagues is Claude's
+reading, which rests on Sleeper's help page "Waivers for the offseason" naming the two
+together ("making it easy for keeper and dynasty leagues to stay active during the
+offseason"). Its line on moves before the draft speaks of a "rookie/supplemental draft", and
+does not say whether the same holds before a keeper league's draft. Claude also chose to read
+`offseason_adds` 0 the same way in a keeper league, though it was seen only in a dynasty
+league; to tell the leagues the check is made in by whether the team has players, not by league
+type, so that it reads Sleeper's setting the same way in each and its lines name no type; and to
+tell a dynasty team with no players that it has none, as any other team with none is told. Not
+checked against a real league: whether a renewed keeper league lists last season's rosters
+before its draft. If it lists them empty, the team is told it has no players, as before.
+
+The check also took a draft with no date set as closing adds, though Sleeper's help page
+ties its pre-draft setting to a scheduled draft
+([#293](https://github.com/JustinGOrefice/SportsTools/issues/293)). On 2026-12-25 Claude read
+Sleeper's help pages and docs.sleeper.com for what "scheduled" means there, and for whether
+a league's moves are open before its draft has a date. "Waivers for the offseason" says
+"During the offseason, only Custom Daily Waivers apply." and "If your rookie/supplemental
+draft has already been scheduled for the upcoming season, you'll also need to enable Allow
+Moves Pre-Draft in order for teams to continue making transactions." Three pages speak of a
+scheduled draft as one with a date and time set: "How do I change the draft date/time?" is
+about "the date and time of your scheduled draft", "How do I set a keeper deadline date?"
+says "You will need to set your draft date and time first", and "Can I set pre-draft
+rankings?" asks for "a pending draft with a draft order setup and date/time scheduled". "Can I
+trade during a draft?" says "Once any draft begins, all rosters become locked. This means that
+you're not able to add or drop any players." No page says in so many words that adds are
+offered before a draft has a date: the pre-draft setting is needed once the draft is
+scheduled, "in order for teams to continue making transactions". docs.sleeper.com shows
+`start_time` only with an example value, 1515700800000, in each of its draft calls, and does
+not say what it holds before a date is set or whether it can be null. Claude took the help
+pages to settle the rule: until a draft has a date, only the league's daily waiver settings
+apply. That follows the owner's answer A of 2026-12-24 above, that stashes are listed once the
+renewed league allows moves. Now:
+
+- While a draft of the new season is under way, as Sleeper lists it, `waivers` and the Waivers
+  tab suggest no move in a renewed league, whatever its `offseason_adds`, and say that adds open
+  after the draft. Before #293 a league whose `offseason_adds` was not 0 got its moves, with the
+  line that they may have to wait for the draft.
+- Before a draft that has a date, a league whose `offseason_adds` is 0 gets no move, and one
+  with any other value gets its moves with the line that they may have to wait, as before.
+- Before a draft with no date, every league gets its moves, stashes in a dynasty league
+  between seasons and pickups otherwise, with a line that the draft has no date set yet, that
+  until it has one Sleeper's help pages say only the league's daily waiver settings apply,
+  which its API does not document, and that the moves may not be open yet.
+
+A draft's date is read from its `start_time`. What Sleeper sends for a draft with no date has
+not been seen: if it sends a start time all the same, the draft is read as having a date, as
+every draft was read before. A draft that is not complete and is not listed as `drafting` is
+read by its start time, whatever its status. That includes a draft that has begun and been
+paused, if Sleeper lists it otherwise: "How do I set a keeper deadline date?" says that "the
+commissioner can begin the draft at any time, and then pause it immediately", and
+docs.sleeper.com does not say what status a paused draft has. With more than one draft of the
+new season not over, one under way or one with a date is enough. A league with no league before
+it, such as a new league in its first season, is not checked, as before #293, even during its
+draft. The checks the issue's second step lists need the owner's machine or account, and were
+not made: a drafts answer in the kept cache stored before a date was set, and at the next
+renewal the renewed league's drafts answer and transactions before a date is set, and whether
+the Sleeper app offers an add then. Whether the owner's dynasty league's drafts had a date for
+the whole of each time it took no add is not recorded, so its history does not show whether adds
+were open before a date. Claude chose these details: taking the help pages to settle the rule;
+reading `start_time` as the draft's date, with a start time of 0 read as none; reading Sleeper's
+status `drafting`, which docs.sleeper.com lists only among a league's statuses, as a draft under
+way; suggesting no move while a draft is under way in every renewed league, whatever its
+`offseason_adds`, which the issue did not ask for, from the help page on trading during a draft;
+taking one draft under way, or one with a date, as enough when more than one draft of the new
+season is not over; and the wording of the new line.
 
 On 2026-12-24 the owner said that "week 18 generally never counts". The same day Claude told the
 owner, without asking, of two places where it still did, and that both would be fixed: a league
@@ -1589,21 +1670,104 @@ Claude's choice:
   trades and the waiver moves. They read no matchup or transaction Sleeper lists under a later
   week, so a claim Sleeper lists after the last week is not among the league's claims. Until
   then they graded every finished NFL week, week 18 and the weeks after a league's playoffs
-  among them, in a league whose playoffs end in week 16 or earlier too. A review is headed with
-  the weeks that count in at least one league, and in the draft, trade and waiver reviews a
-  league whose last week comes before the review's last says from when nothing is graded in
-  it. `review --week` and the Review page say
-  why a week after a league's last has nothing to review, and the page lists a league's weeks
-  only up to its last.
+  among them, in a league whose playoffs end in week 16 or earlier too. A claim settled after
+  a league's last game and listed under its last week still counted until a later fix the
+  same day, below. A review is headed with the weeks that count in at least one league, and
+  in the draft, trade and waiver reviews a league whose last week comes before the review's
+  last says from when nothing is graded in it. `review --week` and the Review page say why a
+  week after a league's last has nothing to review, and the page lists a league's weeks only
+  up to its last.
 - Left as they were: a dynasty league's values after its last week, which go on counting the
   NFL's games to week 17, as the owner chose on 2026-12-24 ("Decisions"); the NFL's weeks that
   the backtests and the week-1 history read; a league whose settings put its final in week 18,
-  which counts that week as its settings say; the week pickers of the weekly pages, which list
-  every NFL week with games still to come, on one league's page too, a week after the league's
-  last saying that its season is over, so that nothing is counted in it; and a league Sleeper
-  lists as complete before its last week, such as one that cuts a team each week and is down to
-  its winner, which `waivers` calls over from then, as before, while the other commands and the
-  reviews count its weeks up to its last, as they now count every league's.
+  which counts that week as its settings say; and the week pickers of the weekly pages, which
+  list every NFL week with games still to come, on one league's page too, a week after the
+  league's last saying that its season is over, so that nothing is counted in it.
+
+A league Sleeper lists as complete before its last week, such as one that cuts a team each week
+and is down to its winner, was over only in `waivers` until 2026-12-25, and the other commands
+and the reviews counted its weeks up to its last. From that day it is over in every command
+([#291](https://github.com/JustinGOrefice/SportsTools/issues/291)). Each choice here was
+Claude's but the one the owner made for a dynasty league:
+
+- The start/sit calls, the alerts, the matchups and the digest skip such a league in the words
+  `waivers` uses, "This league's season is over: Sleeper lists it as complete.", on the command
+  line, on the HTML pages and in the web app, a week picked on a league's page too, and the
+  alerts watch sends nothing for it (`why_over` in `lineup/alerts.py`). After a league's last
+  week the words its settings give come first, so a league whose playoffs are over still says
+  in which week they ended.
+- `values` and `trade` count nothing in such a league unless it is a dynasty league, which
+  counts only the seasons to come, with a player's points a game from his games before the
+  week. The owner chose on 2026-12-24 to keep a dynasty league's values after its last week as
+  they were ("B", "Decisions"). Using that choice for a league listed as complete early is
+  Claude's reading.
+- The reviews read the week such a league ended from its matchups, since every league of a
+  finished season is listed as complete (`ended_in` and `review_last` in `review/season.py`).
+  Only a league Sleeper lists as complete is read so, so every other league's reviews read and
+  grade what they did before. The issue suggested taking, for each team, the last week before
+  Sleeper shows it without players, and the latest of those. That gives a week too early where
+  the runner-up is never shown without players, as in one of the leagues below, and reads a
+  league in which one roster is emptied as over, so Claude chose another rule. A team is out
+  from the first week Sleeper shows it without players after a week with them. The league ended
+  in the week before the first week in which one team or none is left that is not out, or in
+  which a team that is out has players again while fewer teams are left than are out. A team
+  that has players again while at least as many teams are left as are out is back in, and a
+  week with no sides is passed over. Where the matchups show neither, the last week its
+  settings give stands. The draft, trade and waiver reviews say from which week nothing is
+  graded, and `review --week` and the Review page say why a later week has nothing to
+  review.
+- What Sleeper shows once such a league is over was checked on 2026-12-25 through the tool's
+  own client, on the documented matchups and rosters calls, in two leagues that cut a team
+  each week, one of 2025 and one of 2026, both over after week 15. Only what the
+  fields hold was looked at; no name, id or score is kept. A team's `players` is empty from the
+  week after it is cut, and in week 15 two teams have players. In the 2025 league weeks 16 to
+  18 show players again for nearly every team, the runner-up among them, so the runner-up has
+  players in every week. In the 2026 league week 16 shows players again for nine of the teams
+  that were cut and none for the runner-up, and weeks 17 and 18 for the winner alone. Every
+  side has a `matchup_id`. The rosters call now lists players for the winner alone in both.
+  Their settings give 0 as the week the playoffs start, a `type` of 3 and a `last_chopped_leg`
+  of 15. Sleeper's documentation describes neither, and the tool reads neither for this.
+
+A claim settled after a league's last game still counted in the waiver review when Sleeper
+listed it under the league's last week, among the league's claims and the owner's moves, until
+that too was fixed on 2026-12-25
+([#296](https://github.com/JustinGOrefice/SportsTools/issues/296)). In a made-up league whose
+last week is week 9, the run settled on the Wednesday after week 9's games took the count of
+claims from 2 to 4 and their median from $25 to $47.50. How it was fixed was Claude's choice:
+
+- The review leaves out every claim and free-agent move, complete or failed, that went through
+  or failed once the last game of the league's last week had kicked off, whatever week Sleeper
+  lists it under. Its time is Sleeper's `status_updated`, or `created` without one, and the
+  kickoffs are those of nflverse's schedule, which the review already reads (`season_close` in
+  `review/waiver_review.py`, `settled_before` in `review/transactions.py`). Nothing a move adds
+  once that game has kicked off can play in the league. A move at the kickoff itself is left
+  out too, as a week counts for a move only when its first game kicked off after it. The
+  league's last week is the one the reviews read, so in a league Sleeper lists as complete
+  before its last week it is the week its matchups show it ended in (#291, above).
+- Kept as before: a claim or move Sleeper gives no time, every one when the schedule gives no
+  time for the last week's games, every move made before the last game, such as a pickup on
+  the Sunday of a final that ends on Monday night, and every trade. No week after the league's
+  last is read: the read of the week after it, taken out the same day because it counted the
+  run settled after the final, is not brought back.
+- A move left out is left out of everything the review counts and grades, so a pickup the
+  owner dropped after the final counts his weeks on the roster up to the league's last. It is
+  still read for who was free, since the rosters Sleeper shows for the last week can show what
+  it added: a player it added was free until then, not on another team's IR or taxi squad all
+  season.
+- A move made once the league's last week was under way has no week left to be graded on. Once
+  that week has finished the review says "This league had no week left after it, so there is
+  nothing to grade.", and "after any of them" for a team none of whose moves has a week, where
+  it said that no week had finished since. The trade review still says that of a trade made
+  then.
+- This rests on how Sleeper was seen to list claims. Its documentation says only that the
+  round of the transactions call is "The week you want to pull from" and that `leg` is, "in
+  football, this is the week". Claude's second review of #289 read Sleeper's answers as listing
+  a claim under the week it was made in, so the run settled after a league's last game is
+  listed partly under its last week and partly under the week after. Applying to the review
+  what Sleeper's help page "Waivers for the offseason" says, that a move made after the
+  championship does not carry over, is Claude's reading too. The owner chose on 2026-12-24 to
+  follow Sleeper's rules for the offseason in `waivers` once a dynasty league's championship is
+  over ("Decisions"), which this does not change.
 
 The Settings page's own install button did not show that evening, though Chrome offered the
 install from the address bar ([#69](https://github.com/JustinGOrefice/SportsTools/issues/69)).
@@ -4890,7 +5054,9 @@ for the first kind:
   league. A regular-season week counts with or without an opponent. In a league that
   drops a team each week, Sleeper empties the roster of a team that is out and shows
   players for it again once the league is over, so nothing after a team's first empty
-  week is reviewed.
+  week is reviewed. From 2026-12-25 the reviews also read from those matchups the week such
+  a league ended, once Sleeper lists it as complete, and grade no week after it for any
+  team ([#291](https://github.com/JustinGOrefice/SportsTools/issues/291)).
 
 Left out of the review of the lineups:
 
@@ -5101,7 +5267,12 @@ points a pickup adds and the budgets left.
 Since 2026-12-25 no review grades a week after a league's last, the last week of its playoffs or
 week 17 where its settings do not say, so week 18 is graded in no league whose playoffs end
 before it, and a claim listed after the last week is not among the league's. Until then the
-reviews graded every finished NFL week. Phase 4 records it under the end of the season.
+reviews graded every finished NFL week. From the same day a claim settled once the last game
+of a league's last week had kicked off is not among the league's claims or the owner's moves
+either, whatever week Sleeper lists it under
+([#296](https://github.com/JustinGOrefice/SportsTools/issues/296)). That rests on Sleeper's
+answers having been seen to list a claim under the week it was made in, since its
+documentation does not say. Phase 4 records both under the end of the season.
 
 A further feature, asked for by the owner on 2026-12-11 and built on 2026-12-24, as the next
 part records:
@@ -6715,6 +6886,13 @@ When to move a service off its free tier:
   read on 2026-12-21, and
   [How does FAAB bidding work?](https://support.sleeper.com/en/articles/1876040-how-does-faab-bidding-work),
   from its fantasy football help, read on 2026-12-24
+- Sleeper's help pages
+  [Waivers for the Offseason](https://support.sleeper.com/en/articles/3978678-waivers-for-the-offseason),
+  [How do I change the draft date/time?](https://support.sleeper.com/en/articles/3204540-how-do-i-change-the-draft-date-time),
+  [How do I set a keeper deadline date?](https://support.sleeper.com/en/articles/4031926-how-do-i-set-a-keeper-deadline-date),
+  [Can I set pre-draft rankings?](https://support.sleeper.com/en/articles/4268342-can-i-set-pre-draft-rankings),
+  and [Can I trade during a draft?](https://support.sleeper.com/en/articles/4027030-can-i-trade-during-a-draft),
+  read on 2026-12-25 for [#293](https://github.com/JustinGOrefice/SportsTools/issues/293)
 - The Odds API's [outrights release notes](https://the-odds-api.com/releases/outrights.html)
 
 Data for other sports and Early Win, read on 2026-12-21:

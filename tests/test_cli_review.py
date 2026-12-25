@@ -17,6 +17,7 @@ from sportstools.weekly import NO_CALENDAR, not_under_way
 from tests.fakes import LEAGUE_ID, USER_ID, FakeSleeper, league_json, standard_dataset
 from tests.review.builders import (
     DRAFT_ID,
+    cut_each_week,
     draft_json,
     draft_sleeper,
     review_dataset,
@@ -223,6 +224,64 @@ def test_review_of_a_week_after_a_league_s_last(
         "Synthetic League (2026): Synthetic Squad\n"
         "  Week 14 comes after this league's last week, week 13, so it is not reviewed.\n"
     ) in both
+
+
+ENDED = "  This league's last week was week 13, so nothing after it is graded here."
+
+
+# Each review's fake Sleeper and statistics, and the teams whose own weeks it keeps.
+CUT_REVIEWS: dict[str, tuple[Callable[[], FakeSleeper], Callable[[], Dataset], tuple[int, ...]]] = {
+    "draft": (draft_sleeper, waiver_dataset, (1,)),
+    "trades": (trade_sleeper, waiver_dataset, (1, 2)),
+    "waivers": (waiver_moves_sleeper, waiver_moves_dataset, (1, 2)),
+}
+
+
+@pytest.mark.parametrize("kind", list(CUT_REVIEWS))
+def test_reviews_of_a_league_that_cut_a_team_each_week_say_from_when_nothing_is_graded(
+    settings: Settings, capsys: pytest.CaptureFixture[str], kind: str
+) -> None:
+    """Sleeper lists it as complete, and shows the teams it cut with players again after
+    week 13, once it was down to its winner. The other league counts week 14."""
+    fake, dataset, keep = CUT_REVIEWS[kind]
+    sleeper = fake()
+    cut_each_week(sleeper, range(1, 15), keep=keep, back=True)
+
+    code = main(
+        ["review", kind, "--league", "synthetic"],
+        settings=settings,
+        client=sleeper.client(),
+        dataset=dataset(),
+    )
+    alone = capsys.readouterr()
+    code_both = main(
+        ["review", kind], settings=settings, client=sleeper.client(), dataset=dataset()
+    )
+    both = capsys.readouterr().out
+
+    assert (code, code_both, alone.err) == (0, 0, "")
+    # Reviewed alone, the league heads the review with its own weeks.
+    assert alone.out.splitlines()[1] == "Graded on weeks 1 to 13."
+    assert ENDED not in alone.out
+    assert both.splitlines()[1] == "Graded on weeks 1 to 14."
+    assert ENDED in both.split("\n\nCommissioner Only")[0]
+
+
+def test_review_of_a_week_after_a_league_that_cut_a_team_each_week_ended(
+    review: Callable[..., int], sleeper: FakeSleeper, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cut_each_week(sleeper, range(1, 15))
+
+    assert review("--week", "14", "--league", "synthetic") == 1
+    alone = capsys.readouterr()
+    assert review() == 0
+    season = capsys.readouterr().out
+
+    assert alone.err == (
+        "error: week 14 of 2026 comes after the last week of every league reviewed, so there "
+        "is nothing to review. Pass --week to choose another.\n"
+    )
+    assert "  2 weeks reviewed, from week 5 to week 13.\n" in season
 
 
 def test_review_is_listed_with_the_other_commands(capsys: pytest.CaptureFixture[str]) -> None:

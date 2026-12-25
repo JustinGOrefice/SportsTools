@@ -94,10 +94,18 @@ of its weeks, apart from `projections`, which projects any week asked for: the l
 commands say that its season is over, `values` and `trade` count only the seasons to come in a
 dynasty league and nothing in any other, and `waivers` says when moves open again. [The
 reviews](#review) grade no week after it either. So week 18 counts in no league unless its
-settings put its playoffs in that week. A league Sleeper lists as complete before that last
-week, such as one that cuts a team each week and is down to its winner, still counts its weeks
-up to it everywhere but in `waivers`, which says that its season is over once Sleeper lists it
-as complete.
+settings put its playoffs in that week.
+
+A league Sleeper lists as complete is over from then too, even before that last week, as one
+that cuts a team each week is once it is down to its winner. `start-sit`, `alerts`, `matchups`
+and the digest skip it with the words `waivers` uses, "This league's season is over: Sleeper
+lists it as complete.", on the command line, on the HTML page and in the web app, a week picked
+on the league's page included, and the alerts watch sends nothing for it. `values` and `trade`
+count only the seasons to come in a dynasty league, as they do after its last week, with a
+player's points a game from his games before this week, and nothing in any other league. After
+its last week a league says when its season ended, as before, whatever Sleeper lists it as.
+Every league of a season that is over is listed as complete, so [the reviews](#review) cannot
+tell from that in which week such a league ended, and read it from its matchups instead.
 
 Sleeper's documentation lists three season types, pre, regular and post. The commands read any
 other type through the schedule, so any other word Sleeper uses between seasons gets the same
@@ -315,8 +323,8 @@ committed or posted anywhere.
 - A team whose lineup decides nothing this week gets no calls, only the reason, in the
   same words as the [lineup alerts](#lineup-alerts): Sleeper lists no game for it in a week
   of the league's playoffs, because it has a bye or is out, or the league's last playoff
-  week is over, so its season is. A later playoff round Sleeper has not paired yet, such
-  as next week's, still gets calls.
+  week is over, so its season is, or Sleeper lists the league as complete. A later playoff
+  round Sleeper has not paired yet, such as next week's, still gets calls.
 - The report, its HTML page and the web app's league page say when Sleeper's player list,
   which holds the injury statuses, was fetched. Past 24 hours the statuses are marked out of
   date, with a warning at the top and under each team: each confidence then assumes that
@@ -362,7 +370,8 @@ Synthetic League (2026): Synthetic Squad
   lists no game for in a week of the league's playoffs, because it has a bye or is out,
   while it pairs other teams that week. A round it has not paired yet is still checked.
   After the league's last week, that of its playoffs or week 17 where its settings don't
-  say when they end, the report says the season is over and checks nothing. `start-sit`,
+  say when they end, the report says the season is over and checks nothing, and so it does
+  from when Sleeper lists the league as complete, in the words `waivers` uses. `start-sit`,
   `matchups`, the Lineup and Matchup tabs and the Leagues page skip such a team in the same
   words.
 - `--league` checks one league, and `--week` another week, such as next week for its byes.
@@ -925,7 +934,8 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
   players, since one on the reserve or taxi list cannot score this week. So is a team
   whose lineup decides nothing this week, in the same words as `start-sit`: Sleeper lists
   no game for it in a week of the league's playoffs, because it has a bye or is out, or
-  the league's last week is over, so its season is. That holds once the week's
+  the league's last week is over, so its season is, or Sleeper lists the league as
+  complete. That holds once the week's
   games have kicked off too. Any other week without an opponent says only that Sleeper
   lists none: one outside the playoffs, as in a league without head-to-head games, or a
   playoff round Sleeper has not paired yet, such as next week's. Everything else is
@@ -1277,21 +1287,51 @@ Synthetic League (2026), week 15: Synthetic Squad
   which seasons count. Between seasons `--html` needs a week, so it gets the answer
   `start-sit --html` gets. Before then its page shows the renewed league's moves under the
   lineup of the league it was renewed from, after a line that names the renewed league.
-- **Before the renewed league's draft** no move is suggested in a league whose adds are taken
-  to be closed, and the report says that adds open after the draft. Sleeper's help page says that
-  once a league's rookie or supplemental draft is scheduled, moves before it need the league's
-  "Allow Moves Pre-Draft" setting on, but its API does not say which setting that is. So the
-  rule rests on one league's history and a setting Sleeper does not document: the owner's
-  dynasty league, whose `offseason_adds` is 0 in each season from 2021 to 2026, took no
-  free-agent add or waiver claim from its renewal to the last pick of its rookie draft in
-  2024, 2025 and 2026, though drops and trades went through, and its first add came within two
-  minutes of that pick. Where a renewed dynasty league's draft of the new season is not over
-  and its `offseason_adds` is 0, the report suggests no move until it is, as long as the new
-  season has not begun. With any other value the tool cannot tell, so it lists the moves
-  and says that they may have to wait for the draft. Nothing shows either whether a league
-  with no draft of the new season listed takes adds: the help page says that between seasons
-  "only Custom Daily Waivers apply", and Sleeper's API does not document those settings. So
-  its moves are listed too, with a line that they may not be open yet.
+- **Before the renewed league's draft** no move is suggested while its adds are taken to be
+  closed, and the report says that adds open after the draft. Sleeper's help page "Can I trade
+  during a draft?" says that "Once any draft begins, all rosters become locked", so no move is
+  suggested while a draft of the new season is under way, whatever the league's settings. Its
+  page "Waivers for the offseason" names keeper and dynasty leagues together, says that "During
+  the offseason, only Custom Daily Waivers apply", and says: "If your rookie/supplemental draft
+  has already been scheduled for the upcoming season, you'll also need to enable Allow Moves
+  Pre-Draft in order for teams to continue making transactions." Its other pages speak of a
+  scheduled draft as one with a date and time set: the page on changing a draft's date is about
+  "the date and time of your scheduled draft", and the page on a keeper deadline says "You will
+  need to set your draft date and time first". So moves before the draft need that setting only
+  once the draft has a date. Sleeper's API does not say which setting is "Allow Moves
+  Pre-Draft", so that rule rests on one league's history and a setting Sleeper does not
+  document: the owner's dynasty league, whose `offseason_adds` is 0 in each season from 2021 to
+  2026, took no free-agent add or waiver claim from its renewal to the last pick of its rookie
+  draft in 2024, 2025 and 2026, though drops and trades went through, and its first add came
+  within two minutes of that pick. Whether those drafts had a date for the whole of each of
+  those times is not recorded. Where a renewed league's draft of the new season is not over and
+  has a date, its `offseason_adds` is 0 and your team in it has players, the report suggests no
+  move until the draft is over, as long as the new season has not begun. That holds in a
+  dynasty league from its renewal on, and in a keeper league, or any other renewed league where
+  your team has players, once the new season has a week 1: until then a league that is not a
+  dynasty league is shown as the season just played left it. The rule is applied to keeper
+  leagues without having been seen in one: the help page's line on moves before the draft
+  speaks of a rookie or supplemental draft, and does not say whether the same holds before a
+  keeper league's draft. Whether a renewed keeper league lists last season's rosters before its
+  draft was not checked against a real league either. A team with no players gets no pickup in
+  any league, so it is told that, with no line on the draft. With any other value of
+  `offseason_adds` the tool cannot tell, so before a draft with a date it lists the moves and
+  says that they may have to wait for the draft. Before the draft has a date only the league's
+  daily waiver settings apply, which Sleeper's API does not document, so the moves are listed
+  with a line that they may not be open yet, whatever the league's `offseason_adds`. A draft's
+  date is read from its `start_time`, which docs.sleeper.com shows only with an example value:
+  it does not say what Sleeper sends before a date is set, and no such answer has been seen. If
+  Sleeper gives a draft with no date a start time all the same, the draft is read as having a
+  date. A draft is read as under way while Sleeper lists its status as `drafting`, which
+  docs.sleeper.com lists only among a league's statuses. The page on a keeper deadline says
+  that "the commissioner can begin the draft at any time, and then pause it immediately", and
+  docs.sleeper.com does not say what status a paused draft has: a draft listed with any status
+  but `drafting` is read by its start time, as a draft still to come is. With more than one
+  draft of the new season not over, one under way or one with a date is enough. Nothing shows
+  either whether a league with no draft of the new season listed takes adds, so its moves are
+  listed too, with a line that they may not be open yet. In a keeper league the moves are
+  pickups from week 1, not stashes, since only a dynasty league counts the seasons after this
+  one.
 - **A free agent on injured reserve** is counted from the first week he may play. Since
   2022 a player on injured reserve has to miss four of his team's games, and nflverse's
   weekly rosters say which week he went on it. No documented source says when he will
@@ -1503,7 +1543,8 @@ Everlasting League (2027): Synthetic Squad
 ```
 
 - **When.** From the week after the league's playoffs end, or from week 18 where its settings
-  do not say when that is, as in a league without playoffs. It lasts until Sleeper's leagues
+  do not say when that is, as in a league without playoffs, or from when Sleeper lists the
+  league as complete if that comes first. It lasts until Sleeper's leagues
   have moved on to the next season, its schedule is out and the league has been renewed for it.
   Then the values count that season from week 1 and the seasons after it.
 - **Per game** is what a player scores in an average game, from the season just played and the
@@ -1520,8 +1561,8 @@ Everlasting League (2027): Synthetic Squad
   renewed yet is read as its season left it, beside the next season's leagues once those have a
   week 1.
 - **Any other league** says that its season is over, from the week after its last week (that of
-  its playoffs, or week 17 where its settings don't say), because its rosters do not all carry
-  over.
+  its playoffs, or week 17 where its settings don't say) or from when Sleeper lists it as
+  complete, because its rosters do not all carry over.
 - A team's [rookie picks](#rookie-picks-in-a-dynasty-league) go on counting. Once a rookie draft
   is over, a rookie taken in it counts what his pick is worth until he plays. A player who has
   yet to play in the NFL and was taken with no rookie pick has no value here.
@@ -1842,8 +1883,24 @@ nothing from the internet and holds your real league data, so keep it under `rep
   `--week` with a week after a league's last says so for that league, and with one after
   every league's last, that there is nothing to review. The web app's Review page lists a
   league's weeks only up to its last.
+- **A league that ended early.** Every league of a season that is over is listed as complete,
+  so the status does not say in which week a league ended. In a league Sleeper lists as
+  complete, the reviews read its matchups for its weeks up to the last its settings give.
+  Sleeper's documentation does not say what they show once a league is over. In the leagues
+  that cut a team each week seen so far, Sleeper showed a team without players from the week
+  after it was cut, and once the league was over showed players again for many of those teams
+  in some of the weeks after it. So the league is taken to have ended in the week before the
+  first week in which one team or none is left that Sleeper has not shown without players
+  since a week with them, or in which a team shown without players has them again while
+  fewer teams are left than are out. A team shown without players and then with them again
+  while at least as many teams are left as are out, as when a roster is emptied and filled
+  again, is back in. Where the matchups show neither, the league's last week is the one its
+  settings give. In a league of 14 that cuts a team each week, that is week 13, and no week
+  after it is reviewed or graded.
 - **The draft, trades and waiver moves** are graded the same way: each league on its own
   weeks up to its last, and no trade, move or claim Sleeper lists under a later week is read.
+  The waiver review also leaves out a claim or move settled once the league's last game had
+  kicked off, whatever week Sleeper lists it under, as [Waiver moves](#waiver-moves) says.
   Where a league's last week comes before the last week another league counts, its part says
   so, such as "This league's last week was week 15, so nothing after it is graded here."
 
@@ -2077,8 +2134,19 @@ Synthetic League (2026): Synthetic Squad
   the week after the claim it lost to, so on the latest week read a next bid can be missing
   until the following week is over.
 - **Which weeks.** A week counts when its first game kicked off after the move went
-  through, up to the league's last week, as for the lineups, and a claim Sleeper lists after
-  that week is not among the league's. A week of the playoffs without a game counts for
+  through, up to the league's last week, as for the lineups. No week after the last is read.
+  A claim or free-agent move that went through or failed once the last game of the league's
+  last week had kicked off, by nflverse's schedule, is not among the league's claims or your
+  moves, whatever week Sleeper lists it under: nothing it added could play in the league.
+  It is still read for who was free, since the rosters Sleeper shows for the week can show
+  it. Sleeper's documentation does not say under which week it lists a claim. This rests on
+  how it was seen to list them, under the week they were made in, so that the run settled
+  after a league's last game is listed in part under its last week. A claim or move Sleeper
+  gives no time is kept, and so is every one when the schedule gives no time for the last
+  week's games. A move made before the last game is kept too. One made once the last week's
+  first game had kicked off, such as a pickup on the Sunday of a final that ends on Monday
+  night, has no week left to be graded on, and once that week is over the review says "This
+  league had no week left after it". A week of the playoffs without a game counts for
   nothing. Once your team is out of the league, as in a league that cuts a team each week,
   nothing later counts on any measure, and the review says from which week Sleeper shows your
   team without players.

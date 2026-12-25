@@ -7,6 +7,7 @@ from sportstools.review.transactions import (
     later,
     league_transactions,
     let_go,
+    settled_before,
 )
 from sportstools.sleeper.models import League, Transaction
 from tests.fakes import FakeSleeper, league_json
@@ -145,3 +146,27 @@ def test_involving_keeps_the_transactions_of_one_roster() -> None:
     assert involving({1: [mine, theirs]}, 3) == [theirs]
     assert involving({}, 1) == []
     assert sleeper.requests == []
+
+
+def test_claims_and_moves_settled_once_a_moment_came_are_left_out() -> None:
+    moment = datetime(2026, 12, 8, 1, 15, tzinfo=UTC)
+    at = millis(moment)
+
+    def made(transaction_id: str, **fields: object) -> Transaction:
+        return Transaction.model_validate(transaction_json(transaction_id, 13, **fields))
+
+    before = made("1", type="waiver", status_updated=at - 1)
+    on_the_dot = made("2", type="free_agent", status_updated=at)
+    failed_after = made("3", type="waiver", status="failed", status_updated=at + 1)
+    # Without the time its status changed, the time it was proposed is read.
+    made_after = made("4", type="free_agent", created=at + 1)
+    undated = made("5", type="waiver")
+    trade = made("6", status_updated=at + 1)
+    listed = {12: [before], 13: [on_the_dot, failed_after, made_after, undated, trade]}
+
+    kept = settled_before(listed, moment)
+
+    ids = {week: [found.transaction_id for found in kept_in] for week, kept_in in kept.items()}
+    assert ids == {12: ["1"], 13: ["5", "6"]}
+    every = settled_before(listed, None)
+    assert every == listed

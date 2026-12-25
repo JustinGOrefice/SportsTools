@@ -5,7 +5,8 @@ roster got and gave up, the picks that changed hands and any waiver budget sent.
 matchups give what every player on a team scored each week and who was in its lineup,
 which says what each side got from a trade. nflverse's statistics give what a player
 scored wherever he played, under the league's own rules. No week after a league's last counts
-in it, and no trade Sleeper lists under one.
+in it, and no trade Sleeper lists under one. In a league Sleeper lists as complete its last
+week is read from its matchups (`review_last`).
 
 The command line calls this, and the web service can call the same function.
 """
@@ -372,7 +373,7 @@ def review_team(  # noqa: PLR0913 - the worth today is optional and named
     """The owner's trades in one league, graded on the weeks of `results` to the league's last.
     `today` is the league's worth today, or why it has none."""
     league = entry.league
-    ended = ended_before(league, results.weeks)
+    ended = ended_before(results.last(league), results.weeks)
     results = results.of(league)
     rosters = client.rosters(league.league_id)
     roster = find_roster(rosters, user.user_id)
@@ -420,12 +421,14 @@ def review_trades(
 ) -> TradesReview:
     """Review the trades the owner's team made in each league.
 
-    Each league's are graded to its last week, and the review is headed with the weeks that
-    count in at least one league. With no finished week to grade them on, no trade is
-    reviewed. `today` holds each league's worth today, or why it has none, for each side to be
-    set against the other by it too.
+    Each league's are graded to its last week, which for a league Sleeper lists as complete is
+    read from its matchups, and the review is headed with the weeks that count in at least one
+    league. With no finished week to grade them on, no trade is reviewed. `today` holds each
+    league's worth today, or why it has none, for each side to be set against the other by it
+    too.
     """
-    results = results.counted(entry.league for entry in lineups)
+    leagues = [entry.league for entry in lineups]
+    results = results.ended(client, leagues).counted(leagues)
     if not results.weeks:
         return TradesReview(results.season, results.weeks, [])
     players = client.players()

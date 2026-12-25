@@ -1,5 +1,5 @@
-"""A made-up dynasty league, and one of a single season, as the season ends and until the next
-one begins. Nothing here is real league data.
+"""A made-up dynasty league, or keeper league, and one of a single season, as the season ends
+and until the next one begins. Nothing here is real league data.
 """
 
 from collections.abc import Mapping
@@ -19,10 +19,11 @@ from tests.fakes import (
 )
 from tests.waivers.builders import waiver_dataset, waiver_sleeper
 
-# The dynasty league as it is renewed for 2027.
+# The first league, a dynasty or keeper league, as it is renewed for 2027.
 RENEWED_ID = "800000000000000003"
 
 DYNASTY = "Everlasting League"
+KEEPER = "Some Stay League"
 REDRAFT = "One Year League"
 
 LEAGUES_2026 = f"/user/{USER_ID}/leagues/nfl/2026"
@@ -30,10 +31,13 @@ LEAGUES_2027 = f"/user/{USER_ID}/leagues/nfl/2027"
 
 # The dynasty league's playoffs end in week 17, and the other's in week 16.
 DYNASTY_SETTINGS = {"type": 2, "playoff_week_start": 15, "playoff_teams": 6}
+# Sleeper's league type of a keeper league.
+KEEPER_TYPE = 1
 REDRAFT_SETTINGS = {"type": 0, "playoff_week_start": 15, "playoff_teams": 4}
 
 # What Sleeper says of the calendar at each point from the season's last week to the next
 # season's first.
+WEEK_16: dict[str, Any] = {"season_type": "regular", "week": 16}
 WEEK_17: dict[str, Any] = {"season_type": "regular", "week": 17}
 WEEK_18: dict[str, Any] = {"season_type": "regular", "week": 18}
 POSTSEASON: dict[str, Any] = {"season_type": "post", "week": 1}
@@ -54,6 +58,9 @@ WEEK_1_2027: dict[str, Any] = {
 
 FIRST_GAME = datetime(2026, 9, 13, 18, tzinfo=UTC)
 FIRST_GAME_2027 = datetime(2027, 9, 12, 18, tzinfo=UTC)
+# When the renewed league's 2027 draft is set to begin, in milliseconds as Sleeper gives a
+# draft's start time.
+DRAFT_DAY = int(datetime(2027, 9, 4, 23, tzinfo=UTC).timestamp() * 1000)
 PAIRS = [("KC", "DAL"), ("MIA", "BUF"), ("DET", "GB"), ("SEA", "NYJ")]
 
 
@@ -89,6 +96,26 @@ def dynasty_sleeper(calendar: Mapping[str, Any] = POSTSEASON) -> FakeSleeper:
     return fake
 
 
+def keeper_sleeper(calendar: Mapping[str, Any] = POSTSEASON) -> FakeSleeper:
+    """The same with a keeper league in place of the dynasty league, and Sore Catcher, a free
+    agent, no longer out, so that a pickup this season beats the bench."""
+    fake = dynasty_sleeper(calendar)
+    league = fake.routes[LEAGUES_2026][0]
+    league |= {"name": KEEPER, "settings": league["settings"] | {"type": KEEPER_TYPE}}
+    fake.routes["/players/nfl"]["204"]["injury_status"] = None
+    return fake
+
+
+def complete_early(fake: FakeSleeper, *, complete: bool = True) -> None:
+    """Take the playoffs out of both leagues' settings, so that week 17 is their last, and have
+    Sleeper list them as complete unless `complete` is False, as it does a league that cuts a
+    team each week once it is down to its winner."""
+    for league in fake.routes[LEAGUES_2026]:
+        league["settings"] = {**league["settings"], "playoff_week_start": 0}
+        if complete:
+            league["status"] = "complete"
+
+
 def pick_json(season: int, number: int, first: int, owner: int, before: int = 1) -> dict[str, Any]:
     """A pick that changed hands, as Sleeper lists it: its draft and round, the roster it began
     with, the one that has it now and the one that gave it up last."""
@@ -114,15 +141,20 @@ def trade_picks(fake: FakeSleeper, *moves: Mapping[str, Any], rounds: int = 2) -
 
 
 def renew(fake: FakeSleeper, *, redraft: bool = False) -> None:
-    """Renew the dynasty league for 2027 with its rosters, as its commissioner does, and the
-    other league as well when asked."""
+    """Renew the dynasty or keeper league for 2027 with its rosters, as its commissioner does,
+    and the other league as well when asked.
+
+    Whether Sleeper lists a renewed keeper league's rosters before its draft was not checked
+    against a real league. Its keepers are set from last season's rosters before the draft.
+    """
+    first = fake.routes[LEAGUES_2026][0]
     leagues = [
         league_json(
             league_id=RENEWED_ID,
-            name=DYNASTY,
+            name=first["name"],
             season="2027",
             previous_league_id=LEAGUE_ID,
-            settings=fake.routes[LEAGUES_2026][0]["settings"],
+            settings=first["settings"],
         )
     ]
     if redraft:
@@ -150,19 +182,29 @@ def renew(fake: FakeSleeper, *, redraft: bool = False) -> None:
         fake.routes[f"/league/{after}/transactions/1"] = []
 
 
-def hold_draft(fake: FakeSleeper, status: str, *, offseason_adds: int | None = None) -> None:
-    """Give the renewed dynasty league its 2027 rookie draft, as Sleeper lists it at `status`,
-    and the league the undocumented setting `offseason_adds` when one is given."""
-    fake.routes[f"/league/{RENEWED_ID}/drafts"] = [
-        {
-            "draft_id": "700000000000000003",
-            "league_id": RENEWED_ID,
-            "season": "2027",
-            "status": status,
-            "type": "linear",
-            "settings": {"rounds": 2, "teams": 2},
-        }
-    ]
+def hold_draft(
+    fake: FakeSleeper,
+    status: str,
+    *,
+    offseason_adds: int | None = None,
+    start_time: int | None = DRAFT_DAY,
+) -> None:
+    """Give the renewed dynasty or keeper league its 2027 draft, as Sleeper lists it at
+    `status`, and the league the undocumented setting `offseason_adds` when one is given.
+
+    The draft has `start_time`, the date set for it, or no start time at all with None.
+    """
+    draft: dict[str, Any] = {
+        "draft_id": "700000000000000003",
+        "league_id": RENEWED_ID,
+        "season": "2027",
+        "status": status,
+        "type": "linear",
+        "settings": {"rounds": 2, "teams": 2},
+    }
+    if start_time is not None:
+        draft["start_time"] = start_time
+    fake.routes[f"/league/{RENEWED_ID}/drafts"] = [draft]
     if offseason_adds is not None:
         league = fake.routes[LEAGUES_2027][0]
         # The renewed league was given the settings of the one before it, which stay as they are.

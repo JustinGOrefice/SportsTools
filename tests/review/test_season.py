@@ -16,15 +16,21 @@ from sportstools.review.season import (
     counted_weeks,
     counts,
     ended_before,
+    ended_in,
     idle_players,
     past_weeks,
+    review_last,
     review_season,
     team_that_week,
 )
 from sportstools.sleeper.lineup import fetch_leagues, fetch_lineups
-from sportstools.sleeper.models import Player
+from sportstools.sleeper.models import League, Matchup, Player
 from tests.fakes import USER_ID, FakeSleeper, game, league_json, log, standard_dataset
 from tests.review.builders import (
+    CUT_END,
+    CUT_TEAMS,
+    cut_each_week,
+    cut_side,
     league,
     matchups_path,
     people,
@@ -335,15 +341,179 @@ def test_the_weeks_counted_in_a_league_end_with_its_last() -> None:
     assert list(past.of(ended).finished) == list(range(1, 14))
     assert list(past.of(ended).weeks) == []
     assert list(past.of(league("QB")).weeks) == [14]
+    assert (past.last(ended), past.last(league("QB"))) == (13, 17)
     # The weeks of a review count in at least one league.
-    assert counted_weeks([ended], weeks) == list(range(1, 14))
-    assert counted_weeks([ended, league("QB")], weeks) == list(range(1, 18))
+    assert counted_weeks([13], weeks) == list(range(1, 14))
+    assert counted_weeks([13, 17], weeks) == list(range(1, 18))
     assert counted_weeks([], weeks) == []
     # A league ended before the review's last week only when the review grades later weeks.
-    assert ended_before(ended, range(1, 15)) == 13
-    assert ended_before(ended, range(1, 14)) is None
-    assert ended_before(league("QB"), range(1, 18)) is None
-    assert ended_before(ended, []) is None
+    assert ended_before(13, range(1, 15)) == 13
+    assert ended_before(13, range(1, 14)) is None
+    assert ended_before(17, range(1, 18)) is None
+    assert ended_before(13, []) is None
+
+
+def cut_weeks(last: int = 17, *, back: bool = False) -> dict[int, list[Matchup]]:
+    """Every team's side of each week to `last`, the winner's too, in the made-up league of 14
+    that cuts a team each week and is down to its winner after week 13."""
+    return {
+        week: [
+            Matchup.model_validate(cut_side(roster_id, week, back=back))
+            for roster_id in range(1, CUT_TEAMS + 1)
+        ]
+        for week in range(1, last + 1)
+    }
+
+
+def with_players(roster_id: int, *, players: bool = True) -> Matchup:
+    return side(["101"] if players else [], {"101": 10.0} if players else {}, roster_id=roster_id)
+
+
+# Sleeper shows a team that was cut without players after the league ends too, or shows every
+# team with players again then, as it can once the league is over.
+@pytest.mark.parametrize("back", [False, True], ids=["still out", "back"])
+def test_a_league_that_cuts_a_team_each_week_ended_in_the_week_its_last_was_cut_after(
+    back: bool,
+) -> None:
+    assert CUT_END == 13
+    assert ended_in(cut_weeks(back=back)) == CUT_END
+    # Only once a week after it is read: until then the final's week may still be played.
+    assert ended_in(cut_weeks(CUT_END, back=back)) is None
+    # A week with no side, as Sleeper answers for a week it has nothing on, says nothing.
+    gap = cut_weeks(back=back) | {14: []}
+    assert ended_in(gap) == CUT_END
+
+
+def test_teams_without_players_before_their_first_week_with_them_are_not_out() -> None:
+    """Only a team shown without players after a week with them is out. Here Sleeper shows
+    every team without players in weeks 1 and 2, as before a league's first week, and the
+    league then cuts a team each week from week 3, so it is down to its winner after week 15."""
+    later = {week + 2: sides for week, sides in cut_weeks().items()}
+    empty = [with_players(roster, players=False) for roster in range(1, CUT_TEAMS + 1)]
+
+    assert ended_in({1: empty, 2: empty} | later) == CUT_END + 2
+
+
+def test_a_league_whose_teams_all_have_players_shows_no_end() -> None:
+    weeks = {week: [with_players(roster) for roster in range(1, 13)] for week in range(1, 18)}
+
+    assert ended_in(weeks) is None
+    assert ended_in({}) is None
+
+
+@pytest.mark.parametrize("filled", [False, True], ids=["emptied", "emptied and filled again"])
+def test_one_team_shown_without_players_does_not_end_a_league(filled: bool) -> None:
+    """Most of its teams are still in it, as when a team's roster is emptied in a league that
+    cuts nobody."""
+
+    def week_of(number: int) -> list[Matchup]:
+        empty = number >= 10 and not (filled and number >= 12)
+        return [with_players(1, players=not empty), *(with_players(r) for r in range(2, 13))]
+
+    assert ended_in({week: week_of(week) for week in range(1, 18)}) is None
+
+
+def test_a_team_whose_roster_is_filled_again_is_back_in_the_league() -> None:
+    """Of three teams, the first is shown without players in weeks 10 and 11 and with them
+    again from week 12, and the second without them from week 14: two teams are left."""
+
+    def week_of(number: int) -> list[Matchup]:
+        return [
+            with_players(1, players=not 10 <= number <= 11),
+            with_players(2, players=number < 14),
+            with_players(3),
+        ]
+
+    assert ended_in({week: week_of(week) for week in range(1, 18)}) is None
+
+
+def test_a_team_filled_again_while_as_many_teams_are_left_as_are_out_is_back_in() -> None:
+    """Of four teams, the last two are shown without players from week 10, and the third has
+    them again from week 12, while two teams are left and two are out."""
+
+    def week_of(number: int) -> list[Matchup]:
+        return [
+            with_players(1),
+            with_players(2),
+            with_players(3, players=not 10 <= number <= 11),
+            with_players(4, players=number < 10),
+        ]
+
+    assert ended_in({week: week_of(week) for week in range(1, 18)}) is None
+
+
+def test_two_teams_left_with_players_in_every_week_show_no_end() -> None:
+    """As when Sleeper shows the runner-up with players after the league ends and shows the
+    other teams that were cut without them still. The settings give the league's last week."""
+    weeks = cut_weeks()
+    for sides in weeks.values():
+        sides[1] = with_players(2)
+
+    assert ended_in(weeks) is None
+
+
+def complete_league(**fields: Any) -> League:
+    return league("QB", playoff_week_start=0).model_copy(update={"status": "complete"} | fields)
+
+
+def test_a_league_listed_as_complete_ends_in_the_week_its_matchups_show() -> None:
+    """Up to the last week its settings give: Sleeper's later weeks are not read."""
+    fake = FakeSleeper()
+    for week in range(1, 19):
+        fake.routes[matchups_path(week)] = [
+            cut_side(roster_id, week, back=True) for roster_id in range(1, CUT_TEAMS + 1)
+        ]
+    client = fake.client()
+
+    assert review_last(client, complete_league(), range(1, 19)) == CUT_END
+    assert fake.requests == [matchups_path(week) for week in range(1, 18)]
+    # In week 13 the league may still be playing its last week.
+    assert review_last(client, complete_league(), range(1, 14)) == 17
+
+
+def test_a_league_not_listed_as_complete_ends_as_its_settings_say() -> None:
+    fake = FakeSleeper()
+
+    assert review_last(fake.client(), league("QB", playoff_week_start=0), range(1, 18)) == 17
+    assert review_last(fake.client(), complete_league(status="in_season"), range(1, 18)) == 17
+    # Its matchups are not read for it.
+    assert fake.requests == []
+
+
+@pytest.mark.parametrize("back", [False, True], ids=["still out", "back"])
+def test_a_league_that_cut_a_team_each_week_is_reviewed_to_the_week_it_ended(
+    sleeper: FakeSleeper, back: bool
+) -> None:
+    """The test manager's team won it, so Sleeper lists his lineup in week 14 too."""
+    cut_each_week(sleeper, range(1, 15), back=back)
+
+    report = review(sleeper)
+
+    assert [week.week for week in report.teams[0].weeks] == [5, 13]
+    # The other league counts every finished week, so the review is headed with them all.
+    assert list(report.weeks) == list(range(1, 15))
+
+
+def test_a_week_asked_for_after_a_league_that_cut_a_team_each_week_ended_is_not_reviewed(
+    sleeper: FakeSleeper,
+) -> None:
+    cut_each_week(sleeper, range(1, 15))
+
+    team = review(sleeper, week=14).teams[0]
+
+    assert team.weeks == ()
+    assert team.skipped == after_last(14, CUT_END)
+
+
+def test_while_sleeper_lists_it_in_season_such_a_league_is_reviewed_as_before(
+    sleeper: FakeSleeper,
+) -> None:
+    cut_each_week(sleeper, range(1, 15))
+    sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"][0]["status"] = "in_season"
+
+    report = review(sleeper)
+
+    assert [week.week for week in report.teams[0].weeks] == [5, 13, 14]
 
 
 def bye_dataset(week: int) -> Dataset:

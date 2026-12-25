@@ -1,7 +1,8 @@
-"""The Values, Trade and Waivers tabs of a dynasty league between seasons, and the page that
-lists the leagues. Nothing here is real league data, and nothing calls an outside service."""
+"""The Values, Trade and Waivers tabs of a dynasty league between seasons, the Waivers tab of a
+keeper league renewed for the next season, and the page that lists the leagues. Nothing here is
+real league data, and nothing calls an outside service."""
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -17,13 +18,22 @@ from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.values.pick_report import PICKS_NOTE
 from sportstools.values.report import UNSIGNED_NOTE, ended_note, estimates_note
 from sportstools.values.worth import Ended
-from sportstools.waivers.report import NO_BID, after_draft, no_draft
+from sportstools.waivers.report import (
+    KEEPER_NOTE,
+    NO_BID,
+    after_draft,
+    may_wait,
+    no_date,
+    no_draft,
+)
+from sportstools.waivers.targets import NO_PLAYERS
 from tests.api.builders import ReviewRecorder, make_client, make_engine, make_settings
-from tests.fakes import LEAGUE_ID, OTHER_LEAGUE_ID
+from tests.fakes import LEAGUE_ID, OTHER_LEAGUE_ID, FakeSleeper
 from tests.offseason import (
     DYNASTY,
     FIRST_GAME,
     FIRST_GAME_2027,
+    KEEPER,
     LEAGUES_2026,
     LEAGUES_2027,
     OFFSEASON,
@@ -32,9 +42,12 @@ from tests.offseason import (
     REDRAFT,
     RENEWED_ID,
     WEEK_1_2027,
+    WEEK_16,
     WEEK_18,
+    complete_early,
     dynasty_sleeper,
     hold_draft,
+    keeper_sleeper,
     let_go,
     renew,
     season_dataset,
@@ -83,10 +96,14 @@ class Service:
     """The service over the made-up leagues at one point of the calendar."""
 
     def __init__(
-        self, tmp_path: Path, calendar: Mapping[str, Any], dataset: Dataset | None = None
+        self,
+        tmp_path: Path,
+        calendar: Mapping[str, Any],
+        dataset: Dataset | None = None,
+        sleeper: Callable[[Mapping[str, Any]], FakeSleeper] = dynasty_sleeper,
     ) -> None:
         self.tmp_path = tmp_path
-        self.sleeper = dynasty_sleeper(calendar)
+        self.sleeper = sleeper(calendar)
         self.recorder = ReviewRecorder(self.sleeper, dataset or season_dataset())
         self.recorder.now = FIRST_GAME + timedelta(weeks=18)
         self.client: TestClient = make_client(make_engine(self.recorder, make_settings(tmp_path)))
@@ -115,6 +132,15 @@ def summer(tmp_path: Path) -> Service:
     """2027's schedule is out, and no league has been renewed yet."""
     found = Service(tmp_path, PRESEASON, with_2027(season_dataset()))
     found.recorder.now = FIRST_GAME_2027 - timedelta(days=60)
+    return found
+
+
+@pytest.fixture
+def keeper(tmp_path: Path) -> Service:
+    """2027's schedule is out, and a keeper league has been renewed with last season's rosters."""
+    found = Service(tmp_path, PRESEASON, with_2027(season_dataset()), keeper_sleeper)
+    found.recorder.now = FIRST_GAME_2027 - timedelta(days=60)
+    renew(found.sleeper)
     return found
 
 
@@ -271,6 +297,48 @@ def test_in_week_18_the_week_is_there_and_the_leagues_have_ended(tmp_path: Path)
     assert trade["refused"] == REDRAFT_OVER
 
 
+COMPLETE = "This league's season is over: Sleeper lists it as complete."
+
+
+def test_every_tab_of_a_league_sleeper_lists_as_complete_early_says_it_is_over(
+    tmp_path: Path,
+) -> None:
+    """In week 16, a week before week 17, the last of a league without playoffs by its
+    settings: on the week the page shows, and on the week picked there. A dynasty league counts
+    only the seasons to come, and the other league nothing."""
+    service = Service(tmp_path, WEEK_16, season_dataset(15))
+    service.recorder.now = FIRST_GAME + timedelta(weeks=15, days=-3)
+    complete_early(service.sleeper)
+    # The rival in the league of one season starts only his own player, as Sleeper lists
+    # them, so that a trade there could be counted if the league were not over.
+    service.sleeper.routes[f"/league/{OTHER_LEAGUE_ID}/rosters"][1] |= {"starters": ["201"]}
+    # The alerts read the week's matchups, which Sleeper answers with an empty list here.
+    for league_id in (LEAGUE_ID, OTHER_LEAGUE_ID):
+        for week in (16, 17):
+            service.sleeper.routes[f"/league/{league_id}/matchups/{week}"] = []
+
+    team = service.get("/api/overview")["teams"][0]
+    dynasty = service.get(values_path())
+    redraft = service.get(values_path(OTHER_LEAGUE_ID))
+    trade = service.get(trade_path(OTHER_LEAGUE_ID), **RUSH_FOR_WIRE)
+    offer = service.get(trade_path(), **RUSH_FOR_WIRE)
+
+    assert (team["summary"], team["skipped"], team["alerts"]) == (None, COMPLETE, 0)
+    for league_id in (LEAGUE_ID, OTHER_LEAGUE_ID):
+        for week in ({}, {"week": 17}):
+            lineup = service.get(f"/api/leagues/{league_id}/lineup", **week)
+            matchup = service.get(f"/api/leagues/{league_id}/matchup", **week)
+            assert (lineup["lineup"], lineup["skipped"]) == (None, COMPLETE)
+            assert (matchup["matchup"], matchup["skipped"]) == (None, COMPLETE)
+    alerts = service.get("/api/alerts")["teams"]
+    assert [found["remark"] for found in alerts] == [COMPLETE, COMPLETE]
+    assert "Values for the seasons from 2027 on" in dynasty["values"]["lead"][0]
+    assert offer["trade"] is not None
+    nothing = f"{COMPLETE} Only a dynasty league counts the seasons after it."
+    assert (redraft["values"], redraft["skipped"]) == (None, nothing)
+    assert (trade["trade"], trade["teams"], trade["refused"]) == (None, [], nothing)
+
+
 def test_in_week_18_the_waivers_tab_says_no_move_is_suggested(tmp_path: Path) -> None:
     service = Service(tmp_path, WEEK_18, season_dataset(17))
     service.recorder.now = FIRST_GAME + timedelta(weeks=17, days=-3)
@@ -380,6 +448,33 @@ def test_before_its_draft_the_waivers_tab_says_when_adds_open(march: Service) ->
     assert body["waivers"]["targets"] == []
 
 
+def test_before_a_draft_with_no_date_the_waivers_tab_lists_the_stashes_with_a_caution(
+    march: Service,
+) -> None:
+    hold_draft(march.sleeper, "pre_draft", offseason_adds=0, start_time=None)
+
+    waivers = march.get(waivers_path(RENEWED_ID))["waivers"]
+
+    assert waivers["no_move"] is None
+    assert waivers["intro"].startswith(
+        "The 2026 season is over, so a move counts only the seasons from 2027 on. "
+        f"{no_date('2027')} What each move"
+    )
+    assert waivers["targets"][0]["verdict"] == "stash for later seasons, +911.8"
+
+
+@pytest.mark.parametrize("offseason_adds", [0, 1])
+def test_while_its_draft_is_under_way_the_waivers_tab_says_when_adds_open(
+    march: Service, offseason_adds: int
+) -> None:
+    """Whatever the league's setting, and with no start time listed."""
+    hold_draft(march.sleeper, "drafting", offseason_adds=offseason_adds, start_time=None)
+
+    waivers = march.get(waivers_path(RENEWED_ID))["waivers"]
+
+    assert (waivers["no_move"], waivers["targets"]) == (after_draft("2027"), [])
+
+
 def test_once_the_schedule_is_out_the_waivers_tab_goes_on_in_both(summer: Service) -> None:
     """The league not renewed has no week to look at, and the renewed one has week 1."""
     not_renewed = summer.get(waivers_path())
@@ -391,6 +486,86 @@ def test_once_the_schedule_is_out_the_waivers_tab_goes_on_in_both(summer: Servic
     assert not_renewed["waivers"]["no_move"] == DYNASTY_CLOSED
     assert (renewed["season"], renewed["week"], renewed["current_week"]) == (2027, 1, 1)
     assert renewed["waivers"]["no_move"] == after_draft("2027")
+
+
+@pytest.mark.parametrize("status", ["pre_draft", "drafting"])
+def test_before_its_draft_the_waivers_tab_of_a_renewed_keeper_league_says_when_adds_open(
+    keeper: Service, status: str
+) -> None:
+    hold_draft(keeper.sleeper, status, offseason_adds=0)
+
+    body = keeper.get(waivers_path(RENEWED_ID))
+
+    assert body["league"]["name"] == KEEPER
+    assert (body["season"], body["week"], body["current_week"]) == (2027, 1, 1)
+    assert body["waivers"]["no_move"] == after_draft("2027")
+    assert (body["waivers"]["targets"], body["waivers"]["watched"]) == ([], [])
+
+
+def test_the_waivers_tab_of_a_renewed_keeper_league_with_another_setting_says_moves_may_wait(
+    keeper: Service,
+) -> None:
+    hold_draft(keeper.sleeper, "pre_draft", offseason_adds=1)
+
+    waivers = keeper.get(waivers_path(RENEWED_ID))["waivers"]
+
+    assert waivers["intro"].startswith(f"{may_wait('2027')} The points each move adds")
+    assert waivers["targets"][0]["player"]["name"] == "Sore Catcher"
+
+
+def test_with_no_draft_listed_the_keeper_league_s_waivers_tab_says_moves_may_not_be_open(
+    keeper: Service,
+) -> None:
+    waivers = keeper.get(waivers_path(RENEWED_ID))["waivers"]
+
+    assert waivers["intro"].startswith(f"{no_draft('2027')} The points each move adds")
+    assert waivers["targets"][0]["player"]["name"] == "Sore Catcher"
+
+
+def test_before_a_draft_with_no_date_the_keeper_league_s_waivers_tab_lists_its_pickups(
+    keeper: Service,
+) -> None:
+    hold_draft(keeper.sleeper, "pre_draft", offseason_adds=0, start_time=None)
+
+    waivers = keeper.get(waivers_path(RENEWED_ID))["waivers"]
+
+    assert waivers["no_move"] is None
+    assert waivers["intro"].startswith(f"{no_date('2027')} The points each move adds")
+    assert waivers["targets"][0]["player"]["name"] == "Sore Catcher"
+
+
+def test_once_its_draft_is_over_the_keeper_league_s_waivers_tab_lists_week_1_pickups(
+    keeper: Service,
+) -> None:
+    hold_draft(keeper.sleeper, "complete", offseason_adds=0)
+
+    body = keeper.get(waivers_path(RENEWED_ID))
+
+    waivers = body["waivers"]
+    assert (body["season"], body["week"], body["current_week"]) == (2027, 1, 1)
+    assert waivers["heading"] == "Waiver targets for weeks 1 to 17"
+    assert waivers["intro"].startswith("The points each move adds")
+    first = waivers["targets"][0]
+    assert first["player"]["name"] == "Sore Catcher"
+    assert (first["stash"], first["verdict"]) == (False, "+159.3 points, >99% to add points")
+    assert waivers["keeper_note"] == KEEPER_NOTE
+
+
+def test_the_waivers_tab_of_a_renewed_keeper_team_with_no_players_says_so(
+    keeper: Service,
+) -> None:
+    keeper.sleeper.routes[f"/league/{RENEWED_ID}/rosters"][0] |= {
+        "players": [],
+        "starters": [],
+        "reserve": [],
+        "taxi": [],
+    }
+    hold_draft(keeper.sleeper, "pre_draft", offseason_adds=0)
+
+    waivers = keeper.get(waivers_path(RENEWED_ID))["waivers"]
+
+    assert waivers["no_move"] == NO_PLAYERS
+    assert waivers["targets"] == []
 
 
 def test_nothing_moves_from_week_18_to_the_renewed_league(tmp_path: Path, march: Service) -> None:
