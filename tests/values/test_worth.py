@@ -6,6 +6,7 @@ import pytest
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.values.ages import AgeCurve
 from sportstools.values.worth import (
+    DraftedRookie,
     Ended,
     Later,
     LaterWorth,
@@ -16,6 +17,7 @@ from sportstools.values.worth import (
     league_values,
     replacement_levels,
     season_points,
+    with_drafted,
 )
 
 
@@ -328,3 +330,51 @@ def test_the_later_values_after_a_season_are_those_a_week_at_the_same_rates_give
     assert after.later() == in_season.later()
     # A rookie pick goes by the replacement players' points a game too, and not the weeks'.
     assert after.rates == in_season.rates == {"WR": Replacement("WR", 2, 10)}
+
+
+def test_a_drafted_rookie_who_has_yet_to_play_counts_his_pick_after_this_season() -> None:
+    played = replace(outlook("2", "WR", 10), games=3)
+    rookie = outlook("3", "WR", None)
+    weeks = [week(outlook("1", "WR", 20), played, rookie)]
+    later = Later(2026, {"1": 25, "2": 22, "3": 21}, {"WR": flat(1.0)})
+    values = league_values(["WR"], 1, (15,), weeks, later)
+    drafted = {
+        "2": DraftedRookie("2026 1.03", 500.0),
+        "3": DraftedRookie("2026 1.01", 9000.0),
+    }
+
+    found = with_drafted(values, drafted, weeks[0])
+
+    # The rookie who has played is valued from his games, as before.
+    assert found.get("2") == values.get("2")
+    rookie_value = found.get("3")
+    assert rookie_value is not None
+    assert (rookie_value.later, rookie_value.seasons, rookie_value.drafted) == (
+        9000.0,
+        None,
+        "2026 1.01",
+    )
+    # He counts nothing this season, not less than nothing.
+    assert (rookie_value.value, rookie_value.total) == (0.0, 9000.0)
+    # He ranks by his pick's worth.
+    assert next(value.player_id for value in found.values) == "3"
+
+
+@pytest.mark.parametrize("cap", [None, 2], ids=["this season only", "capped"])
+def test_a_rookie_counts_his_pick_only_where_every_later_season_counts(cap: int | None) -> None:
+    weeks = [week(outlook("3", "WR", None))]
+    later = None if cap is None else Later(2026, {"3": 21}, {"WR": flat(1.0)}, cap=cap)
+    values = league_values(["WR"], 1, (15,), weeks, later)
+
+    assert with_drafted(values, {"3": DraftedRookie("2026 1.01", 400.0)}, weeks[0]) == values
+
+
+def test_a_drafted_rookie_at_a_position_no_slot_starts_is_not_valued() -> None:
+    kicker = outlook("5", "K", None)
+    weeks = [week(outlook("1", "WR", 20), kicker)]
+    later = Later(2026, {"1": 25}, {"WR": flat(1.0)})
+    values = league_values(["WR"], 1, (15,), weeks, later)
+
+    found = with_drafted(values, {"5": DraftedRookie("2026 1.01", 400.0)}, weeks[0])
+
+    assert found.get("5") is None
