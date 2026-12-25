@@ -115,8 +115,9 @@ STASH_MARGIN = 17.0
 LEADING_FIRSTS = 2
 
 # How many of the first moves are chosen as a set (`_Roster._leading_set`): each place but
-# the last looks at the `LEADING_FIRSTS` moves that add most there.
-LEADING_SET = 3
+# the last looks at the `LEADING_FIRSTS` moves that add most there. A set of three took 68%
+# longer at 16 weeks and changed no list in made-up searches, so the owner chose two.
+LEADING_SET = 2
 
 # The least a move's worth as cover has to change for its reasons to say so: less rounds to
 # nothing.

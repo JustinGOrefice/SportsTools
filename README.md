@@ -1053,14 +1053,13 @@ Synthetic League (2026), week 15: Synthetic Squad
   are on your bench, their drops are gone and their open roster spots are used, and it
   says so: "Counted with move 1 made first." So no two moves drop the same player or fill
   the same open spot, a player picked up above is never the drop, and a move that no
-  longer clearly adds points once those are made is left out. The first three are checked
-  as a set: each of the two moves that add most to your roster as it is is counted with
-  each of the two that add most after it, and the best move after those. When another set
-  adds clearly more than the moves found one at a time, more by a margin outside the same
-  coin-flip range, that set comes first, and its first move that differs says so: "Listed
-  first with moves 2 and 3: together they add 5.8 points more than adding Spare and the
-  best moves after it." The moves after the third are still chosen one at a time, so a
-  set of four or more is not always the best.
+  longer clearly adds points once those are made is left out. The first two are checked as
+  a pair: each of the two moves that add most to your roster as it is is counted with
+  the best move after it, and when another pair adds clearly more than the best move and
+  the best after it, more by a margin outside the same coin-flip range, that pair comes
+  first, and its first move says so: "Listed first with move 2: together they add 5.8
+  points more than adding Spare and the best move after it." The moves after the second
+  are still chosen one at a time, so a set of three or more is not always the best.
 - **No move this week** is a normal result. A target is listed only when the move adds
   points and the probability that it does is more than 5 percentage points from 50%, or,
   in a dynasty league, when it is a stash.

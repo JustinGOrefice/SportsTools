@@ -8,6 +8,7 @@ from sportstools.lineup.confidence import chance_to_outscore
 from sportstools.projections.models import Schedule
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, TeamLineup
+from sportstools.waivers import targets as targets_module
 from sportstools.waivers.returns import Return
 from sportstools.waivers.targets import (
     MAX_TARGETS,
@@ -682,7 +683,11 @@ def test_two_moves_that_add_clearly_more_together_are_listed_first() -> None:
     assert second.reasons[0] == "Counted with move 1 made first."
 
 
-def test_three_moves_that_add_clearly_more_together_are_listed_first() -> None:
+def test_three_moves_that_add_clearly_more_together_are_listed_first(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The owner chose a set of two; a set of three is the same search, one place further.
+    monkeypatch.setattr(targets_module, "LEADING_SET", 3)
     # Passer fills the empty quarterback slot, so he is the first move whichever set it is.
     # After him, the receivers are the pair of the test above, which only a set of three finds.
     passer = player("Passer", "QB", 30.0)
