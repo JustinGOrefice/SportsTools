@@ -15,6 +15,7 @@ from sportstools.lineup.alerts import (
     TeamAlerts,
     season_over,
 )
+from sportstools.lineup.best_ball import BestBallSurvival
 from sportstools.lineup.freshness import TEAM_WARNING, DataAge
 from sportstools.lineup.matchup import MatchupOutlook, Side
 from sportstools.lineup.matchup_report import NO_OPPONENT, MatchupReport, TeamMatchup
@@ -26,6 +27,7 @@ from sportstools.lineup.playoffs_report import (
     PlayoffsReport,
     TeamPlayoffs,
 )
+from sportstools.lineup.race import Score
 from sportstools.lineup.report import Report, TeamAdvice
 from sportstools.lineup.survival import Survival, SurvivalOutlook
 from sportstools.projections.models import Game, Schedule
@@ -304,6 +306,28 @@ def test_a_league_that_cuts_a_team_each_week_gives_the_chance_to_be_the_last_tea
     )
     won = LastTeam(1, {1: "Mine"}, {}, 16, 1)
     assert line(won) == f"Main League: No changes to make. {YOU_LAST}"
+
+
+def test_a_best_ball_league_that_cuts_a_team_each_week_gives_its_chances_after_its_reason() -> None:
+    main, best = league("Main League"), league("Best League")
+    drawn = BestBallSurvival({1: 0.1, 2: 0.9}, {1: Score(40.0, 6.0), 2: Score(31.0, 5.5)})
+    survival = SurvivalOutlook(MINE, 1, {2: RIVAL}, 0.9, lowest=drawn.lowest, best_ball=drawn)
+    odds = Survival((15,), {1: 0.9, 2: 0.1}, {1: {15: 1.0}, 2: {15: 1.0}}, {1: 0.9, 2: 0.1})
+    last = LastTeam(1, {1: "Mine", 2: "Rival"}, {}, 15, 1, odds, best_ball=True)
+
+    found = reports(
+        [(main, CHANGED), (best, CHANGED)],
+        matchups=[TeamMatchup(best, survival=survival)],
+        titles=[TeamPlayoffs(best, last_team=last)],
+        alerts=[TeamAlerts(main), TeamAlerts(best, skipped=BEST_BALL)],
+    )
+
+    assert found is not None
+    # Its lineup decides nothing, since Sleeper sets it, but its chances are still told.
+    assert found.body.splitlines()[1] == (
+        f"Best League: {BEST_BALL} Chance to survive this week's cut: 90%, with each team "
+        "scoring its best lineup of the week. Chance to be the last team left: 90%."
+    )
 
 
 def test_a_week_s_tag_and_its_kickoffs_in_order() -> None:
