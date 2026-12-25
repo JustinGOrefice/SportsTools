@@ -9,7 +9,7 @@ it on the seasons from then on, which the fit did not see. It prints only totals
 player.
 
     uv run python scripts/cover_chance.py
-    uv run python scripts/cover_chance.py --first 2012 --last 2025 --held-out-from 2021
+    uv run python scripts/cover_chance.py --first 2013 --last 2025 --held-out-from 2021
 
 It reads nflverse's public weekly player statistics, snap counts, schedules and injury
 reports (CC BY 4.0), which `sportstools` downloads too, into --cache-dir. None of it is
@@ -23,12 +23,14 @@ and the injury report before that week's game did not list him as out or doubtfu
 is what `waivers` knows of a starter it expects to play this week. For each later week of
 the regular season in which his team has a game, he missed it when nflverse's snap counts
 have no offensive snap for him, whatever the reason: an injury, an illness, a suspension or
-a benching. Week 18 is left out, since fantasy seasons end before it.
+a benching. Week 18 is left out, since fantasy seasons end before it. nflverse's snap
+counts start in 2013, so --first is 2013 unless given, and a season whose week 1 has no
+snaps is skipped.
 
 Kickers are measured the same way (#260), ranked by Sleeper's default kicking points,
-with a game missed when he had no special-teams snap in it. nflverse has no kickers' snaps
-for 2012, so their chances rest on 2013 on. It prints their games missed beside the other
-positions' chances, and beside those chances times a factor fitted on the first seasons.
+with a game missed when he had no special-teams snap in it. It prints their games missed
+beside the other positions' chances, and beside those chances times a factor fitted on
+the first seasons.
 
 It also checks, on the seasons held out, that two starters miss the same later week about
 as often as the chance squared, as `waivers` counts two absences (#259): it counts the

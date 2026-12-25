@@ -322,22 +322,25 @@ What the baseline leaves out:
   - How far week 1's projections miss was measured on 2026-12-24
     ([#247](https://github.com/JustinGOrefice/SportsTools/issues/247)), and its confidence
     figures need no change. Each spread is the typical miss of weeks 4 and later, which week
-    1 borrows. `scripts/week_one_spread.py` replays nflverse's 2013 to 2026 seasons with the
-    backtest's code, 14 of each week before week 4 and 199 later weeks, for both sources
+    1 borrows. `scripts/week_one_spread.py` replays nflverse's 2014 to 2026 seasons with the
+    backtest's code, 13 of each week before week 4 and 185 later weeks, for both sources
     under no points, half a point and a full point for each reception, with nflverse's own
-    ids standing in for DynastyProcess's table:
+    ids standing in for DynastyProcess's table. It starts in 2014 so that every week 1 has
+    last season's snap counts behind it, which the usage model reads: nflverse has them from
+    2013.
 
     | Week | Start/sit calls: best-fitting multiple of the spreads shown | Players: miss over spread, against weeks 4 and later |
     |------|------|------|
-    | 1 | 0.89 to 0.99, every range reaching 1.00; right 0.2 to 1.2 percentage points more often than stated | 0.99 to 1.03, every range holding 1 |
-    | 2 | 1.01 to 1.06, every range holding 1 | 0.98 to 1.00, every range holding 1 |
-    | 3 | 1.05 to 1.13, every range holding 1 | 1.02 to 1.06; with a full point for each reception 1.05, ranges 1.01 to 1.09 |
+    | 1 | 0.88 to 0.97, every range reaching 1.00 but the baseline's with a full point for each reception, 0.79 to 0.99; right 0.3 to 1.3 percentage points more often than stated | 0.98 to 1.03, every range holding 1 |
+    | 2 | 1.00 to 1.07, every range holding 1 | 0.98 to 1.00, every range holding 1 |
+    | 3 | 1.08 to 1.15, every range holding 1 | 1.02 to 1.06; with a full point for each reception 1.05 with the model and 1.06 with the baseline, ranges 1.01 to 1.09 and 1.02 to 1.09 |
 
-    With the usage model and half a point for each reception, week 1's 23,520 calls stated
-    61.0% and were right 62.1% of the time (± 1.3), and its 2,943 players projected for 5
-    points or more missed, for their spread, 1.024 times as far as the later weeks' (0.98 to
-    1.07). Week 3 leans the other way under a full point for each reception, but its calls
-    still fit the spreads shown, so no week has a setting of its own. A rookie has no
+    With the usage model and half a point for each reception, week 1's 21,840 calls stated
+    60.8% and were right 61.9% of the time (± 1.4), and its 2,751 players projected for 5
+    points or more missed, for their spread, 1.018 times as far as the later weeks' (0.97 to
+    1.06). Under a full point for each reception, week 1's calls with the baseline would fit
+    spreads a little narrower and week 3's players lean the other way, but in each the other
+    measure still fits the spreads shown, so no week has a setting of its own. A rookie has no
     projection in week 1, so none is counted. The script is to be run again once 2027's
     regular season is played: a season counts in a week's ratio only with its later weeks.
     That run left out the Rams' players to 2015, the Chargers' to 2016 and the Raiders' to
@@ -627,18 +630,21 @@ nothing and dropping one cost nothing, even when he was the only cover at his po
   game and he then outscores whoever fills in now, each absence taken alone, and the
   reasons say so. Such a move is listed when it adds points, though that chance is low.
 - The chances were measured with `scripts/cover_chance.py` on nflverse's weekly
-  statistics, snap counts and injury reports for 2012 to 2025. A starter at a week is a
+  statistics, snap counts and injury reports for 2013 to 2025. A starter at a week is a
   quarterback, running back, receiver or tight end ranked among the starters of a league
   of 12 teams by half-PPR points a game, with three games at least, who played in that
   week and was not listed out or doubtful before it. He missed a later game when he had no
-  offensive snap in it, whatever the reason. Fitted on 2012 to 2020, the chances expected
+  offensive snap in it, whatever the reason. Fitted on 2013 to 2020, the chances expected
   5,173 of the 39,311 later games in 2021 to 2025 to be missed, and 5,001 were. By
   position they were within about 11%: quarterbacks and receivers missed fewer than
   expected, running backs and tight ends a few more. A factor for each position, fitted
   on the first seasons, did no better on the later ones, so one chance serves every
-  position. The chances kept are those of 2012 to 2025 together. The seasons from 2023 on
-  missed about 15% fewer games than the chances expect. The Rams, Chargers and Raiders count
-  under today's names in the seasons before they moved ("Teams that have moved", in Phase 7).
+  position. The chances kept are those of 2013 to 2025 together. The seasons from 2023 on
+  missed about 15% fewer games than the chances expect. This said 2012 at first, but
+  nflverse's file of snap counts for 2012 has no rows, so the script skipped that season
+  and the figures are those of 2013 on: run from 2013, it prints the same ones. The Rams,
+  Chargers and Raiders count under today's names in the seasons before they moved ("Teams
+  that have moved", in Phase 7).
 - The trade analyzer's own moves did not count cover at first, but the waiver move it
   takes for a roster spot a trade frees did. They count it since
   [#262](https://github.com/JustinGOrefice/SportsTools/issues/262), below.
@@ -696,7 +702,7 @@ little more than shown:
   15 with 300 free agents and 16 weeks counted, a run takes about 5.5 seconds, beside 4.7
   before; 50 made-up searches with the bound and without it found the same moves.
 - `scripts/cover_chance.py` checks that two absences are unrelated. Of the pairs of
-  starters looked at in the same later week from 2021 to 2025, the chances fitted on 2012
+  starters looked at in the same later week from 2021 to 2025, the chances fitted on 2013
   to 2020, squared, expected 30,499 to have both missed it, and 27,873 did: 9% fewer,
   about what the 3% fewer single absences give squared.
 - For a pickup who would only sit, the percentage still takes each absence alone.
@@ -737,8 +743,8 @@ counted for a kicker, so a backup kicker was worth nothing as cover:
   kickers ranked first by Sleeper's default kicking points a game, with three games at
   least, who played in a week and were not listed out or doubtful before it. A kicker
   missed a later game when he had no special-teams snap in it, whatever the reason,
-  including being released. nflverse has no kickers' snaps for 2012, so the measure runs
-  from 2013 to 2025.
+  including being released. nflverse has no snap counts for 2012, so the measure runs
+  from 2013 to 2025, as for the other positions.
 - Over those seasons kickers missed 673 of 13,740 later games, about 38% as often as the
   other positions would have: 1.4% a week ahead, rising to 12.3% fourteen weeks ahead
   (`KICKER_MISS_CHANCES` in `waivers/cover.py`). The Rams', Chargers' and Raiders' kickers
@@ -3830,7 +3836,7 @@ a second source behind the interface the baseline uses:
   than 20%. The result is blended four parts to one with the baseline, which also
   supplies kickers and the statistics the model leaves alone.
 - The data is nflverse's: the player statistics and schedules the baseline already reads,
-  and its snap counts, which start in 2012 and are matched through nflverse's own table
+  and its snap counts, which start in 2013 and are matched through nflverse's own table
   of players. Both are in the table of sources under "Phase 0 findings". No dependency
   was added.
 - The baseline stayed the default at first. `SPORTSTOOLS_PROJECTIONS=model`, or
@@ -4670,15 +4676,17 @@ Then, also on 2026-12-17, worth in later seasons for the dynasty league:
 - That check valued each player from a season-long rate, his games so far blended with last
   season's. The tool starts from the usage model's projections instead, which lean on his last
   few games. Since 2026-12-23 the script's `--rate` checks with that rate too, on seasons from
-  2013, because the model reads snap counts. The model was fitted on 2013-2019, so only the
-  seasons after those grade it fairly. Neither rate made clearly better calls. Valued at week 8
-  with 12 teams, moves of at least 17 points paid off this often, with the 90% range from
-  drawing whole seasons again and the free agents behind the pairs:
+  2014, because the model reads snap counts in the season valued and the one before it, and
+  nflverse has them from 2013. At first it began at 2013, but nflverse's file of snap counts for
+  2012 has no rows. The model was fitted on 2013-2019, so only the seasons after those grade it
+  fairly. Neither rate made clearly better calls. Valued at week 8 with 12 teams, moves of at
+  least 17 points paid off this often, with the 90% range from drawing whole seasons again and
+  the free agents behind the pairs:
 
   | Seasons, and seasons after counted | Season-long rate | Usage model's rate |
   | --- | --- | --- |
-  | 2013-2019, five | 61% (52% to 73%) of 1,784 pairs, 36 free agents | 70% (54% to 84%) of 1,514, 30 |
-  | 2013-2019, three | 58% (49% to 70%) of 1,784, 36 | 66% (45% to 84%) of 1,513, 30 |
+  | 2014-2019, five | 60% (50% to 74%) of 1,550 pairs, 32 free agents | 77% (64% to 88%) of 1,222, 25 |
+  | 2014-2019, three | 61% (49% to 75%) of 1,550, 32 | 77% (64% to 88%) of 1,221, 25 |
   | 2020-2022 held out, three | 64% (44% to 82%) of 1,065, 23 | 57% (51% to 61%) of 603, 13 |
   | 2020 held out, five | 89% of 490, 10 | 49% of 120, 3 |
 
@@ -4687,10 +4695,10 @@ Then, also on 2026-12-17, worth in later seasons for the dynasty league:
   drawing the free agents again in place of the seasons gives 35% to 78%. Valued at weeks 4 and
   13, 60% of 905 pairs and 79% of 881 paid off three seasons on, from 19 and 17 free agents.
 
-  Where the two put a pair of players in opposite orders, the season-long rate was right 54%
-  of the time on 2013-2019 (48% to 59%, 1,164 pairs) and 56% on 2020-2022 (46% to 65%, 647),
+  Where the two put a pair of players in opposite orders, the season-long rate was right 52%
+  of the time on 2014-2019 (46% to 58%, 1,002 pairs) and 56% on 2020-2022 (46% to 65%, 647),
   three seasons on: a lead too small to tell from chance. It was right 50% and 51% of the time
-  at week 4, and 56% and 52% at week 13. What does differ is the size: the usage model's rate
+  at week 4, and 53% and 52% at week 13. What does differ is the size: the usage model's rate
   projects less for the best players, so the values shown lean lower than the season-long check
   says. The top half of the starters on 2020-2022 were projected 56.8 points over three seasons
   against 87.6 scored, where the season-long rate projected 78.2 against 86.3. Which rate the
@@ -4763,16 +4771,17 @@ since the same day, as the next part records.
   player in every season to 2025. At each position that falls away with the NFL pick he was
   taken with. The league's Nth pick is the Nth best prospect of an average class by position
   and NFL pick, so how many players the league starts at each position decides both who
-  goes first and what he adds.
+  goes first and what he adds. Supplemental draft picks are left out, and nflverse's player
+  table lacks some players drafted before 2008, as "What it cannot say" below records.
 - Fitted on the seasons to 2013 and checked on the drafts of 2014 to 2021, five seasons each:
-  with 8 teams and two QB slots the first two picks were said to add 140 points and added 170
-  (90% range 115 to 223), the 3rd and 4th 82 and 51, the 5th to 8th 56 and 55, the 9th to 16th
+  with 8 teams and two QB slots the first two picks were said to add 143 points and added 170
+  (90% range 115 to 223), the 3rd and 4th 83 and 51, the 5th to 8th 56 and 55, the 9th to 16th
   32 and 53, and the 17th to 32nd 14 and 14. The top of the draft moves most with the classes
   it is fitted on. With the first draft held out moved from 2007 to 2018, what the first two
-  picks were said to add came out from 29% too low to 56% too high with 8 teams, and from 28%
-  too low to 43% too high with 12.
+  picks were said to add came out from 27% too low to 67% too high with 8 teams, and from 29%
+  too low to 50% too high with 12.
 - Later values lean low, so a pick at the points it adds would look too dear beside a player:
-  level with one on the held-out drafts, it went on to add 52 to 64 points less. So a pick gets
+  level with one on the held-out drafts, it went on to add 49 to 64 points less. So a pick gets
   the later value of the players who added as much as its rookies do. Players valued as a
   season ended went on to add this much in their careers:
 
@@ -4783,13 +4792,18 @@ since the same day, as the next part records.
   | 12 teams, SUPER_FLEX | 0: 29, 11: 102, 47: 189, 105: 286, 225: 386 |
 
 - Each league has a scale of its own. One scale for the three together put the first pick with
-  8 teams at 119, where that league's own players say 217. Tried on the drafts held out from
-  each year from 2010 to 2017, the league's own scale was off by about 7% less with 8 teams, by
-  the square of the miss, and by about as much as the shared one with 12. A group needs 40
-  player-seasons, as an age does in the age curves, so the last one is everyone given more than
-  150 points: 65 player-seasons with 8 teams, and 143 and 178 with 12. This was chosen on the
-  same held-out drafts, with scratch code that is not kept, so the checks of the scale flatter
-  it a little.
+  8 teams at 125, where that league's own players say 217. Tried on the drafts held out from
+  each year from 2010 to 2017, the league's own scale was off by about 4% less with 8 teams, by
+  the square of the miss, and by about as much as the shared one with 12. For each of those
+  years both scales were fitted on the players valued before its draft, as the check fits them,
+  and set against what the players valued as each season from the one before it to 2020 ended
+  went on to add in the next five. Summed over the eight years, the own scale's squared miss was
+  0.961 of the shared one's with 8 teams, and 0.999 and 1.006 with 12. That was measured with
+  the script's own functions, in scratch code. This said 7% at first, from scratch code that is
+  not kept, and none of the readings tried since gives that. A group needs 40 player-seasons, as an
+  age does in the age curves, so the last one is everyone given more than 150 points: 65
+  player-seasons with 8 teams, and 143 and 178 with 12. This was chosen on the same held-out
+  drafts, with scratch code that is not kept, so the checks of the scale flatter it a little.
 - The scale held least well for the best players. On the drafts of 2014 to 2021 those given 150
   to 300 points added 56 to 75 less than it says, so the first picks may be worth more than
   shown. Quarterbacks given more than 10 points added 21 to 58 more than it says, and running
@@ -4797,43 +4811,49 @@ since the same day, as the next part records.
   and too cheap beside the others, most of all with SUPER_FLEX.
 - A pick and a player within 17 points of each other on the scale came out about level on
   average: the pick added 6 less with 8 teams (-26 to 18), and 16 more (-7 to 41) and 22 more
-  (-11 to 57) with 12. That average hides two leans. Picks from the 13th on added 33 to 56 less
+  (-11 to 57) with 12. That average hides two leans. Picks from the 13th on added 32 to 56 less
   than the player in every league, clear of none. In part that is because they were 12 to 13
   points behind him in later value, which is a lot of points added at the bottom of the scale.
-  Picks 5 to 12 added 39 more (3 to 81) and 60 more (4 to 120) with 12 teams. Set against
+  Picks 5 to 12 added 37 more (1 to 81) and 59 more (3 to 120) with 12 teams. Set against
   players said to add as much as they do, picks 5 to 12 are no longer clear of none, and picks
-  from the 13th on are with SUPER_FLEX only (21 less, -40 to -2).
-- Giving a player for a pick put 17 to 50 points above him paid off 63% to 68% of the time, and
+  from the 13th on are with SUPER_FLEX only (20 less, -40 to -1).
+- Giving a player for a pick put 17 to 50 points above him paid off 60% to 68% of the time, and
   giving a pick for a player put 17 to 50 above it 62% to 71%.
 - Each pick's worth as a later value, with its 90% range from drawing the classes and seasons
   1,000 times:
 
   | Pick | 8 teams, two QB slots | 12 teams, one QB slot | 12 teams, SUPER_FLEX |
   | --- | --- | --- | --- |
-  | 1 | 217 or more (from 86) | 224 or more (from 160) | 225 or more (from 150) |
-  | 2 | 64 (37 to 135) | 108 (84 to 192) | 138 (90 to 224) |
-  | 3 | 37 (24 to 65) | 77 (60 to 98) | 94 (66 to 147) |
-  | 4 | 27 (16 to 41) | 60 (45 to 76) | 73 (49 to 101) |
-  | 6 | 13 (9 to 22) | 39 (28 to 53) | 43 (32 to 58) |
+  | 1 | 217 or more (from 91) | 224 or more (from 164) | 225 or more (from 154) |
+  | 2 | 66 (38 to 137) | 112 (85 to 198) | 141 (91 to 225) |
+  | 3 | 37 (25 to 65) | 78 (61 to 99) | 94 (67 to 149) |
+  | 4 | 27 (16 to 41) | 60 (45 to 76) | 73 (50 to 101) |
+  | 6 | 13 (9 to 22) | 40 (28 to 53) | 43 (32 to 58) |
   | 8 | 8 (6 to 11) | 26 (16 to 38) | 29 (20 to 37) |
-  | 12 | 4 (3 to 6) | 10 (8 to 16) | 11 (9 to 16) |
+  | 12 | 4 (3 to 6) | 10 (8 to 16) | 11 (9 to 17) |
   | 16 | 2 (1 to 3) | 7 (5 to 8) | 7 (6 to 9) |
   | 24 | 0 (0 to 0) | 2 (1 to 3) | 3 (2 to 4) |
 
   In an 8-team league the picks after the second round are worth next to nothing. The ranges
-  are for the average and not for one rookie: 54% of those taken around the 8th pick there
-  added nothing in their first five seasons, and 20% of those around the first. The first pick
+  are for the average and not for one rookie: 55% of those taken around the 8th pick there
+  added nothing in their first five seasons, and 17% of those around the first. The first pick
   is the least sure. Its rookies add as much as the best players do or more, and the scale
   can't say how much more they are worth: with the players over 300 points kept apart it came
-  out at 236 with 8 teams, and anywhere from about 84 to 427, on 7 player-seasons.
+  out at 250 with 8 teams, on 7 player-seasons, with a 90% range of about 92 to 456 from
+  drawing the classes and seasons again 1,000 times. That was scratch code that is not kept.
 - What it cannot say. nflverse's player table lacks about one drafted player in nine from
   1999 to 2007, at every position: none of the first 32 picks, 4% of the 33rd to 128th and more
   after that. They most likely never played, so late picks may be worth a little less. A
-  manager who knows more than position and NFL pick may do better, which would take a source
-  of rookie rankings to measure, and none is approved. Quarterbacks rest on a few long
-  careers: over a quarter of what they added came after their tenth season, which matters
-  most in a league that starts two. Scoring is half a point a catch, and the worth is for a
-  whole career, so it does not go with `--seasons N`.
+  supplemental draft pick has no number through the draft. The table gives the six of 2002 to
+  2007 pick 1 of the round they were taken in: each matches a supplemental pick on its year,
+  team, round and position, and none is in nflverse's list of draft picks. It gives those of
+  1999 and 2009 to 2019 no draft year, as if not drafted. The six are left out too, as the
+  players not drafted are: the first fit took one of them, a running back, as the first pick of
+  his draft. A manager who knows more than position and NFL pick may do better, which would
+  take a source of rookie rankings to measure, and none is approved.
+  Quarterbacks rest on a few long careers: over a quarter of what they added came after their
+  tenth season, which matters most in a league that starts two. Scoring is half a point a
+  catch, and the worth is for a whole career, so it does not go with `--seasons N`.
 - The scales were fitted on players valued from a season-long rate as the season ended. Valued
   at week 8 from the usage model's rate instead, on 2013-2024, players of the three leagues
   together given about the same later value, up to 300 points, went on to add within about 15%
@@ -4859,7 +4879,7 @@ Rookie picks in the values and the trade analyzer were built on 2026-12-23
 - **A pick's number** in the draft is known once the draft's order is set, in a linear draft or
   a snake one, which turns round in the even rounds. Until then it counts the plain average over
   its round, shown with the least and the most it could be: in an 8-team league with two QB
-  slots a first is worth 49 on average and from 8 to 217 by its place. A weak team's pick is
+  slots a first is worth 50 on average and from 8 to 217 by its place. A weak team's pick is
   likely to fall early, and nothing here says so. In a trade the owner can say where they
   expect one to fall instead, as `2027 1.03`.
 - **Later drafts are not discounted**, because later seasons are not. A pick three drafts away
