@@ -350,6 +350,30 @@ def test_waivers_run_the_projections_once_for_each_week(
     assert {"201", "202", "601"} <= set(runs[0][1])
 
 
+@pytest.mark.parametrize(
+    "argv",
+    [("values",), ("trade", "--give", "Rush", "--get", "Rival Back")],
+    ids=["values", "trade"],
+)
+def test_values_and_trades_run_the_projections_once_for_each_week(
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    argv: tuple[str, ...],
+) -> None:
+    """The chance to still be in each week comes from the values' own runs of every player
+    the league could start, every team's players among them."""
+    runs = counting(monkeypatch)
+    fake = cutting_league(standard_sleeper())
+
+    code = run(fake, settings, *argv, dataset=last_team_dataset())
+
+    capsys.readouterr()
+    assert code == 0
+    assert [week for week, _ in runs] == [15, 16, 17]
+    assert {"102", "201", "202"} <= set(runs[0][1])
+
+
 def test_a_starter_sleeper_lists_off_every_roster_is_projected_on_his_own(
     settings: Settings, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
