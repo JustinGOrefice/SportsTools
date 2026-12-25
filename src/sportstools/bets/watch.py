@@ -49,6 +49,7 @@ from sportstools.bets.commands import (
     names,
     read_prices,
 )
+from sportstools.bets.correction import line_read_at
 from sportstools.bets.lock import log_lock
 from sportstools.bets.log import read_log, write_log
 from sportstools.bets.models import Bet, BetsError
@@ -78,14 +79,16 @@ Say = Callable[[str], None]
 # and so is a game moved to another time. A bet is known by its number and when it was
 # placed: the tool never gives a number to a second bet, even once the first is removed,
 # but a log edited by hand can, and that bet is new too. So is one corrected to another
-# book, pick, line or player, whose price read before was cleared.
+# book, pick, line or player, whose price read before was cleared. A main spread's or
+# total's price is read whatever its line, and kept through a line corrected, so its line
+# is left out (`correction.line_read_at`).
 Side = tuple[str, str, float | None, str | None]
 Key = tuple[int, datetime, int | None, datetime | None, Side]
 
 
 def key(target: Target) -> Key:
     pick = target.pick
-    side = (target.bet.book, pick.selection, pick.point, pick.player)
+    side = (target.bet.book, pick.selection, line_read_at(pick), pick.player)
     return (target.bet.id, target.bet.placed, target.leg, pick.kickoff, side)
 
 

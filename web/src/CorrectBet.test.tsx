@@ -170,7 +170,7 @@ describe("correcting a bet", () => {
 
   it("says what a change does to the closing price read, in the service's words, when there is one", async () => {
     await openLog();
-    const warning = /^Changing the book, the pick or the line clears the closing price/;
+    const warning = /^Changing the book or pick clears its closing price/;
 
     press(OVER, "Correct bet 2");
     press(COWBOYS, "Correct bet 3");

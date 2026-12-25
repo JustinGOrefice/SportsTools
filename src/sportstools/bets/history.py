@@ -183,10 +183,10 @@ def matching(bet: Bet, now: datetime) -> Change:
     return Change(changed=now.replace(microsecond=0), change="matched", bet=bet)
 
 
-def naming(bet: Bet, now: datetime) -> Change:
-    """The change that names the player of `bet`, a prop logged without one, now: `bet` is
-    its row as it was."""
-    return Change(changed=now.replace(microsecond=0), change="named", bet=bet)
+def naming(bet: Bet, now: datetime, reason: str = "") -> Change:
+    """The change that names the player of `bet`, a prop logged without one, now, for
+    `reason`, which can be blank: `bet` is its row as it was."""
+    return Change(changed=now.replace(microsecond=0), change="named", reason=reason, bet=bet)
 
 
 def _change(values: dict[str, str], _before: int) -> Change:

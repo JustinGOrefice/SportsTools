@@ -226,9 +226,11 @@ class WaiversOut(Schema):
 class WaiversPage(Schema):
     league: LeagueOut
     season: int
-    week: int
+    # The week shown and the week it is now, as `TradePage` gives them: None between seasons,
+    # in a league with no week to look at, and in a league renewed for the next season.
+    week: int | None
     weeks: list[int]
-    current_week: int
+    current_week: int | None
     # None when the user has no team in the league.
     waivers: WaiversOut | None
     notes: list[str]
@@ -350,7 +352,9 @@ class TradePlayerOut(Schema):
 class TradePickOut(Schema):
     # Its id in an address and a request, which no Sleeper player id looks like.
     pick_id: str
-    # The pick as `sportstools trade` can be given it, such as "2027 1st from Rival Manager".
+    # The pick as `sportstools trade` can be given it among the picks of the team that has it,
+    # such as "2027 1st from Rival Manager". A pick to get with no player beside it is looked
+    # for on every other team, where a name without a team may fit more than one.
     text: str
 
 
@@ -900,12 +904,16 @@ def waivers_out(team: TeamWaivers) -> WaiversOut | None:
 def waivers_page(report: waiver_report.WaiverReport, weeks: Weeks) -> WaiversPage:
     """The page for the one league in the report."""
     team = report.teams[0]
+    # A league renewed for the next season has no week to pick, in the last weeks of the
+    # season before as well.
+    week = report.week if team.dated else None
     return WaiversPage(
         league=league_out(team.entry),
-        season=report.season,
-        week=report.week,
-        weeks=list(weeks.choices),
-        current_week=weeks.current,
+        # The league's own, as `ValuesPage` has it: a renewed league's is the season to come.
+        season=int(team.entry.league.season),
+        week=week,
+        weeks=list(weeks.choices) if week is not None else [],
+        current_week=weeks.current if week is not None else None,
         waivers=waivers_out(team),
         # The notes the command line prints, in its order. One of them credits Sleeper.
         notes=[*report.notes, *report.season_notes, ATTRIBUTION],

@@ -3,7 +3,8 @@
 - **Which picks there are.** Every team begins with one pick in each round of each rookie
   draft. Sleeper lists only those that changed hands, each with the team that has it now, so
   any other pick is still its first owner's. The drafts counted are the next `DRAFTS_AHEAD`,
-  and any later one that a traded pick is from.
+  and any later one that a traded pick listed here is from: one of a round the draft has, that
+  began with a team of the league and that a team of it has now.
 - **Which draft is next.** A league's draft for its own season, until it is held, and from
   then on the next season's. Sleeper goes on listing the traded picks of drafts already held,
   which are left out here. Once a season's first game has kicked off its draft is over,
@@ -81,8 +82,9 @@ class RookiePick:
 
     @property
     def name(self) -> str:
-        """The pick as a trade can name it: "2027 1st", or "2027 1.03" once its place is
-        known, with the team it began with where another team has it."""
+        """The pick as a trade can name it among the picks of the team that has it: "2027 1st",
+        or "2027 1.03" once its place is known, with the team it began with where another team
+        has it."""
         return self.short if self.is_own else self.full_name
 
     @property
@@ -364,9 +366,18 @@ def picks_to_come(  # noqa: PLR0913 - the drafts and what Sleeper and the standi
     """
     holders = _holders(traded)
     first, draft, columns = upcoming.season, upcoming.draft, _columns(upcoming.draft)
-    last = max([first + DRAFTS_AHEAD - 1, *(season for season, _, _ in holders)])
+    # A later draft is counted only for a traded pick of it that the loop below lists, and not
+    # every draft up to it.
+    later = {
+        season
+        for (season, number, roster), holder in holders.items()
+        if season >= first + DRAFTS_AHEAD
+        and 1 <= number <= rounds
+        and roster in names
+        and holder in names
+    }
     found = []
-    for season in range(first, last + 1):
+    for season in [*range(first, first + DRAFTS_AHEAD), *sorted(later)]:
         for number in range(1, rounds + 1):
             for roster, team in names.items():
                 holder = holders.get((season, number, roster), roster)

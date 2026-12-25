@@ -458,12 +458,7 @@ function WaiversTab({ leagueId, week }: TabProps) {
             <ReloadButton reloading={reloading} reload={reload} />
           </div>
           <Team league={page.league} week={page.week} />
-          <WeekPicker
-            weeks={page.weeks}
-            current={page.current_week}
-            week={page.week}
-            to={(chosen) => links.waivers(leagueId, chosen)}
-          />
+          <PageWeek page={page} to={(chosen) => links.waivers(leagueId, chosen)} />
           {page.waivers !== null && <WaiverSection waivers={page.waivers} />}
           <Notes notes={page.notes} />
         </>

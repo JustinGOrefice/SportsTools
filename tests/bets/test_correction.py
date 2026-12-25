@@ -1,13 +1,17 @@
 """What correcting a bet changes, over made-up bets."""
 
+from datetime import timedelta
 from typing import Any
 
 import pytest
 
+from sportstools.bets.closing import Target, capture, closing_value, line_gain
 from sportstools.bets.correction import differences, has_close, same_side, without_stale_close
 from sportstools.bets.models import Bet
+from sportstools.odds.models import Market
 from tests.bets.builders import KICKOFF, NOW, bet
 from tests.odds.fakes import EVENT_ID
+from tests.promos.builders import book, event, spread, total
 
 CLOSE = {"closing_odds": -115, "closing_point": -6.5, "closing_fair": 0.51, "closing_seen": NOW}
 PROP = {"market": "player_pass_yds", "selection": "Over", "point": 250.5, "player": "Quinn Backer"}
@@ -33,6 +37,8 @@ def parlay(**overrides: Any) -> Bet:
         {"placed": NOW},
         {"notes": "Made up"},
         {"selection": "KANSAS CITY CHIEFS"},
+        # A main spread's price is read for its side whatever its line.
+        {"point": -3.5, "odds": 150},
     ],
 )
 def test_a_close_stays_with_a_bet_on_the_side_it_was_read_for(change: dict[str, Any]) -> None:
@@ -61,6 +67,77 @@ def test_a_close_goes_once_the_bet_is_on_another_side(change: dict[str, Any]) ->
     assert not has_close(cleared)
     # Nothing of the price is left, and the rest of the bet is as it was corrected.
     assert cleared == bet(**(PROP | change))
+
+
+def read(pick: Bet, *markets: Market) -> Bet:
+    """The bet with the closing price a read of the made-up game at FanDuel gives it, two
+    minutes before now. The game's teams are named Home Team and Away Team."""
+    seen = NOW - timedelta(minutes=2)
+    game = event(book("fanduel", *markets), event_id=EVENT_ID, kickoff=KICKOFF, fetched_at=seen)
+    (target,) = capture([pick], [Target(pick)], [game], NOW).captured
+    return target.bet
+
+
+@pytest.mark.parametrize(
+    ("logged", "market", "line"),
+    [
+        ({"selection": "Home Team", "point": -6.5}, spread(-105, -115, -7), -3.5),
+        ({"market": "totals", "selection": "Over", "point": 4.5}, total(-110, -110, 45.5), 44.5),
+    ],
+    ids=["spread", "total"],
+)
+def test_a_main_line_corrected_keeps_the_close_a_read_at_the_new_line_would_give(
+    logged: dict[str, Any], market: Market, line: float
+) -> None:
+    before = read(bet(**logged), market)
+    after = Bet.model_validate(before.model_dump() | {"point": line})
+
+    kept = without_stale_close(before, after)
+    again = read(bet(**(logged | {"point": line})), market)
+
+    # The book lists one line for each side, read whatever the bet's line.
+    assert same_side(before, after)
+    assert kept == after == again
+    assert closing_value(kept) == closing_value(again)
+    assert closing_value(kept) is not None
+    # What the line gained on the close is worked out from the line as corrected.
+    assert line_gain(kept) != line_gain(before)
+
+
+@pytest.mark.parametrize(
+    ("logged", "line"),
+    [
+        ({"market": "alternate_spreads", "selection": "Home Team", "point": -10.5}, -9.5),
+        ({"market": "alternate_totals", "selection": "Over", "point": 52.5}, 51.5),
+        (PROP, 249.5),
+    ],
+    ids=["alternate spread", "alternate total", "prop"],
+)
+def test_a_line_corrected_clears_the_close_where_it_is_read_at_the_bet_s_line(
+    logged: dict[str, Any], line: float
+) -> None:
+    before = bet(**logged, **(CLOSE | {"closing_point": logged["point"]}))
+    after = Bet.model_validate(before.model_dump() | {"point": line})
+
+    cleared = without_stale_close(before, after)
+
+    assert not same_side(before, after)
+    assert not has_close(cleared)
+    assert cleared == bet(**(logged | {"point": line}))
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"book": "draftkings", "point": -3.5}, {"selection": "Dallas Cowboys", "point": 6.5}],
+)
+def test_a_main_line_s_close_goes_with_its_book_or_side_whatever_its_line(
+    change: dict[str, Any],
+) -> None:
+    before = bet(**CLOSE)
+    after = Bet.model_validate(before.model_dump() | change)
+
+    assert not same_side(before, after)
+    assert not has_close(without_stale_close(before, after))
 
 
 def test_a_close_stays_when_only_the_capitals_of_the_player_s_name_change() -> None:

@@ -27,6 +27,17 @@ DYNASTY_LEAGUE_TYPE = 2
 TWO_WEEK_FINAL = 1
 TWO_WEEK_ROUNDS = 2
 
+# The status Sleeper's API documents for a league whose season is over, beside "pre_draft",
+# "drafting" and "in_season".
+LEAGUE_COMPLETE = "complete"
+
+# The value of a league's offseason_adds in the leagues seen to take no add before their
+# draft. The owner's dynasty league, which has it in each season from 2021 to 2026, took no
+# free-agent add or waiver claim from its renewal to the last pick of its rookie draft in 2024,
+# 2025 and 2026, and its first add came within minutes of that pick. What another value does
+# is not known.
+NO_OFFSEASON_ADDS = 0
+
 # The value of a league's playoff_seed_type when it re-seeds its bracket after each round.
 # Sleeper does not document it; the owner's league that sends it re-seeds. 0 keeps the
 # bracket as it was drawn.
@@ -138,6 +149,12 @@ class ScoringSettings:
     def points_per_reception(self) -> float:
         return self.weights.get("rec", 0.0)
 
+    def catch_points(self, position: str) -> float:
+        """The points a catch scores a player at `position`: the points for each reception,
+        and the league's bonus for each reception by that position, such as a tight end
+        premium."""
+        return self.points_per_reception + self.weights.get(f"bonus_rec_{position.lower()}", 0.0)
+
 
 @dataclass(frozen=True)
 class RosterSlots:
@@ -181,6 +198,8 @@ class LeagueSettings(SleeperModel):
     # How many rounds a dynasty league's rookie draft has. Sleeper sends it and does not
     # document it, so it may be missing.
     draft_rounds: int | None = None
+    # Sleeper sends it and does not document it. See NO_OFFSEASON_ADDS.
+    offseason_adds: int | None = None
 
     @property
     def uses_waiver_budget(self) -> bool:
