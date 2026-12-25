@@ -306,6 +306,19 @@ def test_after_the_season_a_player_goes_for_a_pick(run: Run) -> None:
     ]
 
 
+def test_a_pick_to_get_with_no_player_needs_its_team_where_two_teams_have_the_round(
+    run: Run,
+) -> None:
+    """The rival has your 2027 first and you theirs, and the third team keeps its own: the
+    third team's is not taken for the one meant because it is a team's own."""
+    swapped = everlasting(WEEK_17, MOVES[1], pick_json(2027, 1, 1, 2), *MOVES[2:])
+
+    assert run.error(swapped, *trade("Rush", "2027 1st")) == (
+        "'2027 1st' matches more than one pick on another team in Everlasting League: 2027 1st "
+        "from Synthetic Squad; 2027 1st from Team 3. Give the team it began with too."
+    )
+
+
 def test_the_place_you_expect_counts_in_place_of_the_average(run: Run) -> None:
     out = run(everlasting(), *trade("2027 1.03 from Synthetic", "2027 2nd from Synth"))
 
@@ -320,15 +333,53 @@ def test_the_place_you_expect_counts_in_place_of_the_average(run: Run) -> None:
     ) in out
 
 
+def test_your_own_pick_is_taken_by_the_name_values_lists_it_by(run: Run) -> None:
+    """The owner's own 2027 first is "2027 1st", though they have the rival's too."""
+    out = run(everlasting(), *trade("2027 1st", "Wire"))
+
+    assert "  You give the 2027 1st.\n" in out
+    worth = FIRST_ROUND.split(maxsplit=1)[0]
+    gives = f"    Give   2027 1st{' ' * 39}-{worth:>9}{worth:>9}\n"
+    assert gives in out
+
+
+def test_the_partner_s_own_pick_is_taken_by_the_name_its_picks_are_listed_by(run: Run) -> None:
+    """The rival's own 2027 second is "2027 2nd", as `THEIR_PICKS` lists it, though the rival
+    has yours too. The player to get says the pick is the rival's."""
+    out = run(everlasting(), *trade("Rush", ["Wire", "2027 2nd"]))
+
+    assert "  You get Wire Wonder (WR, DET) and the 2027 2nd.\n" in out
+    worth = SECOND_ROUND.split(maxsplit=1)[0]
+    gets = f"    Get    2027 2nd{' ' * 39}-{worth:>9}{worth:>9}\n"
+    assert gets in out
+
+
+# The trades README's "Naming a rookie pick" gives.
+README_TRADES = (
+    trade(["Rush Carrier", "2027 1st from Rival"], "Wire Wonder"),
+    trade("2028 2nd", "2027 1st from Team 3"),
+    trade("2027 1.03", "Wire Wonder"),
+)
+
+
+@pytest.mark.parametrize(
+    ("moves", "trades"),
+    [(MOVES, README_TRADES), (MOVES[2:], README_TRADES[1:])],
+    ids=["the rival's first traded to you", "no first traded"],
+)
+def test_the_readme_s_trades_of_picks_can_be_made(
+    run: Run, moves: tuple[Mapping[str, Any], ...], trades: tuple[list[str], ...]
+) -> None:
+    """The first gives the rival's 2027 first, which you have only where it was traded."""
+    fake = everlasting(WEEK_17, *moves)
+
+    for argv in trades:
+        run(fake, *argv)
+
+
 @pytest.mark.parametrize(
     ("give", "get", "said"),
     [
-        (
-            "2027 1st",
-            "Wire",
-            "'2027 1st' matches more than one pick of yours: 2027 1st from Synthetic Squad; 2027 "
-            "1st from Rival Manager. Give the team it began with too.",
-        ),
         ("2027 2nd", "Wire", f"No pick of yours matches '2027 2nd'. {YOUR_PICKS}"),
         (
             "Rush",
