@@ -15,6 +15,7 @@ from sportstools.lineup.matchup import (
 from sportstools.lineup.matchup_report import (
     BEST_ALREADY,
     BEST_BALL_HOW,
+    BEST_BALL_MEDIAN_HOW,
     BEST_BALL_SET,
     FAVOURITE,
     MEDIAN,
@@ -389,6 +390,18 @@ def test_a_best_ball_headline_gives_the_chance_and_the_scores_of_the_best_lineup
         "Chance to win: 71%, with each team scoring its best lineup of the week.",
         "Projected score: 34.3 ± 5.8 against 30.0 ± 5.1.",
     ]
+
+
+def test_a_best_ball_headline_gives_the_game_against_the_median_last() -> None:
+    found = BestBall(0.712, 34.26, 5.81, 30.04, 5.12, median=0.4416)
+    outlook = MatchupOutlook(MINE, RIVAL, found.chance, best_ball=found)
+
+    assert headline(outlook)[-1] == (
+        "Chance to finish in the top half of the week's scores, for the game against the "
+        "median: 44%, with each team scoring its best lineup."
+    )
+    assert cautions(outlook, median=True) == [BEST_BALL_HOW, BEST_BALL_MEDIAN_HOW]
+    assert MEDIAN not in cautions(outlook, median=True)
 
 
 def test_a_best_ball_league_has_nothing_to_choose() -> None:
