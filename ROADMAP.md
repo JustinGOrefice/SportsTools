@@ -1435,15 +1435,83 @@ values go by:
   count, in the words its Values tab uses, with no target and no bid.
 - A dynasty league lists stashes (`waivers/stashes.py`): the free agent worth most after this
   season for the player worth least then, once the open roster spots are used, down to the 17
-  points a stash needs during the season. They are the later values that `values` shows. A
-  free agent with no NFL team is not suggested, as during the season, because Sleeper does not
-  say who has retired. A player with no later value is not dropped, as in a trade between
-  seasons.
+  points a stash needs during the season. They are the later values that `values` shows. Each
+  move is counted with the moves above it made, as during the season. Pairing the free agents
+  with the players on the roster and the open spots another way can list more moves of 17
+  points or more each, but they add less than 17 points over the moves listed for each move
+  more. A free agent with no NFL team is not suggested, as during the season, because Sleeper
+  does not say who has retired. A player with no later value is not dropped, as in a trade
+  between seasons.
 - No bid is suggested, since a bid goes by the points a move adds this season. The note says
   that Sleeper resets the budget each season, so what is left of it is worth nothing after.
 - The notes on what a pickup adds this season are left out once no league shown is still
   played.
 - After week 18 the command and the tab say that the regular season is over, as before.
+
+That stash list was then withdrawn, because it suggested moves that Sleeper does not keep
+([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)). Sleeper's help page "Waivers
+for the offseason" says that a league's offseason starts once its championship ends, that a
+move made after the championship and before the league is moved on to the next season does not
+carry over, and that once the next season's rookie or supplemental draft is scheduled, moves
+before it need "Allow Moves Pre-Draft" turned on.
+
+On 2026-12-24 the owner was first asked whether the week-18 list should show a longer set of
+stash moves when it adds more in all, even where each extra move adds less than 17 points. The
+owner answered "waivers close before the season ends, this question needs to be reevaluated".
+The question was asked again with that help page, and with the note that #241 lists up to five
+stashes after a dynasty league's last playoff week, so it suggests moves that can't be made or
+won't last:
+
+- **A. Follow Sleeper's rules.** Once the championship is over, waivers say moves are closed
+  until the next season's league opens them. Once the renewed league allows moves (before the
+  draft if it allows that, otherwise after it), waivers list stashes there, counting only later
+  seasons until week 1.
+- **B. Keep the list as now,** as a plan for when moves open again.
+
+The owner answered A. The first question was not answered, and the question asked again took
+its place. The stashes keep the rule they had, that each move has to add at least 17 points
+with the moves above it made; the owner was not asked about that again. What was built:
+
+- Once a league's championship is over, `waivers` and the Waivers tab suggest no move in it,
+  whatever kind of league it is. They say that Sleeper does not carry a move made before the
+  league is renewed into the next season, and that moves open again in the next season's
+  league. Between seasons the command says so of each league of the season just played that
+  it shows: with a dynasty league, every one but a renewed dynasty league until the next
+  season has a week 1, and from then on only each dynasty league not renewed yet. The tab of
+  a dynasty league not renewed yet says so too.
+- A dynasty league renewed for the next season lists up to five stashes, counting the seasons
+  from the next one on, as its values do then, until that season has a week 1. The Waivers tab
+  then has no week to pick. No bid is suggested, because a bid goes by the points a move adds in
+  a season's weeks.
+- Sleeper's help page "Can I set a lineup after our championship has ended?" says that a
+  league can be renewed as soon as its championship is over. So once a dynasty league's
+  championship is over, `waivers` and the Waivers tab look for the league it was renewed as in
+  the NFL's last weeks too, and show that league in its place, with no week. The tab answers at
+  the address of either league, and the HTML page shows the renewed league's moves under the
+  lineup of the league it was renewed from, after a line that names it. `values` and `trade`
+  still read the league of the season being played until its regular season is over.
+- Sleeper's API does not say which setting is "Allow Moves Pre-Draft". Neither of the settings
+  `offseason_adds` and `disable_adds` is documented, and in the 14 leagues of the owner's kept
+  in the local cache, from 2021 to 2026, both are 0. In the owner's dynasty league no free-agent
+  add or waiver claim went through from its renewal to the last pick of its rookie draft in
+  2024, 2025 and 2026, while drops and trades did, and the first add came within two minutes of
+  that pick. So a renewed dynasty league whose draft of the new season is not over, and whose
+  `offseason_adds` is 0, gets no move and the line that adds open after the draft, as long as
+  the new season has not begun. With any other value the moves are listed, with a line that
+  they may have to wait for the draft. A league with no draft of the new season listed is not
+  held back either, and its moves get a line that they may not be open yet: the help page
+  says that between seasons "only Custom Daily Waivers apply", and the API does not document
+  those settings.
+
+Claude chose these details: keeping the stashes' rule of 17 points a move, which the first
+question asked about; reading Sleeper's league status "complete" as a championship that
+is over, which values and trades do not do; saying it of every kind of league; looking for a
+renewed league in the NFL's last weeks for waivers only, once a championship is counted as
+over; taking `offseason_adds` 0 as closed and any other value as unknown, on one league's
+history; listing the moves of a renewed league with no draft of the new season listed, with
+the line that they may not be open yet, where nothing shows whether it takes adds; and giving
+`waivers --html` between seasons the answer `start-sit --html` gets, since that page has the
+start/sit calls.
 
 The Settings page's own install button did not show that evening, though Chrome offered the
 install from the address bar ([#69](https://github.com/JustinGOrefice/SportsTools/issues/69)).
@@ -2134,12 +2202,24 @@ approved first:
 - The bet's row as it was goes to the log's history first, as `corrected`, with when and
   why. A version of the tool from before this cannot read such a row, as one from before
   `resettled` cannot read that.
-- A closing price is read for one side at one book, so changing the book, the pick, the
-  line or the player clears it, and the form says so first. It can be read again until the
-  game kicks off. The closing-price watch, which knew a bet by its number and when it was
-  placed, knows it by its side too, so it reads that price again if it looks at the log,
-  every five minutes, before kickoff. A parlay's price is made of its legs', so only its
-  book clears theirs.
+- A closing price is read for one side at one book, so changing the book, the pick or the
+  player clears it, and the form says so first. Changing the line cleared it too, until
+  the owner chose on 2026-12-23 that a main spread or total keeps its price when only its
+  line is corrected: the book lists one closing line for each side, read whatever the
+  bet's line, and the line as corrected is compared with it, as after a fresh read. An
+  alternate line's price is read at the bet's own number, and a player prop's at the
+  nearest of the lines a book lists him on, so a line corrected still clears theirs. A
+  price cleared can be read again until the game kicks off. The closing-price watch,
+  which knew a bet by its number and when it was placed, knows it by its side too, so it
+  reads that price again if it looks at the log, every five minutes, before kickoff. A
+  parlay's price is made of its legs', so only its book clears theirs. Three things were
+  Claude's choices while building: the answer says the price was kept, and for a price
+  imported without its closing line, that only the prices are compared, since there is no
+  closing line to compare the bet's with; a line taken out of a bet not matched to its
+  game, which can do without it, keeps the price too, and the answer says the bet has no
+  closing-line value until it has its line again; and the watch leaves a main spread's or
+  total's line out of a bet's side, so a line corrected does not make it a new bet to the
+  watch.
 - A bet matched to its game was placed before kickoff, so a time after it is refused, as is
   a time still to come. A bet in the owner's own words can have been placed in play.
 - The form sends the version of the bet the page showed, as settling and removing do, and
@@ -2154,6 +2234,14 @@ does. And a stake under half a cent was taken but written as 0.00, which then st
 log from being read: amounts are now kept to the cent from the start, so it is refused.
 Where the answers sent the owner to the log's columns, as for a time placed wrong, they now
 name `bets edit` or Correct bet.
+
+As the owner chose on 2026-12-23, `bets player` asks for `--reason` when it replaces the
+player on a settled bet, as `bets edit` does, and keeps the reason with the earlier row.
+Naming the player of a prop logged without one replaces nothing, so it needs none. A reason
+given where none is needed is kept too, as `bets edit` keeps one for an open bet, which was
+Claude's choice while building. No form on the Bets page replaces a settled bet's player
+without a reason: **Name its player** is offered only for an open prop without one, and
+Correct bet needs the reason on a settled bet, as `bets edit` does.
 
 Left out: matching a bet to its game, and naming a prop's player for the first time, also
 change what an import knows a bet by, and kept no earlier row, which followed (see below).
@@ -5093,10 +5181,10 @@ Rookie picks in the values and the trade analyzer were built on 2026-12-23
 - **Which picks a team holds.** Sleeper's documented `traded_picks` call lists only the picks
   that changed hands, each with the roster it began with and the one that has it now, so every
   other pick is its first owner's. It goes on listing those of drafts already held, which are
-  left out. The next three drafts are counted, and any later one a traded pick is of. The next
-  draft is the league's own season's until that is complete, or until the season's first game
-  has kicked off whatever Sleeper lists. Picks already made in a draft under way are left out,
-  which takes a call for that draft's picks.
+  left out. The next three drafts are counted, and any later one a team has a traded pick of.
+  The next draft is the league's own season's until that is complete, or until the season's
+  first game has kicked off whatever Sleeper lists. Picks already made in a draft under way are
+  left out, which takes a call for that draft's picks.
 - **How many rounds.** Sleeper sends the number in a league's settings and does not document it,
   so it is read as something that may be missing. The owner chose on 2026-12-23 to keep using
   it, since the call it comes from is documented. Without it the league's latest draft of ten
@@ -5130,9 +5218,12 @@ Rookie picks in the values and the trade analyzer were built on 2026-12-23
   spot, joins no lineup and is never the drop, and the verdict's rules are the ones there were.
   A trade can be of picks alone. A pick named must be held by the side that gives it.
 - **How a pick is typed.** `2027 1st`, `2027 round 1` or `2027 1.03`, with `from` and a team's
-  name where the team holds more than one of the round. Whatever begins with four digits and a
-  space is read as a pick, which no player's name or Sleeper id does. The web app sends an id,
-  such as `pick-2027-1-4`.
+  name for one from another team where the team holds more than one of the round. Without a
+  team it is the team's own pick where it still has it, as the values list that pick. A pick to
+  get with no player beside it is looked for on every other team, where `2027 1st` fits each
+  2027 first they have, so it needs its team where there is more than one. Whatever begins with
+  four digits and a space is read as a pick, which no player's name or Sleeper id does. The web
+  app sends an id, such as `pick-2027-1-4`.
 - **Where there is none.** With `--seasons N` no pick has a value, because what is measured is a
   whole career. An auction has no picks. The draft that begins a new league is not a rookie
   draft. Each says so in words. When Sleeper's picks cannot be read the report stops, as it does
