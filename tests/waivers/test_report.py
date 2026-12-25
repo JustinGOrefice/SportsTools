@@ -490,6 +490,15 @@ def test_a_chance_that_reads_alike_in_every_week_is_given_once() -> None:
     assert chance_range([(16, 0.98), (17, 0.981)], weeks=False) == "98%"
 
 
+def test_a_week_no_team_left_plays_reads_as_settled() -> None:
+    """As after a week with two cuts, where the horizon has a week after the runs have the
+    last two play: no team is in then, as the playoffs page would give it."""
+    assert chances_in_weeks([(16, 0.07), (17, 0.0)]) == "7% in week 16 and 0% in week 17"
+    assert chance_range([(16, 0.07), (17, 0.0)], weeks=False) == "from 7% to 0%"
+    assert chance_range([(16, 0.001), (17, 0.0)]) == "from <1% in week 16 to 0% in week 17"
+    assert chance_range([(16, 1.0), (17, 0.999)]) == "from 100% in week 16 to >99% in week 17"
+
+
 def test_no_line_on_the_chance_to_still_be_in_without_a_week_after_the_next_cut() -> None:
     assert still_in_line(None, (15, 16)) is None
     assert still_in_line({}, (15, 16)) is None

@@ -79,6 +79,7 @@ from sportstools.lineup.advice import (
 from sportstools.lineup.confidence import chance_to_outscore, is_coin_flip
 from sportstools.lineup.guillotine import CUT, lineup_in_league
 from sportstools.lineup.playoffs import FINAL_WEEK
+from sportstools.lineup.playoffs_report import chance_text
 from sportstools.lineup.report import percent
 from sportstools.projections.models import Schedule
 from sportstools.projections.outlook import SHORT_TERM, PlayerOutlook
@@ -1567,10 +1568,11 @@ def _week_change(week: WeekGain, drop: Candidate | None) -> str | None:
 def still_in(weight: float, points: float, counted: float, whose: str = "your team is") -> str:
     """What a week's `points` count for at its `weight`, the chance that the team is still in
     then, as " At the 81% chance your team is still in then, it counts +2.4.", or nothing
-    where the two read the same to a tenth of a point."""
+    where the two read the same to a tenth of a point. A chance that is settled reads 0% or
+    100%, as on the playoffs page (`chance_text`)."""
     if f"{counted:+.1f}" == f"{points:+.1f}":
         return ""
-    return f" At the {percent(weight)} chance {whose} still in then, it counts {counted:+.1f}."
+    return f" At the {chance_text(weight)} chance {whose} still in then, it counts {counted:+.1f}."
 
 
 @dataclass(frozen=True)

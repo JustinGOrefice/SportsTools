@@ -8,6 +8,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from html import escape
 
+from sportstools.lineup.playoffs_report import chance_text
 from sportstools.lineup.report import (
     describe,
     html_card,
@@ -308,27 +309,28 @@ def later_chances(
 def chance_range(later: Sequence[tuple[int, float]], *, weeks: bool = True) -> str:
     """A team's chance over `later`, its weeks with their chances, from its first to its last:
     "from 88% in week 3 to 6% in week 17", or "7% in weeks 16 and 17" where they read alike.
-    Without `weeks` the weeks are left out, for where they are said already."""
+    Without `weeks` the weeks are left out, for where they are said already. A chance that is
+    settled reads 0% or 100%, as on the playoffs page (`chance_text`)."""
     (first, high), (last, low) = later[0], later[-1]
-    if percent(high) == percent(low):
+    if chance_text(high) == chance_text(low):
         if not weeks:
-            return percent(high)
+            return chance_text(high)
         if first == last:
-            return f"{percent(high)} in week {first}"
+            return f"{chance_text(high)} in week {first}"
         joined = "and" if len(later) == 2 else "to"  # noqa: PLR2004 - two weeks are joined
-        return f"{percent(high)} in weeks {first} {joined} {last}"
+        return f"{chance_text(high)} in weeks {first} {joined} {last}"
     if not weeks:
-        return f"from {percent(high)} to {percent(low)}"
-    return f"from {percent(high)} in week {first} to {percent(low)} in week {last}"
+        return f"from {chance_text(high)} to {chance_text(low)}"
+    return f"from {chance_text(high)} in week {first} to {chance_text(low)} in week {last}"
 
 
 def chances_in_weeks(later: Sequence[tuple[int, float]]) -> str:
     """Each week's chance, as "81% in week 10, 63% in week 11 and 40% in week 12", or with
     more than `NAMED_WEEKS` weeks, or where every week's reads alike, as `chance_range` gives
     it."""
-    if len(later) > NAMED_WEEKS or len({percent(chance) for _, chance in later}) == 1:
+    if len(later) > NAMED_WEEKS or len({chance_text(chance) for _, chance in later}) == 1:
         return chance_range(later)
-    named = [f"{percent(chance)} in week {week}" for week, chance in later]
+    named = [f"{chance_text(chance)} in week {week}" for week, chance in later]
     return f"{', '.join(named[:-1])} and {named[-1]}"
 
 

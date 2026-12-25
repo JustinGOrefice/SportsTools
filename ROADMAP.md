@@ -1965,10 +1965,12 @@ and was tested with made-up leagues only. Each choice in it is Claude's:
   targets end with "This league cuts the lowest score each week, so each week after week 15
   counts at the chance your team is still in then: 81% in week 16 and 63% in week 17.",
   naming up to three weeks and giving a range past that, or one chance where every week's
-  reads alike. It goes through the note a keeper or dynasty league has, so the HTML page and
-  the web app show it, and no move shows none. `values` adds it to its lead, with "Every
-  player counts at your team's chance, so a value is what he is worth to you.", and a trade
-  gives both teams' chances after who changes hands.
+  reads alike. A chance that is settled reads 0% or 100%, as on the playoffs page, so a week
+  no team left plays reads "0% in week 17", not "<1%", which says a chance is left. It goes
+  through the note a keeper or dynasty league has, so the HTML page and the web app show it,
+  and no move shows none. `values` adds it to its lead, with "Every player counts at your
+  team's chance, so a value is what he is worth to you.", and a trade gives both teams'
+  chances after who changes hands.
 - Every week counts in full in a best-ball league, which `playoffs` gives no chances for
   until the fifth part, in the week the last two teams play, since no week after the next
   cut's is left, once the season is over, and while Sleeper has yet to make a cut whose week
