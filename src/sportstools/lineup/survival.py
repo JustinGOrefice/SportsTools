@@ -19,18 +19,27 @@ The lineup with the most expected points does not always give the best chance to
 for each bench player, starting him in place of the starter the start/sit engine would take
 out is checked, as for the chance to win, and each swap that raises the chance to survive by
 `MIN_GAIN` or more is listed.
+
+The chance to still be in the league in a later week, and to be the last team left, turns on
+which teams each cut leaves, which leaves no one integral to work out, so the weeks are played
+out many times from a fixed seed, as the chance to make the playoffs plays out the regular
+season (`race.py`), with one team cut each week. The chance to survive the first of those
+weeks' cuts is the exact one. A later chance is that chance times the share of the runs in
+which the team survives the first cut that keep it in until then, so it never says more than
+the exact chance does, and with two teams left the chance to be the last is the exact one.
 """
 
 import itertools
 import math
-from collections.abc import Callable, Mapping
+import random
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from sportstools.lineup.advice import Advice, Change
 from sportstools.lineup.confidence import SAME_GAME_LINK
 from sportstools.lineup.matchup import Side, Swap, Swing, bench_swaps, moves_with, side
-from sportstools.lineup.race import UNSETTLED, Score
+from sportstools.lineup.race import RUNS, SEED, UNSETTLED, RaceWeek, Score
 
 # How many standard deviations either side of a team's expected score the integral runs over.
 # A score further out has a chance below 1e-18.
@@ -293,3 +302,103 @@ def survival_swing(
         return survival_chance({**scores, outlook.mine_id: Score(points, left)}, outlook.mine_id)
 
     return Swing(chance(mine.points - shift), chance(mine.points + shift))
+
+
+@dataclass(frozen=True)
+class Survival:
+    """Each team's chance to play in each week to come, and to be the last team left, in a
+    league that cuts the lowest score each week."""
+
+    # The weeks played out, from the week of the next cut.
+    weeks: tuple[int, ...]
+    # Each team's chance to survive the first week's cut, by roster id, worked out exactly.
+    first: Mapping[int, float]
+    # Each team's chance to play in each of the weeks, by roster id and then week: 1 in the
+    # first, since every team left plays it.
+    alive: Mapping[int, Mapping[int, float]]
+    # Each team's chance to be the last team left, by roster id. None when the weeks end before
+    # one team is left, as when at one cut a week the last two would play after week 17.
+    last: Mapping[int, float] | None
+
+
+def _cuts(weeks: Sequence[RaceWeek], teams: Sequence[int], runs: int) -> dict[int, list[int]]:
+    """Each team's count of the runs that cut it in each week, by its place in `weeks`, and
+    last the count of the runs it survives every one of them in.
+
+    Each run draws every team's score in a week, normal around its points with its spread,
+    and cuts the lowest, a tie between fixed scores, compared to the hundredth, broken at
+    random. It stops once one team is left.
+    """
+    # The draws only need to be repeatable, not unpredictable.
+    rng = random.Random(SEED)  # noqa: S311 - a simulation, not a secret
+    gauss = rng.gauss
+    drawn = [
+        {
+            team: (score.points, score.spread)
+            if score.spread > 0
+            else (_hundredths(score.points), 0.0)
+            for team, score in week.scores.items()
+        }
+        for week in weeks
+    ]
+    counts = {team: [0] * (len(weeks) + 1) for team in teams}
+    for _ in range(runs):
+        alive = list(teams)
+        for index, scores in enumerate(drawn):
+            if len(alive) < 2:  # noqa: PLR2004 - a cut needs two teams
+                break
+            low, tied = math.inf, []
+            for team in alive:
+                points, spread = scores[team]
+                score = points + spread * gauss() if spread else points
+                if score < low:
+                    low, tied = score, [team]
+                elif score == low:
+                    tied.append(team)
+            cut = tied[0] if len(tied) == 1 else rng.choice(tied)
+            alive.remove(cut)
+            counts[cut][index] += 1
+        for team in alive:
+            counts[team][-1] += 1
+    return counts
+
+
+def survival_odds(
+    weeks: Sequence[RaceWeek], first: Mapping[int, float], *, runs: int = RUNS
+) -> Survival:
+    """Each team's chance to play in each of `weeks`, and to be the last team left, from the
+    teams left in the first of them, `first` giving each one's exact chance to survive its cut.
+
+    The weeks are played out `runs` times from the fixed seed, cutting the lowest score each
+    week (`_cuts`). A team's chance to play a later week, or to be the last team left, is its
+    chance in `first` times the share of the runs in which it survives the first week that keep
+    it in until then. So the week after the first, and with two teams left the chance to be the
+    last, are the exact chance. A team no run keeps past the first week gets no more than the
+    least a chance can be. Every other chance is kept off 0 and 1, since a simulation cannot
+    tell a sure thing from a near one, unless the team is sure to be cut in the first week.
+    The chance to be the last team left is None when the weeks end with more than one team.
+    """
+    teams = sorted(first)
+    counts = _cuts(weeks, teams, runs)
+    played = tuple(week.week for week in weeks)
+    alive = {
+        team: {
+            week: 1.0 if index == 0 else _still_in(counts[team], first[team], index)
+            for index, week in enumerate(played)
+        }
+        for team in teams
+    }
+    last = {team: _still_in(counts[team], first[team], len(played)) for team in teams}
+    one_left = len(played) >= len(teams) - 1
+    return Survival(played, dict(first), alive, last if one_left else None)
+
+
+def _still_in(counts: Sequence[int], first: float, index: int) -> float:
+    """A team's chance to be in after the cuts of the weeks before the one at `index`, from
+    its `counts` of the runs cutting it in each week, as `_cuts` gives them, and its exact
+    chance to survive the first week's cut, `first`."""
+    if index == 1:
+        return first
+    survived = sum(counts[1:])
+    share = sum(counts[index:]) / survived if survived else 0.0
+    return _kept(first * share, first == 0.0)

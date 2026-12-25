@@ -2,12 +2,13 @@
 
 import math
 import random
+from dataclasses import replace
 
 import pytest
 
 from sportstools.lineup.confidence import chance_to_outscore
 from sportstools.lineup.matchup import Basis, Entry, Side, moves_with, side
-from sportstools.lineup.race import UNSETTLED, Score
+from sportstools.lineup.race import UNSETTLED, RaceWeek, Score
 from sportstools.lineup.survival import (
     assess_survival,
     lowest_chance,
@@ -15,6 +16,7 @@ from sportstools.lineup.survival import (
     lowest_shown,
     settled,
     survival_chance,
+    survival_odds,
     survival_swing,
 )
 from tests.lineup.builders import BEFORE, player, recommend
@@ -221,3 +223,155 @@ def test_a_starter_who_counts_at_fixed_points_or_is_not_yours_moves_nothing() ->
 
     assert survival_swing(outlook, "Done") is None
     assert survival_swing(outlook, "Rival One") is None
+
+
+def weeks_of(*scores: dict[int, Score], start: int = 15) -> list[RaceWeek]:
+    """Each week's made-up scores, from week `start`, with no games."""
+    return [RaceWeek(start + index, found, ()) for index, found in enumerate(scores)]
+
+
+def exact(week: RaceWeek) -> dict[int, float]:
+    """Each team's exact chance to survive a week's cut."""
+    return {team: survival_chance(week.scores, team) for team in week.scores}
+
+
+def test_the_weeks_to_come_repeat_from_the_seed() -> None:
+    weeks = weeks_of(*(made_up(6, seed) for seed in range(5)))
+
+    first, again = (survival_odds(weeks, exact(weeks[0]), runs=2_000) for _ in range(2))
+
+    assert first == again
+    assert first.weeks == (15, 16, 17, 18, 19)
+
+
+def test_a_team_s_chance_to_be_in_never_rises_from_week_to_week() -> None:
+    weeks = weeks_of(*(made_up(6, seed) for seed in range(5)))
+
+    found = survival_odds(weeks, exact(weeks[0]), runs=4_000)
+
+    assert found.last is not None
+    for team, alive in found.alive.items():
+        chances = [alive[week] for week in found.weeks]
+        assert chances[0] == 1.0
+        assert chances == sorted(chances, reverse=True)
+        assert found.last[team] <= chances[-1]
+
+
+def test_the_week_after_the_first_is_the_exact_chance_to_survive_it() -> None:
+    weeks = weeks_of(made_up(5, 1), made_up(5, 2), made_up(5, 3))
+    first = exact(weeks[0])
+
+    found = survival_odds(weeks, first, runs=1_000)
+
+    assert {team: alive[16] for team, alive in found.alive.items()} == first
+    assert found.first == first
+
+
+def test_with_two_teams_left_the_last_is_the_exact_chance_to_survive_the_week() -> None:
+    week = RaceWeek(17, {1: Score(110.0, 18.0), 2: Score(100.0, 15.0)}, ())
+    first = exact(week)
+
+    found = survival_odds([week], first, runs=10)
+
+    assert found.last == first
+    assert first[1] == pytest.approx(chance_to_outscore(110.0, 18.0, 100.0, 15.0), abs=1e-10)
+
+
+def test_three_teams_alike_are_each_the_last_a_third_of_the_time() -> None:
+    alike = dict.fromkeys((1, 2, 3), Score(100.0, 15.0))
+    weeks = weeks_of(alike, alike)
+
+    found = survival_odds(weeks, exact(weeks[0]))
+
+    assert found.last is not None
+    # A share of 20,000 runs near a third is within one percentage point, nineteen times in
+    # twenty.
+    assert list(found.last.values()) == pytest.approx([1 / 3] * 3, abs=0.015)
+    assert [alive[16] for alive in found.alive.values()] == pytest.approx([2 / 3] * 3, abs=1e-9)
+
+
+def test_the_later_chances_rest_on_the_exact_chance_to_survive_the_first_week() -> None:
+    """The same runs, with the first week's chance halved for one team: each of its later
+    chances halves with it, and no other team's changes."""
+    weeks = weeks_of(made_up(4, 5), made_up(4, 6), made_up(4, 7))
+    first = exact(weeks[0])
+    halved = first | {0: first[0] / 2}
+
+    found, less = (survival_odds(weeks, chances, runs=3_000) for chances in (first, halved))
+
+    assert found.last is not None
+    assert less.last is not None
+    assert less.last[0] == pytest.approx(found.last[0] / 2, rel=1e-12)
+    assert less.alive[0][17] == pytest.approx(found.alive[0][17] / 2, rel=1e-12)
+    assert {team: less.last[team] for team in (1, 2, 3)} == {
+        team: found.last[team] for team in (1, 2, 3)
+    }
+
+
+def test_weeks_that_end_with_more_than_one_team_give_no_last_team() -> None:
+    weeks = weeks_of(made_up(4, 1), made_up(4, 2))
+
+    found = survival_odds(weeks, exact(weeks[0]), runs=1_000)
+
+    assert found.last is None
+    assert set(found.alive[0]) == {15, 16}
+
+
+def test_with_no_runs_only_the_exact_chance_is_known() -> None:
+    weeks = weeks_of(made_up(4, 1), made_up(4, 2), made_up(4, 3))
+    first = exact(weeks[0])
+
+    found = survival_odds(weeks, first, runs=0)
+
+    assert found.last == dict.fromkeys(first, UNSETTLED)
+    assert {team: alive[16] for team, alive in found.alive.items()} == first
+    assert {team: alive[17] for team, alive in found.alive.items()} == dict.fromkeys(
+        first, UNSETTLED
+    )
+
+
+def test_a_team_sure_to_be_cut_in_the_first_week_has_no_chance_after_it() -> None:
+    """Every game of the first week is over, and team 1 has its lowest score."""
+    later = dict.fromkeys((1, 2, 3), Score(100.0, 15.0))
+    weeks = weeks_of({1: Score(50.0, 0.0), 2: Score(80.0, 0.0), 3: Score(90.0, 0.0)}, later)
+
+    found = survival_odds(weeks, exact(weeks[0]))
+
+    assert found.last is not None
+    assert (found.alive[1][16], found.last[1]) == (0.0, 0.0)
+    assert (found.alive[2][16], found.alive[3][16]) == (1.0, 1.0)
+    assert found.last[2] == pytest.approx(0.5, abs=0.015)
+
+
+def test_a_tie_for_the_lowest_fixed_score_is_broken_at_random() -> None:
+    """Teams 1 and 2 end the first week level at the bottom, so each is cut in about half the
+    runs, and the one left then plays team 3 as an equal."""
+    later = dict.fromkeys((1, 2, 3), Score(100.0, 15.0))
+    weeks = weeks_of({1: Score(50.0, 0.0), 2: Score(50.004, 0.0), 3: Score(90.0, 0.0)}, later)
+
+    found = survival_odds(weeks, exact(weeks[0]))
+
+    assert found.last is not None
+    assert (found.alive[1][16], found.alive[2][16]) == (0.5, 0.5)
+    assert [found.last[team] for team in (1, 2, 3)] == pytest.approx([0.25, 0.25, 0.5], abs=0.015)
+
+
+def test_eighteen_teams_from_week_1_end_with_one_team_in_week_17() -> None:
+    weeks = weeks_of(*(made_up(18, seed) for seed in range(17)), start=1)
+
+    found = survival_odds(weeks, exact(weeks[0]), runs=2_000)
+
+    assert found.weeks == tuple(range(1, 18))
+    assert found.last is not None
+    assert sum(found.last.values()) == pytest.approx(1.0, abs=0.03)
+
+
+def test_weeks_after_the_last_two_teams_play_change_nothing() -> None:
+    """Two teams left and two weeks given: the second week has nobody to cut."""
+    week = RaceWeek(16, {1: Score(110.0, 18.0), 2: Score(100.0, 15.0)}, ())
+    first = exact(week)
+
+    found = survival_odds([week, replace(week, week=17)], first, runs=1_000)
+
+    assert found.last is not None
+    assert found.last == pytest.approx(first, abs=1e-12)

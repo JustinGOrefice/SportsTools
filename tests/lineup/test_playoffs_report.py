@@ -4,10 +4,12 @@ from typing import Any
 
 import pytest
 
+from sportstools.lineup.guillotine import CUT
 from sportstools.lineup.playoffs import reseeded_odds, title_odds, title_path
 from sportstools.lineup.playoffs_report import (
     BRACKET_LEAD,
     IN_FINAL,
+    LAST_TEAM_HOW,
     NAME_WIDTH,
     NO_BRACKET,
     NO_TEAM,
@@ -22,7 +24,9 @@ from sportstools.lineup.playoffs_report import (
     RESEEDED_UNFOLLOWED,
     TABLE_LEAD,
     TWO_WEEKS,
+    YOU_LAST,
     YOU_WON,
+    LastTeam,
     MatchScore,
     PlayoffOutlook,
     PlayoffRace,
@@ -32,6 +36,13 @@ from sportstools.lineup.playoffs_report import (
     cautions,
     chance_text,
     headline,
+    last_team_cautions,
+    last_team_header,
+    last_team_headline,
+    last_team_lead,
+    last_team_line,
+    last_team_rows,
+    last_team_table,
     notes,
     race_headline,
     race_lead,
@@ -42,7 +53,8 @@ from sportstools.lineup.playoffs_report import (
     table_rows,
     weeks_label,
 )
-from sportstools.lineup.race import RaceOdds, Record, SeededTitle
+from sportstools.lineup.race import UNSETTLED, RaceOdds, Record, SeededTitle
+from sportstools.lineup.survival import Survival
 from sportstools.places import COMMANDS, WEB_APP
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.sleeper.lineup import LeagueLineup
@@ -466,3 +478,177 @@ def test_before_the_playoffs_the_title_chance_is_over_every_seeding() -> None:
 
 def test_a_team_its_wins_leave_out_of_the_playoffs_is_out_of_the_running() -> None:
     assert headline(seeded(title=0.0)) == [OUT]
+
+
+# A made-up league that cuts the lowest score each week, with four teams left in week 15, the
+# week Sleeper says it is: yours is 3.
+LEFT = {3: "Synthetic Squad", 4: "Fourth Team", 5: "Fifth Team", 6: "Sixth Team"}
+POINTS = {3: 1450.62, 4: 1500.0, 5: 1390.25, 6: 1500.0}
+
+
+def survival(*, capped: bool = False, start: int = 15) -> Survival:
+    """Made-up chances from week `start`, the week of the next cut: to week 17, or to week 17
+    with the last two teams to play after it when `capped`."""
+    first = {3: 0.07, 4: 0.95, 5: 0.98, 6: 1.0 - UNSETTLED}
+    weeks = tuple(range(start, 18))
+    alive = {team: dict.fromkeys(weeks, 1.0) | {weeks[1]: chance} for team, chance in first.items()}
+    last = None if capped else {3: 0.01, 4: 0.30, 5: 0.25, 6: 0.44}
+    return Survival(weeks, first, alive, last)
+
+
+def last_team(
+    found: Survival | None = None, *, mine: int = 3, week: int = 15, start: int = 3
+) -> LastTeam:
+    return LastTeam(mine, LEFT, POINTS, week, start, found or survival())
+
+
+def test_the_chance_to_be_the_last_team_left_and_to_survive_the_next_cut() -> None:
+    outlook = last_team()
+
+    assert last_team_headline(outlook) == [
+        "Chance to be the last team left: 1%.",
+        (
+            "Chance to survive week 15's cut: 7%. 4 teams are left and one is cut each week, so "
+            "the last two play in week 17."
+        ),
+    ]
+    assert last_team_line(outlook) == ["Chance to be the last team left: 1%."]
+    assert last_team_lead(outlook) == (
+        "Each team left, with its points so far and its chance to survive week 15's cut and to "
+        "be the last team left:"
+    )
+    assert last_team_cautions(outlook) == []
+    # The likeliest to be the last first, and two teams level on points apart by it.
+    assert last_team_table(outlook) == [
+        f"{'Team':<{NAME_WIDTH}}    Points  Week 15  Last left",
+        f"{'Sixth Team':<{NAME_WIDTH}}   1500.00     >99%        44%",
+        f"{'Fourth Team':<{NAME_WIDTH}}   1500.00      95%        30%",
+        f"{'Fifth Team':<{NAME_WIDTH}}   1390.25      98%        25%",
+        f"{'Synthetic Squad (you)':<{NAME_WIDTH}}   1450.62       7%         1%",
+    ]
+
+
+def test_teams_level_on_their_chances_are_listed_by_points_then_roster() -> None:
+    level = Survival((16,), dict.fromkeys(LEFT, 0.75), {}, dict.fromkeys(LEFT, 0.25))
+
+    rows = last_team_rows(last_team(level))
+
+    assert [row[0] for row in rows] == [
+        "Fourth Team",
+        "Sixth Team",
+        "Synthetic Squad (you)",
+        "Fifth Team",
+    ]
+
+
+def test_past_week_17_the_chance_to_be_the_last_team_left_is_left_out() -> None:
+    outlook = last_team(survival(capped=True))
+
+    assert last_team_headline(outlook) == [
+        "Chance to survive week 15's cut: 7%. 4 teams are left and one is cut each week."
+    ]
+    assert last_team_line(outlook) == []
+    assert last_team_lead(outlook) == (
+        "Each team left, with its points so far and its chance to survive week 15's cut:"
+    )
+    assert last_team_header(outlook) == ("Team", "Points", "Week 15")
+    assert last_team_rows(outlook)[0] == ("Sixth Team", "1500.00", ">99%")
+    assert last_team_cautions(outlook) == [
+        (
+            "At one cut a week the 4 teams left would play after week 17, and no week after week "
+            "17 counts in a league without playoffs, so the chance to be the last team left is "
+            "left out."
+        )
+    ]
+
+
+def test_a_cut_team_still_sees_the_teams_left() -> None:
+    outlook = last_team(mine=1)
+
+    assert last_team_headline(outlook) == [
+        CUT,
+        "4 teams are left and one is cut each week, so the last two play in week 17.",
+    ]
+    assert last_team_line(outlook) == []
+    assert not any("(you)" in row[0] for row in last_team_rows(outlook))
+    assert last_team_headline(last_team(survival(capped=True), mine=1)) == [
+        CUT,
+        "4 teams are left and one is cut each week.",
+    ]
+
+
+def test_once_one_team_is_left_it_has_won_the_league() -> None:
+    yours = LastTeam(3, {3: "Synthetic Squad"}, {3: 1450.62}, 16, 3)
+    theirs = replace(yours, mine=1)
+
+    assert last_team_headline(yours) == [YOU_LAST]
+    assert YOU_LAST == "Your team is the last one left: it has won the league."
+    assert last_team_line(yours) == [YOU_LAST]
+    assert last_team_headline(theirs) == [
+        CUT,
+        "Synthetic Squad is the last team left: it has won the league.",
+    ]
+    assert last_team_line(theirs) == []
+    assert last_team_rows(yours) == last_team_table(yours) == last_team_cautions(yours) == []
+
+
+def test_once_sleeper_has_made_the_week_s_cut_the_chances_are_from_the_next_week() -> None:
+    outlook = last_team(survival(start=16))
+
+    assert last_team_headline(outlook)[1].startswith("Chance to survive week 16's cut: 7%.")
+    assert last_team_cautions(outlook) == [
+        (
+            "Sleeper has made week 15's cut, so the chances are from week 16. Until Sleeper's week "
+            "moves on to it, each team counts in it with the lineup the start/sit engine would "
+            "set, as in the weeks after it."
+        )
+    ]
+
+
+def test_before_the_league_s_first_week_the_chances_are_from_it() -> None:
+    outlook = last_team(survival(start=16), start=16)
+
+    assert last_team_cautions(outlook) == [
+        (
+            "This league's first week is week 16, and no team is cut before it, so the chances are "
+            "from that week. Until Sleeper's week moves on to it, each team counts in it with the "
+            "lineup the start/sit engine would set, as in the weeks after it."
+        )
+    ]
+
+
+def test_a_league_that_cuts_a_team_each_week_is_shown_with_its_own_notes() -> None:
+    league = League.model_validate(league_json())
+    lineup = team_lineup([("QB", player("Quinn", "QB", 20.0))])
+    cutting = TeamPlayoffs(LeagueLineup(league, lineup), last_team=last_team())
+    won = TeamPlayoffs(
+        LeagueLineup(league, lineup), last_team=LastTeam(3, {3: "Synthetic Squad"}, {}, 16, 3)
+    )
+    titled = TeamPlayoffs(LeagueLineup(league, lineup), outlook())
+    generated = datetime(2026, 12, 17, 12, tzinfo=UTC)
+    report = PlayoffsReport(2026, 15, generated, [cutting])
+
+    assert render_text(report) == "\n".join(
+        [
+            "Chances in the playoffs, from week 15 of 2026",
+            "",
+            "Synthetic League (2026): Synthetic Squad",
+            *(f"  {line}" for line in last_team_headline(last_team())),
+            f"  {last_team_lead(last_team())}",
+            *(f"    {row}" for row in last_team_table(last_team())),
+            "",
+            LAST_TEAM_HOW,
+            NOTES[-1],
+            ATTRIBUTION,
+        ]
+    )
+    # How the chance at the title is worked out shows wherever a league gives it, and how the
+    # chance to be the last team left wherever one gives that.
+    both = notes(replace(report, teams=[cutting, titled]), COMMANDS)
+    assert both == [*NOTES[:-1], LAST_TEAM_HOW, NOTES[-1], ATTRIBUTION]
+    assert notes(replace(report, teams=[won]), COMMANDS) == [NOTES[-1], ATTRIBUTION]
+    assert LAST_TEAM_HOW.startswith(
+        "In a league that cuts the lowest score each week, the chance to survive the next cut is "
+        "worked out exactly, as for the matchup. The weeks after it are played out 20,000 times "
+        "from a fixed seed,"
+    )

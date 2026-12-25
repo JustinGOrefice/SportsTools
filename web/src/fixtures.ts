@@ -1401,6 +1401,46 @@ export const racePage: PlayoffsPage = {
 };
 
 /**
+ * The Playoffs tab of a made-up league that cuts the lowest score each week, in the days after
+ * week 14's cut, with four teams left.
+ */
+export const lastTeamPage: PlayoffsPage = {
+  ...playoffsPage,
+  league: { ...league, record: null },
+  week: 14,
+  race: {
+    headline: [
+      "Chance to be the last team left: 12%.",
+      "Chance to survive week 15's cut: 64%. 4 teams are left and one is cut each week, so the " +
+        "last two play in week 17.",
+      "Sleeper has made week 14's cut, so the chances are from week 15. Until Sleeper's week " +
+        "moves on to it, each team counts in it with the lineup the start/sit engine would set, " +
+        "as in the weeks after it.",
+    ],
+    table_lead:
+      "Each team left, with its points so far and its chance to survive week 15's cut and to be " +
+      "the last team left:",
+    table: {
+      header: ["Team", "Points", "Week 15", "Last left"],
+      rows: [
+        ["Fourth Team", "1512.40", ">99%", "61%"],
+        ["Rival Squad", "1466.68", "82%", "18%"],
+        ["Synthetic Squad (you)", "1450.62", "64%", "12%"],
+        ["Third Team", "1398.28", "54%", "9%"],
+      ],
+    },
+  },
+  playoffs: null,
+  skipped: null,
+  notes: [
+    "In a league that cuts the lowest score each week, the chance to survive the next cut is " +
+      "worked out exactly, as for the matchup.",
+    "These figures are estimates. The Backtest page checks the start/sit calls against past " +
+      "seasons, and not this chance.",
+  ],
+};
+
+/**
  * The review of the lineups set in 2026 in the first of two leagues, with an earlier season
  * to choose.
  */

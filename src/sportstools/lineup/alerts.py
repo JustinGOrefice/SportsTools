@@ -23,7 +23,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
-from sportstools.lineup.guillotine import CUT, cuts, is_cut, open_week
+from sportstools.lineup.guillotine import CUT, cuts, earliest_cut, is_cut, open_week
+from sportstools.lineup.matchup import GAME_LENGTH
 from sportstools.lineup.playoffs import FINAL_WEEK, last_playoff_week, last_week
 from sportstools.places import COMMANDS, Places, capital
 from sportstools.projections.models import Schedule
@@ -88,10 +89,12 @@ GUILLOTINE_CAPPED = (
 )
 
 
-def league_over(league: League, rosters: Sequence[Roster] | None = None) -> str:
+def league_over(
+    league: League, rosters: Sequence[Roster] | None = None, *, earliest: int | None = None
+) -> str:
     """Why no lineup is looked at after a league's last week, as `last_week` gives it from
-    the league and its `rosters`."""
-    found = cuts(league, rosters)
+    the league and its `rosters`, with `earliest`."""
+    found = cuts(league, rosters, earliest=earliest)
     if found is not None:
         return guillotine_over(found.end) if found.end <= FINAL_WEEK else GUILLOTINE_CAPPED
     settings = league.settings
@@ -107,7 +110,13 @@ def league_over(league: League, rosters: Sequence[Roster] | None = None) -> str:
 LISTED_COMPLETE = "This league's season is over: Sleeper lists it as complete."
 
 
-def why_over(league: League, week: int, rosters: Sequence[Roster] | None = None) -> str | None:
+def why_over(
+    league: League,
+    week: int,
+    rosters: Sequence[Roster] | None = None,
+    *,
+    earliest: int | None = None,
+) -> str | None:
     """Why a league's season is over in `week`. None while it is not.
 
     It is over after its last week, as `last_week` gives it, and once Sleeper lists it as
@@ -117,10 +126,13 @@ def why_over(league: League, week: int, rosters: Sequence[Roster] | None = None)
     In a league that cuts a team each week, the league's `rosters` say how many teams are
     left, where they are given, and the week looked at is the week of the next cut where that
     comes later (`guillotine.open_week`): once the last two teams' week has its cut, one team
-    is left and the season is over, before Sleeper's week moves on.
+    is left and the season is over, before Sleeper's week moves on. Before any team has been
+    cut, the next cut is no earlier than `earliest`, as `guillotine.earliest_cut` gives it.
     """
-    if open_week(league, week, rosters) > last_week(league, rosters):
-        return league_over(league, rosters)
+    if open_week(league, week, rosters, earliest=earliest) > last_week(
+        league, rosters, earliest=earliest
+    ):
+        return league_over(league, rosters, earliest=earliest)
     if league.status == LEAGUE_COMPLETE:
         return LISTED_COMPLETE
     return None
@@ -231,6 +243,16 @@ class GameWeek:
         kickoff = self.kickoff(player)
         return kickoff is not None and kickoff <= self.now
 
+    def played(self, week: int) -> bool:
+        """Whether every game of `week` has been on for as long as a game lasts. A week the
+        schedule has no games for counts as played."""
+        end = self.now - GAME_LENGTH
+        return not any(
+            game.kickoff is None or game.kickoff > end
+            for game in self.schedule.games
+            if game.season == self.season and game.week == week
+        )
+
     def games_to_come(self) -> bool:
         """Whether any game this week has yet to kick off. A game without a time counts."""
         return any(
@@ -313,12 +335,14 @@ def in_playoffs(league: League, week: int) -> bool:
     return 0 < start <= week
 
 
-def no_game(
+def no_game(  # noqa: PLR0913 - a team's side of the week, and how its league counts weeks
     league: League,
     week: int,
     matchup: Matchup | None,
     paired: bool,
     rosters: Sequence[Roster] | None = None,
+    *,
+    earliest: int | None = None,
 ) -> str | None:
     """Why a team's lineup decides nothing in `week`. None when it may decide a game.
 
@@ -330,11 +354,12 @@ def no_game(
     Sleeper lists one, and `paired` whether Sleeper pairs any team in the week. A round it has
     not paired yet, such as next week's, pairs nobody, so it is not read as a week without a
     game. The league's `rosters`, where they are given, say how many teams are left in a
-    league that cuts a team each week, and so when its season ends there (`why_over`).
+    league that cuts a team each week, and so when its season ends there (`why_over`, with
+    `earliest`).
 
     The start/sit calls skip such a team too, with the same words.
     """
-    if (over := why_over(league, week, rosters)) is not None:
+    if (over := why_over(league, week, rosters, earliest=earliest)) is not None:
         return over
     if in_playoffs(league, week) and paired and (matchup is None or matchup.matchup_id is None):
         return NO_GAME
@@ -360,7 +385,8 @@ def team_alerts(
         return TeamAlerts(entry, skipped=BEST_BALL)
     if not has_lineup_players(lineup):
         return TeamAlerts(entry, skipped=CUT if is_cut(league, lineup) else NO_PLAYERS)
-    idle = no_game(league, context.week, matchup, paired, rosters)
+    earliest = earliest_cut(league, context.week, context.played)
+    idle = no_game(league, context.week, matchup, paired, rosters, earliest=earliest)
     if idle is not None:
         return TeamAlerts(entry, skipped=idle)
     if not context.games_to_come():

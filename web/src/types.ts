@@ -382,12 +382,17 @@ export interface Playoffs {
 export interface Race {
   /**
    * The chance to make the playoffs, and of a bye while one is in reach, and how many teams
-   * make it.
+   * make it. In a league that cuts the lowest score each week, the chance to be the last team
+   * left and to survive the next cut, how many teams are left, and what the chances rest on
+   * or leave out.
    */
   headline: string[];
   /** The line that leads into the table of every team. */
   table_lead: string;
-  /** Every team, with its record and points and its chances. */
+  /**
+   * Every team, with its record and points and its chances. In a league that cuts the lowest
+   * score each week, every team left, with its points and its chances.
+   */
   table: Table;
 }
 
@@ -398,13 +403,18 @@ export interface PlayoffsPage {
   week: number;
   generated: string;
   /**
-   * The chance to make the playoffs, while the regular season has games left. Null, with
+   * The chance to make the playoffs, while the regular season has games left, or in a league
+   * that cuts the lowest score each week the chance to be the last team left. Null, with
    * `race_skipped` null too, once it has none.
    */
   race: Race | null;
   /** Why there is no chance to make the playoffs, when the regular season has games left. */
   race_skipped: string | null;
-  /** Null when there is no chance at the title to give, and `skipped` says why. */
+  /**
+   * Null when there is no chance at the title to give, and `skipped` says why. In a league that
+   * cuts the lowest score each week, `race` has the chance to be the last team left in its
+   * place, or else `skipped` says why there is none, or which team has won the league.
+   */
   playoffs: Playoffs | null;
   skipped: string | null;
   notes: string[];

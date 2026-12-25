@@ -18,7 +18,7 @@ from sportstools.lineup.advice import Advice, BenchCall, Call, Change, Status
 from sportstools.lineup.alerts import Alert, AlertReport, TeamAlerts
 from sportstools.lineup.matchup import Entry, MatchupOutlook, Side
 from sportstools.lineup.matchup_report import MatchupReport
-from sportstools.lineup.playoffs_report import PlayoffOutlook, PlayoffRace, PlayoffsReport
+from sportstools.lineup.playoffs_report import LastTeam, PlayoffOutlook, PlayoffRace, PlayoffsReport
 from sportstools.lineup.report import Report, TeamAdvice
 from sportstools.lineup.survival import SurvivalOutlook
 from sportstools.places import WEB_APP
@@ -349,10 +349,13 @@ class PlayoffsOut(Schema):
 
 class RaceOut(Schema):
     # The chance to make the playoffs, and of a bye while one is in reach, and how many
-    # teams make it, in words.
+    # teams make it, in words. In a league that cuts the lowest score each week, the chance to
+    # be the last team left and to survive the next cut, how many teams are left, and what the
+    # chances rest on or leave out.
     headline: list[str]
     # Every team, with its record and points and its chances, and the line that leads into
-    # them.
+    # them. In a league that cuts the lowest score each week, every team left, with its points
+    # and its chances.
     table_lead: str
     table: TableOut
 
@@ -363,12 +366,15 @@ class PlayoffsPage(Schema):
     # The week the figures are from: always the week it is now.
     week: int
     generated: datetime
-    # The chance to make the playoffs, while the regular season has games left. None, and
-    # `race_skipped` empty, once it has none, or when there is no chance at all to give.
+    # The chance to make the playoffs, while the regular season has games left, or in a
+    # league that cuts the lowest score each week the chance to be the last team left. None,
+    # and `race_skipped` empty, once it has none, or when there is no chance at all to give.
     race: RaceOut | None
     # Why there is no chance to make the playoffs, when the regular season has games left.
     race_skipped: str | None
-    # None when there is no chance at the title to give, and `skipped` says why.
+    # None when there is no chance at the title to give, and `skipped` says why. In a league
+    # that cuts the lowest score each week, `race` has the chance to be the last team left in
+    # its place, or else `skipped` says why there is none, or which team has won the league.
     playoffs: PlayoffsOut | None
     skipped: str | None
     notes: list[str]
@@ -1062,17 +1068,44 @@ def race_out(race: PlayoffRace) -> RaceOut:
     )
 
 
+def last_team_out(outlook: LastTeam) -> RaceOut:
+    """The chance to be the last team left, in a league that cuts the lowest score each week,
+    with its cautions after its headline."""
+    return RaceOut(
+        headline=[
+            *playoffs_report.last_team_headline(outlook),
+            *playoffs_report.last_team_cautions(outlook),
+        ],
+        table_lead=playoffs_report.last_team_lead(outlook),
+        table=TableOut(
+            header=list(playoffs_report.last_team_header(outlook)),
+            rows=[list(row) for row in playoffs_report.last_team_rows(outlook)],
+        ),
+    )
+
+
 def playoffs_page(report: PlayoffsReport) -> PlayoffsPage:
-    """The page for the one league in the report."""
+    """The page for the one league in the report.
+
+    In a league that cuts the lowest score each week, the chance to be the last team left
+    takes the place of the chance to make the playoffs, and once one team is left, who has won
+    the league is why there is no chance to give.
+    """
     team = report.teams[0]
+    race, skipped = race_out(team.race) if team.race else None, team.skipped
+    last = team.last_team
+    if last is not None and last.survival is not None:
+        race = last_team_out(last)
+    elif last is not None:
+        skipped = " ".join(playoffs_report.last_team_headline(last))
     return PlayoffsPage(
         league=league_out(team.entry),
         season=report.season,
         week=report.week,
         generated=report.generated,
-        race=race_out(team.race) if team.race else None,
+        race=race,
         race_skipped=team.race_skipped,
         playoffs=playoffs_out(team.outlook) if team.outlook else None,
-        skipped=team.skipped,
+        skipped=skipped,
         notes=playoffs_report.notes(report, WEB_APP),
     )

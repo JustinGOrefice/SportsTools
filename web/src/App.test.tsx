@@ -18,6 +18,7 @@ import {
   endedTrade,
   endedValues,
   kept,
+  lastTeamPage,
   stashesPage,
   survivalPage,
   valuesPage,
@@ -628,6 +629,27 @@ describe("a league's playoffs", () => {
     expect(table.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getAllByRole("table")).toHaveLength(2);
     expect(screen.getByText(/takes in every bracket the games before then may seed/)).toBeTruthy();
+  });
+
+  it("gives the chance to be the last team left in a league that cuts a team each week", async () => {
+    serve({ [PLAYOFFS]: lastTeamPage });
+
+    open(links.playoffs(LEAGUE));
+
+    const headline = await screen.findByText("Chance to be the last team left: 12%.");
+    expect(headline.tagName).toBe("STRONG");
+    expect(screen.getByText(/^Chance to survive week 15's cut: 64%\. 4 teams are left/)).toBeTruthy();
+    expect(screen.getByText(/^Sleeper has made week 14's cut/)).toBeTruthy();
+    const table = screen.getByRole("table", { name: /^Each team left/ });
+    const rows = within(table).getAllByRole("row");
+    expect(rows.map((row) => row.textContent).slice(0, 2)).toEqual([
+      "TeamPointsWeek 15Last left",
+      "Fourth Team1512.40>99%61%",
+    ]);
+    expect(rows).toHaveLength(5);
+    expect(screen.getAllByRole("table")).toHaveLength(1);
+    expect(screen.getByText("Synthetic Squad · week 14")).toBeTruthy();
+    expect(screen.queryByText(/^Chance to win the title/)).toBeNull();
   });
 
   it("says why there is no chance to make the playoffs", async () => {

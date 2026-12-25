@@ -559,7 +559,8 @@ def test_the_digest_gives_the_chance_to_survive_the_week_s_cut(
     assert run(fake, settings, "digest") == 0
 
     lines = capsys.readouterr().out.splitlines()
-    assert lines[1] == (
+    # The chance to be the last team left follows, as `test_cli_last_team` checks.
+    assert lines[1].startswith(
         "Synthetic League: 1 change to make (+9.9 points). Chance to survive this week's cut: "
-        "7% with your lineup as set, >99% with the start/sit changes. 1 lineup alert."
+        "7% with your lineup as set, >99% with the start/sit changes. "
     )
