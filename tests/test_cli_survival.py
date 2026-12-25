@@ -467,6 +467,23 @@ def test_a_best_ball_league_leaves_the_chance_to_survive_out(
     )
 
 
+def test_the_help_of_matchups_and_the_digest_names_the_chance_to_survive(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit):
+        main(["--help"])
+
+    out = " ".join(capsys.readouterr().out.split())
+    assert (
+        "as set and with the start/sit changes, or in a league that cuts the lowest score each "
+        "week, the chance to survive the week's cut"
+    ) in out
+    assert (
+        "the chance to win the matchup, or to survive the week's cut in a league that cuts the "
+        "lowest score each week, the chance to win the title"
+    ) in out
+
+
 def exposure(out: str) -> list[str]:
     """The games still to finish, in the exposure report."""
     lines = out.splitlines()
