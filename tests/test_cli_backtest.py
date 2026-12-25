@@ -125,6 +125,20 @@ def test_backtest_replays_the_source_asked_for(
     assert model.splitlines()[7:] != baseline.splitlines()[7:]
 
 
+def test_backtest_gives_the_usage_model_s_setting_for_a_full_point_a_catch(
+    backtest: Callable[..., int], capsys: pytest.CaptureFixture[str]
+) -> None:
+    code = backtest("--teams", "2", "--source", "model", "--ppr", "1")
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert (
+        "\nSpreads: the typical past miss times 1.03, the setting the weekly commands use with "
+        "these projections (MODEL_FULL_POINT_SPREAD_SCALE).\n"
+    ) in out
+    assert "already hold the setting of 1.03 (MODEL_FULL_POINT_SPREAD_SCALE)" in out
+
+
 def test_backtest_replays_the_source_the_setting_names(
     sleeper: FakeSleeper, settings: Settings, seasons: Dataset, capsys: pytest.CaptureFixture[str]
 ) -> None:

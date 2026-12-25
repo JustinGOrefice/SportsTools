@@ -52,6 +52,7 @@ from sportstools.projections.nflverse import (
     SNAP_COLUMNS,
     SNAP_FIRST_SEASON,
     STAT_FRAME_COLUMNS,
+    TEAM_NAMES,
     snap_shares,
     stat_line,
 )
@@ -100,13 +101,24 @@ class Seasons:
     listed_out: Mapping[tuple[int, int], frozenset[str]]
 
 
+def team_name(name: object) -> str:
+    """A team's name as both nflverse's statistics and its schedules give it.
+
+    Its schedules name the Rams STL to 2015, the Chargers SD to 2016 and the Raiders OAK to
+    2019, where its statistics name them as they are now in every season. Both are put in
+    today's names, or in those seasons those teams' starters would have no later games.
+    """
+    text = str(name)
+    return TEAM_NAMES.get(text, text)
+
+
 def _games(rows: Iterable[Mapping[str, object]]) -> dict[tuple[str, int], frozenset[int]]:
     """The weeks each team has a regular-season game, by team and season."""
     games: defaultdict[tuple[str, int], set[int]] = defaultdict(set)
     for row in rows:
         if row.get("game_type") == "REG":
             for side in ("home_team", "away_team"):
-                games[(str(row[side]), int(float(str(row["season"]))))].add(
+                games[(team_name(row[side]), int(float(str(row["season"]))))].add(
                     int(float(str(row["week"])))
                 )
     return {key: frozenset(weeks) for key, weeks in games.items()}
@@ -177,7 +189,7 @@ def load(first: int, last: int, cache_dir: Path) -> Seasons:
         points[(player, season)][week] = (
             kicker_points(row) if position == "K" else HALF_PPR.points(stat_line(row, position))
         )
-        teams[(player, season, week)] = str(row.get("team"))
+        teams[(player, season, week)] = team_name(row.get("team"))
     snaps = nflreadpy.load_snap_counts(seasons).select((*SNAP_COLUMNS, "st_snaps"))
     players = nflreadpy.load_players().select(PLAYER_COLUMNS)
     shares = snap_shares(snaps.iter_rows(named=True), players.iter_rows(named=True))

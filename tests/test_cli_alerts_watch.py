@@ -210,8 +210,10 @@ def test_an_alert_with_no_game_is_held_until_the_weeks_last_kickoff(
     assert tags == [f"lineup-2026-15-{sunday}-week-{sunday - 3600}", f"lineup-2026-15-{sunday}"]
 
 
-# After the made-up Monday night game, the week's last kickoff.
+# After the made-up Monday night game, the week's last kickoff, and that kickoff as a line
+# names it.
 MONDAY_NIGHT = datetime(2026, 12, 21, 21, tzinfo=PENNSYLVANIA)
+MONDAY_8_15 = "Mon Dec 21, 8:15 PM EST"
 
 
 def test_a_device_turned_on_since_gets_the_alerts_with_no_game_sent_before_alone(
@@ -343,19 +345,27 @@ def test_a_device_whose_push_service_fails_all_week_is_tried_until_the_weeks_las
         f"{slot}Sent to 1 of 2 devices. Not sent to 1: its push service answered HTTP 500. "
         "Tried again for 1 device in 5 minutes.\n"
     ) in out
-    # The last try before Sunday's kickoff leaves it for Monday's check.
-    assert (
-        "Checked at Sun Dec 20, 12:55 PM EST, before the kickoff at Sun Dec 20, 1:00 PM EST: "
-        f"{again}{slot}{busy} Tried again for 1 device at the next check.\n"
-    ) in out
+    # The last try before Sunday's kickoff leaves it for the next try, 5 minutes on, and so
+    # does each try after the kickoff, between rounds, before Monday's.
+    tries = [
+        ("Sun Dec 20, 12:55 PM EST", "Sun Dec 20, 1:00 PM EST"),
+        ("Sun Dec 20, 1:00 PM EST", MONDAY_8_15),
+        ("Mon Dec 21, 9:00 AM EST", MONDAY_8_15),
+    ]
+    for moment, kickoff in tries:
+        assert (
+            f"Checked at {moment}, before the kickoff at {kickoff}: "
+            f"{again}{slot}{busy} Tried again for 1 device in 5 minutes.\n"
+        ) in out
     # And the last before Monday's, the week's last, says it did not go.
     assert (
-        "Checked at Mon Dec 21, 8:10 PM EST, before the kickoff at Mon Dec 21, 8:15 PM EST: "
+        f"Checked at Mon Dec 21, 8:10 PM EST, before the kickoff at {MONDAY_8_15}: "
         f"{again}{slot}{busy} Not sent to 1 device before this kickoff.\n"
     ) in out
     tablet = [request for request in push_service.requests if str(request.url) == TABLET.endpoint]
-    # At noon, at the 11 tries to 12:55, and at the 12 from 7:15 on Monday to 8:10.
-    assert len(tablet) == 1 + 11 + 12
+    # At noon on Sunday, and every 5 minutes after until 8:10 on Monday, 32 hours and 10
+    # minutes later.
+    assert len(tablet) == 1 + (32 * 60 + 10) // 5
     # Both devices are kept as sent the week's alerts with no game, so neither is caught up,
     # and the tablet is owed nothing once no try is left.
     assert store.sent_tags("lineup-2026-15-device-") == sorted(
@@ -430,8 +440,9 @@ def test_a_device_whose_push_service_asks_to_wait_is_sent_it_no_sooner(
     # Held until the kickoff, 45 minutes from 12:15.
     assert [request.headers["TTL"] for request in tablet] == ["3600", "2700"]
     tablet_name = device_name(TABLET.endpoint)
-    waits = store.sent_tags("lineup-2026-15-wait-")
-    assert waits == [f"lineup-2026-15-wait-{tablet_name}-{int(KICKOFF.timestamp()) - 45 * 60}"]
+    # For every week, so the digest watch keeps to it too.
+    waits = store.sent_tags("push-wait-")
+    assert waits == [f"push-wait-{tablet_name}-{int(KICKOFF.timestamp()) - 45 * 60}"]
 
 
 def test_without_a_key_no_device_is_sent_the_alerts_with_no_game_alone(

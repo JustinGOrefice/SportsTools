@@ -286,17 +286,21 @@ def test_a_device_whose_push_service_takes_no_more_for_now_says_how_long_to_wait
     assert "made-up" not in repr(sent)
 
 
-def test_a_503_asks_the_watch_to_wait_only_with_a_retry_after(store: Store) -> None:
+@pytest.mark.parametrize("status", [503, 406])
+def test_a_503_or_a_406_asks_the_watch_to_wait_only_with_a_retry_after(
+    store: Store, status: int
+) -> None:
     store.save_device(PHONE, NOW)
     store.save_device(LAPTOP, NOW)
-    services = PushServices(phone=503, laptop=503)
+    services = PushServices(phone=status, laptop=status)
     services.headers = {LAPTOP.endpoint: {"Retry-After": "120"}}
 
     sent = notifier(store, services).send(NOTE, timedelta(hours=1))
 
     # Both are to send it to again, and the laptop alone no sooner than 2 minutes on, as
-    # with a 429, as the owner chose on 2026-12-22.
-    unavailable = "its push service answered HTTP 503"
+    # with a 429: for a 503 as the owner chose on 2026-12-22, and for a 406 as Microsoft's
+    # page on its push service's answers says.
+    unavailable = f"its push service answered HTTP {status}"
     assert sent == Sent(
         f"Not sent: {unavailable}; {unavailable}.",
         again=True,
@@ -324,6 +328,34 @@ def test_without_devices_or_a_store_nothing_is_sent(store: Store) -> None:
     assert notifier(None, services).send(NOTE, timedelta(hours=1)) == Sent(NO_STORE)
     assert notifier(None, services).devices() == []
     assert services.requests == []
+
+
+def test_the_devices_a_send_was_held_back_from_are_counted_with_the_rest(store: Store) -> None:
+    store.save_device(PHONE, NOW)
+    store.save_device(LAPTOP, NOW)
+    services = PushServices(laptop=500)
+    held = "its push service asked to wait, and the wait ends at Sun Dec 20, 11:15 AM EST"
+
+    sent = notifier(store, services).send(NOTE, timedelta(hours=1), to=[LAPTOP], held_back=[held])
+
+    assert sent == Sent(
+        f"Not sent: its push service answered HTTP 500; {held}.",
+        again=True,
+        failed=(LAPTOP.endpoint,),
+    )
+    services.statuses[LAPTOP.endpoint] = 201
+    sent = notifier(store, services).send(NOTE, timedelta(hours=1), to=[LAPTOP], held_back=[held])
+    assert sent.text == f"Sent to 1 of 2 devices. Not sent to 1: {held}."
+    # Held back from every device, it is not sent, and says why, not that none has them on.
+    services.requests.clear()
+    alone = notifier(store, services).send(NOTE, timedelta(hours=1), to=[], held_back=[held])
+    assert alone == Sent(f"Not sent: {held}.")
+    assert services.requests == []
+
+
+def test_a_notifier_names_its_store(store: Store) -> None:
+    assert notifier(store, PushServices()).store is store
+    assert notifier(None, PushServices()).store is None
 
 
 def test_a_body_too_long_for_one_message_keeps_the_lines_that_fit() -> None:

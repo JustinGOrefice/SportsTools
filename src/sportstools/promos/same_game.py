@@ -214,7 +214,9 @@ BUILDS: dict[int, tuple[tuple[str, ...], ...]] = {
 # a book would most likely set, the middle of the player's other games that season. Each
 # link held on the seasons from 2018 on when fitted on the ones before. One within two
 # standard errors of nothing, or that the held-out seasons agreed with less than with no
-# link, is 0. ROADMAP.md, Phase 5, has the figures.
+# link, is 0. ROADMAP.md, Phase 5, has the figures. That run took the Rams', Chargers' and
+# Raiders' players for the visitors in their home games while nflverse's schedules used
+# their old names; ROADMAP.md, Phase 7, says what that moves.
 PROP_LINKS: Mapping[str, Mapping[str, float]] = {
     "player_pass_yds": {TOTALS: 0.336, SPREADS: 0.0, MONEYLINE: 0.0},
     "player_pass_attempts": {TOTALS: 0.093, SPREADS: -0.307, MONEYLINE: -0.324},

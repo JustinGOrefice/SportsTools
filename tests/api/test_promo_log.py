@@ -22,6 +22,7 @@ from sportstools.bets.closing import capturable, complete
 from sportstools.bets.log import BetLogError, read_log
 from sportstools.bets.models import Bet
 from sportstools.config import Settings
+from sportstools.promos.optimizer import TOO_LONG_TO_LOG
 from sportstools.promos.plays import MANY_BETS, RECORDS_ONLY
 from sportstools.sleeper.cache import MemoryCache
 from tests.api.builders import (
@@ -747,6 +748,11 @@ def test_a_bet_whose_prices_are_no_longer_kept_is_not_logged(
     ("changed", "problem"),
     [
         ({"odds": "+50"}, "American odds are at least +100 or at most -100, not 50.0."),
+        (
+            {"odds": "+170000"},
+            "Odds of +170,000 are past the limit of -100,000 or +100,000, so they are taken "
+            "to be a typo.",
+        ),
         ({"odds": "evens"}, "The odds are a number, such as -110 or +150."),
         ({"odds": ""}, "The odds are a number, such as -110 or +150."),
         ({"stake": "0"}, "The stake is a number of dollars, more than 0."),
@@ -764,6 +770,55 @@ def test_odds_or_a_stake_that_cannot_be_used_is_refused_in_plain_words(
     assert response.status_code in {409, 422}
     assert problem in str(response.json()["detail"])
     assert not settings.bets_file.exists()
+
+
+def even_game(number: int) -> dict[str, Any]:
+    """A made-up game with each side at -110 at both books."""
+    teams = (f"Home Side {number}", f"Away Side {number}")
+    return event_json(
+        f"even-game-{number}",
+        home_team=teams[0],
+        away_team=teams[1],
+        commence_time="2026-12-13T18:00:00Z",
+        bookmakers=[
+            book_json(key, title, [moneyline(*teams, (1.91, 1.91))])
+            for key, title in (("fanduel", "FanDuel"), ("draftkings", "DraftKings"))
+        ],
+    )
+
+
+def test_a_parlay_past_the_odds_limit_is_not_recommended(
+    client: TestClient, settings: Settings, odds_api: FakeOddsApi
+) -> None:
+    games = [even_game(number) for number in range(11)]
+    odds_api.routes[ODDS_PATH] = games
+    odds_api.routes[EVENTS_PATH] = listed(*games)
+    settings.promos_file.write_text(
+        entry("parlay_insurance", "legs = 11", "max_stake = 25"), encoding="utf-8"
+    )
+
+    page = read_page(client)
+
+    # Eleven legs at -110 come to about +123,315, past the +100,000 the log takes, so the
+    # page recommends no bet it could not log, as the owner chose on 2026-12-25, and says why.
+    assert page["plays"] == []
+    assert TOO_LONG_TO_LOG.format(legs=11) in str(page)
+
+
+def test_a_parlay_inside_the_odds_limit_is_recommended(
+    client: TestClient, settings: Settings, odds_api: FakeOddsApi
+) -> None:
+    games = [even_game(number) for number in range(10)]
+    odds_api.routes[ODDS_PATH] = games
+    odds_api.routes[EVENTS_PATH] = listed(*games)
+    settings.promos_file.write_text(
+        entry("parlay_insurance", "legs = 10", "max_stake = 25"), encoding="utf-8"
+    )
+    play = only_play(read_page(client))
+
+    # Ten legs at -110 come to about +64,515, inside the limit, so it is offered and logged.
+    assert play["odds"] == "+64515"
+    assert logged(client, play, settings).odds == 64515
 
 
 def test_a_box_left_out_is_refused(client: TestClient, settings: Settings) -> None:
