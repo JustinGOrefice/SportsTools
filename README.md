@@ -1114,13 +1114,15 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
 
   Your best lineup fills the flex your lineup as set leaves empty. The report then lists
   every player of yours who can score, and its cautions count the other teams' players
-  without a projection or in a game on now. Where the positions of each two of the league's
-  starting slots are nested or apart, as those of a position's own slot, FLEX and
-  SUPER_FLEX are, each best lineup is found by filling the slots from the narrowest to the
-  widest, each with the highest score left that fits it, which gives the same lineup as the
-  start/sit engine and is far faster; in a league with both WRRB_FLEX and REC_FLEX it is
-  found as the start/sit engine finds it. In a made-up league of 18 teams with 16 players
-  each that takes about 1.1 seconds.
+  without a projection or in a game on now. Where the players who fit each two of a team's
+  starting slots are apart or one group holds the other, as in any league whose slots'
+  positions nest, as those of a position's own slot, FLEX and SUPER_FLEX do, each best
+  lineup is found by filling the slots from the fewest players who fit them to the most,
+  each with the highest score left that fits it, which gives the same lineup as the
+  start/sit engine and is far faster. Otherwise, as for a team with a receiver, a back and a
+  tight end in a league with both WRRB_FLEX and REC_FLEX, it is found as the start/sit
+  engine finds it. In a made-up league of 18 teams with 16 players each that takes about 1.1
+  seconds.
 - A team with nobody to start is skipped, as `start-sit` counts
   players, since one on the reserve or taxi list cannot score this week. So is a team
   whose lineup decides nothing this week, in the same words as `start-sit`: Sleeper lists

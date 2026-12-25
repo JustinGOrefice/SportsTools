@@ -24,10 +24,11 @@ left above it among the teams level there.
 In a league that cuts the lowest score each week, one set of runs draws every team left the
 same way, and each team's chance to be cut is the share of the runs in which its best lineup
 scores the least, a tie for the lowest shared evenly among the teams level there
-(`best_ball_survival`). Where the positions of each two of the league's slots are either nested
-or apart, as those of a position's own slot, FLEX and SUPER_FLEX are, filling the slots from the
-narrowest to the widest, each with the highest draw left that fits it, finds each best lineup
-exactly and far faster (`fill_order`), which a league of 18 teams needs.
+(`best_ball_survival`). Where the players who fit each two of a team's slots are either apart
+or one group holds the other, as in any league whose slots' positions nest, as those of a
+position's own slot, FLEX and SUPER_FLEX do, filling the slots from the fewest players to the
+most, each with the highest draw left that fits it, finds each best lineup exactly and far
+faster (`fill_order`), which a league of 18 teams needs.
 
 The runs start from a fixed seed, so the same rosters and projections give the same chance.
 A team's best lineup over the runs scores more on average than the lineup with the most
@@ -110,20 +111,38 @@ def best_score(
     return sum(draws[int(player_id)] for player_id in chosen.values())
 
 
-def fill_order(slots: Sequence[str]) -> tuple[int, ...] | None:
-    """The league's slots, by index, from the fewest positions to the most, when the positions
-    of each two slots are either nested or apart. None when two slots' positions overlap with
-    neither holding the other, as WRRB_FLEX's and REC_FLEX's do.
+def fill_order(slot_count: int, eligible: Sequence[frozenset[int]]) -> tuple[int, ...] | None:
+    """The order to fill a team's `slot_count` slots in, by index, one at a time with the
+    highest draw left that fits each, so that it is sure to find the best lineup. None where
+    no such order is sure to. `eligible` holds the slots each of the team's players fits.
 
-    Filling the slots in that order, each with the highest draw left that fits it, then gives
-    the best lineup: a draw a narrower slot takes fits every wider slot it could have gone to,
-    so the player a wider slot would have taken in its place can go there instead.
+    The slots go from the fewest players who fit them to the most, and the order is given
+    only where the players who fit any two slots are either apart or one group holds the
+    other. Then whenever two slots share a player, every player who fits the earlier one fits
+    the later one too, and filling in order is exact. Take the first slot and the highest
+    draw that fits it. A best lineup that starts him in a later slot can swap him with whoever
+    it starts in the first, who fits the later slot too, for the same points. One that leaves
+    the first slot empty can move him there, and one that leaves him out can start him there
+    in place of whoever it starts, for as many points or more. So some best lineup starts him
+    in the first slot, unless his draw would take points off, when some best lineup leaves it
+    empty. The slots and players left are the same problem again, and still keep the rule.
+
+    That holds whatever positions a player fits. With one position each, as `_eligible`
+    reads them, the rule holds wherever the positions of each two slots are nested or apart.
+    With slots RB and WR, a player who fits both and draws 10 and one who fits RB alone and
+    draws 5, WR goes first, to the player who fits both, and RB to the other, for 15, where
+    filling RB first would leave WR empty. Add a player who fits WR alone and no order is
+    given, since RB and WR then share a player and each has one the other lacks. WRRB_FLEX
+    and REC_FLEX, with a receiver, a back and a tight end, are the same.
     """
-    fits = [RosterSlots.eligible_positions(slot) for slot in slots]
-    for first, second in itertools.combinations(fits, 2):
+    players = [
+        frozenset(player for player, fits in enumerate(eligible) if slot in fits)
+        for slot in range(slot_count)
+    ]
+    for first, second in itertools.combinations(players, 2):
         if not first.isdisjoint(second) and not (first.issubset(second) or second.issubset(first)):
             return None
-    return tuple(sorted(range(len(slots)), key=lambda index: len(fits[index])))
+    return tuple(sorted(range(slot_count), key=lambda slot: len(players[slot])))
 
 
 def filled_score(
@@ -142,12 +161,13 @@ def filled_score(
     return total
 
 
-def _scorer(
+def lineup_scorer(
     slots: Sequence[str], eligible: Sequence[frozenset[int]]
 ) -> Callable[[Sequence[float]], float]:
-    """How a team's best lineup of one draw is scored: by filling the slots in order where
-    `fill_order` allows it, and otherwise as the start/sit engine fills them (`best_score`)."""
-    order = fill_order(slots)
+    """How a team's best lineup of one draw is scored, `eligible` holding the slots each of its
+    players fits: by filling the slots in order where `fill_order` gives an order, and
+    otherwise as the start/sit engine fills them (`best_score`)."""
+    order = fill_order(len(slots), eligible)
     if order is None:
         return lambda draws: best_score(slots, eligible, draws)
     return lambda draws: filled_score(order, eligible, draws)
@@ -266,14 +286,14 @@ def best_ball_survival(
     `slots` is the league's starting slots, and `teams` every team left, by roster id, each
     with every player who can score. One set of draws from the fixed seed gives every figure:
     in each run every team's players are drawn, the teams in the order of their roster ids,
-    each team scores its best lineup of the draws (`_scorer`), and the lowest score is cut
+    each team scores its best lineup of the draws (`lineup_scorer`), and the lowest score is cut
     (`lowest_share`). So with two teams the draws are those of `best_ball`, the lower roster
     id's team first.
     """
     # The draws only need to be repeatable, not unpredictable.
     rng = random.Random(SEED)  # noqa: S311 - a simulation, not a secret
     order = sorted(teams)
-    scorers = {team: _scorer(slots, _eligible(slots, teams[team].entries)) for team in order}
+    scorers = {team: lineup_scorer(slots, _eligible(slots, teams[team].entries)) for team in order}
     drawn: dict[int, list[float]] = {team: [] for team in order}
     shares = dict.fromkeys(order, 0.0)
     for _ in range(runs):

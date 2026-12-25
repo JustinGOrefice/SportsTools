@@ -2013,18 +2013,26 @@ made-up leagues only. Each choice in it is Claude's:
   without a projection or in a game on now, not their slots, since a best lineup fills a slot
   any player on the roster can, and end with how a best lineup and the chance are worked out.
   The web app's Matchup tab shows these lines and the table with no new code.
-- Where the positions of each two of the league's starting slots are nested or apart, as a
+- Where the players who fit each two of a team's starting slots are apart or one group holds
+  the other, as in any league whose slots' positions are nested or apart, as those of a
   position's own slot, FLEX, SUPER_FLEX, the defenders' slots and IDP_FLEX are, the best
-  lineup of a draw is found by filling the slots from the narrowest to the widest, each with
-  the highest score left that fits it, a slot left empty where that score would take points
-  off, as the start/sit engine leaves one (`fill_order` and `filled_score`). That is exact
-  there: a player who fits a slot fits every wider slot that overlaps it, so the narrowest
-  slot loses nothing by taking its best fit first. A test checks it against the start/sit
-  engine's assignment over 400 seeded draws for each of three sets of slots, scores below
-  zero and a punter included. Where two slots' positions overlap without nesting, as
-  WRRB_FLEX and REC_FLEX do, the assignment is used. In a made-up league of 18 teams with
-  16 players each and nine starting slots, the assignment took `matchups` about 10.5 seconds
-  and the filling about 1.1.
+  lineup of a draw is found by filling the slots from the fewest players who fit them to the
+  most, each with the highest score left that fits it, a slot left empty where that score
+  would take points off, as the start/sit engine leaves one (`fill_order` and
+  `filled_score`). That is exact there: whenever two slots share a player, every player who
+  fits the earlier one fits the later one too, so the earlier slot loses nothing by taking
+  its best fit first. The rule is checked on each team's players rather than on the slots'
+  positions, so it holds for a player listed at more than one position too: with slots RB and
+  WR, one player who fits both and one who fits RB alone, WR goes first. The first version
+  checked the slots' positions alone, which a player at two positions would break, though
+  each player fits the slots of his one position today. Tests check the filling against the
+  start/sit engine's assignment over 400 seeded draws for each of three sets of slots, scores
+  below zero and a punter included, and over 300 made-up leagues and teams drawn from every
+  kind of slot and position, with players at up to three positions. Where two slots' players
+  overlap without either group holding the other, as WRRB_FLEX's and REC_FLEX's do for a
+  team with a receiver, a back and a tight end, the assignment is used. All of this is
+  Claude's choice. In a made-up league of 18 teams with 16 players each and nine starting
+  slots, the assignment took `matchups` about 10.5 seconds and the filling about 1.1.
 - `playoffs` gives the chance to be the last team left in such a league. The week of the next
   cut counts each team's best lineup of the week, as `matchups` counts it, so the chance to
   survive the next cut is the one `matchups` gives, and the runs draw each team's score that

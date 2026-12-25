@@ -1,5 +1,6 @@
 import math
 import random
+from collections.abc import Sequence
 
 import pytest
 
@@ -339,19 +340,119 @@ NESTED = (
 POSITIONS = ("QB", "QB", "RB", "RB", "RB", "WR", "WR", "WR", "TE", "TE", "K", "DL", "LB", "DB", "P")
 
 
-def test_slots_whose_positions_nest_are_filled_from_the_narrowest() -> None:
-    order = fill_order(NESTED)
+def fits(slots: Sequence[str], positions: Sequence[str]) -> list[frozenset[int]]:
+    """The slots each player fits, a player listed at every one of his `positions`."""
+    return [
+        frozenset(
+            index
+            for index, slot in enumerate(slots)
+            if set(position.split("/")) & RosterSlots.eligible_positions(slot)
+        )
+        for position in positions
+    ]
+
+
+def test_slots_whose_positions_nest_are_filled_from_the_fewest_players() -> None:
+    eligible = fits(NESTED, POSITIONS)
+
+    order = fill_order(len(NESTED), eligible)
 
     assert order is not None
-    widths = [len(RosterSlots.eligible_positions(NESTED[index])) for index in order]
+    widths = [sum(1 for found in eligible if index in found) for index in order]
     assert widths == sorted(widths)
     assert sorted(order) == list(range(len(NESTED)))
     # A position's own slots come before FLEX, and FLEX before SUPER_FLEX.
     assert order.index(6) < order.index(7)
     assert max(order.index(index) for index in (0, 1, 2, 3, 4, 5)) < order.index(6)
-    # WRRB_FLEX and REC_FLEX share receivers, but each has a position the other lacks.
-    assert fill_order(("WR", "WRRB_FLEX", "REC_FLEX")) is None
-    assert fill_order(("WRRB_FLEX", "FLEX", "SUPER_FLEX")) is not None
+    # WRRB_FLEX and REC_FLEX share receivers, but each has players the other lacks.
+    crossed = ("WR", "WRRB_FLEX", "REC_FLEX")
+    assert fill_order(len(crossed), fits(crossed, POSITIONS)) is None
+    # Without a receiver they share nobody.
+    assert fill_order(len(crossed), fits(crossed, ("RB", "TE", "QB"))) is not None
+    nested = ("WRRB_FLEX", "FLEX", "SUPER_FLEX")
+    assert fill_order(len(nested), fits(nested, POSITIONS)) is not None
+
+
+def test_a_player_who_fits_two_slots_goes_to_the_one_fewer_players_fit() -> None:
+    # Filling RB first would start the player who fits both there and leave WR empty: 10.
+    # WR goes first, since only he fits it, and RB to the back: 15.
+    eligible = fits(("RB", "WR"), ("RB/WR", "RB"))
+    score = best_ball_module.lineup_scorer(("RB", "WR"), eligible)
+
+    assert fill_order(2, eligible) == (1, 0)
+    assert score([10.0, 5.0]) == pytest.approx(15.0)
+
+
+def test_players_whose_slots_cross_are_filled_as_the_start_sit_engine_fills_them(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # With a receiver too, RB and WR share the player who fits both, and each has one the other
+    # lacks, so no order is sure to find the best lineup: back 5 at RB and the player who fits
+    # both at WR, 15, where RB first gives 14.
+    eligible = fits(("RB", "WR"), ("RB/WR", "RB", "WR"))
+    assigned: list[float] = []
+
+    def assignment(
+        slots: Sequence[str], found: Sequence[frozenset[int]], draws: Sequence[float]
+    ) -> float:
+        assigned.append(best_score(slots, found, draws))
+        return assigned[-1]
+
+    monkeypatch.setattr(best_ball_module, "best_score", assignment)
+    score = best_ball_module.lineup_scorer(("RB", "WR"), eligible)
+
+    assert fill_order(2, eligible) is None
+    assert score([10.0, 5.0, 4.0]) == pytest.approx(15.0)
+    assert assigned == [pytest.approx(15.0)]
+
+
+# The slots of every kind Sleeper names here, for made-up leagues drawn from them.
+EVERY_SLOT = (
+    "QB",
+    "RB",
+    "WR",
+    "TE",
+    "K",
+    "DEF",
+    "DL",
+    "LB",
+    "DB",
+    "FLEX",
+    "SUPER_FLEX",
+    "WRRB_FLEX",
+    "REC_FLEX",
+    "IDP_FLEX",
+)
+EVERY_POSITION = ("QB", "RB", "WR", "TE", "K", "DEF", "DL", "LB", "DB", "P")
+
+
+def test_a_best_lineup_is_the_start_sit_engine_s_for_any_slots_and_players() -> None:
+    """Made-up leagues and teams, players listed at up to three positions among them, each
+    scored as `best_ball_survival` scores it, against the start/sit engine's assignment."""
+    rng = random.Random(11)  # noqa: S311 - made-up leagues, not a secret
+    filled = mixed = 0
+    for _ in range(300):
+        slots = [rng.choice(EVERY_SLOT) for _ in range(rng.randint(1, 10))]
+        listed = [
+            "/".join(rng.sample(EVERY_POSITION, rng.choice((1, 1, 2, 3))))
+            for _ in range(rng.randint(0, 14))
+        ]
+        eligible = fits(slots, listed)
+        score = best_ball_module.lineup_scorer(slots, eligible)
+        if fill_order(len(slots), eligible) is not None:
+            filled += 1
+            mixed += any("/" in position for position in listed)
+        for _ in range(10):
+            # Some draws level with each other or below zero, as fixed scores may be.
+            if rng.random() < 0.3:
+                draws = [float(rng.choice((0, 0, 5, 10, -2, 3))) for _ in listed]
+            else:
+                draws = [rng.gauss(3.0, 6.0) for _ in listed]
+            expected = best_score(slots, eligible, draws)
+            assert score(draws) == pytest.approx(expected)
+    # Most teams are filled in order, many with players listed at more than one position.
+    assert filled > 150
+    assert mixed > 100
 
 
 @pytest.mark.parametrize(
@@ -360,21 +461,12 @@ def test_slots_whose_positions_nest_are_filled_from_the_narrowest() -> None:
 )
 def test_filling_the_slots_in_order_finds_the_best_lineup(slots: tuple[str, ...]) -> None:
     """Over many made-up draws, some below zero and a punter who fits no slot among them."""
-    order = fill_order(slots)
+    eligible = fits(slots, POSITIONS)
+    order = fill_order(len(slots), eligible)
     assert order is not None
-    entries = [entry(f"Player {index}", position, 0.0) for index, position in enumerate(POSITIONS)]
-    eligible = [
-        frozenset(
-            index
-            for index, slot in enumerate(slots)
-            if found.player is not None
-            and found.player.position in RosterSlots.eligible_positions(slot)
-        )
-        for found in entries
-    ]
     rng = random.Random(7)  # noqa: S311 - made-up draws, not a secret
     for _ in range(400):
-        draws = [rng.gauss(4.0, 6.0) for _ in entries]
+        draws = [rng.gauss(4.0, 6.0) for _ in POSITIONS]
         assert filled_score(order, eligible, draws) == pytest.approx(
             best_score(slots, eligible, draws)
         )
