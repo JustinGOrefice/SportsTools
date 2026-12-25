@@ -1,3 +1,4 @@
+import math
 from dataclasses import replace
 from datetime import datetime, timedelta
 
@@ -7,6 +8,7 @@ from sportstools.lineup.confidence import chance_to_outscore
 from sportstools.projections.models import Schedule
 from sportstools.projections.outlook import PlayerOutlook
 from sportstools.sleeper.lineup import LineupPlayer, TeamLineup
+from sportstools.waivers import targets as targets_module
 from sportstools.waivers.returns import Return
 from sportstools.waivers.targets import (
     MAX_TARGETS,
@@ -19,11 +21,14 @@ from sportstools.waivers.targets import (
     Target,
     WaiverAdvice,
     WeekOutlooks,
+    expected_loss,
     find_targets,
     has_players,
     horizon,
+    lineups_without,
     past_for,
     suggested_bid,
+    week_cover,
 )
 from tests.fakes import game
 from tests.lineup.builders import AFTER, BEFORE, KICKOFF, player, team_lineup
@@ -676,6 +681,49 @@ def test_two_moves_that_add_clearly_more_together_are_listed_first() -> None:
         "Spare and the best move after it."
     )
     assert second.reasons[0] == "Counted with move 1 made first."
+
+
+def test_three_moves_that_add_clearly_more_together_are_listed_first(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The owner chose a set of two; a set of three is the same search, one place further.
+    monkeypatch.setattr(targets_module, "LEADING_SET", 3)
+    # Passer fills the empty quarterback slot, so he is the first move whichever set it is.
+    # After him, the receivers are the pair of the test above, which only a set of three finds.
+    passer = player("Passer", "QB", 30.0)
+    able = player("Able", "WR", 2.0)
+    spare, cover = player("Spare", "WR", 11.0), player("Cover", "WR", 2.0)
+    wire = player("Wire", "WR", 17.5)
+    lineup = team_lineup([("QB", None), ("WR", able)])
+
+    every = weeks(
+        [passer, able, spare, cover, wire],
+        [
+            next_week(passer),
+            next_week(able),
+            next_week(spare, 10.0),
+            next_week(cover, 17.0),
+            next_week(wire, 3.0),
+        ],
+    )
+
+    advice = find_targets(lineup, ["Passer", "Spare", "Cover", "Wire"], every, BEFORE, open_spots=2)
+    one_at_a_time = find_targets(lineup, ["Passer", "Spare", "Cover"], every, BEFORE, open_spots=2)
+
+    assert targets(one_at_a_time) == [("Passer", None), ("Spare", None), ("Cover", "Able")]
+    assert targets(advice)[:3] == [("Passer", None), ("Wire", None), ("Cover", "Able")]
+    first, second, third = advice.targets[:3]
+    more = sum(target.total for target in advice.targets[:3]) - sum(
+        target.total for target in one_at_a_time.targets
+    )
+    assert more == pytest.approx(6.5, abs=1.0)
+    assert not any(reason.startswith("Listed") for reason in first.reasons)
+    assert second.reasons[:2] == (
+        f"Listed as move 2 with move 3: together they add {more:.1f} points more than adding "
+        "Spare and the best move after it.",
+        "Counted with move 1 made first.",
+    )
+    assert third.reasons[0] == "Counted with moves 1 and 2 made first."
 
 
 def test_a_move_that_adds_nothing_once_the_ones_above_are_made_is_left_out() -> None:
@@ -1351,7 +1399,8 @@ def test_the_drop_is_not_the_only_cover_at_his_position() -> None:
     target = advice.targets[0]
     # Back Two covers Runner as well as Back One did, so Passer's own absences count, and
     # the 5 points Back Two would score when Runner and Back One both miss are gone.
-    assert target.cover == pytest.approx(-0.142 * 15.0 - (0.055**2 + 0.087**2) * 5.0)
+    lost = sum(chance**2 * (1 - chance) * 5.0 for chance in (0.055, 0.087))
+    assert target.cover == pytest.approx(-0.142 * 15.0 - lost)
     assert "Dropping Back One costs your lineup nothing in these weeks." in target.reasons
 
 
@@ -1391,10 +1440,84 @@ def test_two_starters_who_miss_the_same_week_cost_more_than_each_alone() -> None
 
     assert targets(advice) == [("Passer", "Deep")]
     # Alone, each back costs 5 with Deep or without him, and Passer's absences cost 15.
-    # Together, before the move, two of Runner, Rusher and Back missing cost 1 more than
-    # each alone, since Deep fills the other slot; without Deep they cost 5 more.
-    together = (0.055**2 + 0.087**2) * 3 * (5.0 - 1.0)
-    assert advice.targets[0].cover == pytest.approx(-0.142 * 15.0 - together)
+    # Before the move, Deep's 4 points start when Runner and Rusher both miss and he plays,
+    # or when two of Runner, Rusher and Back miss and the third and he play: those are lost.
+    deep = sum(
+        (1 - chance) * 4.0 * (chance**2 * (1 - chance) * 3 + chance**3) for chance in (0.055, 0.087)
+    )
+    assert advice.targets[0].cover == pytest.approx(-0.142 * 15.0 - deep)
+
+
+def test_three_starters_missing_the_same_week_are_counted() -> None:
+    # Third Spare plays only when three of the three receivers and two backups ahead of him
+    # miss the same week.
+    starters = [("WR", player(f"Catcher {index}", "WR", 10.0)) for index in range(3)]
+    bench = [player("Spare One", "WR", 6.0), player("Spare Two", "WR", 6.0)]
+    third = player("Third Spare", "WR", 5.0)
+    everyone = [*(item for _, item in starters), *bench, third]
+    outlooks = {item.player_id: item for item in everyone}
+    chance = 0.087  # two weeks ahead
+
+    def loss(lineup: TeamLineup) -> float:
+        return expected_loss(2, lineups_without(lineup, outlooks, BEFORE, 2))
+
+    saved = loss(team_lineup(starters, bench)) - loss(team_lineup(starters, [*bench, third]))
+
+    three = sum(
+        math.comb(5, missing) * chance**missing * (1 - chance) ** (5 - missing)
+        for missing in range(3, 6)
+    )
+    assert saved == pytest.approx((1 - chance) * 5.0 * three)
+    assert saved > 0
+
+
+def test_a_pickup_who_adds_points_only_when_three_starters_miss_is_not_a_sure_gain() -> None:
+    starters = [("WR", player(f"Catcher {index}", "WR", 10.0)) for index in range(3)]
+    bench = [player("Spare One", "WR", 6.0), player("Spare Two", "WR", 6.0)]
+    third = player("Third Spare", "WR", 5.0)
+    everyone = [*(item for _, item in starters), *bench, third]
+
+    advice = find_targets(
+        team_lineup(starters, bench),
+        ["Third Spare"],
+        weeks(everyone, everyone, everyone),
+        BEFORE,
+        open_spots=1,
+    )
+
+    # He adds a little, but only in the rare week three of those ahead of him miss, so the
+    # chance that the move adds points is within the coin-flip range.
+    assert targets(advice) == []
+
+
+def test_where_the_flex_slots_overlap_two_starters_missing_are_counted_at_a_time() -> None:
+    # Wide can fill in at either flex, but neither flex takes every position the other does.
+    runner, end = player("Runner", "RB", 10.0), player("End", "TE", 10.0)
+    wide = player("Wide", "WR", 5.0)
+    outlooks = {item.player_id: item for item in (runner, end, wide)}
+    lineup = team_lineup([("WRRB_FLEX", runner), ("REC_FLEX", end)], [wide])
+
+    found = lineups_without(lineup, outlooks, BEFORE, 1)
+
+    # Each starter costs 5 with Wide in his place. Both, or either with Wide, cost 5 more.
+    assert found.shortfall is None
+    assert expected_loss(1, found) == pytest.approx(0.055 * 10.0 + 0.055**2 * 15.0)
+
+
+def test_where_the_flex_slots_overlap_a_pickup_s_cover_counts_two_at_a_time() -> None:
+    runner, end = player("Runner", "RB", 10.0), player("End", "TE", 10.0)
+    wide, spare = player("Wide", "WR", 5.0), player("Spare", "WR", 4.0)
+    outlooks = {item.player_id: item for item in (runner, end, wide, spare)}
+    starters = [("WRRB_FLEX", runner), ("REC_FLEX", end)]
+
+    before = lineups_without(team_lineup(starters, [wide]), outlooks, BEFORE, 1)
+    after = lineups_without(team_lineup(starters, [wide, spare]), outlooks, BEFORE, 1)
+    saved, _ = week_cover(1, before, after)
+
+    # Wide fills in for either starter alone, with Spare or without him. When two of
+    # Runner, End and Wide miss, Spare's 4 points fill a slot: two at a time, each pair's
+    # extra 5 points fall to 1.
+    assert saved == pytest.approx(0.055**2 * 3 * (5.0 - 1.0))
 
 
 def test_a_free_agent_who_cannot_fill_in_for_a_starter_adds_nothing_as_cover() -> None:
