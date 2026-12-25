@@ -145,10 +145,10 @@ documented league call that its documentation does not describe. The owner chose
 2026-12-25 (#290) to model such a league, and to tell one by type 3 and the weeks cut so far
 by `last_chopped_leg`. How each part is built is Claude's choice, as the owner left it. The
 tool counts the weeks the league has left, lifts the bid cap in its last week, says when
-your team has been cut and gives the chance to survive this week's cut in place of the
-chance to win a matchup. It gives no chance to be the last team left, and counts each later
-week of a pickup, a player or a trade in full, as if your team were sure to be in the league
-then.
+your team has been cut, gives the chance to survive this week's cut in place of the
+chance to win a matchup, and gives the chance to be the last team left in place of the
+chance to win the title. It counts each later week of a pickup, a player or a trade in full,
+as if your team were sure to be in the league then.
 
 - **The weeks left.** Sleeper's documentation does not say how many teams such a league
   cuts each week, or from which week, so one team is taken to be cut each week. While the
@@ -173,10 +173,10 @@ then.
   week.
 - **Your team, once it is cut**, gets no calls and no figures, only "Your team has been cut:
   this league cuts the lowest score each week, and Sleeper shows your team without
-  players.", in `start-sit`, `alerts`, `matchups`, `playoffs`, `waivers`, `values` and
-  `trade`, on the HTML pages and in the web app, and a trade page in the web app is refused
-  with the same words. The digest's line for the league says so too, and a digest with no
-  other lineup that decides anything is not sent.
+  players.", in `start-sit`, `alerts`, `matchups`, `waivers`, `values` and `trade`, on the
+  HTML pages and in the web app, and a trade page in the web app is refused with the same
+  words. `playoffs` says so too, above the chances of the teams left. The digest's line for
+  the league says so, and a digest with no other lineup that decides anything is not sent.
 - **Waivers, values and trades** count the weeks from this one to the league's last, as
   for any league, so a pickup's or a player's week after it counts for nothing. In the
   week the last two teams play, a bid can be all you have left, as in a league's last week
@@ -190,16 +190,20 @@ then.
   cut in place of the chance to win a game against one team, with the chance of each team
   left to have the lowest score, as [Matchups](#matchups) describes. `exposure` lists only
   your starters there, each weighed by how far that chance moves with his score, and the
-  digest gives the chance in `matchups`' words. `playoffs` says "This league cuts the lowest
-  score each week, so it has no playoffs. Its last two teams play in week 15." `lineup` and the
-  web app show no record for such a league, since wins and losses count for nothing there.
+  digest gives the chance in `matchups`' words. `playoffs` gives the chance to be the last
+  team left in place of the chance to win the title, with each team's chance to survive the
+  next cut, as [The last team left](#the-last-team-left-in-a-guillotine-league) describes,
+  and the digest gives the first in `playoffs`' words. `lineup` and the web app show no record for such a league, since wins and losses
+  count for nothing there.
 - **Before its draft and once it is over.** Sleeper's matchups were seen to show the
   players of cut teams again once such a league was over, so the teams with players are not
   counted once Sleeper lists it as complete, nor before the draft, when no team has any.
   There, and in [the reviews](#review), the last week comes from the settings alone: the
   league's first week plus its teams, less two, or the week of the last cut where that is
   later. The reviews also read in which week it ended from its matchups, as they do for any
-  league Sleeper lists as complete.
+  league Sleeper lists as complete. `playoffs` gives no chance there, and says "This league
+  cuts the lowest score each week, so it has no playoffs. Its last two teams play in week
+  15.", or played once the season is over.
 
 ## Projections
 
@@ -759,7 +763,8 @@ Sleeper's player list was fetched at Sun Dec 20, 11:40 AM EST. Next fetch at Mon
 recommends and the points they gain, the chance to win the matchup with the lineup as set
 and with those changes, as `matchups` gives it, or in a
 [guillotine league](#guillotine-leagues) the chance to survive the week's cut, the chance to
-win the title, as `playoffs` gives it, and how many lineup alerts the lineup has. The words are those commands' own. With
+win the title, as `playoffs` gives it, or in a guillotine league the chance to be the last
+team left, and how many lineup alerts the lineup has. The words are those commands' own. With
 made-up players:
 
 ```
@@ -1119,8 +1124,8 @@ Synthetic League (2026): Synthetic Squad
   the standings as they are, says the games still to play can change it, and says so when
   that bracket leaves your team out.
 - A best-ball league is skipped, and so is a league without playoffs. A
-  [guillotine league](#guillotine-leagues) has no playoffs either, and says in which week its
-  last two teams play.
+  [guillotine league](#guillotine-leagues) has no playoffs either, and gets the chance to be
+  the last team left in their place, below.
 - A league that re-seeds its bracket after each round plays its first round as drawn,
   then pairs the best seed left with the worst in every round after it. The title chance
   follows that: it goes over every way each round may end, and the seeds come from the
@@ -1175,6 +1180,53 @@ Synthetic League (2026): Synthetic Squad
   title chance counts the chance to make the playoffs and where a team would be seeded.
   Who plays whom first waits on those games, so no next match is named before the
   playoffs. A team whose wins leave it out has no title chance.
+
+### The last team left, in a guillotine league
+
+A [guillotine league](#guillotine-leagues) has no playoffs: it cuts the lowest score each
+week until one team is left. `playoffs` gives the chance to be that team in place of the
+chance to win the title, with each team's chance to survive the next cut. With made-up teams,
+four of them left in week 15:
+
+```
+Synthetic League (2026): Synthetic Squad
+  Chance to be the last team left: 12%.
+  Chance to survive week 15's cut: 64%. 4 teams are left and one is cut each week, so the last two play in week 17.
+  Each team left, with its points so far and its chance to survive week 15's cut and to be the last team left:
+    Team                                        Points  Week 15  Last left
+    Fourth Team                                1512.40     >99%        61%
+    Rival Squad                                1466.68      82%        18%
+    Synthetic Squad (you)                      1450.62      64%        12%
+    Third Team                                 1398.28      54%         9%
+```
+
+- The chance to survive the next cut is worked out exactly, as `matchups` works it out, and
+  in the week it is now it is the one `matchups` gives with your lineup as set. The weeks
+  after it, to the week the last two teams play, are played out 20,000 times from a fixed
+  seed, cutting the lowest score each week, a tie broken at random. Your chance to be the
+  last team left is your chance to survive the next cut times the share of the runs in
+  which you survive it that end with your team as the last, so it never says more than the
+  exact chance does, and with two teams left it is the exact chance.
+- Every team counts as `matchups` counts it this week: as its lineup is set, with the
+  points so far. In a later week every team, yours included, counts with the lineup
+  `start-sit` would set from its roster as it is now, with today's injury statuses. The
+  players a cut team leaves on waivers count for no team. One team is taken to be cut each
+  week, as [Guillotine leagues](#guillotine-leagues) describes.
+- The points are each team's points so far, from Sleeper's standings. The teams are listed
+  the likeliest to be the last first.
+- The chances are from the week of the next cut. That is the week it is now while its games
+  are still to play. Once they are over and Sleeper has made its cut, before Sleeper's week
+  moves on, they are from the week after, and the report says so. Before the league's first
+  week they are from that week, and the report says so too.
+- Where at one cut a week the teams left would play after week 17, the chance to be the
+  last team left is left out, with the reason, since no week after week 17 counts in a
+  league without playoffs. The chance to survive the next cut is still given.
+- A team Sleeper has cut is told so, and still sees the teams left with their chances.
+  Once one team is left, the report says it has won the league: "Your team is the last one
+  left: it has won the league." Before the draft and once Sleeper lists the league as
+  complete, it says when the last two teams play, as
+  [Guillotine leagues](#guillotine-leagues) describes. A best-ball guillotine league is
+  skipped, as any best-ball league is.
 
 ## Exposure
 
@@ -3530,8 +3582,9 @@ code the command line runs, so the two cannot disagree:
   Playoffs has what `playoffs` prints: the chance to make the playoffs while the regular
   season has games left, with each team's record, points and chances, then the chance to
   win the title and the next match on the way, and each team that can still win it with
-  its chance to reach the final and to win it. It has no week picker, because it always
-  looks ahead from the week it is now. Trade has what `trade` prints: pick the team to
+  its chance to reach the final and to win it. In a guillotine league it has the chance to
+  be the last team left in their place, with the table of the teams left. It has no week
+  picker, because it always looks ahead from the week it is now. Trade has what `trade` prints: pick the team to
   trade with, tick your players to give and theirs to get, with each team's rookie picks after
   its players in a dynasty league, and **Look at this trade** shows
   what it does for both teams, week by week, with the drops and pickups it makes and the

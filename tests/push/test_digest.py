@@ -18,9 +18,16 @@ from sportstools.lineup.alerts import (
 from sportstools.lineup.freshness import TEAM_WARNING, DataAge
 from sportstools.lineup.matchup import MatchupOutlook, Side
 from sportstools.lineup.matchup_report import NO_OPPONENT, MatchupReport, TeamMatchup
-from sportstools.lineup.playoffs_report import NOT_IN, OUT, PlayoffsReport, TeamPlayoffs
+from sportstools.lineup.playoffs_report import (
+    NOT_IN,
+    OUT,
+    YOU_LAST,
+    LastTeam,
+    PlayoffsReport,
+    TeamPlayoffs,
+)
 from sportstools.lineup.report import Report, TeamAdvice
-from sportstools.lineup.survival import SurvivalOutlook
+from sportstools.lineup.survival import Survival, SurvivalOutlook
 from sportstools.projections.models import Game, Schedule
 from sportstools.push.digest import (
     LEAGUES_PAGE,
@@ -277,6 +284,26 @@ def test_a_league_that_cuts_a_team_each_week_gives_the_chance_to_survive() -> No
         "Main League: No changes to make. Chance to survive this week's cut: 64% with your lineup "
         "as set."
     )
+
+
+def test_a_league_that_cuts_a_team_each_week_gives_the_chance_to_be_the_last_team_left() -> None:
+    main = league("Main League")
+    survival = Survival((16, 17), {1: 0.6, 2: 0.4, 3: 0.99}, {}, {1: 0.31, 2: 0.08, 3: 0.61})
+    last = LastTeam(1, {1: "Mine", 2: "Rival", 3: "Third"}, {}, 16, 1, survival)
+
+    def line(found: LastTeam) -> str:
+        title = TeamPlayoffs(main, last_team=found)
+        return league_line(changes_line(SET), "Main League", None, title, 0)
+
+    assert line(last) == "Main League: No changes to make. Chance to be the last team left: 31%."
+    # Left out once your team is cut, or where the last two would play after week 17, when the
+    # chance to survive the week's cut is the matchup's.
+    assert line(replace(last, mine=4)) == "Main League: No changes to make."
+    assert line(replace(last, survival=replace(survival, last=None))) == (
+        "Main League: No changes to make."
+    )
+    won = LastTeam(1, {1: "Mine"}, {}, 16, 1)
+    assert line(won) == f"Main League: No changes to make. {YOU_LAST}"
 
 
 def test_a_week_s_tag_and_its_kickoffs_in_order() -> None:

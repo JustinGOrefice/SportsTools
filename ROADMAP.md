@@ -1791,9 +1791,10 @@ first part is described here, from 2026-12-25. Each choice in it is Claude's:
 - Until the second part, below, `matchups` gave no chance to win a game against one team in
   such a league and said so: "This league cuts the lowest score each week, so a chance to win
   a game against one team is left out." `exposure` counted its starters as before the first
-  part, against the team Sleeper lists against yours. In place of the chance to be the last
-  team left, the third part, `playoffs` says that the league has no playoffs and in which
-  week its last two teams play. `lineup` and the web app show no record for such a league.
+  part, against the team Sleeper lists against yours. Until the third part, below, `playoffs`
+  said that the league has no playoffs and in which week its last two teams play, as it still
+  does before the draft and once the season is over. `lineup` and the web app show no record
+  for such a league.
 - Claude checked the rule on 2026-12-25 against two such leagues read through the tool's cache,
   one of 2025 and one of 2026, both starting in week 1 and both complete, counting only,
   with no name, id or score kept. In each, one more team was shown without players each week
@@ -1851,6 +1852,64 @@ with made-up leagues only. Each choice in it is Claude's:
   each weighed by how far the chance to survive moves when he scores one spread below and one
   above his points, and its notes say what the two chances are there. The digest gives the
   chance's first line, and the web app's Matchup tab shows the report's lines and table.
+
+The third part, the chance to be the last team left, followed on 2026-12-25 and was tested
+with made-up leagues only. Each choice in it is Claude's:
+
+- In such a league `playoffs` gives the chance to be the last team left in place of the chance
+  to win the title, with each team left's points so far, from Sleeper's standings, and its
+  chance to survive the next cut, the likeliest to be the last first (`survival_odds` in
+  `lineup/survival.py`, and `_last_team` in `weekly.py`).
+- The chance to survive the next cut is the exact one of the second part. In the week it is
+  now it is the one `matchups` gives with your lineup as set; a test checks that the two are
+  the same number.
+- The weeks after it are played out 20,000 times from the fixed seed the chance to make the
+  playoffs uses. Each team's score in a week is normal around its points with its spread, and
+  independent of every other team's, and the lowest is cut. A tie between fixed scores,
+  compared to the hundredth, is broken at random by the same seeded draws, as Sleeper
+  documents no tiebreak. A run stops once one team is left.
+- A team's chance to play a later week, and to be the last team left, is its exact chance to
+  survive the first week's cut times the share of the runs in which it survives that cut that
+  keep it in until then. So the playoffs agree with the matchup, the week after the first is
+  exact, and with two teams left so is the chance to be the last. The chances to be the last
+  team left then add up to 1 only to within the simulation's error. A team that no run keeps
+  past the first week gets the least a chance can be. Every other chance is kept off 0 and
+  1, as the chance to make the playoffs is, unless the team is sure to be cut in the first
+  week.
+- A later week counts every team, yours included, with the lineup the start/sit engine would
+  set from its roster as it is now, with today's injury statuses, as the playoffs count a
+  later week. The players a cut team leaves on waivers count for no team.
+- The first week is Sleeper's week while its games are still to play, as the chance to survive
+  in `matchups` takes it, so after a week with two cuts it is the week the teams left play,
+  not the count's next cut. Once its games are over and the count has its cut made, before
+  Sleeper's week moves on, it is the week after, and before the league's first week it is
+  that week. In both the report says why, and that each team counts in that week with the
+  lineup the start/sit engine would set, since a week after Sleeper's is counted that way
+  whatever lineup is set in it.
+- The last two teams play in the first week plus the teams left, less two, which is how the
+  runs play it. That is the first part's last week except after a week with two cuts, and in
+  a week after the count's next cut, as before a first cut that comes after the league's
+  first week. There the count runs from the week the teams left play now.
+- Where at one cut a week the teams left would play after week 17, the chance to be the last
+  team left is left out and the report says why. The chance to survive the next cut is still
+  given, and the weeks to week 17 are still played out, since the fourth part is to weight the
+  weeks by them.
+- A team Sleeper has cut is told so and still sees the table of the teams left. Once one team
+  is left, the report says it has won the league, before the season reads as over: "Your team
+  is the last one left: it has won the league." Before the draft, during it, once Sleeper
+  lists the league as complete and once its season is over, `playoffs` says when the last two
+  teams play, as in the first part. A best-ball guillotine league is skipped, as any best-ball
+  league is in `playoffs`; best-ball guillotine leagues are the fifth part.
+- The report's notes say how the chance is worked out, and leave out how the chance at the
+  title is when no league in the report gives one. The digest adds the chance to be the last
+  team left, or that your team has won, but not for a team Sleeper has cut, whose line says
+  so already, nor where the chance is left out, since the matchup gives the next cut's.
+- The web app's Playoffs tab gets the chance through the playoffs page's existing table of the
+  chance to make the playoffs, its cautions after its headline, and the line that your team
+  has won in place of a chance, so it needed no new code.
+- In a made-up league of 18 teams in week 1, the most weeks and teams a league that ends by
+  week 17 can have, `playoffs` took 1.7 seconds on 2026-12-25, of which the 20,000 runs were
+  about 1.4. A made-up league of 32 teams, which plays out to week 17, took 3 seconds.
 
 A claim settled after a league's last game still counted in the waiver review when Sleeper
 listed it under the league's last week, among the league's claims and the owner's moves, until
@@ -6202,6 +6261,10 @@ rough order of value for the effort:
      top half of the week's scores. None of the owner's leagues plays one, so that has
      not been checked against Sleeper's standings. A league with divisions is left out,
      because how they seed the bracket is not documented.
+   - From 2026-12-25 a league that cuts the lowest score each week gets the chance to be the
+     last team left in place of the chance to make the playoffs and to win the title
+     ([#290](https://github.com/JustinGOrefice/SportsTools/issues/290), with guillotine
+     leagues above).
 
    Sleeper sends a `playoff_seed_type` with the league's settings, which the
    documentation does not describe. The owner's leagues with 0 and with 1 both seeded

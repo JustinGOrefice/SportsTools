@@ -2,8 +2,9 @@
 
 For each league with a team of yours, one line: start/sit's changes and the points they
 gain, the chance to win the matchup as set and with the changes, or in a league that cuts the
-lowest score each week the chance to survive the week's cut, the chance to win the title, and
-how many lineup alerts the lineup has, in the words the reports use. A lineup
+lowest score each week the chance to survive the week's cut, the chance to win the title, or
+in such a league the chance to be the last team left, and how many lineup alerts the lineup
+has, in the words the reports use. A lineup
 that decides nothing this week, with no game in the league's playoffs, once the league's
 season is over or in a best-ball league, gets the lineup alerts' reason in place of its
 changes. It rests on the news as it stands when it is built. What changes after that
@@ -84,6 +85,8 @@ def league_line(
         parts.append(matchup_report.headline(matchup.outlook)[0])
     if title is not None and title.outlook is not None:
         parts.append(playoffs_report.headline(title.outlook)[0])
+    elif title is not None and title.last_team is not None:
+        parts += playoffs_report.last_team_line(title.last_team)
     if alerts:
         parts.append(f"{_plural(alerts, 'lineup alert')}.")
     return f"{name}: {' '.join(parts)}"

@@ -48,6 +48,7 @@ from sportstools.lineup.playoffs import (
     title_path,
 )
 from sportstools.lineup.playoffs_report import (
+    LastTeam,
     MatchScore,
     PlayoffOutlook,
     PlayoffRace,
@@ -67,7 +68,7 @@ from sportstools.lineup.race import (
     seeds,
 )
 from sportstools.lineup.report import Report, TeamAdvice, notes_for, source_note
-from sportstools.lineup.survival import assess_survival
+from sportstools.lineup.survival import Survival, assess_survival, survival_chance, survival_odds
 from sportstools.places import Places
 from sportstools.projections.models import Schedule
 from sportstools.projections.nflverse import NflverseError
@@ -2178,9 +2179,10 @@ def _no_title(
     """Why a league has no chance at the title to give, before its bracket is read.
 
     A team Sleeper has cut from a league that cuts a team each week is told so. Such a league
-    has no playoffs, and says when its last two teams play, from its `rosters` where they are
-    given: when they played, once its season is over as `why_over` reads it, Sleeper listing
-    it as complete included.
+    has no playoffs. Where it has no chance to be the last team left to give (`_last_team`),
+    as before its draft and once its season is over, it says when its last two teams play,
+    from its `rosters` where they are given: when they played, once its season is over as
+    `why_over` reads it, Sleeper listing it as complete included.
     """
     league, lineup = entry.league, entry.lineup
     if lineup is None:
@@ -2198,9 +2200,13 @@ def _no_title(
 
 
 def team_playoffs(context: Week, entry: LeagueLineup) -> TeamPlayoffs:
-    """The chance to win a league's title from this week, or why there is none."""
+    """The chance to win a league's title from this week, or why there is none. In a league
+    that cuts the lowest score each week, the chance to be the last team left in its place,
+    while it has one to give (`_last_team`)."""
     league, lineup = entry.league, entry.lineup
     cutting = _guillotine_rosters(context, league)
+    if cutting is not None and (last := _last_team(context, entry, cutting)) is not None:
+        return last
     skipped = _no_title(context, entry, cutting)
     first_week = league.settings.playoff_week_start
     if skipped is not None or lineup is None or not first_week:
@@ -2222,6 +2228,87 @@ def team_playoffs(context: Week, entry: LeagueLineup) -> TeamPlayoffs:
     if isinstance(race, str):
         return replace(_title(context, entry, roster, bracket, weeks), race_skipped=race)
     return replace(_title(context, entry, roster, bracket, weeks, race), race=race)
+
+
+def _last_team(
+    context: Week, entry: LeagueLineup, rosters: Sequence[Roster]
+) -> TeamPlayoffs | None:
+    """The chance to be the last team left, in a league in play that cuts the lowest score
+    each week, in place of the chance at the title. None where `_no_title` says why there is
+    none: you have no team, a best-ball league, whose lineups Sleeper sets, a league before its
+    draft or Sleeper listing it as complete, and a season over.
+
+    A team Sleeper has cut still sees the teams left. Once one team is left it has won the
+    league, which is said before the season reads as over. Each team's points so far are
+    Sleeper's, from its standings.
+    """
+    league = entry.league
+    if entry.lineup is None or league.settings.best_ball:
+        return None
+    # The teams left are counted only while the league is in play.
+    found = guillotine.cuts(league, rosters)
+    roster = find_roster(rosters, context.user.user_id)
+    if found is None or not found.members or roster is None:
+        return None
+    names = {
+        team: name
+        for team, name in team_names(context.client, league, rosters).items()
+        if team in found.members
+    }
+    points = {item.roster_id: _record(item).points for item in rosters if item.roster_id in names}
+    start = league.settings.start_week or 1
+    outlook = LastTeam(roster.roster_id, names, points, context.week, start)
+    if found.left == 1:
+        return TeamPlayoffs(entry, last_team=outlook)
+    if why_over(league, context.week, rosters) is not None:
+        return None
+    first, end = _cut_weeks(context, league, found)
+    survival = _guillotine(context, league, rosters, names, range(first, min(end, FINAL_WEEK) + 1))
+    return TeamPlayoffs(entry, last_team=replace(outlook, survival=survival))
+
+
+def _cut_weeks(context: Week, league: League, found: guillotine.Cuts) -> tuple[int, int]:
+    """The week of the next cut, which the chances to survive are from, and the week the
+    teams left would play the last two in, at one cut a week, in a league standing as `found`
+    says.
+
+    The next cut's week is Sleeper's week while that week's games are still to play, as the
+    chance to survive in `matchups` takes it, and the week after once they are over and the
+    count has its cut made, before Sleeper's week moves on. Before the league's first week it
+    is the league's first.
+    """
+    week = context.week
+    start = league.settings.start_week or 1
+    if week < start:
+        first = start
+    elif week < found.next_week and _played(context, week):
+        first = week + 1
+    else:
+        first = week
+    return first, first + found.left - 2
+
+
+def _guillotine(
+    context: Week,
+    league: League,
+    rosters: Sequence[Roster],
+    names: Mapping[int, str],
+    weeks: Iterable[int],
+) -> Survival:
+    """Each team left's chance to play in each of `weeks` and to be the last team left, in a
+    league that cuts the lowest score each week, from the week of the next cut, the first of
+    them.
+
+    `names` gives the teams left, by roster id. Each team's score in a week is as the playoffs
+    count it (`_LeagueWeeks`): Sleeper's week as each lineup is set, with the points so far,
+    and a later week with the lineup the start/sit engine would set, from the roster as it is
+    now. The first week's chance to survive is the exact one (`survival_chance`), which the
+    later chances rest on (`survival_odds`).
+    """
+    found = _LeagueWeeks(context, league, rosters, names)
+    played = [found.race_week(week, []) for week in weeks]
+    first = {team: survival_chance(played[0].scores, team) for team in names}
+    return survival_odds(played, first)
 
 
 def _title(  # noqa: PLR0913, PLR0917 - what `team_playoffs` has read, passed on whole

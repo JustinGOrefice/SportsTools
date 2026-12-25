@@ -9,9 +9,11 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from sportstools.lineup.confidence import SAME_GAME_LINK
+from sportstools.lineup.guillotine import CUT
 from sportstools.lineup.playoffs import FINAL_WEEK, MatchOdds, TitleOdds
 from sportstools.lineup.race import RUNS, RaceOdds, Record, SeededTitle, seeds
 from sportstools.lineup.report import percent
+from sportstools.lineup.survival import Survival
 from sportstools.places import COMMANDS, Places, capital
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.sleeper.lineup import LeagueLineup
@@ -98,6 +100,28 @@ def race_no_games(week: int) -> str:
     return f"Sleeper does not pair every team in week {week}, {LEFT_OUT}"
 
 
+# The words for a league that cuts the lowest score each week, where the chance to be the last
+# team left takes the place of the chance at the title.
+YOU_LAST = "Your team is the last one left: it has won the league."
+LAST_TEAM_HEADER = ("Team", "Points")
+# A week counted before Sleeper's week moves on to it, as after a cut, before the next week.
+ADVISED_FIRST = (
+    "Until Sleeper's week moves on to it, each team counts in it with the lineup the start/sit "
+    "engine would set, as in the weeks after it."
+)
+LAST_TEAM_HOW = (
+    "In a league that cuts the lowest score each week, the chance to survive the next cut is "
+    f"worked out exactly, as for the matchup. The weeks after it are played out {RUNS:,} "
+    "times from a fixed seed, cutting the lowest score each week, with a tie broken at random. "
+    "The chance to be the last team left is the chance to survive the next cut times the share "
+    "of the runs in which the team survives it that end with it as the last team. One team is "
+    "taken to be cut each week. A later week counts every team, yours included, with the "
+    "lineup the start/sit engine would set from its roster as it is now, with today's injury "
+    "statuses, and the players a cut team leaves on waivers count for no team. A team is shown "
+    "at 0% or 100% only when that is settled."
+)
+
+
 _HOW = (
     "The chance to make the playoffs plays out the regular season's games left "
     f"{RUNS:,} times, with each team's score in a week as below, and ranks the teams by "
@@ -120,10 +144,13 @@ _HOW = (
 )
 
 
-def _notes(places: Places) -> tuple[str, ...]:
-    """The notes, with the backtest named as `places` names it: a command, or a page."""
+def _notes(places: Places, *, title: bool = True, last_team: bool = False) -> tuple[str, ...]:
+    """The notes, with the backtest named as `places` names it: a command, or a page. How the
+    chance at the title is worked out unless no league has one to give, `title` False, and how
+    the chance to be the last team left is where a league has one, `last_team`."""
     return (
-        *_HOW,
+        *(_HOW if title else ()),
+        *((LAST_TEAM_HOW,) if last_team else ()),
         f"These figures are estimates. {capital(places.backtest)} checks the start/sit calls "
         "against past seasons, and not this chance.",
     )
@@ -190,15 +217,58 @@ class PlayoffRace:
 
 
 @dataclass(frozen=True)
+class LastTeam:
+    """The chance to be the last team left, in a league that cuts the lowest score each week,
+    in place of the chance at the title."""
+
+    # Your team's roster id, and every team left by roster id, yours not among them once
+    # Sleeper has cut it.
+    mine: int
+    names: Mapping[int, str]
+    # Each team left's points so far, from Sleeper's standings.
+    points: Mapping[int, float]
+    # Sleeper's week, and the league's first week.
+    week: int
+    start: int
+    # Each team's chance to play in each week to come and to be the last team left, from the
+    # week of the next cut. None once one team is left: it has won the league.
+    survival: Survival | None = None
+
+    @property
+    def cut(self) -> bool:
+        """Whether Sleeper has cut your team."""
+        return self.mine not in self.names
+
+    @property
+    def teams(self) -> int:
+        """How many teams are left."""
+        return len(self.names)
+
+    @property
+    def first(self) -> int:
+        """The week of the next cut, which the chances are from."""
+        return self.survival.weeks[0] if self.survival is not None else self.week
+
+    @property
+    def end(self) -> int:
+        """The week the last two teams play, at one cut a week, which may be after week 17."""
+        return self.first + self.teams - 2
+
+
+@dataclass(frozen=True)
 class TeamPlayoffs:
     entry: LeagueLineup
     outlook: PlayoffOutlook | None = None
-    # Why there is no chance at the title to give. None when there is one.
+    # Why there is no chance at the title to give. None when there is one, and when
+    # `last_team` is given in its place.
     skipped: str | None = None
     # The chance to make the playoffs, while the regular season has games left.
     race: PlayoffRace | None = None
     # Why there is no chance to make the playoffs to give, when the season has games left.
     race_skipped: str | None = None
+    # In a league that cuts the lowest score each week, the chance to be the last team left, in
+    # place of `outlook`. None otherwise, and when `skipped` says why there is none.
+    last_team: LastTeam | None = None
 
 
 @dataclass(frozen=True)
@@ -446,6 +516,125 @@ def race_table(race: PlayoffRace) -> list[str]:
     return lines
 
 
+def won(outlook: LastTeam) -> str:
+    """Who has won a league that cuts the lowest score each week: the one team left."""
+    winner = next(iter(outlook.names))
+    if winner == outlook.mine:
+        return YOU_LAST
+    return f"{outlook.names[winner]} is the last team left: it has won the league."
+
+
+def last_team_headline(outlook: LastTeam) -> list[str]:
+    """Your chance to be the last team left and to survive the next cut, and how many teams
+    are left and when the last two play. A team Sleeper has cut is told so, in place of its
+    chances. Once one team is left, who has won the league."""
+    lines = [CUT] if outlook.cut else []
+    survival = outlook.survival
+    if survival is None:
+        return [*lines, won(outlook)]
+    left = f"{outlook.teams} teams are left and one is cut each week"
+    left += "." if survival.last is None else f", so the last two play in week {outlook.end}."
+    if outlook.cut:
+        return [*lines, left]
+    mine = outlook.mine
+    survive = f"Chance to survive week {outlook.first}'s cut: {chance_text(survival.first[mine])}."
+    if survival.last is None:
+        return [f"{survive} {left}"]
+    return [
+        f"Chance to be the last team left: {chance_text(survival.last[mine])}.",
+        f"{survive} {left}",
+    ]
+
+
+def last_team_line(outlook: LastTeam) -> list[str]:
+    """The digest's part for a league that cuts the lowest score each week: the chance to be
+    the last team left, or that your team has won the league. Nothing for a team Sleeper has
+    cut, whose line says so already, nor where the chance to be the last team left is left
+    out, since the chance to survive the week's cut is the matchup's."""
+    if outlook.cut or (outlook.survival is not None and outlook.survival.last is None):
+        return []
+    return last_team_headline(outlook)[:1]
+
+
+def last_team_lead(outlook: LastTeam) -> str:
+    """The line that leads into the table of the teams left."""
+    lead = f"Each team left, with its points so far and its chance to survive week {outlook.first}"
+    if outlook.survival is not None and outlook.survival.last is None:
+        return f"{lead}'s cut:"
+    return f"{lead}'s cut and to be the last team left:"
+
+
+def last_team_header(outlook: LastTeam) -> tuple[str, ...]:
+    header = (*LAST_TEAM_HEADER, f"Week {outlook.first}")
+    if outlook.survival is not None and outlook.survival.last is None:
+        return header
+    return (*header, "Last left")
+
+
+def last_team_rows(outlook: LastTeam) -> list[tuple[str, ...]]:
+    """Every team left, the likeliest to be the last first, in the order of
+    `last_team_header`: its name, yours marked, its points so far, and its chances to survive
+    the next cut and to be the last team left as text. None once one team is left."""
+    survival = outlook.survival
+    if survival is None:
+        return []
+    last = survival.last or {}
+    teams = sorted(
+        outlook.names,
+        key=lambda team: (
+            -last.get(team, 0.0),
+            -survival.first[team],
+            -outlook.points.get(team, 0.0),
+            team,
+        ),
+    )
+    rows: list[tuple[str, ...]] = []
+    for team in teams:
+        name = outlook.names[team] + (" (you)" if team == outlook.mine else "")
+        row = (name, f"{outlook.points.get(team, 0.0):.2f}", chance_text(survival.first[team]))
+        rows.append(row if survival.last is None else (*row, chance_text(last[team])))
+    return rows
+
+
+def last_team_table(outlook: LastTeam) -> list[str]:
+    """The rows of `last_team_rows` under their header, lined up for the terminal."""
+    rows = last_team_rows(outlook)
+    if not rows:
+        return []
+    widths = (10, 9, 11)
+    lines = []
+    for name, *cells in [last_team_header(outlook), *rows]:
+        figures = "".join(f"{cell:>{width}}" for cell, width in zip(cells, widths, strict=False))
+        lines.append(f"{name:<{NAME_WIDTH}}{figures}")
+    return lines
+
+
+def last_team_cautions(outlook: LastTeam) -> list[str]:
+    """What the chance to be the last team left rests on or leaves out, for this league."""
+    survival = outlook.survival
+    if survival is None:
+        return []
+    lines = []
+    first = outlook.first
+    if first > outlook.week and outlook.week < outlook.start:
+        lines.append(
+            f"This league's first week is week {first}, and no team is cut before it, so the "
+            f"chances are from that week. {ADVISED_FIRST}"
+        )
+    elif first > outlook.week:
+        lines.append(
+            f"Sleeper has made week {first - 1}'s cut, so the chances are from week {first}. "
+            f"{ADVISED_FIRST}"
+        )
+    if survival.last is None:
+        lines.append(
+            f"At one cut a week the {outlook.teams} teams left would play after week "
+            f"{FINAL_WEEK}, and no week after week {FINAL_WEEK} counts in a league without "
+            "playoffs, so the chance to be the last team left is left out."
+        )
+    return lines
+
+
 def cautions(outlook: PlayoffOutlook) -> list[str]:
     """What the figures for this league rest on, beyond the notes."""
     odds = outlook.odds
@@ -470,11 +659,24 @@ def cautions(outlook: PlayoffOutlook) -> list[str]:
     return lines
 
 
+def _text_last_team(title: str, outlook: LastTeam) -> str:
+    """A league that cuts the lowest score each week: the chance to be the last team left."""
+    lines = [title, *(f"  {line}" for line in last_team_headline(outlook))]
+    rows = last_team_table(outlook)
+    if rows:
+        lines.append(f"  {last_team_lead(outlook)}")
+        lines += [f"    {row}" for row in rows]
+    lines += [f"  {line}" for line in last_team_cautions(outlook)]
+    return "\n".join(lines)
+
+
 def _text_team(team: TeamPlayoffs) -> str:
     league, lineup = team.entry.league, team.entry.lineup
     title = f"{league.name} ({league.season})"
     if lineup is not None:
         title += f": {lineup.team_name}"
+    if team.last_team is not None:
+        return _text_last_team(title, team.last_team)
     lines = [title]
     race = team.race
     if race is not None:
@@ -501,8 +703,17 @@ def _text_team(team: TeamPlayoffs) -> str:
 
 
 def notes(report: PlayoffsReport, places: Places) -> list[str]:
+    """The report's notes: how the chance at the title is worked out unless every league
+    gives the chance to be the last team left in its place, and how that one is where any
+    league gives it."""
     source = [report.source_note] if report.source_note else []
-    return [*_notes(places), *source, *report.season_notes, ATTRIBUTION]
+    last = [team.last_team for team in report.teams if team.last_team is not None]
+    shown = _notes(
+        places,
+        title=not last or len(last) < len(report.teams),
+        last_team=any(outlook.survival is not None for outlook in last),
+    )
+    return [*shown, *source, *report.season_notes, ATTRIBUTION]
 
 
 def heading(report: PlayoffsReport) -> str:
