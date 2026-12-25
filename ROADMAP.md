@@ -1950,14 +1950,18 @@ and was tested with made-up leagues only. Each choice in it is Claude's:
   points a bid is set against count at the weights too, so a chance shared by every week
   scales the gain and the cover and leaves the chance and the bid as they are. The checks
   that a move adds nothing in a week stay unweighted, since a weight shared by a week's
-  figures changes no comparison within it. A drop among players who cost nothing goes by
-  their points at the weights.
+  figures changes no comparison within it. So does the chance that a pickup who would only
+  sit adds points, from each week's chance that a starter misses, as a shared weight leaves
+  any other move's chance as it is, except that a week counting nothing, as one no team left
+  plays, is left out of it: nobody who misses that week costs the team anything. A drop among
+  players who cost nothing goes by their points at the weights.
 - `waivers` and `values` count your team's chances, for every player, other teams' and free
   agents included, so a value is what a player is worth to your team, and the replacement
   level comes from the weighted points. A trade counts each team at its own chance: its
   lineups, the player it drops and the pickup for a spot it frees. A trade's values count
-  your chances, as `values` does. A trade's or a pickup's own effect on a team's chance to
-  survive is not counted.
+  your chances, as `values` does, and its notes say a value is what a player is worth to
+  your team, not to any team in the league, as they say elsewhere. A trade's or a pickup's
+  own effect on a team's chance to survive is not counted.
 - Each week's reason in the waiver targets and in a trade gives what the week counts for,
   where that reads differently to a tenth of a point: "At the 7% chance your team is still
   in then, it counts +0.0.", so the reasons still add up to the total. A line on cover for
@@ -1965,10 +1969,12 @@ and was tested with made-up leagues only. Each choice in it is Claude's:
   targets end with "This league cuts the lowest score each week, so each week after week 15
   counts at the chance your team is still in then: 81% in week 16 and 63% in week 17.",
   naming up to three weeks and giving a range past that, or one chance where every week's
-  reads alike. It goes through the note a keeper or dynasty league has, so the HTML page and
-  the web app show it, and no move shows none. `values` adds it to its lead, with "Every
-  player counts at your team's chance, so a value is what he is worth to you.", and a trade
-  gives both teams' chances after who changes hands.
+  reads alike. A chance that is settled reads 0% or 100%, as on the playoffs page, so a week
+  no team left plays reads "0% in week 17", not "<1%", which says a chance is left. It goes
+  through the note a keeper or dynasty league has, so the HTML page and the web app show it,
+  and no move shows none. `values` adds it to its lead, with "Every player counts at your
+  team's chance, so a value is what he is worth to you.", and a trade gives both teams'
+  chances after who changes hands.
 - Every week counts in full in a best-ball league, which `playoffs` gives no chances for
   until the fifth part, in the week the last two teams play, since no week after the next
   cut's is left, once the season is over, and while Sleeper has yet to make a cut whose week

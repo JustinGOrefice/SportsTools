@@ -1687,7 +1687,34 @@ def test_a_week_that_counts_for_nothing_adds_nothing() -> None:
     assert target.weeks[2].cover > 0
     assert target.reasons[2] == (
         "Week 17: starts at WR for a projected 15.0 points, and Starter leaves your lineup "
-        "(+3.0). At the <1% chance your team is still in then, it counts +0.0."
+        "(+3.0). At the 0% chance your team is still in then, it counts +0.0."
+    )
+
+
+def test_a_pickup_who_would_only_sit_adds_nothing_through_a_week_that_counts_nothing() -> None:
+    """`test_a_pickup_who_would_only_sit_is_worth_his_cover_for_a_starter_who_misses`'s team,
+    with week 17 counting nothing, as a week no team left plays: Starter missing it adds
+    nothing, so the chance that the move adds points is week 16's alone."""
+    starter, spare = player("Starter", "RB", 10.0), player("Spare", "RB", 6.0)
+    each = [starter, spare]
+
+    def chance(weights: dict[int, float]) -> float:
+        advice = find_targets(
+            one_back_team(starter),
+            ["Spare"],
+            weeks(each, each, each),
+            BEFORE,
+            open_spots=1,
+            weights=weights,
+        )
+        assert targets(advice) == [("Spare", None)]
+        return advice.targets[0].chance
+
+    beats = chance_to_outscore(6.0, 5.0, 0.0, 0.0)
+    assert chance({17: 0.0}) == pytest.approx(0.055 * beats)
+    # A week that counts for something still counts its chance in full.
+    assert chance({16: 0.5, 17: 0.2}) == pytest.approx(
+        1 - (1 - 0.055 * beats) * (1 - 0.087 * beats)
     )
 
 
@@ -1727,6 +1754,22 @@ def test_each_week_s_reason_gives_what_it_counts_for_and_they_add_up_to_the_tota
 
 def test_a_week_s_reason_leaves_out_a_weight_that_changes_nothing_to_a_tenth() -> None:
     assert still_in(0.999, 3.0, 2.997) == ""
+    # A settled chance reads as the playoffs page gives it, and a near one as it hedges it.
+    assert still_in(0.0, 3.0, 0.0) == (
+        " At the 0% chance your team is still in then, it counts +0.0."
+    )
+    assert still_in(0.001, 3.0, 0.003) == (
+        " At the <1% chance your team is still in then, it counts +0.0."
+    )
+
+
+def test_a_loss_that_counts_for_less_than_a_twentieth_of_a_point_reads_as_nothing() -> None:
+    # A week that loses 0.4 points counts 0.03 of them at a 7% chance: +0.0, never -0.0.
+    assert still_in(0.07, -0.4, -0.4 * 0.07, "their team is") == (
+        " At the 7% chance their team is still in then, it counts +0.0."
+    )
+    # A loss that reads as nothing either way says nothing more.
+    assert still_in(0.5, -0.04, -0.02) == ""
     assert still_in(0.4, -5.0, -2.0, "their team is") == (
         " At the 40% chance their team is still in then, it counts -2.0."
     )

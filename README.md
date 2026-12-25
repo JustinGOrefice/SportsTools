@@ -1951,7 +1951,9 @@ Synthetic League (2026), week 15: Synthetic Squad
   his points this week go to is not known here.
 - **Value** is each player's value above a replacement player, from `sportstools values`:
   what he is worth to any team in the league, whatever its roster. The points above are
-  what the players are worth to these two teams, which is why the two can differ.
+  what the players are worth to these two teams, which is why the two can differ. In a
+  [guillotine league](#guillotine-leagues) a value counts your team's chance to still be in
+  each week, as `values` does, so it is what he is worth to your team, and the notes say so.
 - **In a dynasty league** the trade also counts what the players and any rookie picks are
   worth after this season: those got and picked up, less those given and dropped. The values
   gain `Later`

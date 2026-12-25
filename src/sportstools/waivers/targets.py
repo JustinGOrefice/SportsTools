@@ -79,6 +79,7 @@ from sportstools.lineup.advice import (
 from sportstools.lineup.confidence import chance_to_outscore, is_coin_flip
 from sportstools.lineup.guillotine import CUT, lineup_in_league
 from sportstools.lineup.playoffs import FINAL_WEEK
+from sportstools.lineup.playoffs_report import chance_text
 from sportstools.lineup.report import percent
 from sportstools.projections.models import Schedule
 from sportstools.projections.outlook import SHORT_TERM, PlayerOutlook
@@ -705,9 +706,17 @@ def _only_cover(weeks: Iterable[WeekGain]) -> bool:
 
 def _any_miss(weeks: Iterable[WeekGain]) -> float:
     """The chance that the move adds points in some week through a starter who misses,
-    each absence taken alone."""
+    each absence taken alone.
+
+    A week that counts for nothing, as one no team left plays in a league that cuts a team
+    each week, adds nothing whoever misses it, so its absences are left out. Any other week's
+    weight leaves its chance as it is, as a weight shared by every week leaves the chance of
+    any other move: what the move adds there still counts for something.
+    """
     none = 1.0
     for week in weeks:
+        if week.weight <= 0:
+            continue
         for chance in week.misses:
             none *= 1.0 - chance
     return 1.0 - none
@@ -1567,10 +1576,18 @@ def _week_change(week: WeekGain, drop: Candidate | None) -> str | None:
 def still_in(weight: float, points: float, counted: float, whose: str = "your team is") -> str:
     """What a week's `points` count for at its `weight`, the chance that the team is still in
     then, as " At the 81% chance your team is still in then, it counts +2.4.", or nothing
-    where the two read the same to a tenth of a point."""
-    if f"{counted:+.1f}" == f"{points:+.1f}":
+    where the two read the same to a tenth of a point. A chance that is settled reads 0% or
+    100%, as on the playoffs page (`chance_text`), and a figure that rounds to nothing reads
+    +0.0, never -0.0."""
+    shown = _tenths(counted)
+    if shown == _tenths(points):
         return ""
-    return f" At the {percent(weight)} chance {whose} still in then, it counts {counted:+.1f}."
+    return f" At the {chance_text(weight)} chance {whose} still in then, it counts {shown}."
+
+
+def _tenths(amount: float) -> str:
+    """An amount to a tenth of a point, with its sign: +0.0 where it rounds to nothing."""
+    return f"{round(amount, 1) + 0.0:+.1f}"
 
 
 @dataclass(frozen=True)

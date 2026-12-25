@@ -67,6 +67,22 @@ _COVER = (
     "players are not projected, so neither counts as cover."
 )
 
+_VALUE = (
+    "Value is a player's expected points over the weeks shown above a replacement player's, "
+    "as `sportstools values` gives it: what he is worth to any team in the league, whatever "
+    "its roster. The trade's points are what the players are worth to these two teams."
+)
+
+# The same in a league that cuts a team each week, where `values` counts each week after the
+# next cut's at your team's chance to still be in then, so a value is what a player is worth
+# to you.
+_VALUE_TO_YOU = (
+    "Value is a player's expected points over the weeks shown above a replacement player's, "
+    "as `sportstools values` gives it: what he is worth to your team, whatever its roster, "
+    "with each week after the next cut's at your team's chance to still be in then. The "
+    "trade's points are what the players are worth to these two teams, each at its own chance."
+)
+
 _HOW = (
     "A trade's points are the expected points it adds to a team's best lineup over the weeks "
     "shown, each week's lineup set as the start/sit engine would set it, against the team as "
@@ -77,9 +93,7 @@ _HOW = (
     "The percentage is the probability that the trade adds points to a team's lineups. "
     f"Within {_MARGIN_POINTS} of 50% it is too close to call.",
     _COVER,
-    "Value is a player's expected points over the weeks shown above a replacement player's, "
-    "as `sportstools values` gives it: what he is worth to any team in the league, whatever "
-    "its roster. The trade's points are what the players are worth to these two teams.",
+    _VALUE,
     "A player on a reserve or taxi list counts in no lineup. One who changes hands goes on the "
     "same list at his new team if it has room there, and on its bench if not.",
     _LEFT_OUT,
@@ -513,6 +527,9 @@ def notes_for(report: TradeReport, places: Places) -> list[str]:
         how = ended_note(analysis.ended, analysis.later_cap)
         return [how, *extra, _LEFT_OUT, estimates_note(places)]
     notes = list(_notes(places))
+    if analysis.weights is not None and later_chances(analysis.weights[0], analysis.weeks):
+        # The values count your team's chance, so they are not the same for every team.
+        notes[notes.index(_VALUE)] = _VALUE_TO_YOU
     notes[3:3] = extra
     if analysis.counts_later:
         notes.insert(3, dynasty_note(analysis.later_cap))

@@ -23,6 +23,7 @@ from sportstools.projections.models import Dataset
 from sportstools.projections.outlook import PlayerOutlook, Projector
 from sportstools.projections.sources import BASELINE
 from sportstools.sleeper.models import League, Player, Roster
+from sportstools.waivers.report import league_note
 from tests.api.builders import ReviewRecorder, make_client, make_engine, make_settings
 from tests.fakes import LEAGUE_ID, FakeSleeper, log, roster_json, set_week, standard_sleeper
 from tests.test_cli_last_team import last_team_dataset
@@ -203,7 +204,9 @@ def test_a_trade_counts_each_team_s_weeks_at_its_own_chance(
         ),
     ]
     # The values count your chances: Rush Carrier's 4.9 a week at 7% after week 15, not at
-    # the rival's 98% and 62%.
+    # the rival's 98% and 62%. So a value is what a player is worth to you, as the notes say.
+    assert "as `sportstools values` gives it: what he is worth to your team, whatever" in out
+    assert "what he is worth to any team in the league" not in out
     table = sides.index("  Value above a replacement player                    Value")
     assert sides[table + 1 : table + 4] == [
         "    Give   Rush Carrier (RB, DAL)                      +5.6",
@@ -241,7 +244,8 @@ def test_a_week_the_count_runs_past_the_league_s_end_counts_nothing(tmp_path: Pa
     engine = make_engine(ReviewRecorder(sleeper, spare_dataset()), make_settings(tmp_path))
 
     last = engine.playoffs(LEAGUE_ID).teams[0].last_team
-    advice = engine.waivers(LEAGUE_ID).report.teams[0].advice
+    team = engine.waivers(LEAGUE_ID).report.teams[0]
+    advice = team.advice
 
     assert last is not None
     assert last.survival is not None
@@ -249,6 +253,11 @@ def test_a_week_the_count_runs_past_the_league_s_end_counts_nothing(tmp_path: Pa
     assert advice is not None
     assert advice.weeks == (15, 16, 17)
     assert advice.weights == {15: 1.0, 16: last.survival.alive[last.mine][16], 17: 0.0}
+    # No team is in in week 17, which reads as settled, as the playoffs page gives it.
+    assert league_note(team.entry.league, advice) == (
+        "This league cuts the lowest score each week, so each week after week 15 counts at the "
+        "chance your team is still in then: 7% in week 16 and 0% in week 17."
+    )
 
 
 def test_while_sleeper_has_yet_to_make_a_cut_every_week_counts_in_full(tmp_path: Path) -> None:
@@ -340,6 +349,30 @@ def test_waivers_run_the_projections_once_for_each_week(
     capsys.readouterr()
     assert [week for week, _ in runs] == [15, 16, 17]
     assert {"201", "202", "601"} <= set(runs[0][1])
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [("values",), ("trade", "--give", "Rush", "--get", "Rival Back")],
+    ids=["values", "trade"],
+)
+def test_values_and_trades_run_the_projections_once_for_each_week(
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    argv: tuple[str, ...],
+) -> None:
+    """The chance to still be in each week comes from the values' own runs of every player
+    the league could start, every team's players among them."""
+    runs = counting(monkeypatch)
+    fake = cutting_league(standard_sleeper())
+
+    code = run(fake, settings, *argv, dataset=last_team_dataset())
+
+    capsys.readouterr()
+    assert code == 0
+    assert [week for week, _ in runs] == [15, 16, 17]
+    assert {"102", "201", "202"} <= set(runs[0][1])
 
 
 def test_a_starter_sleeper_lists_off_every_roster_is_projected_on_his_own(

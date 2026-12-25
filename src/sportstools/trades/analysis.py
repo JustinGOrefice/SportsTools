@@ -54,7 +54,8 @@ a spot a trade frees counts for nothing: between seasons it is room for a rookie
 signed later.
 
 Each player's value above a replacement player is given as well: what he is worth to any
-team in the league, whatever its roster.
+team in the league, whatever its roster, or in a league that cuts a team each week, to your
+team, at its chance to still be in each week, as `values` counts it.
 
 In a dynasty league rookie picks can be traded beside players, or on their own
 (`values/picks.py`). A pick counts only in what a trade adds after this season. It takes no
