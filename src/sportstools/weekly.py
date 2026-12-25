@@ -1599,7 +1599,8 @@ def team_matchup(  # noqa: PLR0911 - one return for each reason there is no chan
 
     A league that cuts the lowest score each week has no game to win against one team, so
     while its season is on, the chance to survive the week's cut takes the place of the chance
-    to win (`_survival`).
+    to win (`_survival`). A week with no cut to survive says why (`_no_cut`), even once every
+    game of it has kicked off, as when Sleeper has made its cut.
     """
     league, lineup = entry.league, entry.lineup
     skipped = _no_matchup(entry, best_ball=not starters_only)
@@ -1616,7 +1617,8 @@ def team_matchup(  # noqa: PLR0911 - one return for each reason there is no chan
     if to_skip and not in_playoffs(league, context.week) and not over:
         # Before the playoffs no lineup is idle by start/sit's rule and no round lasts two
         # weeks, so nothing more is read.
-        return TeamMatchup(entry, skipped=matchup_report.LOCKED)
+        locked_out = _cut_reason(context, league, cutting) or matchup_report.LOCKED
+        return TeamMatchup(entry, skipped=locked_out)
     rosters = _rosters(context, league, cutting)
     roster = find_roster(rosters, context.user.user_id)
     sides = context.client.matchups(league.league_id, context.week)
@@ -1699,23 +1701,36 @@ def _no_game_to_win(
     return None
 
 
+def _cut_reason(context: Week, league: League, rosters: Sequence[Roster] | None) -> str | None:
+    """Why a league that cuts the lowest score each week, with the `rosters` read for it, has
+    no chance to survive to give for the week looked at, as `_no_cut` says. None in any other
+    league, whose `rosters` are None, and in a week that has a chance to give."""
+    found = guillotine.cuts(league, rosters) if rosters is not None else None
+    return None if found is None else _no_cut(context, league, found)
+
+
 def _no_cut(context: Week, league: League, found: guillotine.Cuts) -> str | None:
     """Why a league that cuts the lowest score each week, standing as `found` says, has no
     chance to survive to give for the week looked at: the week is before the league's first,
     its games are over and its cut has been made, or it comes after the next cut while the
-    week before it still has games to play, so the teams left in it are not known yet.
+    teams left in it are not known yet. They are not known while the week before it still has
+    games to play, nor, once a team has been cut, while the next cut's games are over and
+    Sleeper has yet to make it, since one team is taken to be cut each week.
 
-    None for the week of the next cut, and for a later week whose week before is over, in
-    which no team has been cut since then, as before a first cut that comes after the
-    league's first week. None too for a week before the next cut that is still to play, as
-    the count gives after a week with two cuts: the teams left play it.
+    None for the week of the next cut, and for a later week whose week before is over before
+    any team has been cut, as before a first cut that comes after the league's first week.
+    None too for a week before the next cut that is still to play, as the count gives after a
+    week with two cuts: the teams left play it.
     """
     week = context.week
     first = league.settings.start_week or 1
     if week < first:
         return matchup_report.not_started(first)
-    if week > found.next_week and not _played(context, week - 1):
-        return matchup_report.later_cut(week, found.next_week)
+    if week > found.next_week:
+        if found.left < found.teams and _played(context, found.next_week):
+            return matchup_report.cut_to_come(week, found.next_week)
+        if not _played(context, week - 1):
+            return matchup_report.later_cut(week, found.next_week)
     if week < found.next_week and _played(context, week):
         return matchup_report.cut_done(week, found.next_week)
     return None

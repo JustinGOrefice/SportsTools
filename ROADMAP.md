@@ -1838,12 +1838,16 @@ with made-up leagues only. Each choice in it is Claude's:
 - When Sleeper still pairs your team with another, the report names that team and says the
   game is left out.
 - The chance is for the week of the next cut. A later week says the teams left then are not
-  known yet, while the week before it still has games to play. Once that week is over, as in a
-  league whose first cut comes after its first week, the teams with players are the teams
-  left, and the chance is given. A week before the next cut whose games are over, with your
-  team still in, says that Sleeper has made its cut and names the next. One still to play, as
-  the count can give after a week with two cuts, gets the chance, since the teams left play
-  it. A week before the league's first says that no team is cut before it.
+  known yet while the week before it still has games to play. Once a team has been cut, it
+  says so too while the next cut's games are over and Sleeper has yet to make it, since one
+  team is taken to be cut each week: "Week 15's games are over, and Sleeper has yet to make
+  its cut, so the teams left in week 16 are not known yet." Before any team has been cut, once
+  the week before is over, as in a league whose first cut comes after its first week, the
+  teams with players are the teams left, and the chance is given. A week before the next cut
+  whose games are over, with your team still in, says that Sleeper has made its cut and names
+  the next, in place of saying that every game of it has kicked off. One still to play, as the
+  count can give after a week with two cuts, gets the chance, since the teams left play it. A
+  week before the league's first says that no team is cut before it.
 - A best-ball league that cuts the lowest score each week gets no chance to survive, and the
   report says so, since Sleeper sets its lineups; best-ball guillotine leagues are the fifth
   part.

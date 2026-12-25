@@ -153,9 +153,9 @@ def test_start_sit_and_its_page_tell_a_cut_team_so(
 LATE_CUT_WEEK_16 = {
     "start-sit": "Recommended lineup",
     "alerts": "Lineup alerts for week 16 of 2026",
-    # The one cut, in week 4, leaves the next for week 5, and week 15 is still to play, so
-    # the teams left in week 16 are not known.
-    "matchups": matchup_report.later_cut(16, 5),
+    # The one cut, in week 4, leaves the next for week 5, whose games are over, so at one
+    # cut a week the teams left in week 16 are not known until Sleeper makes it.
+    "matchups": matchup_report.cut_to_come(16, 5),
     "waivers": "Waiver targets for weeks 16 to 17",
     "values": "Values for weeks 16 to 17, with the 15 teams left.",
     "playoffs": "At one cut a week its last two teams would play after week 17",
@@ -208,8 +208,9 @@ def test_after_a_late_first_cut_the_moves_count_the_weeks_the_teams_left_play(
 def test_matchups_are_left_to_sleeper_once_a_week_still_counted_has_kicked_off(
     settings: Settings, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Week 16 of the league whose first cut came in week 4, the night after its games, is
-    still one of its weeks, so the matchup is locked and not over."""
+    """Week 16 of a league whose first cut came in week 15, the night after its games, is
+    still one of its weeks, so the matchup is locked and not over. By the settings alone the
+    league would be over after week 15."""
     dataset = waiver_dataset()
     kicked_off = max(
         found.kickoff
@@ -217,7 +218,7 @@ def test_matchups_are_left_to_sleeper_once_a_week_still_counted_has_kicked_off(
         if found.week == 16 and found.kickoff is not None
     )
     monkeypatch.setattr(cli, "current_time", lambda: kicked_off + timedelta(hours=5))
-    fake = cutting(waiver_sleeper(), 15, last_chopped_leg=4)
+    fake = cutting(waiver_sleeper(), 15, last_chopped_leg=15)
     set_week(fake, 16)
 
     assert run(fake, settings, "matchups", dataset=dataset) == 0

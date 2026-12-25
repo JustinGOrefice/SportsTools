@@ -23,6 +23,7 @@ from sportstools.lineup.matchup_report import (
     SURVIVAL_HOW,
     SURVIVE_BEST_ALREADY,
     cut_done,
+    cut_to_come,
     later_cut,
     not_started,
 )
@@ -332,6 +333,38 @@ def test_the_teams_left_after_the_next_cut_are_not_known_yet(
     assert later_cut(16, 15) == (
         "This league cuts a team each week, so the teams left in week 16 are not known yet. "
         "The chance to survive is given for week 15."
+    )
+
+
+def test_matchups_after_sleeper_has_made_the_week_s_cut_say_so(
+    settings: Settings, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Week 15's cut has left three teams, and Sleeper's week has not moved on. Every game of
+    the week has kicked off, but the reason comes first."""
+    monkeypatch.setattr(cli, "current_time", lambda: SUNDAY_NIGHT + timedelta(days=2))
+    fake = cutting_league(standard_sleeper(), last_chopped_leg=15, left=3)
+
+    assert run(fake, settings, "matchups") == 0
+
+    assert section(capsys.readouterr().out)[1:] == [f"  {cut_done(15, 16)}"]
+
+
+def test_the_teams_left_after_a_cut_sleeper_has_yet_to_make_are_not_known_yet(
+    settings: Settings, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Week 15's games are over and Sleeper has yet to cut its lowest score, so one of the four
+    teams with players now will not play week 16."""
+    monkeypatch.setattr(cli, "current_time", lambda: SUNDAY_NIGHT + timedelta(days=2))
+    fake = cutting_league(standard_sleeper())
+    fake.routes[f"/league/{LEAGUE_ID}/matchups/16"] = fake.routes[WEEK_15]
+
+    assert run(fake, settings, "matchups", "--week", "16") == 0
+
+    out = capsys.readouterr().out
+    assert f"Synthetic League (2026), week 16: Synthetic Squad\n  {cut_to_come(16, 15)}\n" in out
+    assert cut_to_come(16, 15) == (
+        "Week 15's games are over, and Sleeper has yet to make its cut, so the teams left in "
+        "week 16 are not known yet."
     )
 
 
