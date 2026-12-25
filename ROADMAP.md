@@ -1386,9 +1386,9 @@ won't last:
   seasons until week 1.
 - **B. Keep the list as now,** as a plan for when moves open again.
 
-The owner answered A. That answer replaces the first question, so the stashes keep the rule
-they had: each move has to add at least 17 points with the moves above it made. What was
-built:
+The owner answered A. The first question was not answered, and the question asked again took
+its place. The stashes keep the rule they had, that each move has to add at least 17 points
+with the moves above it made; the owner was not asked about that again. What was built:
 
 - Once a league's championship is over, `waivers` and the Waivers tab suggest no move in it,
   whatever kind of league it is. They say that Sleeper does not carry a move made before the
@@ -1421,7 +1421,8 @@ built:
   says that between seasons "only Custom Daily Waivers apply", and the API does not document
   those settings.
 
-Claude chose these details: reading Sleeper's league status "complete" as a championship that
+Claude chose these details: keeping the stashes' rule of 17 points a move, which the first
+question asked about; reading Sleeper's league status "complete" as a championship that
 is over, which values and trades do not do; saying it of every kind of league; looking for a
 renewed league in the NFL's last weeks for waivers only, once a championship is counted as
 over; taking `offseason_adds` 0 as closed and any other value as unknown, on one league's
