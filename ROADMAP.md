@@ -1587,14 +1587,12 @@ Claude's choice:
   to win its matchup.
 - The reviews grade each league on its own weeks up to its last: the lineups, the draft, the
   trades and the waiver moves. They read no matchup or transaction Sleeper lists under a later
-  week, but for the waiver claims it lists under the week after the last that were settled in
-  the same run as a claim listed by then, since Sleeper can list some bids of one run under the
-  week after the rest. So a claim of a run Sleeper lists wholly after the last week is not among
-  the league's claims, and a claim of the last week's run keeps its next bid. Until then
-  they graded every finished NFL week, week 18 and the weeks after a league's playoffs among
-  them, in a league whose playoffs end in week 16 or earlier too. A review is headed with the
-  weeks that count in at least one league, and a league whose last week comes before the
-  review's last says from when nothing is graded in it. `review --week` and the Review page say
+  week, so a claim Sleeper lists after the last week is not among the league's claims. Until
+  then they graded every finished NFL week, week 18 and the weeks after a league's playoffs
+  among them, in a league whose playoffs end in week 16 or earlier too. A review is headed with
+  the weeks that count in at least one league, and in the draft, trade and waiver reviews a
+  league whose last week comes before the review's last says from when nothing is graded in
+  it. `review --week` and the Review page say
   why a week after a league's last has nothing to review, and the page lists a league's weeks
   only up to its last.
 - Left as they were: a dynasty league's values after its last week, which go on counting the
@@ -1603,9 +1601,9 @@ Claude's choice:
   which counts that week as its settings say; the week pickers of the weekly pages, which list
   every NFL week with games still to come, on one league's page too, a week after the league's
   last saying that its season is over, so that nothing is counted in it; and a league Sleeper
-  lists as complete before the last week its settings give, such as one that cuts a team each
-  week and is down to its winner, which `waivers` calls over from then, as before, while the
-  other commands and the reviews count its weeks to its last, as they did.
+  lists as complete before its last week, such as one that cuts a team each week and is down to
+  its winner, which `waivers` calls over from then, as before, while the other commands and the
+  reviews count its weeks up to its last, as they now count every league's.
 
 The Settings page's own install button did not show that evening, though Chrome offered the
 install from the address bar ([#69](https://github.com/JustinGOrefice/SportsTools/issues/69)).
@@ -5046,8 +5044,7 @@ points a pickup adds and the budgets left.
 
 Since 2026-12-25 no review grades a week after a league's last, the last week of its playoffs or
 week 17 where its settings do not say, so week 18 is graded in no league whose playoffs end
-before it, and a claim listed after the last week is not among the league's unless it was
-settled in the same run as one listed by then. Until then the
+before it, and a claim listed after the last week is not among the league's. Until then the
 reviews graded every finished NFL week. Phase 4 records it under the end of the season.
 
 A further feature, asked for by the owner on 2026-12-11 and built on 2026-12-24, as the next
@@ -6574,9 +6571,9 @@ Settled by the owner on 2026-12-24:
 | Grading a finished week | Wait for every final game's statistics: look again every 5 minutes once nflreadpy's copy of a day is past, grade anyway after 3 days naming the game left out, and never say a player did not play when Sleeper gave him points. Claude recommended it; the 3 days are Claude's. Left: none of it is built |
 
 Phase 2 has what week 1's projections rest on, Phase 4 the waivers in week 18 that the second
-replaces and the fix for week 18, Phase 7 the usage model's settings and its spreads, and README's "Between seasons"
-the dynasty values after a league's last week. "Open issues on 2026-12-25" lists the refit and
-the grading of a finished week as left, under #75.
+replaces and the fix for week 18, Phase 7 the usage model's settings and its spreads, and
+README's "Between seasons" the dynasty values after a league's last week. "Open issues on
+2026-12-25" lists the refit and the grading of a finished week as left, under #75.
 
 Still open:
 

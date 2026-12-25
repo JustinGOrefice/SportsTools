@@ -1,9 +1,10 @@
 """What each player is worth in one league for the rest of this season, and after it.
 
 A player's value is the expected points he scores over the weeks left, from this week to
-the league's last week of playoffs, minus what a replacement player at his position would
-score over the same weeks. The replacement player is the best one a league of this size,
-with these starting slots, leaves out of its lineups:
+the league's last week (that of its playoffs, or week 17 where its settings do not say),
+minus what a replacement player at his position would score over the same weeks. The
+replacement player is the best one a league of this size, with these starting slots, leaves
+out of its lineups:
 
 - Every team fills each starting slot, so a league of 12 teams with one QB slot starts the
   12 best quarterbacks, and the 13th best is the replacement at QB.

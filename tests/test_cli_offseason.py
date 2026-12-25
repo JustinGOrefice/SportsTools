@@ -465,8 +465,10 @@ def test_a_league_sleeper_lists_as_complete_suggests_no_move(
 
     shown = run(fake, "waivers", data=season_dataset(17))
 
+    # A league without playoffs has no championship, so the end of its season is named.
+    closes = CLOSED if playoffs else CLOSED.replace("the championship", "the end of its season")
     assert shown.league(DYNASTY) == (
-        f"  This league's season is over: Sleeper lists it as complete. {CLOSED}\n\n"
+        f"  This league's season is over: Sleeper lists it as complete. {closes}\n\n"
     )
     assert REDRAFT_CLOSED in shown.league(REDRAFT)
 
@@ -732,7 +734,9 @@ def test_a_league_without_playoffs_counts_week_17_and_never_week_18(
     assert "  Waiver targets for week 17\n" in last.league(DYNASTY)
     closed = (
         "  This league's season is over: it has no playoffs, so its last week is taken to be "
-        f"week 17. {CLOSED}\n"
+        "week 17. No move is suggested: Sleeper does not carry a move made between the end of "
+        "its season and the league's renewal into its 2027 season. Moves open again in the 2027 "
+        "league.\n"
     )
     assert closed in after.league(DYNASTY)
     assert closed in after.league(REDRAFT)

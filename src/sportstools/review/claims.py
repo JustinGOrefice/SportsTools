@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from statistics import median
 
 from sportstools.review.trade_review import describe
-from sportstools.sleeper.models import WAIVER, Player, Transaction
+from sportstools.sleeper.models import Player, Transaction
 
 # How far apart, in milliseconds, two claims can be settled and still be of one run.
 RUN_SPAN = 5 * 60 * 1000
@@ -115,33 +115,6 @@ def same_run(one: Transaction, other: Transaction) -> bool:
     if one.status_updated is None or other.status_updated is None:
         return one.leg is not None and one.leg == other.leg
     return abs(one.status_updated - other.status_updated) < RUN_SPAN
-
-
-def with_runs_listed_after(
-    listed: Mapping[int, Sequence[Transaction]], week: int, following: Sequence[Transaction]
-) -> dict[int, list[Transaction]]:
-    """`listed`, with the claims among `following`, Sleeper's list of `week`, that were
-    settled in the same run as a claim listed by then.
-
-    A league's last week is the last whose list is read, and Sleeper can list some bids of a
-    run under the week after it, so the list of that week completes its runs. No other claim
-    or move of it is kept, so a run of its own is not among the league's.
-    """
-    claims = [
-        transaction
-        for transactions in listed.values()
-        for transaction in transactions
-        if transaction.type == WAIVER
-    ]
-    seen = {claim.transaction_id for claim in claims}
-    kept = [
-        transaction
-        for transaction in following
-        if transaction.type == WAIVER
-        and transaction.transaction_id not in seen
-        and any(same_run(transaction, claim) for claim in claims)
-    ]
-    return {**{number: list(found) for number, found in listed.items()}, week: kept}
 
 
 def winning_claim(

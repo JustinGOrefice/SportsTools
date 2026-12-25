@@ -62,7 +62,10 @@ def add_review_command(
     review.add_argument(
         "--week",
         type=int,
-        help=f"with {LINEUPS}, review one week only (default: every finished week)",
+        help=(
+            f"with {LINEUPS}, review one week only "
+            "(default: every finished week up to each league's last)"
+        ),
     )
     review.add_argument(
         "--html",
@@ -112,7 +115,10 @@ def run_draft_review(  # noqa: PLR0913 - what reads the worth today is optional 
 ) -> int:
     """Print the review of the picks made in each league's drafts. `worths` reads what each
     league's players and picks are worth today, for the picks to be set against it."""
-    why = "A draft is graded on every finished week, and the tool made no pick of its own."
+    why = (
+        "A draft is graded on every finished week up to its league's last, and the tool made "
+        "no pick of its own."
+    )
     if _lineups_only(args, why):
         return 2
     if not past.finished:
@@ -137,7 +143,10 @@ def run_trade_review(  # noqa: PLR0913 - what reads the worth today is optional 
 ) -> int:
     """Print the review of the trades the owner's team made in each league, with what each
     side is worth today where `worths` reads it."""
-    why = "A trade is graded on every finished week after it, and the tool made no trade."
+    why = (
+        "A trade is graded on every finished week after it up to its league's last, and the "
+        "tool made no trade."
+    )
     if _lineups_only(args, why):
         return 2
     if not past.finished:
@@ -158,7 +167,7 @@ def run_waiver_review(
     past: Past,
 ) -> int:
     """Print the review of the players the owner's team picked up and dropped."""
-    why = "A move is graded on every finished week after it."
+    why = "A move is graded on every finished week after it up to its league's last."
     if _lineups_only(args, why):
         return 2
     if not past.finished:

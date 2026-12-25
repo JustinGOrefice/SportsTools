@@ -36,6 +36,7 @@ from sportstools.lineup.matchup import (
 )
 from sportstools.lineup.matchup_report import MatchupReport, TeamMatchup
 from sportstools.lineup.playoffs import (
+    last_playoff_week,
     last_week,
     reseeded_odds,
     round_chance,
@@ -440,7 +441,8 @@ def team_waivers(
         return None
     renewed = _renewed(context, league)
     if not renewed and (over := _championship_over(context, league)) is not None:
-        return season_ended(closed(over, int(league.season) + 1))
+        playoffs = last_playoff_week(league.settings) is not None
+        return season_ended(closed(over, int(league.season) + 1, championship=playoffs))
     wait = _draft_wait(context, league)
     if wait is not None and wait.closed:
         return season_ended(wait.line)

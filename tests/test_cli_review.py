@@ -452,7 +452,7 @@ def test_review_draft_takes_neither_a_week_nor_a_source(
 ) -> None:
     message = (
         "error: --week and --source belong to `review lineups`. A draft is graded on every "
-        "finished week, and the tool made no pick of its own.\n"
+        "finished week up to its league's last, and the tool made no pick of its own.\n"
     )
 
     assert draft("--week", "5") == 2
@@ -610,7 +610,7 @@ def test_review_trades_takes_neither_a_week_nor_a_source(
 ) -> None:
     message = (
         "error: --week and --source belong to `review lineups`. A trade is graded on every "
-        "finished week after it, and the tool made no trade.\n"
+        "finished week after it up to its league's last, and the tool made no trade.\n"
     )
 
     assert trades("--week", "5") == 2
@@ -741,7 +741,7 @@ def test_review_waivers_takes_neither_a_week_nor_a_source(
 ) -> None:
     message = (
         "error: --week and --source belong to `review lineups`. A move is graded on every "
-        "finished week after it.\n"
+        "finished week after it up to its league's last.\n"
     )
 
     assert waivers("--week", "5") == 2

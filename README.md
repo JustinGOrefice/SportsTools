@@ -85,10 +85,12 @@ number after week 18. A dynasty league's `values` and `trade` go on in place of 
 and count [the seasons to come](#between-seasons). So does its `waivers`, which says when
 [moves open again](#waivers).
 
-No week after a league's last week counts in it. Its last week is the last week of its
-playoffs, from its settings, or week 17 where its settings don't say when its playoffs end, as
-in a league without playoffs, which Sleeper gives 0 or nothing as the week its playoffs start.
-From the week after it, the weekly commands and pages count none of its weeks: the lineup
+No week after a league's last week counts in it, but for a dynasty league's later values,
+which take in the NFL's games to week 17 (see [Between seasons](#between-seasons)). Its last
+week is the last week of its playoffs, from its settings, or week 17 where its settings don't
+say when its playoffs end, as in a league without playoffs, which Sleeper gives 0 or nothing as
+the week its playoffs start. From the week after it, the weekly commands and pages count none
+of its weeks, apart from `projections`, which projects any week asked for: the lineup
 commands say that its season is over, `values` and `trade` count only the seasons to come in a
 dynasty league and nothing in any other, and `waivers` says when moves open again. [The
 reviews](#review) grade no week after it either. So week 18 counts in no league unless its
@@ -1319,8 +1321,9 @@ Synthetic League (2026), week 15: Synthetic Squad
 ## Player values
 
 `sportstools values` gives each player's worth in each league for the rest of the season:
-the expected points he scores from this week to the league's last week of playoffs, minus
-what a replacement player at his position is expected to score over the same weeks. With
+the expected points he scores from this week to the league's last week (that of its playoffs,
+or week 17 where its settings don't say), minus what a replacement player at his position is
+expected to score over the same weeks. With
 made-up players and `--top 4`, in a league of two teams whose QB and SUPER_FLEX slots start
 every quarterback there is:
 
@@ -1494,8 +1497,9 @@ Everlasting League (2027): Synthetic Squad
 - **A renewed league** is read in place of the old one, so trades made since then count. One not
   renewed yet is read as its season left it, beside the next season's leagues once those have a
   week 1.
-- **Any other league** says that its season is over, from the week after its playoffs, because
-  its rosters do not all carry over.
+- **Any other league** says that its season is over, from the week after its last week (that of
+  its playoffs, or week 17 where its settings don't say), because its rosters do not all carry
+  over.
 - A team's [rookie picks](#rookie-picks-in-a-dynasty-league) go on counting. Once a rookie draft
   is over, a rookie taken in it counts what his pick is worth until he plays. A player who has
   yet to play in the NFL and was taken with no rookie pick has no value here.
@@ -1817,8 +1821,7 @@ nothing from the internet and holds your real league data, so keep it under `rep
   every league's last, that there is nothing to review. The web app's Review page lists a
   league's weeks only up to its last.
 - **The draft, trades and waiver moves** are graded the same way: each league on its own
-  weeks up to its last, and no trade, move or claim Sleeper lists under a later week is read,
-  but for the waiver claims settled in the same run as one listed by the last week.
+  weeks up to its last, and no trade, move or claim Sleeper lists under a later week is read.
   Where a league's last week comes before the last week another league counts, its part says
   so, such as "This league's last week was week 15, so nothing after it is graded here."
 
@@ -2049,16 +2052,14 @@ Synthetic League (2026): Synthetic Squad
   yours, Sleeper's own order decided, and its transactions do not give that, so nothing is
   said about what would have won him. A higher bid can fail too, for want of a roster spot or
   of budget: it is named apart, with what Sleeper says about it. Sleeper can list a bid under
-  the week after the claim it lost to, or the claim under the week after the bid, so on the
-  latest week read a next bid can be missing until the following week is over. Once a
-  league's last week is over, the week after it is read too, but only for the claims settled
-  in the same run as one listed by the last week.
+  the week after the claim it lost to, so on the latest week read a next bid can be missing
+  until the following week is over.
 - **Which weeks.** A week counts when its first game kicked off after the move went
   through, up to the league's last week, as for the lineups, and a claim Sleeper lists after
-  that week is not among the league's, unless it was settled in the same run as one listed by
-  then. A week of the playoffs without a game counts for nothing. Once your team is out of the
-  league, as in a league that cuts a team each week, nothing later counts on any measure, and
-  the review says from which week Sleeper shows your team without players.
+  that week is not among the league's. A week of the playoffs without a game counts for
+  nothing. Once your team is out of the league, as in a league that cuts a team each week,
+  nothing later counts on any measure, and the review says from which week Sleeper shows your
+  team without players.
 - **All three measures are results.** An injury after a pickup counts as much as a bad
   choice does. The tool's own waiver call for a past week is not replayed, so there is
   nothing of its own to compare. Team defences and individual defenders have no

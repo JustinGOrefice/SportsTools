@@ -332,8 +332,9 @@ def without_players(weeks: Iterable[int]) -> WaiverAdvice:
 def horizon(
     schedule: Schedule, season: int, week: int, last_week: int = FINAL_WEEK
 ) -> tuple[int, ...]:
-    """The weeks a pickup is valued over: from `week` to `last_week`, the league's last
-    week of playoffs.
+    """The weeks a pickup is valued over: from `week` to `last_week`, the league's last week
+    as `lineup.playoffs.last_week` gives it: that of its playoffs, or week 17 where its
+    settings do not say.
 
     Weeks without games in the schedule are left out. The first week is always kept.
     """
