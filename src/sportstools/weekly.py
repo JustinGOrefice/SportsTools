@@ -1332,7 +1332,8 @@ def team_matchup(  # noqa: PLR0911 - one return for each reason there is no chan
     if mine is None or theirs is None:
         return TeamMatchup(entry, skipped=matchup_report.NO_OPPONENT)
     if league.settings.best_ball:
-        return _best_ball_team(context, entry, rosters, (mine, theirs), weeks, locked=to_skip)
+        pair = (mine, theirs)
+        return _best_ball_team(context, entry, rosters, (pair, sides), weeks, locked=to_skip)
     starters = _opponent_starters(league, theirs)
     their_ids = [player_id for _, player_id in starters if player_id is not None]
     if not their_ids:
@@ -1415,15 +1416,16 @@ def _best_ball_team(  # noqa: PLR0913 - what `team_matchup` has read, passed on 
     context: Week,
     entry: LeagueLineup,
     rosters: Sequence[Roster],
-    sides: tuple[Matchup, Matchup],
+    sides: tuple[tuple[Matchup, Matchup], Sequence[Matchup]],
     weeks: tuple[tuple[int, ...], int] | None,
     *,
     locked: bool,
 ) -> TeamMatchup:
     """A team's matchup in a best-ball league, or why there is none.
 
-    The chance is for this week alone, so once every game of the week has kicked off
-    (`locked`) the week is left to Sleeper, as a round of one week is.
+    `sides` is your side of the week and your opponent's, then every team's side. The chance
+    is for this week alone, so once every game of the week has kicked off (`locked`) the
+    week is left to Sleeper, as a round of one week is.
     """
     if locked:
         return TeamMatchup(entry, skipped=matchup_report.LOCKED)
@@ -1440,34 +1442,59 @@ def _best_ball_matchup(
     context: Week,
     entry: LeagueLineup,
     rosters: Sequence[Roster],
-    sides: tuple[Matchup, Matchup],
+    sides: tuple[tuple[Matchup, Matchup], Sequence[Matchup]],
     weeks: tuple[tuple[int, ...], int] | None,
 ) -> MatchupOutlook | None:
     """The chance to win a best-ball game, with each team scoring its best lineup of the week.
 
-    `sides` is your side of the week and your opponent's, and `weeks` the playoff round's
-    weeks when it lasts two. None when your opponent has no players who can score.
+    `sides` is your side of the week and your opponent's, then every team's side, and `weeks`
+    the playoff round's weeks when it lasts two. None when your opponent has no players who
+    can score. In the regular season of a league that also plays each team against its
+    median score, the chance to win that game comes with it, every other team scoring its
+    best lineup of the week too.
     """
     league, lineup = entry.league, entry.lineup
-    mine, theirs = sides
+    (mine, theirs), everyone = sides
     roster = next((found for found in rosters if found.roster_id == theirs.roster_id), None)
     if lineup is None or roster is None:
         return None
+    plays = league.settings.league_average_match and not in_playoffs(league, context.week)
+    others = [
+        found for found in rosters if found.roster_id not in (mine.roster_id, theirs.roster_id)
+    ]
     their_name = team_name(context.client, league, rosters, theirs.roster_id)
     their_lineup = build_lineup(league, roster, context.players, their_name)
     ids = [*places(entry), *roster.players]
+    if plays:
+        ids += [player_id for found in others for player_id in found.players]
     outlooks = {
         outlook.player_id: outlook
         for outlook in context.projector.outlooks(
             league, ids, context.players, context.season, context.week
         )
     }
-    scored = {**theirs.players_points, **mine.players_points}
+    scored = {
+        player_id: points
+        for side_of in (*everyone, theirs, mine)
+        for player_id, points in side_of.players_points.items()
+    }
     ours = pool(lineup, outlooks, context.now, scored)
     rival = pool(their_lineup, outlooks, context.now, scored)
     if not rival.entries:
         return None
-    found = best_ball(league.roster_slots.starting, ours, rival)
+    rest = None
+    if plays:
+        # The other teams are not shown, so they go by their rosters' numbers.
+        rest = [
+            pool(
+                build_lineup(league, found, context.players, f"Team {found.roster_id}"),
+                outlooks,
+                context.now,
+                scored,
+            )
+            for found in others
+        ]
+    found = best_ball(league.roster_slots.starting, ours, rival, others=rest)
     if weeks is not None:
         found = replace(found, round_weeks=weeks[0])
     return MatchupOutlook(ours, rival, found.chance, best_ball=found)
