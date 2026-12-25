@@ -82,7 +82,8 @@ you have one in the new season, `leagues`, `lineup` and `review` say that you ha
 `--season 2026` shows the last one. The commands tell this from the season type Sleeper gives,
 not from its week number, which counts the preseason's own weeks in August and could be any
 number after week 18. A dynasty league's `values` and `trade` go on in place of this answer,
-and count [the seasons to come](#between-seasons).
+and count [the seasons to come](#between-seasons). So does its `waivers`, which says when
+[moves open again](#waivers).
 
 ## Sleeper
 
@@ -1088,8 +1089,8 @@ Leagues left out
 
 ## Waivers
 
-`sportstools waivers` ranks the free agents worth picking up in each league, each with the
-player to drop for him where the roster is full, as moves you can make together. With
+`sportstools waivers` ranks up to five free agents worth picking up in each league, each with
+the player to drop for him where the roster is full, as moves you can make together. With
 made-up players:
 
 ```
@@ -1190,14 +1191,55 @@ Synthetic League (2026), week 15: Synthetic Squad
   is back. A player with no later value (no birth date or age from Sleeper, or a position
   the age curves do not cover) counts as 0 after this season, and the reason says so. With `--seasons N` the note says how many seasons are
   counted. The HTML page and the web app show the same verdict as the terminal.
-- **Once a league's season is over**, after the last week of its playoffs, the report says so
-  and suggests no pickup for the weeks left. In a dynasty league it then lists stashes, which
-  count only the seasons to come: the free agent worth most after this season
-  goes with the player on your roster worth least then, and open roster spots are filled
-  first. Each move has to add at least 17 points, and a player with no later value is never
-  the drop. No bid is suggested, because a bid goes by the points a move adds this season. In
-  most leagues this is week 18. After it, every weekly command says that the regular season
-  is over. Where a league's settings don't say when its playoffs end, week 18 still counts.
+- **Once a league's championship is over**, after the last week of its playoffs or once
+  Sleeper lists the league as complete, the report says so and suggests no move, in a dynasty
+  league too. Sleeper's help page "Waivers for the offseason" says that a move made after the
+  championship and before the league is moved on to the next season does not carry over to
+  it, so the report says that moves open again in the next season's league. The owner chose
+  on 2026-12-24 to follow Sleeper's rules here. In most leagues this is week 18. Sleeper's
+  help page "Can I set a lineup after our championship has ended?" says that a league can be
+  renewed for the next season as soon as its championship is over, so once a dynasty
+  league's championship is over and it has been renewed, `waivers` and the Waivers tab show
+  the renewed league in its place, in the NFL's last weeks too. Between seasons `waivers`
+  says the same of each league of the season just played that it shows. Until the next
+  season has a week 1, when you have a dynasty league it shows every league
+  of that season, but a dynasty league renewed for the next one, which it shows as the
+  renewed league; with no dynasty league it says that the regular season is over, as the
+  other weekly commands do. Once the next season has a week 1, it shows that season's leagues
+  from week 1, and of the season just played only each dynasty league not renewed yet. Where
+  a league's settings don't say when its playoffs end and Sleeper does not list it as
+  complete, week 18 still counts.
+- **In a dynasty league renewed for the next season**, from its renewal on, `waivers` and the
+  web app's Waivers tab list up to five stashes in the renewed league until that season has a
+  week 1, then its pickups as usual. A league renewed before the NFL's regular season is over
+  is headed with its name and no week, as between seasons, and its Waivers tab answers at the
+  address of either league. The stashes count only the seasons to come, as
+  [`values`](#between-seasons) does then: the free agent worth most then goes with the player
+  on your roster worth least, and open roster spots are filled first. Each move has to add at
+  least 17 points with the moves above it made, as a stash does during the season, and a
+  player with no later value is never the drop. Pairing the free agents with your players and
+  open spots another way can list more moves of 17 points or more each, up to five, but they
+  add less than 17 points over the moves listed for each move more. A sixth move is left off
+  even when it would add 17 points or more. No bid is suggested, because a bid goes by the
+  points a move adds in a season's weeks. With `--seasons N` the line above the stashes says
+  which seasons count. Between seasons `--html` needs a week, so it gets the answer
+  `start-sit --html` gets. Before then its page shows the renewed league's moves under the
+  lineup of the league it was renewed from, after a line that names the renewed league.
+- **Before the renewed league's draft** no move is suggested in a league whose adds are taken
+  to be closed, and the report says that adds open after the draft. Sleeper's help page says that
+  once a league's rookie or supplemental draft is scheduled, moves before it need the league's
+  "Allow Moves Pre-Draft" setting on, but its API does not say which setting that is. So the
+  rule rests on one league's history and a setting Sleeper does not document: the owner's
+  dynasty league, whose `offseason_adds` is 0 in each season from 2021 to 2026, took no
+  free-agent add or waiver claim from its renewal to the last pick of its rookie draft in
+  2024, 2025 and 2026, though drops and trades went through, and its first add came within two
+  minutes of that pick. Where a renewed dynasty league's draft of the new season is not over
+  and its `offseason_adds` is 0, the report suggests no move until it is, as long as the new
+  season has not begun. With any other value the tool cannot tell, so it lists the moves
+  and says that they may have to wait for the draft. Nothing shows either whether a league
+  with no draft of the new season listed takes adds: the help page says that between seasons
+  "only Custom Daily Waivers apply", and Sleeper's API does not document those settings. So
+  its moves are listed too, with a line that they may not be open yet.
 - **A free agent on injured reserve** is counted from the first week he may play. Since
   2022 a player on injured reserve has to miss four of his team's games, and nflverse's
   weekly rosters say which week he went on it. No documented source says when he will
@@ -1391,7 +1433,8 @@ out.
 ### Between seasons
 
 A dynasty league's values, and its [trades](#trade-analyzer), go on once its season is over.
-They then count only the seasons after the one just played. With made-up players:
+They then count only the seasons after the one just played, and so do the stashes that
+[`waivers`](#waivers) lists once the league is renewed. With made-up players:
 
 ```
 Everlasting League (2027): Synthetic Squad
@@ -3183,8 +3226,9 @@ code the command line runs, so the two cannot disagree:
   line, each after its title. Trade and Values count every
   season a dynasty league's players are projected to play: the pages have no `--seasons`.
   Between seasons both go on for a dynasty league, without a week to pick, and say which
-  seasons they count. The Leagues page links to them under its line that the season is over,
-  and an address from before the league was renewed shows the renewed one.
+  seasons they count, and so does its Waivers tab, as [`waivers`](#waivers) does then. The
+  Leagues page links to the Values tabs under its line that the season is over, and an address
+  from before the league was renewed shows the renewed one.
   Where the command line's notes name
   `sportstools backtest`, `start-sit` or `waivers`, the notes on these tabs, the alerts and
   the review name the Backtest page and the league's Lineup and Waivers tabs.
@@ -3305,7 +3349,7 @@ grades the lineup you set then, as `sportstools review --week 8` does for week 8
 season that is over links to the review of the whole season. After week 18 that is what each
 of these pages shows, a league's Playoffs tab included, until there is a week 1 of the next
 season to look at and you have a league in it. Only a dynasty league's Trade and Values tabs
-[go on](#between-seasons).
+[go on](#between-seasons), and its Waivers tab, which says [when moves open](#waivers).
 
 "Refresh from Sleeper" on a page asks Sleeper again instead of using the cached answers.
 The first page after the service starts takes longer, because it loads past results and
@@ -3803,11 +3847,15 @@ The Leagues page, the alerts, the exposure and a league's lineup, matchup, waive
 and values take `?week=15` for a later week, and answer 404 for a week that is over, with
 a `review` link to that week's review; the playoffs always look ahead from the week it is
 now. Once the regular season is over, all of them answer 404 with a link to the season's
-review, but for a dynasty league's trade and values, which count the seasons to come, with no
-`week` and no `weeks` to pick. The Leagues page's answer lists those leagues under `kept`,
-until each has a week 1 of the next season. The reviews take `?season=2025` for another
-season, and the lineups' `?week=8` for one finished week alone. Each of them takes
-`?refresh=true` to skip the cache.
+review, but for a dynasty league's trade, values and waivers, with no `week` and no `weeks`
+to pick. Its trade and values count the seasons to come. Until the league is renewed, its
+waivers say only that moves open again in the next season's league, and then they give what
+[`waivers`](#waivers) gives in the renewed league. A dynasty league renewed before the
+regular season is over gets those of the renewed league from then on, with no `week` and no
+`weeks`, at the address of either league. The Leagues page's answer lists those
+leagues under `kept`, until each has a week 1 of the next season. The reviews take
+`?season=2025` for another season, and the lineups' `?week=8` for one finished week alone.
+Each of them takes `?refresh=true` to skip the cache.
 
 Eighteen more paths do something, and answer only a `POST` from the app itself:
 `/api/promos/prices` and `/api/smart-bets/prices` read prices, `/api/promos/same-game/log`

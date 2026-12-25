@@ -18,6 +18,7 @@ import {
   endedTrade,
   endedValues,
   kept,
+  stashesPage,
   valuesPage,
   waiversPage,
 } from "./fixtures";
@@ -365,6 +366,21 @@ describe("a league's waivers", () => {
     ).toBeTruthy();
     expect(screen.queryByText("Add 1")).toBeNull();
     expect(screen.queryByRole("heading", { name: /Most added/ })).toBeNull();
+  });
+
+  it("lists the stashes between seasons, with no week to pick", async () => {
+    serve({ [`/api/leagues/${LEAGUE}/waivers`]: stashesPage });
+
+    open(links.waivers(LEAGUE));
+
+    expect(await screen.findByRole("heading", { name: "Stashes for later seasons" })).toBeTruthy();
+    expect(screen.getByText("Synthetic Squad · 8-5-1")).toBeTruthy();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.getByText(/^The 2026 season is over, so a move counts only/)).toBeTruthy();
+    const first = screen.getByText("Add 1").closest("li");
+    expect(first?.textContent).toContain("stash for later seasons, +911.8");
+    expect(first?.textContent).toContain("Drop Last Man (WR, DAL).");
+    expect(screen.getByText("This is a dynasty league between seasons.")).toBeTruthy();
   });
 
   it("says when the user has no team", async () => {
