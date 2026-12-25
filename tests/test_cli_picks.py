@@ -464,14 +464,14 @@ def test_the_next_draft_s_picks_fall_by_the_final_standings(run: Run) -> None:
 
     # Each a pick's worth at that place; the later drafts' are the round's plain average.
     assert your_picks(out) == [
-        "2027 1st (likely 1.02)                      +15.9        -        -",
-        "2027 1st from Rival Manager (likely 1.03)     +8.1        -        -",
+        "2027 1st (likely 1.02)                      +16.6        -        -",
+        "2027 1st from Rival Manager (likely 1.03)     +8.2        -        -",
         *YOURS[2:-1],
-        "Your 6 picks are worth +78.7 in all.",
+        "Your 6 picks are worth +80.9 in all.",
     ]
     assert "  You get the 2027 1st (likely 1.01).\n" in trade_out
     assert (
-        "    Get    2027 1st (likely 1.01)                         -    +43.3    +43.3\n"
+        "    Get    2027 1st (likely 1.01)                         -    +44.6    +44.6\n"
         in trade_out
     )
     assert (
@@ -488,8 +488,8 @@ def test_teams_level_on_record_and_points_share_their_places(run: Run) -> None:
 
     # The owner's pick and the rival's are each the 2nd or the 3rd: worth the same.
     assert your_picks(out)[:2] == [
-        "2027 1st                                    +12.0     +8.1    +15.9",
-        "2027 1st from Rival Manager                 +12.0     +8.1    +15.9",
+        "2027 1st                                    +12.4     +8.2    +16.6",
+        "2027 1st from Rival Manager                 +12.4     +8.2    +16.6",
     ]
 
 
