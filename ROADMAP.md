@@ -550,7 +550,9 @@ owner's team was out, and Sleeper showed it without players, as the performance 
 had found. `start-sit` said that the team had no players, and `waivers` still listed
 pickups for it, each with a bid. A team with no players now gets no targets and is told
 why, on the command line, on the HTML page and in the web app, and nothing is projected
-for it. No result of that run is recorded here.
+for it. From 2026-12-25 such a team in a league Sleeper marks with type 3 is told it has been
+cut ([#290](https://github.com/JustinGOrefice/SportsTools/issues/290), below). No result of
+that run is recorded here.
 
 On 2026-12-21 the bid began to count the other teams' budgets and the end of the season
 ([#82](https://github.com/JustinGOrefice/SportsTools/issues/82)):
@@ -573,7 +575,9 @@ On 2026-12-21 the bid began to count the other teams' budgets and the end of the
   league's budget resets each season. The owner was asked about that league alone. Lifting
   the cap in redraft and keeper leagues was in the plan the owner said yes to that day, but
   whether their budgets start again was not asked and has not been checked. A bid over half
-  of the budget left says why.
+  of the budget left says why. From 2026-12-25 a league that cuts a team each week has its
+  last week in the week its last two teams play, and its bid says so
+  ([#290](https://github.com/JustinGOrefice/SportsTools/issues/290), below).
 - Both are said in the bid's own sentence, so the web app shows them with nothing new.
 
 On 2026-12-21 the targets became moves that can all be made together
@@ -1726,7 +1730,81 @@ Claude's but the one the owner made for a dynasty league:
   that were cut and none for the runner-up, and weeks 17 and 18 for the winner alone. Every
   side has a `matchup_id`. The rosters call now lists players for the winner alone in both.
   Their settings give 0 as the week the playoffs start, a `type` of 3 and a `last_chopped_leg`
-  of 15. Sleeper's documentation describes neither, and the tool reads neither for this.
+  of 15. Sleeper's documentation describes neither, and the end rule above reads neither. From
+  2026-12-25 the tool reads both to tell such a league and count its weeks (#290, below).
+
+A guillotine league cuts the team with the lowest score each week until one team is left. Until
+2026-12-25 the tool counted one as any league without playoffs: its weeks to week 17, the bid held
+to half of the budget left until then, and a cut team told only that it had no players
+([#290](https://github.com/JustinGOrefice/SportsTools/issues/290)). The owner's answers there,
+on 2026-12-25, were "A, model it": "Count only the weeks the league has left and lift the bid
+cap in its last week. Weight a pickup's or a player's later weeks by the chance the team is
+still in the league then. Give the chance to survive this week and to be the last team left, in
+place of the matchup and playoff odds." To tell one: "read `settings.type` 3, and
+`last_chopped_leg` for the weeks cut so far, the way `settings.type` 2 is read to tell a dynasty
+league. Both are fields of the documented league call." And: "How each part is built is Claude's
+choice. That includes counting the weeks left from the teams that still have players, which
+assumes one team is cut each week." Claude split the work into five parts, each of which works
+on its own: the weeks left, the bid cap and the cut team; the chance to survive the week's cut;
+the chance to be the last team left; the weighting of later weeks by the chance the team is
+still in, for trades as well as pickups and players; and best-ball guillotine leagues. The
+first part is described here, from 2026-12-25. Each choice in it is Claude's:
+
+- A league is one that cuts a team each week when its settings give type 3 (`League.is_guillotine`
+  in `sleeper/models.py`). While it is in play, from the end of its draft until Sleeper lists it
+  as complete, a team is in it while it has a player on any of its lists, the reserve and taxi
+  lists included, and a team with none has been cut (`in_league` and `is_cut` in
+  `lineup/guillotine.py`). The rosters are not counted before the draft, when no team has
+  players, nor once the league is complete, after which Sleeper's matchups were seen to show
+  the cut teams' players again (above).
+- One team is taken to be cut each week, as the owner's answer names. The teams left say how
+  many have been cut. The next cut is in the later of the week after `last_chopped_leg` and
+  the league's first week plus the teams cut so far, so a league read in the days after a cut,
+  before Sleeper's week moves on, or from a league list cached before the cut, is read right,
+  and so is a first cut after the league's first week. The last two teams play in the week of
+  the next cut plus the teams left, less two, and that is the league's last week (`cuts`, and
+  `last_week` in `lineup/playoffs.py`). After a week with two cuts the count runs a week long.
+  Where the rosters are not counted, as in the reviews, the last week is the league's first
+  week plus its teams, less two, or `last_chopped_leg` where that is later.
+- Week 17 is the latest, since the owner said on 2026-12-24 that "week 18 generally never
+  counts" (above): where at one cut a week the last two teams would play after it, the season
+  ends with week 17, and the lineup commands say so after it.
+- The season is over once the open week, the later of Sleeper's week and the week of the next
+  cut, is after the last week (`open_week`, and `why_over` in `lineup/alerts.py`). So once the
+  last two teams' cut leaves one team, the season reads as over before Sleeper's week moves
+  on: "This league's season is over: it cuts a team each week, and its last two teams played in
+  week 15."
+- The rosters of such a league are read in every weekly command that needs them, from the
+  call the commands already make, cached for five minutes. No other league reads anything new.
+- A team that has been cut is told "Your team has been cut: this league cuts the lowest score
+  each week, and Sleeper shows your team without players." in `start-sit`, `alerts`,
+  `matchups`, `playoffs`, `waivers`, `values` and `trade`, on the HTML pages and in the web
+  app, whose trade page refuses it with the same words. Other leagues keep the words for a
+  team with no players. The digest needed no new rule: start/sit's reason is its line for the
+  league, and a digest with no other lineup that decides anything is not sent.
+- In the week the last two teams play the bid's cap of half is lifted, as in a league's last
+  week of playoffs, and the bid's sentence names the week. Where week 17 ends the season
+  early, week 17's bid gives the sentence any league's last week does.
+- `values` sets the replacement level for a lineup for each team left, and says "with the 3
+  teams left". The waiver targets, values and trades count every week to the last in full,
+  as for any league; weighting them by the chance the team is still in is the fourth part.
+- In place of the chance to survive the week's cut and to be the last team left, the second
+  and third parts, `matchups` gives no chance to win a game against one team in such a league
+  and says so: "This league cuts the lowest score each week, so a chance to win a game against
+  one team is left out." `exposure` counts its starters as before, against the team Sleeper
+  lists against yours (Claude's choice, so that no starter goes missing from a game's stakes
+  or from the bets matched to the week's starters), and `playoffs` says that the league has no playoffs and in which week its last two
+  teams play. `lineup` and the web app show no record for such a league.
+- Claude checked the rule on 2026-12-25 against two such leagues read through the tool's cache,
+  one of 2025 and one of 2026, both starting in week 1 and both complete, counting only,
+  with no name, id or score kept. In each, one more team was shown without players each week
+  from week 2 to week 15, which leaves two in week 15, and in every one of those weeks it was
+  the team with the lowest score of the teams left the week before. The 2026 league showed the
+  same in week 16, which emptied the runner-up, and had 15 transactions of the type `chopped`,
+  each with a `leg`; no such transaction of the 2025 league was cached. Every side of every
+  week has a `matchup_id`. The settings keys that name a chop or a leg are `last_chopped_leg`,
+  `last_scored_leg` and `leg`, each a whole number. So it shows one cut a week, as the rule
+  takes it, and the last week it gives for both is week 15, as their `last_chopped_leg` says.
 
 A claim settled after a league's last game still counted in the waiver review when Sleeper
 listed it under the league's last week, among the league's claims and the owner's moves, until
@@ -5103,7 +5181,10 @@ for the first kind:
   players for it again once the league is over, so nothing after a team's first empty
   week is reviewed. From 2026-12-25 the reviews also read from those matchups the week such
   a league ended, once Sleeper lists it as complete, and grade no week after it for any
-  team ([#291](https://github.com/JustinGOrefice/SportsTools/issues/291)).
+  team ([#291](https://github.com/JustinGOrefice/SportsTools/issues/291)). From the same day
+  a league Sleeper marks with type 3 has as its last week the one its settings give its last
+  two teams, at one cut a week
+  ([#290](https://github.com/JustinGOrefice/SportsTools/issues/290)).
 
 Left out of the review of the lineups:
 

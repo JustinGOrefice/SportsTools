@@ -89,15 +89,17 @@ No week after a league's last week counts in it, but for a dynasty league's late
 which take in the NFL's games to week 17 (see [Between seasons](#between-seasons)). Its last
 week is the last week of its playoffs, from its settings, or week 17 where its settings don't
 say when its playoffs end, as in a league without playoffs, which Sleeper gives 0 or nothing as
-the week its playoffs start. From the week after it, the weekly commands and pages count none
-of its weeks, apart from `projections`, which projects any week asked for: the lineup
-commands say that its season is over, `values` and `trade` count only the seasons to come in a
-dynasty league and nothing in any other, and `waivers` says when moves open again. [The
-reviews](#review) grade no week after it either. So week 18 counts in no league unless its
-settings put its playoffs in that week.
+the week its playoffs start. In a [guillotine league](#guillotine-leagues), which cuts the
+lowest score each week, it is the week its last two teams play, week 17 at the latest. From
+the week after it, the weekly commands and pages count none of its weeks, apart from
+`projections`, which projects any week asked for: the lineup commands say that its season is
+over, `values` and `trade` count only the seasons to come in a dynasty league and nothing
+in any other, and `waivers` says when moves open again. [The reviews](#review) grade no week
+after it either. So week 18 counts in no league unless its settings put its playoffs in that
+week.
 
-A league Sleeper lists as complete is over from then too, even before that last week, as one
-that cuts a team each week is once it is down to its winner. `start-sit`, `alerts`, `matchups`
+A league Sleeper lists as complete is over from then too, even before that last week, as a
+guillotine league can be once it is down to its winner. `start-sit`, `alerts`, `matchups`
 and the digest skip it with the words `waivers` uses, "This league's season is over: Sleeper
 lists it as complete.", on the command line, on the HTML page and in the web app, a week picked
 on the league's page included, and the alerts watch sends nothing for it. `values` and `trade`
@@ -133,6 +135,70 @@ fetch to it, as
 Set `SPORTSTOOLS_CACHE_DIR` to keep the cache somewhere else. The old `SPORTS_TOOLS_*`
 setting names are still accepted during the rename. If only the old `sports-tools` cache or
 data directory exists, it is reused; new directories are used once they are created.
+
+## Guillotine leagues
+
+A guillotine league cuts the team with the lowest score each week until one team is left,
+and Sleeper empties the cut team's roster. Sleeper marks such a league with type 3 in its
+settings and gives the last week it cut a team in as `last_chopped_leg`, both fields of the
+documented league call that its documentation does not describe. The owner chose on
+2026-12-25 (#290) to model such a league, and to tell one by type 3 and the weeks cut so far
+by `last_chopped_leg`. How each part is built is Claude's choice, as the owner left it. The
+tool counts the weeks the league has left, lifts the bid cap in its last week and says when
+your team has been cut. It gives no chance to survive a week's cut or to be the last team
+left, and counts each later week of a pickup, a player or a trade in full, as if your team
+were sure to be in the league then.
+
+- **The weeks left.** Sleeper's documentation does not say how many teams such a league
+  cuts each week, or from which week, so one team is taken to be cut each week. While the
+  league is in play, from the end of its draft until Sleeper lists it as complete, a team is
+  in it while it has a player on any of its lists, the reserve and taxi lists included,
+  since Sleeper empties a cut team's roster. The teams that still have players say how many
+  have been cut, and `last_chopped_leg` says when the last cut was made, which covers the
+  days after a cut before Sleeper's week moves on. The next cut is in the later of the week
+  after the last cut and the league's first week plus the teams cut so far. The league's
+  last week is the one its last two teams play in: the week of the next cut plus the teams
+  left, less two. In a league of 16 that starts in week 1 that is week 15, and in one of 12,
+  week 11. After a week with two cuts the count runs a week long.
+- **Week 17 is the latest.** No week after week 17 counts in a league without playoffs, so
+  where at one cut a week the last two teams would play after week 17, as in a league of
+  more than 18 teams from week 1, the season ends with week 17, and the lineup commands say
+  so after it: "This league's season is over: at one cut a week its last two teams would
+  play after week 17, and no week after week 17 counts in a league without playoffs."
+- **After its last week** `start-sit`, `alerts`, `matchups`, the digest and the web app's
+  pages say "This league's season is over: it cuts a team each week, and its last two teams
+  played in week 15.", from the moment that week's cut leaves one team, before Sleeper's
+  week moves on. `waivers`, `values` and `trade` answer as they do after any league's last
+  week.
+- **Your team, once it is cut**, gets no calls and no figures, only "Your team has been cut:
+  this league cuts the lowest score each week, and Sleeper shows your team without
+  players.", in `start-sit`, `alerts`, `matchups`, `playoffs`, `waivers`, `values` and
+  `trade`, on the HTML pages and in the web app, and a trade page in the web app is refused
+  with the same words. The digest's line for the league says so too, and a digest with no
+  other lineup that decides anything is not sent.
+- **Waivers, values and trades** count the weeks from this one to the league's last, as
+  for any league, so a pickup's or a player's week after it counts for nothing. In the
+  week the last two teams play, a bid can be all you have left, as in a league's last week
+  of playoffs, and the bid says why: "This league cuts a team each week, and its last two
+  teams play in week 15. No week of its season is left after that one, and the waiver
+  budget is taken to start again each season, so the bid is not held to half of what you
+  have left." `values` sets the replacement level for a lineup for each team left, and
+  says so: "with the 3 teams left".
+- **Matchups and playoffs.** Sleeper may still pair the teams each week, but what counts is
+  not having the week's lowest score. `matchups` gives no chance to win a game against one
+  team and says "This league cuts the lowest score each week, so a chance to win a game
+  against one team is left out.". `exposure` counts its starters as before, against the team
+  Sleeper lists against yours, each weighed by the chance to win that game; weighing them by
+  the chance to survive the cut is #290's second part. `playoffs` says "This league cuts the lowest score each week, so it
+  has no playoffs. Its last two teams play in week 15." `lineup` and the web app show no
+  record for such a league, since wins and losses count for nothing there.
+- **Before its draft and once it is over.** Sleeper's matchups were seen to show the
+  players of cut teams again once such a league was over, so the teams with players are not
+  counted once Sleeper lists it as complete, nor before the draft, when no team has any.
+  There, and in [the reviews](#review), the last week comes from the settings alone: the
+  league's first week plus its teams, less two, or the week of the last cut where that is
+  later. The reviews also read in which week it ended from its matchups, as they do for any
+  league Sleeper lists as complete.
 
 ## Projections
 
@@ -324,7 +390,8 @@ committed or posted anywhere.
   same words as the [lineup alerts](#lineup-alerts): Sleeper lists no game for it in a week
   of the league's playoffs, because it has a bye or is out, or the league's last playoff
   week is over, so its season is, or Sleeper lists the league as complete. A later playoff
-  round Sleeper has not paired yet, such as next week's, still gets calls.
+  round Sleeper has not paired yet, such as next week's, still gets calls. A team cut from
+  a [guillotine league](#guillotine-leagues) is told so.
 - The report, its HTML page and the web app's league page say when Sleeper's player list,
   which holds the injury statuses, was fetched. Past 24 hours the statuses are marked out of
   date, with a warning at the top and under each team: each confidence then assumes that
@@ -373,7 +440,9 @@ Synthetic League (2026): Synthetic Squad
   say when they end, the report says the season is over and checks nothing, and so it does
   from when Sleeper lists the league as complete, in the words `waivers` uses. `start-sit`,
   `matchups`, the Lineup and Matchup tabs and the Leagues page skip such a team in the same
-  words.
+  words. In a [guillotine league](#guillotine-leagues) the last week is the one its last two
+  teams play, and a team Sleeper has cut is told so in place of being told it has no
+  players.
 - `--league` checks one league, and `--week` another week, such as next week for its byes.
 - The injury statuses come from Sleeper's player list. Sleeper asks that the list is
   fetched at most once a day, so a status is usually up to a day old, and `--refresh` does
@@ -941,7 +1010,9 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
   playoff round Sleeper has not paired yet, such as next week's. Everything else is
   skipped once the week's last game has kicked off, since Sleeper has the score, except in
   a playoff round over two weeks whose other week Sleeper pairs the same two teams in, as
-  above, and except that a best-ball week is left to Sleeper even then.
+  above, and except that a best-ball week is left to Sleeper even then. A
+  [guillotine league](#guillotine-leagues) has no game to win against one team, and is
+  skipped with that reason while its season is on. A team cut from it is told so.
 - `--league` looks at one league, `--week` at another week and `--source baseline` uses the
   baseline's projections in place of the usage model's.
 - The backtest checks the start/sit calls against past seasons, not this chance to win.
@@ -1004,7 +1075,9 @@ Synthetic League (2026): Synthetic Squad
   describes. Where that chance is left out, it uses the bracket Sleeper has filled from
   the standings as they are, says the games still to play can change it, and says so when
   that bracket leaves your team out.
-- A best-ball league is skipped, and so is a league without playoffs.
+- A best-ball league is skipped, and so is a league without playoffs. A
+  [guillotine league](#guillotine-leagues) has no playoffs either, and says in which week its
+  last two teams play.
 - A league that re-seeds its bracket after each round plays its first round as drawn,
   then pairs the best seed left with the worst in every round after it. The title chance
   follows that: it goes over every way each round may end, and the seeds come from the
@@ -1175,10 +1248,11 @@ Synthetic League (2026), week 15: Synthetic Squad
 - **The points** are what the move adds to your best lineup, summed from this week to the
   last week of the league's playoffs. That week comes from the league's settings: week 17
   in most leagues, 16 in one whose four-team playoffs start in week 15, and 18 in one whose
-  final lasts two weeks. Where the settings do not say, it is week 17. The sum covers this
-  week and the rest of the season, favours your weakest positions, because a pickup there
-  takes a slot from your weakest starter, and counts byes on both sides. A free agent who
-  would only sit on your bench adds nothing.
+  final lasts two weeks. Where the settings do not say, it is week 17. In a
+  [guillotine league](#guillotine-leagues) it is the week its last two teams play. The sum
+  covers this week and the rest of the season, favours your weakest positions, because a
+  pickup there takes a slot from your weakest starter, and counts byes on both sides. A free
+  agent who would only sit on your bench adds nothing.
 - **The drop** is the player whose loss costs your lineup least over those weeks. With an
   open roster spot nobody is dropped. A player with no projection, one ruled out by
   injury and one whose game has started are never suggested as the drop.
@@ -1204,8 +1278,9 @@ Synthetic League (2026), week 15: Synthetic Squad
   help pages say it settles the claimed players from the highest bid down, and that a
   claim is invalid when you do not have enough budget for it. So a move lower in the
   list that bids more than one above it is settled first. In the league's last week
-  of playoffs a bid can be all of it, in a dynasty league too, because the budget is taken
-  to start again each season, so what is left after that week is worth nothing. Sleeper's
+  of playoffs, or the week a guillotine league's last two teams play, a bid can be all of
+  it, in a dynasty league too, because the budget is taken to start again each season, so
+  what is left after that week is worth nothing. Sleeper's
   help pages say that it neither resets a budget nor rolls it over between seasons on its
   own, and that the commissioner resets it. The owner said on 2026-12-21 that their dynasty
   league's budget resets each season. That any other league's does is taken as given, and
@@ -1376,7 +1451,8 @@ Synthetic League (2026), week 15: Synthetic Squad
 - A dropped player's worth next season in a keeper league is not counted, so look at the
   drop before you make it.
 - A team with no players gets no targets. In a league that drops a team each week, Sleeper
-  shows a team that is out without players, and such a team can claim nobody.
+  shows a team that is out without players, and such a team can claim nobody. In a
+  [guillotine league](#guillotine-leagues) in play, such a team is told it has been cut.
 
 `--html FILE` writes the same page as `start-sit --html`. The trending data is Sleeper's.
 
@@ -1384,7 +1460,8 @@ Synthetic League (2026), week 15: Synthetic Squad
 
 `sportstools values` gives each player's worth in each league for the rest of the season:
 the expected points he scores from this week to the league's last week (that of its playoffs,
-or week 17 where its settings don't say), minus what a replacement player at his position is
+or week 17 where its settings don't say, or in a [guillotine league](#guillotine-leagues) the
+week its last two teams play), minus what a replacement player at his position is
 expected to score over the same weeks. With
 made-up players and `--top 4`, in a league of two teams whose QB and SUPER_FLEX slots start
 every quarterback there is:
@@ -1418,7 +1495,8 @@ Synthetic League (2026): Synthetic Squad
   starts 12 quarterbacks and the 13th best is the replacement, and a SUPER_FLEX slot raises
   the bar at quarterback as far as quarterbacks win it.
 - **Each league's own** scoring, starting slots and number of teams go in, so a player can
-  be worth more in one league than another.
+  be worth more in one league than another. In a [guillotine league](#guillotine-leagues) in
+  play only the teams left fill their lineups, so the bar falls as teams are cut.
 - **Plays** is how many of the weeks he is expected to play. A week on a bye, or ruled out
   this week as out or doubtful, counts nothing, and he counts in full in the later weeks.
   Injured reserve and the other statuses that rule a player out count nothing in any week.
@@ -1874,7 +1952,8 @@ nothing from the internet and holds your real league data, so keep it under `rep
   with the tool's lineups and with the best lineups against the same opponents' scores.
 - **Which weeks.** Every finished week in which your team had players, up to the league's
   last week: the last week of its playoffs, or week 17 where its settings don't say when they
-  end, as in a league without playoffs. So week 18 is never reviewed in a league whose
+  end, as in a league without playoffs, or in a [guillotine league](#guillotine-leagues) the
+  week its settings give its last two teams. So week 18 is never reviewed in a league whose
   playoffs end before it, nor any week after the last of one whose playoffs end in week 16 or
   earlier, even when Sleeper still lists a lineup for it. A week of the league's playoffs in
   which you had no game is left out. So is every week after your team was eliminated, in a
@@ -3379,7 +3458,9 @@ code the command line runs, so the two cannot disagree:
 - **Leagues.** Every league for `SLEEPER_USERNAME`, with your team, its record, the
   lineup's summary line, how many changes it asks for, how many calls are coin flips and
   how many lineup alerts it has. A team without calls, such as one Sleeper lists no game
-  for in the playoffs or one whose league's season is over, shows only why.
+  for in the playoffs, one whose league's season is over or one cut from a guillotine
+  league, shows only why. A [guillotine league](#guillotine-leagues) shows no record beside
+  your team, here or on any other page.
 - **Alerts.** What `alerts` prints: in each league, every slot in the lineup as set that
   will not score or may not, with the bench players who could take it. An empty slot or a
   starter who is out is marked apart from a questionable one. Each league's name leads to

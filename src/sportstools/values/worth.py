@@ -147,6 +147,7 @@ class LeagueValues:
 
     # The weeks the values cover, the current one first.
     weeks: tuple[int, ...]
+    # How many teams' lineups the replacement level is set for.
     teams: int
     values: tuple[PlayerValue, ...]
     replacements: Mapping[str, Replacement]
@@ -159,6 +160,8 @@ class LeagueValues:
     ended: Ended | None = None
     # The replacement players by points a game, which the later seasons go by.
     rates: Mapping[str, Replacement] = field(default_factory=dict)
+    # Whether `teams` counts only the teams left, in a league that cuts a team each week.
+    teams_left: bool = False
 
     def get(self, player_id: str) -> PlayerValue | None:
         return next((value for value in self.values if value.player_id == player_id), None)

@@ -464,13 +464,18 @@ def format_player(player: LineupPlayer | None) -> str:
 
 
 def format_lineup(entry: LeagueLineup) -> str:
+    """A team's lineup in a league, headed with its record. A league that cuts a team each
+    week shows no record, as in the web app: the lowest score is cut each week, so wins and
+    losses count for nothing there."""
     league, lineup = entry.league, entry.lineup
     if lineup is None:
         return f"{league.name} ({league.season})\n  You have no team in this league."
-    record = f"{lineup.wins}-{lineup.losses}"
-    if lineup.ties:
-        record += f"-{lineup.ties}"
-    lines = [f"{league.name} ({league.season}): {lineup.team_name}, {record}"]
+    heading = f"{league.name} ({league.season}): {lineup.team_name}"
+    if not league.is_guillotine:
+        heading += f", {lineup.wins}-{lineup.losses}"
+        if lineup.ties:
+            heading += f"-{lineup.ties}"
+    lines = [heading]
     lines += [
         f"  {item.slot:<{SLOT_WIDTH}}{format_player(item.player)}" for item in lineup.starters
     ]

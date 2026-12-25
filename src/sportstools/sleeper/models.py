@@ -22,14 +22,22 @@ BUDGET_WAIVER_TYPE = 2
 # The value of a league's type when its rosters carry over from one season to the next.
 DYNASTY_LEAGUE_TYPE = 2
 
+# The value of a league's type when it cuts the team with the lowest score each week, until
+# one team is left. Sleeper sends it and does not document it. The owner chose on 2026-12-25
+# (#290) to read it, as the dynasty league's type is read.
+GUILLOTINE_LEAGUE_TYPE = 3
+
 # The values of a league's playoff_round_type when the final lasts two weeks, and when
 # every round does. Otherwise each round lasts one week.
 TWO_WEEK_FINAL = 1
 TWO_WEEK_ROUNDS = 2
 
 # The status Sleeper's API documents for a league whose season is over, beside "pre_draft",
-# "drafting" and "in_season".
+# "drafting" and "in_season", and those it documents for a league before its draft and during
+# it.
 LEAGUE_COMPLETE = "complete"
+PRE_DRAFT = "pre_draft"
+DRAFTING = "drafting"
 
 # The value of a league's offseason_adds in the leagues seen to take no add before their
 # draft. The owner's dynasty league, which has it in each season from 2021 to 2026, took no
@@ -205,6 +213,10 @@ class LeagueSettings(SleeperModel):
     draft_rounds: int | None = None
     # Sleeper sends it and does not document it. See NO_OFFSEASON_ADDS.
     offseason_adds: int | None = None
+    # The last week Sleeper cut a team in, in a league that cuts one each week (see
+    # GUILLOTINE_LEAGUE_TYPE). Sleeper sends it and does not document it. 0 or missing means
+    # no team has been cut yet.
+    last_chopped_leg: int | None = None
 
     @property
     def uses_waiver_budget(self) -> bool:
@@ -232,6 +244,12 @@ class League(SleeperModel):
     @property
     def roster_slots(self) -> RosterSlots:
         return RosterSlots.from_positions(self.roster_positions)
+
+    @property
+    def is_guillotine(self) -> bool:
+        """Whether the league cuts the team with the lowest score each week, until one team is
+        left, as its type says (GUILLOTINE_LEAGUE_TYPE)."""
+        return self.settings.type == GUILLOTINE_LEAGUE_TYPE
 
 
 class RosterSettings(SleeperModel):

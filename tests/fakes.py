@@ -48,6 +48,34 @@ def league_json(**overrides: Any) -> dict[str, Any]:
     return league | overrides
 
 
+def guillotine_json(
+    teams: int = 16,
+    start_week: int = 1,
+    last_chopped_leg: int | None = None,
+    status: str = "in_season",
+    **overrides: Any,
+) -> dict[str, Any]:
+    """A made-up league that cuts the lowest score each week, as Sleeper marks one: type 3 in
+    its settings, no playoffs, `teams` teams from `start_week`, and the last week a team was
+    cut in, where one has been."""
+    settings = league_json()["settings"] | {
+        "type": 3,
+        "playoff_week_start": 0,
+        "start_week": start_week,
+    }
+    if last_chopped_leg is not None:
+        settings["last_chopped_leg"] = last_chopped_leg
+    return league_json(total_rosters=teams, status=status, settings=settings) | overrides
+
+
+def cut_roster_json(roster_id: int, owner_id: str | None = None) -> dict[str, Any]:
+    """A made-up team Sleeper has cut from a league that cuts a team each week: every one of
+    its lists is empty."""
+    return roster_json(
+        roster_id=roster_id, owner_id=owner_id, starters=[], players=[], reserve=[], taxi=[]
+    )
+
+
 def roster_json(**overrides: Any) -> dict[str, Any]:
     roster = {
         "roster_id": 1,

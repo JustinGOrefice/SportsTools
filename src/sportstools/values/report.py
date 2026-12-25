@@ -256,7 +256,8 @@ def _aligned(row: Sequence[str], widths: Sequence[int]) -> str:
 
 
 def covers_line(values: LeagueValues) -> str:
-    """Which weeks and seasons the values cover, and how many teams the league has."""
+    """Which weeks and seasons the values cover, and how many teams the league has: in a
+    league that cuts a team each week, how many are left."""
     if values.ended is not None:
         season = values.ended.season
         return (
@@ -269,7 +270,8 @@ def covers_line(values: LeagueValues) -> str:
     elif values.counts_later and values.later_cap is not None:
         cap = values.later_cap
         covers += f" and up to {cap} season{'' if cap == 1 else 's'} after this one"
-    return f"{covers}, with {values.teams} teams."
+    teams = f"the {values.teams} teams left" if values.teams_left else f"{values.teams} teams"
+    return f"{covers}, with {teams}."
 
 
 def replacement_line(values: LeagueValues) -> str:

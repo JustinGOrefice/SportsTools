@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from sportstools.lineup.confidence import SAME_GAME_LINK
-from sportstools.lineup.playoffs import MatchOdds, TitleOdds
+from sportstools.lineup.playoffs import FINAL_WEEK, MatchOdds, TitleOdds
 from sportstools.lineup.race import RUNS, RaceOdds, Record, SeededTitle, seeds
 from sportstools.lineup.report import percent
 from sportstools.places import COMMANDS, Places, capital
@@ -25,6 +25,21 @@ BEST_BALL = (
     "left out."
 )
 NO_PLAYOFFS = "This league has no playoffs."
+
+
+def guillotine_no_playoffs(last: int, *, over: bool) -> str:
+    """Why a league that cuts a team each week has no chance at the title to give: it has no
+    playoffs, and its last two teams play in week `last`, which can be after week 17 at one
+    cut a week. They played there once its season is `over`."""
+    lead = "This league cuts the lowest score each week, so it has no playoffs."
+    if last > FINAL_WEEK:
+        return (
+            f"{lead} At one cut a week its last two teams would play after week {FINAL_WEEK}, "
+            f"and no week after week {FINAL_WEEK} counts in a league without playoffs."
+        )
+    return f"{lead} Its last two teams {'played' if over else 'play'} in week {last}."
+
+
 NO_BRACKET = "Sleeper has no playoff bracket for this league yet."
 NOT_IN = "Your team is not in the playoff bracket."
 NOT_IN_YET = "Your team is not in the playoff bracket as the standings stand now."
