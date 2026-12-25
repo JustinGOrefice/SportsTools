@@ -8,7 +8,9 @@ reached, those whose push service could not take it, so the alerts and digest wa
 send those it again, alone, those whose push service refused it for good, which they do not,
 and those that had turned notifications off, which they send nothing more. Of those whose
 push service could not take it, it names apart those whose push service asked the watch to
-wait, with how long, when it said.
+wait, with how long, when it said. A send can count too the devices it was held back from,
+as `push/at_once.py` holds back one whose push service asked to wait, with why, so what it
+says counts every device.
 """
 
 import json
@@ -92,9 +94,9 @@ class Sent:
     # had turned notifications off is not one of them, nor one whose push service refused it
     # for good. Left out of the repr, as above.
     failed: tuple[str, ...] = field(default=(), repr=False)
-    # Of those, the devices whose push services asked to be left for now (HTTP 429, or 503
-    # with a Retry-After), each with how long, when its Retry-After said, so the watches send
-    # them no copy before then. Left out of the repr, as above.
+    # Of those, the devices whose push services asked to be left for now (HTTP 429, or 503 or
+    # 406 with a Retry-After), each with how long, when its Retry-After said, so the watches
+    # send them nothing before then. Left out of the repr, as above.
     busy: tuple[tuple[str, timedelta | None], ...] = field(default=(), repr=False)
     # The endpoints of the devices whose push services refused it for good (HTTP 400, 401,
     # 403 or 413), as sending it again would get the same answer, so the watches do not.
@@ -175,6 +177,12 @@ class Notifier:
         self._http = http or open_http
         self._clock = clock
 
+    @property
+    def store(self) -> Store | None:
+        """The store the devices are kept in, with what the watches keep, the waits among
+        them. None with no data directory."""
+        return self._store
+
     def devices(self) -> list[Subscription]:
         """The devices with notifications turned on. Raises StoreError."""
         return [] if self._store is None else self._store.devices()
@@ -185,16 +193,19 @@ class Notifier:
         ttl: timedelta,
         *,
         to: Sequence[Subscription] | None = None,
+        held_back: Sequence[str] = (),
     ) -> Sent:
         """Send to every device in the store, or to those in `to`. Raises StoreError when
         the devices cannot be read, before anything is sent.
 
         `ttl` is how long a push service may hold it for a device that is switched off.
+        `held_back` says why each device left out of `to` was not sent it, as the end of a
+        sentence, as a failure's reason is, so what the send says counts it with the rest.
         """
         if self._store is None:
             return Sent(NO_STORE)
         devices = self.devices() if to is None else list(to)
-        if not devices:
+        if not devices and not held_back:
             return Sent(NO_DEVICES)
         message = notification.payload()
         reached: list[str] = []
@@ -237,7 +248,7 @@ class Notifier:
                     if delivery.outcome is Outcome.BUSY:
                         busy.append((device.endpoint, delivery.wait))
         sent = len(reached)
-        text = _sent_text(len(devices), sent, failures, gone)
+        text = _sent_text(len(devices) + len(held_back), sent, [*failures, *held_back], gone)
         return Sent(
             text,
             # A refusal for good is not one that may pass.

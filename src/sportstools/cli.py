@@ -652,7 +652,7 @@ def run_week(
     if args.command == "exposure":
         return show_exposure(context, lineups, settings)
     if args.command == "digest":
-        return show_digest(args, context, lineups, settings)
+        return show_digest(args, context, lineups, settings, clock=pennsylvania_now)
     # The commands that print one report and nothing more.
     printed: dict[str, Callable[[], str]] = {
         "matchups": lambda: render_matchups(matchup_chances(context, lineups)),

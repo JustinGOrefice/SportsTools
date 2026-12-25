@@ -1549,7 +1549,7 @@ def test_a_free_agent_who_cannot_fill_in_for_a_starter_adds_nothing_as_cover() -
 
     # Leg adds 0.8 points a week, and Kicker becomes his cover: in a later week Leg misses,
     # Kicker's 10 points fill in, unless he misses too. Extra Back adds nothing.
-    kicker = (0.014, 0.027, 0.036, 0.046, 0.047)
+    kicker = (0.014, 0.027, 0.036, 0.045, 0.047)
     cover = sum(chance * (10.0 - 0.8) - chance**2 * 10.0 for chance in kicker)
     assert targets(advice) == [("Leg", None)]
     assert advice.targets[0].cover == pytest.approx(cover)

@@ -19,6 +19,7 @@ from sportstools.projections.nflverse import ATTRIBUTION, load_dataset, load_sch
 from sportstools.projections.outlook import Projector
 from sportstools.projections.sources import build_source
 from sportstools.push import digest_watch
+from sportstools.push.at_once import send_at_once
 from sportstools.push.digest import NOTHING, kickoffs, week_digest
 from sportstools.push.digest_watch import DigestWatch
 from sportstools.push.notify import Notification, Notifier, Sent
@@ -85,7 +86,8 @@ def add_digest_command(
     choice.add_argument(
         "--send",
         action="store_true",
-        help="also send it now to each device with notifications turned on in the web app",
+        help="also send it now to each device with notifications turned on in the web app, "
+        "but not to one whose push service asked to wait",
     )
     choice.add_argument(
         "--watch",
@@ -267,9 +269,17 @@ def sender(found: Notifier | None, clock: Callable[[], datetime]) -> SendTo:
 
 
 def show_digest(
-    args: argparse.Namespace, context: Week, lineups: Sequence[LeagueLineup], settings: Settings
+    args: argparse.Namespace,
+    context: Week,
+    lineups: Sequence[LeagueLineup],
+    settings: Settings,
+    *,
+    clock: Callable[[], datetime],
 ) -> int:
-    """`digest`: print the week's digest, and with `--send` send it once, now.
+    """`digest`: print the week's digest, and with `--send` send it once, now, to each device
+    but those whose push services asked to wait, by a time still to come, and keep each wait
+    a push service asks for now, as the watches do (`push/at_once.py`). `clock` is the time
+    now, in the zone what it says is in.
 
     It is of use until the week's last kickoff, to a phone that is off till then. A digest
     sent here is not kept as sent, so the watch still sends its own.
@@ -293,7 +303,7 @@ def show_digest(
     schedule = context.projector.dataset.schedule
     last = max(kickoffs(schedule, context.season, context.week), default=context.now)
     try:
-        sent = found.send(built, expires(last, context.now))
+        sent = send_at_once(found, built, expires(last, context.now), clock=clock)
     except StoreError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
