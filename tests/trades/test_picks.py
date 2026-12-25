@@ -170,7 +170,7 @@ def test_the_place_the_owner_expects_stands_in_for_an_order_not_set() -> None:
 
     assert (found.pick_id, found.place, found.expected) == (RIVAL_FIRST.pick_id, 3, True)
     assert found.described == "2027 1st from Rival Manager (as 1.03)"
-    assert list(found.numbers(4)) == [3]
+    assert found.numbers(4) == [(3, 1.0)]
 
 
 @pytest.mark.parametrize("wanted", ["2027 2.05", "2027 2.00", "2027 2.0"])

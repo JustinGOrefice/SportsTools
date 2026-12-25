@@ -10,6 +10,7 @@ from sportstools.sleeper import SleeperClient, SleeperError
 from sportstools.sleeper.models import Draft, League, TradedPick
 from sportstools.values.picks import (
     NO_ROUNDS,
+    DraftStandings,
     LeaguePicks,
     NextDraft,
     RookiePick,
@@ -206,8 +207,11 @@ def test_a_pick_s_id_is_no_player_s_and_its_numbers_are_its_round_s() -> None:
     pick = RookiePick(2027, 2, first_owner=5, team="Rival Manager", holder=1)
 
     assert pick.pick_id == "pick-2027-2-5"
-    assert pick.numbers(12) == range(13, 25)
-    assert RookiePick(2027, 2, 5, "Rival Manager", 1, place=3).numbers(12) == range(15, 16)
+    assert pick.numbers(12) == [(number, 1 / 12) for number in range(13, 25)]
+    assert RookiePick(2027, 2, 5, "Rival Manager", 1, place=3).numbers(12) == [(15, 1.0)]
+    likely = RookiePick(2027, 2, 5, "Rival Manager", 1, chances=((2, 0.25), (3, 0.75), (4, 0.0)))
+    assert likely.from_standings
+    assert likely.numbers(12) == [(14, 0.25), (15, 0.75)]
 
 
 def test_a_pick_as_it_is_shown() -> None:
@@ -256,6 +260,46 @@ def test_a_pick_whose_place_is_known_counts_that_place() -> None:
     assert first.later == first.lowest == first.highest == worths[9].later
     assert last.later == worths[16].later
     assert first.later > last.later
+
+
+def test_a_pick_from_the_standings_counts_each_place_by_its_chance() -> None:
+    pick = RookiePick(2027, 1, 2, "Rival Manager", 1, chances=((1, 0.75), (2, 0.25), (3, 0.0)))
+
+    (value,) = value_picks([pick], 8, LEVELS)
+
+    worths = pick_worths([1, 2], LEVELS)
+    assert value.later == pytest.approx(0.75 * worths[1].later + 0.25 * worths[2].later)
+    # A place it has no chance of sets no bound.
+    assert (value.lowest, value.highest) == (worths[2].later, worths[1].later)
+
+
+def test_the_standings_turn_round_into_the_draft_s_order() -> None:
+    """The team that finishes last picks first."""
+    standings = DraftStandings(2027, {1: {1: 1.0}, 2: {2: 0.25, 3: 0.75}, 3: {9: 1.0}})
+
+    assert standings.chances(1, 3) == ((3, 1.0),)
+    assert standings.chances(2, 3) == ((1, 0.75), (2, 0.25))
+    # A place outside the round, or a team the standings do not hold, gives nothing.
+    assert standings.chances(3, 3) == ()
+    assert standings.chances(4, 3) == ()
+
+
+def test_the_standings_place_only_the_next_draft_s_picks_whose_order_is_not_set() -> None:
+    standings = DraftStandings(2027, {1: {4: 1.0}, 2: {1: 1.0}, 3: {2: 1.0}, 4: {3: 1.0}})
+
+    found = picks_to_come(NextDraft(2027), 2, NAMES, (), standings=standings)
+    ordered = picks_to_come(NextDraft(2027, draft()), 2, NAMES, (), standings=standings)
+    elsewhere = picks_to_come(NextDraft(2028), 2, NAMES, (), standings=standings)
+
+    by_team = {(pick.season, pick.round, pick.first_owner): pick for pick in found}
+    assert by_team[2027, 1, 1].chances == ((1, 1.0),)
+    assert by_team[2027, 2, 2].chances == ((4, 1.0),)
+    assert by_team[2027, 1, 1].from_standings
+    # A later draft's picks could fall anywhere in their round.
+    assert not by_team[2028, 1, 1].chances
+    # Once the order is set it wins.
+    assert {pick.chances for pick in ordered if pick.season == 2027} == {()}
+    assert {pick.chances for pick in elsewhere} == {()}
 
 
 def test_a_later_draft_s_pick_is_worth_as_much_as_the_next_one_s() -> None:
@@ -351,6 +395,8 @@ class Everlasting:
             f"/league/{LEAGUE_ID}/traded_picks": [],
         }
         self.client: SleeperClient = self.fake.client()
+        # The draft seasons the standings were asked about.
+        self.asked: list[int] = []
 
     def drafts(self, *drafts: dict[str, Any]) -> None:
         """The league's drafts: only the call for one says who has each column."""
@@ -362,8 +408,18 @@ class Everlasting:
         for each in drafts:
             self.fake.routes[f"/draft/{each['draft_id']}"] = each
 
-    def read(self, league: League, *, begun: bool = True) -> LeaguePicks:
-        return league_picks(self.client, league, NAMES, begun=begun)
+    def read(
+        self,
+        league: League,
+        *,
+        begun: bool = True,
+        standings: DraftStandings | None = None,
+    ) -> LeaguePicks:
+        def asked(season: int) -> DraftStandings | None:
+            self.asked.append(season)
+            return standings
+
+        return league_picks(self.client, league, NAMES, begun=begun, standings=asked)
 
 
 @pytest.fixture
@@ -412,6 +468,25 @@ def test_a_renewed_league_s_own_draft_counts_until_it_is_held(everlasting: Everl
 
     assert names(before, 1)[:3] == ["2026 1.02", "2026 2.02", "2027 1st"]
     assert names(later, 1)[:2] == ["2027 1st", "2027 2nd"]
+
+
+def test_the_standings_are_asked_about_the_next_draft_until_its_order_is_set(
+    everlasting: Everlasting,
+) -> None:
+    everlasting.drafts(draft_json(draft_order=None))
+    standings = DraftStandings(2026, {1: {4: 1.0}, 2: {3: 1.0}, 3: {2: 1.0}, 4: {1: 1.0}})
+
+    found = everlasting.read(dynasty(), begun=False, standings=standings)
+
+    assert everlasting.asked == [2026]
+    assert names(found, 1)[:2] == ["2026 1st", "2026 2nd"]
+    first = next(pick for pick in found.picks if (pick.season, pick.round) == (2026, 1))
+    assert first.chances == ((1, 1.0),)
+
+    ordered = Everlasting()
+    ordered.drafts(draft_json())
+    ordered.read(dynasty(), begun=False, standings=standings)
+    assert ordered.asked == []
 
 
 def test_a_draft_under_way_is_read_for_the_picks_it_has_used(everlasting: Everlasting) -> None:
