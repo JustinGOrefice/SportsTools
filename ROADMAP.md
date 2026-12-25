@@ -1636,8 +1636,8 @@ Claude's but the one the owner made for a dynasty league:
   graded, and `review --week` and the Review page say why a later week has nothing to
   review.
 - What Sleeper shows once such a league is over was checked on 2026-12-25 through the tool's
-  own client, on the documented matchups and rosters calls, in two of the owner's leagues that
-  cut a team each week, one of 2025 and one of 2026, both over after week 15. Only what the
+  own client, on the documented matchups and rosters calls, in two leagues that cut a team
+  each week, one of 2025 and one of 2026, both over after week 15. Only what the
   fields hold was looked at; no name, id or score is kept. A team's `players` is empty from the
   week after it is cut, and in week 15 two teams have players. In the 2025 league weeks 16 to
   18 show players again for nearly every team, the runner-up among them, so the runner-up has
