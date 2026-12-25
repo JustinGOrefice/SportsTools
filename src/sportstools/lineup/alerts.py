@@ -30,7 +30,13 @@ from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.projections.outlook import RULED_OUT
 from sportstools.promos.report import when
 from sportstools.sleeper.lineup import LeagueLineup, LineupPlayer, TeamLineup
-from sportstools.sleeper.models import League, LeagueSettings, Matchup, RosterSlots
+from sportstools.sleeper.models import (
+    LEAGUE_COMPLETE,
+    League,
+    LeagueSettings,
+    Matchup,
+    RosterSlots,
+)
 
 SLOT_WIDTH = 12
 
@@ -71,6 +77,25 @@ def league_over(settings: LeagueSettings) -> str:
         return season_over(last)
     # Sleeper gives 0 to a league without playoffs.
     return UNKNOWN_END_OVER if settings.playoff_week_start else NO_PLAYOFFS_OVER
+
+
+# Why no lineup is looked at in a league Sleeper lists as complete before its last week, as in
+# one that cuts a team each week and is down to its winner. `waivers` says the same.
+LISTED_COMPLETE = "This league's season is over: Sleeper lists it as complete."
+
+
+def why_over(league: League, week: int) -> str | None:
+    """Why a league's season is over in `week`. None while it is not.
+
+    It is over after its last week, as `last_week` gives it, and once Sleeper lists it as
+    complete, which can come before that week. The last week's words come first, so a league
+    listed as complete after it says when its season ended, as every league did before.
+    """
+    if week > last_week(league.settings):
+        return league_over(league.settings)
+    if league.status == LEAGUE_COMPLETE:
+        return LISTED_COMPLETE
+    return None
 
 
 def _free_agents(places: Places) -> str:
@@ -265,15 +290,17 @@ def no_game(league: League, week: int, matchup: Matchup | None, paired: bool) ->
 
     After the league's last week its season is over: the last week of its playoffs, or week
     17 where its settings do not say when they end, as in a league without playoffs, so that
-    week 18 never counts there. In a week of its playoffs, a team Sleeper pairs with nobody
-    has a bye or is out. `matchup` is the team's side of the week, if Sleeper lists one, and
-    `paired` whether Sleeper pairs any team in the week. A round it has not paired yet, such
-    as next week's, pairs nobody, so it is not read as a week without a game.
+    week 18 never counts there. It is over too once Sleeper lists the league as complete,
+    which can come before that week (`why_over`). In a week of its playoffs, a team Sleeper
+    pairs with nobody has a bye or is out. `matchup` is the team's side of the week, if
+    Sleeper lists one, and `paired` whether Sleeper pairs any team in the week. A round it has
+    not paired yet, such as next week's, pairs nobody, so it is not read as a week without a
+    game.
 
     The start/sit calls skip such a team too, with the same words.
     """
-    if week > last_week(league.settings):
-        return league_over(league.settings)
+    if (over := why_over(league, week)) is not None:
+        return over
     if in_playoffs(league, week) and paired and (matchup is None or matchup.matchup_id is None):
         return NO_GAME
     return None

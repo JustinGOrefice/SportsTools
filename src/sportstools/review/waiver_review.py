@@ -9,7 +9,8 @@ later week he is listed again, with no claim or free-agent move putting him ther
 nflverse's statistics give what a player scored wherever he played, under the league's
 own rules. The transactions list the other teams' claims too, so a league with a waiver
 budget also shows what each of its claims went for. No week after a league's last counts in
-it, and no move or claim Sleeper lists under one.
+it, and no move or claim Sleeper lists under one. In a league Sleeper lists as complete its
+last week is read from its matchups (`review_last`).
 
 The command line calls this, and the web service can call the same function.
 """
@@ -233,7 +234,7 @@ def review_team(
     A league whose teams made claims with a bid is reviewed without a move of the owner's.
     """
     league = entry.league
-    ended = ended_before(league, results.weeks)
+    ended = ended_before(results.last(league), results.weeks)
     results = results.of(league)
     rosters = client.rosters(league.league_id)
     roster = find_roster(rosters, user.user_id)
@@ -282,10 +283,12 @@ def review_waivers(
 ) -> WaiversReview:
     """Review the players the owner's team picked up and dropped in each league.
 
-    Each league's are graded to its last week, and the review is headed with the weeks that
-    count in at least one league. With no finished week to grade them on, no move is reviewed.
+    Each league's are graded to its last week, which for a league Sleeper lists as complete is
+    read from its matchups, and the review is headed with the weeks that count in at least one
+    league. With no finished week to grade them on, no move is reviewed.
     """
-    results = results.counted(entry.league for entry in lineups)
+    leagues = [entry.league for entry in lineups]
+    results = results.ended(client, leagues).counted(leagues)
     if not results.weeks:
         return WaiversReview(results.season, results.weeks, [])
     players = client.players()

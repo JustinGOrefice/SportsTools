@@ -137,14 +137,12 @@ def test_a_league_s_last_week_is_its_final_s_or_week_17(
     found = LeagueSettings.model_validate(settings)
 
     assert last_week(found) == last
-    assert league_weeks(found, range(1, 19)) == list(range(1, last + 1))
+    assert league_weeks(last_week(found), range(1, 19)) == list(range(1, last + 1))
 
 
 def test_a_league_s_weeks_keep_the_order_and_gaps_they_are_given_in() -> None:
-    settings = LeagueSettings.model_validate({"playoff_week_start": 13, "playoff_teams": 4})
-
-    assert league_weeks(settings, [3, 9, 14, 15, 18]) == [3, 9, 14]
-    assert league_weeks(settings, []) == []
+    assert league_weeks(14, [3, 9, 14, 15, 18]) == [3, 9, 14]
+    assert league_weeks(14, []) == []
 
 
 def test_the_title_path_leaves_out_the_games_teams_reach_by_losing() -> None:

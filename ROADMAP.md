@@ -1558,7 +1558,8 @@ with the moves above it made; the owner was not asked about that again. What was
 
 Claude chose these details: keeping the stashes' rule of 17 points a move, which the first
 question asked about; reading Sleeper's league status "complete" as a championship that
-is over, which values and trades do not do; saying it of every kind of league; looking for a
+is over, which values and trades did not do until 2026-12-25 (below); saying it of every kind
+of league; looking for a
 renewed league in the NFL's last weeks for waivers only, once a championship is counted as
 over; taking `offseason_adds` 0 as closed and any other value as unknown, on one league's
 history; listing the moves of a renewed league with no draft of the new season listed, with
@@ -1598,12 +1599,53 @@ Claude's choice:
 - Left as they were: a dynasty league's values after its last week, which go on counting the
   NFL's games to week 17, as the owner chose on 2026-12-24 ("Decisions"); the NFL's weeks that
   the backtests and the week-1 history read; a league whose settings put its final in week 18,
-  which counts that week as its settings say; the week pickers of the weekly pages, which list
-  every NFL week with games still to come, on one league's page too, a week after the league's
-  last saying that its season is over, so that nothing is counted in it; and a league Sleeper
-  lists as complete before its last week, such as one that cuts a team each week and is down to
-  its winner, which `waivers` calls over from then, as before, while the other commands and the
-  reviews count its weeks up to its last, as they now count every league's.
+  which counts that week as its settings say; and the week pickers of the weekly pages, which
+  list every NFL week with games still to come, on one league's page too, a week after the
+  league's last saying that its season is over, so that nothing is counted in it.
+
+A league Sleeper lists as complete before its last week, such as one that cuts a team each week
+and is down to its winner, was over only in `waivers` until 2026-12-25, and the other commands
+and the reviews counted its weeks up to its last. From that day it is over in every command
+([#291](https://github.com/JustinGOrefice/SportsTools/issues/291)). Each choice here was
+Claude's but the one the owner made for a dynasty league:
+
+- The start/sit calls, the alerts, the matchups and the digest skip such a league in the words
+  `waivers` uses, "This league's season is over: Sleeper lists it as complete.", on the command
+  line, on the HTML pages and in the web app, a week picked on a league's page too, and the
+  alerts watch sends nothing for it (`why_over` in `lineup/alerts.py`). After a league's last
+  week the words its settings give come first, so a league whose playoffs are over still says
+  in which week they ended.
+- `values` and `trade` count nothing in such a league unless it is a dynasty league, which
+  counts only the seasons to come, with a player's points a game from his games before the
+  week. The owner chose on 2026-12-24 to keep a dynasty league's values after its last week as
+  they were ("B", "Decisions"). Using that choice for a league listed as complete early is
+  Claude's reading.
+- The reviews read the week such a league ended from its matchups, since every league of a
+  finished season is listed as complete (`ended_in` and `review_last` in `review/season.py`).
+  Only a league Sleeper lists as complete is read so, so every other league's reviews read and
+  grade what they did before. The issue suggested taking, for each team, the last week before
+  Sleeper shows it without players, and the latest of those. That gives a week too early where
+  the runner-up is never shown without players, as in one of the leagues below, and reads a
+  league in which one roster is emptied as over, so Claude chose another rule. A team is out
+  from the first week Sleeper shows it without players after a week with them. The league ended
+  in the week before the first week in which one team or none is left that is not out, or in
+  which a team that is out has players again while fewer teams are left than are out. A team
+  that has players again while at least as many teams are left as are out is back in, and a
+  week with no sides is passed over. Where the matchups show neither, the last week its
+  settings give stands. The draft, trade and waiver reviews say from which week nothing is
+  graded, and `review --week` and the Review page say why a later week has nothing to
+  review.
+- What Sleeper shows once such a league is over was checked on 2026-12-25 through the tool's
+  own client, on the documented matchups and rosters calls, in two leagues that cut a team
+  each week, one of 2025 and one of 2026, both over after week 15. Only what the
+  fields hold was looked at; no name, id or score is kept. A team's `players` is empty from the
+  week after it is cut, and in week 15 two teams have players. In the 2025 league weeks 16 to
+  18 show players again for nearly every team, the runner-up among them, so the runner-up has
+  players in every week. In the 2026 league week 16 shows players again for nine of the teams
+  that were cut and none for the runner-up, and weeks 17 and 18 for the winner alone. Every
+  side has a `matchup_id`. The rosters call now lists players for the winner alone in both.
+  Their settings give 0 as the week the playoffs start, a `type` of 3 and a `last_chopped_leg`
+  of 15. Sleeper's documentation describes neither, and the tool reads neither for this.
 
 The Settings page's own install button did not show that evening, though Chrome offered the
 install from the address bar ([#69](https://github.com/JustinGOrefice/SportsTools/issues/69)).
@@ -4834,7 +4876,9 @@ for the first kind:
   league. A regular-season week counts with or without an opponent. In a league that
   drops a team each week, Sleeper empties the roster of a team that is out and shows
   players for it again once the league is over, so nothing after a team's first empty
-  week is reviewed.
+  week is reviewed. From 2026-12-25 the reviews also read from those matchups the week such
+  a league ended, once Sleeper lists it as complete, and grade no week after it for any
+  team ([#291](https://github.com/JustinGOrefice/SportsTools/issues/291)).
 
 Left out of the review of the lineups:
 
