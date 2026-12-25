@@ -108,11 +108,15 @@ MAX_BID_SHARE = 0.5
 # estimates from the age curves, so a stash has to add clearly more than nothing.
 STASH_MARGIN = 17.0
 
-# How many of the moves that add most to the roster as it is are each looked at with the
-# best move after it, for a pair that adds clearly more than the best move and the best
-# after it. A third doubled the time the check costs and changed no list in made-up
+# How many of the moves that add most are looked at in each place of the leading set, each
+# with the best moves after it, for a set that adds clearly more than the moves found one at
+# a time. A third doubled the time the check of a pair cost and changed no list in made-up
 # searches.
 LEADING_FIRSTS = 2
+
+# How many of the first moves are chosen as a set (`_Roster._leading_set`): each place but
+# the last looks at the `LEADING_FIRSTS` moves that add most there.
+LEADING_SET = 3
 
 # The least a move's worth as cover has to change for its reasons to say so: less rounds to
 # nothing.
@@ -1090,8 +1094,8 @@ class _Roster:
         The first is the move that adds most to the roster as it is. Each after it is the
         move that adds most to the roster with the moves above it made, which use the open
         spots first. Its bid comes from the whole budget, as the first move's does. The
-        first two are a pair that adds clearly more together, where one does
-        (`_leading_pair`).
+        first `LEADING_SET` are a set that adds clearly more together, where one does
+        (`_leading_set`).
         """
         pool = list(pool)
         shortlist = self._shortlist(pool)
@@ -1107,8 +1111,9 @@ class _Roster:
         roster = self
         found: list[Target] = []
         if most > 1:
-            found, roster = self._leading_pair(search, open_spots, budget)
-            if len(found) < 2:  # noqa: PLR2004 - a pair
+            size = min(LEADING_SET, most)
+            found, roster = self._leading_set(search, open_spots, budget, size)
+            if len(found) < size:
                 return tuple(found)
         while len(found) < most:
             target = roster.best(search, max(open_spots - len(found), 0), budget)
@@ -1121,41 +1126,50 @@ class _Roster:
             roster = roster.made(_Move.of(target))
         return tuple(found)
 
-    def _leading_pair(
-        self, search: _Search, open_spots: int, budget: _Budget | None
+    def _leading_set(
+        self, search: _Search, open_spots: int, budget: _Budget | None, size: int
     ) -> tuple[list[Target], _Roster]:
-        """The first two moves, and the roster with them made.
+        """The first `size` moves, and the roster with them made.
 
-        They are the move that adds most and the move that adds most after it, unless the
-        move that adds second most, with the move that adds most after it, adds clearly more
-        together: more, by a margin outside the coin-flip range given the spread of all four
-        moves. Fewer come back when fewer are worth listing.
+        They are the moves found one at a time, each the move that adds most with the ones
+        above it made, unless another set adds clearly more together: more, by a margin
+        outside the coin-flip range given the spread of every move in both. The sets looked
+        at take, in each place but the last, one of the `LEADING_FIRSTS` moves that add most
+        with the ones above it made, and in the last place the move that adds most. Fewer
+        come back when fewer are worth listing.
         """
-        options = []
-        for first in self.leading(search, open_spots, budget, LEADING_FIRSTS):
-            after = self.made(_Move.of(first))
-            second = after.best(search, max(open_spots - 1, 0), budget)
-            options.append((first, second, after))
-        if not options:
-            return [], self
-        chosen = options[0]
-        for option in options[1:]:
-            if _together(option[:2]) > _together(chosen[:2]) and _clearly_more(
-                option[:2], options[0][:2]
+        # Each set as it grows, the moves found one at a time first, with the roster once its
+        # moves are made and whether a move was found in every place so far.
+        sets: list[tuple[tuple[Target, ...], _Roster, bool]] = [((), self, True)]
+        for place in range(size):
+            width = LEADING_FIRSTS if place < size - 1 else 1
+            grown = []
+            for moves, roster, going in sets:
+                found = (
+                    roster.leading(search, max(open_spots - len(moves), 0), budget, width)
+                    if going
+                    else []
+                )
+                if not found:
+                    grown.append((moves, roster, False))
+                for each in found:
+                    move = each
+                    if moves:
+                        reasons = (made_first(len(moves)), *each.reasons)
+                        move = replace(each, made=len(moves), reasons=reasons)
+                    grown.append(((*moves, move), roster.made(_Move.of(move)), True))
+            sets = grown
+        one_at_a_time = sets[0][0]
+        chosen = sets[0]
+        for option in sets[1:]:
+            if _together(option[0]) > _together(chosen[0]) and _clearly_more(
+                option[0], one_at_a_time
             ):
                 chosen = option
-        first, second, after = chosen
-        if chosen is not options[0]:
-            more = _together((first, second)) - _together(options[0][:2])
-            reason = (
-                f"Listed first with move 2: together they add {more:.1f} points more than "
-                f"adding {options[0][0].player.name} and the best move after it."
-            )
-            first = replace(first, reasons=(reason, *first.reasons))
-        if second is None:
-            return [first], after
-        second = replace(second, made=1, reasons=(made_first(1), *second.reasons))
-        return [first, second], after.made(_Move.of(second))
+        moves, roster, _ = chosen
+        if moves is not one_at_a_time:
+            moves = _with_reason(moves, one_at_a_time)
+        return list(moves), roster
 
     def best(self, search: _Search, open_spots: int, budget: _Budget | None) -> Target | None:
         """The move that adds most to the roster as it is, or None when no move is worth
@@ -1428,6 +1442,35 @@ def _clearly_more(moves: Sequence[Target | None], than: Sequence[Target | None])
     )
     more = _together(moves) - _together(than)
     return more > 0 and not is_coin_flip(chance_to_outscore(more, math.sqrt(variance), 0.0, 0.0))
+
+
+def _with_reason(moves: Sequence[Target], one_at_a_time: Sequence[Target]) -> tuple[Target, ...]:
+    """A set of moves chosen over the moves found one at a time, its first move that differs
+    from theirs saying why."""
+    # The last place takes the move that adds most, so the sets differ before it.
+    place = next(
+        index
+        for index, (move, other) in enumerate(zip(moves, one_at_a_time, strict=False))
+        if _Move.of(move) != _Move.of(other)
+    )
+    more = _together(moves) - _together(one_at_a_time)
+    rest = [str(index + 1) for index in range(place + 1, len(moves))]
+    if len(rest) == 1:
+        others, after = f"move {rest[0]}", "the best move after it"
+    else:
+        others = f"moves {', '.join(rest[:-1])} and {rest[-1]}"
+        after = "the best moves after it"
+    where = "first" if place == 0 else f"as move {place + 1}"
+    reason = (
+        f"Listed {where} with {others}: together they add {more:.1f} points more than "
+        f"adding {one_at_a_time[place].player.name} and {after}."
+    )
+    changed = moves[place]
+    return (
+        *moves[:place],
+        replace(changed, reasons=(reason, *changed.reasons)),
+        *moves[place + 1 :],
+    )
 
 
 def _week_reason(week: WeekGain, drop: Candidate | None) -> str | None:

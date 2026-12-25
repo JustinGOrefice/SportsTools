@@ -4,13 +4,14 @@ In each week after this one, every starter at a position the chance was measured
 chance of missing his game, whatever the reason: an injury, an illness, a suspension or a
 benching. This week's injury report already says who is ruled out this week, so this week
 has none. When a starter misses, the best lineup without him takes his place, so a roster
-loses less when its bench has someone to fill in. Each player misses on his own, so two
-miss the same week at the chance squared. What a roster is expected to lose to absences in
-a week is then, to the second order, the chance times the sum over its starters of what
-the lineup loses without each, plus the chance squared times the sum over pairs of what
-the two cost together beyond what each costs alone (#259). That covers a bench player who
-would fill in for two starters at once, and one who would fill in but misses the game
-too. Three or more absences that meet are left out; the next term is the chance cubed.
+loses less when its bench has someone to fill in. Each player misses on his own. Where a
+team's open slots are nested, what it is expected to lose to absences in a week counts
+every number of them at once, worked out exactly in `lineup/advice.py` (#270). That covers
+a bench player who would fill in for two or three starters at once, and one who would fill
+in but misses the game too. Where a league's flex slots overlap, it is counted to the
+second order instead (#259): the chance times the sum over its starters of what the lineup
+loses without each, plus the chance squared times the sum over pairs of what the two cost
+together beyond what each costs alone, which leaves out three or more at once.
 
 The chance, by how many weeks ahead the game is, was measured on nflverse's public weekly
 statistics, snap counts and injury reports (CC BY 4.0) with `scripts/cover_chance.py`. A
@@ -40,8 +41,9 @@ chose on 2026-12-24 to count kickers at the share over every season together, wh
 likely counts them a little low.
 
 A team's defense always plays, so it has no chance of missing a game, and a second
-defense is worth nothing as cover. Defensive players were not measured, so no chance is
-counted for them either.
+defense is worth nothing as cover. Individual defensive players are not projected at all,
+since none of the owner's leagues starts them, so a chance of missing a game for them would
+change nothing; none is counted.
 """
 
 from collections.abc import Sequence

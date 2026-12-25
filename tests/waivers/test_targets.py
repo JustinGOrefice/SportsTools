@@ -682,6 +682,45 @@ def test_two_moves_that_add_clearly_more_together_are_listed_first() -> None:
     assert second.reasons[0] == "Counted with move 1 made first."
 
 
+def test_three_moves_that_add_clearly_more_together_are_listed_first() -> None:
+    # Passer fills the empty quarterback slot, so he is the first move whichever set it is.
+    # After him, the receivers are the pair of the test above, which only a set of three finds.
+    passer = player("Passer", "QB", 30.0)
+    able = player("Able", "WR", 2.0)
+    spare, cover = player("Spare", "WR", 11.0), player("Cover", "WR", 2.0)
+    wire = player("Wire", "WR", 17.5)
+    lineup = team_lineup([("QB", None), ("WR", able)])
+
+    every = weeks(
+        [passer, able, spare, cover, wire],
+        [
+            next_week(passer),
+            next_week(able),
+            next_week(spare, 10.0),
+            next_week(cover, 17.0),
+            next_week(wire, 3.0),
+        ],
+    )
+
+    advice = find_targets(lineup, ["Passer", "Spare", "Cover", "Wire"], every, BEFORE, open_spots=2)
+    one_at_a_time = find_targets(lineup, ["Passer", "Spare", "Cover"], every, BEFORE, open_spots=2)
+
+    assert targets(one_at_a_time) == [("Passer", None), ("Spare", None), ("Cover", "Able")]
+    assert targets(advice)[:3] == [("Passer", None), ("Wire", None), ("Cover", "Able")]
+    first, second, third = advice.targets[:3]
+    more = sum(target.total for target in advice.targets[:3]) - sum(
+        target.total for target in one_at_a_time.targets
+    )
+    assert more == pytest.approx(6.5, abs=1.0)
+    assert not any(reason.startswith("Listed") for reason in first.reasons)
+    assert second.reasons[:2] == (
+        f"Listed as move 2 with move 3: together they add {more:.1f} points more than adding "
+        "Spare and the best move after it.",
+        "Counted with move 1 made first.",
+    )
+    assert third.reasons[0] == "Counted with moves 1 and 2 made first."
+
+
 def test_a_move_that_adds_nothing_once_the_ones_above_are_made_is_left_out() -> None:
     starter, scrub = player("Starter", "WR", 8.0), player("Scrub", "WR", 1.0)
     able, baker = player("Able", "WR", 15.0), player("Baker", "WR", 14.0)
