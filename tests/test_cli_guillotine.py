@@ -328,6 +328,22 @@ def test_playoffs_say_the_league_has_none_and_when_its_last_two_teams_play(
     assert f"  {playoffs_report.NO_PLAYOFFS}\n" not in out
 
 
+def test_playoffs_say_the_last_two_teams_played_once_sleeper_lists_the_league_as_complete(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Week 15's cut is made, Sleeper lists the league as complete, and its week has not moved
+    on: the other commands say the season is over."""
+    fake = cutting(standard_sleeper(), 1, last_chopped_leg=15, status="complete")
+
+    assert run(fake, settings, "playoffs") == 0
+    lead = "This league cuts the lowest score each week, so it has no playoffs."
+    assert f"  {lead} Its last two teams played in week 15.\n" in capsys.readouterr().out
+    assert run(fake, settings, "start-sit") == 0
+    assert "  This league's season is over: Sleeper lists it as complete.\n" in (
+        capsys.readouterr().out
+    )
+
+
 def test_playoffs_tell_a_cut_team_so(
     settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:

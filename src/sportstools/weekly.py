@@ -2066,7 +2066,8 @@ def _no_title(
 
     A team Sleeper has cut from a league that cuts a team each week is told so. Such a league
     has no playoffs, and says when its last two teams play, from its `rosters` where they are
-    given.
+    given: when they played, once its season is over as `why_over` reads it, Sleeper listing
+    it as complete included.
     """
     league, lineup = entry.league, entry.lineup
     if lineup is None:
@@ -2076,8 +2077,8 @@ def _no_title(
     if not has_players(lineup):
         return guillotine.CUT if guillotine.is_cut(league, lineup) else playoffs_report.NO_PLAYERS
     if (found := guillotine.cuts(league, rosters)) is not None:
-        week = _open_week(context, league, rosters)
-        return playoffs_report.guillotine_no_playoffs(found.end, week)
+        over = why_over(league, context.week, rosters) is not None
+        return playoffs_report.guillotine_no_playoffs(found.end, over=over)
     if not league.settings.playoff_week_start:
         return playoffs_report.NO_PLAYOFFS
     return None
