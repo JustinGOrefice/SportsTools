@@ -313,7 +313,11 @@ def test_the_place_you_expect_counts_in_place_of_the_average(run: Run) -> None:
     # The last pick of the round is the least a first is worth, and the second an average.
     assert "    Give   2027 1st (as 1.03)                             -     +8.1     +8.1\n" in out
     assert "A round 1 pick counts" not in out
-    assert "    A round 2 pick counts the average over its round, from +3.9 to +6.1 by" in out
+    # Every team has the same record and points, so the standings leave the whole round open.
+    assert (
+        "    The 2027 2nd from Synthetic Squad counts where Synthetic Squad's place in the "
+        "standings may put it, from the 1st to the 3rd place in its round: from +3.9 to +6.1.\n"
+    ) in out
 
 
 @pytest.mark.parametrize(
@@ -517,3 +521,100 @@ def test_a_rookie_not_taken_with_a_rookie_pick_counts_nothing_until_he_plays(
 
     assert "New Rookie (WR, KC) [pick" not in out
     assert DRAFTED_NOTE not in out
+
+
+def standings(fake: FakeSleeper, league_id: str = LEAGUE_ID, **wins: int) -> None:
+    """Give the dynasty league's three teams these wins over a regular season of 14 games:
+    `owner`, `rival` and `third`, with the points in the same order."""
+    rosters = fake.routes[f"/league/{league_id}/rosters"]
+    for roster, key in zip(rosters, ("owner", "rival", "third"), strict=True):
+        won = wins[key]
+        roster["settings"] = roster["settings"] | {
+            "wins": won,
+            "losses": 14 - won,
+            "ties": 0,
+            "fpts": 1000 + 30 * won,
+        }
+
+
+def test_the_next_draft_s_picks_fall_by_the_final_standings(run: Run) -> None:
+    """The regular season is over: the third team finishes last and picks first, the owner
+    second, and the rival, who finishes first, last."""
+    fake = everlasting()
+    standings(fake, owner=8, rival=11, third=3)
+
+    out = run(fake, "values", *DYNASTY)
+    trade_out = run(fake, *trade("2027 1st from Rival", "2027 1st from Team 3"))
+
+    # Each a pick's worth at that place; the later drafts' are the round's plain average.
+    assert your_picks(out) == [
+        "2027 1st (likely 1.02)                      +15.9        -        -",
+        "2027 1st from Rival Manager (likely 1.03)     +8.1        -        -",
+        *YOURS[2:-1],
+        "Your 6 picks are worth +78.7 in all.",
+    ]
+    assert "  You get the 2027 1st (likely 1.01).\n" in trade_out
+    assert (
+        "    Get    2027 1st (likely 1.01)                         -    +43.3    +43.3\n"
+        in trade_out
+    )
+    assert (
+        "    The 2027 1st from Team 3 counts the 1st place in its round, where Team 3's place in "
+        "the standings puts it.\n"
+    ) in trade_out
+
+
+def test_teams_level_on_record_and_points_share_their_places(run: Run) -> None:
+    fake = everlasting()
+    standings(fake, owner=8, rival=8, third=3)
+
+    out = run(fake, "values", *DYNASTY)
+
+    # The owner's pick and the rival's are each the 2nd or the 3rd: worth the same.
+    assert your_picks(out)[:2] == [
+        "2027 1st                                    +12.0     +8.1    +15.9",
+        "2027 1st from Rival Manager                 +12.0     +8.1    +15.9",
+    ]
+
+
+def test_between_seasons_the_renewed_league_s_draft_falls_by_last_season_s_standings(
+    run: Run,
+) -> None:
+    fake = everlasting(PRESEASON)
+    standings(fake, owner=8, rival=11, third=3)
+    renew(fake)
+    # Sleeper starts the renewed league's records again.
+    fake.routes[f"/league/{RENEWED_ID}/rosters"] = [
+        roster | {"settings": roster["settings"] | {"wins": 0, "losses": 0, "ties": 0}}
+        for roster in fake.routes[f"/league/{LEAGUE_ID}/rosters"]
+    ]
+    run.now = datetime(2027, 8, 20, 12, tzinfo=UTC)
+
+    out = run(fake, "values", *DYNASTY, data=with_2027(season_dataset()))
+
+    assert [line.split("  ")[0] for line in your_picks(out)[:2]] == [
+        "2027 1st (likely 1.02)",
+        "2027 1st from Rival Manager (likely 1.03)",
+    ]
+
+
+@pytest.mark.parametrize("change", ["another team", "uneven records"])
+def test_standings_that_cannot_say_leave_the_round_s_average(run: Run, change: str) -> None:
+    fake = everlasting(PRESEASON)
+    standings(fake, owner=8, rival=11, third=3)
+    renew(fake)
+    rosters = [dict(roster) for roster in fake.routes[f"/league/{LEAGUE_ID}/rosters"]]
+    if change == "another team":
+        rosters[2] = rosters[2] | {"roster_id": 4}
+    else:
+        rosters[2] = rosters[2] | {"settings": rosters[2]["settings"] | {"losses": 10}}
+    fake.routes[f"/league/{LEAGUE_ID}/rosters"] = rosters
+    fake.routes[f"/league/{RENEWED_ID}/rosters"] = [
+        roster | {"roster_id": index}
+        for index, roster in enumerate(fake.routes[f"/league/{RENEWED_ID}/rosters"], start=1)
+    ]
+    run.now = datetime(2027, 8, 20, 12, tzinfo=UTC)
+
+    out = run(fake, "values", *DYNASTY, data=with_2027(season_dataset()))
+
+    assert your_picks(out)[0] == f"2027 1st                                 {FIRST_ROUND}"

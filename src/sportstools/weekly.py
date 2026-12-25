@@ -56,6 +56,7 @@ from sportstools.lineup.race import (
     RaceWeek,
     Record,
     Score,
+    finish_chances,
     median_chance,
     race_odds,
     seeded_in_order,
@@ -70,7 +71,7 @@ from sportstools.projections.outlook import PlayerOutlook, Projector
 from sportstools.review.draft_review import is_rookie_draft
 from sportstools.review.today import Today, league_today
 from sportstools.review.transactions import league_transactions
-from sportstools.sleeper import SleeperClient
+from sportstools.sleeper import SleeperClient, SleeperNotFoundError
 from sportstools.sleeper.lineup import (
     UNKNOWN_SLOT,
     LeagueLineup,
@@ -111,6 +112,7 @@ from sportstools.trades.report import TradeReport
 from sportstools.values.ages import age_on
 from sportstools.values.curves import fitted_curves
 from sportstools.values.picks import (
+    DraftStandings,
     LeaguePicks,
     RookiePick,
     TeamPicks,
@@ -717,7 +719,97 @@ def _rookie_picks(context: Week, league: League, rosters: Sequence[Roster]) -> L
     if context.later_cap is not None:
         return LeaguePicks({}, missing=(capped(context.later_cap),))
     names = team_names(context.client, league, rosters)
-    return league_picks(context.client, league, names, begun=_begun(context, league))
+    begun = _begun(context, league)
+
+    def standings(season: int) -> DraftStandings | None:
+        return _draft_standings(context, league, rosters, names, season, begun=begun)
+
+    return league_picks(context.client, league, names, begun=begun, standings=standings)
+
+
+def _regular_games(league: League) -> int | None:
+    """How many results each team has once a league's regular season is over, its games
+    against the median included. None when its settings do not say."""
+    settings = league.settings
+    if not settings.playoff_week_start:
+        return None
+    weeks = settings.playoff_week_start - (settings.start_week or 1)
+    return weeks * (2 if settings.league_average_match else 1)
+
+
+def _final(league: League, rosters: Sequence[Roster]) -> dict[int, dict[int, float]] | None:
+    """Each team's place in a regular season's standings that are final, or None when its
+    teams' results do not add up to the whole regular season."""
+    records = {roster.roster_id: _record(roster) for roster in rosters}
+    games = {record.wins + record.losses + record.ties for record in records.values()}
+    regular = _regular_games(league)
+    if not records or regular is None or games != {regular}:
+        return None
+    return finish_chances(records, [])
+
+
+def _draft_standings(  # noqa: PLR0913 - what `_rookie_picks` has read, passed on whole
+    context: Week,
+    league: League,
+    rosters: Sequence[Roster],
+    names: Mapping[int, str],
+    season: int,
+    *,
+    begun: bool,
+) -> DraftStandings | None:
+    """Where each team's picks in the rookie draft of `season` are likely to fall, from the
+    standings of the season before it. None when they cannot be read.
+
+    Once the league's season has begun, the next draft is the following season's, so the
+    places come from this season's standings. Before it begins, a renewed league's next
+    draft is its own season's, and the places come from the previous season's.
+    """
+    if begun and season == int(league.season) + 1:
+        finishes = _season_finishes(context, league, rosters, names)
+    elif not begun and season == int(league.season):
+        finishes = _previous_finishes(context, league, rosters)
+    else:
+        finishes = None
+    return DraftStandings(season, finishes) if finishes is not None else None
+
+
+def _season_finishes(
+    context: Week, league: League, rosters: Sequence[Roster], names: Mapping[int, str]
+) -> dict[int, dict[int, float]] | None:
+    """Each team's chance of each place in this season's final standings: as they are once
+    the regular season is over, and played out over the weeks still to come until then."""
+    final = _final(league, rosters)
+    if final is not None:
+        return final
+    records = {roster.roster_id: _record(roster) for roster in rosters}
+    left = _weeks_left(context, league, records)
+    if isinstance(left, str) or not left:
+        return None
+    weeks = _LeagueWeeks(context, league, rosters, names)
+    played = []
+    for week in left:
+        pairs = weeks.pairs(week)
+        if pairs is None:
+            return None
+        played.append(weeks.race_week(week, pairs))
+    return finish_chances(records, played)
+
+
+def _previous_finishes(
+    context: Week, league: League, rosters: Sequence[Roster]
+) -> dict[int, dict[int, float]] | None:
+    """Each team's place in the previous season's final standings, when the league was renewed
+    with the same teams."""
+    if not league.previous_league_id:
+        return None
+    try:
+        previous = context.client.league(league.previous_league_id)
+    except SleeperNotFoundError:
+        return None
+    before = context.client.rosters(previous.league_id)
+    if {roster.roster_id for roster in before} != {roster.roster_id for roster in rosters}:
+        return None
+    return _final(previous, before)
 
 
 def with_picks(context: Week, team: TeamValues) -> TeamValues:
