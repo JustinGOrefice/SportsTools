@@ -2086,14 +2086,15 @@ Synthetic League (2026): Synthetic Squad
   A claim or free-agent move that went through or failed once the last game of the league's
   last week had kicked off, by nflverse's schedule, is not among the league's claims or your
   moves, whatever week Sleeper lists it under: nothing it added could play in the league.
-  Sleeper's documentation does not say under which week it lists a claim. This rests on how
-  it was seen to list them, under the week they were made in, so that the run settled after
-  a league's last game is listed in part under its last week. A claim or move Sleeper gives
-  no time is kept, and so is every one when the schedule gives no time for the last week's
-  games. A move made before the last game, such as a pickup on the Sunday of a final that
-  ends on Monday night, is kept too. It has no week left to be graded on, and the review says
-  "This league had no week left after it". A week of the playoffs without a game counts for
-  nothing. Once your team is out of the league, as in a league that cuts a team each week,
+  It is still read for who was free, since the rosters Sleeper shows for the week can show
+  it. Sleeper's documentation does not say under which week it lists a claim. This rests on
+  how it was seen to list them, under the week they were made in, so that the run settled
+  after a league's last game is listed in part under its last week. A claim or move Sleeper
+  gives no time is kept, and so is every one when the schedule gives no time for the last
+  week's games. A move made before the last game, such as a pickup on the Sunday of a final
+  that ends on Monday night, is kept too. It has no week left to be graded on, and the review
+  says "This league had no week left after it". A week of the playoffs without a game counts
+  for nothing. Once your team is out of the league, as in a league that cuts a team each week,
   nothing later counts on any measure, and the review says from which week Sleeper shows your
   team without players.
 - **All three measures are results.** An injury after a pickup counts as much as a bad

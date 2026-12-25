@@ -154,9 +154,14 @@ class LeagueContext:
     players: Mapping[str, Player]
     results: Results
     lineups: LeagueWeeks
+    # The transactions the review counts, by the week Sleeper lists them under.
     listed: Mapping[int, Sequence[Transaction]]
     # The league's claims that went through with a bid, by transaction id.
     claims: Mapping[str, WonClaim]
+    # Every transaction Sleeper lists under the weeks read, those settled after the league's
+    # last game among them. The rosters Sleeper shows for a week can show them, so who was
+    # free is read with all of them.
+    shown: Mapping[int, Sequence[Transaction]]
 
     @property
     def out_after(self) -> int | None:
@@ -197,14 +202,15 @@ def free_agents_when(
     or taxi lists, whom the week's lists leave out. The matchups show the rosters once the
     week's moves were made, so the players this move dropped count as free and the ones it
     added do not, and the moves that went through later in the week are undone: what they
-    added was still free, and what they dropped was still on a roster.
+    added was still free, and what they dropped was still on a roster. Those moves include the
+    ones settled after the league's last game, which the review does not count.
     """
     on_rosters = rostered_in(context.lineups, week)
     if on_rosters is None:
         return None
-    stashed = stashed_in(context.lineups, context.listed, week)
+    stashed = stashed_in(context.lineups, context.shown, week)
     free = (frozenset(outcomes) - on_rosters - stashed) | frozenset(transaction.drops)
-    for other in context.listed.get(week, ()):
+    for other in context.shown.get(week, ()):
         if other.is_completed_move and later(other, transaction):
             free = (free | frozenset(other.adds)) - frozenset(other.drops)
     return free
@@ -271,8 +277,9 @@ def review_team(
     graded on the weeks of `results` to the league's last.
 
     No claim or free-agent move that went through or failed once the last game of the
-    league's last week had kicked off is read (`season_close`). A league whose teams made
-    claims with a bid is reviewed without a move of the owner's.
+    league's last week had kicked off counts (`season_close`), though who was free in a week
+    is still read with it. A league whose teams made claims with a bid is reviewed without a
+    move of the owner's.
     """
     league = entry.league
     ended = ended_before(results.last(league), results.weeks)
@@ -281,9 +288,8 @@ def review_team(
     roster = find_roster(rosters, user.user_id)
     if entry.lineup is None or roster is None:
         return TeamWaivers(entry, skipped=NO_TEAM)
-    listed = settled_before(
-        league_transactions(client, league, results.weeks), season_close(results, league)
-    )
+    shown = league_transactions(client, league, results.weeks)
+    listed = settled_before(shown, season_close(results, league))
     found = [
         transaction
         for transaction in involving(listed, roster.roster_id)
@@ -307,7 +313,9 @@ def review_team(
         league, {week: client.matchups(league.league_id, week) for week in results.weeks}
     )
     by_id = {claim.transaction_id: claim for claim in claims}
-    context = LeagueContext(league, roster.roster_id, players, results, lineups, listed, by_id)
+    context = LeagueContext(
+        league, roster.roster_id, players, results, lineups, listed, by_id, shown
+    )
     moves = tuple(grade_move(transaction, context) for transaction in found)
     return TeamWaivers(
         entry,

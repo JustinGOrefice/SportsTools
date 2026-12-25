@@ -1670,8 +1670,11 @@ claims from 2 to 4 and their median from $25 to $47.50. How it was fixed was Cla
   the Sunday of a final that ends on Monday night, and every trade. No week after the league's
   last is read: the read of the week after it, taken out the same day because it counted the
   run settled after the final, is not brought back.
-- A move left out is left out of the whole review, so a pickup the owner dropped after the
-  final counts his weeks on the roster up to the league's last.
+- A move left out is left out of everything the review counts and grades, so a pickup the
+  owner dropped after the final counts his weeks on the roster up to the league's last. It is
+  still read for who was free, since the rosters Sleeper shows for the last week can show what
+  it added: a player it added was free until then, not on another team's IR or taxi squad all
+  season.
 - A move made once the league's last week was under way has no week left to be graded on. Once
   that week has finished the review says "This league had no week left after it, so there is
   nothing to grade.", and "after any of them" for a team none of whose moves has a week, where

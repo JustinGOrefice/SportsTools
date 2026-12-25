@@ -46,8 +46,10 @@ NOTES = (
     "taxi lists, so a week a player spent on IR counts as a week he was not on the roster.",
     "Sleeper's transactions are read week by week, from week 1 to the last finished week, "
     "and no further than the league's last week. A claim or free-agent move that went through "
-    "or failed once the last game of the league's last week had kicked off is left out, "
-    "whatever week Sleeper lists it under, since nothing it added could play in the league.",
+    "or failed once the last game of the league's last week had kicked off is not among the "
+    "league's claims or your moves, whatever week Sleeper lists it under, since nothing it "
+    "added could play in the league. It is still read for who was free, as the rosters "
+    "Sleeper shows for the week can show it.",
 )
 
 KEEPER_NOTE = (

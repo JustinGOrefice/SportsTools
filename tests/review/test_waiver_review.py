@@ -26,7 +26,7 @@ from sportstools.review.waiver_review import (
 from sportstools.review.waivers import Pickup
 from sportstools.sleeper.lineup import fetch_leagues, fetch_lineups
 from sportstools.sleeper.models import League, Matchup, Transaction
-from tests.fakes import LEAGUE_ID, USER_ID, FakeSleeper, league_json
+from tests.fakes import LEAGUE_ID, USER_ID, FakeSleeper, league_json, log
 from tests.review.builders import CUT_END, cut_each_week
 from tests.review.trade_builders import millis, transaction_json, transactions_path
 from tests.review.waiver_builders import (
@@ -562,6 +562,85 @@ def test_a_run_settled_after_the_league_s_last_game_is_not_among_the_claims_or_t
     assert (reserve.weeks_started, reserve.weeks_rostered) == (4, 11)
     # No week after the league's last is read.
     assert transactions_path(14) not in sleeper.requests
+
+
+def test_a_claim_settled_after_the_final_still_says_how_a_roster_got_its_player(
+    sleeper: FakeSleeper,
+) -> None:
+    """The rival claims Hot Hand on the Wednesday after week 13's games, and Sleeper lists the
+    claim under week 13, whose roster shows him. The claim is not among the league's, but it is
+    still how he got onto that roster: he was not on a reserve list all season, so he was free
+    when the owner picked up Spare Back in week 6."""
+    end_in_week_13(sleeper)
+    sleeper.routes[transactions_path(13)] = [
+        rival_claim_json(
+            transaction_id="610000000000000032",
+            leg=13,
+            status_updated=millis(AFTER_THE_FINAL),
+            settings={"waiver_bid": 65},
+            adds={"207": 2},
+        )
+    ]
+    side = sleeper.routes[f"/league/{LEAGUE_ID}/matchups/13"][1]
+    side["players"].append("207")
+    side["players_points"]["207"] = 0.0
+
+    team = review(sleeper).teams[0]
+
+    assert [won.name for won in team.claims] == ["Sore Catcher", "Deep Reserve"]
+    _, move, _ = team.moves
+    (back,) = move.adds
+    assert back.best_available is not None
+    assert (back.outscored_by, back.best_available.name) == (1, "Hot Hand")
+
+
+def test_a_claim_settled_after_the_final_is_undone_from_the_last_week_s_rosters(
+    sleeper: FakeSleeper,
+) -> None:
+    """On the Wednesday before week 13's games the owner picks up Slow Back, a running back
+    nobody had. A week later the rival claims Hot Hand, and Sleeper lists the claim under week
+    13, whose roster shows him. Hot Hand was free when Slow Back was picked up."""
+    end_in_week_13(sleeper)
+    sleeper.routes["/players/nfl"]["208"] = {
+        "player_id": "208",
+        "first_name": "Slow",
+        "last_name": "Back",
+        "full_name": "Slow Back",
+        "position": "RB",
+        "team": "KC",
+    }
+    sleeper.routes[transactions_path(13)] = [
+        move_json(
+            transaction_id="610000000000000033",
+            leg=13,
+            status_updated=millis(AFTER_THE_FINAL - timedelta(weeks=1)),
+            adds={"208": 1},
+        ),
+        rival_claim_json(
+            transaction_id="610000000000000034",
+            leg=13,
+            status_updated=millis(AFTER_THE_FINAL),
+            settings={"waiver_bid": 65},
+            adds={"207": 2},
+        ),
+    ]
+    mine, theirs = sleeper.routes[f"/league/{LEAGUE_ID}/matchups/13"]
+    mine["players"].append("208")
+    mine["players_points"]["208"] = 1.0
+    theirs["players"].append("207")
+    theirs["players_points"]["207"] = 0.0
+    dataset = waiver_moves_dataset()
+    logs = {**dataset.logs, "208": [log(13, "KC", "DAL", rush_yd=10.0)]}
+    dataset = replace(dataset, logs=logs, positions={**dataset.positions, "208": "RB"})
+
+    team = review(sleeper, dataset).teams[0]
+
+    assert [won.name for won in team.claims] == ["Sore Catcher", "Deep Reserve"]
+    *_, slow = team.moves
+    assert (slow.transaction_id, slow.weeks) == ("610000000000000033", (13,))
+    (pickup,) = slow.adds
+    assert pickup.best_available is not None
+    assert (pickup.outscored_by, pickup.best_available.name) == (1, "Hot Hand")
 
 
 def test_a_pickup_before_the_last_game_of_the_league_s_last_week_still_counts(
