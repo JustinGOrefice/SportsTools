@@ -1,11 +1,13 @@
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from sportstools.lineup.alerts import (
     BEST_BALL,
+    GUILLOTINE_CAPPED,
     LISTED_COMPLETE,
     LOCKED,
     NO_GAME,
@@ -19,8 +21,10 @@ from sportstools.lineup.alerts import (
     Problem,
     TeamAlerts,
     find_alerts,
+    guillotine_over,
     has_lineup_players,
     in_playoffs,
+    league_over,
     no_game,
     remark,
     render_text,
@@ -28,11 +32,13 @@ from sportstools.lineup.alerts import (
     team_alerts,
     why_over,
 )
+from sportstools.lineup.guillotine import CUT
 from sportstools.projections.models import Game, Schedule
 from sportstools.sleeper.lineup import LeagueLineup, LineupSlot, TeamLineup
 from sportstools.sleeper.models import TWO_WEEK_FINAL, League, Matchup
-from tests.fakes import league_json
+from tests.fakes import guillotine_json, league_json
 from tests.lineup.builders import BEFORE, KICKOFF, player, team_lineup
+from tests.lineup.test_guillotine import rosters
 
 EARLY = KICKOFF - timedelta(hours=3)
 SCHEDULE = Schedule(
@@ -477,3 +483,90 @@ def test_a_kickoff_is_shown_in_the_time_zone_of_now() -> None:
 
     [alert] = find_alerts(lineup, GameWeek(SCHEDULE, 2026, 15, eastern))
     assert alert.message == "Hurt is listed Out. His game kicks off Sun Dec 20, 1:00 PM EST."
+
+
+def guillotine(**fields: Any) -> League:
+    """A made-up league of sixteen teams from week 1 that cuts the lowest score each week."""
+    return League.model_validate(guillotine_json(**fields))
+
+
+def test_a_league_that_cuts_a_team_each_week_is_over_after_its_last_two_teams_play() -> None:
+    """Sixteen teams from week 1 are down to two in week 15."""
+    found = guillotine()
+
+    assert why_over(found, 15) is None
+    assert why_over(found, 16) == guillotine_over(15)
+    assert guillotine_over(15) == (
+        "This league's season is over: it cuts a team each week, and its last two teams "
+        "played in week 15."
+    )
+    assert no_game(found, 16, None, paired=False) == guillotine_over(15)
+    assert league_over(found) == guillotine_over(15)
+
+
+def test_the_teams_left_say_when_a_league_that_cuts_a_team_each_week_ends() -> None:
+    """A first cut in week 4 leaves fifteen teams for week 5: by its settings alone the league
+    would be over after week 15."""
+    found = guillotine(last_chopped_leg=4)
+
+    assert why_over(found, 16) == guillotine_over(15)
+    assert why_over(found, 16, rosters(15)) is None
+    assert no_game(found, 16, SIDE, paired=True, rosters=rosters(15)) is None
+    # They would play past week 17, and week 18 counts in no league without playoffs.
+    assert why_over(found, 18, rosters(15)) == GUILLOTINE_CAPPED
+    assert league_over(found, rosters(15)) == GUILLOTINE_CAPPED
+
+
+def test_once_the_last_two_teams_week_has_its_cut_the_season_is_over() -> None:
+    """Sleeper has made week 15's cut, and its week has not moved on."""
+    found = guillotine(last_chopped_leg=15)
+
+    assert why_over(found, 15, rosters(1)) == guillotine_over(15)
+    # Before the cut both teams are left, and week 15 is still played.
+    assert why_over(guillotine(last_chopped_leg=14), 15, rosters(2)) is None
+
+
+def test_a_league_of_eighteen_teams_from_week_2_says_why_week_17_is_its_last() -> None:
+    found = guillotine(teams=18, start_week=2)
+
+    assert why_over(found, 17) is None
+    assert why_over(found, 18) == GUILLOTINE_CAPPED
+    assert GUILLOTINE_CAPPED == (
+        "This league's season is over: at one cut a week its last two teams would play after "
+        "week 17, and no week after week 17 counts in a league without playoffs."
+    )
+
+
+def test_a_team_sleeper_has_cut_is_told_so() -> None:
+    nobody = team_lineup([("QB", None), ("RB", None)])
+
+    assert team_alerts(LeagueLineup(guillotine(), nobody), None, WEEK).skipped == CUT
+    assert CUT == (
+        "Your team has been cut: this league cuts the lowest score each week, and Sleeper "
+        "shows your team without players."
+    )
+
+
+def test_a_team_with_nobody_to_start_that_is_not_cut_has_no_players() -> None:
+    listed = team_lineup([("RB", player("Hurt", "RB", 9.0))])
+    hurt = listed.starters[0].player
+    assert hurt is not None
+    injured = replace(listed, starters=(LineupSlot("RB", None),), reserve=(hurt,))
+    nobody = team_lineup([("QB", None), ("RB", None)])
+
+    # A team of only a player on injured reserve is still in the league.
+    assert team_alerts(LeagueLineup(guillotine(), injured), None, WEEK).skipped == NO_PLAYERS
+    # Before the draft no team has players, and none is cut.
+    before = LeagueLineup(guillotine(status="pre_draft"), nobody)
+    assert team_alerts(before, None, WEEK).skipped == NO_PLAYERS
+
+
+def test_the_alerts_count_a_league_s_weeks_from_the_rosters_given() -> None:
+    found = LeagueLineup(guillotine(last_chopped_leg=4), EMPTY_SLOT_LINEUP)
+    games = Schedule([Game(2026, 16, "KC", "DAL", kickoff=KICKOFF + timedelta(weeks=1))])
+    week = GameWeek(games, 2026, 16, BEFORE)
+
+    assert team_alerts(found, None, week).skipped == guillotine_over(15)
+    team = team_alerts(found, None, week, rosters=rosters(15))
+    assert team.skipped is None
+    assert [alert.problem for alert in team.alerts] == [Problem.EMPTY]

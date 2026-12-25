@@ -262,6 +262,16 @@ LAST_WEEK_BID = (
 )
 
 
+def guillotine_last_bid(last: int) -> str:
+    """Why a bid can be over half of the budget left in a league that cuts a team each week,
+    whose last two teams play in week `last`."""
+    return (
+        f"This league cuts a team each week, and its last two teams play in week {last}. No "
+        "week of its season is left after that one, and the waiver budget is taken to start "
+        "again each season, so the bid is not held to half of what you have left."
+    )
+
+
 def _ordinal(number: int) -> str:
     if 10 <= number % 100 <= 20:  # noqa: PLR2004 - the teens all take "th"
         return f"{number}th"
@@ -297,8 +307,14 @@ def describe_priority(target: Target) -> str | None:
     return " ".join(found) or None
 
 
-def describe_bid(target: Target, budget_left: int | None) -> str | None:
-    """The bid's line, or in a league without a budget the line on the waiver order."""
+def describe_bid(
+    target: Target, budget_left: int | None, last_two: int | None = None
+) -> str | None:
+    """The bid's line, or in a league without a budget the line on the waiver order.
+
+    `last_two` is the week the last two teams play in a league that cuts a team each week,
+    where that makes the week looked at the league's last, as `WaiverAdvice` has it.
+    """
     bid = target.bid
     if budget_left is None:
         return describe_priority(target)
@@ -310,7 +326,7 @@ def describe_bid(target: Target, budget_left: int | None) -> str | None:
     # claim wins, and the notes say once that the bids can come to more than it.
     found = [f"Suggested bid: ${bid.amount} of the ${budget_left} you have left."]
     if bid.over_half:
-        found.append(LAST_WEEK_BID)
+        found.append(LAST_WEEK_BID if last_two is None else guillotine_last_bid(last_two))
     # Only teams with players and a manager are counted. One Sleeper shows without players,
     # as it does a team out of a league that drops a team each week, and one nobody manages
     # can have more left, but neither can bid.
@@ -336,8 +352,8 @@ def heading(advice: WaiverAdvice) -> str:
     return f"Waiver targets for {weeks_label(advice.weeks)}"
 
 
-def _target_reasons(target: Target, budget_left: int | None) -> list[str]:
-    bid = describe_bid(target, budget_left)
+def _target_reasons(target: Target, advice: WaiverAdvice) -> list[str]:
+    bid = describe_bid(target, advice.budget_left, advice.last_two)
     return [*([bid] if bid else []), *target.reasons]
 
 
@@ -414,9 +430,7 @@ def _text_team(team: TeamWaivers, week: int | None) -> str:
         lines.append(f"  {heading(advice)}")
         for rank, target in enumerate(advice.targets, start=1):
             lines.append(f"    {rank}. {describe_move(target)}: {verdict(target)}")
-            lines += [
-                f"         - {reason}" for reason in _target_reasons(target, advice.budget_left)
-            ]
+            lines += [f"         - {reason}" for reason in _target_reasons(target, advice)]
         if note := league_note(team.entry.league, advice):
             lines.append(f"  {note}")
     if advice.watched:
@@ -435,11 +449,11 @@ def render_text(report: WaiverReport) -> str:
     return "\n\n".join([*sections, notes])
 
 
-def _html_target(rank: int, target: Target, budget_left: int | None) -> str:
+def _html_target(rank: int, target: Target, advice: WaiverAdvice) -> str:
     tags = [html_tag("Trending", "new")] if target.adds is not None else []
     figures = f'<span class="figures">{escape(verdict(target))}</span>'
     drop = f"Drop {describe(target.drop)}." if target.drop else None
-    reasons = [*([drop] if drop else []), *_target_reasons(target, budget_left)]
+    reasons = [*([drop] if drop else []), *_target_reasons(target, advice)]
     return html_card(f"Add {rank}", html_player(target.player, tags) + figures, reasons)
 
 
@@ -464,7 +478,7 @@ def html_section(league: League, advice: WaiverAdvice, *, renewed: bool = False)
     else:
         parts.append(f'<p class="soft">{html_prose(intro(advice))}</p>')
         parts += [
-            _html_target(rank, target, advice.budget_left)
+            _html_target(rank, target, advice)
             for rank, target in enumerate(advice.targets, start=1)
         ]
         if note := league_note(league, advice):

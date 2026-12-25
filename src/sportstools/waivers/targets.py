@@ -73,6 +73,7 @@ from sportstools.lineup.advice import (
     is_ruled_out,
 )
 from sportstools.lineup.confidence import chance_to_outscore, is_coin_flip
+from sportstools.lineup.guillotine import CUT, lineup_in_league
 from sportstools.lineup.playoffs import FINAL_WEEK
 from sportstools.lineup.report import percent
 from sportstools.projections.models import Schedule
@@ -280,6 +281,8 @@ NO_PLAYERS = (
     "This team has no players, so no pickup is suggested. In a league that drops a team "
     "each week, a team without players is out of it."
 )
+# What a team Sleeper has cut from a league that cuts a team each week is told.
+CUT_WAIVERS = f"{CUT} No pickup is suggested."
 
 
 @dataclass(frozen=True)
@@ -305,16 +308,15 @@ class WaiverAdvice:
     over: str | None = None
     # Why the moves may have to wait, said above them.
     caution: str | None = None
+    # In a league that cuts a team each week, the week its last two teams play, when the
+    # week looked at is the league's last because of it: the bid then says so.
+    last_two: int | None = None
 
 
 def has_players(lineup: TeamLineup) -> bool:
-    """Whether a team has anyone at all: a starter, or a player on any of its lists."""
-    return bool(
-        any(item.player for item in lineup.starters)
-        or lineup.bench
-        or lineup.reserve
-        or lineup.taxi
-    )
+    """Whether a team has anyone at all: a starter, or a player on any of its lists, as a
+    league that cuts a team each week tells a team that is still in it."""
+    return lineup_in_league(lineup)
 
 
 def season_ended(over: str) -> WaiverAdvice:
@@ -322,11 +324,10 @@ def season_ended(over: str) -> WaiverAdvice:
     return WaiverAdvice((), (), (), open_spots=0, budget_left=None, pool=0, note=over)
 
 
-def without_players(weeks: Iterable[int]) -> WaiverAdvice:
-    """What a team with no players gets: no targets, and the reason."""
-    return WaiverAdvice(
-        tuple(weeks), (), (), open_spots=0, budget_left=None, pool=0, note=NO_PLAYERS
-    )
+def without_players(weeks: Iterable[int], note: str = NO_PLAYERS) -> WaiverAdvice:
+    """What a team with no players gets: no targets, and the reason, which `note` gives for a
+    team Sleeper has cut from a league that cuts a team each week."""
+    return WaiverAdvice(tuple(weeks), (), (), open_spots=0, budget_left=None, pool=0, note=note)
 
 
 def horizon(

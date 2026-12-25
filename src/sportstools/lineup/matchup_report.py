@@ -46,6 +46,12 @@ LOCKED = "Every game this week has kicked off, so nothing is left to choose. Sle
 # Sleeper has not paired yet.
 NO_OPPONENT = "Sleeper lists no opponent for this team this week."
 NO_STARTERS = "Sleeper lists no starters for your opponent this week."
+# Why a league that cuts a team each week has no chance to win a matchup: what counts there is
+# not having the week's lowest score, whoever Sleeper lists as an opponent.
+GUILLOTINE_MATCHUP = (
+    "This league cuts the lowest score each week, so a chance to win a game against one team "
+    "is left out."
+)
 NO_RIVAL_PLAYERS = "Your opponent has no players who can score this week."
 MEDIAN = (
     "This league also plays each team against the league's median score each week. That "

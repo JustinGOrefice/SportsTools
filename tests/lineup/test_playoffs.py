@@ -27,6 +27,7 @@ from sportstools.sleeper.models import (
     TWO_WEEK_FINAL,
     TWO_WEEK_ROUNDS,
     BracketMatch,
+    League,
     LeagueSettings,
 )
 
@@ -134,7 +135,9 @@ def test_the_last_playoff_week_is_unknown_when_the_settings_do_not_say(
 def test_a_league_s_last_week_is_its_final_s_or_week_17(
     settings: dict[str, int], last: int
 ) -> None:
-    found = LeagueSettings.model_validate(settings)
+    found = League.model_validate(
+        {"league_id": "1", "name": "Synthetic", "season": "2026", "settings": settings}
+    )
 
     assert last_week(found) == last
     assert league_weeks(last_week(found), range(1, 19)) == list(range(1, last + 1))

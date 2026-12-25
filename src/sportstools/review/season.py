@@ -92,7 +92,7 @@ def review_last(client: SleeperClient, league: League, weeks: Iterable[int]) -> 
     in, where they show one (`ended_in`). Sleeper lists every league of a season that is over as
     complete, so the status alone does not say when a league ended. Only a league listed as
     complete has its matchups read, for its weeks up to the last its settings give."""
-    last = last_week(league.settings)
+    last = last_week(league)
     if league.status != LEAGUE_COMPLETE:
         return last
     ended = ended_in(
@@ -119,7 +119,7 @@ def read_lasts(
 
 def last_of(lasts: Lasts, league: League) -> int:
     """A league's last week in a review: as `lasts` has it, or else as its settings give it."""
-    return lasts.get(league.league_id, last_week(league.settings))
+    return lasts.get(league.league_id, last_week(league))
 
 
 @dataclass(frozen=True)
@@ -192,9 +192,10 @@ def counts(league: League, matchup: Matchup, week: int) -> bool:
     playoff weeks a team without a game has a bye or is out, and its lineup decides
     nothing. A regular-season week counts with or without an opponent, because some
     leagues have none. No week after the league's last counts: the last week of its
-    playoffs, or week 17 where its settings do not say, as in a league without playoffs.
+    playoffs, or week 17 where its settings do not say, as in a league without playoffs, or
+    in a league that cuts a team each week the week its settings give its last two teams.
     """
-    if not matchup.players or week > last_week(league.settings):
+    if not matchup.players or week > last_week(league):
         return False
     # Sleeper gives 0 to a league without playoffs.
     start = league.settings.playoff_week_start or 0

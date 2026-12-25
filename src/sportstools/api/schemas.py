@@ -120,6 +120,8 @@ class LeagueOut(Schema):
     season: str
     # None when the user has no team in the league.
     team_name: str | None
+    # The team's wins and losses. None without a team, and in a league that cuts a team each
+    # week, where they count for nothing.
     record: str | None
 
 
@@ -635,9 +637,11 @@ def lineup_out(advice: Advice | None) -> LineupOut | None:
 
 
 def league_out(entry: LeagueLineup) -> LeagueOut:
+    """A league and the user's team in it. A league that cuts a team each week shows no
+    record: the lowest score is cut each week, so wins and losses count for nothing."""
     league, lineup = entry.league, entry.lineup
     record = None
-    if lineup is not None:
+    if lineup is not None and not league.is_guillotine:
         record = f"{lineup.wins}-{lineup.losses}"
         if lineup.ties:
             record += f"-{lineup.ties}"
@@ -864,8 +868,8 @@ def lineup_page(report: Report, weeks: Weeks) -> LineupPage:
     )
 
 
-def target_out(target: Target, budget_left: int | None) -> TargetOut:
-    bid = waiver_report.describe_bid(target, budget_left)
+def target_out(target: Target, budget_left: int | None, last_two: int | None = None) -> TargetOut:
+    bid = waiver_report.describe_bid(target, budget_left, last_two)
     return TargetOut(
         player=player_out(target.player),
         drop=_optional(target.drop),
@@ -894,7 +898,9 @@ def waivers_out(team: TeamWaivers) -> WaiversOut | None:
     return WaiversOut(
         heading=waiver_report.heading(advice),
         intro=waiver_report.intro(advice),
-        targets=[target_out(target, advice.budget_left) for target in advice.targets],
+        targets=[
+            target_out(target, advice.budget_left, advice.last_two) for target in advice.targets
+        ],
         no_move=None if advice.targets else waiver_report.no_move(advice),
         keeper_note=note,
         watched=[watched_out(watched) for watched in advice.watched],

@@ -58,6 +58,21 @@ def test_league_tolerates_nulls_and_missing_fields() -> None:
     assert not league.settings.uses_waiver_budget
 
 
+@pytest.mark.parametrize(("kind", "guillotine"), [(3, True), (2, False), (0, False), (None, False)])
+def test_a_league_of_type_3_cuts_a_team_each_week(kind: int | None, guillotine: bool) -> None:
+    league = League.model_validate(
+        {"league_id": "1", "name": "Synthetic", "season": "2026", "settings": {"type": kind}}
+    )
+
+    assert league.is_guillotine is guillotine
+
+
+def test_the_last_week_a_team_was_cut_in_is_read_and_may_be_missing() -> None:
+    assert LeagueSettings.model_validate({"last_chopped_leg": 13}).last_chopped_leg == 13
+    assert LeagueSettings.model_validate({"last_chopped_leg": None}).last_chopped_leg is None
+    assert LeagueSettings.model_validate({}).last_chopped_leg is None
+
+
 def test_league_requires_an_id() -> None:
     with pytest.raises(ValidationError):
         League.model_validate({"name": "No id", "season": "2026"})

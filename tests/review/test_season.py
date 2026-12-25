@@ -18,6 +18,7 @@ from sportstools.review.season import (
     ended_before,
     ended_in,
     idle_players,
+    last_of,
     past_weeks,
     review_last,
     review_season,
@@ -270,6 +271,41 @@ def test_no_week_after_the_league_s_last_counts(
     assert counts(league("QB", **settings), matchup, week) is expected
 
 
+def cutting_league(teams: int, **settings: int) -> League:
+    """A made-up league of `teams` that cuts a team each week, as its type 3 says."""
+    return league("QB", type=3, **settings).model_copy(update={"total_rosters": teams})
+
+
+@pytest.mark.parametrize(
+    ("settings", "week", "expected"),
+    [
+        # Fourteen teams from week 1 have their last two play in week 13.
+        ({}, 13, True),
+        ({}, 14, False),
+        # A last cut in week 15 makes week 15 the last.
+        ({"last_chopped_leg": 15}, 15, True),
+        ({"last_chopped_leg": 15}, 16, False),
+    ],
+)
+def test_no_week_after_the_last_two_teams_play_counts_in_a_league_of_type_3(
+    settings: dict[str, int], week: int, expected: bool
+) -> None:
+    matchup = side(["101"], {"101": 10.0}, matchup_id=1)
+
+    assert counts(cutting_league(14, **settings), matchup, week) is expected
+
+
+def test_a_league_of_type_3_ends_in_the_week_its_settings_give_its_last_two_teams(
+    sleeper: FakeSleeper,
+) -> None:
+    """Sleeper lists it in season, so no matchup is read for when it ended."""
+    found = cutting_league(14)
+
+    assert review_last(sleeper.client(), found, range(1, 18)) == 13
+    assert last_of({}, found) == 13
+    assert not [path for path in sleeper.requests if "/matchups/" in path]
+
+
 def test_no_week_after_the_league_s_last_is_reviewed(sleeper: FakeSleeper) -> None:
     # The playoffs of weeks 12 and 13 end in week 13, though Sleeper lists a game in week 14.
     set_league(sleeper, playoff_week_start=12, playoff_teams=4)
@@ -514,6 +550,22 @@ def test_while_sleeper_lists_it_in_season_such_a_league_is_reviewed_as_before(
     report = review(sleeper)
 
     assert [week.week for week in report.teams[0].weeks] == [5, 13, 14]
+
+
+def test_a_league_of_type_3_is_reviewed_to_the_week_its_settings_give_its_last_two_teams(
+    sleeper: FakeSleeper,
+) -> None:
+    """Sleeper lists it in season, so its matchups are not read for when it ended, and its
+    type says it cuts a team each week: fourteen teams from week 1 have their last two play in
+    week 13."""
+    cut_each_week(sleeper, range(1, 15))
+    found = sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"][0]
+    found["status"] = "in_season"
+    found["settings"] = found["settings"] | {"type": 3}
+
+    report = review(sleeper)
+
+    assert [week.week for week in report.teams[0].weeks] == [5, 13]
 
 
 def bye_dataset(week: int) -> Dataset:

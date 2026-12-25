@@ -26,12 +26,15 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from sportstools.lineup.confidence import chance_to_outscore
+from sportstools.lineup.guillotine import cuts
 from sportstools.lineup.matchup import Basis, Entry, Side, gap
 from sportstools.sleeper.models import (
     TWO_WEEK_FINAL,
     TWO_WEEK_ROUNDS,
     BracketMatch,
+    League,
     LeagueSettings,
+    Roster,
 )
 
 # The chance that the first team outscores the second over a round's weeks: the weeks,
@@ -83,10 +86,18 @@ def last_playoff_week(settings: LeagueSettings) -> int | None:
     return round_weeks(start, settings.playoff_round_type, count)[count][-1]
 
 
-def last_week(settings: LeagueSettings) -> int:
+def last_week(league: League, rosters: Sequence[Roster] | None = None) -> int:
     """A league's last week: the week its final ends, or week 17 where its settings do not
-    say, as in a league without playoffs. No week after it counts in the league."""
-    return last_playoff_week(settings) or FINAL_WEEK
+    say, as in a league without playoffs. No week after it counts in the league.
+
+    In a league that cuts a team each week it is the week its last two teams play, from its
+    `rosters` where they are given and the league is in play, or else from its settings
+    (`guillotine.cuts`). Week 17 is the latest even there, since week 18 counts in no league.
+    """
+    found = cuts(league, rosters)
+    if found is not None:
+        return min(found.end, FINAL_WEEK)
+    return last_playoff_week(league.settings) or FINAL_WEEK
 
 
 def league_weeks(last: int, weeks: Iterable[int]) -> list[int]:
