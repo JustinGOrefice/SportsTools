@@ -352,7 +352,9 @@ class TradePlayerOut(Schema):
 class TradePickOut(Schema):
     # Its id in an address and a request, which no Sleeper player id looks like.
     pick_id: str
-    # The pick as `sportstools trade` can be given it, such as "2027 1st from Rival Manager".
+    # The pick as `sportstools trade` can be given it among the picks of the team that has it,
+    # such as "2027 1st from Rival Manager". A pick to get with no player beside it is looked
+    # for on every other team, where a name without a team may fit more than one.
     text: str
 
 

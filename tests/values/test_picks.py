@@ -139,6 +139,36 @@ def test_a_later_season_a_traded_pick_names_has_every_team_s_picks() -> None:
     assert len(found.picks) == 4 * 2 * 4
 
 
+def test_the_drafts_between_the_next_three_and_a_later_traded_pick_are_left_out() -> None:
+    found = to_come(traded(2032, 2, 3, 2), traded(2034, 1, 2, 1))
+
+    assert sorted({pick.season for pick in found.picks}) == [2027, 2028, 2029, 2032, 2034]
+    assert len(found.picks) == 5 * 2 * 4
+    assert names(found, 1)[-6:] == [
+        "2029 2nd",
+        "2032 1st",
+        "2032 2nd",
+        "2034 1st",
+        "2034 1st from Rival Manager",
+        "2034 2nd",
+    ]
+    assert names(found, 2)[-4:] == ["2032 1st", "2032 2nd", "2032 2nd from Third Team", "2034 2nd"]
+
+
+@pytest.mark.parametrize(
+    "move",
+    [traded(2031, 5, 2, 1), traded(2031, 1, 2, None), traded(2031, 1, 2, 9), traded(2031, 1, 9, 1)],
+    ids=[
+        "a round the draft does not have",
+        "with no team",
+        "with a roster not of the league",
+        "from a roster not of the league",
+    ],
+)
+def test_a_later_pick_that_is_not_listed_adds_no_draft(move: TradedPick) -> None:
+    assert to_come(move) == to_come()
+
+
 @pytest.mark.parametrize("owner", [None, 9])
 def test_a_pick_with_no_team_of_the_league_is_nobody_s(owner: int | None) -> None:
     found = to_come(traded(2027, 1, 2, owner))

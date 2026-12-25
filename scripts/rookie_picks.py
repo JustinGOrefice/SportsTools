@@ -19,12 +19,14 @@ fantasy league, and prints only totals, never a player.
 
 The classes are the quarterbacks, running backs, receivers and tight ends in the player
 table with a draft year and a pick, whether or not they ever played: one with no statistics
-added nothing. What a player adds in a season is his points a team game over the
-replacement player's points a game, for every game, or nothing, as in `backtest_stash.py`.
-The replacement player is the one ranked just past the starters at his position that
-season by points a game, among those with at least 6 games. A class that has not finished
-its careers counts for the share of a career's worth that rookies at the position have
-added by then.
+added nothing. A supplemental pick of 2002 to 2007, which the table gives pick 1 of the
+round it was taken in, is left out, as players not drafted are; `rookie_classes` says how
+the table lists the others. What a player adds in a season is his points a team game over
+the replacement player's points a game, for every game, or nothing, as in `backtest_stash.py`.
+The replacement player is the one ranked just past the starters at his position that season
+by points a game, among those with at least 6 games. A class that has not finished its
+careers counts for the share of a career's worth that rookies at the position have added by
+then.
 
 To put a pick on the scale of a player's later value, every player near the starters is
 valued as each season ends with the later-value code `sportstools values` uses, from his
@@ -69,6 +71,8 @@ from sportstools.values.rookies import (
 )
 from sportstools.values.worth import Later, Replacement, later_value
 
+# Where nflverse's player table says a player was drafted: the year, the round and the pick.
+DRAFT_COLUMNS = ("draft_year", "draft_round", "draft_pick")
 # The numbers of starters at each position the rows are fitted for.
 GRID = {
     "QB": (8, 12, 16, 24, 32),
@@ -183,19 +187,39 @@ class History:
 
 
 def rookie_classes(player_rows: Iterable[Row], first: int, last: int) -> list[RookieClass]:
-    """The prospects drafted from `first` to `last`, by draft."""
+    """The prospects drafted from `first` to `last`, by draft.
+
+    nflverse numbers the picks through the whole draft. A supplemental draft pick has no such
+    number: nflverse gives the six of 2002 to 2007 pick 1 of the round they were taken in, and
+    the others it lists, from 1999 to 2019, no draft year, as if not drafted. One of the six is
+    a running back. A pick numbered no later than one of an earlier round of the same draft
+    cannot be its number through the draft, so the player is left out, as the players not
+    drafted are.
+    """
+    rows = list(player_rows)
+    # The latest pick numbered in each round of each draft.
+    latest: defaultdict[int, dict[int, int]] = defaultdict(dict)
+    for row in rows:
+        year, number, nfl_pick = (row.get(column) for column in DRAFT_COLUMNS)
+        if isinstance(year, int) and isinstance(number, int) and isinstance(nfl_pick, int):
+            latest[year][number] = max(latest[year].get(number, 0), nfl_pick)
     found: dict[int, list[Rookie]] = {year: [] for year in range(first, last + 1)}
-    for row in player_rows:
+    for row in rows:
         player_id, position = row.get("gsis_id"), str(row.get("position"))
-        year, nfl_pick = row.get("draft_year"), row.get("draft_pick")
-        if (
+        year, number, nfl_pick = (row.get(column) for column in DRAFT_COLUMNS)
+        if not (
             isinstance(player_id, str)
             and position in PROSPECTS
             and isinstance(year, int)
             and isinstance(nfl_pick, int)
             and year in found
         ):
-            found[year].append(Rookie(player_id, position, nfl_pick))
+            continue
+        if isinstance(number, int) and any(
+            nfl_pick <= pick for earlier, pick in latest[year].items() if earlier < number
+        ):
+            continue
+        found[year].append(Rookie(player_id, position, nfl_pick))
     return [RookieClass(year, tuple(rookies)) for year, rookies in found.items()]
 
 
@@ -205,7 +229,7 @@ def load(first: int, last: int, cache_dir: Path) -> tuple[History, list[RookieCl
     from nflreadpy.config import update_config  # noqa: PLC0415
 
     update_config(cache_mode="filesystem", cache_dir=cache_dir)
-    columns = ("gsis_id", "birth_date", "position", "draft_year", "draft_pick")
+    columns = ("gsis_id", "birth_date", "position", *DRAFT_COLUMNS)
     players = list(nflreadpy.load_players().select(columns).iter_rows(named=True))
     stats = nflreadpy.load_player_stats(list(range(first, last + 1))).select(STAT_FRAME_COLUMNS)
     lines = season_lines(stats.iter_rows(named=True), birth_dates(players))

@@ -545,6 +545,11 @@ MATCHED_PROP = {"market": "player_pass_yds", "selection": "Over", "point": 250.5
     ("logged", "detail"),
     [
         (settled("won", **MATCHED_PROP), "Bet #1 has settled, so it needs no closing price"),
+        # Another player on a settled bet needs the reason, which Correct bet asks for.
+        (
+            settled("won", **MATCHED_PROP, player="Other Passer"),
+            "Bet #1 has settled, so it needs no closing price",
+        ),
         (
             bet(**MATCHED_PROP, player="Other Passer"),
             (
@@ -591,7 +596,16 @@ MATCHED_PROP = {"market": "player_pass_yds", "selection": "Over", "point": 250.5
             "Bet #1 will not get a closing price: its game has kicked off",
         ),
     ],
-    ids=["settled", "named", "parlay", "not a prop", "on a team", "not matched", "kicked off"],
+    ids=[
+        "settled",
+        "settled and named",
+        "named",
+        "parlay",
+        "not a prop",
+        "on a team",
+        "not matched",
+        "kicked off",
+    ],
 )
 def test_a_bet_the_page_offers_no_form_for_keeps_its_player(
     client: TestClient, settings: Settings, logged: Bet, detail: str

@@ -13,6 +13,7 @@ import pytest
 
 from sportstools.backtest.models import GradedCall, GradedPlayer, WeekReplay
 from sportstools.projections.models import Dataset, Schedule
+from sportstools.projections.nflverse import SNAP_FIRST_SEASON
 
 SCRIPT = Path(__file__).parents[1] / "scripts" / "week_one_spread.py"
 
@@ -221,6 +222,32 @@ def test_main_loads_the_seasons_and_reports_each_choice(
     out = capsys.readouterr().out
     assert "model 0\n\nmodel 1\n\nbaseline 0\n\nbaseline 1\n\n" in out
     assert out.endswith("nflverse (CC BY 4.0).\n")
+
+
+def test_the_replays_start_with_snap_counts_from_the_season_before(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Week 1 rests on the season before, whose snap counts the usage model reads, so the
+    # first season replayed is the one after the first with snap counts.
+    loaded: list[list[int]] = []
+    replayed: list[Sequence[int]] = []
+
+    def load_dataset(seasons: list[int], *_: Any) -> Dataset:
+        loaded.append(seasons)
+        return Dataset({}, {}, Schedule([]))
+
+    def measure(dataset: Dataset, seasons: Sequence[int], *_: Any, **__: Any) -> list[str]:
+        replayed.append(seasons)
+        return []
+
+    monkeypatch.setattr(script, "load_dataset", load_dataset)
+    monkeypatch.setattr(script, "measure", measure)
+    last = SNAP_FIRST_SEASON + 3
+    argv = ["--last", str(last), "--sources", "model", "--ppr", "0.5"]
+    script.main([*argv, "--cache-dir", str(tmp_path)])
+
+    assert loaded == [list(range(SNAP_FIRST_SEASON, last + 1))]
+    assert replayed == [list(range(SNAP_FIRST_SEASON + 1, last + 1))]
 
 
 @pytest.mark.parametrize(

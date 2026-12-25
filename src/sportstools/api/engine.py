@@ -88,6 +88,7 @@ from sportstools.odds.the_odds_api import ODDS_MAX_AGE, credit_cost
 from sportstools.places import WEB_APP
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.nflverse import (
+    DUE_MAX_AGE,
     NflverseError,
     dataset_max_age,
     load_dataset,
@@ -500,6 +501,7 @@ class Engine:
         self._limiter = RateLimiter(MAX_CALLS_PER_MINUTE, MINUTE)
         # The engine's caches are plain dictionaries, so requests take turns.
         self._lock = threading.Lock()
+        # Each season's projector, with the time its data is due to be read again.
         self._projectors: dict[int, tuple[datetime, Projector]] = {}
 
     def overview(self, week: int | None = None, *, refresh: bool = False) -> WeekReport:
@@ -1392,17 +1394,23 @@ class Engine:
         return username
 
     def _projector(self, season: int) -> Projector:
-        """The projector for a season, built again once its data is due to be read again."""
-        now = self._clock()
+        """The projector for a season, built again once its data is due to be read again.
+
+        The data's age counts from when the dataset was built, not from when it was read
+        here, since one read from the cache may already be hours old. It is kept for
+        `DUE_MAX_AGE` at least from when it is ready, however long building it took, so that
+        pages opened together share it.
+        """
         kept = self._projectors.get(season)
-        if kept is not None:
-            max_age = timedelta(seconds=dataset_max_age(kept[1].dataset, season))
-            if now - kept[0] < max_age:
-                return kept[1]
+        if kept is not None and self._clock() < kept[0]:
+            return kept[1]
         dataset = self._datasets([season - 1, season])
         source = build_source(self.settings.projection_source, dataset)
         projector = Projector(dataset, source=source)
-        self._projectors[season] = (now, projector)
+        ready = self._clock()
+        built = dataset.fetched_at or ready
+        due = built + timedelta(seconds=dataset_max_age(dataset, season))
+        self._projectors[season] = (max(due, ready + timedelta(seconds=DUE_MAX_AGE)), projector)
         return projector
 
     @contextmanager

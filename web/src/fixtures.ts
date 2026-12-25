@@ -1078,8 +1078,9 @@ export const betsPage: BetsPage = {
         note: "Made up",
         takes_line: true,
         closing:
-          "Changing the book, the pick or the line clears the closing price read for this bet, " +
-          "since it was read for the bet as it is.",
+          "Changing the book or pick clears its closing price, which cannot be read again: the " +
+          "bet has settled. Correcting the line keeps it, since the book lists one closing line " +
+          "for each side of a main spread or total.",
       }),
       match: null,
       name_player: false,
