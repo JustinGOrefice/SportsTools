@@ -532,6 +532,25 @@ def test_a_trade_counts_only_the_weeks_to_the_last_two_teams(
     assert not any("Week 17" in line for line in lines)
 
 
+def test_a_trade_reads_the_rosters_as_often_as_in_a_league_that_cuts_nobody(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """With the cache skipped each read of the rosters is a call to Sleeper, and the rosters
+    read to count the teams left are the ones the trade goes on to use."""
+    argv = ["trade", "--give", "Rush", "--get", "wire", "--league", LEAGUE_ID]
+    reads = []
+    for fake in (
+        trading(waiver_sleeper()),
+        cutting(trading(waiver_sleeper()), 3, start_week=2, last_chopped_leg=14),
+    ):
+        client = fake.client(refresh=True)
+        assert main(argv, settings=settings, client=client, dataset=waiver_dataset()) == 0
+        reads.append(fake.requests.count(ROSTERS))
+
+    assert "counted over weeks 15 to 16" in capsys.readouterr().out
+    assert reads[0] == reads[1]
+
+
 def test_a_cut_team_cannot_trade(settings: Settings, capsys: pytest.CaptureFixture[str]) -> None:
     fake = cutting(trading(waiver_sleeper()), 3, last_chopped_leg=13, mine_cut=True)
 

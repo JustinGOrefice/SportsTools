@@ -1185,7 +1185,7 @@ def trade_teams(context: Week, entry: LeagueLineup) -> TradeTeams:
     return TradeTeams(
         entry,
         others,
-        _ended(context, league),
+        _ended(context, league, rosters),
         picks=picks,
         mine=mine.roster_id if mine is not None else None,
     )
@@ -1304,13 +1304,14 @@ def team_trade(
     league, lineup = entry.league, entry.lineup
     if lineup is None:
         raise TradeError(f"You have no team in {league.name}.")
-    if (over := _nothing_left(context, league, _guillotine_rosters(context, league))) is not None:
+    cutting = _guillotine_rosters(context, league)
+    if (over := _nothing_left(context, league, cutting)) is not None:
         raise TradeError(over)
     if guillotine.is_cut(league, lineup):
         raise TradeError(guillotine.CUT)
     named = _named_trade(context, league, lineup, give, get)
     their_lineup = build_lineup(league, named.theirs, context.players, named.their_name)
-    rosters = context.client.rosters(league.league_id)
+    rosters = _rosters(context, league, cutting)
     later = later_seasons(context, league)
     if later is not None and _ended(context, league) is not None:
         values = _later_values(context, league, rosters, later)
