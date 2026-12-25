@@ -559,8 +559,10 @@ def survival_headline(outlook: SurvivalOutlook) -> list[str]:
     if outlook.best_ball is not None:
         score = outlook.best_ball.scores[outlook.mine_id]
         lines = [
-            f"{what}: {percent(outlook.chance)}, with each team scoring its best lineup of the "
-            "week.",
+            (
+                f"{what}: {percent(outlook.chance)}, with each team scoring its best lineup of "
+                "the week."
+            ),
             f"Projected score: {score.points:.1f} ± {score.spread:.1f}.",
         ]
     elif outlook.recommended is None or outlook.recommended_chance is None:

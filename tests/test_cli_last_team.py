@@ -7,14 +7,14 @@ weeks 3 to 14, so four teams are left for week 15, the week Sleeper says it is. 
 week the last two play in week 17, and week 15's games are played again in weeks 16 and 17.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
 
-from sportstools import cli
+from sportstools import cli, weekly
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.lineup import matchup_report
@@ -26,6 +26,8 @@ from sportstools.lineup.playoffs_report import (
     cut_to_make,
     guillotine_no_playoffs,
 )
+from sportstools.lineup.race import RaceWeek
+from sportstools.lineup.survival import Survival, survival_odds
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.sources import BASELINE
 from tests.api.builders import ReviewRecorder, make_engine, make_settings
@@ -349,9 +351,18 @@ def test_a_best_ball_league_s_next_cut_counts_each_team_s_best_lineup(
     assert BEST_BALL not in out
 
 
-def test_a_best_ball_league_s_next_cut_chances_are_the_matchups_chances(tmp_path: Path) -> None:
+def test_a_best_ball_league_s_next_cut_chances_are_the_matchups_chances(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     sleeper = best_ball(cutting_league(standard_sleeper()))
     engine = make_engine(ReviewRecorder(sleeper, last_team_dataset()), make_settings(tmp_path))
+    played: list[Sequence[RaceWeek]] = []
+
+    def odds(weeks: Sequence[RaceWeek], first: Mapping[int, float]) -> Survival:
+        played.append(weeks)
+        return survival_odds(weeks, first)
+
+    monkeypatch.setattr(weekly, "survival_odds", odds)
 
     matchup = engine.matchup(LEAGUE_ID).report.teams[0].survival
     last = engine.playoffs(LEAGUE_ID).teams[0].last_team
@@ -366,6 +377,8 @@ def test_a_best_ball_league_s_next_cut_chances_are_the_matchups_chances(tmp_path
     assert last.survival.weeks == (15, 16, 17)
     # The week after the next cut is played by the teams that survive it, at those chances.
     assert {team: alive[16] for team, alive in last.survival.alive.items()} == (last.survival.first)
+    # The runs draw each team's score that week around its best lineup's, with its spread.
+    assert [weeks[0].scores for weeks in played] == [drawn.scores]
 
 
 def after_a_cut() -> FakeSleeper:

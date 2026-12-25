@@ -253,8 +253,8 @@ class BestBallSurvival:
 
     def survival(self, team: int) -> float:
         """The chance `team` survives the cut: that its best lineup does not score the least,
-        kept off 0 and 1."""
-        return _unsettled(1.0 - self.lowest[team])
+        kept off 0 and 1 as `lowest` is."""
+        return 1.0 - self.lowest[team]
 
 
 def best_ball_survival(

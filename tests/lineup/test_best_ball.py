@@ -3,6 +3,7 @@ import random
 
 import pytest
 
+from sportstools.lineup import best_ball as best_ball_module
 from sportstools.lineup.best_ball import (
     UNSETTLED,
     best_ball,
@@ -223,8 +224,9 @@ def test_a_tie_at_the_line_shares_the_places_left_above_it(
         ([30.0, 20.0], 0.5),
         # Two level with you share it three ways.
         ([20.0, 20.0, 30.0], 1 / 3),
-        # A score a rounding error away counts as level.
+        # A score a rounding error away, either side, counts as level.
         ([20.0 + 1e-12, 30.0], 0.5),
+        ([20.0 - 1e-12, 30.0], 0.5),
         # Alone, a team has the lowest score.
         ([], 1.0),
     ],
@@ -376,6 +378,21 @@ def test_filling_the_slots_in_order_finds_the_best_lineup(slots: tuple[str, ...]
         assert filled_score(order, eligible, draws) == pytest.approx(
             best_score(slots, eligible, draws)
         )
+
+
+def test_slots_whose_positions_nest_never_need_the_start_sit_engine_s_assignment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def assignment(*_: object) -> float:
+        raise AssertionError("the slots nest, so filling them in order is enough")
+
+    monkeypatch.setattr(best_ball_module, "best_score", assignment)
+    team = Side("Synthetic Squad", (entry("Passer", "QB", 18.0), entry("Back", "RB", 12.0)))
+    other = Side("Rival Squad", (entry("Other", "QB", 17.0), entry("Runner", "RB", 11.0)))
+
+    found = best_ball_survival(SLOTS, {1: team, 2: other}, runs=RUNS)
+
+    assert found.scores[1].points > found.scores[2].points
 
 
 def test_slots_whose_positions_cross_are_filled_as_the_start_sit_engine_fills_them() -> None:

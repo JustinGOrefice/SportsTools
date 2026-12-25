@@ -7,6 +7,7 @@ each of weeks 3 to 14, so four teams are left for week 15, the week Sleeper says
 team, the rival of `test_cli_matchups` and two teams of made-up players.
 """
 
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
@@ -553,6 +554,30 @@ def test_the_matchup_page_gives_a_best_ball_league_s_chance_to_survive(tmp_path:
     assert survival["mine"]["title"] == BEST_BALL_MINE_TITLE
     assert len(survival["mine"]["starters"]) == 7
     assert survival["cautions"][-2:] == [BEST_BALL_HOW, BEST_BALL_SURVIVAL_HOW]
+
+
+@pytest.mark.parametrize(
+    "league",
+    [cutting_league, lambda fake: best_ball(cutting_league(fake))],
+    ids=["set", "best ball"],
+)
+def test_your_team_keeps_your_name_where_sleeper_lists_you_among_no_members(
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    league: Callable[[FakeSleeper], FakeSleeper],
+) -> None:
+    """Your lineup is named from your own name then, as without best ball, not the roster's
+    number."""
+    fake = league(standard_sleeper())
+    users = fake.routes[f"/league/{LEAGUE_ID}/users"]
+    fake.routes[f"/league/{LEAGUE_ID}/users"] = [
+        user for user in users if user["user_id"] != USER_ID
+    ]
+
+    assert run(fake, settings, "matchups") == 0
+
+    rows = [line for line in capsys.readouterr().out.splitlines() if "(you)" in line]
+    assert [row.strip().split("  ")[0] for row in rows] == ["Test Manager (you)"]
 
 
 def test_a_best_ball_league_counts_every_player_of_the_other_teams(

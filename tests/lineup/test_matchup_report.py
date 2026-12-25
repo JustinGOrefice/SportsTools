@@ -626,6 +626,20 @@ def test_a_best_ball_cut_counts_each_team_s_best_lineup() -> None:
     assert (survival_lead(survival()), survival_title(survival())) == (SURVIVAL_LEAD, MINE_TITLE)
 
 
+def test_a_best_ball_cut_s_teams_level_on_their_chance_are_ordered_by_their_best_lineups() -> None:
+    # As set the third team's 26.0 is below your 32.0, but your best lineup's 30.0 is below
+    # its 33.2.
+    lowest = {1: 0.01, 2: 0.98, 3: 0.01}
+    scores = {1: Score(30.0, 6.0), 2: Score(20.0, 5.5), 3: Score(33.2, 4.0)}
+    drawn = BestBallSurvival(lowest, scores)
+
+    assert [row[0] for row in survival_rows(survival(best_ball=drawn, lowest=lowest))] == [
+        "Rival Squad",
+        "Synthetic Squad (you)",
+        "Third Squad",
+    ]
+
+
 def test_a_best_ball_cut_has_nothing_to_choose_even_once_locked() -> None:
     assert survival_risk(survival(best_ball=DRAWN)) == [BEST_BALL_SET]
     assert survival_risk(survival(best_ball=DRAWN, locked=True)) == [BEST_BALL_SET]
