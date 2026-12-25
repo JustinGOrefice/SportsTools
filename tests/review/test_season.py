@@ -384,6 +384,16 @@ def test_a_league_that_cuts_a_team_each_week_ended_in_the_week_its_last_was_cut_
     assert ended_in(gap) == CUT_END
 
 
+def test_teams_without_players_before_their_first_week_with_them_are_not_out() -> None:
+    """Only a team shown without players after a week with them is out. Here Sleeper shows
+    every team without players in weeks 1 and 2, as before a league's first week, and the
+    league then cuts a team each week from week 3, so it is down to its winner after week 15."""
+    later = {week + 2: sides for week, sides in cut_weeks().items()}
+    empty = [with_players(roster, players=False) for roster in range(1, CUT_TEAMS + 1)]
+
+    assert ended_in({1: empty, 2: empty} | later) == CUT_END + 2
+
+
 def test_a_league_whose_teams_all_have_players_shows_no_end() -> None:
     weeks = {week: [with_players(roster) for roster in range(1, 13)] for week in range(1, 18)}
 
@@ -412,6 +422,21 @@ def test_a_team_whose_roster_is_filled_again_is_back_in_the_league() -> None:
             with_players(1, players=not 10 <= number <= 11),
             with_players(2, players=number < 14),
             with_players(3),
+        ]
+
+    assert ended_in({week: week_of(week) for week in range(1, 18)}) is None
+
+
+def test_a_team_filled_again_while_as_many_teams_are_left_as_are_out_is_back_in() -> None:
+    """Of four teams, the last two are shown without players from week 10, and the third has
+    them again from week 12, while two teams are left and two are out."""
+
+    def week_of(number: int) -> list[Matchup]:
+        return [
+            with_players(1),
+            with_players(2),
+            with_players(3, players=not 10 <= number <= 11),
+            with_players(4, players=number < 10),
         ]
 
     assert ended_in({week: week_of(week) for week in range(1, 18)}) is None

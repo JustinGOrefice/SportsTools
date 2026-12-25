@@ -1606,7 +1606,8 @@ Claude's choice:
 A league Sleeper lists as complete before its last week, such as one that cuts a team each week
 and is down to its winner, was over only in `waivers` until 2026-12-25, and the other commands
 and the reviews counted its weeks up to its last. From that day it is over in every command
-([#291](https://github.com/JustinGOrefice/SportsTools/issues/291)). Each choice here was Claude's but the one the owner made for a dynasty league:
+([#291](https://github.com/JustinGOrefice/SportsTools/issues/291)). Each choice here was
+Claude's but the one the owner made for a dynasty league:
 
 - The start/sit calls, the alerts, the matchups and the digest skip such a league in the words
   `waivers` uses, "This league's season is over: Sleeper lists it as complete.", on the command
@@ -1629,10 +1630,11 @@ and the reviews counted its weeks up to its last. From that day it is over in ev
   from the first week Sleeper shows it without players after a week with them. The league ended
   in the week before the first week in which one team or none is left that is not out, or in
   which a team that is out has players again while fewer teams are left than are out. A team
-  that has players again while more teams are left is back in, and a week with no sides is
-  passed over. Where the matchups show neither, the last week its settings give stands. The
-  draft, trade and waiver reviews say from which week nothing is graded, and `review --week`
-  and the Review page say why a later week has nothing to review.
+  that has players again while at least as many teams are left as are out is back in, and a
+  week with no sides is passed over. Where the matchups show neither, the last week its
+  settings give stands. The draft, trade and waiver reviews say from which week nothing is
+  graded, and `review --week` and the Review page say why a later week has nothing to
+  review.
 - What Sleeper shows once such a league is over was checked on 2026-12-25 through the tool's
   own client, on the documented matchups and rosters calls, in two of the owner's leagues that
   cut a team each week, one of 2025 and one of 2026, both over after week 15. Only what the

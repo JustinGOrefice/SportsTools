@@ -1838,12 +1838,13 @@ nothing from the internet and holds your real league data, so keep it under `rep
   that cut a team each week seen so far, Sleeper showed a team without players from the week
   after it was cut, and once the league was over showed players again for many of those teams
   in some of the weeks after it. So the league is taken to have ended in the week before the
-  first week in which only one team is left that Sleeper has not shown without players since a
-  week with them, or in which a team shown without players has them again while fewer teams
-  are left than are out. A team shown without players and then with them again while more
-  teams are left, as when a roster is emptied and filled again, is back in. Where the matchups
-  show neither, the league's last week is the one its settings give. In a league of 14 that
-  cuts a team each week, that is week 13, and no week after it is reviewed or graded.
+  first week in which one team or none is left that Sleeper has not shown without players
+  since a week with them, or in which a team shown without players has them again while
+  fewer teams are left than are out. A team shown without players and then with them again
+  while at least as many teams are left as are out, as when a roster is emptied and filled
+  again, is back in. Where the matchups show neither, the league's last week is the one its
+  settings give. In a league of 14 that cuts a team each week, that is week 13, and no week
+  after it is reviewed or graded.
 - **The draft, trades and waiver moves** are graded the same way: each league on its own
   weeks up to its last, and no trade, move or claim Sleeper lists under a later week is read.
   Where a league's last week comes before the last week another league counts, its part says

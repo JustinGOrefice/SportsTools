@@ -84,8 +84,24 @@ def store(settings: Settings) -> Store:
     return Store(settings.data_dir / FILE_NAME)
 
 
-def test_the_words_are_those_waivers_uses() -> None:
+def test_the_words_are_those_waivers_uses(
+    sleeper: FakeSleeper, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """`waivers` says them of the same league, before saying that no move is suggested."""
+    complete_early(sleeper)
+
+    code = main(
+        ["waivers", "--league", LEAGUE_ID],
+        settings=settings,
+        client=sleeper.client(),
+        dataset=standard_dataset(),
+    )
+
+    assert code == 0
     assert LISTED_COMPLETE == COMPLETE
+    assert capsys.readouterr().out.startswith(
+        f"Synthetic League (2026), week 15: Synthetic Squad\n  {COMPLETE} No move is suggested: "
+    )
 
 
 @pytest.mark.parametrize("complete", [True, False], ids=["complete", "in season"])

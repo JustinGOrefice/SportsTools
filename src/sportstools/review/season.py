@@ -62,9 +62,10 @@ def ended_in(matchups: Mapping[int, Sequence[Matchup]]) -> int | None:
     after a week with them, and the league is over once one team or none is left that is not
     out, or once a team that is out has players again while fewer teams are left than are out.
     It ended in the last week read before then. A team with players in every week, such as the
-    winner, is never out. A team that is out and has players again while more teams are left,
-    as when a team's roster is emptied and filled again, is back in. A week with no side, as
-    Sleeper answers for a week it has nothing on, says nothing either way.
+    winner, is never out. A team that is out and has players again while at least as many
+    teams are left as are out, as when a team's roster is emptied and filled again, is back
+    in. A week with no side, as Sleeper answers for a week it has nothing on, says nothing
+    either way.
     """
     fielded: set[int] = set()
     out: set[int] = set()
