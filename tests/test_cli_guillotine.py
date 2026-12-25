@@ -519,6 +519,17 @@ def test_values_count_the_weeks_and_the_teams_left(
     ]
 
 
+def test_during_the_draft_values_count_every_team(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Three teams have drafted players so far, and no team has been cut."""
+    fake = cutting(waiver_sleeper(), 3, status="drafting")
+
+    assert run(fake, settings, "values") == 0
+
+    assert capsys.readouterr().out.splitlines()[1] == "  Values for week 15, with 16 teams."
+
+
 def test_values_tell_a_cut_team_so(settings: Settings, capsys: pytest.CaptureFixture[str]) -> None:
     fake = cutting(waiver_sleeper(), 3, last_chopped_leg=13, mine_cut=True)
 
