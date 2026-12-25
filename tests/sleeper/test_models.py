@@ -247,6 +247,26 @@ def test_a_pick_s_name_is_made_of_the_parts_there_are() -> None:
     assert name() is None
 
 
+def test_a_draft_has_a_date_once_it_has_a_start_time() -> None:
+    def dated(**fields: object) -> bool:
+        return Draft.model_validate({"draft_id": "1", **fields}).has_date
+
+    assert dated(start_time=1_800_000_000_000)
+    assert not dated(start_time=None)
+    assert not dated(start_time=0)
+    assert not dated()
+
+
+@pytest.mark.parametrize(
+    ("status", "begun"),
+    [("drafting", True), ("pre_draft", False), ("complete", False), (None, False)],
+)
+def test_a_draft_has_begun_while_sleeper_lists_it_as_drafting(
+    status: str | None, begun: bool
+) -> None:
+    assert Draft.model_validate({"draft_id": "1", "status": status}).has_begun is begun
+
+
 def test_a_draft_ended_with_its_last_pick_or_else_when_it_began() -> None:
     began = datetime(2026, 8, 29, 2, 40, tzinfo=UTC)
     last_pick = datetime(2026, 8, 31, 16, tzinfo=UTC)

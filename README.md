@@ -553,30 +553,44 @@ Sent to 1 device.
   notification still goes to it.
 - A push service that answers HTTP 429 takes no more for now, and one that answers 503 with
   a `Retry-After` asks the same, as the owner chose on 2026-12-22. So does a 406 with a
-  `Retry-After`, as Claude chose: Microsoft's page on its push service's answers, written for Windows apps,
-  gives a 406 to a sender past its throttle limit, and says to send again after the
-  `Retry-After`. The device is owed it still, but is sent nothing, as below, before the time
-  its `Retry-After` asks for, in seconds or as a date, at most a year, counted from its
-  answer and rounded up to a try, or before the next try when a 429 asks for none. A 503 or
-  406 with no `Retry-After` is a failure like any other, tried again at the next try, and
-  holds back nothing else from the device. When a push service asks for two waits, which can
-  now happen only when two sends go to the device at about the same time, such as the lineup
-  alerts and the digest, the one kept last holds, shorter or longer, as the latest does by
-  the owner's choice of 2026-12-22, and the store keeps it alone, so both watches, and a
-  watch started again, keep to it; a 429 that asks for no time leaves a later wait kept as
-  it is, as the owner kept on 2026-12-23. Each watch reads the waits as it sends, so a
-  shorter one kept after its own is kept to from its next try: the lineup alerts try a
-  device that waits when the wait they knew ends, unless a round's check, or a copy to
-  another device, comes sooner, and the digest watch tries its copy no sooner than its own
-  push service asked. The line says "Tried again for 1 device at Sun Dec 20, 12:15 PM EST,
-  as its push service asked.", even for an alert with no game held past the round, which is
-  tried then, between rounds, or, past what it is of use for, "Not sent to 1 device, since
-  its push service asked to wait past this kickoff." or "Not sent to 1 device, since its
-  push service asked to wait past the week's last kickoff." Each says what comes of it once
-  every notification of the try has gone. A later try's line that sends it nothing says
-  "What 1 device is owed is tried again at Sun Dec 20, 12:15 PM EST, as its push service
-  asked." A round's check that comes first sends it nothing and does not put it off. The
-  other devices' tries go on as before.
+  `Retry-After`, as Claude chose: Microsoft's page on its push service's answers, written
+  for Windows apps, gives a 406 to a sender past its throttle limit, and says to send again
+  after the `Retry-After`. The device is owed it still, but is sent nothing, as below,
+  before the time its `Retry-After` asks for, in seconds or as a date, at most a year,
+  counted from its answer, or before the next try when a 429 asks for none, and it is tried
+  again at the first try after that time. The store keeps the time the push service gave, to
+  the second, not that try, as Claude chose on 2026-12-25, so `digest --send`, Send a test
+  and the other watch hold the device back no longer than its push service asked: a
+  60-second wait asked at noon ends at 12:01 for them, though the watch's own copy waits for
+  its try at 12:05. Before, the watches kept the try, which held those back up to 5 minutes
+  longer. A 503 or 406 with no `Retry-After` is a failure like any other, tried again at the
+  next try, and holds back nothing else from the device. When a push service asks for two
+  waits, which can now happen only when two sends go to the device at about the same time,
+  such as the lineup alerts and the digest, the one kept last holds, shorter or longer, as
+  the latest does by the owner's choice of 2026-12-22, and the store keeps it alone, so both
+  watches, and a watch started again, keep to it; a 429 that asks for no time leaves a later
+  wait kept as it is, as the owner kept on 2026-12-23. Each watch reads the waits as it
+  sends, so a shorter one kept after its own is kept to from its next try: the lineup alerts
+  try a device that waits at the try they picked once the wait they knew ends, unless a
+  round's check, or a copy to another device, comes sooner, and the digest watch tries its
+  copy no sooner than its own push service asked. A wait a watch picked no try for, as one
+  the other watch or a test kept, or its own read back after a restart, it keeps to until it
+  ends, rounded up to the minute, and tries the device then, the time its line names, as
+  Claude chose: a wait to 12:07:30 is "Held back from 1 device until Sun Dec 20, 12:08 PM
+  EST, as its push service asked.", so no line names a time before a wait ends. One that
+  ends in the last minute before the kickoff the alert is of use until is the exception: it
+  is tried as it ends, so the device still gets it, and the line names the minute it ends
+  in, as "Held back from 1 device until Sun Dec 20, 12:59 PM EST, as its push service
+  asked." for a wait to 12:59:30 before a 1 PM kickoff. The line says "Tried again for 1
+  device at Sun Dec 20, 12:15 PM EST, as its push service asked.", even for an alert with no
+  game held past the round, which is tried then, between rounds, or, past what it is of use
+  for, "Not sent to 1 device, since its push service asked to wait past this kickoff." or
+  "Not sent to 1 device, since its push service asked to wait past the week's last kickoff."
+  Each says what comes of it once every notification of the try has gone. A later try's line
+  that sends it nothing says "What 1 device is owed is tried again at Sun Dec 20, 12:15 PM
+  EST, as its push service asked." A round's check that comes first while the wait is on
+  sends it nothing and does not put it off; one after the wait has ended sends to it as to
+  any device. The other devices' tries go on as before.
 - While a push service has asked the watch to wait, the device is sent nothing before that
   time, as the owner chose on 2026-12-23: no new round's notification, no alerts with no
   game found earlier this week, and no copy. The weekly digest keeps to the same waits, as
@@ -607,9 +621,12 @@ Sent to 1 device.
   device until Sun Dec 20, 12:05 PM EST.", and nothing goes to the device before then, from
   these or the watches: a wait that would end at 12:14:30 is kept to 12:15. A send held
   back gives the time a wait ends rounded up to the minute, so a send at that time goes: a
-  wait a watch kept to 12:15:01 is given as 12:16. As with the watches, a wait kept takes
-  the place of the device's last, but for a 429 that asks for no time, which leaves a later
-  one as it is. Before, they sent at once and kept no wait they were asked for.
+  wait a watch kept to 12:15:01 is given as 12:16. Since the watches keep the time a push
+  service's wait ends, not their next try (2026-12-25), a send is held back no longer than
+  the push service asked: after a 60-second wait the digest watch got at 5:15 PM, a test at
+  5:17 goes, where it was held back until 5:20. As with the watches, a wait kept takes the
+  place of the device's last, but for a 429 that asks for no time, which leaves a later one
+  as it is. Before, they sent at once and kept no wait they were asked for.
 - HTTP 404 and 410 mean the device turned notifications off. Any other answer, as a 5xx or a
   406 with no `Retry-After`, and no answer, as when the push service cannot be reached or
   does not answer in time, is tried again: what another 4xx means is each push service's
@@ -815,6 +832,8 @@ The week 15 digest was sent at Sun Dec 20, 10:00 AM EST. The week is read again 
   for good (HTTP 400, 401, 403 or 413) is not sent it again, and the line says why once. One
   whose push service answered 429, or 503 or 406 with a `Retry-After`, is sent it no sooner
   than asked, rounded up to a try, and not at all when that is not before the first kickoff.
+  The wait is kept as the push service gave it, to the second, so the lineup alerts,
+  `digest --send` and Send a test keep to that, and not to the copy's try.
   A device that turned notifications off (HTTP 404 or 410) is taken out of the store. The
   line says what went to how many devices and why some did not, then "Tried again for 1
   device in 5 minutes.", "Tried again for 1 device at Thu Dec 17, 5:30 PM EST, as its push
@@ -830,16 +849,19 @@ The week 15 digest was sent at Sun Dec 20, 10:00 AM EST. The week is read again 
   time still to come, is not sent the digest, nor a copy, before then, since the owner chose
   on 2026-12-23 that it be sent nothing until then. So a 429 the lineup alerts got holds
   back the digest too, and one the digest got holds back the lineup alerts. The digest is
-  owed to it and sent once the wait ends, if that is before the first kickoff: "Held back
-  from 1 device until Thu Dec 17, 5:40 PM EST, as its push service asked." Otherwise it is
-  not: "Not sent to 1 device, since its push service asked to wait past the first kickoff."
-  A wait that ends by the next try, as one a 429 that asks for no time does, is not said to
-  be asked for: "Held back from 1 device until Thu Dec 17, 5:20 PM EST.", or "Not sent to 1
-  device before the first kickoff." When a copy is all there is and every device it is owed
-  to is held back, the line says "again, for 1 device whose push service could not take it:
-  nothing is sent now." then when it is held back until. A copy to a device whose push
-  service asked the digest to wait is tried no sooner than that, though a shorter wait the
-  lineup alerts got was kept after it.
+  owed to it and sent once the wait ends, rounded up to the minute, the time the line names,
+  if that is before the first kickoff: "Held back from 1 device until Thu Dec 17, 5:40 PM
+  EST, as its push service asked." One whose wait ends in the last minute before the first
+  kickoff is sent it as the wait ends, and the line names the minute it ends in. A wait that
+  does not end before the first kickoff holds it back for the week: "Not sent to 1 device,
+  since its push service asked to wait past the first kickoff." A wait that ends by the next
+  try, as one a 429 that asks for no time does, is not said to be asked for: "Held back from
+  1 device until Thu Dec 17, 5:20 PM EST.", or "Not sent to 1 device before the first
+  kickoff." When a copy is all there is and every device it is owed to is held back, the
+  line says "again, for 1 device whose push service could not take it: nothing is sent now."
+  then when it is held back until. A copy to a device whose push service asked the digest to
+  wait is tried no sooner than that, though a shorter wait the lineup alerts got was kept
+  after it.
 - A digest that reached no device and is owed to none, as one every push service refused,
   is not kept, so a watch started again before the first kickoff sends it again. One that a
   device's push service asked to wait past the first kickoff is kept all the same, as one
@@ -1339,21 +1361,51 @@ Synthetic League (2026), week 15: Synthetic Squad
   which seasons count. Between seasons `--html` needs a week, so it gets the answer
   `start-sit --html` gets. Before then its page shows the renewed league's moves under the
   lineup of the league it was renewed from, after a line that names the renewed league.
-- **Before the renewed league's draft** no move is suggested in a league whose adds are taken
-  to be closed, and the report says that adds open after the draft. Sleeper's help page says that
-  once a league's rookie or supplemental draft is scheduled, moves before it need the league's
-  "Allow Moves Pre-Draft" setting on, but its API does not say which setting that is. So the
-  rule rests on one league's history and a setting Sleeper does not document: the owner's
-  dynasty league, whose `offseason_adds` is 0 in each season from 2021 to 2026, took no
-  free-agent add or waiver claim from its renewal to the last pick of its rookie draft in
-  2024, 2025 and 2026, though drops and trades went through, and its first add came within two
-  minutes of that pick. Where a renewed dynasty league's draft of the new season is not over
-  and its `offseason_adds` is 0, the report suggests no move until it is, as long as the new
-  season has not begun. With any other value the tool cannot tell, so it lists the moves
-  and says that they may have to wait for the draft. Nothing shows either whether a league
-  with no draft of the new season listed takes adds: the help page says that between seasons
-  "only Custom Daily Waivers apply", and Sleeper's API does not document those settings. So
-  its moves are listed too, with a line that they may not be open yet.
+- **Before the renewed league's draft** no move is suggested while its adds are taken to be
+  closed, and the report says that adds open after the draft. Sleeper's help page "Can I trade
+  during a draft?" says that "Once any draft begins, all rosters become locked", so no move is
+  suggested while a draft of the new season is under way, whatever the league's settings. Its
+  page "Waivers for the offseason" names keeper and dynasty leagues together, says that "During
+  the offseason, only Custom Daily Waivers apply", and says: "If your rookie/supplemental draft
+  has already been scheduled for the upcoming season, you'll also need to enable Allow Moves
+  Pre-Draft in order for teams to continue making transactions." Its other pages speak of a
+  scheduled draft as one with a date and time set: the page on changing a draft's date is about
+  "the date and time of your scheduled draft", and the page on a keeper deadline says "You will
+  need to set your draft date and time first". So moves before the draft need that setting only
+  once the draft has a date. Sleeper's API does not say which setting is "Allow Moves
+  Pre-Draft", so that rule rests on one league's history and a setting Sleeper does not
+  document: the owner's dynasty league, whose `offseason_adds` is 0 in each season from 2021 to
+  2026, took no free-agent add or waiver claim from its renewal to the last pick of its rookie
+  draft in 2024, 2025 and 2026, though drops and trades went through, and its first add came
+  within two minutes of that pick. Whether those drafts had a date for the whole of each of
+  those times is not recorded. Where a renewed league's draft of the new season is not over and
+  has a date, its `offseason_adds` is 0 and your team in it has players, the report suggests no
+  move until the draft is over, as long as the new season has not begun. That holds in a
+  dynasty league from its renewal on, and in a keeper league, or any other renewed league where
+  your team has players, once the new season has a week 1: until then a league that is not a
+  dynasty league is shown as the season just played left it. The rule is applied to keeper
+  leagues without having been seen in one: the help page's line on moves before the draft
+  speaks of a rookie or supplemental draft, and does not say whether the same holds before a
+  keeper league's draft. Whether a renewed keeper league lists last season's rosters before its
+  draft was not checked against a real league either. A team with no players gets no pickup in
+  any league, so it is told that, with no line on the draft. With any other value of
+  `offseason_adds` the tool cannot tell, so before a draft with a date it lists the moves and
+  says that they may have to wait for the draft. Before the draft has a date only the league's
+  daily waiver settings apply, which Sleeper's API does not document, so the moves are listed
+  with a line that they may not be open yet, whatever the league's `offseason_adds`. A draft's
+  date is read from its `start_time`, which docs.sleeper.com shows only with an example value:
+  it does not say what Sleeper sends before a date is set, and no such answer has been seen. If
+  Sleeper gives a draft with no date a start time all the same, the draft is read as having a
+  date. A draft is read as under way while Sleeper lists its status as `drafting`, which
+  docs.sleeper.com lists only among a league's statuses. The page on a keeper deadline says
+  that "the commissioner can begin the draft at any time, and then pause it immediately", and
+  docs.sleeper.com does not say what status a paused draft has: a draft listed with any status
+  but `drafting` is read by its start time, as a draft still to come is. With more than one
+  draft of the new season not over, one under way or one with a date is enough. Nothing shows
+  either whether a league with no draft of the new season listed takes adds, so its moves are
+  listed too, with a line that they may not be open yet. In a keeper league the moves are
+  pickups from week 1, not stashes, since only a dynasty league counts the seasons after this
+  one.
 - **A free agent on injured reserve** is counted from the first week he may play. Since
   2022 a player on injured reserve has to miss four of his team's games, and nflverse's
   weekly rosters say which week he went on it. No documented source says when he will
@@ -1925,6 +1977,8 @@ nothing from the internet and holds your real league data, so keep it under `rep
   after it is reviewed or graded.
 - **The draft, trades and waiver moves** are graded the same way: each league on its own
   weeks up to its last, and no trade, move or claim Sleeper lists under a later week is read.
+  The waiver review also leaves out a claim or move settled once the league's last game had
+  kicked off, whatever week Sleeper lists it under, as [Waiver moves](#waiver-moves) says.
   Where a league's last week comes before the last week another league counts, its part says
   so, such as "This league's last week was week 15, so nothing after it is graded here."
 
@@ -2158,8 +2212,19 @@ Synthetic League (2026): Synthetic Squad
   the week after the claim it lost to, so on the latest week read a next bid can be missing
   until the following week is over.
 - **Which weeks.** A week counts when its first game kicked off after the move went
-  through, up to the league's last week, as for the lineups, and a claim Sleeper lists after
-  that week is not among the league's. A week of the playoffs without a game counts for
+  through, up to the league's last week, as for the lineups. No week after the last is read.
+  A claim or free-agent move that went through or failed once the last game of the league's
+  last week had kicked off, by nflverse's schedule, is not among the league's claims or your
+  moves, whatever week Sleeper lists it under: nothing it added could play in the league.
+  It is still read for who was free, since the rosters Sleeper shows for the week can show
+  it. Sleeper's documentation does not say under which week it lists a claim. This rests on
+  how it was seen to list them, under the week they were made in, so that the run settled
+  after a league's last game is listed in part under its last week. A claim or move Sleeper
+  gives no time is kept, and so is every one when the schedule gives no time for the last
+  week's games. A move made before the last game is kept too. One made once the last week's
+  first game had kicked off, such as a pickup on the Sunday of a final that ends on Monday
+  night, has no week left to be graded on, and once that week is over the review says "This
+  league had no week left after it". A week of the playoffs without a game counts for
   nothing. Once your team is out of the league, as in a league that cuts a team each week,
   nothing later counts on any measure, and the review says from which week Sleeper shows your
   team without players.
@@ -3139,9 +3204,11 @@ Projections against results, for players projected for 5 points or more
   from 1.00 to 1.01 over the 2013 to 2026 seasons and from 1.02 to 1.04 over 2013 to 2019,
   where with a full point for each reception it went from 1.03 to 1.04. The other fits run
   again over several seasons moved by 0.01 or less. Every range held its setting either
-  way, apart from the model's with a full point: over 2013 to 2026 that range starts just
-  above 0.99 with those players or without them, and over 2013 to 2019 it does once they
-  are counted (ROADMAP.md, Phase 7). So the model has a second setting,
+  way, apart from the model's with a full point: over 2013 to 2026 that range started just
+  above 0.99 with those players or without them, and over 2013 to 2019 it did once they
+  were counted (ROADMAP.md, Phase 7). Run again on 2026-12-25, the 2013 to 2026 range
+  starts at 0.992, still just above 0.99, but the 2013 to 2019 range starts at 0.988, which
+  holds it (the next note). So the model has a second setting,
   `MODEL_FULL_POINT_SPREAD_SCALE`, 1.03: its best fit with a full point for each reception
   over 2013 to 2026 with those players counted, with 0.995 to 1.064 fitting about as well.
   The owner chose on 2026-12-24 to add it. Claude had recommended keeping one setting,
@@ -3158,6 +3225,25 @@ Projections against results, for players projected for 5 points or more
   with `--league` adds any position whose catches score another. The best-fitting spread
   gives that position's setting times the one multiple fitted on every call, since the
   calls are not fitted by position.
+- **The full-point setting on seasons it was not fitted on.** 1.03 was fitted over 2013 to
+  2026, which holds the seasons that would test it. A script replays those seasons with the
+  backtest's code, the usage model and a full point for each reception, fits the setting on
+  the 2013 to 2019 calls alone, and grades the calls from 2020 on at that fit, at 0.99 and
+  at 1.03. It reads nflverse's statistics, no league of yours, and prints only totals:
+
+  ```bash
+  uv run python scripts/full_point_spread.py                  # fitted on 2013 to 2019, graded on 2020 to the last season
+  uv run python scripts/full_point_spread.py --fit-last 2016 --leagues 5
+  ```
+
+  For each setting it prints the log loss, the Brier score, and what the calls stated
+  against how often they were right, with the backtest's verdict, then each setting's log
+  loss less 0.99's with its 95% margin, counting each week as one unit. Its run of
+  2026-12-25, with 20 leagues a week and seed 1, fitted 2013 to 2019 best at 1.039, with
+  0.988 to 1.093 fitting about as well. On 2020 to 2026 the log loss at 1.04, that fit
+  kept to two places, less the log loss at 0.99 was -0.000001 ± 0.000203, and at 1.03 it
+  was -0.000018 ± 0.000164. So neither did better than 0.99 by more than the margin. The
+  owner chose on 2026-12-25 to keep 1.03 (ROADMAP.md, Phase 7).
 - **Weeks 1 to 3.** Every spread is measured on weeks 4 and later, including the spreads
   of weeks 1 to 3, whose projections rest on few or none of the season's games. A script
   checks them against the later weeks on past seasons, with the backtest's code. It reads

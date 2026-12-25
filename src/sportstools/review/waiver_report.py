@@ -44,7 +44,12 @@ NOTES = (
     "Weeks started counts the weeks he was in the lineup out of the weeks he was on the "
     "active roster, as Sleeper lists it for each week. That list leaves out the reserve and "
     "taxi lists, so a week a player spent on IR counts as a week he was not on the roster.",
-    "Sleeper's transactions are read week by week, from week 1 to the last finished week.",
+    "Sleeper's transactions are read week by week, from week 1 to the last finished week, "
+    "and no further than the league's last week. A claim or free-agent move that went through "
+    "or failed once the last game of the league's last week had kicked off is not among the "
+    "league's claims or your moves, whatever week Sleeper lists it under, since nothing it "
+    "added could play in the league. It is still read for who was free, as the rosters "
+    "Sleeper shows for the week can show it.",
 )
 
 KEEPER_NOTE = (
@@ -107,7 +112,20 @@ def heading(move: Move, roster: int, names: Mapping[int, str]) -> str:
         return " ".join([f"{when}{bid} that failed.", *(part for part in (taken, notes) if part)])
     if move.weeks:
         return f"{when}{bid}, graded on {weeks_label(move.weeks)}."
-    return f"{when}{bid}. {nothing_to_grade(move.out_after)}"
+    return f"{when}{bid}. {ungraded(move.out_after, move.season_over)}"
+
+
+def ungraded(out_after: int | None, season_over: bool, *, every_move: bool = False) -> str:
+    """Why a move, or every move of a team's, has no week to be graded on: the team was out
+    of the league, the league's last week was under way when it was made, or no week has
+    finished since. `season_over` says whether the league's last week has finished: a move
+    with no week to be graded on in such a league was made once that week was under way."""
+    if out_after is None and season_over:
+        after = "any of them" if every_move else "it"
+        return f"This league had no week left after {after}, so there is nothing to grade."
+    if every_move:
+        return nothing_to_grade(out_after, "them", "since any of them")
+    return nothing_to_grade(out_after)
 
 
 def best_free_agent(pickup: Pickup) -> str:
@@ -187,8 +205,11 @@ def move_lines(move: Move, roster: int, names: Mapping[int, str]) -> list[str]:
     return lines
 
 
-def summary_lines(summary: WaiversSummary, out_after: int | None = None) -> list[str]:
-    """A league's moves in a few sentences."""
+def summary_lines(
+    summary: WaiversSummary, out_after: int | None = None, season_over: bool = False
+) -> list[str]:
+    """A league's moves in a few sentences. `season_over` says whether the league's last week
+    has finished."""
     if not summary.moves and not summary.failed:
         return [NO_MOVES]
     if not summary.moves:
@@ -204,7 +225,7 @@ def summary_lines(summary: WaiversSummary, out_after: int | None = None) -> list
     lines = [made]
     if not summary.graded:
         if summary.moves:
-            lines.append(nothing_to_grade(out_after, "them", "since any of them"))
+            lines.append(ungraded(out_after, season_over, every_move=True))
         return lines
     since = (
         f"Since the moves, wherever they played, the players you picked up scored "
@@ -244,12 +265,16 @@ def hindsight_line(compared: int, unbeaten: int) -> str:
 
 
 def team_lines(
-    summary: WaiversSummary, out_after: int | None, last_week: int | None = None
+    summary: WaiversSummary,
+    out_after: int | None,
+    last_week: int | None = None,
+    season_over: bool = False,
 ) -> list[str]:
     """A league's moves in a few sentences, and from when nothing is graded. `last_week` is
-    the league's last week, when the review grades later weeks in another league."""
+    the league's last week, when the review grades later weeks in another league.
+    `season_over` says whether the league's last week has finished."""
     found = (out_line(out_after), ended_line(last_week))
-    return [*summary_lines(summary, out_after), *(line for line in found if line)]
+    return [*summary_lines(summary, out_after, season_over), *(line for line in found if line)]
 
 
 def _text_team(waivers: TeamWaivers) -> str:
@@ -258,7 +283,7 @@ def _text_team(waivers: TeamWaivers) -> str:
     lines = [f"{entry.league.name} ({entry.league.season}){name}"]
     if waivers.skipped is not None or waivers.summary is None or waivers.roster is None:
         return "\n".join([*lines, f"  {waivers.skipped or ''}"])
-    summary = team_lines(waivers.summary, waivers.out_after, waivers.last_week)
+    summary = team_lines(waivers.summary, waivers.out_after, waivers.last_week, waivers.season_over)
     lines += [f"  {line}" for line in summary]
     claims = claim_report.text_lines(waivers.claims, waivers.roster, waivers.names)
     if claims:

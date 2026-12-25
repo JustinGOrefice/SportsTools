@@ -1571,6 +1571,86 @@ the line that they may not be open yet, where nothing shows whether it takes add
 `waivers --html` between seasons the answer `start-sit --html` gets, since that page has the
 start/sit calls.
 
+The check before the renewed league's draft first ran in dynasty leagues only. A keeper league
+renewed for the next season, which is shown from week 1 once that season's schedule is out, got
+ordinary pickups before its draft, with no line on the draft
+([#292](https://github.com/JustinGOrefice/SportsTools/issues/292)). Now `waivers` and the
+Waivers tab make the check in any renewed league where the team has players, so a keeper
+league gets the same three answers as a dynasty league: no move and the line that adds open
+after the draft where its `offseason_adds` is 0, the moves with the line that they may have to
+wait for the draft with any other value, and the moves with the line that they may not be open
+yet where no draft of the new season is listed. Once its draft is over it lists its pickups
+from week 1, not stashes, since only a dynasty league counts later seasons. A team with no
+players gets no pickup in any league, and is told so with no line on the draft; until then a
+dynasty team with no players before its draft, in a league whose `offseason_adds` is 0, got
+the line that adds open after the draft in its place. The question the owner answered on
+2026-12-24 was asked about dynasty leagues. Applying the answer to keeper leagues is Claude's
+reading, which rests on Sleeper's help page "Waivers for the offseason" naming the two
+together ("making it easy for keeper and dynasty leagues to stay active during the
+offseason"). Its line on moves before the draft speaks of a "rookie/supplemental draft", and
+does not say whether the same holds before a keeper league's draft. Claude also chose to read
+`offseason_adds` 0 the same way in a keeper league, though it was seen only in a dynasty
+league; to tell the leagues the check is made in by whether the team has players, not by league
+type, so that it reads Sleeper's setting the same way in each and its lines name no type; and to
+tell a dynasty team with no players that it has none, as any other team with none is told. Not
+checked against a real league: whether a renewed keeper league lists last season's rosters
+before its draft. If it lists them empty, the team is told it has no players, as before.
+
+The check also took a draft with no date set as closing adds, though Sleeper's help page
+ties its pre-draft setting to a scheduled draft
+([#293](https://github.com/JustinGOrefice/SportsTools/issues/293)). On 2026-12-25 Claude read
+Sleeper's help pages and docs.sleeper.com for what "scheduled" means there, and for whether
+a league's moves are open before its draft has a date. "Waivers for the offseason" says
+"During the offseason, only Custom Daily Waivers apply." and "If your rookie/supplemental
+draft has already been scheduled for the upcoming season, you'll also need to enable Allow
+Moves Pre-Draft in order for teams to continue making transactions." Three pages speak of a
+scheduled draft as one with a date and time set: "How do I change the draft date/time?" is
+about "the date and time of your scheduled draft", "How do I set a keeper deadline date?"
+says "You will need to set your draft date and time first", and "Can I set pre-draft
+rankings?" asks for "a pending draft with a draft order setup and date/time scheduled". "Can I
+trade during a draft?" says "Once any draft begins, all rosters become locked. This means that
+you're not able to add or drop any players." No page says in so many words that adds are
+offered before a draft has a date: the pre-draft setting is needed once the draft is
+scheduled, "in order for teams to continue making transactions". docs.sleeper.com shows
+`start_time` only with an example value, 1515700800000, in each of its draft calls, and does
+not say what it holds before a date is set or whether it can be null. Claude took the help
+pages to settle the rule: until a draft has a date, only the league's daily waiver settings
+apply. That follows the owner's answer A of 2026-12-24 above, that stashes are listed once the
+renewed league allows moves. Now:
+
+- While a draft of the new season is under way, as Sleeper lists it, `waivers` and the Waivers
+  tab suggest no move in a renewed league, whatever its `offseason_adds`, and say that adds open
+  after the draft. Before #293 a league whose `offseason_adds` was not 0 got its moves, with the
+  line that they may have to wait for the draft.
+- Before a draft that has a date, a league whose `offseason_adds` is 0 gets no move, and one
+  with any other value gets its moves with the line that they may have to wait, as before.
+- Before a draft with no date, every league gets its moves, stashes in a dynasty league
+  between seasons and pickups otherwise, with a line that the draft has no date set yet, that
+  until it has one Sleeper's help pages say only the league's daily waiver settings apply,
+  which its API does not document, and that the moves may not be open yet.
+
+A draft's date is read from its `start_time`. What Sleeper sends for a draft with no date has
+not been seen: if it sends a start time all the same, the draft is read as having a date, as
+every draft was read before. A draft that is not complete and is not listed as `drafting` is
+read by its start time, whatever its status. That includes a draft that has begun and been
+paused, if Sleeper lists it otherwise: "How do I set a keeper deadline date?" says that "the
+commissioner can begin the draft at any time, and then pause it immediately", and
+docs.sleeper.com does not say what status a paused draft has. With more than one draft of the
+new season not over, one under way or one with a date is enough. A league with no league before
+it, such as a new league in its first season, is not checked, as before #293, even during its
+draft. The checks the issue's second step lists need the owner's machine or account, and were
+not made: a drafts answer in the kept cache stored before a date was set, and at the next
+renewal the renewed league's drafts answer and transactions before a date is set, and whether
+the Sleeper app offers an add then. Whether the owner's dynasty league's drafts had a date for
+the whole of each time it took no add is not recorded, so its history does not show whether adds
+were open before a date. Claude chose these details: taking the help pages to settle the rule;
+reading `start_time` as the draft's date, with a start time of 0 read as none; reading Sleeper's
+status `drafting`, which docs.sleeper.com lists only among a league's statuses, as a draft under
+way; suggesting no move while a draft is under way in every renewed league, whatever its
+`offseason_adds`, which the issue did not ask for, from the help page on trading during a draft;
+taking one draft under way, or one with a date, as enough when more than one draft of the new
+season is not over; and the wording of the new line.
+
 On 2026-12-24 the owner said that "week 18 generally never counts". The same day Claude told the
 owner, without asking, of two places where it still did, and that both would be fixed: a league
 without playoffs counted week 18 as one of its weeks, and the reviews graded week 18 and any
@@ -1594,12 +1674,13 @@ Claude's choice:
   trades and the waiver moves. They read no matchup or transaction Sleeper lists under a later
   week, so a claim Sleeper lists after the last week is not among the league's claims. Until
   then they graded every finished NFL week, week 18 and the weeks after a league's playoffs
-  among them, in a league whose playoffs end in week 16 or earlier too. A review is headed with
-  the weeks that count in at least one league, and in the draft, trade and waiver reviews a
-  league whose last week comes before the review's last says from when nothing is graded in
-  it. `review --week` and the Review page say
-  why a week after a league's last has nothing to review, and the page lists a league's weeks
-  only up to its last.
+  among them, in a league whose playoffs end in week 16 or earlier too. A claim settled after
+  a league's last game and listed under its last week still counted until a later fix the
+  same day, below. A review is headed with the weeks that count in at least one league, and
+  in the draft, trade and waiver reviews a league whose last week comes before the review's
+  last says from when nothing is graded in it. `review --week` and the Review page say why a
+  week after a league's last has nothing to review, and the page lists a league's weeks only
+  up to its last.
 - Left as they were: a dynasty league's values after its last week, which go on counting the
   NFL's games to week 17, as the owner chose on 2026-12-24 ("Decisions"); the NFL's weeks that
   the backtests and the week-1 history read; a league whose settings put its final in week 18,
@@ -1723,6 +1804,47 @@ first part is described here, from 2026-12-25. Each choice in it is Claude's:
   week has a `matchup_id`. The settings keys that name a chop or a leg are `last_chopped_leg`,
   `last_scored_leg` and `leg`, each a whole number. So it shows one cut a week, as the rule
   takes it, and the last week it gives for both is week 15, as their `last_chopped_leg` says.
+
+A claim settled after a league's last game still counted in the waiver review when Sleeper
+listed it under the league's last week, among the league's claims and the owner's moves, until
+that too was fixed on 2026-12-25
+([#296](https://github.com/JustinGOrefice/SportsTools/issues/296)). In a made-up league whose
+last week is week 9, the run settled on the Wednesday after week 9's games took the count of
+claims from 2 to 4 and their median from $25 to $47.50. How it was fixed was Claude's choice:
+
+- The review leaves out every claim and free-agent move, complete or failed, that went through
+  or failed once the last game of the league's last week had kicked off, whatever week Sleeper
+  lists it under. Its time is Sleeper's `status_updated`, or `created` without one, and the
+  kickoffs are those of nflverse's schedule, which the review already reads (`season_close` in
+  `review/waiver_review.py`, `settled_before` in `review/transactions.py`). Nothing a move adds
+  once that game has kicked off can play in the league. A move at the kickoff itself is left
+  out too, as a week counts for a move only when its first game kicked off after it. The
+  league's last week is the one the reviews read, so in a league Sleeper lists as complete
+  before its last week it is the week its matchups show it ended in (#291, above).
+- Kept as before: a claim or move Sleeper gives no time, every one when the schedule gives no
+  time for the last week's games, every move made before the last game, such as a pickup on
+  the Sunday of a final that ends on Monday night, and every trade. No week after the league's
+  last is read: the read of the week after it, taken out the same day because it counted the
+  run settled after the final, is not brought back.
+- A move left out is left out of everything the review counts and grades, so a pickup the
+  owner dropped after the final counts his weeks on the roster up to the league's last. It is
+  still read for who was free, since the rosters Sleeper shows for the last week can show what
+  it added: a player it added was free until then, not on another team's IR or taxi squad all
+  season.
+- A move made once the league's last week was under way has no week left to be graded on. Once
+  that week has finished the review says "This league had no week left after it, so there is
+  nothing to grade.", and "after any of them" for a team none of whose moves has a week, where
+  it said that no week had finished since. The trade review still says that of a trade made
+  then.
+- This rests on how Sleeper was seen to list claims. Its documentation says only that the
+  round of the transactions call is "The week you want to pull from" and that `leg` is, "in
+  football, this is the week". Claude's second review of #289 read Sleeper's answers as listing
+  a claim under the week it was made in, so the run settled after a league's last game is
+  listed partly under its last week and partly under the week after. Applying to the review
+  what Sleeper's help page "Waivers for the offseason" says, that a move made after the
+  championship does not carry over, is Claude's reading too. The owner chose on 2026-12-24 to
+  follow Sleeper's rules for the offseason in `waivers` once a dynasty league's championship is
+  over ("Decisions"), which this does not change.
 
 The Settings page's own install button did not show that evening, though Chrome offered the
 install from the address bar ([#69](https://github.com/JustinGOrefice/SportsTools/issues/69)).
@@ -2008,7 +2130,8 @@ The owner decided three more cases on 2026-12-22, and they were built the same d
   Sun Dec 20, 12:15 PM EST, as its push service asked.", or that it is not sent, before the
   kickoff or past the week's last. Each wait is kept in `push_sent`, as
   `lineup-2026-15-wait-3f2a9c41d07e5b68-1797790500`, so a watch started again keeps to it,
-  and since 2026-12-23 for every week, as below. HTTP 404 and 410 stay a device that turned
+  since 2026-12-23 for every week, and since 2026-12-25 as the time the push service gave,
+  to the second, and not as the try, as below. HTTP 404 and 410 stay a device that turned
   notifications off, and a 5xx, no answer and a timeout are tried again, as before. So is
   any other answer, a 405, 406 or 408 among them: RFC 8030 gives them no meaning, so each
   push service uses them its own way, and some pass; one taken as final could lose an alert
@@ -2064,16 +2187,20 @@ The owner decided five more on 2026-12-22, and they were built the same day
   place of the one before, in one transaction, so the store holds one a device, and a watch
   started again reads the last. A 429 that asks for no time asks for no wait of its own, so
   it leaves a longer one it asked for before as it is; one that asks for `0` asks for the
-  next try, and replaces it. Each try's line says what comes of a device once every
-  notification of the try has gone, so a later wait at the same try is in it.
+  next try, and replaces it. Since 2026-12-25 the wait kept for a `0` ends as the push
+  service answered, as below, while the watch that was answered still sends the device
+  nothing more at that try, and tries it at the next. Each try's line says what comes of a
+  device once every notification of the try has gone, so a later wait at the same try is in
+  it.
 - **The weekly digest follows the same rules for each device.** A device whose push service
   refused it for good (400, 401, 403 or 413) is not sent it again, and the line says why
   once. One whose push service could not take it for a reason that may pass is sent it
   again, to it alone, or with the others owed it, every 5 minutes: the notification it was
   first sent, held until the week's last kickoff, or, after a restart, the digest built
   anew. One whose push service asked to wait (429, or 503 with a `Retry-After`) is sent it
-  no sooner, rounded up to a try, and when that is not before the first kickoff, not at all,
-  and the line says so: "Not sent to 1 device, since its push service asked to wait past the
+  no sooner, rounded up to a try (since 2026-12-25 the wait itself is kept as the push
+  service gave it, below), and when that is not before the first kickoff, not at all, and
+  the line says so: "Not sent to 1 device, since its push service asked to wait past the
   first kickoff." The devices that had it get nothing more, and one that turned
   notifications off is taken out of the store, as before. It is tried until the week's first
   kickoff, as a round of alerts is until its own, not three times: the digest goes once a
@@ -2265,6 +2392,57 @@ watch, by week before and by these sends, and the real notifier and web push aga
 stand-in push services answering HTTP 429 with and without a `Retry-After`, and 503 and 406
 with one, a store that cannot keep a wait, and a digest watch that keeps to a wait
 `digest --send` was given.
+
+On 2026-12-25 Claude changed which time the watches keep for a push service's wait
+([#295](https://github.com/JustinGOrefice/SportsTools/issues/295)). Each watch kept the try
+at which it would next send the device a copy, the end the push service gave rounded up to
+a 5-minute try. `digest --send` and Send a test read that time as the end of the wait, so
+they held a device back up to 5 minutes past it and named the later time, and the other
+watch held the device back until then too. In a made-up case, a 60-second wait the digest
+watch was asked for at 5:15 PM was kept as 5:20, and a test at 5:17 was held back, saying
+the wait ended at 5:20. No choice of the owner's asked for that: it was how Claude built the
+watches. It was changed this way, how being Claude's choice, keeping the owner's choices
+named:
+- **The end the push service gave is kept.** Both watches keep the time the wait ends,
+  counted from the answer for as long as its `Retry-After` asks, rounded up to a whole
+  second, in the same rows as before, as `push-wait-3f2a9c41d07e5b68-1797790500`. A 429
+  that asks for no time still leaves a wait until the next try. The rows are read as before,
+  so the store on the server keeps working: a wait it kept as a try is a time no sooner than
+  its push service asked, and is kept to as it is.
+- **Each watch still tries its own copies at its 5-minute tries**, as the owner chose on
+  2026-12-22: at the first try once the wait ends, and the lines about those tries read as
+  before. The alerts watch remembers the try it picked for each wait it was asked for, so a
+  round's check while the wait is on does not put it off. A round's check after the wait has
+  ended, though before that try, now sends to the device as to any other, where before it
+  held the device back to the try.
+- **A wait a watch picked no try for**, as one the other watch or a one-off send kept, or
+  its own read back by a watch started again, is kept to until it ends, rounded up to the
+  minute, and the device is tried then. The line names that time, as the one-off sends name
+  a wait's end, so no line names a time before a wait ends: a wait to 12:07:30 is "Held back
+  from 1 device until Sun Dec 20, 12:08 PM EST, as its push service asked." A wait that ends
+  in the last minute before the kickoff the notification is of use until, or the digest's
+  first kickoff, is the exception: the minute after would be the kickoff, so the device is
+  tried as the wait ends, and still gets it, as before this change, and the line names the
+  minute the wait ends in, as "Held back from 1 device until Sun Dec 20, 12:59 PM EST, as
+  its push service asked." for a wait to 12:59:30 before a 1 PM kickoff. A wait that ends by
+  the watch's next try is still not said to be asked for.
+- A `Retry-After` of `0` is kept as a wait that ends as the push service answered, so it
+  does not hold back the other watch, `digest --send` or Send a test, and it still replaces
+  a longer wait, as the owner kept on 2026-12-23. Before, it was kept as a wait until the
+  next try. The watch that got it still sends the device nothing more at that try and tries
+  it at the next, as before, whenever the push service answered: kept to the second, rounded
+  up, the wait would end after the try began for a real push service, which takes part of a
+  second to answer, and not for one that answered within the same second.
+
+It was tested with made-up leagues and devices and the real notifier and web push against
+stand-in push services: the 5:15 PM case for the digest watch, and the same at noon for the
+alerts watch, each with a test 30 seconds into the wait, held back and naming its end, and
+one after it, which goes while the watch's copy waits for its try; a wait in the store that
+ends partway through a minute, in both watches; a watch started again reading such a wait
+back; a wait in the store that ends in the last minute before a kickoff, in both watches; a
+`Retry-After` of `0` answered at once and a quarter of a second later; a wait that ends
+before a round's check whose try is after it; and the tests that kept the rounded try,
+changed to keep the end.
 
 The player list's daily fetch followed on 2026-12-21
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), so that the alerts' check
@@ -4748,6 +4926,53 @@ not dropped because none of the owner's current leagues uses it.
   under that scoring. The calls fitted best at 1.00 times the spreads used (0.97 to 1.03), so
   the range holds the setting in use, and they stated 62.0% and were right 62.2% of the time
   (± 0.4), where at 0.99 they stated 62.4% and were right 62.2%.
+- 1.03 was fitted on seasons that hold the 2020 to 2026 seasons that would test it, so on
+  2026-12-25 it was graded on seasons it was not fitted on
+  ([#294](https://github.com/JustinGOrefice/SportsTools/issues/294)), with
+  `scripts/full_point_spread.py`. The script replays the seasons with the backtest's code and
+  the usage model, with a full point for each reception. It fits the multiple of every spread
+  on the 2013 to 2019 calls alone, and grades the 2020 to 2026 calls of the same replay at that
+  fit, kept to two places as the settings are (Claude's choice), at 0.99 and at 1.03,
+  multiplying each spread by the ratio of the two settings. It ran on nflverse's public results
+  for 2013 to 2026, 241 weeks, with 2012 used only as history, every spread replayed at 1.03,
+  the default lineup, 12 teams, 20 made-up leagues a week and seed 1, and none of the owner's
+  leagues. It prints totals only.
+  - Fitted on 2013 to 2019, 119 weeks and 199,920 calls, the setting that fits best is 1.039,
+    with 0.988 to 1.093 fitting about as well. That range holds 0.99, where the run above with
+    the moved teams' players counted started it at 0.992. The 2020 to 2026 calls alone, 122
+    weeks and 204,960 calls, would fit best at 1.015 (0.970 to 1.062).
+  - The same day the method and those earlier figures were checked. Replayed with the
+    full-point setting at 0.99 in place of 1.03, the 2013 to 2019 calls were the same calls,
+    with the same gaps and results and every spread 0.99/1.03 times as wide, and they fitted
+    best at the same 1.039 (0.988 to 1.093). So grading the calls at another setting by the
+    ratio of the two gives what a replay at that setting gives. `sportstools backtest --source
+    model --ppr 1` over 2013 to 2019 gives 1.04 with 0.99 to 1.09, with that day's code and
+    with the code as [#280](https://github.com/JustinGOrefice/SportsTools/pull/280) merged it.
+    Over 2013 to 2026 the calls as a whole fit best at 1.026 (0.992 to 1.062) with either,
+    where the run behind 1.03 gave 1.029 (0.995 to 1.064). So the code merged since did not
+    move these figures. Whether the files read from nflverse or the code that run used before
+    it was merged did, this check cannot tell. 1.026 still rounds to 1.03, and that range
+    still starts just past 0.99.
+  - On 2020 to 2026, at 1.04 the log loss was 0.644212 and the Brier score 0.225741, and the
+    calls stated 62.0% and were right 62.7% of the time (± 0.6), which is too cautious by more
+    than the margin. At 0.99 they were 0.644213 and 0.225722, with 62.5% stated, and at 1.03
+    0.644195 and 0.225731, with 62.1% stated, both in line. The calls are right as often at
+    every setting, since a setting changes what a call states and not which call is made.
+  - The log loss at 1.04 less that at 0.99 is -0.000001 ± 0.000203, with each week as one
+    unit, and at 1.03 less that at 0.99 it is -0.000018 ± 0.000164. Both are inside their
+    margins, so neither setting is shown to do better than 0.99 on these seasons.
+  - Two readings here are Claude's: that the owner's rule of 2026-12-24 for fitting the usage
+    model's settings again (fit on 2013 to 2019, test on 2020 to 2026, and change a setting
+    only if it does better on the seasons it was not fitted on, under "Teams that have moved"
+    above) applies to this setting, and that doing better means a log loss lower by more than
+    its margin. Read that way, the rule does not keep the 2013 to 2019 fit, and it would put
+    the value back to 0.99, every other player's setting. That is in effect the one setting for
+    every scoring that Claude recommended on 2026-12-24 and the owner chose against. Read
+    against the setting in place instead, moving it to 0.99 is a change that does no better
+    either, by 0.000018 ± 0.000164, and the rule would keep 1.03. Asked on
+    2026-12-25 whether to keep 1.03, set it to the 2013 to 2019 fit, 1.04, or set it to 0.99,
+    the owner chose to keep 1.03, as Claude had recommended, so
+    `MODEL_FULL_POINT_SPREAD_SCALE` stays at 1.03.
 
 #### Injuries in the usage model
 
@@ -5169,7 +5394,12 @@ points a pickup adds and the budgets left.
 Since 2026-12-25 no review grades a week after a league's last, the last week of its playoffs or
 week 17 where its settings do not say, so week 18 is graded in no league whose playoffs end
 before it, and a claim listed after the last week is not among the league's. Until then the
-reviews graded every finished NFL week. Phase 4 records it under the end of the season.
+reviews graded every finished NFL week. From the same day a claim settled once the last game
+of a league's last week had kicked off is not among the league's claims or the owner's moves
+either, whatever week Sleeper lists it under
+([#296](https://github.com/JustinGOrefice/SportsTools/issues/296)). That rests on Sleeper's
+answers having been seen to list a claim under the week it was made in, since its
+documentation does not say. Phase 4 records both under the end of the season.
 
 A further feature, asked for by the owner on 2026-12-11 and built on 2026-12-24, as the next
 part records:
@@ -5647,7 +5877,7 @@ owner. Merged is not deployed: Phase 4 records what went to the server.
 | [#7](https://github.com/JustinGOrefice/SportsTools/issues/7) | The odds client and maths, promotion entry and its form, a valuation for each kind and the optimizer (#17, #20, #166); Pennsylvania's markets only (#111, #186); a boost for a sport other than the NFL says why no same-game parlay is listed (#204); Early Win on NBA moneylines (#216); same-game parlays of college games (#219, #246) and of NBA games (#236, #245); a recommended bet logged from the page (#239) | The real API's error format, seen only when a real error comes; the promotion kinds of #190 and #223 | As for #188, #190 and #223 |
 | [#10](https://github.com/JustinGOrefice/SportsTools/issues/10) | Lineup alerts (#40, #60), the chance to win a matchup and the playoff odds (#56, #57, #61, #62, #63, #64, #67, #87), the exposure view (#58, #59) and the trade analyzer (#147, #177), which counts injury cover since #263 | The draft assistant, for August 2027; the daily fantasy optimizer, once the CSV exchange and Pennsylvania's contest rules are confirmed (#11); Yahoo leagues through its documented API, as ESPN's is undocumented; a weekly brief written with the Claude API, whose terms are to be read first | Prop lines as projection input need a paid plan of The Odds API, since checking them needs past props, which only paid plans have ("Decisions", 2026-12-24); whether the weekly digest (#201) makes the written brief not needed |
 | [#11](https://github.com/JustinGOrefice/SportsTools/issues/11) | Sleeper's, The Odds API's and the books' Pennsylvania terms, the projection licences, the notice, the login, the tax rules and the log's fields (#12, #15, #17, #22, #44, #146, #181); the official text of 58 Pa. Code §§ 1401a.7 and 1408a.4 ("Pennsylvania's sports wagering regulations") | Pennsylvania's fantasy contest rules and the sites' rules on CSV files, before the daily fantasy optimizer; the yearly re-read before each season, which now takes in CollegeBasketballData's, CollegeFootballData's, Bet Better's and SportsDataverse's terms and the two sections of the Pennsylvania Code, and each August the Gaming Control Board's records on college player props (#188) | Where to track the yearly re-read, since a yearly box cannot stay ticked |
-| [#75](https://github.com/JustinGOrefice/SportsTools/issues/75) | A season with no statistics yet, which loads from the season before, with a test of each weekly command, the reviews, the pages and the alert and digest watches in week 1 (#231); the end of the season, where each of them says that it is over and points to its review, and looks at week 1 of the next one once its schedule is out (#232); opening night, where last season's games stand in until the new season has statistics, with a note in each report saying so (#237); a dynasty league's values and trades between seasons (#238); waivers in week 18, which suggest only stashes for later seasons, and those only in a dynasty league, once a league's playoffs are over (#241), which once a dynasty league's championship is over follow Sleeper's rules for the offseason instead, with stashes listed in the renewed league once it allows moves (#285); the moved teams' old names mapped, and a spread setting for a full point a catch (#280); week 18 counted in no league whose settings do not put its playoffs in it, a league without playoffs taking week 17 as its last, and no week after a league's last graded in the reviews | A try on the 2027 schedule and its game lines, and `scripts/week_one_spread.py` again once its regular season is played: how far week 1's projections miss was measured on 2026-12-24 (#247), and its confidence figures need no change; a week-1 adjustment for players on a new team, tight ends and running backs, which the owner chose on 2026-12-23 to measure after #75's lines, and which Claude took as no longer waiting for them once they were shelved; and fitting the usage model's settings again with a script kept in the repository, which the owner chose on 2026-12-24 to do after #75, and which Claude took as no longer waiting for the lines either ("Decisions"); and waiting for every final game's statistics before a finished week is graded, which the owner chose on 2026-12-24 (Phase 2, "Decisions") | Box 2, what week 1 rests on: the owner chose betting lines on 2026-12-21 and said yes to a plan for them on 2026-12-23, then chose no paid plan of The Odds API on 2026-12-24. The free plan cannot give the data they need to work, so they are shelved and none of them is merged. Week 1 rests on last season's games, with a note ("Decisions") |
+| [#75](https://github.com/JustinGOrefice/SportsTools/issues/75) | A season with no statistics yet, which loads from the season before, with a test of each weekly command, the reviews, the pages and the alert and digest watches in week 1 (#231); the end of the season, where each of them says that it is over and points to its review, and looks at week 1 of the next one once its schedule is out (#232); opening night, where last season's games stand in until the new season has statistics, with a note in each report saying so (#237); a dynasty league's values and trades between seasons (#238); waivers in week 18, which suggest only stashes for later seasons, and those only in a dynasty league, once a league's playoffs are over (#241), which once a dynasty league's championship is over follow Sleeper's rules for the offseason instead, with stashes listed in the renewed league once it allows moves (#285); the moved teams' old names mapped, and a spread setting for a full point a catch (#280); week 18 counted in no league whose settings do not put its playoffs in it, a league without playoffs taking week 17 as its last, and no week after a league's last graded in the reviews; the full-point spread setting tested on seasons it was not fitted on, where no setting did better than 0.99 by more than the margin, and kept at 1.03 as the owner chose on 2026-12-25 ([#294](https://github.com/JustinGOrefice/SportsTools/issues/294)) | A try on the 2027 schedule and its game lines, and `scripts/week_one_spread.py` again once its regular season is played: how far week 1's projections miss was measured on 2026-12-24 (#247), and its confidence figures need no change; a week-1 adjustment for players on a new team, tight ends and running backs, which the owner chose on 2026-12-23 to measure after #75's lines, and which Claude took as no longer waiting for them once they were shelved; and fitting the usage model's settings again with a script kept in the repository, which the owner chose on 2026-12-24 to do after #75, and which Claude took as no longer waiting for the lines either ("Decisions"); and waiting for every final game's statistics before a finished week is graded, which the owner chose on 2026-12-24 (Phase 2, "Decisions") | Box 2, what week 1 rests on: the owner chose betting lines on 2026-12-21 and said yes to a plan for them on 2026-12-23, then chose no paid plan of The Odds API on 2026-12-24. The free plan cannot give the data they need to work, so they are shelved and none of them is merged. Week 1 rests on last season's games, with a note ("Decisions"). |
 | [#76](https://github.com/JustinGOrefice/SportsTools/issues/76) | A two-week playoff round (#87), its score so far and projected total (#106), kept in view in both weeks (#198), start/sit's words for a team without a playoff game (#211), the game against the median and best-ball leagues (#251), and a best-ball league's game against the median (#269) | A check against past seasons, which needs opponents in the backtest; a run of the round's lines against the owner's leagues | Nothing |
 | [#77](https://github.com/JustinGOrefice/SportsTools/issues/77) | Sleeper's documentation read: it names no tiebreaker, division or seeding, so points stay the only tiebreaker and a league with divisions stays left out, with its reason (#205). The owner struck seeding a league with divisions from the issue on 2026-12-22, since nothing documents it | A check of a league that plays a median game against Sleeper's standings, once one is at hand: none of the owner's leagues plays one | Whether to wait for such a league or look for one sooner |
 | [#83](https://github.com/JustinGOrefice/SportsTools/issues/83) | The one-sided prop estimate measured again and held to 20 points from the main line (#109, #112); what the logged bonus bets returned and were worth at the close, with counts and margins (#206), and each one's own closing line in the same terms (#233); odds past -100,000 or +100,000 refused as a typo where a bet is entered, a bet at absurd odds read in every view, and no bet past those odds recommended (#282) | Nothing to build | Parked: the owner chose on 2026-12-23 to keep the 70% until they say that the log holds enough bonus bets. What counts as enough is not settled |
@@ -6783,6 +7013,13 @@ When to move a service off its free tier:
   read on 2026-12-21, and
   [How does FAAB bidding work?](https://support.sleeper.com/en/articles/1876040-how-does-faab-bidding-work),
   from its fantasy football help, read on 2026-12-24
+- Sleeper's help pages
+  [Waivers for the Offseason](https://support.sleeper.com/en/articles/3978678-waivers-for-the-offseason),
+  [How do I change the draft date/time?](https://support.sleeper.com/en/articles/3204540-how-do-i-change-the-draft-date-time),
+  [How do I set a keeper deadline date?](https://support.sleeper.com/en/articles/4031926-how-do-i-set-a-keeper-deadline-date),
+  [Can I set pre-draft rankings?](https://support.sleeper.com/en/articles/4268342-can-i-set-pre-draft-rankings),
+  and [Can I trade during a draft?](https://support.sleeper.com/en/articles/4027030-can-i-trade-during-a-draft),
+  read on 2026-12-25 for [#293](https://github.com/JustinGOrefice/SportsTools/issues/293)
 - The Odds API's [outrights release notes](https://the-odds-api.com/releases/outrights.html)
 
 Data for other sports and Early Win, read on 2026-12-21:
