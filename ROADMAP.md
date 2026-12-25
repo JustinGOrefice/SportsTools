@@ -2068,12 +2068,24 @@ approved first:
 - The bet's row as it was goes to the log's history first, as `corrected`, with when and
   why. A version of the tool from before this cannot read such a row, as one from before
   `resettled` cannot read that.
-- A closing price is read for one side at one book, so changing the book, the pick, the
-  line or the player clears it, and the form says so first. It can be read again until the
-  game kicks off. The closing-price watch, which knew a bet by its number and when it was
-  placed, knows it by its side too, so it reads that price again if it looks at the log,
-  every five minutes, before kickoff. A parlay's price is made of its legs', so only its
-  book clears theirs.
+- A closing price is read for one side at one book, so changing the book, the pick or the
+  player clears it, and the form says so first. Changing the line cleared it too, until
+  the owner chose on 2026-12-23 that a main spread or total keeps its price when only its
+  line is corrected: the book lists one closing line for each side, read whatever the
+  bet's line, and the line as corrected is compared with it, as after a fresh read. An
+  alternate line's price is read at the bet's own number, and a player prop's at the
+  nearest of the lines a book lists him on, so a line corrected still clears theirs. A
+  price cleared can be read again until the game kicks off. The closing-price watch,
+  which knew a bet by its number and when it was placed, knows it by its side too, so it
+  reads that price again if it looks at the log, every five minutes, before kickoff. A
+  parlay's price is made of its legs', so only its book clears theirs. Three things were
+  Claude's choices while building: the answer says the price was kept, and for a price
+  imported without its closing line, that only the prices are compared, since there is no
+  closing line to compare the bet's with; a line taken out of a bet not matched to its
+  game, which can do without it, keeps the price too, and the answer says the bet has no
+  closing-line value until it has its line again; and the watch leaves a main spread's or
+  total's line out of a bet's side, so a line corrected does not make it a new bet to the
+  watch.
 - A bet matched to its game was placed before kickoff, so a time after it is refused, as is
   a time still to come. A bet in the owner's own words can have been placed in play.
 - The form sends the version of the bet the page showed, as settling and removing do, and
@@ -2088,6 +2100,14 @@ does. And a stake under half a cent was taken but written as 0.00, which then st
 log from being read: amounts are now kept to the cent from the start, so it is refused.
 Where the answers sent the owner to the log's columns, as for a time placed wrong, they now
 name `bets edit` or Correct bet.
+
+As the owner chose on 2026-12-23, `bets player` asks for `--reason` when it replaces the
+player on a settled bet, as `bets edit` does, and keeps the reason with the earlier row.
+Naming the player of a prop logged without one replaces nothing, so it needs none. A reason
+given where none is needed is kept too, as `bets edit` keeps one for an open bet, which was
+Claude's choice while building. No form on the Bets page replaces a settled bet's player
+without a reason: **Name its player** is offered only for an open prop without one, and
+Correct bet needs the reason on a settled bet, as `bets edit` does.
 
 Left out: matching a bet to its game, and naming a prop's player for the first time, also
 change what an import knows a bet by, and kept no earlier row, which followed (see below).

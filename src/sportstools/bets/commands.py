@@ -41,8 +41,10 @@ from sportstools.bets.closing import (
     targets,
 )
 from sportstools.bets.correction import (
+    ONE_LINE,
     differences,
     has_close,
+    one_line,
     without_stale_close,
 )
 from sportstools.bets.history import (
@@ -262,6 +264,12 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     )
     named.add_argument("id", type=int, help="the bet's number, from `bets list`")
     named.add_argument("name", help='the player\'s full name, such as "Patrick Mahomes"')
+    named.add_argument(
+        "--reason",
+        metavar="TEXT",
+        help='why another player is named, such as "typed it wrong", which a settled bet '
+        "needs. It is kept with the earlier row",
+    )
 
     for add_action in (_add_edit, _add_remove, _add_matching):
         add_action(actions, shared)
@@ -497,7 +505,9 @@ def run(  # noqa: PLR0913 - `ask` and `warn` are how `bets remove` talks with th
         "add": lambda: _add(args, path, settings, now, odds),
         "import": lambda: _import(args.csv, path),
         "settle": lambda: _settle(args, path, now),
-        "player": lambda: name_player(path, args.id, args.name, now, fields=OPTIONS),
+        "player": lambda: name_player(
+            path, args.id, args.name, now, fields=OPTIONS, reason=args.reason
+        ),
         "edit": lambda: _edit(args, path, settings, now),
         "remove": lambda: _remove(args, path, clock, ask, warn),
         "close": lambda: _close(args, path, now, odds),
@@ -1082,7 +1092,8 @@ def correct_bet(  # noqa: PLR0913 - `shown` and `fields` say where the bet was c
     again from what it now says. A bet that reads that way already is left as it is.
 
     A closing price read for another book, pick, line or player than the bet now has is
-    cleared, since it was never this bet's. A bet matched to its game was placed before
+    cleared, since it was never this bet's, but a main spread's or total's stays through
+    another line (`correction.same_side`). A bet matched to its game was placed before
     kickoff, so a time after it is refused.
 
     `shown` is the bet's version as a page showed it (`log.version`). A bet that changed
@@ -1209,10 +1220,14 @@ def _terms(bet: Bet) -> tuple[float, float, bool, float | None, float | None]:
 
 def _close_now(bet: Bet, changed: Bet, now: datetime, fields: Fields) -> list[str]:
     """What a correction made of the bet's closing price: that it was cleared, for a price
-    read for the bet as it was, and whether it can be read again. For an open bet without
-    one, how it can get one, if the correction is what lets it, or stops it."""
+    read for the bet as it was, and whether it can be read again, or that it was kept for a
+    main spread's or total's line corrected, or taken out. For an open bet without one, how
+    it can get one, if the correction is what lets it, or stops it."""
     cleared = has_close(bet) and not has_close(changed)
     if not cleared:
+        # Only a main spread's or total's price is kept through another line.
+        if has_close(changed) and changed.point != bet.point:
+            return [_close_kept(changed)]
         if changed.is_open and capturable(changed) != capturable(bet):
             return [_closing_hint(changed, None, now, fields)]
         return []
@@ -1223,6 +1238,26 @@ def _close_now(bet: Bet, changed: Bet, now: datetime, fields: Fields) -> list[st
     else:
         text = "Its closing price was cleared, since it was read for the bet as it was."
     return [f"{text} {_read_again(changed, now, fields)}"]
+
+
+def _close_kept(changed: Bet) -> str:
+    """That a main spread's or total's closing price was kept through its line corrected, or
+    taken out, and what the bet as corrected is compared with."""
+    if changed.point is None:
+        # Only a bet not matched to its game can lose its line, and without it the bet is
+        # not compared with the close (`closing._line_missing`).
+        return (
+            f"Its closing price is kept, {ONE_LINE}, but the bet has no closing-line value "
+            "until it has its line again."
+        )
+    if changed.closing_point is None:
+        # Such as a price imported without its line: only the prices are compared
+        # (`closing.line_gain`).
+        return (
+            f"Its closing price is kept, {ONE_LINE}, but it has no closing line to compare the "
+            "line with, so only the prices are compared."
+        )
+    return f"Its closing price is kept, {ONE_LINE}: the line as corrected is compared with it."
 
 
 def _legs_priced(bet: Bet) -> bool:
@@ -1248,6 +1283,7 @@ def close_at_stake(bet: Bet, now: datetime) -> str | None:
     before it is corrected. None for a bet without one."""
     if not has_close(bet):
         return None
+    line_kept = ""
     if bet.is_parlay:
         prices = "its legs' closing prices" if _legs_priced(bet) else "its closing price"
         text = f"Changing the book clears {prices}"
@@ -1255,16 +1291,21 @@ def close_at_stake(bet: Bet, now: datetime) -> str | None:
         gone = any(leg.kickoff <= now for leg in bet.legs)
     else:
         text = "Changing the book, pick, line or player clears its closing price"
+        if one_line(bet.market):
+            text = "Changing the book or pick clears its closing price"
+            line_kept = f" Correcting the line keeps it, {ONE_LINE}."
         game = "the game"
         gone = _kicked_off(bet, None, now)
     if not bet.is_open:
-        return f"{text}, which cannot be read again: the bet has settled."
-    if gone:
-        return f"{text}, which cannot be read again: {game} has kicked off."
-    if not targets(bet):
+        again = "cannot be read again: the bet has settled"
+    elif gone:
+        again = f"cannot be read again: {game} has kicked off"
+    elif not targets(bet):
         # Such as an imported price, for a bet not matched to its game.
-        return f"{text}, which cannot be read again as the bet is logged."
-    return f"{text}, which can be read again until {game} kicks off."
+        again = "cannot be read again as the bet is logged"
+    else:
+        again = f"can be read again until {game} kicks off"
+    return f"{text}, which {again}.{line_kept}"
 
 
 def _earlier_row(path: Path, why: str) -> str:
@@ -1592,6 +1633,7 @@ def name_player(  # noqa: PLR0913 - `fields` names the caller's steps in its ans
     now: datetime,
     *,
     fields: Fields,
+    reason: str | None = None,
     unnamed_only: bool = False,
 ) -> str:
     """Name the player of a prop in the log, and say so, as `bets player` does: one logged
@@ -1601,11 +1643,13 @@ def name_player(  # noqa: PLR0913 - `fields` names the caller's steps in its ans
     named as `fields` names them: the command line's, or the web app's.
 
     The bet's row as it was goes to the log's history first, so an import still knows the
-    bet by it.
+    bet by it, with `reason` when one is given.
 
     The command line can name the player of any prop, settled or not, and name another in
     place of one. That corrects the bet, as `correct_bet` does: a closing price read for the
-    other player is cleared.
+    other player is cleared, and a settled bet needs `reason`, as the owner chose on
+    2026-12-23. Naming the player of one logged without him replaces nothing, so it needs
+    none.
     `unnamed_only` refuses all but a bet the page offers its form for
     (`player_to_name`), for a page that may have been loaded before the bet settled or its
     player was named.
@@ -1622,22 +1666,30 @@ def name_player(  # noqa: PLR0913 - `fields` names the caller's steps in its ans
         raise BetLogError(_no_player_to_name(bet))
     if changed.player == bet.player:
         return f"Bet #{bet.id} is already on {bet.player}: {pick(bet)}"
+    why = " ".join((reason or "").split())
+    if bet.player is not None and not bet.is_open and not why:
+        raise BetLogError(_no_reason_to_correct(bet, reason))
+    if not _writable(why):
+        raise BetLogError(
+            f"the reason given for bet #{bet.id} has a character that cannot be written to the "
+            "log's history, so the bet was left as it was. Type the reason again."
+        )
     named = f"Bet #{changed.id} is now on {changed.player}"
     if bet.player is None:
-        with kept(path, naming(bet, now)):
+        with kept(path, naming(bet, now, why)):
             write_log(path, replace(bets, changed))
         lines = [f"{named}: {pick(changed)}"]
         if changed.is_open:
             lines.append(_closing_hint(changed, None, now, fields))
-        return "\n".join([*lines, _earlier_row(path, "")])
+        return "\n".join([*lines, _earlier_row(path, why)])
     changed = without_stale_close(bet, changed)
-    with kept(path, correction(bet, "", now)):
+    with kept(path, correction(bet, why, now)):
         write_log(path, replace(bets, changed))
     closing = _close_now(bet, changed, now, fields)
     if not closing and changed.is_open and not has_close(changed):
         closing = [_closing_hint(changed, None, now, fields)]
     lines = [f"{named} in place of {bet.player}: {pick(changed)}", *closing]
-    return "\n".join([*lines, _earlier_row(path, "")])
+    return "\n".join([*lines, _earlier_row(path, why)])
 
 
 def _remove(args: argparse.Namespace, path: Path, clock: Clock, ask: Ask, warn: Warn) -> str:

@@ -2581,7 +2581,8 @@ repository.
   in the log, such as one logged before that column or without `--player`, as the line
   `bets add` prints for it says. The bet's row without its player goes to the log's history
   (below), as `named`. Naming another player in place of one corrects the bet, as `bets
-  edit` does (below), with no reason asked.
+  edit` does (below), so on a settled bet it needs `--reason`. Naming the player of a prop
+  logged without one needs no reason, and a reason given is kept with the earlier row.
 - **Profit boosts.** Give `--odds` as the book listed them, before the boost, and the boost
   in `--boost`: `--boost 50` for a 50% boost on the profit. When the book caps the extra
   winnings, `--boost-cap 25` gives the most it adds, in dollars. The log keeps both beside
@@ -2610,12 +2611,20 @@ repository.
   was goes to the log's history (below), with when it was corrected and the reason, if
   `--reason` gives one, which a settled bet needs. What a settled bet won or lost is worked
   out again, but a payout that was given, such as a cash-out's, stays, which the answer
-  says: settle the bet again to change it. A closing price is read for one side, so
-  changing the book, the pick, the line or the player clears it, and it can be read again
-  until the game kicks off; a parlay's is made of its legs', so only its book does. A bet
-  matched to its game was placed before kickoff, so a time after it is refused: remove a
-  bet placed in play and add it again with `--event`. So is a time still to come. To
-  correct the game, the sport, the market or a parlay's legs, remove the bet and add it
+  says: settle the bet again to change it. A closing price is read for one side at one
+  book, so changing the book, the pick or the player clears it, and so does changing the
+  line of an alternate line, whose price is read at your number, or of a prop, read at
+  the line nearest yours. It can be read again until the game kicks off. A main spread's
+  or total's stays when its line is corrected, which the answer says: the book lists one
+  closing line for each side, read whatever your line, and your line as corrected is
+  compared with it, as after a fresh read. A price imported without its closing line has
+  none to compare yours with, so only the prices are compared, which the answer says too.
+  It stays too when the line is taken out of a bet not matched to its game, which can do
+  without it, but the bet then has no closing-line value until it has its line again,
+  which the answer says. A parlay's is made of its legs', so only its book clears theirs.
+  A bet matched to its game was placed before kickoff, so a time after it is refused:
+  remove a bet placed in play and add it again with `--event`. So is a time still to come.
+  To correct the game, the sport, the market or a parlay's legs, remove the bet and add it
   again too. The web app's Bets page corrects a bet as well.
 - **Removing a bet.** `bets remove 3 --reason "logged twice"` takes a bet logged by
   mistake out of the log, open or settled. It first shows the bet and asks
@@ -3236,8 +3245,8 @@ code the command line runs, so the two cannot disagree:
   lost before and now. Under every bet, open or settled, **Correct bet** corrects its
   details, as `bets edit` does: the form starts from the bet as the log has it, and only
   the boxes you change are sent. One you empty is taken out, if the bet can do without
-  it, a boost with its cap. A settled bet needs a reason, and the form says first when
-  changing the book, the pick, the line or the player clears a closing price. **Remove
+  it, a boost with its cap. A settled bet needs a reason, and the form says first what
+  clears a closing price, which a main spread's or total's line does not. **Remove
   bet** takes a bet logged by mistake out of the log, as `bets remove` does, after asking
   why: the service keeps its whole row and the reason in the log's history and says what
   it removed. A bet that changed after the page showed it, such as by settling elsewhere
