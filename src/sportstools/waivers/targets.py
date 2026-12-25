@@ -760,9 +760,10 @@ def _chances(ahead: int, *found: Absences) -> Callable[[str], float]:
 def week_cover(ahead: int, before: Absences, after: Absences) -> tuple[float, float]:
     """What a change to a roster saves in a week `ahead` weeks from this one when players
     miss the game, and its variance, counted as a waiver move's is, from `lineups_without`
-    before the change and after it. The players in one roster's lineups and not the other's
-    give the most it changes in any set of absences."""
-    was, now = _in_lineups(before), _in_lineups(after)
+    before the change and after it. The players on one roster and not the other give the
+    most it changes in any set of absences, a backup who would play only when several miss
+    at once among them."""
+    was, now = _on_roster(before), _on_roster(after)
     most = sum(
         points
         for player_id, points in (was | now).items()
@@ -772,14 +773,16 @@ def week_cover(ahead: int, before: Absences, after: Absences) -> tuple[float, fl
     return saved, variance
 
 
-def _in_lineups(found: Absences) -> dict[str, float]:
-    """The players in any of the lineups `found`, and their expected points."""
-    return {
+def _on_roster(found: Absences) -> dict[str, float]:
+    """The team's players `found` holds, and their expected points: every one who could
+    start or come in, and at least those in its lineups."""
+    in_lineups = {
         each.player_id: each.expected
         for lineup in (found.full, *found.alone.values(), *found.pairs.values())
         for each in lineup
         if each
     }
+    return in_lineups | dict(found.players)
 
 
 def expected_loss(ahead: int, found: Absences) -> float:

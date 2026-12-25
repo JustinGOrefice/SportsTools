@@ -29,7 +29,7 @@ moves, and the move is recorded with the change it makes room for.
 
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import StrEnum
 from itertools import combinations
@@ -250,6 +250,10 @@ class Absences:
     # at his chance, with every number of absences at once counted, where the open slots
     # are nested (`best_starters_absent`). None where it was not worked out.
     shortfall: float | None = None
+    # Every player on the team who could start or come in, with his expected points, by
+    # player id: those in no lineup above too, such as a backup who plays only when several
+    # miss at once.
+    players: Mapping[str, float] = field(default_factory=dict)
 
 
 def best_starters_without(
@@ -324,7 +328,8 @@ def _absences(plan: _Plan, absent: Callable[[Candidate], bool], *, pairs: bool) 
     if pairs:
         for first, second in _meeting(full, alone, plan, absent):
             found[(first, second)] = solve(frozenset({first, second}))
-    return Absences(full, alone, found)
+    players = {player_id: each.expected for player_id, each in plan.candidates.items()}
+    return Absences(full, alone, found, players=players)
 
 
 def _meeting(

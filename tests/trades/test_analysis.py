@@ -24,7 +24,7 @@ from sportstools.trades.analysis import (
 )
 from sportstools.values.picks import PickValue, RookiePick
 from sportstools.values.worth import Ended, LeagueValues, PlayerValue
-from sportstools.waivers.targets import WeekOutlooks
+from sportstools.waivers.targets import WeekOutlooks, lineups_without, week_cover
 from tests.lineup.builders import AFTER, BEFORE, player, team_lineup
 
 WEEK = 15
@@ -243,6 +243,23 @@ def test_giving_away_the_only_backup_costs_his_worth_as_cover() -> None:
         0.055 * 0.945 * 100.0 + 0.055 * 50.0 + both * 14.0 - both**2
     )
     assert yours.chance < 0.5
+
+
+def test_a_third_string_back_who_comes_in_a_trade_is_not_a_sure_gain() -> None:
+    # Spare fills in for Runner before the trade and after it, so the lineups without each
+    # starter are the same. Deep plays only when both miss.
+    runner, spare = player("Runner", "RB", 10.0), player("Spare", "RB", 8.0)
+    deep = player("Deep", "RB", 6.0)
+    outlooks = {item.player_id: item for item in (runner, spare, deep)}
+    before = lineups_without(team_lineup([("RB", runner)], [spare]), outlooks, BEFORE, 2)
+    after = lineups_without(team_lineup([("RB", runner)], [spare, deep]), outlooks, BEFORE, 2)
+
+    cover, variance = week_cover(2, before, after)
+
+    both = 0.087**2 * (1 - 0.087) * 6.0
+    assert cover == pytest.approx(both)
+    # A saving that comes only now and then, at most Deep's 6 points.
+    assert variance == pytest.approx(both * 6.0 - both**2)
 
 
 def test_a_team_over_its_roster_limit_keeps_the_player_who_would_fill_in() -> None:
