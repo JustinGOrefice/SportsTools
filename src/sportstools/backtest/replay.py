@@ -48,7 +48,8 @@ def finished_weeks(schedule: Schedule, season: int, first_week: int = 1) -> list
 
 def graded_weeks(dataset: Dataset, season: int, first_week: int = 1) -> list[int]:
     """The finished weeks of a season that can be graded: none while nflverse has no
-    statistics of it, when every player would count as not having played."""
+    statistics of it, when the reviews would count every player with earlier statistics as
+    not having played and the backtest would grade no player."""
     if not dataset.has_statistics(season):
         return []
     return finished_weeks(dataset.schedule, season, first_week)

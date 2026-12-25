@@ -84,7 +84,9 @@ def unread(season: int) -> Schedule:
 def test_a_week_of_the_regular_season_is_sleeper_s_and_reads_no_schedule(
     week: int, leagues: str
 ) -> None:
-    """Week 18 too, and also when Sleeper's leagues have moved on to 2027 by then."""
+    """Week 18 too, and also when Sleeper's leagues have moved on to 2027 by then. Sleeper is
+    taken to say regular with such a week only from the season's week 1 until it leaves week
+    18, so the schedule is not read to check it."""
     assert week_now(state("regular", week, leagues=leagues), unread) == WeekNow(2026, week)
 
 
@@ -106,7 +108,23 @@ def test_after_week_18_the_season_is_over_whatever_week_sleeper_gives(
 
 
 def test_in_the_postseason_the_schedule_is_not_read() -> None:
+    """Sleeper is taken to say post only while the season it gives is the one just played."""
     assert week_now(state("post", 1), unread) == PastWeek(2026, None, NO_WEEK_LEFT)
+
+
+@pytest.mark.parametrize("season_type", ["off", "offseason", "OFF", ""])
+def test_a_season_type_sleeper_does_not_document_is_read_through_the_schedule(
+    season_type: str,
+) -> None:
+    """Its documentation lists only pre, regular and post, so whatever word it uses between
+    seasons gets the same answers."""
+    over = week_now(state(season_type, 0), schedules(2026, played=18))
+    ahead = week_now(state(season_type, 0, leagues="2027"), schedules(2026, 2027))
+
+    assert over == PastWeek(2026, None, NO_WEEK_LEFT)
+    assert ahead == WeekNow(2027, 1, ahead=True)
+    with pytest.raises(NflverseError):
+        week_now(state(season_type, 0), unread)
 
 
 @pytest.mark.parametrize("season_type", ["post", "off"])
@@ -143,7 +161,10 @@ def test_once_the_next_schedule_is_out_its_week_1_is_looked_at(week: int) -> Non
 
 @pytest.mark.parametrize("week", [0, 1, 2, 4])
 def test_the_preseason_s_week_is_not_one_of_the_season(week: int) -> None:
-    """Sleeper counts the preseason's own weeks, so its week 2 is not the season's."""
+    """Sleeper's week may count the preseason's own weeks, which it does not document, so
+    its week 2 in the preseason is not taken as the season's. Nor is the schedule read:
+    Sleeper is taken to say pre only while the season has its schedule out and has yet to
+    begin."""
     assert week_now(state("pre", week), unread) == WeekNow(2026, 1, ahead=True)
 
 

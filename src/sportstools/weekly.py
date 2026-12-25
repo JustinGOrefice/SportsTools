@@ -269,6 +269,13 @@ def week_now(  # noqa: PLR0911 - one return for each place in the NFL's year
     lineups in games that are over. In the offseason Sleeper's leagues, and in time its own
     season, move on to the next one, whose week 1 is looked at once its schedule is out.
 
+    Sleeper documents three season types. Any other is read through the schedule, whatever
+    word Sleeper uses between seasons. Regular with a week from 1 to 18, pre, and post until
+    Sleeper's leagues move on, are taken at their word without it: Sleeper is taken to say
+    regular with such a week only from the regular season's week 1 until it leaves week 18,
+    pre only while the next season, its own or its leagues', has its schedule out and has
+    yet to begin, and post only while the season it gives is the one just played.
+
     `schedule` is read only when what Sleeper says does not settle it, so no week of the
     regular season waits for it. Raises NflverseError when it is needed and cannot be read.
     """
@@ -476,7 +483,7 @@ def team_waivers(
         trending=trending,
         budget_left=budget_left(league, mine),
         rival_budget=rival_budget(league, rosters, mine),
-        # A budget left after the league's last week is worth nothing.
+        # A budget left after the league's last week is taken as worth nothing.
         last_run=context.week >= _last_week(league),
         later=later,
         later_cap=context.later_cap,
