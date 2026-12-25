@@ -1592,12 +1592,11 @@ Claude's choice:
   then they graded every finished NFL week, week 18 and the weeks after a league's playoffs
   among them, in a league whose playoffs end in week 16 or earlier too. A claim settled after
   a league's last game and listed under its last week still counted until a later fix the
-  same day, below. A review is headed with
-  the weeks that count in at least one league, and in the draft, trade and waiver reviews a
-  league whose last week comes before the review's last says from when nothing is graded in
-  it. `review --week` and the Review page say
-  why a week after a league's last has nothing to review, and the page lists a league's weeks
-  only up to its last.
+  same day, below. A review is headed with the weeks that count in at least one league, and
+  in the draft, trade and waiver reviews a league whose last week comes before the review's
+  last says from when nothing is graded in it. `review --week` and the Review page say why a
+  week after a league's last has nothing to review, and the page lists a league's weeks only
+  up to its last.
 - Left as they were: a dynasty league's values after its last week, which go on counting the
   NFL's games to week 17, as the owner chose on 2026-12-24 ("Decisions"); the NFL's weeks that
   the backtests and the week-1 history read; a league whose settings put its final in week 18,

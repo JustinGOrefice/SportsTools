@@ -373,6 +373,11 @@ def test_a_move_with_no_week_since_is_listed_ungraded(sleeper: FakeSleeper) -> N
     (back,) = last.adds
     assert back.since is not None
     assert (back.since.points, back.outscored_by) == (0.0, 0)
+    # The league's last week, week 17, is still to come.
+    assert (team.season_over, last.season_over) == (False, False)
+    assert heading(last, 1, team.names) == (
+        "Week 14 free-agent move. No week has finished since, so there is nothing to grade."
+    )
 
 
 # Week 13's games kick off on Sunday 2026-12-06 at 18:00 UTC in the standard dataset. The run
