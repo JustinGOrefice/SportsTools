@@ -142,18 +142,19 @@ NOTES = (
     "result.",
     COVER_NOTE,
     "A bid is a rule of thumb from the size of the gain this season: at most half of the "
-    "budget you have left, or all of it in the league's last week, since Sleeper resets the "
-    "budget each season. Each move's bid is from your whole budget, so together they can "
-    "come to more than you have, since not every claim wins. Sleeper's help pages say it "
-    "settles the claimed players from the highest bid down, and that a claim is invalid when "
-    "you do not have enough budget for it. So a move lower in this list that bids more "
-    "than one above it is settled first. A bid is at most a dollar over the most any other "
-    "team with players and a manager has left, from Sleeper's own figure for what each team "
-    "has used. It knows nothing about the seasons after this one. Each bid's line says how "
-    "it compares with this season's claims in your league that another team also bid on, "
-    "at the player's position once it has 5 of them, or else at any position, but the bid "
-    "does not change with them. A bid equal to a winning bid does not count as beating it, "
-    "since Sleeper's transactions do not say how a tie was settled.",
+    "budget you have left, or all of it in the league's last week, since the budget is taken "
+    "to start again each season, which Sleeper leaves to the commissioner. Each move's bid is "
+    "from your whole budget, so together they can come to more than you have, since not "
+    "every claim wins. Sleeper's help pages say it settles the claimed players from the "
+    "highest bid down, and that a claim is invalid when you do not have enough budget for "
+    "it. So a move lower in this list that bids more than one above it is settled first. A "
+    "bid is at most a dollar over the most any other team with players and a manager has "
+    "left, from Sleeper's own figure for what each team has used. It knows nothing about the "
+    "seasons after this one. Each bid's line says how it compares with this season's claims "
+    "in your league that another team also bid on, at the player's position once it has 5 "
+    "of them, or else at any position, but the bid does not change with them. A bid equal to "
+    "a winning bid does not count as beating it, since Sleeper's transactions do not say how "
+    "a tie was settled.",
     "In a league without a waiver budget, each move says where you stand in Sleeper's "
     "waiver order and how many of this season's claims at the player's position, or at any "
     "position, had another team claiming the same player. Sleeper's help pages say that "
@@ -253,8 +254,8 @@ def verdict(target: Target) -> str:
 
 # Why a bid in the league's last week can be over half of the budget left.
 LAST_WEEK_BID = (
-    "No week of the league's season is left after this one, and Sleeper resets the waiver "
-    "budget each season, so the bid is not held to half of what you have left."
+    "No week of the league's season is left after this one, and the waiver budget is taken to "
+    "start again each season, so the bid is not held to half of what you have left."
 )
 
 

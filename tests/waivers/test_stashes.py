@@ -247,6 +247,10 @@ def test_the_report_says_when_there_is_no_stash() -> None:
 
 
 def test_a_league_with_a_budget_is_told_why_there_is_no_bid() -> None:
+    assert NO_BID == (
+        "No bid is suggested, because a bid goes by the points a move adds in a season's weeks, "
+        "and none is counted between seasons."
+    )
     assert league_note(DYNASTY, find(free(1))) == STASHES_NOTE
     assert league_note(DYNASTY, find(free(1), budget_left=0)) == f"{STASHES_NOTE} {NO_BID}"
 

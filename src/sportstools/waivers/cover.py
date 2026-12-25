@@ -29,8 +29,8 @@ later ones, so one chance serves every position.
 The chances kept are those of every season from 2013 to 2025 together. Seasons from 2023
 on missed about 15% fewer games than they expect. Of the pairs of starters looked at in the
 same later week from 2021 to 2025, the chances fitted on 2013 to 2020, squared, expected
-30,499 to have both missed it, and 27,873 did: 9% fewer, a little more than the 6% fewer
-that the 3% fewer single absences give squared, so two absences are counted as unrelated.
+30,499 to have both missed it, and 27,873 did: 8.6% fewer, a little more than the 6.5% fewer
+that the 3.3% fewer single absences give squared, so two absences are counted as unrelated.
 
 A kicker's chance was measured the same way (#260), with the kickers ranked among the 12
 starters by Sleeper's default kicking points, and a game missed when he had no

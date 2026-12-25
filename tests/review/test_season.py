@@ -372,6 +372,28 @@ def test_a_bye_in_a_player_s_first_week_is_read_from_his_next_game() -> None:
     assert idle == Idle(byes={"106"}, absent=set())
 
 
+def test_in_week_1_only_a_player_with_earlier_statistics_is_absent() -> None:
+    """Week 1's statistics may cover only some of its games. A player with last season's
+    statistics whose game is not in them yet is absent; a rookie, with none at all, is not."""
+    # Both games have been played, and only KC and DAL's is in the statistics.
+    dataset = Dataset(
+        {
+            "veteran": [log(17, "MIA", "BUF", season=2025)],
+            "starter": [log(17, "KC", "DAL", season=2025), log(1, "KC", "DAL")],
+        },
+        {"veteran": "RB", "starter": "RB"},
+        Schedule([game(1, "KC", "DAL", played=True), game(1, "MIA", "BUF", played=True)]),
+    )
+    players = people(veteran="RB", starter="RB", rookie="WR")
+    for player_id, team in {"veteran": "MIA", "starter": "KC", "rookie": "MIA"}.items():
+        players[player_id] = players[player_id].model_copy(update={"team": team})
+    matchup = side(["veteran", "starter", "rookie"], dict.fromkeys(players, 0.0))
+
+    idle = idle_players(matchup, players, dataset, 2026, 1)
+
+    assert idle == Idle(byes=set(), absent={"veteran"})
+
+
 def test_the_team_a_player_was_on_in_a_week_without_statistics() -> None:
     logs = [
         log(3, "KC", "DAL", season=2025),

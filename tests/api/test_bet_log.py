@@ -375,6 +375,12 @@ REFUSED_OPTIONS = (
             "  American odds are at least +100 or at most -100, not 50.0.",
         ),
         (
+            {"event": "A game", "odds": -1_100_000},
+            "The bet cannot be saved:\n"
+            "  Odds of -1,100,000 are past the limit of -100,000 or +100,000, so they are "
+            "taken to be a typo.",
+        ),
+        (
             {"event": "A game", "boost_cap": 25},
             "The bet cannot be saved:\n  A boost cap needs a profit boost.",
         ),
@@ -404,6 +410,7 @@ def test_a_bet_that_cannot_be_logged_says_why_in_the_command_line_s_words(
         # The bet's own checks say which value is wrong in words that fit the form and the
         # command line alike.
         ({"game": "chiefs", "odds": 50}, ("--game", "chiefs", "--odds", "50")),
+        ({"game": "chiefs", "odds": 150_000}, ("--game", "chiefs", "--odds", "150000")),
         ({"event": "A game", "boost_cap": 25}, ("--event", "A game", "--boost-cap", "25")),
         (
             {"event": "A game", "boost": 0, "stake": 0},

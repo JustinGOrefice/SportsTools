@@ -309,14 +309,23 @@ def test_a_bonus_bet_s_boost_is_a_share_of_what_a_win_pays_without_the_stake() -
     assert cash.price_gain == bonus.price_gain
 
 
-def test_a_boosted_bonus_bet_at_odds_that_pay_nothing_can_still_be_read() -> None:
-    # So one slip in the odds does not stop the whole log from being listed.
-    slip = bet(odds=-1e18, boost=50, bonus_bet=True, closing_odds=-110, closing_seen=SEEN)
-    value = closing_value(slip)
+def test_a_boosted_bet_at_odds_that_pay_next_to_nothing_can_still_be_read() -> None:
+    # So one slip in the odds of a bet in the log does not stop the whole log from being
+    # listed. Odds of -1e18 come too close to a price of 1 for a float, and get the smallest
+    # price above it.
+    close = {"closing_odds": -110, "closing_fair": 0.5, "closing_seen": SEEN}
+    cash, bonus = (bet(odds=-1e18, boost=50, bonus_bet=kind, **close) for kind in (False, True))
+    cash_value, bonus_value = closing_value(cash), closing_value(bonus)
 
-    assert (slip.price, slip.to_win) == (1.0, 0.0)
-    assert value is not None
-    assert value.boost_gain == 0.0
+    assert cash.price > 1.0
+    assert cash.to_win == pytest.approx(0.0)
+    assert cash_value is not None
+    assert bonus_value is not None
+    # A win pays next to nothing, so the edge is minus the chance of a loss.
+    assert cash_value.fair_edge == pytest.approx(-0.5)
+    assert cash_value.boosted_edge == pytest.approx(-0.5)
+    assert (cash_value.boost_gain, bonus_value.boost_gain) == pytest.approx((0.0, 0.5))
+    assert bonus_value.fair == 0.5
 
 
 def test_a_bet_without_a_boost_has_no_boost_to_show() -> None:

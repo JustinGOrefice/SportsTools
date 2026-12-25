@@ -80,10 +80,18 @@ They look at week 1 of the next season once Sleeper's leagues have moved on to i
 schedule is out and you have a league in it. From when Sleeper's leagues have moved on until
 you have one in the new season, `leagues`, `lineup` and `review` say that you have none in it:
 `--season 2026` shows the last one. The commands tell this from the season type Sleeper gives,
-not from its week number, which counts the preseason's own weeks in August and could be any
+not from its week number, which may count the preseason's own weeks in August and could be any
 number after week 18. A dynasty league's `values` and `trade` go on in place of this answer,
 and count [the seasons to come](#between-seasons). So does its `waivers`, which says when
 [moves open again](#waivers).
+
+Sleeper's documentation lists three season types, pre, regular and post. The commands read any
+other type through the schedule, so any other word Sleeper uses between seasons gets the same
+answer. They do take it that Sleeper says regular, with a week from 1 to 18, only from the
+regular season's week 1 until it leaves week 18, pre only while the next season, its own or its
+leagues', has its schedule out and has yet to begin, and post only while the season it gives is
+the one just played. The player-list watch takes the word between seasons to be "off". Neither
+that word nor how its week counts in the preseason is documented or has been seen yet.
 
 ## Sleeper
 
@@ -175,7 +183,9 @@ uv run sportstools start-sit --source baseline
 - **Blend.** The result is four parts model to one part baseline. Kickers, and the
   statistics the model leaves alone, such as fumbles, keep the baseline's figures.
 - **What it leaves out.** A questionable player's teammates get nothing from him. It does
-  not use player prop lines, which need a paid odds plan.
+  not use player prop lines. The free odds plan returns the current ones, one game at a
+  time, but checking them against past seasons needs past prop lines, which are on paid
+  plans only and start in May 2023.
 
 Its settings were fitted on the 2013 to 2019 seasons and on no later one. On the 2020 to
 2026 seasons it missed by less than the baseline and its lineups scored more, which is why
@@ -623,7 +633,8 @@ Sleeper's player list was fetched at Sun Dec 20, 11:40 AM EST. Next fetch at Mon
   fetch the list as they did before.
 - When Sleeper cannot give the list, it tries again 5 minutes later, three times, the last at
   11:55, before the alerts' check, and then every 30 minutes. While Sleeper says it is the
-  offseason, it fetches nothing, and asks again each day at 11:40.
+  offseason (taken to be the season type "off", which its documentation does not list), it
+  fetches nothing, and asks again each day at 11:40.
 - It keeps the list as Sleeper sent it, checked but not read into players, so it takes
   little memory.
 - Whether Sleeper's list shows the inactives by 11:40 has not been checked yet.
@@ -1146,16 +1157,19 @@ Synthetic League (2026), week 15: Synthetic Squad
   help pages say it settles the claimed players from the highest bid down, and that a
   claim is invalid when you do not have enough budget for it. So a move lower in the
   list that bids more than one above it is settled first. In the league's last week
-  of playoffs a bid can be all of it, in a dynasty league too, because Sleeper resets the
-  budget each season and what is left after that week is worth nothing. A bid over half
-  says why. A bid is never more than a dollar over the most any other team with players
-  and a manager has left, teams out of the playoffs included, since they can still claim,
-  and then it says so: "No other team with players and a manager has more than $5 left."
-  A team Sleeper shows without players, as it does one knocked out of a league that drops
-  a team each week, is not counted, and neither is a team nobody manages, with no owner
-  and no co-owner, since it cannot bid. Each team's budget left is the league's budget
-  less what Sleeper says the team has used. The bid knows nothing about the seasons after
-  this one.
+  of playoffs a bid can be all of it, in a dynasty league too, because the budget is taken
+  to start again each season, so what is left after that week is worth nothing. Sleeper's
+  help pages say that it neither resets a budget nor rolls it over between seasons on its
+  own, and that the commissioner resets it. The owner said on 2026-12-21 that their dynasty
+  league's budget resets each season. That any other league's does is taken as given, and
+  has not been checked. A bid over half says why. A bid is never more than a dollar over
+  the most any other team with players and a manager has left, teams out of the playoffs
+  included, since they can still claim, and then it says so: "No other team with players
+  and a manager has more than $5 left." A team Sleeper shows without players, as it does
+  one knocked out of a league that drops a team each week, is not counted, and neither is
+  a team nobody manages, with no owner and no co-owner, since it cannot bid. Each team's
+  budget left is the league's budget less what Sleeper says the team has used. The bid
+  knows nothing about the seasons after this one.
 - **This season's claims in the league.** `waivers` reads the league's transactions from
   week 1 to this week, as [`review waivers`](#waiver-moves) does, and each bid's line says
   how it compares with the claims that went through and that another team also bid on: "Of
@@ -1474,9 +1488,10 @@ Everlasting League (2027): Synthetic Squad
 
 This season's value goes as the league's last week ends. The later values can move then too: that
 week's games are counted, and its opponent, betting line and injured teammates are no longer in a
-player's points a game. They move again at the next season's week 1: week 18's games count again
-from then on, and everyone is a year older. Naming a week or a season with `--week` or `--season`
-gets the answer the other commands give.
+player's points a game. In a league whose playoffs end before week 17, they move again as each
+week after that ends, up to week 17, since its games are counted too. They move again at the
+next season's week 1: week 18's games count again from then on, and everyone is a year older.
+Naming a week or a season with `--week` or `--season` gets the answer the other commands give.
 
 ### Rookie picks in a dynasty league
 
@@ -2195,8 +2210,9 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   happened in 190 of 1,235 games, where the legs' chances gave 227.9. So there it is counted
   at 83% of its chance, and listed only where that still makes it the best parlay of its
   game. The report says so beside it. Past 14 points it happened as often as the chances
-  said, so it is counted whole, as in college basketball and the NFL. Bowl games and
-  the basketball tournaments count like any other game. The report and the price check say
+  said, so it is counted whole, as in college basketball and the NFL, but there it goes
+  with no total, since the bands lean. Bowl games and the basketball tournaments count
+  like any other game. The report and the price check say
   where each sport was measured and credit that site, as their terms suggest. Data
   provided by CollegeFootballData.com and CollegeBasketballData.com. `ROADMAP.md` has the
   figures. To measure them again, set your own free key as `CFBD_API_KEY` in `.env`, which
@@ -2218,20 +2234,24 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   cache, for nothing, so a season not yet over is refused. Nothing fetched is ever
   committed, as the sites' terms require: only the figures fitted on it.
 - **The NBA.** Its same-game parlays are a game's moneyline, spread and total too, two or
-  three legs, with no player props. They were measured in a weaker way than the others',
-  which the owner accepted on 2026-12-23: no source the tool may use has the NBA's past
-  spreads and totals, so `scripts/nba_same_game.py` puts two figures in their place. A
+  three legs, with no player props. They were measured in a weaker way than the others':
+  asked on 2026-12-23, and told that it is weaker than closing lines, the owner said yes to
+  measuring them with the free data already approved. No source the tool may use has the
+  NBA's past spreads and totals, so `scripts/nba_same_game.py` puts two figures in their
+  place, which were Claude's choice. A
   game's spread is worked out from its closing win chance, and its total from the two
   teams' other games that season, never from the game's own score. On 5,896 regular-season
   games from 2021-22 to mid-March 2026, no link between a game's side and its total held
   up, fitted on earlier seasons and checked on later ones, so they are counted as
   unlinked. Still, over the five seasons together the favourite won with the over a little
-  more often than that. Covering a spread went the same way, by too little to tell from
-  unlinked. So, as the owner chose on 2026-12-23, a side goes with the total only as the
-  favourite's with the over or the underdog's with the under, whether by a moneyline, a
-  spread or both. That lists fewer parlays, each likelier to be counted a little low than
-  high. The favourite's moneyline with the underdog's spread is not listed, since it
-  cannot be checked without past spreads.
+  more often than that. So a moneyline goes with the total only as the favourite's with the
+  over or the underdog's with the under. That follows the rule the owner chose on 2026-12-22
+  for the college bands that lean, to list only the pairs the lean favours, and using it for
+  the NBA was Claude's choice in building it. Covering a spread went the same way, by too
+  little to tell from unlinked, and on 2026-12-23 the owner chose the same rule for a
+  spread, alone or beside its moneyline. That lists fewer parlays, each likelier to be
+  counted a little low than high. The favourite's moneyline with the underdog's spread is
+  not listed, since it cannot be checked without past spreads.
   The same method was tried on the NFL and both college sports, whose lines are known: in
   every band of more than 1,000 games its link came within 0.04 of the one the lines give,
   and past 21 points in college football, where the link is strongest, the two matched. A
@@ -2494,13 +2514,17 @@ Stakes are 25% of the Kelly amount on a budget of $2,000.00, with at most $40.00
   Your own money on open bets counts toward the maximum stake on their game, so the list
   never takes a game past it. A bet logged with `--game` is matched to its game. One logged
   in your own words with `--event` names no game, so the list names it and says it is not
-  counted. A parlay's stake counts whole on each game its legs are matched to, once a game
-  however many legs are on it, since losing any one leg loses it all. A parlay with a leg
-  not matched yet counts on the games it is matched to, and the list names it and says so:
-  `bets leg` matches a leg. A bonus bet counts toward no game, because none of your money is
-  on it. When the budget is spent or the loss limit is reached, the prices are still listed,
-  with no stake and the reason. `--bankroll` and `--max-stake` can lower a figure for one run
-  and never raise it. A rules file or a bet log that cannot be read stops the command.
+  counted: `bets link` matches it to its game, unless it is a parlay. A parlay's stake
+  counts whole on each game its legs are matched to, once a game however many legs are on
+  it, since losing any one leg loses it all. A parlay with a leg not matched yet counts on
+  the games it is matched to, and the list names it and says so, whatever kickoff it was
+  logged with, since a leg can be on a later game: `bets leg` matches a leg. A parlay logged
+  in your own words with no leg matched names no game, so it is named with the other bets
+  logged that way, and the list says that `bets leg` matches its legs. A bonus bet counts
+  toward no game, because none of your money is on it. When the budget is spent or the loss
+  limit is reached, the prices are still listed, with no stake and the reason. `--bankroll`
+  and `--max-stake` can lower a figure for one run and never raise it. A rules file or a bet
+  log that cannot be read stops the command.
 - **A whole-number line can push.** A spread of 3 or a total of 44 can land exactly on
   the line, and the stake comes back. The books' prices leave that out, so for an NFL
   spread or total on a whole number the list says so and works the chance of a push into
@@ -2637,6 +2661,26 @@ repository.
   the odds, in the `boost` and `boost_cap` columns, which a file to import can carry too;
   a log from before them reads as it did. While the bet is open, `bets list` shows what it
   would win with the boost.
+- **Odds that must be typos.** Odds past -100,000 or +100,000 are refused wherever a bet is
+  entered: `bets add`, `bets edit`, `bets import`, and on the web app the Add a bet and
+  Correct bet forms and the Promotions page's forms that log a bet. The refusal says so:
+  "Odds of -1,100,000 are past the limit of -100,000 or +100,000, so they are taken to be a
+  typo." A file to import is held to the limit in its closing odds too, its legs' included,
+  and a row past it stops the import at its line, as any row the checks refuse does, even a
+  bet the log has already. A bet logged past the limit before it was set still loads and
+  shows, and keeps its odds when anything else about it is corrected. The Promotions page's
+  **Log this bet** holds the price the page gave to the limit as well, and the page
+  recommends no bet past it, as the owner chose on 2026-12-25. How is Claude's: a parlay is
+  held to +100,000 as to a promotion's own `max_odds`, no leg, hedge or boosted price past
+  either limit is offered, and a parlay promotion whose every parlay of the legs it asks for
+  pays more, as eleven legs at -110 each do, says so, as a boosted price past it does. The
+  owner chose a limit on 2026-12-24
+  ("A"), told that a bet at such odds now shows like any other, where one at -1e18 had
+  stopped `bets list`, that a long parlay can pay more than +100,000, so a limit can refuse
+  a real bet, and that a limit misses the likelier typo of a wrong digit, such as -1100 for
+  -110. Claude had recommended no limit. Claude's choices, not the owner's, are the limit at
+  exactly -100,000 and +100,000, from the option's "such as -100,000 or +100,000", and how
+  it applies to an import and to the bets in the log already.
 - **Settling.** The result is `won`, `lost`, `push`, `void` or `cash_out`. What the bet paid
   is worked out from the odds and any profit boost unless `--payout` gives it, which a
   cash-out needs.
@@ -2997,8 +3041,9 @@ Projections against results, for players projected for 5 points or more
   season's snap counts behind it for the usage model. On 2026-12-24, over 2014 to 2026,
   week 1's spreads were about as honest as the later weeks', and no week has a setting of
   its own. That run left out the Rams' players to 2015, the Chargers' to 2016 and the
-  Raiders' to 2019; counted, the players' figures moved by 0.01 or less (ROADMAP.md,
-  Phase 7).
+  Raiders' to 2019, and was not taken again with them. Measured over 2013 to 2026 from the
+  backtest's replays, without them and then with them, each week's figure for the players
+  moved by 0.01 or less (ROADMAP.md, Phase 7).
 - **The gaps behind the confident calls.** A call is confident when the starter is
   projected well ahead of the other player. For the calls stated at 80% or more, the
   backtest compares that projected gap with the gap the two players finished with. When

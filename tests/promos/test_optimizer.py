@@ -13,7 +13,13 @@ from sportstools.odds.the_odds_api import NCAAB, NCAAF, NFL
 from sportstools.promos import early_win, optimizer, same_game, valuation
 from sportstools.promos.legs import Leg
 from sportstools.promos.models import AnyPromotion
-from sportstools.promos.optimizer import PARLAY_POOL, Recommendation, position, recommend
+from sportstools.promos.optimizer import (
+    PARLAY_POOL,
+    Recommendation,
+    loggable,
+    position,
+    recommend,
+)
 from tests.promos.builders import (
     KICKOFF,
     NOW,
@@ -1917,3 +1923,102 @@ def test_why_an_early_win_has_no_hedge_counts_only_the_sports_it_is_valued_in() 
     assert recommendation.no_hedge == (
         "No hedge: your Pennsylvania markets list has none of these markets at DraftKings."
     )
+
+
+@pytest.mark.parametrize(
+    ("decimal", "offered"),
+    [
+        # +100,000 and -100,000 themselves, which the bet log takes.
+        (1001.0, True),
+        (1.001, True),
+        # Past them, which it refuses as a typo, so the optimizer offers no such bet.
+        (1001.5, False),
+        (1.0009, False),
+        (1.91, True),
+    ],
+)
+def test_a_bet_is_offered_only_at_odds_the_bet_log_takes(decimal: float, offered: bool) -> None:
+    assert loggable(decimal) is offered
+
+
+def test_a_leg_past_the_odds_the_bet_log_takes_is_not_offered() -> None:
+    # The only side long enough for a bonus bet is past +100,000, and the other past -100,000.
+    long_shot = event(
+        book("fanduel", moneyline(-150_000, 150_000)),
+        book("draftkings", moneyline(-140_000, 140_000)),
+    )
+
+    found = one(promotion("bonus_bet", amount=25), [long_shot])
+    with_a_game_it_takes = one(promotion("bonus_bet", amount=25), [long_shot, *slate()])
+
+    assert (found.unhedged, found.hedged) == (None, None)
+    assert not found.worth_using
+    leg = only_leg(with_a_game_it_takes)
+    assert (leg.event.event_id, leg.price) == ("game-3", price(310))
+
+
+def test_a_hedge_past_the_odds_the_bet_log_takes_is_not_offered() -> None:
+    # The bet can only be the +900. The other book's only price for the other side is past
+    # -100,000, which the bet log would refuse once the hedge was placed.
+    game = event(
+        book("fanduel", moneyline(-1_200, 900)),
+        book("draftkings", moneyline(-150_000, 5_000)),
+    )
+
+    found = one(promotion("bonus_bet", amount=25, min_odds=500), [game])
+
+    assert only_leg(found).price == price(900)
+    assert found.hedged is None
+
+
+def test_a_boosted_price_past_the_odds_the_bet_log_takes_is_not_recommended() -> None:
+    game = event(
+        book("draftkings", points("Star Scorer", 29.5, -120, -106)),
+        book("fanduel", points("Star Scorer", 29.5, -118, -108)),
+    )
+
+    for odds, said in ((150_000, "+150,000"), (-150_000, "-150,000")):
+        found = one(boosted(odds=odds), [game])
+
+        assert (found.unhedged, found.hedged) == (None, None)
+        assert found.remarks == (optimizer.BOOST_PAST_THE_LOG.format(odds=said),)
+    # At the limit itself it is still recommended.
+    assert one(boosted(odds=100_000), [game]).unhedged is not None
+
+
+def test_a_boosted_price_s_hedge_past_the_odds_the_bet_log_takes_is_not_offered() -> None:
+    game = event(
+        book("draftkings", points("Star Scorer", 29.5, -120, -106)),
+        book("fanduel", points("Star Scorer", 29.5, 5_000, -150_000)),
+    )
+
+    found = one(boosted(), [game])
+
+    assert found.unhedged is not None
+    assert found.hedged is None
+
+
+def long_games() -> list[Event]:
+    """Three games whose every side pays +5,000, so any parlay of two of them pays more than
+    +100,000."""
+    return [
+        event(
+            book("fanduel", moneyline(5_000, 5_000)),
+            book("draftkings", moneyline(5_000, 5_000)),
+            event_id=f"long-{number}",
+        )
+        for number in range(3)
+    ]
+
+
+def test_a_parlay_boost_whose_every_parlay_is_past_the_odds_the_bet_log_takes_says_so() -> None:
+    fixed = one(promotion("parlay_boost", boost=30, legs=2, max_stake=10), long_games())
+    growing = one(
+        promotion("parlay_boost", boost_by_legs={2: 5, 3: 60}, max_stake=25), long_games()
+    )
+
+    assert fixed.unhedged is None
+    assert fixed.remarks == (optimizer.TOO_LONG_TO_LOG.format(legs=2),)
+    # A boost that grows with the legs says so of its fewest, the shortest parlay it takes.
+    assert growing.unhedged is None
+    assert growing.remarks == (optimizer.TOO_LONG_TO_LOG.format(legs=2),)

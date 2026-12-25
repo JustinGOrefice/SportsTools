@@ -360,10 +360,13 @@ def suggested_bid(
     """A bid for a pickup that adds `gain` points to a lineup worth `lineup_points`.
 
     A rule of thumb from the size of the gain, held to half of the budget left. `last_run`
-    lifts that cap in the league's last week, since a budget left after it is worth nothing:
-    Sleeper resets the budget each season. The bid is never more than a dollar over `rival`,
-    the most any other team that can bid has left, which no other team can match. Beyond
-    that it knows nothing about how the league bids.
+    lifts that cap in the league's last week, since the budget is taken to start again each
+    season, so what is left after that week is worth nothing. Sleeper neither resets a budget
+    nor rolls it over between seasons on its own: the commissioner resets it. The owner said
+    on 2026-12-21 that their dynasty league's resets each season. Every other league is taken
+    to do the same, which has not been checked. The bid is never more than a dollar over
+    `rival`, the most any other team that can bid has left, which no other team can match.
+    Beyond that it knows nothing about how the league bids.
     """
     if budget_left <= 0:
         return Bid(0)

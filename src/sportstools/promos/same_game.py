@@ -125,10 +125,11 @@ class Band:
 # listed there (`_link_holds`). One giving more than 14 points and up to 21 leans with the
 # over too: +0.166 ± 0.060 on every season, and +0.16 to +0.30 on every provider.
 #
-# The NBA, for which no source allowed so far has past spreads and totals. As the owner
-# agreed to on 2026-12-23, each game's spread was worked out from Bet Better's closing win
-# chance, and its total from the two teams' other games that season. That is a weaker
-# method. `scripts/nba_same_game.py` runs it, and runs it on the other three sports too,
+# The NBA, for which no source allowed so far has past spreads and totals. On 2026-12-23
+# the owner said yes to measuring it on the free data already allowed, a weaker method than
+# closing lines. How was Claude's choice in building it: each game's spread was worked out
+# from Bet Better's closing win chance, and its total from the two teams' other games that
+# season. `scripts/nba_same_game.py` runs it, and runs it on the other three sports too,
 # whose lines are known: there it came within 0.04 of the link on the lines in every band
 # of more than 1,000 games. Fitted on 2021-22 to 2023-24 and checked on 2024-25 to March
 # 2026, no band of the spread held, whether the favourite covered or won. On every game,
@@ -177,10 +178,13 @@ class NarrowWin:
 # where the favourite gave more than 14 points: 192 times in 468 games, where the chances
 # gave 191.6. Up to 14 it came in 190 times in 1,235 games, where they gave 227.9, a share
 # of 0.83 ± 0.06, and it was short on DraftKings' and ESPN Bet's lines too, at 0.85 and
-# 0.87. So up to 14 points it is counted at the lowest of the three, and it is listed only
-# where it is still the best parlay of its game. `scripts/college_same_game.py` measures it.
-# In the NBA it was not checked: that needs past spreads, and those worked out from the win
-# chance would only give that chance back.
+# 0.87. So up to 14 points it is counted at 0.83, the lowest of the three providers' own
+# figures, and it is listed only where it is still the best parlay of its game. Those are
+# on different seasons, from where each one's moneylines start: Bovada's on 2021 to 2025,
+# DraftKings' on 2023 to 2025 and ESPN Bet's on 2024 and 2025. On 2024 and 2025 alone,
+# Bovada's is 0.73 ± 0.09 and DraftKings' 0.78 ± 0.08, both below 0.83.
+# `scripts/college_same_game.py` measures it. In the NBA it was not checked: that needs
+# past spreads, and those worked out from the win chance would only give that chance back.
 NARROW_WINS: Mapping[str, tuple[NarrowWin, ...]] = {
     NFL: (NarrowWin(math.inf),),
     NCAAB: (NarrowWin(math.inf),),

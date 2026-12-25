@@ -640,7 +640,8 @@ CFB_FOUND = (
     "unlinked on every season too, and the later seasons agreed, but the earlier fit was "
     "within two errors of unlinked, so it is not counted. So there only its side with the "
     "over, or the underdog's with the under, is listed, at the unlinked chance, which may be "
-    "a little low but not high."
+    "a little low but not high. Past 14 points the favourite winning by less than the points "
+    "does not go with the total."
 )
 CFB_NARROW = (
     "    In college football, where the favourite gives 14 points or fewer, its moneyline with "
