@@ -190,6 +190,10 @@ class BestBall:
     # The weeks of a playoff round that lasts two, when this week is in one. The chance is
     # for this week alone. Empty otherwise.
     round_weeks: tuple[int, ...] = ()
+    # The chance to win the game against the league's median score, with every team scoring
+    # its best lineup of the week, in the regular season of a league that plays one. None
+    # otherwise.
+    median: float | None = None
 
 
 @dataclass(frozen=True)
