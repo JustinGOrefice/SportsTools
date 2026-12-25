@@ -83,6 +83,15 @@ def not_finished(season: int, week: int) -> str:
     )
 
 
+def after_every_last(season: int, week: int) -> str:
+    """Why a finished week has nothing to review: it comes after the last week of every league
+    reviewed, as a clause."""
+    return (
+        f"week {week} of {season} comes after the last week of every league reviewed, so there "
+        "is nothing to review."
+    )
+
+
 def amount(points: float) -> str:
     return f"{points:,.2f}"
 
@@ -294,6 +303,15 @@ def _text_team(team: TeamReview) -> str:
 def graded_line(weeks: Sequence[int]) -> str:
     """The weeks a draft, trades or waiver moves are graded on."""
     return f"Graded on {weeks_label(weeks)}."
+
+
+def ended_line(last: int | None) -> str | None:
+    """That a league's last week, `last`, came before the last week a review of its draft,
+    trades or waiver moves grades, so that nothing after it is graded in it. None when it did
+    not."""
+    if last is None:
+        return None
+    return f"This league's last week was week {last}, so nothing after it is graded here."
 
 
 def notes(places: Places) -> list[str]:

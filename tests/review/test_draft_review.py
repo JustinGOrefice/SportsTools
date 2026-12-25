@@ -32,6 +32,7 @@ from sportstools.sleeper.lineup import fetch_leagues, fetch_lineups
 from sportstools.sleeper.models import Draft, DraftPick, League, Player, ScoringSettings
 from tests.backtest.builders import season_dataset
 from tests.fakes import LEAGUE_ID, RIVAL_ID, USER_ID, FakeSleeper, league_json, roster_json
+from tests.offseason import season_dataset as played_through
 from tests.review.builders import (
     DRAFT_ID,
     draft_json,
@@ -246,6 +247,41 @@ def test_a_draft_held_during_the_season_is_graded_on_the_weeks_after_it(
     assert draft.late_weeks == tuple(range(4, 15))
     # What he scored in weeks 1 to 3 was before he was picked.
     assert draft.picks[0].pick.outcome == Outcome("103", "Wade Receiver", "WR", 195.8, 11)
+
+
+def test_no_week_after_the_league_s_last_counts_in_its_draft(sleeper: FakeSleeper) -> None:
+    # Four teams play two rounds, so the playoffs of weeks 12 and 13 end in week 13.
+    set_league(sleeper, settings={"playoff_week_start": 12, "playoff_teams": 4})
+
+    report = review(sleeper)
+
+    # The other league counts every finished week, so the review is headed with them all.
+    assert list(report.weeks) == list(range(1, 15))
+    team = report.teams[0]
+    assert team.last_week == 13
+    (draft,) = team.drafts
+    # The draft was before the season, so no week is left out for that.
+    assert draft.late_weeks == ()
+    assert draft.picks[0].pick.outcome == Outcome("103", "Wade Receiver", "WR", 226.2, 13)
+    # The other league's last week is the review's, so nothing is said of it.
+    assert report.teams[1].last_week is None
+
+
+def test_week_18_never_counts_in_a_draft_of_a_league_without_playoffs(
+    sleeper: FakeSleeper,
+) -> None:
+    """Sleeper gives such a league no week its playoffs start, and week 17 is taken as its
+    last. Each player has a game in week 18, with no statistics in it."""
+    set_league(sleeper, settings={"playoff_week_start": 0})
+
+    report = review(sleeper, played_through(18))
+
+    assert list(report.weeks) == list(range(1, 18))
+    team = report.teams[0]
+    assert team.last_week is None
+    outcome = team.drafts[0].picks[0].pick.outcome
+    assert outcome is not None
+    assert outcome.games == 17
 
 
 def test_a_draft_no_week_has_finished_since_is_not_graded(sleeper: FakeSleeper) -> None:

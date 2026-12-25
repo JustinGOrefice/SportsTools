@@ -305,6 +305,59 @@ def test_a_week_of_the_playoffs_without_a_game_counts_for_nobody(sleeper: FakeSl
     assert (got.rostered, got.weeks_rostered) == (30.0, 3)
 
 
+def test_no_week_after_the_league_s_last_is_graded(sleeper: FakeSleeper) -> None:
+    # Four teams play two rounds, so the playoffs of weeks 12 and 13 end in week 13.
+    ends = {"playoff_week_start": 12, "playoff_teams": 4}
+    league = league_json(settings=league_json()["settings"] | ends)
+    sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"][0] = league
+    sleeper.routes[f"/league/{LEAGUE_ID}"] = league
+    # A trade Sleeper lists under week 14, after the league's last week.
+    sleeper.routes[transactions_path(14)] = [
+        trade_json(
+            transaction_id="600000000000000009",
+            leg=14,
+            status_updated=millis(TRADE_MADE + timedelta(days=28)),
+        )
+    ]
+
+    report = review(sleeper)
+
+    # The other league counts every finished week, so the review is headed with them all.
+    assert list(report.weeks) == list(range(1, 15))
+    team = report.teams[0]
+    assert team.last_week == 13
+    swap, trade = team.trades
+    assert swap.weeks == tuple(range(1, 14))
+    assert trade.weeks == (11, 12, 13)
+    (got,) = trade.got(1)
+    # Started in weeks 11 to 13; week 14, on the bench, no longer counts.
+    assert (got.started, got.rostered) == (30.0, 30.0)
+    assert (got.weeks_started, got.weeks_rostered) == (3, 3)
+    assert got.since is not None
+    assert got.since.games == 3
+    read = [path for path in sleeper.requests if path.startswith(f"/league/{LEAGUE_ID}/")]
+    assert transactions_path(14) not in read
+    assert f"/league/{LEAGUE_ID}/matchups/14" not in read
+
+
+def test_a_review_of_leagues_that_all_ended_is_headed_with_their_weeks(
+    sleeper: FakeSleeper,
+) -> None:
+    """Both leagues' playoffs of weeks 12 and 13 end in week 13, before the last finished
+    week, so no league's last week comes before the review's."""
+    for league in sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"]:
+        league["settings"] = league["settings"] | {"playoff_week_start": 12, "playoff_teams": 4}
+
+    report = review(sleeper)
+
+    assert list(report.weeks) == list(range(1, 14))
+    team = report.teams[0]
+    assert team.last_week is None
+    swap, trade = team.trades
+    assert swap.weeks == tuple(range(1, 14))
+    assert trade.weeks == (11, 12, 13)
+
+
 def test_a_trade_with_no_week_since_is_listed_ungraded(sleeper: FakeSleeper) -> None:
     sleeper.routes[transactions_path(14)] = [
         trade_json(

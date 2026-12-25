@@ -73,6 +73,7 @@ from sportstools.lineup.advice import (
     is_ruled_out,
 )
 from sportstools.lineup.confidence import chance_to_outscore, is_coin_flip
+from sportstools.lineup.playoffs import FINAL_WEEK
 from sportstools.lineup.report import percent
 from sportstools.projections.models import Schedule
 from sportstools.projections.outlook import SHORT_TERM, PlayerOutlook
@@ -81,10 +82,6 @@ from sportstools.sleeper.models import RosterSlots
 from sportstools.values.worth import healed
 from sportstools.waivers.cover import COVERED_POSITIONS, chances_label, miss_chance
 from sportstools.waivers.returns import Return
-
-# The last week counted when a league's settings do not say when its playoffs end: the
-# last week of the fantasy season in most leagues.
-FINAL_WEEK = 17
 
 # The most targets listed for a team.
 MAX_TARGETS = 5
@@ -335,8 +332,9 @@ def without_players(weeks: Iterable[int]) -> WaiverAdvice:
 def horizon(
     schedule: Schedule, season: int, week: int, last_week: int = FINAL_WEEK
 ) -> tuple[int, ...]:
-    """The weeks a pickup is valued over: from `week` to `last_week`, the league's last
-    week of playoffs.
+    """The weeks a pickup is valued over: from `week` to `last_week`, the league's last week
+    as `lineup.playoffs.last_week` gives it: that of its playoffs, or week 17 where its
+    settings do not say.
 
     Weeks without games in the schedule are left out. The first week is always kept.
     """

@@ -199,6 +199,32 @@ def test_review_of_a_week_that_is_not_finished(
     )
 
 
+def test_review_of_a_week_after_a_league_s_last(
+    review: Callable[..., int], sleeper: FakeSleeper, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Four teams play two rounds, so the playoffs of weeks 12 and 13 end in week 13.
+    ends = {"playoff_week_start": 12, "playoff_teams": 4}
+    leagues = sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"]
+    leagues[0] = league_json(settings=league_json()["settings"] | ends)
+
+    assert review("--week", "14", "--league", "synthetic") == 1
+    captured = capsys.readouterr()
+    assert review("--week", "14") == 0
+    both = capsys.readouterr().out
+
+    assert captured.out == ""
+    assert captured.err == (
+        "error: week 14 of 2026 comes after the last week of every league reviewed, so there "
+        "is nothing to review. Pass --week to choose another.\n"
+    )
+    # The other league counts week 14, so it is reviewed, and the first says why it is not.
+    assert both.startswith("Review of the lineups you set in week 14 of 2026\n")
+    assert (
+        "Synthetic League (2026): Synthetic Squad\n"
+        "  Week 14 comes after this league's last week, week 13, so it is not reviewed.\n"
+    ) in both
+
+
 def test_review_is_listed_with_the_other_commands(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit):
         main(["--help"])
@@ -426,7 +452,7 @@ def test_review_draft_takes_neither_a_week_nor_a_source(
 ) -> None:
     message = (
         "error: --week and --source belong to `review lineups`. A draft is graded on every "
-        "finished week, and the tool made no pick of its own.\n"
+        "finished week up to its league's last, and the tool made no pick of its own.\n"
     )
 
     assert draft("--week", "5") == 2
@@ -584,7 +610,7 @@ def test_review_trades_takes_neither_a_week_nor_a_source(
 ) -> None:
     message = (
         "error: --week and --source belong to `review lineups`. A trade is graded on every "
-        "finished week after it, and the tool made no trade.\n"
+        "finished week after it up to its league's last, and the tool made no trade.\n"
     )
 
     assert trades("--week", "5") == 2
@@ -715,7 +741,7 @@ def test_review_waivers_takes_neither_a_week_nor_a_source(
 ) -> None:
     message = (
         "error: --week and --source belong to `review lineups`. A move is graded on every "
-        "finished week after it.\n"
+        "finished week after it up to its league's last.\n"
     )
 
     assert waivers("--week", "5") == 2

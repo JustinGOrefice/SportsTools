@@ -8,7 +8,7 @@ as the other reviews do.
 from collections.abc import Mapping, Sequence
 
 from sportstools.projections.nflverse import ATTRIBUTION
-from sportstools.review.report import amount, counted, graded_line
+from sportstools.review.report import amount, counted, ended_line, graded_line
 from sportstools.review.today import Today
 from sportstools.review.trade_review import TeamTrades, TradesReview
 from sportstools.review.trades import (
@@ -428,17 +428,21 @@ def today_basis(today: Today) -> str:
     return line
 
 
-def team_lines(
+def team_lines(  # noqa: PLR0913 - all but the summary are optional
     summary: TradesSummary,
     out_after: int | None,
     trades: Sequence[Trade] = (),
     roster: int | None = None,
     today: Today | None = None,
+    *,
+    last_week: int | None = None,
 ) -> list[str]:
     """A league's trades in a sentence or two, and from when nothing is graded, with what
-    they are worth today where the league has a worth today."""
+    they are worth today where the league has a worth today. `last_week` is the league's
+    last week, when the review grades later weeks in another league."""
     out = out_line(out_after)
-    lines = [summary_line(summary, out_after), *([out] if out else [])]
+    ended = ended_line(last_week)
+    lines = [summary_line(summary, out_after), *(line for line in (out, ended) if line)]
     if today is not None and roster is not None:
         worth = today_summary_line(trades, roster, today)
         lines += [line for line in (worth, today_basis(today), *today.missing) if line]
@@ -462,7 +466,12 @@ def _text_team(trades: TeamTrades) -> str:
     if trades.skipped is not None or trades.summary is None or trades.roster is None:
         return "\n".join([*lines, f"  {trades.skipped or ''}"])
     summary = team_lines(
-        trades.summary, trades.out_after, trades.trades, trades.roster, trades.today
+        trades.summary,
+        trades.out_after,
+        trades.trades,
+        trades.roster,
+        trades.today,
+        last_week=trades.last_week,
     )
     lines += [f"  {line}" for line in summary]
     for trade in trades.trades:

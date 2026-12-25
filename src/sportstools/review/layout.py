@@ -53,7 +53,8 @@ class TeamLayout:
     entry: LeagueLineup
     # Why there is nothing to review in this league. None when there is a review.
     skipped: str | None
-    # The league's trades or moves in a few sentences. Each draft has its own.
+    # The league's trades or moves in a few sentences. Each draft has its own, so a league's
+    # drafts have only the line on its last week, when the review grades later weeks.
     summary: list[str]
     sections: list[Section]
     # That a keeper or dynasty league's players can be worth more than this season.
@@ -109,7 +110,7 @@ def _draft_team(team: TeamDrafts) -> TeamLayout:
         return _skipped(team.entry, team.skipped)
     sections = [_draft_section(review) for review in team.drafts]
     closing = [note for note in (team.no_today, draft_report.keeper_note(team)) if note]
-    return TeamLayout(team.entry, None, [], sections, closing)
+    return TeamLayout(team.entry, None, draft_report.team_lines(team), sections, closing)
 
 
 def draft_layout(report: DraftsReview) -> Layout:
@@ -143,7 +144,9 @@ def _trade_team(team: TeamTrades) -> TeamLayout:
     return TeamLayout(
         team.entry,
         None,
-        trade_report.team_lines(summary, team.out_after, team.trades, roster, today),
+        trade_report.team_lines(
+            summary, team.out_after, team.trades, roster, today, last_week=team.last_week
+        ),
         sections,
         closing,
     )
@@ -189,7 +192,7 @@ def _waiver_team(team: TeamWaivers) -> TeamLayout:
     return TeamLayout(
         team.entry,
         None,
-        waiver_report.team_lines(summary, team.out_after),
+        waiver_report.team_lines(summary, team.out_after, team.last_week),
         [
             *_claims_sections(team, roster),
             *(_move_section(move, roster, team) for move in team.moves),

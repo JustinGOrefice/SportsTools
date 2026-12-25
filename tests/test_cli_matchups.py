@@ -1,5 +1,5 @@
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -8,7 +8,7 @@ import pytest
 from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
-from sportstools.lineup.alerts import NO_GAME
+from sportstools.lineup.alerts import NO_GAME, NO_PLAYOFFS_OVER
 from sportstools.lineup.matchup_report import (
     BEST_ALREADY,
     BEST_BALL_HOW,
@@ -406,6 +406,42 @@ def test_matchups_give_a_team_without_a_playoff_game_start_sit_s_reason(
     out = capsys.readouterr().out
     assert skipped(out, NO_GAME)
     assert NO_OPPONENT not in out
+    assert LOCKED not in out
+
+
+def week_18_dataset() -> Dataset:
+    """The rival's made-up past, with week 15's games played again in week 18."""
+    base = rival_dataset()
+    later = [
+        replace(game, week=18, kickoff=game.kickoff + timedelta(weeks=3))
+        for game in base.schedule.games
+        if game.week == 15 and game.kickoff is not None
+    ]
+    return replace(base, schedule=Schedule([*base.schedule.games, *later]))
+
+
+# Before week 18's games, and once every one of them has kicked off.
+@pytest.mark.parametrize("now", [FRIDAY + timedelta(weeks=3), SUNDAY_NIGHT + timedelta(weeks=3)])
+def test_matchups_in_week_18_of_a_league_without_playoffs_say_its_season_is_over(
+    sleeper: FakeSleeper,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    now: datetime,
+) -> None:
+    monkeypatch.setattr(cli, "current_time", lambda: now)
+    # Sleeper gives 0 to a league without playoffs.
+    set_league(sleeper, playoff_week_start=0)
+    with_rival(sleeper)
+    sleeper.routes[f"/league/{LEAGUE_ID}/matchups/18"] = sleeper.routes[
+        f"/league/{LEAGUE_ID}/matchups/15"
+    ]
+    set_week(sleeper, 18)
+
+    assert run(sleeper, settings, "--league", LEAGUE_ID, dataset=week_18_dataset()) == 0
+
+    out = capsys.readouterr().out
+    assert f"Synthetic League (2026), week 18: Synthetic Squad\n  {NO_PLAYOFFS_OVER}\n" in out
     assert LOCKED not in out
 
 

@@ -201,22 +201,28 @@ def test_a_dynasty_league_s_last_week_still_counts_and_the_next_one_does_not(run
     assert REDRAFT_OVER in after.out
 
 
-def test_a_league_that_does_not_say_when_its_playoffs_end_goes_on_after_week_18(run: Run) -> None:
-    """Its week 18 may count, so its season is over once the regular season is."""
-    before, after = dynasty_sleeper(WEEK_18), dynasty_sleeper()
-    for fake in (before, after):
+def test_a_league_that_does_not_say_when_its_playoffs_end_is_over_after_week_17(run: Run) -> None:
+    """Week 17 is taken as its last, so its week 18 never counts."""
+    last, during, after = dynasty_sleeper(WEEK_17), dynasty_sleeper(WEEK_18), dynasty_sleeper()
+    for fake in (last, during, after):
         for league in fake.routes[LEAGUES_2026]:
             del league["settings"]["playoff_teams"]
 
-    last = run(before, "values", data=season_dataset(17))
+    week_17 = run(last, "values", data=season_dataset(16))
+    week_18 = run(during, "values", data=season_dataset(17))
     over = run(after, "values")
 
-    assert "Values for week 18 and the seasons after this one" in last.league(DYNASTY)
-    assert "Values for week 18, with 2 teams." in last.league(REDRAFT)
-    assert "Values for the seasons from 2027 on" in over.league(DYNASTY)
-    assert (
-        "  The 2026 season is over. Only a dynasty league counts the seasons after it.\n"
-    ) in over.league(REDRAFT)
+    assert "Values for week 17 and the seasons after this one" in week_17.league(DYNASTY)
+    assert "Values for week 17, with 2 teams." in week_17.league(REDRAFT)
+    unknown = (
+        "  This league's season is over: its settings don't say when its playoffs end, so its "
+        "last week is taken to be week 17. Only a dynasty league counts the seasons after it.\n"
+    )
+    for shown in (week_18, over):
+        assert "Values for the seasons from 2027 on" in shown.league(DYNASTY)
+        assert unknown in shown.league(REDRAFT)
+    # Between the last week and the day after it, nothing moves.
+    assert week_18.league(DYNASTY) == over.league(DYNASTY)
 
 
 def test_a_league_whose_playoffs_end_in_week_16_goes_on_from_the_games_before_week_17(
@@ -459,8 +465,10 @@ def test_a_league_sleeper_lists_as_complete_suggests_no_move(
 
     shown = run(fake, "waivers", data=season_dataset(17))
 
+    # A league without playoffs has no championship, so the end of its season is named.
+    closes = CLOSED if playoffs else CLOSED.replace("the championship", "the end of its season")
     assert shown.league(DYNASTY) == (
-        f"  This league's season is over: Sleeper lists it as complete. {CLOSED}\n\n"
+        f"  This league's season is over: Sleeper lists it as complete. {closes}\n\n"
     )
     assert REDRAFT_CLOSED in shown.league(REDRAFT)
 
@@ -689,8 +697,10 @@ def test_with_no_draft_to_come_a_league_s_pickups_count_week_1_on(run: Run) -> N
 
 
 def test_a_team_out_of_its_league_brings_no_notes_on_this_season(run: Run) -> None:
-    """One without players, in a league whose settings leave week 18 to play."""
-    fake = dynasty_sleeper(WEEK_18)
+    """One without players, in a league without playoffs, whose week 17 is still to play."""
+    fake = dynasty_sleeper(WEEK_17)
+    # The dynasty league's playoffs end in week 16 with four teams.
+    fake.routes[LEAGUES_2026][0]["settings"]["playoff_teams"] = 4
     del fake.routes[LEAGUES_2026][1]["settings"]["playoff_week_start"]
     fake.routes[f"/league/{OTHER_LEAGUE_ID}/rosters"][0] |= {
         "players": [],
@@ -699,25 +709,38 @@ def test_a_team_out_of_its_league_brings_no_notes_on_this_season(run: Run) -> No
         "taxi": [],
     }
 
-    shown = run(fake, "waivers", data=season_dataset(17))
+    shown = run(fake, "waivers", data=season_dataset(16))
 
     assert NO_PLAYERS in shown.league(REDRAFT)
-    assert DYNASTY_CLOSED in shown.league(DYNASTY)
+    assert REDRAFT_CLOSED in shown.league(DYNASTY)
     assert FOOTNOTES[0] not in shown.out
 
 
-def test_where_the_settings_do_not_say_when_the_playoffs_end_week_18_counts(
+def test_a_league_without_playoffs_counts_week_17_and_never_week_18(
     run: Run, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    """Sleeper gives such a league no week its playoffs start, and week 17 is taken as its last."""
+    fakes = dynasty_sleeper(WEEK_17), dynasty_sleeper(WEEK_18)
+    for fake in fakes:
+        for league in fake.routes[LEAGUES_2026]:
+            del league["settings"]["playoff_week_start"]
+
+    monkeypatch.setattr(cli, "current_time", lambda: FIRST_GAME + timedelta(weeks=16, days=-3))
+    last = run(fakes[0], "waivers", data=season_dataset(16))
     monkeypatch.setattr(cli, "current_time", lambda: FIRST_GAME + timedelta(weeks=17, days=-3))
-    fake = dynasty_sleeper(WEEK_18)
-    for league in fake.routes[LEAGUES_2026]:
-        del league["settings"]["playoff_week_start"]
+    after = run(fakes[1], "waivers", data=season_dataset(17))
 
-    shown = run(fake, "waivers", data=season_dataset(17))
-
-    assert "season is over" not in shown.out
-    assert "  Waiver targets for week 18\n" in shown.league(DYNASTY)
+    assert "season is over" not in last.out
+    assert "  Waiver targets for week 17\n" in last.league(DYNASTY)
+    closed = (
+        "  This league's season is over: it has no playoffs, so its last week is taken to be "
+        "week 17. No move is suggested: Sleeper does not carry a move made between the end of "
+        "its season and the league's renewal into its 2027 season. Moves open again in the 2027 "
+        "league.\n"
+    )
+    assert closed in after.league(DYNASTY)
+    assert closed in after.league(REDRAFT)
+    assert "Waiver targets" not in after.out
 
 
 def test_the_html_page_says_under_the_lineup_that_no_move_is_suggested(

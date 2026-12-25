@@ -76,13 +76,16 @@ NO_BID = (
 )
 
 
-def closed(over: str, following: int) -> str:
+def closed(over: str, following: int, *, championship: bool = True) -> str:
     """Why a league suggests no move once its championship is over, after `over`, the line
-    that says it is: Sleeper's help pages say that a move made then does not carry over."""
+    that says it is: Sleeper's help pages say that a move made then does not carry over. A
+    league without playoffs (`championship` False) has no championship, so its season's end
+    is named in its place."""
+    end = "the championship" if championship else "the end of its season"
     return (
-        f"{over} No move is suggested: Sleeper does not carry a move made between the "
-        f"championship and the league's renewal into its {following} season. Moves open again "
-        f"in the {following} league."
+        f"{over} No move is suggested: Sleeper does not carry a move made between {end} and "
+        f"the league's renewal into its {following} season. Moves open again in the "
+        f"{following} league."
     )
 
 

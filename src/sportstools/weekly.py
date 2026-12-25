@@ -18,8 +18,8 @@ from sportstools.lineup.alerts import (
     GameWeek,
     has_lineup_players,
     in_playoffs,
+    league_over,
     no_game,
-    season_over,
     team_alerts,
 )
 from sportstools.lineup.best_ball import best_ball, pool
@@ -37,6 +37,7 @@ from sportstools.lineup.matchup import (
 from sportstools.lineup.matchup_report import MatchupReport, TeamMatchup
 from sportstools.lineup.playoffs import (
     last_playoff_week,
+    last_week,
     reseeded_odds,
     round_chance,
     round_weeks,
@@ -154,7 +155,6 @@ from sportstools.waivers.report import (
 from sportstools.waivers.returns import INJURED_RESERVE, Return, expected_return
 from sportstools.waivers.stashes import find_stashes
 from sportstools.waivers.targets import (
-    FINAL_WEEK,
     TRENDING_HOURS,
     WaiverAdvice,
     WeekOutlooks,
@@ -441,7 +441,8 @@ def team_waivers(
         return None
     renewed = _renewed(context, league)
     if not renewed and (over := _championship_over(context, league)) is not None:
-        return season_ended(closed(over, int(league.season) + 1))
+        playoffs = last_playoff_week(league.settings) is not None
+        return season_ended(closed(over, int(league.season) + 1, championship=playoffs))
     wait = _draft_wait(context, league)
     if wait is not None and wait.closed:
         return season_ended(wait.line)
@@ -484,7 +485,7 @@ def team_waivers(
         budget_left=budget_left(league, mine),
         rival_budget=rival_budget(league, rosters, mine),
         # A budget left after the league's last week is taken as worth nothing.
-        last_run=context.week >= _last_week(league),
+        last_run=context.week >= last_week(league.settings),
         later=later,
         later_cap=context.later_cap,
         returns=returning(context, pool),
@@ -538,10 +539,10 @@ def renewals(context: Week, lineups: Sequence[LeagueLineup]) -> list[LeagueLineu
 
 
 def _championship_over(context: Week, league: League) -> str | None:
-    """That a league's championship is over, once its playoffs are or Sleeper lists its season
-    as complete. None while it is not."""
+    """That a league's championship is over, once its last week is, as `_ended` reads it, or
+    Sleeper lists its season as complete. None while it is not."""
     if _ended(context, league) is not None:
-        return _over(context, league)
+        return league_over(league.settings)
     if league.status == LEAGUE_COMPLETE:
         return "This league's season is over: Sleeper lists it as complete."
     return None
@@ -652,15 +653,11 @@ def waiver_notes(context: Week, teams: Sequence[TeamWaivers], places: Places) ->
     return footnotes_for(context.projector.source, places)
 
 
-def _last_week(league: League) -> int:
-    """A league's last week of playoffs, from its settings, or week 17 where they do not say."""
-    return last_playoff_week(league.settings) or FINAL_WEEK
-
-
 def _ahead(context: Week, league: League) -> tuple[int, ...]:
-    """The weeks a league's moves and values count: from this one to its last of playoffs."""
+    """The weeks a league's moves and values count: from this one to its last, that of its
+    playoffs or week 17 where its settings do not say."""
     return horizon(
-        context.projector.dataset.schedule, context.season, context.week, _last_week(league)
+        context.projector.dataset.schedule, context.season, context.week, last_week(league.settings)
     )
 
 
@@ -777,10 +774,10 @@ def _with_drafted(
 
 def _ended(context: Week, league: League) -> Ended | None:
     """The season, when none of its weeks is left to count in a league: the regular season is
-    over, or the league's playoffs are. None while one is left. Where the settings do not say
-    when the playoffs end, the week it is still counts."""
-    last = last_playoff_week(league.settings)
-    if context.over or (last is not None and context.week > last):
+    over, or the league's last week is, that of its playoffs or week 17 where its settings do
+    not say when they end, as in a league without playoffs. None while one is left, so that
+    week 18 counts in no league whose settings do not put its playoffs in it."""
+    if context.over or context.week > last_week(league.settings):
         return Ended(context.season, context.week)
     return None
 
@@ -790,13 +787,7 @@ def _nothing_left(context: Week, league: League) -> str | None:
     whose players are worth something in the seasons after it. None when it has."""
     if is_dynasty(league) or _ended(context, league) is None:
         return None
-    return f"{_over(context, league)} Only a dynasty league counts the seasons after it."
-
-
-def _over(context: Week, league: League) -> str:
-    """That a league's season is over, and when its playoffs ended if its settings say."""
-    last = last_playoff_week(league.settings)
-    return f"The {context.season} season is over." if last is None else season_over(last)
+    return f"{league_over(league.settings)} Only a dynasty league counts the seasons after it."
 
 
 def _later_values(
@@ -1513,7 +1504,9 @@ def team_matchup(  # noqa: PLR0911 - one return for each reason there is no chan
     kicked_off = _all_kicked_off(context)
     # A week whose every game has kicked off is left to Sleeper, unless a round needs it.
     to_skip = kicked_off and not locked
-    if to_skip and not in_playoffs(league, context.week):
+    # A league without playoffs is never in them, and its season is over after its last week.
+    over = context.week > last_week(league.settings)
+    if to_skip and not in_playoffs(league, context.week) and not over:
         # Before the playoffs no lineup is idle by start/sit's rule and no round lasts two
         # weeks, so nothing more is read.
         return TeamMatchup(entry, skipped=matchup_report.LOCKED)

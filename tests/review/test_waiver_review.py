@@ -23,7 +23,7 @@ from sportstools.review.waiver_review import (
 from sportstools.review.waivers import Pickup
 from sportstools.sleeper.lineup import fetch_leagues, fetch_lineups
 from sportstools.sleeper.models import League, Matchup, Transaction
-from tests.fakes import LEAGUE_ID, FakeSleeper, league_json
+from tests.fakes import LEAGUE_ID, USER_ID, FakeSleeper, league_json
 from tests.review.trade_builders import millis, transaction_json, transactions_path
 from tests.review.waiver_builders import (
     CLAIM_ID,
@@ -369,6 +369,61 @@ def test_a_move_with_no_week_since_is_listed_ungraded(sleeper: FakeSleeper) -> N
     (back,) = last.adds
     assert back.since is not None
     assert (back.since.points, back.outscored_by) == (0.0, 0)
+
+
+def test_no_week_after_the_league_s_last_is_graded(sleeper: FakeSleeper) -> None:
+    # Four teams play two rounds, so the playoffs of weeks 12 and 13 end in week 13.
+    ends = {"playoff_week_start": 12, "playoff_teams": 4}
+    league = league_json(settings=league_json()["settings"] | ends)
+    sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"][0] = league
+    sleeper.routes[f"/league/{LEAGUE_ID}"] = league
+    # A move of the owner's and a rival's claim, listed under week 14, after the last week.
+    late = move_json(transaction_id="610000000000000009", leg=14)
+    rival = rival_claim_json(transaction_id="610000000000000019", leg=14, adds={"201": 2})
+    sleeper.routes[transactions_path(14)] = [late, rival]
+
+    report = review(sleeper)
+
+    # The other league counts every finished week, so the review is headed with them all.
+    assert list(report.weeks) == list(range(1, 15))
+    team = report.teams[0]
+    assert team.last_week == 13
+    claim, move, failed = team.moves
+    assert claim.weeks == tuple(range(3, 14))
+    assert move.weeks == tuple(range(6, 14))
+    assert failed.weeks == tuple(range(9, 14))
+    (reserve,) = claim.adds
+    assert reserve.since is not None
+    assert reserve.since.games == 11
+    # The claims listed after the last week are not among the league's.
+    assert [(won.name, won.bid) for won in team.claims] == [
+        ("Sore Catcher", 35),
+        ("Deep Reserve", 15),
+    ]
+    read = [path for path in sleeper.requests if path.startswith(f"/league/{LEAGUE_ID}/")]
+    assert transactions_path(14) not in read
+    assert f"/league/{LEAGUE_ID}/matchups/14" not in read
+
+
+def test_a_review_of_leagues_that_all_ended_is_headed_with_their_weeks(
+    sleeper: FakeSleeper,
+) -> None:
+    """Both leagues' playoffs of weeks 12 and 13 end in week 13, before the last finished
+    week, so no league's last week comes before the review's."""
+    for league in sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"]:
+        league["settings"] = league["settings"] | {"playoff_week_start": 12, "playoff_teams": 4}
+
+    report = review(sleeper)
+
+    assert list(report.weeks) == list(range(1, 14))
+    team = report.teams[0]
+    assert team.last_week is None
+    claim, move, failed = team.moves
+    assert (claim.weeks, move.weeks, failed.weeks) == (
+        tuple(range(3, 14)),
+        tuple(range(6, 14)),
+        tuple(range(9, 14)),
+    )
 
 
 def test_the_summary_adds_the_leagues_moves_up(sleeper: FakeSleeper) -> None:

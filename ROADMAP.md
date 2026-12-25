@@ -1566,6 +1566,45 @@ the line that they may not be open yet, where nothing shows whether it takes add
 `waivers --html` between seasons the answer `start-sit --html` gets, since that page has the
 start/sit calls.
 
+On 2026-12-24 the owner said that "week 18 generally never counts". The same day Claude told the
+owner, without asking, of two places where it still did, and that both would be fixed: a league
+without playoffs counted week 18 as one of its weeks, and the reviews graded week 18 and any
+week after a league's last. Both were fixed on 2026-12-25
+([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)). How they were fixed was
+Claude's choice:
+
+- A league's last week is the last week of its playoffs, from its settings, or week 17 where they
+  do not say, as in a league without playoffs, which Sleeper gives 0 or nothing as the week its
+  playoffs start (`last_week` in `lineup/playoffs.py`). The same rule covers a league whose
+  settings give the week its playoffs start but not how many teams play in them, which Claude
+  added to the fix: its last week is not known, and week 17 is taken as it. Week 17 was already
+  the last week the waiver targets counted to there. From the week after it, the start/sit
+  calls, the alerts, the matchups and the digest say that the league's season is over, the
+  matchups once the week's games have kicked off too, its values and trades count
+  only later seasons in a dynasty league and nothing in any other, and `waivers` says moves are
+  closed until the renewed league opens them. Until then such a league's week 18 was counted as
+  a week still to play: values, waiver targets and bids, start/sit calls, alerts and the chance
+  to win its matchup.
+- The reviews grade each league on its own weeks up to its last: the lineups, the draft, the
+  trades and the waiver moves. They read no matchup or transaction Sleeper lists under a later
+  week, so a claim Sleeper lists after the last week is not among the league's claims. Until
+  then they graded every finished NFL week, week 18 and the weeks after a league's playoffs
+  among them, in a league whose playoffs end in week 16 or earlier too. A review is headed with
+  the weeks that count in at least one league, and in the draft, trade and waiver reviews a
+  league whose last week comes before the review's last says from when nothing is graded in
+  it. `review --week` and the Review page say
+  why a week after a league's last has nothing to review, and the page lists a league's weeks
+  only up to its last.
+- Left as they were: a dynasty league's values after its last week, which go on counting the
+  NFL's games to week 17, as the owner chose on 2026-12-24 ("Decisions"); the NFL's weeks that
+  the backtests and the week-1 history read; a league whose settings put its final in week 18,
+  which counts that week as its settings say; the week pickers of the weekly pages, which list
+  every NFL week with games still to come, on one league's page too, a week after the league's
+  last saying that its season is over, so that nothing is counted in it; and a league Sleeper
+  lists as complete before its last week, such as one that cuts a team each week and is down to
+  its winner, which `waivers` calls over from then, as before, while the other commands and the
+  reviews count its weeks up to its last, as they now count every league's.
+
 The Settings page's own install button did not show that evening, though Chrome offered the
 install from the address bar ([#69](https://github.com/JustinGOrefice/SportsTools/issues/69)).
 What held it back that evening was not pinned down. Chrome's rule that held a page's offer
@@ -5003,6 +5042,11 @@ bid listed under that week is missing until it is over; how the prices moved ove
 differ by team; and any use of them in the bid `waivers` suggests, which still comes from the
 points a pickup adds and the budgets left.
 
+Since 2026-12-25 no review grades a week after a league's last, the last week of its playoffs or
+week 17 where its settings do not say, so week 18 is graded in no league whose playoffs end
+before it, and a claim listed after the last week is not among the league's. Until then the
+reviews graded every finished NFL week. Phase 4 records it under the end of the season.
+
 A further feature, asked for by the owner on 2026-12-11 and built on 2026-12-24, as the next
 part records:
 
@@ -5168,7 +5212,8 @@ Values and trades between seasons were built on 2026-12-23
 had none after week 18:
 
 - They count only the seasons after the one just played, from the week after the league's last
-  week of playoffs, or after week 18 where its settings do not say when that is. They end once
+  week of playoffs, or after week 18 where its settings do not say when that is (since
+  2026-12-25 from week 18, as Phase 4 records under the end of the season). They end once
   the next season's week 1 is the week looked at, for the leagues renewed by then. A dynasty
   league not renewed yet is still read as its season left it. A renewed one is read as the new
   league, where its trades are made from then on. That takes it that Sleeper carries the rosters
@@ -5478,7 +5523,7 @@ owner. Merged is not deployed: Phase 4 records what went to the server.
 | [#7](https://github.com/JustinGOrefice/SportsTools/issues/7) | The odds client and maths, promotion entry and its form, a valuation for each kind and the optimizer (#17, #20, #166); Pennsylvania's markets only (#111, #186); a boost for a sport other than the NFL says why no same-game parlay is listed (#204); Early Win on NBA moneylines (#216); same-game parlays of college games (#219, #246) and of NBA games (#236, #245); a recommended bet logged from the page (#239) | The real API's error format, seen only when a real error comes; the promotion kinds of #190 and #223 | As for #188, #190 and #223 |
 | [#10](https://github.com/JustinGOrefice/SportsTools/issues/10) | Lineup alerts (#40, #60), the chance to win a matchup and the playoff odds (#56, #57, #61, #62, #63, #64, #67, #87), the exposure view (#58, #59) and the trade analyzer (#147, #177), which counts injury cover since #263 | The draft assistant, for August 2027; the daily fantasy optimizer, once the CSV exchange and Pennsylvania's contest rules are confirmed (#11); Yahoo leagues through its documented API, as ESPN's is undocumented; a weekly brief written with the Claude API, whose terms are to be read first | Prop lines as projection input need a paid plan of The Odds API, since checking them needs past props, which only paid plans have ("Decisions", 2026-12-24); whether the weekly digest (#201) makes the written brief not needed |
 | [#11](https://github.com/JustinGOrefice/SportsTools/issues/11) | Sleeper's, The Odds API's and the books' Pennsylvania terms, the projection licences, the notice, the login, the tax rules and the log's fields (#12, #15, #17, #22, #44, #146, #181); the official text of 58 Pa. Code §§ 1401a.7 and 1408a.4 ("Pennsylvania's sports wagering regulations") | Pennsylvania's fantasy contest rules and the sites' rules on CSV files, before the daily fantasy optimizer; the yearly re-read before each season, which now takes in CollegeBasketballData's, CollegeFootballData's, Bet Better's and SportsDataverse's terms and the two sections of the Pennsylvania Code, and each August the Gaming Control Board's records on college player props (#188) | Where to track the yearly re-read, since a yearly box cannot stay ticked |
-| [#75](https://github.com/JustinGOrefice/SportsTools/issues/75) | A season with no statistics yet, which loads from the season before, with a test of each weekly command, the reviews, the pages and the alert and digest watches in week 1 (#231); the end of the season, where each of them says that it is over and points to its review, and looks at week 1 of the next one once its schedule is out (#232); opening night, where last season's games stand in until the new season has statistics, with a note in each report saying so (#237); a dynasty league's values and trades between seasons (#238); waivers in week 18, which suggest only stashes for later seasons, and those only in a dynasty league, once a league's playoffs are over (#241), which once a dynasty league's championship is over follow Sleeper's rules for the offseason instead, with stashes listed in the renewed league once it allows moves (#285); the moved teams' old names mapped, and a spread setting for a full point a catch (#280) | A try on the 2027 schedule and its game lines, and `scripts/week_one_spread.py` again once its regular season is played: how far week 1's projections miss was measured on 2026-12-24 (#247), and its confidence figures need no change; a week-1 adjustment for players on a new team, tight ends and running backs, which the owner chose on 2026-12-23 to measure after #75's lines, and which Claude took as no longer waiting for them once they were shelved; and fitting the usage model's settings again with a script kept in the repository, which the owner chose on 2026-12-24 to do after #75, and which Claude took as no longer waiting for the lines either ("Decisions"); and waiting for every final game's statistics before a finished week is graded, which the owner chose on 2026-12-24 (Phase 2, "Decisions") | Box 2, what week 1 rests on: the owner chose betting lines on 2026-12-21 and said yes to a plan for them on 2026-12-23, then chose no paid plan of The Odds API on 2026-12-24. The free plan cannot give the data they need to work, so they are shelved and none of them is merged. Week 1 rests on last season's games, with a note ("Decisions") |
+| [#75](https://github.com/JustinGOrefice/SportsTools/issues/75) | A season with no statistics yet, which loads from the season before, with a test of each weekly command, the reviews, the pages and the alert and digest watches in week 1 (#231); the end of the season, where each of them says that it is over and points to its review, and looks at week 1 of the next one once its schedule is out (#232); opening night, where last season's games stand in until the new season has statistics, with a note in each report saying so (#237); a dynasty league's values and trades between seasons (#238); waivers in week 18, which suggest only stashes for later seasons, and those only in a dynasty league, once a league's playoffs are over (#241), which once a dynasty league's championship is over follow Sleeper's rules for the offseason instead, with stashes listed in the renewed league once it allows moves (#285); the moved teams' old names mapped, and a spread setting for a full point a catch (#280); week 18 counted in no league whose settings do not put its playoffs in it, a league without playoffs taking week 17 as its last, and no week after a league's last graded in the reviews | A try on the 2027 schedule and its game lines, and `scripts/week_one_spread.py` again once its regular season is played: how far week 1's projections miss was measured on 2026-12-24 (#247), and its confidence figures need no change; a week-1 adjustment for players on a new team, tight ends and running backs, which the owner chose on 2026-12-23 to measure after #75's lines, and which Claude took as no longer waiting for them once they were shelved; and fitting the usage model's settings again with a script kept in the repository, which the owner chose on 2026-12-24 to do after #75, and which Claude took as no longer waiting for the lines either ("Decisions"); and waiting for every final game's statistics before a finished week is graded, which the owner chose on 2026-12-24 (Phase 2, "Decisions") | Box 2, what week 1 rests on: the owner chose betting lines on 2026-12-21 and said yes to a plan for them on 2026-12-23, then chose no paid plan of The Odds API on 2026-12-24. The free plan cannot give the data they need to work, so they are shelved and none of them is merged. Week 1 rests on last season's games, with a note ("Decisions") |
 | [#76](https://github.com/JustinGOrefice/SportsTools/issues/76) | A two-week playoff round (#87), its score so far and projected total (#106), kept in view in both weeks (#198), start/sit's words for a team without a playoff game (#211), the game against the median and best-ball leagues (#251), and a best-ball league's game against the median (#269) | A check against past seasons, which needs opponents in the backtest; a run of the round's lines against the owner's leagues | Nothing |
 | [#77](https://github.com/JustinGOrefice/SportsTools/issues/77) | Sleeper's documentation read: it names no tiebreaker, division or seeding, so points stay the only tiebreaker and a league with divisions stays left out, with its reason (#205). The owner struck seeding a league with divisions from the issue on 2026-12-22, since nothing documents it | A check of a league that plays a median game against Sleeper's standings, once one is at hand: none of the owner's leagues plays one | Whether to wait for such a league or look for one sooner |
 | [#83](https://github.com/JustinGOrefice/SportsTools/issues/83) | The one-sided prop estimate measured again and held to 20 points from the main line (#109, #112); what the logged bonus bets returned and were worth at the close, with counts and margins (#206), and each one's own closing line in the same terms (#233); odds past -100,000 or +100,000 refused as a typo where a bet is entered, a bet at absurd odds read in every view, and no bet past those odds recommended (#282) | Nothing to build | Parked: the owner chose on 2026-12-23 to keep the 70% until they say that the log holds enough bonus bets. What counts as enough is not settled |
@@ -6522,12 +6567,13 @@ Settled by the owner on 2026-12-24:
 | Fitting the usage model's settings again | With a script kept in the repository, fitted on 2013 to 2019 and tested on 2020 to 2026, changing a setting only if it does better on the seasons it was not fitted on. It was to follow #75's lines; with them shelved, Claude took it as no longer waiting for them |
 | A spread setting of its own for a full point a catch | A separate setting for full-point scoring. Claude had recommended keeping one setting for every scoring |
 | A dynasty league's values after its last week ([#1](https://github.com/JustinGOrefice/SportsTools/issues/1)) | Kept as they are: a league whose last week is 16 or earlier goes on moving later-season values as the NFL's weeks to 17 count, then holds from week 18, and one that ends in week 17 already holds. Claude had recommended keeping them, against holding them from the week after the league's last |
+| Week 18 ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)) | "Week 18 generally never counts", in the owner's words. Claude told the owner the same day, without asking, that a league without playoffs and the reviews still counted it, and fixed both on 2026-12-25: such a league takes week 17 as its last, and no review grades a week after a league's last. How was Claude's choice |
 | Grading a finished week | Wait for every final game's statistics: look again every 5 minutes once nflreadpy's copy of a day is past, grade anyway after 3 days naming the game left out, and never say a player did not play when Sleeper gave him points. Claude recommended it; the 3 days are Claude's. Left: none of it is built |
 
 Phase 2 has what week 1's projections rest on, Phase 4 the waivers in week 18 that the second
-replaces, Phase 7 the usage model's settings and its spreads, and README's "Between seasons"
-the dynasty values after a league's last week. "Open issues on 2026-12-25" lists the refit and
-the grading of a finished week as left, under #75.
+replaces and the fix for week 18, Phase 7 the usage model's settings and its spreads, and
+README's "Between seasons" the dynasty values after a league's last week. "Open issues on
+2026-12-25" lists the refit and the grading of a finished week as left, under #75.
 
 Still open:
 

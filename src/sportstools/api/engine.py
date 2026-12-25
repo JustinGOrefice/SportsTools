@@ -77,6 +77,7 @@ from sportstools.config import Settings
 from sportstools.exposure.tally import Exposure
 from sportstools.lineup.alerts import AlertReport
 from sportstools.lineup.matchup_report import MatchupReport
+from sportstools.lineup.playoffs import last_week
 from sportstools.lineup.playoffs_report import PlayoffsReport
 from sportstools.lineup.report import Report
 from sportstools.odds import KeptPrices, OddsNotKeptError, OddsSource, TheOddsApiClient
@@ -111,7 +112,7 @@ from sportstools.promos.report import log_values, pair_name, same_game_note
 from sportstools.promos.same_game import SameGameCheck
 from sportstools.review import report as review_report
 from sportstools.review.draft_review import DraftsReview, Results, review_drafts, rookie_years
-from sportstools.review.season import Past, SeasonReview, past_weeks, review_season
+from sportstools.review.season import Past, SeasonReview, after_last, past_weeks, review_season
 from sportstools.review.today import LeagueWorths
 from sportstools.review.trade_review import TradesReview, review_trades
 from sportstools.review.waiver_review import WaiversReview, review_waivers
@@ -622,7 +623,8 @@ class Engine:
 
         It is what `sportstools review` prints for that league, for the season asked for or
         the current one. Only the league reviewed is read: the season's first one, unless
-        `league_id` names another of the user's leagues in it.
+        `league_id` names another of the user's leagues in it. Its weeks to choose from end
+        with its last week, after which none counts.
         """
         username = self._username()
         with self._lock, self._clients(refresh) as client:
@@ -632,13 +634,17 @@ class Engine:
             league = next((found for found in leagues if found.league_id == league_id), leagues[0])
             source = self.settings.projection_source
             past = past_weeks(self._projector(year).dataset, year, source, week)
-            empty = SeasonReview(year, past.weeks, source, [])
-            finished = list(past.finished)
+            own = past.of(league)
+            empty = SeasonReview(year, own.weeks, source, [])
+            finished = list(own.finished)
             if not past.finished:
                 message = sentence(review_report.nothing_finished(past))
                 return LineupsReview(empty, seasons, finished, week, leagues, league, message)
             if week is not None and not past.weeks:
                 message = sentence(review_report.not_finished(year, week))
+                return LineupsReview(empty, seasons, finished, week, leagues, league, message)
+            if week is not None and not own.weeks:
+                message = after_last(week, last_week(league.settings))
                 return LineupsReview(empty, seasons, finished, week, leagues, league, message)
             lineups = fetch_lineups(client, user, [league])
             return LineupsReview(

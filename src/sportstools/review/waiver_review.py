@@ -8,7 +8,8 @@ lists leave out the reserve and taxi lists, so a player stashed there is found f
 later week he is listed again, with no claim or free-agent move putting him there.
 nflverse's statistics give what a player scored wherever he played, under the league's
 own rules. The transactions list the other teams' claims too, so a league with a waiver
-budget also shows what each of its claims went for.
+budget also shows what each of its claims went for. No week after a league's last counts in
+it, and no move or claim Sleeper lists under one.
 
 The command line calls this, and the web service can call the same function.
 """
@@ -19,7 +20,7 @@ from dataclasses import dataclass, field, replace
 from sportstools.review.claims import WonClaim, winning_claim, won_claims
 from sportstools.review.draft import Outcome
 from sportstools.review.draft_review import Results, season_outcomes
-from sportstools.review.season import NO_TEAM
+from sportstools.review.season import NO_TEAM, ended_before
 from sportstools.review.trade_review import (
     LeagueWeeks,
     describe,
@@ -56,6 +57,9 @@ class TeamWaivers:
     # The last week the team was in, when the league then put it out. Nothing later is
     # graded.
     out_after: int | None = None
+    # The league's last week, when the review grades later weeks in another league. Nothing
+    # after it is graded here.
+    last_week: int | None = None
 
 
 @dataclass(frozen=True)
@@ -223,11 +227,14 @@ def review_team(
     players: Mapping[str, Player],
     results: Results,
 ) -> TeamWaivers:
-    """The owner's waiver claims and free-agent moves in one league, and what its claims cost.
+    """The owner's waiver claims and free-agent moves in one league, and what its claims cost,
+    graded on the weeks of `results` to the league's last.
 
     A league whose teams made claims with a bid is reviewed without a move of the owner's.
     """
     league = entry.league
+    ended = ended_before(league, results.weeks)
+    results = results.of(league)
     rosters = client.rosters(league.league_id)
     roster = find_roster(rosters, user.user_id)
     if entry.lineup is None or roster is None:
@@ -245,7 +252,12 @@ def review_team(
     if not found:
         # Nothing to grade, so the matchups are not read.
         return TeamWaivers(
-            entry, roster.roster_id, names=names, summary=summarize(()), claims=claims
+            entry,
+            roster.roster_id,
+            names=names,
+            summary=summarize(()),
+            claims=claims,
+            last_week=ended,
         )
     lineups = LeagueWeeks(
         league, {week: client.matchups(league.league_id, week) for week in results.weeks}
@@ -261,6 +273,7 @@ def review_team(
         summarize(moves),
         claims,
         out_after=context.out_after,
+        last_week=ended,
     )
 
 
@@ -269,8 +282,10 @@ def review_waivers(
 ) -> WaiversReview:
     """Review the players the owner's team picked up and dropped in each league.
 
-    With no finished week to grade them on, no move is reviewed.
+    Each league's are graded to its last week, and the review is headed with the weeks that
+    count in at least one league. With no finished week to grade them on, no move is reviewed.
     """
+    results = results.counted(entry.league for entry in lineups)
     if not results.weeks:
         return WaiversReview(results.season, results.weeks, [])
     players = client.players()

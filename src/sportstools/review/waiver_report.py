@@ -10,7 +10,7 @@ from collections.abc import Mapping
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.review import claim_report
 from sportstools.review.draft import Outcome
-from sportstools.review.report import amount, counted, graded_line
+from sportstools.review.report import amount, counted, ended_line, graded_line
 from sportstools.review.trade_report import joined, nothing_to_grade, out_line, possessive, team
 from sportstools.review.waiver_review import NO_MOVES, TeamWaivers, WaiversReview
 from sportstools.review.waivers import Dropped, Move, Pickup, WaiversSummary
@@ -243,10 +243,13 @@ def hindsight_line(compared: int, unbeaten: int) -> str:
     )
 
 
-def team_lines(summary: WaiversSummary, out_after: int | None) -> list[str]:
-    """A league's moves in a few sentences, and from when nothing is graded."""
-    out = out_line(out_after)
-    return [*summary_lines(summary, out_after), *([out] if out else [])]
+def team_lines(
+    summary: WaiversSummary, out_after: int | None, last_week: int | None = None
+) -> list[str]:
+    """A league's moves in a few sentences, and from when nothing is graded. `last_week` is
+    the league's last week, when the review grades later weeks in another league."""
+    found = (out_line(out_after), ended_line(last_week))
+    return [*summary_lines(summary, out_after), *(line for line in found if line)]
 
 
 def _text_team(waivers: TeamWaivers) -> str:
@@ -255,7 +258,8 @@ def _text_team(waivers: TeamWaivers) -> str:
     lines = [f"{entry.league.name} ({entry.league.season}){name}"]
     if waivers.skipped is not None or waivers.summary is None or waivers.roster is None:
         return "\n".join([*lines, f"  {waivers.skipped or ''}"])
-    lines += [f"  {line}" for line in team_lines(waivers.summary, waivers.out_after)]
+    summary = team_lines(waivers.summary, waivers.out_after, waivers.last_week)
+    lines += [f"  {line}" for line in summary]
     claims = claim_report.text_lines(waivers.claims, waivers.roster, waivers.names)
     if claims:
         lines += ["", *claims]

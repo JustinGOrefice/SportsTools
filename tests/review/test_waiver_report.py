@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 
 from sportstools.review.draft import Outcome
+from sportstools.review.layout import waivers_layout
 from sportstools.review.waiver_report import (
     HEADER,
     KEEPER_NOTE,
@@ -316,6 +317,22 @@ def test_a_team_the_league_put_out_says_so() -> None:
         "\n  Sleeper shows your team without players from week 8 on, so nothing after week 7 "
         "is graded.\n\n  Week 6 waiver claim"
     ) in text
+
+
+def test_a_league_whose_last_week_came_first_says_from_when_nothing_is_graded() -> None:
+    mine = TeamWaivers(entry(), 1, (move(BACK),), NAMES, summary(), last_week=13)
+    report = WaiversReview(2026, list(range(1, 15)), [mine])
+
+    text = render_text(report)
+
+    assert (
+        "\n  This league's last week was week 13, so nothing after it is graded here.\n\n"
+        "  Week 6 waiver claim"
+    ) in text
+    (team,) = waivers_layout(report).teams
+    assert team.summary[-1] == (
+        "This league's last week was week 13, so nothing after it is graded here."
+    )
 
 
 def test_a_keeper_league_gets_its_note() -> None:
