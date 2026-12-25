@@ -703,8 +703,8 @@ little more than shown:
   before; 50 made-up searches with the bound and without it found the same moves.
 - `scripts/cover_chance.py` checks that two absences are unrelated. Of the pairs of
   starters looked at in the same later week from 2021 to 2025, the chances fitted on 2013
-  to 2020, squared, expected 30,499 to have both missed it, and 27,873 did: 9% fewer,
-  about what the 3% fewer single absences give squared.
+  to 2020, squared, expected 30,499 to have both missed it, and 27,873 did: 9% fewer, a
+  little more than the 6% fewer that the 3% fewer single absences give squared.
 - For a pickup who would only sit, the percentage still takes each absence alone.
 - The trade analyzer (#262) counts the pairs too, through `lineups_without`, `week_cover`
   and `expected_loss` in `waivers/targets.py`.
@@ -4011,7 +4011,8 @@ with today's code with the old names and the new:
   repository, fitting on 2013 to 2019 and testing on 2020 to 2026, and change a setting only
   if it does better on the seasons it was not fitted on. Later that day the owner chose no
   paid plan for #75, so its betting lines are shelved, and Claude took the refit as no longer
-  waiting for #75.
+  waiting for #75. The refit is left: no script for it is in the repository yet, and #75
+  tracks it.
 - The figures above from replays of 2013 to 2019, and of 2020 with 2019's games as history,
   were run without those players. The backtest's own figures behind the two spread settings
   were run again under both names, each source with its own setting in place, the default
@@ -4079,7 +4080,7 @@ with today's code with the old names and the new:
   teams in its schedules, so in the seasons before each moved these teams' starters had no
   later games, and none of theirs was counted. It now puts both in today's names through
   `TEAM_NAMES`. Run again on the kept files for 2012 to 2025, the later games in the fit on
-  2012 to 2020 went from 60,394 to 63,973. The 2021 to 2025 seasons it checks the fit on use
+  2013 to 2020 (2012's snap counts have no rows) went from 60,394 to 63,973. The 2021 to 2025 seasons it checks the fit on use
   today's names, so their counts are the same, but the chances fitted on the seasons before
   now expect 5,173 of their later games to be missed, where they expected 5,186, and 5,001
   were; and 30,499 pairs of starters to both miss the same week, where they expected 30,652,
@@ -4097,14 +4098,16 @@ with today's code with the old names and the new:
   0.104 to 0.103 and fourteen from 0.122 to 0.123. `KICKER_MISS_CHANCES` and the kickers'
   figures in Phase 3 are the new ones.
 - `scripts/week_one_spread.py` reads nflverse through `load_dataset`, so it now counts these
-  teams' players, but its run on 2026-12-24, in Phase 2, did not. Its measure of the players,
-  taken again from the replays above, gives Phase 2's figures with the old names. With the
-  new, each week's figure against the later weeks' moved by 0.01 or less for both sources
+  teams' players, but its run on 2026-12-24 did not. Its measure of the players, taken again
+  from the replays above, of 2013 to 2026, gives that run's figures with the old names. Phase
+  2 now gives the run from 2014 (week 1 is measured from the first season whose season before
+  has snap counts), which was not taken again with the new names. With the new, over 2013 to
+  2026, each week's figure against the later weeks' moved by 0.01 or less for both sources
   under each scoring, and every range that held 1 still does: week 1 is 0.99 to 1.04 and
   week 2 0.99 to 1.00, where they were 0.99 to 1.03 and 0.98 to 1.00, and week 3 is as it
   was. With the usage model under half-point scoring, week 1 has 3,043 players in place of
   2,943, at 1.026 (0.982 to 1.075) in place of 1.024 (0.981 to 1.073). Its start/sit calls
-  were not graded again, so Phase 2's table is left as it was run.
+  were not graded again, so Phase 2's table is left as it was run from 2014.
 
 #### A spread setting for a full point a catch
 
@@ -4112,8 +4115,10 @@ The replays above put the usage model's range with a full point for each recepti
 its setting, 0.99. Asked on 2026-12-24 whether full-point scoring should have a setting of its
 own, the owner answered A, to add one. Claude had recommended B, keeping one setting and
 looking again if a league of the owner's moved to a full point, since none of the owner's
-leagues scores one. Later that day the owner said that a feature is not dropped because none
-of his current leagues uses it.
+leagues scores a full point a catch. One of them gives tight ends half a point more, which
+brings theirs to a full point, so in the owner's leagues the setting changes only those tight
+ends' spreads. Later that day, answering another question, the owner said that a feature is
+not dropped because none of the owner's current leagues uses it.
 
 - `MODEL_FULL_POINT_SPREAD_SCALE` in `src/sportstools/projections/spread.py` is 1.03: the
   setting that fitted best in the replays above with the new names and a full point for each

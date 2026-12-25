@@ -2838,8 +2838,9 @@ Projections against results, for players projected for 5 points or more
   `MODEL_FULL_POINT_SPREAD_SCALE`, 1.03: its best fit with a full point for each reception
   over 2013 to 2026 with those players counted, with 0.995 to 1.064 fitting about as well.
   The owner chose on 2026-12-24 to add it. Claude had recommended keeping one setting,
-  since none of the owner's leagues scores a full point, and the owner then said that a
-  feature is not dropped because none of his leagues uses it. A player whose catch scores
+  since none of the owner's leagues scores a full point a catch; one gives tight ends half
+  a point more, which brings theirs to a full point, so there the setting changes only those
+  tight ends' spreads. A player whose catch scores
   half a point or less in your league, counting any bonus for his position's catches, gets
   0.99, and one whose catch scores a full point or more gets 1.03, so a tight end whose
   premium brings his catch to a full point gets 1.03 in a half-point league. Applying it
