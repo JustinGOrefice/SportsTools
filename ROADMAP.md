@@ -1591,6 +1591,54 @@ tell a dynasty team with no players that it has none, as any other team with non
 checked against a real league: whether a renewed keeper league lists last season's rosters
 before its draft. If it lists them empty, the team is told it has no players, as before.
 
+The check also took a draft with no date set as closing adds, though Sleeper's help page
+ties its pre-draft setting to a scheduled draft
+([#293](https://github.com/JustinGOrefice/SportsTools/issues/293)). On 2026-12-25 Claude read
+Sleeper's help pages and docs.sleeper.com for what "scheduled" means there, and for whether
+a league's moves are open before its draft has a date. "Waivers for the offseason" says
+"During the offseason, only Custom Daily Waivers apply." and "If your rookie/supplemental
+draft has already been scheduled for the upcoming season, you'll also need to enable Allow
+Moves Pre-Draft in order for teams to continue making transactions." Three pages speak of a
+scheduled draft as one with a date and time set: "How do I change the draft date/time?" is
+about "the date and time of your scheduled draft", "How do I set a keeper deadline date?"
+says "You will need to set your draft date and time first", and "Can I set pre-draft
+rankings?" asks for "a pending draft with a draft order setup and date/time scheduled". "Can I
+trade during a draft?" says "Once any draft begins, all rosters become locked. This means that
+you're not able to add or drop any players." No page says in so many words that adds are
+offered before a draft has a date: the pre-draft setting is needed once the draft is
+scheduled, "in order for teams to continue making transactions". docs.sleeper.com shows
+`start_time` only with an example value, 1515700800000, in each of its draft calls, and does
+not say what it holds before a date is set or whether it can be null. Claude took the help
+pages to settle the rule: until a draft has a date, only the league's daily waiver settings
+apply. That follows the owner's answer A of 2026-12-24 above, that stashes are listed once the
+renewed league allows moves. Now:
+
+- While a draft of the new season is under way, as Sleeper lists it, `waivers` and the
+  Waivers tab suggest no move in any league, and say that adds open after the draft. Before
+  #293 a league whose `offseason_adds` was not 0 got its moves, with the line that they may
+  have to wait for the draft.
+- Before a draft that has a date, a league whose `offseason_adds` is 0 gets no move, and one
+  with any other value gets its moves with the line that they may have to wait, as before.
+- Before a draft with no date, every league gets its moves, stashes in a dynasty league
+  between seasons and pickups otherwise, with a line that the draft has no date set yet, that
+  until it has one Sleeper's help pages say only the league's daily waiver settings apply,
+  which its API does not document, and that the moves may not be open yet.
+
+A draft's date is read from its `start_time`. What Sleeper sends for a draft with no date has
+not been seen: if it sends a start time all the same, the draft is read as having a date, as
+every draft was read before. A draft that is not complete and is not listed as `drafting` is
+read by its start time, whatever its status. The checks the issue's second step lists need the
+owner's machine or account, and were not made: a drafts answer in the kept cache stored before
+a date was set, and at the next renewal the renewed league's drafts answer and transactions
+before a date is set, and whether the Sleeper app offers an add then. Whether the owner's
+dynasty league's drafts had a date for the whole of each time it took no add is not recorded,
+so its history does not show whether adds were open before a date. Claude chose these details:
+taking the help pages to settle the rule; reading `start_time` as the draft's date, with a
+start time of 0 read as none; reading Sleeper's status `drafting`, which docs.sleeper.com lists
+only among a league's statuses, as a draft under way; suggesting no move while a draft is under
+way in every league, which the issue did not ask for, from the help page on trading during a
+draft; and the wording of the new line.
+
 On 2026-12-24 the owner said that "week 18 generally never counts". The same day Claude told the
 owner, without asking, of two places where it still did, and that both would be fixed: a league
 without playoffs counted week 18 as one of its weeks, and the reviews graded week 18 and any
@@ -6684,6 +6732,13 @@ When to move a service off its free tier:
   read on 2026-12-21, and
   [How does FAAB bidding work?](https://support.sleeper.com/en/articles/1876040-how-does-faab-bidding-work),
   from its fantasy football help, read on 2026-12-24
+- Sleeper's help pages
+  [Waivers for the Offseason](https://support.sleeper.com/en/articles/3978678-waivers-for-the-offseason),
+  [How do I change the draft date/time?](https://support.sleeper.com/en/articles/3204540-how-do-i-change-the-draft-date-time),
+  [How do I set a keeper deadline date?](https://support.sleeper.com/en/articles/4031926-how-do-i-set-a-keeper-deadline-date),
+  [Can I set pre-draft rankings?](https://support.sleeper.com/en/articles/4268342-can-i-set-pre-draft-rankings),
+  and [Can I trade during a draft?](https://support.sleeper.com/en/articles/4027030-can-i-trade-during-a-draft),
+  read on 2026-12-25 for [#293](https://github.com/JustinGOrefice/SportsTools/issues/293)
 - The Odds API's [outrights release notes](https://the-odds-api.com/releases/outrights.html)
 
 Data for other sports and Early Win, read on 2026-12-21:

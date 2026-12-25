@@ -91,7 +91,8 @@ def closed(over: str, following: int, *, championship: bool = True) -> str:
 
 def after_draft(season: str) -> str:
     """Why a league renewed for `season`, such as a dynasty or keeper league, suggests no move
-    before its draft."""
+    before its draft is over: one under way, or one with a date in a league whose settings are
+    those of the leagues seen to take no add before it."""
     return (
         f"No move is suggested yet: adds open after the league's {season} draft, which is not over."
     )
@@ -99,11 +100,24 @@ def after_draft(season: str) -> str:
 
 def may_wait(season: str) -> str:
     """Why the moves of a league renewed for `season`, such as a dynasty or keeper league, may
-    have to wait for its draft, when its settings are not those of the leagues seen to take no
-    add before it."""
+    have to wait for its draft, which has a date, when its settings are not those of the
+    leagues seen to take no add before it."""
     return (
         f"The league's {season} draft is not over, and Sleeper does not document whether this "
         "league takes adds before it, so these moves may have to wait for it."
+    )
+
+
+def no_date(season: str) -> str:
+    """Why the moves of a league renewed for `season`, such as a dynasty or keeper league, may
+    not be open yet, when its draft of that season has no date set: Sleeper's help pages say
+    that moves before a draft need a setting of the league's only once the draft is scheduled,
+    and that between seasons only its daily waiver settings apply, which its API does not
+    document."""
+    return (
+        f"The league's {season} draft has no date set yet, and until it has one Sleeper's help "
+        "pages say only the league's daily waiver settings apply, which its API does not "
+        "document, so these moves may not be open yet."
     )
 
 
