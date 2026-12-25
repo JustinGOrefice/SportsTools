@@ -4657,7 +4657,9 @@ not dropped because none of the owner's current leagues uses it.
     above) applies to this setting, and that doing better means a log loss lower by more than
     its margin. Read that way, the rule does not keep the 2013 to 2019 fit, and it would put
     the value back to 0.99, every other player's setting. That is in effect the one setting for
-    every scoring that Claude recommended on 2026-12-24 and the owner chose against. So
+    every scoring that Claude recommended on 2026-12-24 and the owner chose against. Read
+    against the setting in place instead, moving it to 0.99 is a change that does no better
+    either, by 0.000018 ± 0.000164, and the rule would keep 1.03. So
     `MODEL_FULL_POINT_SPREAD_SCALE` is left at 1.03, and its value waits for the owner's
     decision: keep 1.03, set it to the 2013 to 2019 fit, 1.04, or set it to 0.99.
 
