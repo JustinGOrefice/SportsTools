@@ -1755,8 +1755,8 @@ first part is described here, from 2026-12-25. Each choice in it is Claude's:
   as complete, a team is in it while it has a player on any of its lists, the reserve and taxi
   lists included, and a team with none has been cut (`in_league` and `is_cut` in
   `lineup/guillotine.py`). The rosters are not counted before the draft, when no team has
-  players, nor once the league is complete, when Sleeper was seen to show the cut teams'
-  players again (above).
+  players, nor once the league is complete, after which Sleeper's matchups were seen to show
+  the cut teams' players again (above).
 - One team is taken to be cut each week, as the owner's answer names. The teams left say how
   many have been cut. The next cut is in the later of the week after `last_chopped_leg` and
   the league's first week plus the teams cut so far, so a league read in the days after a cut,

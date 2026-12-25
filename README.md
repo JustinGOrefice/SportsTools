@@ -191,13 +191,13 @@ were sure to be in the league then.
   with the same words. `playoffs` says "This league cuts the lowest score each week, so it
   has no playoffs. Its last two teams play in week 15." `lineup` and the web app show no
   record for such a league, since wins and losses count for nothing there.
-- **Before its draft and once it is over.** Sleeper was seen to show the players of cut
-  teams again once such a league was listed as complete, so the teams with players are not
-  counted then, nor before the draft, when no team has any. There, and in
-  [the reviews](#review), the last week comes from the settings alone: the league's first
-  week plus its teams, less two, or the week of the last cut where that is later. The
-  reviews also read in which week it ended from its matchups, as they do for any league
-  Sleeper lists as complete.
+- **Before its draft and once it is over.** Sleeper's matchups were seen to show the
+  players of cut teams again once such a league was over, so the teams with players are not
+  counted once Sleeper lists it as complete, nor before the draft, when no team has any.
+  There, and in [the reviews](#review), the last week comes from the settings alone: the
+  league's first week plus its teams, less two, or the week of the last cut where that is
+  later. The reviews also read in which week it ended from its matchups, as they do for any
+  league Sleeper lists as complete.
 
 ## Projections
 
