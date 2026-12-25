@@ -307,7 +307,9 @@ What the baseline leaves out:
     Once it has, a finished week 1 is graded even if they cover only some of its games, as in
     any later week: the backtest leaves out a player whose game is not in them yet, and the
     reviews count him as absent if he has earlier statistics. One with none at all, such as a
-    rookie, is not counted as absent.
+    rookie, is not counted as absent. The owner chose on 2026-12-24 to change this: a finished
+    week is to be graded only once every final game has statistics, and a player Sleeper gave
+    points is never said not to have played. That is left ("Decisions").
   - A built dataset is kept for six hours. One whose schedule shows a game played and that has
     no statistics of the season is not kept, so each command builds it again and asks for
     them. Building one took about a second on the owner's computer with the downloads kept.
