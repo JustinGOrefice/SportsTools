@@ -229,14 +229,16 @@ chances, from each team's best lineup of the week.
   of every team's players from a fixed seed, with no changes or swaps to make. `playoffs`
   counts the next cut's week the same way, so its chance to survive the next cut is the one
   `matchups` gives, and counts the weeks after it with the lineup the start/sit engine would
-  set, as in any guillotine league. It says so: "Later weeks count each team with the lineup
-  the start/sit engine would set, not its best lineup of the week, which undercounts every
-  team alike." The waiver targets, values and trades count their later weeks at those
-  chances, and add the same line. The digest gives both chances after the line that Sleeper
-  sets the lineup itself, and, as for any best-ball league, is not sent when no other lineup
-  of yours decides anything. In a made-up league of 18 teams in week 1, with 16 players a
-  team, `matchups` takes about 1.1 seconds and `playoffs` about 3.1, against 0.2 and 2.7
-  without best ball. All of this is Claude's choice.
+  set, as in any guillotine league. It says so where the chance to be the last team left
+  turns on those weeks: "Later weeks count each team with the lineup the start/sit engine
+  would set, not its best lineup of the week, which undercounts every team alike." The waiver
+  targets, values and trades count their later weeks at those chances, and add the same line
+  where a week they count turns on a cut after the next one: the week right after the next
+  cut's counts at the chance to survive that cut alone. The digest gives both chances after
+  the line that Sleeper sets the lineup itself, and, as for any best-ball league, is not sent
+  when no other lineup of yours decides anything. In a made-up league of 18 teams in week 1,
+  with 16 players a team, `matchups` takes about 1.1 seconds and `playoffs` about 3.1,
+  against 0.2 and 2.7 without best ball. All of this is Claude's choice.
 - **Before its draft and once it is over.** Sleeper's matchups were seen to show the
   players of cut teams again once such a league was over, so the teams with players are not
   counted once Sleeper lists it as complete, nor before the draft, when no team has any.
@@ -1310,10 +1312,11 @@ Synthetic League (2026): Synthetic Squad
   runs draw each team's score that week around its best lineup's, with its spread. That holds
   after a cut and before the league's first week too, from each team's roster as it is now.
   The weeks after it count every team with the lineup the start/sit engine would set, as
-  above, and the report says both: "Later weeks count each team with the lineup the
-  start/sit engine would set, not its best lineup of the week, which undercounts every team
-  alike." In a made-up league of 18 teams in week 1 with 16 players each, `playoffs` takes
-  about 3.1 seconds, against 2.7 for the same league without best ball.
+  above. The report says how the next cut's week is worked out, and, where the chance to be
+  the last team left turns on a later week's cut, "Later weeks count each team with the
+  lineup the start/sit engine would set, not its best lineup of the week, which undercounts
+  every team alike." In a made-up league of 18 teams in week 1 with 16 players each,
+  `playoffs` takes about 3.1 seconds, against 2.7 for the same league without best ball.
 
 ## Exposure
 

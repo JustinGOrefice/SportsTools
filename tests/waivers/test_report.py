@@ -31,6 +31,7 @@ from sportstools.waivers.report import (
     html_section,
     league_note,
     render_text,
+    rests_on_later_cuts,
     still_in_line,
     verdict,
     weeks_label,
@@ -505,6 +506,26 @@ def test_no_line_on_the_chance_to_still_be_in_without_a_week_after_the_next_cut(
     assert still_in_line({15: 1.0, 16: 0.5}, (15,)) is None
     # A week before the next cut's counts in full and is not one after it.
     assert still_in_line({15: 1.0, 16: 0.5}, (14, 15)) is None
+
+
+@pytest.mark.parametrize(
+    ("weights", "weeks", "later"),
+    [
+        # Week 16 counts at the chance to survive week 15's cut alone.
+        ({15: 1.0, 16: 0.5}, (15, 16), False),
+        # Week 17's chance turns on week 16's cut too.
+        ({15: 1.0, 16: 0.5, 17: 0.2}, (15, 16, 17), True),
+        # Unless the command does not count week 17.
+        ({15: 1.0, 16: 0.5, 17: 0.2}, (15, 16), False),
+        # A week after the league is over counts nothing, whatever cut comes before it.
+        ({15: 1.0, 16: 0.5, 17: 0.0}, (15, 16, 17), False),
+        (None, (15, 16, 17), False),
+    ],
+)
+def test_a_week_turns_on_a_later_cut_from_two_weeks_after_the_next_one(
+    weights: dict[int, float] | None, weeks: tuple[int, ...], later: bool
+) -> None:
+    assert rests_on_later_cuts(weights, weeks) is later
 
 
 def test_a_league_that_cuts_a_team_each_week_says_how_its_later_weeks_count() -> None:

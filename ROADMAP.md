@@ -2049,14 +2049,23 @@ made-up leagues only. Each choice in it is Claude's:
 - Each later week counts every team with the lineup the start/sit engine would set, as in
   any guillotine league. A best lineup in each later week would need its own set of draws for
   every team, about 0.9 seconds a week in the league above, so about 14 seconds more in week
-  1, with 16 weeks after the first. The report says so: "Later weeks count each team with the
+  1, with 16 weeks after the first. The report says so where the chance to be the last team
+  left turns on a later week's cut, so not with two teams left, nor where that chance is left
+  out because the last two would play after week 17: "Later weeks count each team with the
   lineup the start/sit engine would set, not its best lineup of the week, which undercounts
   every team alike." It also says how the first week is worked out, and leaves out the line
   that the first week counts the lineup the start/sit engine would set after a cut or before
   the league's first week, since in a best-ball league that week counts best lineups too,
   from the rosters as they are now.
 - The waiver targets, values and trades weight their later weeks by these chances, as the
-  fourth part does, and add the same line on later weeks after their line on the chances.
+  fourth part does, and add the same line on later weeks after their line on the chances
+  where a week they count turns on a cut after the next one (`rests_on_later_cuts`). The week
+  right after the next cut's counts at the chance to survive that cut alone, from best
+  lineups, so with three teams left the line is left out, and a week that counts nothing,
+  once the league is over, turns on no cut. The first version added the line wherever a
+  later week was counted, and on the playoffs page wherever more than one week was played
+  out, the capped league whose page gives only the next cut's chance included. Claude's
+  choice.
 - `exposure` still leaves out a best-ball league, as it does any best-ball league, since no
   lineup of yours is set. The digest gives the chance to survive and the chance to be the last
   team left after the line that Sleeper sets the lineup itself, and is not sent where no other

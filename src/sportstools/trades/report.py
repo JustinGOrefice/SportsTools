@@ -37,7 +37,13 @@ from sportstools.values.report import (
 )
 from sportstools.values.worth import Ended
 from sportstools.waivers.cover import chances_label
-from sportstools.waivers.report import KEEPER_TYPES, chance_range, later_chances, weeks_label
+from sportstools.waivers.report import (
+    KEEPER_TYPES,
+    chance_range,
+    later_chances,
+    rests_on_later_cuts,
+    weeks_label,
+)
 from sportstools.waivers.report import verdict as pickup_verdict
 from sportstools.waivers.targets import SHOWN_COVER, still_in
 
@@ -323,8 +329,9 @@ def _drop_line(drop: Drop, analysis: TradeAnalysis, *, yours: bool) -> str:
 
 def weights_line(analysis: TradeAnalysis, *, best_ball: bool = False) -> str | None:
     """How the weeks after the next cut's count for each team, in a league that cuts a team
-    each week, then in a `best_ball` league what the chances rest on. None where no week after
-    it is counted, and in any other league."""
+    each week, then in a `best_ball` league what the chances rest on, where a week turns on a
+    cut after the next one for either team. None where no week after it is counted, and in any
+    other league."""
     if analysis.weights is None:
         return None
     mine, theirs = analysis.weights
@@ -339,7 +346,9 @@ def weights_line(analysis: TradeAnalysis, *, best_ball: bool = False) -> str | N
         f"{chance_range(later)}, {analysis.theirs.team_name}'s {other}. A trade's own effect "
         "on either team's chance to survive is not counted."
     )
-    return f"{line} {BEST_BALL_LATER}" if best_ball else line
+    weeks = analysis.weeks
+    turns = best_ball and (rests_on_later_cuts(mine, weeks) or rests_on_later_cuts(theirs, weeks))
+    return f"{line} {BEST_BALL_LATER}" if turns else line
 
 
 def lead_lines(report: TradeReport) -> list[str]:

@@ -657,7 +657,8 @@ def last_team_cautions(outlook: LastTeam) -> list[str]:
         )
     if outlook.best_ball:
         lines.append(best_ball_first(first))
-        if len(survival.weeks) > 1:
+        # Only the chance to be the last team left turns on the cuts after the next one.
+        if survival.last is not None and len(survival.weeks) > 1:
             lines.append(BEST_BALL_LATER)
     if survival.last is None:
         lines.append(

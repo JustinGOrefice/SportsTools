@@ -430,6 +430,41 @@ def test_a_best_ball_league_s_weights_are_the_playoffs_page_s_chances(tmp_path: 
     assert trade["lead"][3].endswith(f"chance to survive is not counted. {BEST_BALL_LATER}")
 
 
+def test_with_three_best_ball_teams_left_the_weights_rest_on_best_lineups_alone(
+    tmp_path: Path,
+) -> None:
+    """Three teams are left for week 15, so the last two play in week 16, which counts at the
+    chance to survive week 15's cut, from each team's best lineup. No week turns on a later
+    cut, so the line on how later weeks count is left out, where the playoffs page, whose
+    chance to be the last team left turns on week 16's cut, keeps it."""
+    sleeper = with_spare_runner(cutting_league(standard_sleeper(), teams=15, left=3))
+    sleeper.routes[f"/league/{LEAGUE_ID}"]["settings"]["best_ball"] = 1
+    engine = make_engine(ReviewRecorder(sleeper, spare_dataset()), make_settings(tmp_path))
+    client = make_client(engine)
+
+    last = engine.playoffs(LEAGUE_ID).teams[0].last_team
+    advice = engine.waivers(LEAGUE_ID).report.teams[0].advice
+    waivers = client.get(f"/api/leagues/{LEAGUE_ID}/waivers").json()["waivers"]
+    values = client.get(f"/api/leagues/{LEAGUE_ID}/values").json()["values"]
+    asked = {"give": "102", "get": "202"}
+    trade = client.get(f"/api/leagues/{LEAGUE_ID}/trade", params=asked).json()["trade"]
+    playoffs = client.get(f"/api/leagues/{LEAGUE_ID}/playoffs").json()
+
+    assert last is not None
+    assert last.survival is not None
+    assert last.survival.weeks == (15, 16)
+    assert advice is not None
+    assert advice.weights == {15: 1.0, 16: last.survival.first[last.mine]}
+    assert waivers["keeper_note"].startswith(
+        "This league cuts the lowest score each week, so each week after week 15 counts at the "
+        "chance your team is still in then:"
+    )
+    assert BEST_BALL_LATER not in waivers["keeper_note"]
+    assert values["lead"][2].endswith("so a value is what he is worth to you.")
+    assert trade["lead"][3].endswith("chance to survive is not counted.")
+    assert BEST_BALL_LATER in playoffs["race"]["headline"]
+
+
 def test_a_best_ball_league_s_values_say_how_the_weeks_after_the_next_cut_count(
     settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:

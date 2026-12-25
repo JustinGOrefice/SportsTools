@@ -307,6 +307,20 @@ def later_chances(
     return (first, later) if later else None
 
 
+def rests_on_later_cuts(weights: Mapping[int, float] | None, weeks: Sequence[int]) -> bool:
+    """Whether any of `weeks` counts at a chance to still be in that turns on a cut after the
+    next one, which a best-ball league counts with the lineup the start/sit engine would set
+    (`guillotine.BEST_BALL_LATER`): a week two or more after the next cut's, the first
+    `weights` gives, that counts for something. The week right after it counts at the chance
+    to survive the next cut alone, from each team's best lineup, and a week that counts
+    nothing, as once the league is over, turns on no cut."""
+    found = later_chances(weights, weeks)
+    if found is None:
+        return False
+    first, later = found
+    return any(week > first + 1 and chance > 0.0 for week, chance in later)
+
+
 def chance_range(later: Sequence[tuple[int, float]], *, weeks: bool = True) -> str:
     """A team's chance over `later`, its weeks with their chances, from its first to its last:
     "from 88% in week 3 to 6% in week 17", or "7% in weeks 16 and 17" where they read alike.
@@ -488,13 +502,16 @@ def _stashes_note(advice: WaiverAdvice) -> str:
 def league_note(league: League, advice: WaiverAdvice) -> str | None:
     """What the targets leave out, or count, in a league whose rosters carry over, or how
     their weeks count in a league that cuts a team each week, and in a best-ball one what the
-    chances to still be in rest on."""
+    chances to still be in rest on, where a week turns on a cut after the next one."""
     if advice.over is not None:
         return _stashes_note(advice)
     if advice.counts_later:
         return dynasty_note(advice.later_cap)
     if (line := still_in_line(advice.weights, advice.weeks)) is not None:
-        return f"{line} {BEST_BALL_LATER}" if league.settings.best_ball else line
+        later = bool(league.settings.best_ball) and rests_on_later_cuts(
+            advice.weights, advice.weeks
+        )
+        return f"{line} {BEST_BALL_LATER}" if later else line
     return KEEPER_NOTE if league.settings.type in KEEPER_TYPES else None
 
 

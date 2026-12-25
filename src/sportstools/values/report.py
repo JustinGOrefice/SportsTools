@@ -27,7 +27,7 @@ from sportstools.values.pick_report import (
 )
 from sportstools.values.picks import TeamPicks, ordinal
 from sportstools.values.worth import Ended, LeagueValues, PlayerValue
-from sportstools.waivers.report import still_in_line, weeks_label
+from sportstools.waivers.report import rests_on_later_cuts, still_in_line, weeks_label
 
 # How many of the league's most valuable players are listed, unless asked for another number.
 DEFAULT_TOP = 20
@@ -288,13 +288,14 @@ def replacement_line(values: LeagueValues) -> str:
 
 def weights_line(values: LeagueValues, *, best_ball: bool = False) -> str | None:
     """How the weeks after the next cut's count, in a league that cuts a team each week, and
-    that every player counts so, then in a `best_ball` league what the chances rest on. None
-    in any other league."""
+    that every player counts so, then in a `best_ball` league what the chances rest on, where
+    a week turns on a cut after the next one. None in any other league."""
     line = still_in_line(values.weights, values.weeks)
     if line is None:
         return None
     line += " Every player counts at your team's chance, so a value is what he is worth to you."
-    return f"{line} {BEST_BALL_LATER}" if best_ball else line
+    later = best_ball and rests_on_later_cuts(values.weights, values.weeks)
+    return f"{line} {BEST_BALL_LATER}" if later else line
 
 
 def lead_lines(values: LeagueValues, *, best_ball: bool = False) -> list[str]:

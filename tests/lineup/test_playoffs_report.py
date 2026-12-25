@@ -627,6 +627,11 @@ def test_a_best_ball_league_counts_the_next_cut_by_each_team_s_best_lineup() -> 
 
     assert cautions(survival()) == later
     assert cautions(one_week) == [best_ball_first(15)]
+    # Without the chance to be the last team left, the page gives week 15's chance alone,
+    # which turns on no later week's cut.
+    capped = cautions(survival(capped=True))
+    assert capped[0] == best_ball_first(15)
+    assert BEST_BALL_LATER not in capped
     # After a cut and before the league's first week, the week of the next cut is still counted
     # by each team's best lineup, not as the start/sit engine would set it.
     assert cautions(survival(start=16)) == [
