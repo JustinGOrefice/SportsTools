@@ -112,7 +112,8 @@ ADVISED_FIRST = (
 )
 LAST_TEAM_HOW = (
     "In a league that cuts the lowest score each week, the chance to survive the next cut is "
-    f"worked out exactly, as for the matchup. The weeks after it are played out {RUNS:,} "
+    "the one the matchup gives, worked out exactly outside a best-ball league. The weeks after "
+    f"it are played out {RUNS:,} "
     "times from a fixed seed, cutting the lowest score each week, with a tie broken at random. "
     "The chance to be the last team left is the chance to survive the next cut times the share "
     "of the runs in which the team survives it that end with it as the last team. One team is "

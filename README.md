@@ -231,14 +231,15 @@ chances, from each team's best lineup of the week.
   `matchups` gives, and counts the weeks after it with the lineup the start/sit engine would
   set, as in any guillotine league. It says so where the chance to be the last team left
   turns on those weeks: "Later weeks count each team with the lineup the start/sit engine
-  would set, not its best lineup of the week, which undercounts every team alike." The waiver
-  targets, values and trades count their later weeks at those chances, and add the same line
-  where a week they count turns on a cut after the next one: the week right after the next
-  cut's counts at the chance to survive that cut alone. The digest gives both chances after
-  the line that Sleeper sets the lineup itself, and, as for any best-ball league, is not sent
-  when no other lineup of yours decides anything. In a made-up league of 18 teams in week 1,
-  with 16 players a team, `matchups` takes about 1.1 seconds and `playoffs` about 3.1,
-  against 0.2 and 2.7 without best ball. All of this is Claude's choice.
+  would set, not its best lineup of the week, which undercounts every team, and most of all a
+  team with a deep bench." The waiver targets, values and trades count their later weeks at
+  those chances, and add the same line where a week they count turns on a cut after the next
+  one: the week right after the next cut's counts at the chance to survive that cut alone.
+  The digest gives both chances after the line that Sleeper sets the lineup itself, and, as
+  for any best-ball league, is not sent when no other lineup of yours decides anything. In a
+  made-up league of 18 teams in week 1, with 16 players a team, `matchups` takes about 1.1
+  seconds and `playoffs` about 3.1, against 0.2 and 2.7 without best ball. All of this is
+  Claude's choice.
 - **Before its draft and once it is over.** Sleeper's matchups were seen to show the
   players of cut teams again once such a league was over, so the teams with players are not
   counted once Sleeper lists it as complete, nor before the draft, when no team has any.
@@ -1277,13 +1278,14 @@ Synthetic League (2026): Synthetic Squad
     Third Team                                 1398.28      54%         9%
 ```
 
-- The chance to survive the next cut is worked out exactly, as `matchups` works it out, and
-  in the week it is now it is the one `matchups` gives with your lineup as set. The weeks
-  after it, to the week the last two teams play, are played out 20,000 times from a fixed
-  seed, cutting the lowest score each week, a tie broken at random. Your chance to be the
-  last team left is your chance to survive the next cut times the share of the runs in
-  which you survive it that end with your team as the last, so it never says more than the
-  exact chance does, and with two teams left it is the exact chance.
+- The chance to survive the next cut is worked out as `matchups` works it out, exactly
+  outside a best-ball league (below), and in the week it is now it is the one `matchups`
+  gives with your lineup as set. The weeks after it, to the week the last two teams play,
+  are played out 20,000 times from a fixed seed, cutting the lowest score each week, a tie
+  broken at random. Your chance to be the last team left is your chance to survive the next
+  cut times the share of the runs in which you survive it that end with your team as the
+  last, so it never says more than the chance to survive the next cut does, and with two
+  teams left it is that chance.
 - Every team counts as `matchups` counts it this week: as its lineup is set, with the
   points so far. In a later week every team, yours included, counts with the lineup
   `start-sit` would set from its roster as it is now, with today's injury statuses. The
@@ -1315,8 +1317,9 @@ Synthetic League (2026): Synthetic Squad
   above. The report says how the next cut's week is worked out, and, where the chance to be
   the last team left turns on a later week's cut, "Later weeks count each team with the
   lineup the start/sit engine would set, not its best lineup of the week, which undercounts
-  every team alike." In a made-up league of 18 teams in week 1 with 16 players each,
-  `playoffs` takes about 3.1 seconds, against 2.7 for the same league without best ball.
+  every team, and most of all a team with a deep bench." In a made-up league of 18 teams in
+  week 1 with 16 players each, `playoffs` takes about 3.1 seconds, against 2.7 for the same
+  league without best ball.
 
 ## Exposure
 

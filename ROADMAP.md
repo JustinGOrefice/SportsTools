@@ -2053,10 +2053,17 @@ made-up leagues only. Each choice in it is Claude's:
   left turns on a later week's cut, so not with two teams left, nor where that chance is left
   out because the last two would play after week 17: "Later weeks count each team with the
   lineup the start/sit engine would set, not its best lineup of the week, which undercounts
-  every team alike." It also says how the first week is worked out, and leaves out the line
-  that the first week counts the lineup the start/sit engine would set after a cut or before
-  the league's first week, since in a best-ball league that week counts best lineups too,
-  from the rosters as they are now.
+  every team, and most of all a team with a deep bench." The plan's line said "undercounts
+  every team alike", but a best lineup gains most over the engine's where bench players may
+  outscore the starters, so the engine's lineup undercounts a deep bench by more, which
+  also tilts the later chances against such a team. Claude's choice. The report also says
+  how the first week is worked out, and leaves out the line that the first week counts the
+  lineup the start/sit engine would set after a cut or before the league's first week, since
+  in a best-ball league that week counts best lineups too, from the rosters as they are now.
+  The notes on how the chance to be the last team left is worked out said the next cut's
+  chance is "worked out exactly, as for the matchup", which the best-ball line contradicts,
+  so they say it is "the one the matchup gives, worked out exactly outside a best-ball
+  league".
 - The waiver targets, values and trades weight their later weeks by these chances, as the
   fourth part does, and add the same line on later weeks after their line on the chances
   where a week they count turns on a cut after the next one (`rests_on_later_cuts`). The week

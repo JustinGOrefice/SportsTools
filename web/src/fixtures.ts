@@ -1502,7 +1502,7 @@ export const lastTeamPage: PlayoffsPage = {
   skipped: null,
   notes: [
     "In a league that cuts the lowest score each week, the chance to survive the next cut is " +
-      "worked out exactly, as for the matchup.",
+      "the one the matchup gives, worked out exactly outside a best-ball league.",
     "These figures are estimates. The Backtest page checks the start/sit calls against past " +
       "seasons, and not this chance.",
   ],
@@ -1525,7 +1525,8 @@ export const bestBallLastTeamPage: PlayoffsPage = {
         "times from a fixed seed, as for the matchup, and each team scores its best lineup of " +
         "the draws.",
       "Later weeks count each team with the lineup the start/sit engine would set, not its best " +
-        "lineup of the week, which undercounts every team alike.",
+        "lineup of the week, which undercounts every team, and most of all a team with a deep " +
+        "bench.",
     ],
     table_lead:
       "Each team left, with its points so far and its chance to survive week 15's cut and to be " +

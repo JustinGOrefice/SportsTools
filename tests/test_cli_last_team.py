@@ -346,7 +346,8 @@ def test_a_best_ball_league_s_next_cut_counts_each_team_s_best_lineup(
     )
     assert BEST_BALL_LATER == (
         "Later weeks count each team with the lineup the start/sit engine would set, not its "
-        "best lineup of the week, which undercounts every team alike."
+        "best lineup of the week, which undercounts every team, and most of all a team with a "
+        "deep bench."
     )
     assert BEST_BALL not in out
 

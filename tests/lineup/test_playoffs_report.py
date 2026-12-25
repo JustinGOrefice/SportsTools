@@ -677,6 +677,6 @@ def test_a_league_that_cuts_a_team_each_week_is_shown_with_its_own_notes() -> No
     assert notes(replace(report, teams=[won]), COMMANDS) == [NOTES[-1], ATTRIBUTION]
     assert LAST_TEAM_HOW.startswith(
         "In a league that cuts the lowest score each week, the chance to survive the next cut is "
-        "worked out exactly, as for the matchup. The weeks after it are played out 20,000 times "
-        "from a fixed seed,"
+        "the one the matchup gives, worked out exactly outside a best-ball league. The weeks "
+        "after it are played out 20,000 times from a fixed seed,"
     )
