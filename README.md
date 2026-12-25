@@ -1218,7 +1218,10 @@ Synthetic League (2026): Synthetic Squad
 - The chances are from the week of the next cut. That is the week it is now while its games
   are still to play. Once they are over and Sleeper has made its cut, before Sleeper's week
   moves on, they are from the week after, and the report says so. Before the league's first
-  week they are from that week, and the report says so too.
+  week they are from that week, and the report says so too. Where Sleeper's week moves on
+  before Sleeper has made the cut, one of the teams with players will not play the week it
+  is now, so the report gives no chances and says "Sleeper has yet to make week 15's cut, so
+  the teams left in week 16 are not known yet.", as `matchups` gives no chance then either.
 - Where at one cut a week the teams left would play after week 17, the chance to be the
   last team left is left out, with the reason, since no week after week 17 counts in a
   league without playoffs. The chance to survive the next cut is still given.

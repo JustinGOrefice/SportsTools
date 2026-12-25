@@ -158,7 +158,7 @@ LATE_CUT_WEEK_16 = {
     "matchups": matchup_report.cut_to_come(16, 5),
     "waivers": "Waiver targets for weeks 16 to 17",
     "values": "Values for weeks 16 to 17, with the 15 teams left.",
-    "playoffs": "At one cut a week the 15 teams left would play after week 17",
+    "playoffs": playoffs_report.cut_to_make(16, 5),
     "trade": "A trade with Rival Manager, counted over weeks 16 to 17.",
 }
 
@@ -273,9 +273,10 @@ def test_matchups_tell_a_cut_team_so(
 def test_playoffs_give_the_chance_to_be_the_last_team_left(
     settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """The rival and the third team have made-up players with no games behind them, so each
-    scores 0 in each week, level with the other."""
-    fake = cutting(standard_sleeper(), 3, last_chopped_leg=13)
+    """Thirteen teams cut in weeks 2 to 14 leave three for week 15. The rival and the third
+    team have made-up players with no games behind them, so each scores 0 in each week, level
+    with the other."""
+    fake = cutting(standard_sleeper(), 3, start_week=2, last_chopped_leg=14)
 
     assert run(fake, settings, "playoffs") == 0
 
@@ -318,8 +319,9 @@ def test_once_one_team_is_left_a_cut_team_is_told_who_has_won(
 def test_past_week_17_playoffs_leave_the_chance_to_be_the_last_team_left_out(
     settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """One team cut in week 4 leaves fifteen, who would play past week 17."""
-    fake = cutting(standard_sleeper(), 15, last_chopped_leg=4)
+    """One team cut in week 14, the league's first, leaves fifteen for week 15, who would play
+    past week 17."""
+    fake = cutting(standard_sleeper(), 15, start_week=14, last_chopped_leg=14)
 
     assert run(fake, settings, "playoffs") == 0
 
@@ -394,7 +396,7 @@ def test_playoffs_say_the_last_two_teams_played_once_sleeper_lists_the_league_as
 def test_playoffs_tell_a_cut_team_so_and_show_it_the_teams_left(
     settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    fake = cutting(standard_sleeper(), 3, last_chopped_leg=13, mine_cut=True)
+    fake = cutting(standard_sleeper(), 3, start_week=2, last_chopped_leg=14, mine_cut=True)
 
     assert run(fake, settings, "playoffs") == 0
 
@@ -407,6 +409,20 @@ def test_playoffs_tell_a_cut_team_so_and_show_it_the_teams_left(
         "    Team                                        Points  Week 15  Last left\n"
     ) in out
     assert "(you)" not in out
+
+
+def test_playoffs_tell_a_cut_team_so_while_the_teams_left_are_not_known(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """One team cut in week 4 leaves the next cut for week 5, whose games are over, and
+    Sleeper's week is 16, so at one cut a week the teams left in week 16 are not known."""
+    fake = cutting(standard_sleeper(), 15, last_chopped_leg=4, mine_cut=True)
+    set_week(fake, 16)
+
+    assert run(fake, settings, "playoffs") == 0
+
+    out = capsys.readouterr().out
+    assert f"Synthetic Squad\n  {CUT} {playoffs_report.cut_to_make(16, 5)}\n\n" in out
 
 
 def budgets(fake: FakeSleeper, mine: int, rival: int) -> FakeSleeper:

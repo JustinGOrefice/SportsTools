@@ -2256,6 +2256,11 @@ def _last_team(
     A team Sleeper has cut still sees the teams left. Once one team is left it has won the
     league, which is said before the season reads as over. Each team's points so far are
     Sleeper's, from its standings.
+
+    Where Sleeper's week comes after the next cut's and `matchups` gives no chance to survive
+    in it (`_no_cut`), Sleeper has yet to make that cut, so one of the teams with players will
+    not play Sleeper's week, and the teams left and their weeks are not known: that is said in
+    place of the chances.
     """
     league = entry.league
     if entry.lineup is None or league.settings.best_ball:
@@ -2277,6 +2282,10 @@ def _last_team(
         return TeamPlayoffs(entry, last_team=outlook)
     if why_over(league, context.week, rosters) is not None:
         return None
+    if context.week > found.next_week and _no_cut(context, league, found) is not None:
+        unknown = playoffs_report.cut_to_make(context.week, found.next_week)
+        cut = [guillotine.CUT] if outlook.cut else []
+        return TeamPlayoffs(entry, skipped=" ".join([*cut, unknown]))
     first, end = _cut_weeks(context, league, found)
     survival = _guillotine(context, league, rosters, names, range(first, min(end, FINAL_WEEK) + 1))
     return TeamPlayoffs(entry, last_team=replace(outlook, survival=survival))
@@ -2290,7 +2299,9 @@ def _cut_weeks(context: Week, league: League, found: guillotine.Cuts) -> tuple[i
     The next cut's week is Sleeper's week while that week's games are still to play, as the
     chance to survive in `matchups` takes it, and the week after once they are over and the
     count has its cut made, before Sleeper's week moves on. Before the league's first week it
-    is the league's first.
+    is the league's first. A Sleeper's week after the count's next cut is the next cut's only
+    where `matchups` gives a chance to survive in it, as before a first cut that comes after
+    the league's first week: `_last_team` gives no chances in any other.
     """
     week = context.week
     start = league.settings.start_week or 1

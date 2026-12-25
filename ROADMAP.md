@@ -1891,11 +1891,15 @@ with made-up leagues only. Each choice in it is Claude's:
   Sleeper's week moves on, it is the week after, and before the league's first week it is
   that week. In both the report says why, and that each team counts in that week with the
   lineup the start/sit engine would set, since a week after Sleeper's is counted that way
-  whatever lineup is set in it.
+  whatever lineup is set in it. Where Sleeper's week comes after the count's next cut and
+  `matchups` gives no chance for it, since Sleeper has yet to make that cut, `playoffs` gives
+  no chances either and says the teams left are not known yet: one of the teams with players
+  will not play Sleeper's week, and counting it would put the last two a week late.
 - The last two teams play in the first week plus the teams left, less two, which is how the
   runs play it. That is the first part's last week except after a week with two cuts, and in
-  a week after the count's next cut, as before a first cut that comes after the league's
-  first week. There the count runs from the week the teams left play now.
+  a week after the count's next cut that `matchups` gives a chance for, as before a first cut
+  that comes after the league's first week. There the count runs from the week the teams
+  left play now.
 - Where at one cut a week the teams left would play after week 17, the chance to be the last
   team left is left out and the report says why. The chance to survive the next cut is still
   given, and the weeks to week 17 are still played out, since the fourth part is to weight the

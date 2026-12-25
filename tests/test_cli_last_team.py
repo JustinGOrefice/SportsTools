@@ -16,7 +16,8 @@ import pytest
 from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
-from sportstools.lineup.playoffs_report import BEST_BALL, LAST_TEAM_HOW
+from sportstools.lineup import matchup_report
+from sportstools.lineup.playoffs_report import BEST_BALL, LAST_TEAM_HOW, cut_to_make
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.sources import BASELINE
 from tests.api.builders import ReviewRecorder, make_engine, make_settings
@@ -160,6 +161,37 @@ def test_once_sleeper_has_made_the_week_s_cut_the_chances_are_from_the_next_week
             "would set, as in the weeks after it."
         ),
     ]
+
+
+@pytest.mark.parametrize(
+    ("now", "matchups"),
+    [
+        (SUNDAY_NIGHT + timedelta(days=2), matchup_report.cut_to_come(16, 15)),
+        # Week 15's games are still to play.
+        (FRIDAY, matchup_report.later_cut(16, 15)),
+    ],
+    ids=["week 15 over", "week 15 on"],
+)
+def test_once_sleeper_s_week_moves_on_before_its_cut_the_teams_left_are_not_known(
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    now: datetime,
+    matchups: str,
+) -> None:
+    """Sleeper's week is 16, but Sleeper has yet to make week 15's cut, so one of the four
+    teams with players will not play week 16, and the last two play in week 17, not after it.
+    `matchups` gives no chance either."""
+    monkeypatch.setattr(cli, "current_time", lambda: now)
+    fake = cutting_league(standard_sleeper())
+    set_week(fake, 16)
+    fake.routes[f"/league/{LEAGUE_ID}/matchups/16"] = []
+
+    assert run(fake, settings, "playoffs") == 0
+
+    assert section(capsys.readouterr().out)[1:] == [f"  {cut_to_make(16, 15)}"]
+    assert run(fake, settings, "matchups") == 0
+    assert matchups in capsys.readouterr().out
 
 
 def test_a_week_still_to_play_before_the_count_s_next_cut_is_where_the_chances_start(
