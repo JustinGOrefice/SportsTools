@@ -16,6 +16,7 @@ import pytest
 from sportstools import cli, weekly
 from sportstools.cli import main
 from sportstools.config import Settings
+from sportstools.lineup.guillotine import BEST_BALL_LATER
 from sportstools.lineup.report import html_prose
 from sportstools.lineup.survival import Survival
 from sportstools.projections.models import Dataset
@@ -23,7 +24,7 @@ from sportstools.projections.outlook import PlayerOutlook, Projector
 from sportstools.projections.sources import BASELINE
 from sportstools.sleeper.models import League, Player, Roster
 from sportstools.waivers.report import league_note
-from tests.api.builders import ReviewRecorder, make_engine, make_settings
+from tests.api.builders import ReviewRecorder, make_client, make_engine, make_settings
 from tests.fakes import LEAGUE_ID, FakeSleeper, log, roster_json, set_week, standard_sleeper
 from tests.test_cli_last_team import last_team_dataset
 from tests.test_cli_matchups import FRIDAY, RIVAL_STARTERS, SUNDAY_NIGHT, with_rival
@@ -398,6 +399,98 @@ def best_ball() -> FakeSleeper:
     return fake
 
 
+def test_a_best_ball_league_s_weights_are_the_playoffs_page_s_chances(tmp_path: Path) -> None:
+    """The week of the next cut counts each team's best lineup, as the playoffs page does, and
+    each line on the weights says the weeks after it count the start/sit engine's lineups."""
+    sleeper = with_spare_runner(best_ball())
+    engine = make_engine(ReviewRecorder(sleeper, spare_dataset()), make_settings(tmp_path))
+    client = make_client(engine)
+
+    last = engine.playoffs(LEAGUE_ID).teams[0].last_team
+    advice = engine.waivers(LEAGUE_ID).report.teams[0].advice
+    waivers = client.get(f"/api/leagues/{LEAGUE_ID}/waivers").json()["waivers"]
+    values = client.get(f"/api/leagues/{LEAGUE_ID}/values").json()["values"]
+    asked = {"give": "102", "get": "202"}
+    trade = client.get(f"/api/leagues/{LEAGUE_ID}/trade", params=asked).json()["trade"]
+
+    assert last is not None
+    assert last.survival is not None
+    alive = last.survival.alive
+    assert alive[last.mine][16] == last.survival.first[last.mine]
+    # Your best lineup is far above the rival's and the third team's, so you are all but sure
+    # to be in for week 16, where the plain league has you at 7%.
+    assert alive[last.mine][16] > 0.99
+    assert advice is not None
+    assert advice.weights == {15: 1.0, 16: alive[last.mine][16], 17: alive[last.mine][17]}
+    assert waivers["keeper_note"] == (
+        "This league cuts the lowest score each week, so each week after week 15 counts at the "
+        f"chance your team is still in then: >99% in weeks 16 and 17. {BEST_BALL_LATER}"
+    )
+    assert values["lead"][2].endswith(f"so a value is what he is worth to you. {BEST_BALL_LATER}")
+    assert trade["lead"][3].endswith(f"chance to survive is not counted. {BEST_BALL_LATER}")
+
+
+def test_with_three_best_ball_teams_left_the_weights_rest_on_best_lineups_alone(
+    tmp_path: Path,
+) -> None:
+    """Three teams are left for week 15, so the last two play in week 16, which counts at the
+    chance to survive week 15's cut, from each team's best lineup. No week turns on a later
+    cut, so the line on how later weeks count is left out, where the playoffs page, whose
+    chance to be the last team left turns on week 16's cut, keeps it."""
+    sleeper = with_spare_runner(cutting_league(standard_sleeper(), teams=15, left=3))
+    sleeper.routes[f"/league/{LEAGUE_ID}"]["settings"]["best_ball"] = 1
+    engine = make_engine(ReviewRecorder(sleeper, spare_dataset()), make_settings(tmp_path))
+    client = make_client(engine)
+
+    last = engine.playoffs(LEAGUE_ID).teams[0].last_team
+    advice = engine.waivers(LEAGUE_ID).report.teams[0].advice
+    waivers = client.get(f"/api/leagues/{LEAGUE_ID}/waivers").json()["waivers"]
+    values = client.get(f"/api/leagues/{LEAGUE_ID}/values").json()["values"]
+    asked = {"give": "102", "get": "202"}
+    trade = client.get(f"/api/leagues/{LEAGUE_ID}/trade", params=asked).json()["trade"]
+    playoffs = client.get(f"/api/leagues/{LEAGUE_ID}/playoffs").json()
+
+    assert last is not None
+    assert last.survival is not None
+    assert last.survival.weeks == (15, 16)
+    assert advice is not None
+    assert advice.weights == {15: 1.0, 16: last.survival.first[last.mine]}
+    assert waivers["keeper_note"].startswith(
+        "This league cuts the lowest score each week, so each week after week 15 counts at the "
+        "chance your team is still in then:"
+    )
+    assert BEST_BALL_LATER not in waivers["keeper_note"]
+    assert values["lead"][2].endswith("so a value is what he is worth to you.")
+    assert trade["lead"][3].endswith("chance to survive is not counted.")
+    assert BEST_BALL_LATER in playoffs["race"]["headline"]
+
+
+def test_a_best_ball_league_s_values_say_how_the_weeks_after_the_next_cut_count(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = with_spare_runner(best_ball())
+
+    assert run(fake, settings, "values") == 0
+
+    assert section(capsys.readouterr().out)[3] == (
+        "  This league cuts the lowest score each week, so each week after week 15 counts at the "
+        "chance your team is still in then: >99% in weeks 16 and 17. Every player counts at your "
+        f"team's chance, so a value is what he is worth to you. {BEST_BALL_LATER}"
+    )
+
+
+def test_a_plain_league_s_weights_lines_leave_the_best_ball_line_out(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = with_spare_runner(cutting_league(standard_sleeper()))
+
+    for command in ("waivers", "values"):
+        assert run(fake, settings, command) == 0
+        assert BEST_BALL_LATER not in capsys.readouterr().out, command
+    assert run(fake, settings, "trade", "--give", "Rush", "--get", "Rival Back") == 0
+    assert BEST_BALL_LATER not in capsys.readouterr().out
+
+
 def last_two() -> FakeSleeper:
     """Twelve teams cut from fourteen, so the last two play this week."""
     return cutting_league(standard_sleeper(), teams=14, left=2)
@@ -411,12 +504,12 @@ def no_cuts() -> FakeSleeper:
     return fake
 
 
-@pytest.mark.parametrize("league", [best_ball, last_two, no_cuts])
+@pytest.mark.parametrize("league", [last_two, no_cuts])
 def test_every_week_counts_in_full_where_no_later_week_turns_on_a_cut(
     tmp_path: Path, league: Callable[[], FakeSleeper]
 ) -> None:
-    """A best-ball league's lineups are Sleeper's to set, in the week the last two play no week
-    comes after the next cut's, and a league that cuts no team has none."""
+    """In the week the last two play no week comes after the next cut's, and a league that cuts
+    no team has none."""
     sleeper = with_spare_runner(league())
     engine = make_engine(ReviewRecorder(sleeper, spare_dataset()), make_settings(tmp_path))
 

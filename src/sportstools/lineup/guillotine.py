@@ -44,6 +44,13 @@ CUT = (
     "Your team has been cut: this league cuts the lowest score each week, and Sleeper shows "
     "your team without players."
 )
+# In a best-ball league that cuts the lowest score each week, after the chances to still be in
+# the league in a later week, and the weights they give: a later week counts each team as the
+# start/sit engine would set its lineup, where Sleeper starts each team's best lineup.
+BEST_BALL_LATER = (
+    "Later weeks count each team with the lineup the start/sit engine would set, not its best "
+    "lineup of the week, which undercounts every team, and most of all a team with a deep bench."
+)
 
 # The statuses of a league that is not in play: before its draft, during it, and once it is
 # over.

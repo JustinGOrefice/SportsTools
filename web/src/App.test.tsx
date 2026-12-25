@@ -2,6 +2,8 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  bestBallLastTeamPage,
+  bestBallSurvivalPage,
   cuttingTrade,
   cuttingWaiversPage,
   lineupPage,
@@ -498,6 +500,28 @@ describe("a league's matchup", () => {
     expect(screen.queryByText(/^Chance to win/)).toBeNull();
   });
 
+  it("gives a best-ball league's chance to survive the cut for each team's best lineup", async () => {
+    serve({ [MATCHUP]: bestBallSurvivalPage });
+
+    open(links.matchup(LEAGUE));
+
+    const headline = await screen.findByText(/^Chance to survive this week's cut: >99%, with each/);
+    expect(headline.tagName).toBe("STRONG");
+    expect(screen.getByText("Projected score: 65.7 ± 0.9.")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "The start/sit changes" })).toBeNull();
+    expect(screen.getByText(/^Sleeper sets the lineup itself in a best-ball league/)).toBeTruthy();
+    const table = screen.getByRole("table", { name: /with the projected score of its best lineup/ });
+    const [header, first, ...rest] = within(table).getAllByRole("row");
+    expect(header?.textContent).toBe("TeamPoints+/-Lowest");
+    expect(first?.textContent).toBe("Third Team57.50.967%");
+    expect(rest).toHaveLength(3);
+    const [quarterback, tightEnd] = cardsUnder("Your players who can score");
+    expect(quarterback?.textContent).toContain("18.2 ± 0.3");
+    expect(tightEnd?.textContent).toContain("Tad Ender");
+    expect(screen.queryByRole("heading", { name: "Your starters as set" })).toBeNull();
+    expect(screen.getByText(/^In a best-ball league Sleeper starts each team's/)).toBeTruthy();
+  });
+
   it("says once that the user has no team", async () => {
     const league = { ...matchupPage.league, team_name: null, record: null };
     const skipped = "You have no team in this league.";
@@ -652,6 +676,23 @@ describe("a league's playoffs", () => {
     expect(screen.getAllByRole("table")).toHaveLength(1);
     expect(screen.getByText("Synthetic Squad · week 14")).toBeTruthy();
     expect(screen.queryByText(/^Chance to win the title/)).toBeNull();
+  });
+
+  it("says how a best-ball league that cuts a team each week counts its weeks", async () => {
+    serve({ [PLAYOFFS]: bestBallLastTeamPage });
+
+    open(links.playoffs(LEAGUE));
+
+    const headline = await screen.findByText("Chance to be the last team left: 31%.");
+    expect(headline.tagName).toBe("STRONG");
+    expect(screen.getByText(/^Sleeper starts each team's highest-scoring lineup/)).toBeTruthy();
+    expect(screen.getByText(/^Later weeks count each team with the lineup/)).toBeTruthy();
+    const table = screen.getByRole("table", { name: /^Each team left/ });
+    const rows = within(table).getAllByRole("row");
+    expect(rows.map((row) => row.textContent).slice(1, 3)).toEqual([
+      "Fourth Team1512.40>99%52%",
+      "Synthetic Squad (you)1450.62>99%31%",
+    ]);
   });
 
   it("says why there is no chance to make the playoffs", async () => {

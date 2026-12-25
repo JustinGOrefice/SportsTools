@@ -48,12 +48,6 @@ LOCKED = "Every game this week has kicked off, so nothing is left to choose. Sle
 # Sleeper has not paired yet.
 NO_OPPONENT = "Sleeper lists no opponent for this team this week."
 NO_STARTERS = "Sleeper lists no starters for your opponent this week."
-# In a best-ball league that cuts the lowest score each week, in place of the chance to
-# survive the week's cut, which is worked out from the lineups set.
-BEST_BALL_SURVIVAL = (
-    "Sleeper sets the lineup itself in a best-ball league, so the chance to survive the cut is "
-    "left out."
-)
 
 
 def not_started(first: int) -> str:
@@ -148,6 +142,10 @@ SURVIVAL_LEAD = (
     "Each team left, with its projected score as set and its chance to have the lowest score "
     "this week:"
 )
+BEST_BALL_SURVIVAL_LEAD = (
+    "Each team left, with the projected score of its best lineup and its chance to have the "
+    "lowest score this week:"
+)
 SURVIVAL_HEADER = ("Team", "Points", "+/-", "Lowest")
 SURVIVAL_HOW = (
     "In a league that cuts the lowest score each week, the chance to survive is the chance "
@@ -156,6 +154,12 @@ SURVIVAL_HOW = (
     "exactly, without a simulation. Every other team counts as its lineup is set now, with the "
     "points so far. A tie for the lowest score is split evenly, since Sleeper does not document "
     "how it breaks one."
+)
+BEST_BALL_SURVIVAL_HOW = (
+    "In a league that cuts the lowest score each week, the chance to survive is the share of "
+    "those runs in which your best lineup does not score the least of the teams left, every "
+    "team left scoring its best lineup of the draws. A tie for the lowest score is split "
+    "evenly, since Sleeper does not document how it breaks one."
 )
 
 
@@ -550,9 +554,18 @@ GOAL = "survive the cut"
 
 def survival_headline(outlook: SurvivalOutlook) -> list[str]:
     """The chance to survive the week's cut and the projected score, as set and with the
-    changes, then how many teams are left."""
+    changes, or in a best-ball league for your best lineup, then how many teams are left."""
     what = "Chance to survive this week's cut"
-    if outlook.recommended is None or outlook.recommended_chance is None:
+    if outlook.best_ball is not None:
+        score = outlook.best_ball.scores[outlook.mine_id]
+        lines = [
+            (
+                f"{what}: {percent(outlook.chance)}, with each team scoring its best lineup of "
+                "the week."
+            ),
+            f"Projected score: {score.points:.1f} ± {score.spread:.1f}.",
+        ]
+    elif outlook.recommended is None or outlook.recommended_chance is None:
         lines = [
             f"{what}: {percent(outlook.chance)} with your lineup as set.",
             f"Projected score: {_score(outlook.mine)}.",
@@ -570,6 +583,8 @@ def survival_headline(outlook: SurvivalOutlook) -> list[str]:
 def survival_risk(outlook: SurvivalOutlook) -> list[str]:
     """Whether a riskier or a steadier choice than the most expected points helps the chance to
     survive, as the first swap that raises it says, or why nothing is left to choose."""
+    if outlook.best_ball is not None:
+        return [BEST_BALL_SET]
     if outlook.locked:
         return [WEEK_LOCKED]
     if outlook.mine.locked:
@@ -582,19 +597,31 @@ def survival_risk(outlook: SurvivalOutlook) -> list[str]:
     return [lead, *(describe_swap(swap, chance, GOAL) for swap in outlook.swaps)]
 
 
+def survival_lead(outlook: SurvivalOutlook) -> str:
+    """The line that leads into the table of the teams left."""
+    return SURVIVAL_LEAD if outlook.best_ball is None else BEST_BALL_SURVIVAL_LEAD
+
+
+def survival_title(outlook: SurvivalOutlook) -> str:
+    """The title of your side: your starters as set, or in a best-ball league everyone who can
+    score."""
+    return MINE_TITLE if outlook.best_ball is None else BEST_BALL_MINE_TITLE
+
+
 def survival_rows(outlook: SurvivalOutlook) -> list[tuple[str, str, str, str]]:
     """Every team left, the likeliest to have the lowest score first, in the order of
-    `SURVIVAL_HEADER`: its name, yours marked, its projected score and spread as set, and its
-    chance to have the week's lowest score."""
+    `SURVIVAL_HEADER`: its name, yours marked, its projected score and spread as set, or in a
+    best-ball league its best lineup's, and its chance to have the week's lowest score."""
     sides = {**outlook.others, outlook.mine_id: outlook.mine}
+    scores = outlook.scores()
     teams = sorted(
-        sides, key=lambda team: (-outlook.lowest.get(team, 0.0), sides[team].points, team)
+        sides, key=lambda team: (-outlook.lowest.get(team, 0.0), scores[team].points, team)
     )
     return [
         (
             sides[team].team_name + (" (you)" if team == outlook.mine_id else ""),
-            f"{sides[team].points:.1f}",
-            f"{sides[team].spread:.1f}",
+            f"{scores[team].points:.1f}",
+            f"{scores[team].spread:.1f}",
             chance_text(outlook.lowest.get(team, 0.0)),
         )
         for team in teams
@@ -611,16 +638,21 @@ def survival_table(outlook: SurvivalOutlook) -> list[str]:
     return lines
 
 
-def _with_others(mine: Sequence[Entry], others: int) -> str:
-    """Your players in `mine`, each named once, then how many other teams have some too."""
+def _with_others(mine: Sequence[Entry], others: int, *, players: str = "starters") -> str:
+    """Your players in `mine`, each named once, then how many other teams have some too, as
+    their `players`: their starters, or in a best-ball league their players."""
     named = [_named(mine)] if mine else []
     if others:
-        named.append(f"starters of {_plural(others, 'other team')}")
+        named.append(f"{players} of {_plural(others, 'other team')}")
     return " and ".join(named)
 
 
 def survival_cautions(outlook: SurvivalOutlook) -> list[str]:
-    """What the chance to survive leaves out or rests on, for this league."""
+    """What the chance to survive leaves out or rests on, for this league.
+
+    In a best-ball league no team sets a lineup, so no slot is left to change, and every
+    player who can score is counted, on your team and the others'.
+    """
     lines = []
     if outlook.paired_with is not None:
         lines.append(
@@ -629,24 +661,26 @@ def survival_cautions(outlook: SurvivalOutlook) -> list[str]:
         )
     others = list(outlook.others.values())
     missing = sum(1 for other in others if other.without_scores())
-    if missing:
+    if missing and outlook.best_ball is None:
         lines.append(
             f"{_plural(missing, 'other team')} {'starts' if missing == 1 else 'start'} a slot "
             "that will not score as it stands, so they may still change their lineup."
         )
     best = outlook.best
+    players = "starters" if outlook.best_ball is None else "players"
     unprojected = sum(1 for other in others if other.unprojected())
     if best.unprojected() or unprojected:
-        lines.append(
-            f"No projection, so each counts as 0: {_with_others(best.unprojected(), unprojected)}."
-        )
+        found = _with_others(best.unprojected(), unprojected, players=players)
+        lines.append(f"No projection, so each counts as 0: {found}.")
     live = sum(1 for other in others if other.live())
     if best.live() or live:
         lines.append(
             "Games on now, counted at the points so far and the share of each projection for "
-            f"the time left, which is rough: {_with_others(best.live(), live)}. Run this again "
-            "once they end."
+            f"the time left, which is rough: {_with_others(best.live(), live, players=players)}. "
+            "Run this again once they end."
         )
+    if outlook.best_ball is not None:
+        return [*lines, BEST_BALL_HOW, BEST_BALL_SURVIVAL_HOW]
     return [*lines, SURVIVAL_HOW]
 
 
@@ -659,9 +693,9 @@ def _text_survival(title: str, outlook: SurvivalOutlook) -> str:
         lines += [f"    {describe_change(change)}" for change in outlook.changes]
     lines.append("  A riskier or steadier choice")
     lines += [f"    {line}" for line in survival_risk(outlook)]
-    lines.append(f"  {SURVIVAL_LEAD}")
+    lines.append(f"  {survival_lead(outlook)}")
     lines += [f"    {row}".rstrip() for row in survival_table(outlook)]
-    lines += _starters(MINE_TITLE, outlook.mine)
+    lines += _starters(survival_title(outlook), outlook.mine)
     lines += [f"  - {line}" for line in survival_cautions(outlook)]
     return "\n".join(lines)
 

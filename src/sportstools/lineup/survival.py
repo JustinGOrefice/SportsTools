@@ -39,6 +39,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 
 from sportstools.lineup.advice import Advice, Change
+from sportstools.lineup.best_ball import BestBallSurvival
 from sportstools.lineup.confidence import SAME_GAME_LINK
 from sportstools.lineup.matchup import Side, Swap, Swing, bench_swaps, moves_with, side
 from sportstools.lineup.race import RUNS, SEED, UNSETTLED, RaceWeek, Score
@@ -207,6 +208,11 @@ class SurvivalOutlook:
     locked: bool = False
     # The team Sleeper lists as your opponent this week, when it pairs teams. None otherwise.
     paired_with: str | None = None
+    # In a best-ball league: each team's best lineup of the week and its chance to have the
+    # lowest score, from one set of draws (`best_ball_survival`). `mine` and `others` then hold
+    # every player who can score, `chance` and `lowest` are for the best lineups, and there are
+    # no changes or swaps, because Sleeper sets the lineup itself. None in any other league.
+    best_ball: BestBallSurvival | None = None
 
     @property
     def best(self) -> Side:
@@ -223,7 +229,10 @@ class SurvivalOutlook:
         return len(self.others) + 1
 
     def scores(self) -> dict[int, Score]:
-        """Every team's score this week, by roster id, yours as set."""
+        """Every team's score this week, by roster id, yours as set, or in a best-ball league
+        each team's best lineup's."""
+        if self.best_ball is not None:
+            return dict(self.best_ball.scores)
         found = {team: Score(other.points, other.spread) for team, other in self.others.items()}
         return {**found, self.mine_id: Score(self.mine.points, self.mine.spread)}
 

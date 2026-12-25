@@ -23,7 +23,7 @@ from sportstools.lineup.alerts import (
     team_alerts,
     why_over,
 )
-from sportstools.lineup.best_ball import best_ball, pool
+from sportstools.lineup.best_ball import BestBallSurvival, best_ball, best_ball_survival, pool
 from sportstools.lineup.freshness import DEFAULT_STATUS_MAX_AGE, DataAge
 from sportstools.lineup.matchup import (
     Counted,
@@ -69,6 +69,7 @@ from sportstools.lineup.race import (
 from sportstools.lineup.report import Report, TeamAdvice, notes_for, source_note
 from sportstools.lineup.survival import (
     Survival,
+    SurvivalOutlook,
     assess_survival,
     survival_chance,
     survival_odds,
@@ -1789,15 +1790,14 @@ def _survival(
     `sides` is every team's side of the week, and `locked` says every game of it has kicked
     off. Every other team left counts as its lineup is set now, with the points so far, and
     all of them are projected in one run. A team Sleeper lists as your opponent is named, and
-    its game left out. A best-ball league is left out, since its lineups are not set.
+    its game left out. In a best-ball league every team left scores its best lineup of the
+    week instead, as Sleeper sets it (`_best_ball_survival`).
     """
     league, lineup = entry.league, entry.lineup
     roster = find_roster(rosters, context.user.user_id)
     found = guillotine.cuts(league, rosters, earliest=_earliest_cut(context, league))
     if lineup is None or roster is None or found is None:
         return TeamMatchup(entry, skipped=matchup_report.NO_TEAM)
-    if league.settings.best_ball:
-        return TeamMatchup(entry, skipped=matchup_report.BEST_BALL_SURVIVAL)
     if (skipped := _no_cut(context, league, found)) is not None:
         return TeamMatchup(entry, skipped=skipped)
     left = found.members or {item.roster_id for item in rosters if guillotine.in_league(item)}
@@ -1809,8 +1809,15 @@ def _survival(
         {team: name for team, name in names.items() if team in left},
         also=places(entry),
     )
-    outlooks = weeks.outlooks(context.week)
     mine = next((item for item in sides if item.roster_id == roster.roster_id), None)
+    theirs = find_opponent(sides, mine) if mine is not None else None
+    paired_with = names.get(theirs.roster_id) if theirs is not None else None
+    if league.settings.best_ball:
+        outlook = _best_ball_survival(
+            weeks, roster.roster_id, lineup.team_name, locked=locked, paired_with=paired_with
+        )
+        return TeamMatchup(entry, survival=outlook)
+    outlooks = weeks.outlooks(context.week)
     scored = mine.players_points if mine is not None else {}
     now = context.now
     ours = side(
@@ -1826,8 +1833,6 @@ def _survival(
     others = {
         team: weeks.side(team, context.week) for team in sorted(left) if team != roster.roster_id
     }
-    theirs = find_opponent(sides, mine) if mine is not None else None
-    paired_with = names.get(theirs.roster_id) if theirs is not None else None
     outlook = assess_survival(
         ours,
         roster.roster_id,
@@ -1839,6 +1844,30 @@ def _survival(
         paired_with=paired_with,
     )
     return TeamMatchup(entry, survival=outlook)
+
+
+def _best_ball_survival(
+    weeks: _LeagueWeeks, mine: int, name: str, *, locked: bool, paired_with: str | None
+) -> SurvivalOutlook:
+    """The chance to survive this week's cut in a best-ball league that cuts the lowest score
+    each week, for your team, `mine`, named `name`: each team left in `weeks` scores its best
+    lineup of the week, from the players on its roster now (`_LeagueWeeks.best_lineups`).
+    There are no changes or swaps, since Sleeper sets the lineup itself. `locked` says every
+    game of the week has kicked off, and `paired_with` names the team Sleeper lists as your
+    opponent, if it does."""
+    week = weeks.context.week
+    drawn = weeks.best_lineups(week)
+    others = {team: weeks.pool_of(team, week) for team in sorted(weeks.rosters) if team != mine}
+    return SurvivalOutlook(
+        replace(weeks.pool_of(mine, week), team_name=name),
+        mine,
+        others,
+        drawn.survival(mine),
+        lowest=drawn.lowest,
+        locked=locked,
+        paired_with=paired_with,
+        best_ball=drawn,
+    )
 
 
 def _with_median(
@@ -1999,7 +2028,8 @@ class _LeagueWeeks:
     A week before this one counts at Sleeper's points once its games are over, and as each
     lineup is set, with the points so far, until then. This week counts as each lineup is set,
     and a later week as the start/sit engine would set each lineup, because nobody has set
-    it yet.
+    it yet. In a best-ball league that cuts the lowest score each week, the week of the next
+    cut can count each team's best lineup of the week instead (`best_lineups`).
     """
 
     def __init__(  # noqa: PLR0913 - the players and outlooks to add are named
@@ -2084,6 +2114,25 @@ class _LeagueWeeks:
         if key not in self._sides:
             self._sides[key] = self._work_out(roster_id, week)
         return self._sides[key]
+
+    def pool_of(self, roster_id: int, week: int) -> Side:
+        """The players of a team in `names` who can score in this week or a later one, from its
+        roster as it is now, with Sleeper's points so far in this week: what a best-ball league
+        starts each team's best lineup of the week from."""
+        name = self.names[roster_id]
+        lineup = build_lineup(self.league, self.rosters[roster_id], self.context.players, name)
+        played = None
+        if self.counted(week) is not Counted.ADVISED:
+            played = self._matchups_in(week).get(roster_id)
+        scored = played.players_points if played is not None else {}
+        return pool(lineup, self._outlooks_in(week), self.context.now, scored)
+
+    def best_lineups(self, week: int) -> BestBallSurvival:
+        """Each team's best lineup of a week and its chance to have the week's lowest score,
+        from one set of draws of every team's players (`best_ball_survival`), in a best-ball
+        league that cuts the lowest score each week."""
+        teams = {team: self.pool_of(team, week) for team in self.rosters}
+        return best_ball_survival(self.league.roster_slots.starting, teams)
 
     def _work_out(self, roster_id: int, week: int) -> Side:
         name = self.names.get(roster_id, f"Team {roster_id}")
@@ -2236,15 +2285,15 @@ def _no_title(
     """Why a league has no chance at the title to give, before its bracket is read.
 
     A team Sleeper has cut from a league that cuts a team each week is told so. Such a league
-    has no playoffs. Where it has no chance to be the last team left to give (`_last_team`),
-    as before its draft and once its season is over, it says when its last two teams play,
-    from its `rosters` where they are given: when they played, once its season is over as
-    `why_over` reads it, Sleeper listing it as complete included.
+    has no playoffs, best ball or not. Where it has no chance to be the last team left to give
+    (`_last_team`), as before its draft and once its season is over, it says when its last two
+    teams play, from its `rosters` where they are given: when they played, once its season is
+    over as `why_over` reads it, Sleeper listing it as complete included.
     """
     league, lineup = entry.league, entry.lineup
     if lineup is None:
         return playoffs_report.NO_TEAM
-    if league.settings.best_ball:
+    if league.settings.best_ball and not league.is_guillotine:
         return playoffs_report.BEST_BALL
     if not has_players(lineup):
         return guillotine.CUT if guillotine.is_cut(league, lineup) else playoffs_report.NO_PLAYERS
@@ -2293,12 +2342,13 @@ def _last_team(
 ) -> TeamPlayoffs | None:
     """The chance to be the last team left, in a league in play that cuts the lowest score
     each week, in place of the chance at the title. None where `_no_title` says why there is
-    none: you have no team, a best-ball league, whose lineups Sleeper sets, a league before its
-    draft or Sleeper listing it as complete, and a season over.
+    none: you have no team, a league before its draft or Sleeper listing it as complete, and a
+    season over.
 
     A team Sleeper has cut still sees the teams left. Once one team is left it has won the
     league, which is said before the season reads as over. Each team's points so far are
-    Sleeper's, from its standings.
+    Sleeper's, from its standings. In a best-ball league the week of the next cut counts each
+    team's best lineup of the week, as `matchups` counts it (`_guillotine`).
 
     Where Sleeper's week comes after the next cut's and `matchups` gives no chance to survive
     in it (`_no_cut`), Sleeper has yet to make that cut, so one of the teams with players will
@@ -2306,7 +2356,7 @@ def _last_team(
     place of the chances.
     """
     league = entry.league
-    if entry.lineup is None or league.settings.best_ball:
+    if entry.lineup is None:
         return None
     # The teams left are counted only while the league is in play.
     earliest = _earliest_cut(context, league)
@@ -2321,7 +2371,14 @@ def _last_team(
     }
     points = {item.roster_id: _record(item).points for item in rosters if item.roster_id in names}
     start = league.settings.start_week or 1
-    outlook = LastTeam(roster.roster_id, names, points, context.week, start)
+    outlook = LastTeam(
+        roster.roster_id,
+        names,
+        points,
+        context.week,
+        start,
+        best_ball=bool(league.settings.best_ball),
+    )
     if found.left == 1:
         return TeamPlayoffs(entry, last_team=outlook)
     if why_over(league, context.week, rosters, earliest=earliest) is not None:
@@ -2384,11 +2441,23 @@ def _guillotine(  # noqa: PLR0913 - the outlooks a command has worked out are na
     now. The first week's chance to survive is the exact one (`survival_chance`), which the
     later chances rest on (`survival_odds`). `prefilled` holds the outlooks a command has
     worked out already, by week, which are used in place of running the projections again.
+
+    In a best-ball league the first week counts each team's best lineup of the week instead,
+    as `matchups` counts it (`_LeagueWeeks.best_lineups`): its chance to survive is the share
+    of the draws its best lineup does not score the least in, and the runs draw each team's
+    score that week around its best lineup's, with its spread. A later week counts the
+    lineup the start/sit engine would set, as in any league.
     """
     found = _LeagueWeeks(context, league, rosters, names, prefilled=prefilled)
-    played = [found.race_week(week, []) for week in weeks]
-    first = {team: survival_chance(played[0].scores, team) for team in names}
-    return survival_odds(played, first)
+    ahead = tuple(weeks)
+    if not league.settings.best_ball:
+        played = [found.race_week(week, []) for week in ahead]
+        first = {team: survival_chance(played[0].scores, team) for team in names}
+        return survival_odds(played, first)
+    drawn = found.best_lineups(ahead[0])
+    later = [found.race_week(week, []) for week in ahead[1:]]
+    first = {team: drawn.survival(team) for team in names}
+    return survival_odds([RaceWeek(ahead[0], drawn.scores, []), *later], first)
 
 
 def _still_in(
@@ -2403,13 +2472,13 @@ def _still_in(
     `prefilled` holds the command's own outlooks by week, every team's players among them, so
     the projections are not run again.
 
-    None in any other league, before its draft or once Sleeper lists it as complete, in a
-    best-ball league, whose lineups Sleeper sets, while Sleeper has yet to make a cut whose
-    week is over (`_cut_to_make`), as the playoffs page gives no chances then, and where no
-    week after the next cut's is left by week 17, as in the week the last two teams play and
-    once the season is over: every team left plays the next cut's week.
+    None in any other league, before its draft or once Sleeper lists it as complete, while
+    Sleeper has yet to make a cut whose week is over (`_cut_to_make`), as the playoffs page
+    gives no chances then, and where no week after the next cut's is left by week 17, as in the
+    week the last two teams play and once the season is over: every team left plays the next
+    cut's week.
     """
-    if not league.is_guillotine or league.settings.best_ball:
+    if not league.is_guillotine:
         return None
     found = guillotine.cuts(league, rosters, earliest=_earliest_cut(context, league))
     if found is None or not found.members or found.left < 2:  # noqa: PLR2004 - a cut needs two

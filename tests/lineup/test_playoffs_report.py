@@ -4,7 +4,7 @@ from typing import Any
 
 import pytest
 
-from sportstools.lineup.guillotine import CUT
+from sportstools.lineup.guillotine import BEST_BALL_LATER, CUT
 from sportstools.lineup.playoffs import reseeded_odds, title_odds, title_path
 from sportstools.lineup.playoffs_report import (
     BRACKET_LEAD,
@@ -32,6 +32,7 @@ from sportstools.lineup.playoffs_report import (
     PlayoffRace,
     PlayoffsReport,
     TeamPlayoffs,
+    best_ball_first,
     bracket,
     cautions,
     chance_text,
@@ -617,6 +618,33 @@ def test_before_the_league_s_first_week_the_chances_are_from_it() -> None:
     ]
 
 
+def test_a_best_ball_league_counts_the_next_cut_by_each_team_s_best_lineup() -> None:
+    def cautions(found: Survival, start: int = 3) -> list[str]:
+        return last_team_cautions(replace(last_team(found, start=start), best_ball=True))
+
+    later = [best_ball_first(15), BEST_BALL_LATER]
+    one_week = Survival((15,), {3: 0.5, 4: 0.5}, {3: {15: 1.0}, 4: {15: 1.0}}, {3: 0.5, 4: 0.5})
+
+    assert cautions(survival()) == later
+    assert cautions(one_week) == [best_ball_first(15)]
+    # Without the chance to be the last team left, the page gives week 15's chance alone,
+    # which turns on no later week's cut.
+    capped = cautions(survival(capped=True))
+    assert capped[0] == best_ball_first(15)
+    assert BEST_BALL_LATER not in capped
+    # After a cut and before the league's first week, the week of the next cut is still counted
+    # by each team's best lineup, not as the start/sit engine would set it.
+    assert cautions(survival(start=16)) == [
+        "Sleeper has made week 15's cut, so the chances are from week 16.",
+        best_ball_first(16),
+        BEST_BALL_LATER,
+    ]
+    assert cautions(survival(start=16), start=16)[0] == (
+        "This league's first week is week 16, and no team is cut before it, so the chances are "
+        "from that week."
+    )
+
+
 def test_a_league_that_cuts_a_team_each_week_is_shown_with_its_own_notes() -> None:
     league = League.model_validate(league_json())
     lineup = team_lineup([("QB", player("Quinn", "QB", 20.0))])
@@ -649,6 +677,6 @@ def test_a_league_that_cuts_a_team_each_week_is_shown_with_its_own_notes() -> No
     assert notes(replace(report, teams=[won]), COMMANDS) == [NOTES[-1], ATTRIBUTION]
     assert LAST_TEAM_HOW.startswith(
         "In a league that cuts the lowest score each week, the chance to survive the next cut is "
-        "worked out exactly, as for the matchup. The weeks after it are played out 20,000 times "
-        "from a fixed seed,"
+        "the one the matchup gives, worked out exactly outside a best-ball league. The weeks "
+        "after it are played out 20,000 times from a fixed seed,"
     )

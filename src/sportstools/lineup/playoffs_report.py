@@ -8,8 +8,9 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
 
+from sportstools.lineup.best_ball import RUNS as BEST_BALL_RUNS
 from sportstools.lineup.confidence import SAME_GAME_LINK
-from sportstools.lineup.guillotine import CUT
+from sportstools.lineup.guillotine import BEST_BALL_LATER, CUT
 from sportstools.lineup.playoffs import FINAL_WEEK, MatchOdds, TitleOdds
 from sportstools.lineup.race import RUNS, RaceOdds, Record, SeededTitle, seeds
 from sportstools.lineup.report import percent
@@ -111,7 +112,8 @@ ADVISED_FIRST = (
 )
 LAST_TEAM_HOW = (
     "In a league that cuts the lowest score each week, the chance to survive the next cut is "
-    f"worked out exactly, as for the matchup. The weeks after it are played out {RUNS:,} "
+    "the one the matchup gives, worked out exactly outside a best-ball league. The weeks after "
+    f"it are played out {RUNS:,} "
     "times from a fixed seed, cutting the lowest score each week, with a tie broken at random. "
     "The chance to be the last team left is the chance to survive the next cut times the share "
     "of the runs in which the team survives it that end with it as the last team. One team is "
@@ -120,6 +122,18 @@ LAST_TEAM_HOW = (
     "statuses, and the players a cut team leaves on waivers count for no team. A team is shown "
     "at 0% or 100% only when that is settled."
 )
+
+
+def best_ball_first(week: int) -> str:
+    """How a best-ball league that cuts the lowest score each week counts the week of the next
+    cut, `week`, as the matchup counts it: by each team's best lineup of the week, which leaves
+    no exact chance to work out."""
+    return (
+        "Sleeper starts each team's highest-scoring lineup in a best-ball league, so the chance "
+        f"to survive week {week}'s cut is not worked out exactly: each team's players are drawn "
+        f"{BEST_BALL_RUNS:,} times from a fixed seed, as for the matchup, and each team scores "
+        "its best lineup of the draws."
+    )
 
 
 def cut_to_make(week: int, next_week: int) -> str:
@@ -244,6 +258,9 @@ class LastTeam:
     # Each team's chance to play in each week to come and to be the last team left, from the
     # week of the next cut. None once one team is left: it has won the league.
     survival: Survival | None = None
+    # Whether the league is best ball, so that the week of the next cut counts each team's best
+    # lineup of the week, and the weeks after it the lineup the start/sit engine would set.
+    best_ball: bool = False
 
     @property
     def cut(self) -> bool:
@@ -627,16 +644,23 @@ def last_team_cautions(outlook: LastTeam) -> list[str]:
         return []
     lines = []
     first = outlook.first
+    # A best-ball league counts the first week by each team's best lineup, whatever week it is.
+    advised = "" if outlook.best_ball else f" {ADVISED_FIRST}"
     if first > outlook.week and outlook.week < outlook.start:
         lines.append(
             f"This league's first week is week {first}, and no team is cut before it, so the "
-            f"chances are from that week. {ADVISED_FIRST}"
+            f"chances are from that week.{advised}"
         )
     elif first > outlook.week:
         lines.append(
-            f"Sleeper has made week {first - 1}'s cut, so the chances are from week {first}. "
-            f"{ADVISED_FIRST}"
+            f"Sleeper has made week {first - 1}'s cut, so the chances are from week {first}."
+            f"{advised}"
         )
+    if outlook.best_ball:
+        lines.append(best_ball_first(first))
+        # Only the chance to be the last team left turns on the cuts after the next one.
+        if survival.last is not None and len(survival.weeks) > 1:
+            lines.append(BEST_BALL_LATER)
     if survival.last is None:
         lines.append(
             f"At one cut a week the {outlook.teams} teams left would play after week "

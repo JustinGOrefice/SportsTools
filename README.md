@@ -148,7 +148,8 @@ tool counts the weeks the league has left, lifts the bid cap in its last week, s
 your team has been cut, gives the chance to survive this week's cut in place of the
 chance to win a matchup, and gives the chance to be the last team left in place of the
 chance to win the title. It counts each later week of a pickup, a player or a trade at the
-chance the team is still in the league then.
+chance the team is still in the league then. A best-ball guillotine league gets the same
+chances, from each team's best lineup of the week.
 
 - **The weeks left.** Sleeper's documentation does not say how many teams such a league
   cuts each week, or from which week, so one team is taken to be cut each week. While the
@@ -207,12 +208,11 @@ chance the team is still in the league then.
   what he is worth to you.", and a trade gives both teams' chances: "Each week after week 15
   counts at each team's chance to still be in then: yours from 82% in week 16 to 61% in week
   17, Rival Manager's from 70% to 40%. A trade's own effect on either team's chance to
-  survive is not counted." Nor is a pickup's. Every week counts in full in a best-ball
-  league, which `playoffs` gives no chances for, in the week the last two teams play, and
-  while Sleeper has yet to make a cut whose week is over. A week the count runs past the week
-  the last two play, as after a week with two cuts, counts nothing. On an 18-team league in
-  week 1, `waivers` takes about 4.3 seconds against 3.2 without the chances. All of this is
-  Claude's choice.
+  survive is not counted." Nor is a pickup's. Every week counts in full in the week the last
+  two teams play, and while Sleeper has yet to make a cut whose week is over. A week the
+  count runs past the week the last two play, as after a week with two cuts, counts nothing.
+  On an 18-team league in week 1, `waivers` takes about 4.3 seconds against 3.2 without the
+  chances. All of this is Claude's choice.
 - **Matchups and playoffs.** Sleeper may still pair the teams each week, but what counts is
   not having the week's lowest score. `matchups` gives the chance to survive this week's
   cut in place of the chance to win a game against one team, with the chance of each team
@@ -223,6 +223,23 @@ chance the team is still in the league then.
   next cut, as [The last team left](#the-last-team-left-in-a-guillotine-league) describes,
   and the digest gives the first in `playoffs`' words. `lineup` and the web app show no
   record for such a league, since wins and losses count for nothing there.
+- **Best ball.** In a best-ball guillotine league nobody sets a lineup: Sleeper starts each
+  team's highest-scoring lineup once the week is over. `matchups` gives the chance to survive
+  this week's cut with every team left scoring its best lineup of the week, from 5,000 draws
+  of every team's players from a fixed seed, with no changes or swaps to make. `playoffs`
+  counts the next cut's week the same way, so its chance to survive the next cut is the one
+  `matchups` gives, and counts the weeks after it with the lineup the start/sit engine would
+  set, as in any guillotine league. It says so where the chance to be the last team left
+  turns on those weeks: "Later weeks count each team with the lineup the start/sit engine
+  would set, not its best lineup of the week, which undercounts every team, and most of all a
+  team with a deep bench." The waiver targets, values and trades count their later weeks at
+  those chances, and add the same line where a week they count turns on a cut after the next
+  one: the week right after the next cut's counts at the chance to survive that cut alone.
+  The digest gives both chances after the line that Sleeper sets the lineup itself, and, as
+  for any best-ball league, is not sent when no other lineup of yours decides anything. In a
+  made-up league of 18 teams in week 1, with 16 players a team, `matchups` takes about 1.1
+  seconds and `playoffs` about 3.1, against 0.2 and 2.7 without best ball. All of this is
+  Claude's choice.
 - **Before its draft and once it is over.** Sleeper's matchups were seen to show the
   players of cut teams again once such a league was over, so the teams with players are not
   counted once Sleeper lists it as complete, nor before the draft, when no team has any.
@@ -1076,8 +1093,39 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
   known yet while the week before it has games to play, or while the next cut's games are
   over and Sleeper has yet to make it. A week whose cut Sleeper has made, with your team
   still in, says so and names the next, in place of saying that every game has kicked off,
-  and a week before the league's first says no team is cut before it. In a best-ball league
-  that cuts the lowest score each week the chance is left out, and the report says so.
+  and a week before the league's first says no team is cut before it.
+- **A best-ball league that cuts the lowest score each week.** Every team left scores its
+  best lineup of the week, drawn as for a best-ball game above, from one set of 5,000 runs
+  of every team's players, and the chance to survive is the share of the runs in which your
+  best lineup does not score the least of the teams left, a tie split evenly. It reads 0% or
+  100% only where the games already over settle it. With the made-up players above:
+
+  ```
+  Synthetic League (2026), week 15: Synthetic Squad
+    Chance to survive this week's cut: >99%, with each team scoring its best lineup of the week.
+    Projected score: 65.7 ± 0.9.
+    4 teams are left, and the lowest score this week is cut.
+    A riskier or steadier choice
+      Sleeper sets the lineup itself in a best-ball league, so there is nothing to choose.
+    Each team left, with the projected score of its best lineup and its chance to have the lowest score this week:
+      Team                                          Points   +/-  Lowest
+      Third Manager                                   57.5   0.9     67%
+      Rival Manager                                   58.0   0.8     33%
+      Synthetic Squad (you)                           65.7   0.9     <1%
+      Fourth Manager                                  75.7   0.9     <1%
+  ```
+
+  Your best lineup fills the flex your lineup as set leaves empty. The report then lists
+  every player of yours who can score, and its cautions count the other teams' players
+  without a projection or in a game on now. Where the players who fit each two of a team's
+  starting slots are apart or one group holds the other, as in any league whose slots'
+  positions nest, as those of a position's own slot, FLEX and SUPER_FLEX do, each best
+  lineup is found by filling the slots from the fewest players who fit them to the most,
+  each with the highest score left that fits it, which gives the same lineup as the
+  start/sit engine and is far faster. Otherwise, as for a team with a receiver, a back and a
+  tight end in a league with both WRRB_FLEX and REC_FLEX, it is found as the start/sit
+  engine finds it. In a made-up league of 18 teams with 16 players each that takes about 1.1
+  seconds.
 - A team with nobody to start is skipped, as `start-sit` counts
   players, since one on the reserve or taxi list cannot score this week. So is a team
   whose lineup decides nothing this week, in the same words as `start-sit`: Sleeper lists
@@ -1154,8 +1202,8 @@ Synthetic League (2026): Synthetic Squad
   the standings as they are, says the games still to play can change it, and says so when
   that bracket leaves your team out.
 - A best-ball league is skipped, and so is a league without playoffs. A
-  [guillotine league](#guillotine-leagues) has no playoffs either, and gets the chance to be
-  the last team left in their place, below.
+  [guillotine league](#guillotine-leagues) has no playoffs either, best ball or not, and gets
+  the chance to be the last team left in their place, below.
 - A league that re-seeds its bracket after each round plays its first round as drawn,
   then pairs the best seed left with the worst in every round after it. The title chance
   follows that: it goes over every way each round may end, and the seeds come from the
@@ -1230,13 +1278,14 @@ Synthetic League (2026): Synthetic Squad
     Third Team                                 1398.28      54%         9%
 ```
 
-- The chance to survive the next cut is worked out exactly, as `matchups` works it out, and
-  in the week it is now it is the one `matchups` gives with your lineup as set. The weeks
-  after it, to the week the last two teams play, are played out 20,000 times from a fixed
-  seed, cutting the lowest score each week, a tie broken at random. Your chance to be the
-  last team left is your chance to survive the next cut times the share of the runs in
-  which you survive it that end with your team as the last, so it never says more than the
-  exact chance does, and with two teams left it is the exact chance.
+- The chance to survive the next cut is worked out as `matchups` works it out, exactly
+  outside a best-ball league (below), and in the week it is now it is the one `matchups`
+  gives with your lineup as set. The weeks after it, to the week the last two teams play,
+  are played out 20,000 times from a fixed seed, cutting the lowest score each week, a tie
+  broken at random. Your chance to be the last team left is your chance to survive the next
+  cut times the share of the runs in which you survive it that end with your team as the
+  last, so it never says more than the chance to survive the next cut does, and with two
+  teams left it is that chance.
 - Every team counts as `matchups` counts it this week: as its lineup is set, with the
   points so far. In a later week every team, yours included, counts with the lineup
   `start-sit` would set from its roster as it is now, with today's injury statuses. The
@@ -1259,8 +1308,18 @@ Synthetic League (2026): Synthetic Squad
   left: it has won the league." During the draft and once Sleeper lists the league as
   complete, it says when the last two teams play, as
   [Guillotine leagues](#guillotine-leagues) describes, and while your team has no players
-  yet, as before the draft, that it has none. A best-ball guillotine league is skipped, as
-  any best-ball league is.
+  yet, as before the draft, that it has none.
+- In a best-ball league the next cut's week counts each team by its best lineup of the week,
+  as `matchups` counts it, so the chance to survive it is the one `matchups` gives, and the
+  runs draw each team's score that week around its best lineup's, with its spread. That holds
+  after a cut and before the league's first week too, from each team's roster as it is now.
+  The weeks after it count every team with the lineup the start/sit engine would set, as
+  above. The report says how the next cut's week is worked out, and, where the chance to be
+  the last team left turns on a later week's cut, "Later weeks count each team with the
+  lineup the start/sit engine would set, not its best lineup of the week, which undercounts
+  every team, and most of all a team with a deep bench." In a made-up league of 18 teams in
+  week 1 with 16 players each, `playoffs` takes about 3.1 seconds, against 2.7 for the same
+  league without best ball.
 
 ## Exposure
 
