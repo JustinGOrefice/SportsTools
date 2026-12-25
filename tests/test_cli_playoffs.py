@@ -22,7 +22,8 @@ from sportstools.projections.outlook import Projector
 from sportstools.projections.sources import BASELINE
 from sportstools.sleeper.lineup import fetch_leagues, fetch_lineups
 from sportstools.sleeper.models import RESEEDED, TWO_WEEK_FINAL
-from sportstools.weekly import Week, team_matchup, team_playoffs
+from sportstools.values.picks import DraftStandings
+from sportstools.weekly import Week, _draft_standings, team_matchup, team_names, team_playoffs
 from tests.fakes import (
     LEAGUE_ID,
     SEASON,
@@ -775,3 +776,62 @@ def test_a_team_outside_the_bracket_now_has_a_chance_at_the_title(
     ]
     assert lines[16] == "    Team 3                                     >99%    <1%"
     assert lines[17].startswith("  The playoffs start in week 16. The chance to win the title")
+
+
+def draft_places(
+    sleeper: FakeSleeper, season: int = 2027, *, begun: bool = True
+) -> DraftStandings | None:
+    """Where each team's picks in the next rookie draft are likely to fall, in week 15."""
+    with sleeper.client() as client:
+        user, _, leagues = fetch_leagues(client, "test_manager")
+        league = leagues[0]
+        context = Week(client, user, Projector(later_weeks()), client.players(), 2026, 15, FRIDAY)
+        rosters = client.rosters(league.league_id)
+        names = team_names(client, league, rosters)
+        return _draft_standings(context, league, rosters, names, season, begun=begun)
+
+
+def test_the_next_draft_s_places_play_out_the_regular_season_s_weeks_left(
+    sleeper: FakeSleeper,
+) -> None:
+    """The game this week decides who finishes first, and so who picks last."""
+    before_the_playoffs(sleeper)
+
+    found = draft_places(sleeper)
+
+    assert found is not None
+    assert found.season == 2027
+    # As the race gives it: the owner finishes first about 6.5% of the time.
+    assert found.finishes[1][1] == pytest.approx(0.065, abs=0.01)
+    assert found.finishes[1][1] + found.finishes[2][1] == pytest.approx(1.0)
+    assert found.chances(1, 2) == ((1, found.finishes[1][2]), (2, found.finishes[1][1]))
+
+
+@pytest.mark.parametrize("change", [uneven, unpaired], ids=["uneven", "unpaired"])
+def test_standings_that_cannot_be_played_out_place_no_pick(
+    sleeper: FakeSleeper, change: Callable[[FakeSleeper], None]
+) -> None:
+    before_the_playoffs(sleeper)
+    change(sleeper)
+
+    assert draft_places(sleeper) is None
+
+
+def test_this_season_s_standings_place_only_the_next_season_s_draft(sleeper: FakeSleeper) -> None:
+    before_the_playoffs(sleeper)
+
+    assert draft_places(sleeper, 2028) is None
+    assert draft_places(sleeper, 2026) is None
+
+
+@pytest.mark.parametrize("previous", [None, "123"], ids=["not renewed", "previous gone"])
+def test_before_a_season_only_a_renewed_league_has_last_season_s_standings(
+    sleeper: FakeSleeper, previous: str | None
+) -> None:
+    for league in [
+        sleeper.routes[f"/league/{LEAGUE_ID}"],
+        *sleeper.routes[f"/user/{USER_ID}/leagues/nfl/{SEASON}"],
+    ]:
+        league["previous_league_id"] = previous
+
+    assert draft_places(sleeper, 2026, begun=False) is None

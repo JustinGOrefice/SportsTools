@@ -13,6 +13,7 @@ chances. A simulation cannot tell a sure thing from a near one, so a team is onl
 shown as certain to make the playoffs or to miss them when its wins alone settle it.
 """
 
+import itertools
 import math
 import random
 from collections import Counter
@@ -232,6 +233,51 @@ def race_odds(
         _chances(bye, runs, settled(records, weeks, byes), teams) if byes else {},
         {seeding: count / runs for seeding, count in seedings.items()},
     )
+
+
+def _level(records: Mapping[int, Record]) -> dict[int, dict[int, float]]:
+    """Each team's place in standings that are final, from 1 for the best: teams level on both
+    record and points share their places evenly, since nothing documented splits them."""
+    found: dict[int, dict[int, float]] = {}
+    place = 1
+    for _, level in itertools.groupby(
+        seeds(records), key=lambda team: (records[team].won, records[team].points)
+    ):
+        teams = list(level)
+        shared = range(place, place + len(teams))
+        for team in teams:
+            found[team] = dict.fromkeys(shared, 1 / len(teams))
+        place += len(teams)
+    return found
+
+
+def finish_chances(
+    records: Mapping[int, Record], weeks: Sequence[RaceWeek], *, runs: int = RUNS
+) -> dict[int, dict[int, float]]:
+    """Each team's chance of each place in the regular season's final standings, from 1 for
+    the best.
+
+    With no week left the standings are final and only a tie leaves a place open. Otherwise
+    the rest of the season is played out `runs` times, from the fixed seed, as `race_odds`
+    plays it.
+    """
+    if not weeks:
+        return _level(records)
+    # The draws only need to be repeatable, not unpredictable.
+    rng = random.Random(SEED)  # noqa: S311 - a simulation, not a secret
+    counts: dict[int, Counter[int]] = {team: Counter() for team in records}
+    for _ in range(runs):
+        won = {team: record.won for team, record in records.items()}
+        points = {team: record.points for team, record in records.items()}
+        for week in weeks:
+            _play(week, rng, won, points)
+        order = sorted(records, key=lambda team: (-won[team], -points[team], team))
+        for place, team in enumerate(order, start=1):
+            counts[team][place] += 1
+    return {
+        team: {place: count / runs for place, count in sorted(found.items())}
+        for team, found in counts.items()
+    }
 
 
 def seeded_in_order(bracket: Sequence[BracketMatch], order: Sequence[int]) -> bool:
