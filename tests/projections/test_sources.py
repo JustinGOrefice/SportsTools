@@ -6,6 +6,8 @@ from sportstools.projections.sources import (
     BASELINE,
     DEFAULT_SOURCE,
     DESCRIPTIONS,
+    FULL_POINT_SPREAD_SCALES,
+    FULL_POINT_SPREAD_SETTINGS,
     MODEL,
     SOURCES,
     SPREAD_SCALES,
@@ -29,6 +31,21 @@ def test_each_source_names_the_spread_setting_its_projections_carry() -> None:
     for name in SOURCES:
         assert build_source(name, dataset).spread_scale == SPREAD_SCALES[name]
     assert SPREAD_SCALES == {BASELINE: 1.06, MODEL: 0.99}
+
+
+def test_each_source_names_its_setting_for_a_full_point_a_catch() -> None:
+    dataset = standard_dataset()
+
+    assert set(FULL_POINT_SPREAD_SCALES) == set(FULL_POINT_SPREAD_SETTINGS) == set(SOURCES)
+    for name in SOURCES:
+        source = build_source(name, dataset)
+        assert source.full_point_spread_scale == FULL_POINT_SPREAD_SCALES[name]
+    assert FULL_POINT_SPREAD_SCALES == {BASELINE: 1.06, MODEL: 1.03}
+    # The baseline keeps one setting for every scoring.
+    assert FULL_POINT_SPREAD_SETTINGS == {
+        BASELINE: "BASELINE_SPREAD_SCALE",
+        MODEL: "MODEL_FULL_POINT_SPREAD_SCALE",
+    }
 
 
 def test_every_source_is_described() -> None:

@@ -9,7 +9,7 @@ it on the seasons from then on, which the fit did not see. It prints only totals
 player.
 
     uv run python scripts/cover_chance.py
-    uv run python scripts/cover_chance.py --first 2012 --last 2025 --held-out-from 2021
+    uv run python scripts/cover_chance.py --first 2013 --last 2025 --held-out-from 2021
 
 It reads nflverse's public weekly player statistics, snap counts, schedules and injury
 reports (CC BY 4.0), which `sportstools` downloads too, into --cache-dir. None of it is
@@ -23,12 +23,14 @@ and the injury report before that week's game did not list him as out or doubtfu
 is what `waivers` knows of a starter it expects to play this week. For each later week of
 the regular season in which his team has a game, he missed it when nflverse's snap counts
 have no offensive snap for him, whatever the reason: an injury, an illness, a suspension or
-a benching. Week 18 is left out, since fantasy seasons end before it.
+a benching. Week 18 is left out, since fantasy seasons end before it. nflverse's snap
+counts start in 2013, so --first is 2013 unless given, and a season whose week 1 has no
+snaps is skipped.
 
 Kickers are measured the same way (#260), ranked by Sleeper's default kicking points,
-with a game missed when he had no special-teams snap in it. nflverse has no kickers' snaps
-for 2012, so their chances rest on 2013 on. It prints their games missed beside the other
-positions' chances, and beside those chances times a factor fitted on the first seasons.
+with a game missed when he had no special-teams snap in it. It prints their games missed
+beside the other positions' chances, and beside those chances times a factor fitted on
+the first seasons.
 
 It also checks, on the seasons held out, that two starters miss the same later week about
 as often as the chance squared, as `waivers` counts two absences (#259): it counts the
@@ -50,6 +52,7 @@ from sportstools.projections.nflverse import (
     SNAP_COLUMNS,
     SNAP_FIRST_SEASON,
     STAT_FRAME_COLUMNS,
+    TEAM_NAMES,
     snap_shares,
     stat_line,
 )
@@ -98,13 +101,24 @@ class Seasons:
     listed_out: Mapping[tuple[int, int], frozenset[str]]
 
 
+def team_name(name: object) -> str:
+    """A team's name as both nflverse's statistics and its schedules give it.
+
+    Its schedules name the Rams STL to 2015, the Chargers SD to 2016 and the Raiders OAK to
+    2019, where its statistics name them as they are now in every season. Both are put in
+    today's names, or in those seasons those teams' starters would have no later games.
+    """
+    text = str(name)
+    return TEAM_NAMES.get(text, text)
+
+
 def _games(rows: Iterable[Mapping[str, object]]) -> dict[tuple[str, int], frozenset[int]]:
     """The weeks each team has a regular-season game, by team and season."""
     games: defaultdict[tuple[str, int], set[int]] = defaultdict(set)
     for row in rows:
         if row.get("game_type") == "REG":
             for side in ("home_team", "away_team"):
-                games[(str(row[side]), int(float(str(row["season"]))))].add(
+                games[(team_name(row[side]), int(float(str(row["season"]))))].add(
                     int(float(str(row["week"])))
                 )
     return {key: frozenset(weeks) for key, weeks in games.items()}
@@ -175,7 +189,7 @@ def load(first: int, last: int, cache_dir: Path) -> Seasons:
         points[(player, season)][week] = (
             kicker_points(row) if position == "K" else HALF_PPR.points(stat_line(row, position))
         )
-        teams[(player, season, week)] = str(row.get("team"))
+        teams[(player, season, week)] = team_name(row.get("team"))
     snaps = nflreadpy.load_snap_counts(seasons).select((*SNAP_COLUMNS, "st_snaps"))
     players = nflreadpy.load_players().select(PLAYER_COLUMNS)
     shares = snap_shares(snaps.iter_rows(named=True), players.iter_rows(named=True))

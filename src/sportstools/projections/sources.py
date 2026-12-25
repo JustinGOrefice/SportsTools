@@ -12,7 +12,11 @@ from sportstools.projections.base import ProjectionSource
 from sportstools.projections.baseline import Baseline
 from sportstools.projections.model import UsageModel
 from sportstools.projections.models import Dataset
-from sportstools.projections.spread import BASELINE_SPREAD_SCALE, MODEL_SPREAD_SCALE
+from sportstools.projections.spread import (
+    BASELINE_SPREAD_SCALE,
+    MODEL_FULL_POINT_SPREAD_SCALE,
+    MODEL_SPREAD_SCALE,
+)
 
 BASELINE = "baseline"
 MODEL = "model"
@@ -31,6 +35,17 @@ SPREAD_SCALES: Mapping[str, float] = {BASELINE: BASELINE_SPREAD_SCALE, MODEL: MO
 SPREAD_SETTINGS: Mapping[str, str] = {
     BASELINE: "BASELINE_SPREAD_SCALE",
     MODEL: "MODEL_SPREAD_SCALE",
+}
+
+# The same for a player whose catch scores a full point, which its projections carry as
+# `full_point_spread_scale`. The baseline has one setting for every scoring.
+FULL_POINT_SPREAD_SCALES: Mapping[str, float] = {
+    BASELINE: BASELINE_SPREAD_SCALE,
+    MODEL: MODEL_FULL_POINT_SPREAD_SCALE,
+}
+FULL_POINT_SPREAD_SETTINGS: Mapping[str, str] = {
+    BASELINE: "BASELINE_SPREAD_SCALE",
+    MODEL: "MODEL_FULL_POINT_SPREAD_SCALE",
 }
 
 # Each source, as the end of "Projections: ...".

@@ -43,7 +43,7 @@ LOADERS = ("load_snap_counts", "load_injuries", "load_rosters_weekly")
 NO_NETWORK = requests.exceptions.ConnectionError("Failed to resolve 'github.com'")
 UNREADABLE = b"not a parquet file"
 NEW_FILES = tuple(name.format(SEASON) for name in (SNAPS, INJURIES, ROSTERS))
-KEY = f"nflverse-dataset:4:{LAST},{SEASON}"
+KEY = f"nflverse-dataset:5:{LAST},{SEASON}"
 # What is said, to the log alone, of a season with nothing to read yet.
 NONE_YET = [
     ("INFO", f"nflverse has no {name} for {SEASON} yet")

@@ -32,7 +32,7 @@ import random
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
-from prop_link import MARKETS, latent
+from prop_link import MARKETS, latent, team_name
 from prop_pair_link import Prop, load
 
 from sportstools.odds.maths import decimal_from_american, fair_probabilities
@@ -84,7 +84,7 @@ def priced_games(first: int, last: int) -> dict[str, Priced]:
         margin = (home - away) * (1 if side == 0 else -1)
         found[row["game_id"]] = Priced(
             row["season"],
-            row["home_team"] if side == 0 else row["away_team"],
+            team_name(row["home_team"] if side == 0 else row["away_team"]),
             win[side],
             cover[side],
             margin > 0,
