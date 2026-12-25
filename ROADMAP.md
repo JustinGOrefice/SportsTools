@@ -1862,9 +1862,8 @@ with made-up leagues only. Each choice in it is Claude's:
   the next, in place of saying that every game of it has kicked off. One still to play, as the
   count can give after a week with two cuts, gets the chance, since the teams left play it. A
   week before the league's first says that no team is cut before it.
-- A best-ball league that cuts the lowest score each week gets no chance to survive, and the
-  report says so, since Sleeper sets its lineups; best-ball guillotine leagues are the fifth
-  part.
+- Until the fifth part, below, a best-ball league that cuts the lowest score each week got no
+  chance to survive, and the report said so, since Sleeper sets its lineups.
 - `exposure` lists only your starters in such a league, since no one team is your opponent,
   each weighed by how far the chance to survive moves when he scores one spread below and one
   above his points, and its notes say what the two chances are there. The digest gives the
@@ -1919,8 +1918,8 @@ with made-up leagues only. Each choice in it is Claude's:
   is the last one left: it has won the league." During the draft, once Sleeper lists the
   league as complete and once its season is over, `playoffs` says when the last two teams
   play, as in the first part. While your team has no players yet, as before the draft, it
-  says the team has none, as in any league. A best-ball guillotine league is skipped, as any
-  best-ball league is in `playoffs`; best-ball guillotine leagues are the fifth part.
+  says the team has none, as in any league. A best-ball guillotine league was skipped, as any
+  other best-ball league still is in `playoffs`, until the fifth part, below.
 - The report's notes say how the chance is worked out, and leave out how the chance at the
   title is when no league in the report gives one. The digest adds the chance to be the last
   team left, or that your team has won, but not for a team Sleeper has cut, whose line says
@@ -1975,18 +1974,85 @@ and was tested with made-up leagues only. Each choice in it is Claude's:
   and no move shows none. `values` adds it to its lead, with "Every player counts at your
   team's chance, so a value is what he is worth to you.", and a trade gives both teams'
   chances after who changes hands.
-- Every week counts in full in a best-ball league, which `playoffs` gives no chances for
-  until the fifth part, in the week the last two teams play, since no week after the next
-  cut's is left, once the season is over, and while Sleeper has yet to make a cut whose week
-  is over, when `playoffs` says the teams left are not known. A week of the first part's
-  horizon after the week the runs have the last two play, as after a week with two cuts,
-  where the first part's count runs a week long, counts nothing.
+- Every week counts in full in the week the last two teams play, since no week after the
+  next cut's is left, once the season is over, and while Sleeper has yet to make a cut whose
+  week is over, when `playoffs` says the teams left are not known. So did every week of a
+  best-ball league, which `playoffs` gave no chances for, until the fifth part. A week of the
+  first part's horizon after the week the runs have the last two play, as after a week with
+  two cuts, where the first part's count runs a week long, counts nothing.
 - `waivers` projects every team's players in its own run of each week, and the runs of the
   chances reuse its outlooks and those of `values` and `trade`, so the projections run once a
   week. A player they leave out, such as a starter Sleeper lists for this week who is on no
   roster now, is projected on his own. A test counts the runs. In a made-up league of 18
   teams in week 1 with 60 free agents, `waivers` took about 4.3 seconds on 2026-12-25,
   against 3.2 with the chances left out.
+
+The fifth part, best-ball guillotine leagues, followed on 2026-12-25 and was tested with
+made-up leagues only. Each choice in it is Claude's:
+
+- In a best-ball league that cuts the lowest score each week nobody sets a lineup: Sleeper
+  starts each team's highest-scoring lineup once the week is over, as for a best-ball game
+  (above). So `matchups` gives the chance that your best lineup of the week does not score
+  the least of the teams left, every team left scoring its best lineup of the week, from each
+  team's players who can score, from its roster as it is now, with Sleeper's points so far
+  (`best_ball_survival` in `lineup/best_ball.py`, `_best_ball_survival` and
+  `_LeagueWeeks.best_lineups` in `weekly.py`). There are no start/sit changes and no riskier
+  or steadier choice, and the report says Sleeper sets the lineup itself.
+- A best lineup's score is not normal, and the lowest of several is no one integral, so the
+  chance is not exact: each of 5,000 runs, from the fixed seed the best-ball game uses, draws
+  every team's players, the teams in the order of their roster ids, and each team scores its
+  best lineup of the draws. One set of draws gives every team's chance to have the lowest
+  score, and the mean and spread of every team's best scores, so every chance comes from the
+  same runs. With two teams left the draws are the best-ball game's, and a test checks that
+  the chance to survive is the chance to win from them. A tie for the lowest score is split
+  evenly, since Sleeper documents no tiebreak (`lowest_share`). Each chance is kept off 0
+  and 1, as the best-ball game's is, even once the games are over.
+- The report lists every team left with the mean and spread of its best lineup's score and
+  its chance to have the lowest score, the likeliest first, then every player of yours who
+  can score, as for a best-ball game. Its cautions count the players of the other teams
+  without a projection or in a game on now, not their slots, since a best lineup fills a slot
+  any player on the roster can, and end with how a best lineup and the chance are worked out.
+  The web app's Matchup tab shows these lines and the table with no new code.
+- Where the positions of each two of the league's starting slots are nested or apart, as a
+  position's own slot, FLEX, SUPER_FLEX, the defenders' slots and IDP_FLEX are, the best
+  lineup of a draw is found by filling the slots from the narrowest to the widest, each with
+  the highest score left that fits it, a slot left empty where that score would take points
+  off, as the start/sit engine leaves one (`fill_order` and `filled_score`). That is exact
+  there: a player who fits a slot fits every wider slot that overlaps it, so the narrowest
+  slot loses nothing by taking its best fit first. A test checks it against the start/sit
+  engine's assignment over 400 seeded draws for each of three sets of slots, scores below
+  zero and a punter included. Where two slots' positions overlap without nesting, as
+  WRRB_FLEX and REC_FLEX do, the assignment is used. In a made-up league of 18 teams with
+  16 players each and nine starting slots, the assignment took `matchups` about 10.5 seconds
+  and the filling about 1.1.
+- `playoffs` gives the chance to be the last team left in such a league. The week of the next
+  cut counts each team's best lineup of the week, as `matchups` counts it, so the chance to
+  survive the next cut is the one `matchups` gives, and the runs draw each team's score that
+  week around the mean of its best lineup's, with its spread. A test checks that the two are
+  the same number. So the playoffs agree with the matchup, as the second and third parts tie
+  them, and the week after the next cut, whose chance to be still in is that chance, gives
+  the fourth part's weights the same figure. Counting that week with the lineup Sleeper shows
+  as set would count starters that nobody chooses and that do not score as the week's lineup.
+- Each later week counts every team with the lineup the start/sit engine would set, as in
+  any guillotine league. A best lineup in each later week would need its own set of draws for
+  every team, about 0.9 seconds a week in the league above, so about 14 seconds more in week
+  1, with 16 weeks after the first. The report says so: "Later weeks count each team with the
+  lineup the start/sit engine would set, not its best lineup of the week, which undercounts
+  every team alike." It also says how the first week is worked out, and leaves out the line
+  that the first week counts the lineup the start/sit engine would set after a cut or before
+  the league's first week, since in a best-ball league that week counts best lineups too,
+  from the rosters as they are now.
+- The waiver targets, values and trades weight their later weeks by these chances, as the
+  fourth part does, and add the same line on later weeks after their line on the chances.
+- `exposure` still leaves out a best-ball league, as it does any best-ball league, since no
+  lineup of yours is set. The digest gives the chance to survive and the chance to be the last
+  team left after the line that Sleeper sets the lineup itself, and is not sent where no other
+  lineup of yours decides anything, as for any best-ball league.
+- In a made-up league of 18 teams in week 1 with 16 players each and nine starting slots,
+  `matchups` took about 1.1 seconds on 2026-12-25 and `playoffs` about 3.1, against 0.2 and
+  2.7 for the same league without best ball, and `waivers` about 3.4 against 2.8. In the third
+  part's league of 18 teams with six players each they took 0.5 and 2.1 seconds, against 0.07
+  and 1.3.
 
 A claim settled after a league's last game still counted in the waiver review when Sleeper
 listed it under the league's last week, among the league's claims and the owner's moves, until
