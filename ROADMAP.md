@@ -1567,6 +1567,31 @@ the line that they may not be open yet, where nothing shows whether it takes add
 `waivers --html` between seasons the answer `start-sit --html` gets, since that page has the
 start/sit calls.
 
+The check before the renewed league's draft first ran in dynasty leagues only. A keeper league
+renewed for the next season, which is shown from week 1 once that season's schedule is out, got
+ordinary pickups before its draft, with no line on the draft
+([#292](https://github.com/JustinGOrefice/SportsTools/issues/292)). Now `waivers` and the
+Waivers tab make the check in any renewed league where the team has players, so a keeper
+league gets the same three answers as a dynasty league: no move and the line that adds open
+after the draft where its `offseason_adds` is 0, the moves with the line that they may have to
+wait for the draft with any other value, and the moves with the line that they may not be open
+yet where no draft of the new season is listed. Once its draft is over it lists its pickups
+from week 1, not stashes, since only a dynasty league counts later seasons. A team with no
+players gets no pickup in any league, and is told so with no line on the draft; until then a
+dynasty team with no players before its draft, in a league whose `offseason_adds` is 0, got
+the line that adds open after the draft in its place. The question the owner answered on
+2026-12-24 was asked about dynasty leagues. Applying the answer to keeper leagues is Claude's
+reading, which rests on Sleeper's help page "Waivers for the offseason" naming the two
+together ("making it easy for keeper and dynasty leagues to stay active during the
+offseason"). Its line on moves before the draft speaks of a "rookie/supplemental draft", and
+does not say whether the same holds before a keeper league's draft. Claude also chose to read
+`offseason_adds` 0 the same way in a keeper league, though it was seen only in a dynasty
+league; to tell the leagues the check is made in by whether the team has players, not by league
+type, so that it reads Sleeper's setting the same way in each and its lines name no type; and to
+tell a dynasty team with no players that it has none, as any other team with none is told. Not
+checked against a real league: whether a renewed keeper league lists last season's rosters
+before its draft. If it lists them empty, the team is told it has no players, as before.
+
 On 2026-12-24 the owner said that "week 18 generally never counts". The same day Claude told the
 owner, without asking, of two places where it still did, and that both would be fixed: a league
 without playoffs counted week 18 as one of its weeks, and the reviews graded week 18 and any

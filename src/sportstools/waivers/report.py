@@ -90,15 +90,17 @@ def closed(over: str, following: int, *, championship: bool = True) -> str:
 
 
 def after_draft(season: str) -> str:
-    """Why a dynasty league renewed for `season` suggests no move before its draft."""
+    """Why a league renewed for `season`, such as a dynasty or keeper league, suggests no move
+    before its draft."""
     return (
         f"No move is suggested yet: adds open after the league's {season} draft, which is not over."
     )
 
 
 def may_wait(season: str) -> str:
-    """Why the moves of a dynasty league renewed for `season` may have to wait for its draft,
-    when its settings are not those of the leagues seen to take no add before it."""
+    """Why the moves of a league renewed for `season`, such as a dynasty or keeper league, may
+    have to wait for its draft, when its settings are not those of the leagues seen to take no
+    add before it."""
     return (
         f"The league's {season} draft is not over, and Sleeper does not document whether this "
         "league takes adds before it, so these moves may have to wait for it."
@@ -106,9 +108,9 @@ def may_wait(season: str) -> str:
 
 
 def no_draft(season: str) -> str:
-    """Why the moves of a dynasty league renewed for `season` may not be open yet, when it has
-    no draft of that season listed: between seasons Sleeper's help pages say only its daily
-    waiver settings apply, which its API does not document."""
+    """Why the moves of a league renewed for `season`, such as a dynasty or keeper league, may
+    not be open yet, when it has no draft of that season listed: between seasons Sleeper's help
+    pages say only its daily waiver settings apply, which its API does not document."""
     return (
         f"The league has no {season} draft listed, and Sleeper does not document whether this "
         "league takes adds between seasons, so these moves may not be open yet."
