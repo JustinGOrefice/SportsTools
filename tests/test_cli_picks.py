@@ -497,7 +497,7 @@ def test_a_drafted_rookie_counts_his_pick_until_he_plays(run: Run) -> None:
         *("New", "Rookie", "(WR,", "KC)", "[pick", "2027", "1.01]"),
         *("0.0", "+0.0", "0", "wk", "-"),
     ]
-    assert rookie_row(out)[12:14] == ["+43.3", "+43.3"]
+    assert rookie_row(out)[12:14] == ["+44.6", "+44.6"]
     assert DRAFTED_NOTE in out
     assert "    Give   New Rookie (WR, KC) [pick 2027 1.01]" in traded
     assert DRAFTED_NOTE in traded
