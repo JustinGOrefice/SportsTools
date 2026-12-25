@@ -105,10 +105,6 @@ DEFAULT_SEASONS = {SEASON: (2005, 2020, 2016)}
 USAGE_FIRST_SEASON = SNAP_FIRST_SEASON + 1
 USAGE_SEASONS = (USAGE_FIRST_SEASON, 2020, FITTED_SEASONS[1] + 1)
 
-# nflverse's schedules name a team that has since moved as it was then, and its statistics by
-# the name it has now.
-MOVED_TEAMS = {"STL": "LA", "SD": "LAC", "OAK": "LV"}
-
 Weekly = Mapping[tuple[str, int], Mapping[int, float]]
 # Each player's points a game, by nflverse id.
 Rates = Mapping[str, float]
@@ -203,13 +199,10 @@ def _when(row: Row) -> tuple[int, int]:
 
 
 def _then_known(row: Row, next_week: tuple[int, int]) -> Row:
-    """A game with its teams under the names the statistics use, and without its betting
-    lines when it is after `next_week`, because those were not out yet."""
-    named = {
-        side: MOVED_TEAMS.get(str(row[side]), row[side]) for side in ("home_team", "away_team")
-    }
+    """A game without its betting lines when it is after `next_week`, because those were
+    not out yet."""
     lines = {} if _when(row) <= next_week else {"spread_line": None, "total_line": None}
-    return {**row, **named, **lines}
+    return {**row, **lines}
 
 
 def usage_rates(season: int, week: int, rows: GameRows) -> dict[str, float]:

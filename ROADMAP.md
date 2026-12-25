@@ -161,12 +161,14 @@ Every start/sit call carries a percentage, so it needs a definition that can be 
 - In version 1 the spread comes from how wrong past projections have been, by position and
   projection size, times a setting that the Phase 7 backtest fits for each projection
   source. The setting is 0.99 for the usage model, the default, and 1.06 for the baseline.
+  The usage model has a second setting, 1.03, for a player whose catch scores a full point.
 - Two players in the same game are linked by a second setting, the correlation between
   their scores. The Phase 7 backtest measures it, and it is 0: their scores are
   independent.
 - Both settings were checked under no points, half a point and a full point for each
-  reception, and one value of each fits all three, so they do not depend on a league's
-  scoring.
+  reception. One value of the link fits all three, as does the baseline's spread setting.
+  The usage model's spread setting fits no points and half a point, but a full point fitted
+  a little wider, so it has a setting of its own (Phase 7).
 - Phase 7 measures calibration against past seasons: of all the calls labelled 70%, about 70%
   should have been right. The backtest now does this on made-up leagues, for players who went
   on to play. The percentages are still estimates: the owner's own rosters, injuries and late
@@ -308,7 +310,10 @@ What the baseline leaves out:
     them. Building one took about a second on the owner's computer with the downloads kept.
     The web app holds it in memory for five minutes, so that pages opened together do not
     each build it. While the copy of the schedule is from before the game, a dataset is kept
-    for its six hours as before.
+    for its six hours as before. The web app used to count those hours from when it read
+    the dataset, and one read from the cache could already be six hours old, so a page could
+    show one from before the game for about twelve. It now counts them from when the dataset
+    was built, and holds any for five minutes at least.
   - Tests run each weekly command and the web app's pages on made-up data with the
     statistics missing, before the first game and the morning after it, and the alert and
     digest watches before it. nflverse answered 404 for 2027's file on 2026-12-23. The
@@ -338,6 +343,8 @@ What the baseline leaves out:
     measure still fits the spreads shown, so no week has a setting of its own. A rookie has no
     projection in week 1, so none is counted. The script is to be run again once 2027's
     regular season is played: a season counts in a week's ratio only with its later weeks.
+    That run left out the Rams' players to 2015, the Chargers' to 2016 and the Raiders' to
+    2019 ("Teams that have moved", in Phase 7).
 
 Built on 2026-12-10, in `src/sportstools/lineup/`:
 
@@ -628,14 +635,16 @@ nothing and dropping one cost nothing, even when he was the only cover at his po
   of 12 teams by half-PPR points a game, with three games at least, who played in that
   week and was not listed out or doubtful before it. He missed a later game when he had no
   offensive snap in it, whatever the reason. Fitted on 2013 to 2020, the chances expected
-  5,186 of the 39,311 later games in 2021 to 2025 to be missed, and 5,001 were. By
+  5,173 of the 39,311 later games in 2021 to 2025 to be missed, and 5,001 were. By
   position they were within about 11%: quarterbacks and receivers missed fewer than
   expected, running backs and tight ends a few more. A factor for each position, fitted
   on the first seasons, did no better on the later ones, so one chance serves every
   position. The chances kept are those of 2013 to 2025 together. The seasons from 2023 on
   missed about 15% fewer games than the chances expect. This said 2012 at first, but
   nflverse's file of snap counts for 2012 has no rows, so the script skipped that season
-  and the figures are those of 2013 on: run from 2013, it prints the same ones.
+  and the figures are those of 2013 on: run from 2013, it prints the same ones. The Rams,
+  Chargers and Raiders count under today's names in the seasons before they moved ("Teams
+  that have moved", in Phase 7).
 - The trade analyzer's own moves did not count cover at first, but the waiver move it
   takes for a roster spot a trade frees did. They count it since
   [#262](https://github.com/JustinGOrefice/SportsTools/issues/262), below.
@@ -694,8 +703,8 @@ little more than shown:
   before; 50 made-up searches with the bound and without it found the same moves.
 - `scripts/cover_chance.py` checks that two absences are unrelated. Of the pairs of
   starters looked at in the same later week from 2021 to 2025, the chances fitted on 2013
-  to 2020, squared, expected 30,652 to have both missed it, and 27,873 did: 9% fewer,
-  about what the 4% fewer single absences give squared.
+  to 2020, squared, expected 30,499 to have both missed it, and 27,873 did: 9% fewer, a
+  little more than the 6% fewer that the 3% fewer single absences give squared.
 - For a pickup who would only sit, the percentage still takes each absence alone.
 - The trade analyzer (#262) counts the pairs too, through `lineups_without`, `week_cover`
   and `expected_loss` in `waivers/targets.py`.
@@ -736,14 +745,16 @@ counted for a kicker, so a backup kicker was worth nothing as cover:
   missed a later game when he had no special-teams snap in it, whatever the reason,
   including being released. nflverse has no snap counts for 2012, so the measure runs
   from 2013 to 2025, as for the other positions.
-- Over those seasons kickers missed 658 of 13,419 later games, about 38% as often as the
-  other positions would have: 1.4% a week ahead, rising to 12.2% fourteen weeks ahead
-  (`KICKER_MISS_CHANCES` in `waivers/cover.py`).
+- Over those seasons kickers missed 673 of 13,740 later games, about 38% as often as the
+  other positions would have: 1.4% a week ahead, rising to 12.3% fourteen weeks ahead
+  (`KICKER_MISS_CHANCES` in `waivers/cover.py`). The Rams', Chargers' and Raiders' kickers
+  count under today's names in the seasons before they moved ("Teams that have moved", in
+  Phase 7).
 - The sample does not settle one chance. The share moves a great deal by season, from
   0.3% of the later games in 2014 to 14% in 2024, far more than chance alone would give
-  over about 1,000 games a season. Fitted on 2013 to 2020, it expected 156 of the later
+  over about 1,000 games a season. Fitted on 2013 to 2020, it expected 159 of the later
   games in 2021 to 2025 to be missed, and 408 were; fitted on the odd seasons, it
-  expected 330 in the even ones, and 265 were. The owner chose on 2026-12-24 to count
+  expected 334 in the even ones, and 278 were. The owner chose on 2026-12-24 to count
   kickers at the chance over every season together, which likely counts recent seasons a
   little low.
 - A team's defense always plays, so it has no chance of missing a game, and a second
@@ -2650,7 +2661,12 @@ Player props were added to the two-leg list the same day too
   season median carries noise a book's line would not, which tends to make a link look
   smaller than it is. So the figures are more likely too small than too large, which for
   the positive links means the fair chance is, if anything, cautious. They are for the
-  regulars a book posts lines for, and other sports were not measured.
+  regulars a book posts lines for, and other sports were not measured. They also ran while
+  nflverse's schedules named the Rams STL to 2015, the Chargers SD to 2016 and the Raiders
+  OAK to 2019, so those teams' players counted as the visitors in their own home games, as
+  they did in `scripts/prop_parlay_check.py`'s checks below; `scripts/narrow_win_prop.py`'s
+  check below counted them as the underdog's whenever their team was favoured. "Teams that
+  have moved", in Phase 7, says what that moves.
 - **What is listed.** A parlay boost on two legs whose `markets` name player props pairs
   each measured prop with its game's total and with each side (moneyline or spread),
   beside the pairs above, and lists the best pair from each game. A prop needs its
@@ -3953,6 +3969,187 @@ league's own scoring, so only the spread settings and `SAME_GAME_LINK` needed th
   scoring and lineup shape. Its output names the league, so it stays out of the
   repository.
 
+#### Teams that have moved, in replays of 2019 and earlier
+
+nflverse's statistics name the Rams, Chargers and Raiders LA, LAC and LV in every season, but
+its schedules and injury reports name them as they were then: STL to 2015, SD to 2016 and OAK
+to 2019. Only LA used to be mapped to Sleeper's name, so in a replay of those seasons their
+players found no game, had no projection and were left out of the grading.
+`scripts/backtest_stash.py` mapped them itself. Now `TEAM_NAMES` in
+`src/sportstools/projections/nflverse.py` maps each old name to today's, and the script relies
+on it. The change was measured on nflverse's public results for 2012 to 2026, from files
+already downloaded, with stand-in ids and none of the owner's leagues, replaying each season
+with today's code with the old names and the new:
+
+- From 2020 on the schedules use today's names, so the weekly commands and the web app, which
+  read this season and the last, are unchanged: the datasets for each two seasons from
+  2020-2021 to 2025-2026 came out the same. A replay of 2020 reads 2019's games too: 137 of
+  its 5,999 graded projections from the usage model moved, 125 of them Raiders', by 0.16
+  points each on average, or 0.004 over all 5,999. Through the spread model almost every
+  spread moved too, by 0.02 points on average.
+- The replays of 2013 to 2019 now grade all 32 teams, where they graded 29 in 2013-2015, 30 in
+  2016 and 31 in 2017-2019: 41,433 player-weeks against 38,752, 7% more. Under half-point
+  scoring, for the players projected for 5 points or more, the usage model's typical miss went
+  from 6.521 to 6.502, because the players added missed by less (6.21), and the misses stayed
+  the size of their spreads. With today's code the model was 0.109 ± 0.022 points closer than
+  the baseline on those seasons with the old names and 0.111 ± 0.021 with the new.
+- No script that fits `ModelConfig` is kept, so its fit cannot be run again as it was. As a
+  guide, eight of its settings were each moved a step either way on the corrected 2013-2019
+  replays, and a curve through the three typical misses gave the best value of each. Grading
+  those replays with the added players or without them moved that value by under a sixth of
+  a step, apart from `score_prior`, which changed the typical miss by less than 0.001 points
+  across its steps. That compares two gradings of the corrected replays, not a fit on the old
+  data against one on the new. For `snap_weight` and `yards_prior` the best value lay beyond
+  the steps tried (about 0.85 against 0.4 to 0.6, and 1.4 against 2 to 4), where the curve
+  only guesses it, so a fit would need wider steps. So the corrected data alone looks
+  unlikely to move the settings much. The same check found that on these seasons some
+  settings score a little better away from their values, with or without the added players,
+  by up to 0.005 points of typical miss (`snap_weight` at 0.6 in place of 0.5). The model has
+  changed since the fit, with the injury handoff added on 2026-12-17. Asked on 2026-12-24
+  whether to fit it again, the owner answered A: fit it again after
+  [#75](https://github.com/JustinGOrefice/SportsTools/issues/75) with a script kept in the
+  repository, fitting on 2013 to 2019 and testing on 2020 to 2026, and change a setting only
+  if it does better on the seasons it was not fitted on. Later that day the owner chose no
+  paid plan for #75, so its betting lines are shelved, and Claude took the refit as no longer
+  waiting for #75. The refit is left: no script for it is in the repository yet, and #75
+  tracks it.
+- The figures above from replays of 2013 to 2019, and of 2020 with 2019's games as history,
+  were run without those players. The backtest's own figures behind the two spread settings
+  were run again under both names, each source with its own setting in place, the default
+  lineup, 12 teams, 20 made-up leagues a week and seed 1, under half-point scoring and also
+  with no points and a full point for each reception. With the old names today's code gives
+  many of the figures above to the digits shown, but not all, since the code has changed and
+  2026 has a week or two more. So the change between the two names is the measure. As the
+  setting that fits best, with the range that fits about as well:
+  - The usage model over 2013 to 2026 went from 1.00 (0.97 to 1.03) to 1.01 (0.98 to 1.04)
+    under half-point scoring, and stayed 0.98 (0.95 to 1.02) with no points. On 2013 to 2019
+    alone it went from 1.02 (0.97 to 1.07) to 1.04 (0.99 to 1.10) under half-point scoring,
+    and stayed 1.01 (0.96 to 1.07) with no points. The 2016 to 2026 and 2020 to 2026 fits
+    moved by less than 0.01. Each of these ranges still holds 0.99.
+  - With a full point for each reception the model over 2013 to 2026 went from 1.02 to 1.03,
+    with 0.99 to 1.06 about as good both ways. But that range starts just above 0.99, at
+    0.991 with the old names and 0.995 with the new, so with either the backtest says these
+    calls would have fitted better with wider spreads. The 2026-12-17 run above found a range
+    that held 0.99, so over these seasons what moved it out is what has changed since in the
+    code or the data, not these teams, which take it a little further. On 2013 to 2019 alone
+    the model went from 1.03 (0.99 to 1.08) to 1.04 (0.99 to 1.10), and there it is these
+    teams that move the range off 0.99: it starts at 0.986 with the old names and 0.992 with
+    the new. The check above said a run over more seasons that puts one scoring outside the
+    range would justify a separate setting; this run has the same seasons. The owner chose
+    on 2026-12-24 to add one ("A spread setting for a full point a catch", below).
+  - The baseline over 2013 to 2026 went from 1.07 (1.04 to 1.11) to 1.08 (1.04 to 1.12) under
+    half-point scoring, stayed 1.09 (1.05 to 1.13) with no points, and went from 1.08 (1.04
+    to 1.11) to 1.08 (1.05 to 1.12) with a full point. Over 2016 to 2026 it went from 1.06
+    (1.02 to 1.11) to 1.07 (1.03 to 1.11). Every range still holds 1.06.
+  - The model's calls over 2013 to 2026 stayed in line: stated 62.3% and right 62.5% with the
+    old names, 62.1% and 62.1% with the new, under half-point scoring, 61.9% and 62.2%, then
+    61.7% and 61.9%, with no points, and 62.7% and 62.6%, then 62.4% and 62.2%, with a full
+    point. The link between two players in one game stayed 0.00 for both sources under every
+    scoring, with teammates at -0.03 to -0.02 and opponents at +0.02.
+  - The baseline's calls stated above 90% over 2016 to 2026, at 92.4%, were right 88.0% of the
+    time with the old names and 87.3% with the new: too confident by 5 points with a margin of
+    4, where it was 4 with a margin of 4. In those calls the starter was projected 16.2 points
+    ahead and finished 13.6 ahead with the new names, against 13.8 with the old: he scored 2.2
+    points below his projection and the other player 0.4 above his. The model's calls stated
+    at 80% or more on 2020 to 2026 held their gaps either way, projected 10.0 points ahead and
+    finished 9.7 ahead.
+  - On 2020 to 2026 the model was 0.093 ± 0.020 points closer than the baseline either way.
+
+  The runs with 60 leagues a week were not repeated. The paragraphs above that give these
+  figures are left as they were run.
+- Left as they were run, because the code behind them is not kept: the injury reports' counts
+  over 2016 to 2026 (611 of 612 and the rest), the injury handoff's share and its check on
+  2020 to 2026, and the questionable players' figures. Those that read 2013 to 2019, or 2020
+  with 2019 as history, may have left these teams' players out. In the check of the model's
+  settings above, the handoff's best share came out at about 0.44 with the added players and
+  without them, where 0.4 is in use.
+- `scripts/prop_link.py`, `scripts/prop_parlay_check.py` and `scripts/narrow_win_prop.py`
+  read nflverse's player stats and schedules themselves. They compared a player's team in the
+  one with the game's home team, or its favourite, in the other, so in these teams' home
+  games, and in `narrow_win_prop.py` whenever one of them was favoured, their players were
+  counted as the other team's. The three now put both in today's names through `TEAM_NAMES`.
+  `scripts/prop_pair_link.py` compares players' teams in the statistics alone, so it was not
+  affected. Running the three again over 2006 to 2025 needs nflverse's statistics before
+  2012, which are not among the files kept, so `PROP_LINKS` in
+  `src/sportstools/promos/same_game.py` and the figures from these scripts in Phase 5 are left
+  as they were run. On the kept 2012 to 2025 files, the corrected names moved the links with
+  covering and winning by 0.021 at most (pass attempts with covering, from -0.314 to -0.335),
+  none of them crossed two standard errors from zero either way, and the links with the over
+  did not move.
+- `scripts/cover_chance.py` compared a starter's team in nflverse's statistics with the
+  teams in its schedules, so in the seasons before each moved these teams' starters had no
+  later games, and none of theirs was counted. It now puts both in today's names through
+  `TEAM_NAMES`. Run again on the kept files for 2012 to 2025, the later games in the fit on
+  2013 to 2020 (2012's snap counts have no rows) went from 60,394 to 63,973. The 2021 to 2025 seasons it checks the fit on use
+  today's names, so their counts are the same, but the chances fitted on the seasons before
+  now expect 5,173 of their later games to be missed, where they expected 5,186, and 5,001
+  were; and 30,499 pairs of starters to both miss the same week, where they expected 30,652,
+  and 27,873 did. No chance kept moved by more than 0.0005, but three of them, to three
+  places, moved by 0.001: five weeks ahead from 0.129 to 0.128, six from 0.140 to 0.141 and
+  nine from 0.169 to 0.168. `MISS_CHANCES` in `src/sportstools/waivers/cover.py` and the
+  other positions' figures in Phase 3 are the new ones. The kickers' measure (#260) was run
+  first without the mapping. Run again with it on the kept files, its later games from 2013
+  to 2025 went from 13,419 to 13,740 and those missed from 658 to 673. Fitted on 2013 to
+  2020, it expects 159 of the later games in 2021 to 2025 to be missed, where it expected
+  156, and 408 were, as before. Fitted on the odd seasons, it expects 334 in the even ones,
+  and 278 were, where it was 330 and 265. No kicker's chance moved by more than 0.001, but
+  six of them, to three places, moved by 0.001: four weeks ahead from 0.046 to 0.045, seven
+  from 0.055 to 0.054, ten from 0.067 to 0.068, eleven from 0.092 to 0.091, twelve from
+  0.104 to 0.103 and fourteen from 0.122 to 0.123. `KICKER_MISS_CHANCES` and the kickers'
+  figures in Phase 3 are the new ones.
+- `scripts/week_one_spread.py` reads nflverse through `load_dataset`, so it now counts these
+  teams' players, but its run on 2026-12-24 did not. Its measure of the players, taken again
+  from the replays above, of 2013 to 2026, gives that run's figures with the old names. Phase
+  2 now gives the run from 2014 (week 1 is measured from the first season whose season before
+  has snap counts), which was not taken again with the new names. With the new, over 2013 to
+  2026, each week's figure against the later weeks' moved by 0.01 or less for both sources
+  under each scoring, and every range that held 1 still does: week 1 is 0.99 to 1.04 and
+  week 2 0.99 to 1.00, where they were 0.99 to 1.03 and 0.98 to 1.00, and week 3 is as it
+  was. With the usage model under half-point scoring, week 1 has 3,043 players in place of
+  2,943, at 1.026 (0.982 to 1.075) in place of 1.024 (0.981 to 1.073). Its start/sit calls
+  were not graded again, so Phase 2's table is left as it was run from 2014.
+
+#### A spread setting for a full point a catch
+
+The replays above put the usage model's range with a full point for each reception just past
+its setting, 0.99. Asked on 2026-12-24 whether full-point scoring should have a setting of its
+own, the owner answered A, to add one. Claude had recommended B, keeping one setting and
+looking again if a league of the owner's moved to a full point, since none of the owner's
+leagues scores a full point a catch. One of them gives tight ends half a point more, which
+brings theirs to a full point, so in the owner's leagues the setting changes only those tight
+ends' spreads. Later that day, answering another question, the owner said that a feature is
+not dropped because none of the owner's current leagues uses it.
+
+- `MODEL_FULL_POINT_SPREAD_SCALE` in `src/sportstools/projections/spread.py` is 1.03: the
+  setting that fitted best in the replays above with the new names and a full point for each
+  reception, 1.029, with 0.995 to 1.064 fitting about as well, over the 2013 to 2026 seasons,
+  241 weeks, with the default lineup, 12 teams, 20 made-up leagues a week and seed 1. The
+  same replays fitted best at 1.01 (0.98 to 1.04) with half a point and 0.98 (0.95 to 1.02)
+  with none, both holding 0.99, so `MODEL_SPREAD_SCALE` stays 0.99.
+- The baseline keeps one setting for every scoring: with a full point its calls fitted best
+  at 1.08, with 1.05 to 1.12 fitting about as well, which holds its 1.06.
+- Each player has the setting for what a catch scores him in the league: the points for each
+  reception and the league's bonus for each reception by his position (`catch_points` in
+  `src/sportstools/sleeper/models.py`, `spread_settings` in `spread.py`). Half a point or less
+  gives 0.99, and a full point or more 1.03. The rest are Claude's choices: applying it by
+  player, so a tight end whose premium brings his catch to a full point gets 1.03 in a
+  half-point league; applying it to every position, quarterbacks and kickers too, since the
+  fit took every call of a full-point league together; giving a catch between half a point
+  and a full one a setting in proportion between the two; and keeping 1.03 for a catch worth
+  more than a full point. No scoring between half a point and a full one, or above a full
+  point, was measured.
+- The backtest's `Spreads:` line and its best-fitting spread name the setting the replay used:
+  with `--ppr 1` and the usage model, 1.03 (`MODEL_FULL_POINT_SPREAD_SCALE`). With
+  `--league`, the players whose catches score another setting through a bonus for their
+  position are named beside it, with their setting times the multiple fitted on every call.
+  Their calls are not fitted apart, so that figure takes the same multiple for them as for
+  the rest.
+- The replays of 2013 to 2026 with the new names and a full point for each reception were
+  graded again with every spread at 1.03 in place of 0.99, which is all the setting changes
+  under that scoring. The calls fitted best at 1.00 times the spreads used (0.97 to 1.03), so
+  the range holds the setting in use, and they stated 62.0% and were right 62.2% of the time
+  (± 0.4), where at 0.99 they stated 62.4% and were right 62.2%.
+
 #### Injuries in the usage model
 
 On 2026-12-17 the owner asked for the next issues to be picked up, and
@@ -4547,7 +4744,10 @@ had none after week 18:
   The last week's games made the squared miss worse by 0.24 in all (90% range 0.07 to 0.44),
   though on 2013-2019 alone the range takes in zero. Most of that is the starters rested in it:
   with that week counted they were put 1.6 points a game too low. That was scratch code that is
-  not kept.
+  not kept. It ran while the library mapped only the Rams' LA (see "Teams that have moved" in
+  Phase 7), so unless it mapped the old names itself, the rows that take in 2013-2019, and the
+  2020-2024 row, whose 2020 rates read 2019's games as history, may have left out some of the
+  Rams', Chargers' and Raiders' players or games. That was not checked.
 - A player with no NFL team keeps his rate, marked as unsigned, as the owner decided, until the
   next season begins. Sleeper's list does not tell a player who has retired from one who is
   unsigned, so one who played no game in the last season either is given no value. The league's
