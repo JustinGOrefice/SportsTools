@@ -38,11 +38,18 @@ def line(player: str, season: int, points: float, games: int = 16, age: int = 24
     return SeasonLine(player, "RB", season, age, games, points)
 
 
-def drafted(player: str, position: str, year: int | None, nfl_pick: int | None) -> Row:
+def drafted(
+    player: str,
+    position: str,
+    year: int | None,
+    nfl_pick: int | None,
+    draft_round: int | None = None,
+) -> Row:
     return {
         "gsis_id": player,
         "position": position,
         "draft_year": year,
+        "draft_round": draft_round,
         "draft_pick": nfl_pick,
         "birth_date": date((year or 2010) - 22, 1, 1),
     }
@@ -65,6 +72,28 @@ def test_a_class_holds_the_prospects_drafted_that_year(script: ModuleType) -> No
         (2010, ["a"]),
         (2011, ["b"]),
         (2012, []),
+    ]
+
+
+def test_a_supplemental_pick_is_left_out(script: ModuleType) -> None:
+    rows = [
+        drafted("first", "QB", 2010, 1, 1),
+        drafted("end-of-first", "LB", 2010, 32, 1),
+        drafted("second", "RB", 2010, 33, 2),
+        # A supplemental pick as nflverse gives those of 2002 to 2007: pick 1 of its round.
+        drafted("supplemental", "RB", 2010, 1, 2),
+        # Any pick numbered no later than the end of an earlier round.
+        drafted("in-a-later-round", "WR", 2010, 30, 3),
+        # Another draft's rounds say nothing of this one's.
+        drafted("next-year", "TE", 2011, 20, 2),
+        drafted("no-round", "TE", 2010, 50),
+    ]
+
+    classes = script.rookie_classes(rows, 2010, 2011)
+
+    assert [(one.year, [rookie.player_id for rookie in one.rookies]) for one in classes] == [
+        (2010, ["first", "second", "no-round"]),
+        (2011, ["next-year"]),
     ]
 
 
@@ -439,9 +468,10 @@ MADE_UP_PICKS = (2, 11, 30, 55, 90, 140, 200)
 
 
 def made_up_players() -> list[Row]:
-    """Rookies in every class, and older players who were in the league before the first."""
+    """Rookies in every class, and older players who were in the league before the first, in
+    rounds of 32 picks."""
     return [
-        drafted(f"{position}-{year}-{nfl_pick}", position, year, nfl_pick)
+        drafted(f"{position}-{year}-{nfl_pick}", position, year, nfl_pick, (nfl_pick - 1) // 32 + 1)
         for year in range(FIRST - 6, LAST + 1)
         for position in MADE_UP
         for nfl_pick in MADE_UP_PICKS
@@ -476,8 +506,11 @@ class Frame:
     def __init__(self, rows: Sequence[Mapping[str, Any]]) -> None:
         self.rows = rows
 
-    def select(self, *columns: Any) -> Frame:
-        return self
+    def select(self, *columns: str | Sequence[str]) -> Frame:
+        """Only the columns asked for, as polars keeps. A made-up row leaves out those it has
+        nothing in."""
+        wanted = [name for item in columns for name in ([item] if isinstance(item, str) else item)]
+        return Frame([{name: row[name] for name in wanted if name in row} for row in self.rows])
 
     def iter_rows(self, *, named: bool) -> Iterator[Mapping[str, Any]]:
         assert named
@@ -541,6 +574,21 @@ def test_the_whole_run_checks_later_classes_and_prints_the_rows(
     assert "is valued: the seasons" not in shown
     # It names no player.
     assert "RB-20" not in shown
+
+
+@pytest.mark.usefixtures("nflverse")
+def test_the_classes_read_the_round_of_each_pick(
+    script: ModuleType, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # A supplemental pick as nflverse gives those of 2002 to 2007: pick 1 of its round.
+    players = [*made_up_players(), drafted("supplemental", "RB", 2005, 1, 2)]
+    monkeypatch.setattr(sys.modules["nflreadpy"], "load_players", lambda: Frame(players))
+
+    _, classes = script.load(FIRST, LAST, tmp_path)
+
+    taken = {rookie.player_id for one in classes for rookie in one.rookies}
+    assert "supplemental" not in taken
+    assert {"RB-2005-2", "RB-2005-55"} <= taken
 
 
 @pytest.mark.usefixtures("nflverse")

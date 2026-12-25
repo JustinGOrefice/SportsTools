@@ -138,6 +138,12 @@ class ScoringSettings:
     def points_per_reception(self) -> float:
         return self.weights.get("rec", 0.0)
 
+    def catch_points(self, position: str) -> float:
+        """The points a catch scores a player at `position`: the points for each reception,
+        and the league's bonus for each reception by that position, such as a tight end
+        premium."""
+        return self.points_per_reception + self.weights.get(f"bonus_rec_{position.lower()}", 0.0)
+
 
 @dataclass(frozen=True)
 class RosterSlots:

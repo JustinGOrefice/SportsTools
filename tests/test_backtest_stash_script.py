@@ -265,7 +265,8 @@ def test_one_season_has_no_range(script: ModuleType) -> None:
 @pytest.mark.parametrize(
     ("arguments", "reason"),
     [
-        (["--rate", "usage", "--first", "2012"], "--first must be 2013 or later"),
+        # Snap counts start in 2013, and the model reads the season before too.
+        (["--rate", "usage", "--first", "2013"], "--first must be 2014 or later"),
         (["--rate", "both", "--week", "16"], "--week must leave a week to project"),
         (["--rate", "both", "--held-out-from", "2019"], "--held-out-from is always 2020"),
         (["--rate", "usage", "--held-out-from", "2021"], "--held-out-from is always 2020"),

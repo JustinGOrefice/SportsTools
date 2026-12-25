@@ -45,14 +45,15 @@ from sportstools.backtest.replay import replay
 from sportstools.backtest.scores import fit_spread_scale, summarize
 from sportstools.config import load_settings
 from sportstools.projections.models import Dataset
-from sportstools.projections.nflverse import load_dataset
+from sportstools.projections.nflverse import SNAP_FIRST_SEASON, load_dataset
 from sportstools.projections.sources import SOURCES, source_factory
 from sportstools.projections.spread import FIRST_TEST_WEEK
 from sportstools.sleeper.cache import FileCache
 
-# Snap counts start in 2012, so 2013 is the first season the usage model can be replayed
-# with a season behind it, as its spread settings were fitted.
-FIRST_SEASON = 2013
+# Week 1 rests on last season's games, and the usage model reads their snap counts, which
+# nflverse has from 2013. So the replays start the season after, as the usage model's do in
+# `scripts/backtest_stash.py`, and every week 1 has last season's snap counts behind it.
+FIRST_SEASON = SNAP_FIRST_SEASON + 1
 LATER = f"{FIRST_TEST_WEEK}+"
 GROUPS = (*(str(week) for week in range(1, FIRST_TEST_WEEK)), LATER)
 MIN_POINTS = 5.0
