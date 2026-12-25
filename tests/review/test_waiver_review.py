@@ -1,16 +1,19 @@
 """A league's waiver moves, read from a stand-in for Sleeper and graded on made-up results."""
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import pytest
 
 from sportstools.backtest.replay import finished_weeks
-from sportstools.projections.models import Dataset
+from sportstools.projections.models import Dataset, Schedule
 from sportstools.review.claims import Bid
 from sportstools.review.draft import Outcome
 from sportstools.review.draft_review import Results
 from sportstools.review.season import NO_TEAM
 from sportstools.review.trade_review import LeagueWeeks
+from sportstools.review.waiver_report import heading
 from sportstools.review.waiver_review import (
     NO_MOVES,
     TeamWaivers,
@@ -23,7 +26,8 @@ from sportstools.review.waiver_review import (
 from sportstools.review.waivers import Pickup
 from sportstools.sleeper.lineup import fetch_leagues, fetch_lineups
 from sportstools.sleeper.models import League, Matchup, Transaction
-from tests.fakes import LEAGUE_ID, USER_ID, FakeSleeper, league_json
+from tests.fakes import LEAGUE_ID, USER_ID, FakeSleeper, league_json, log
+from tests.review.builders import CUT_END, cut_each_week
 from tests.review.trade_builders import millis, transaction_json, transactions_path
 from tests.review.waiver_builders import (
     CLAIM_ID,
@@ -369,14 +373,53 @@ def test_a_move_with_no_week_since_is_listed_ungraded(sleeper: FakeSleeper) -> N
     (back,) = last.adds
     assert back.since is not None
     assert (back.since.points, back.outscored_by) == (0.0, 0)
+    # The league's last week, week 17, is still to come.
+    assert (team.season_over, last.season_over) == (False, False)
+    assert heading(last, 1, team.names) == (
+        "Week 14 free-agent move. No week has finished since, so there is nothing to grade."
+    )
 
 
-def test_no_week_after_the_league_s_last_is_graded(sleeper: FakeSleeper) -> None:
-    # Four teams play two rounds, so the playoffs of weeks 12 and 13 end in week 13.
+# Week 13's games kick off on Sunday 2026-12-06 at 18:00 UTC in the standard dataset. The run
+# of claims after them is settled on the Wednesday.
+SUNDAY_EVENING = datetime(2026, 12, 6, 22, tzinfo=UTC)
+MONDAY_NIGHT = datetime(2026, 12, 8, 1, 15, tzinfo=UTC)
+AFTER_THE_FINAL = datetime(2026, 12, 9, 12, tzinfo=UTC)
+
+
+def end_in_week_13(sleeper: FakeSleeper) -> None:
+    """Four teams play the test manager's league's playoffs, of weeks 12 and 13, so its last
+    week is week 13. The other league counts every finished week."""
     ends = {"playoff_week_start": 12, "playoff_teams": 4}
     league = league_json(settings=league_json()["settings"] | ends)
     sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"][0] = league
     sleeper.routes[f"/league/{LEAGUE_ID}"] = league
+
+
+def week_13_claim(transaction_id: str, bid: int, **fields: Any) -> dict[str, Any]:
+    """A claim of the owner's for Hot Hand (207), listed under week 13, dropping nobody."""
+    values: dict[str, Any] = {
+        "transaction_id": transaction_id,
+        "leg": 13,
+        "settings": {"waiver_bid": bid},
+        "adds": {"207": 1},
+        "drops": None,
+    }
+    return claim_json(**(values | fields))
+
+
+def with_monday_final(dataset: Dataset) -> Dataset:
+    """The dataset with SEA and NYJ's game of week 13 moved to the Monday night after the
+    week's other games."""
+    games = [
+        replace(game, kickoff=MONDAY_NIGHT) if (game.week, game.home) == (13, "SEA") else game
+        for game in dataset.schedule.games
+    ]
+    return replace(dataset, schedule=Schedule(games))
+
+
+def test_no_week_after_the_league_s_last_is_graded(sleeper: FakeSleeper) -> None:
+    end_in_week_13(sleeper)
     # A move of the owner's and a rival's claim, listed under week 14, after the last week.
     late = move_json(transaction_id="610000000000000009", leg=14)
     rival = rival_claim_json(transaction_id="610000000000000019", leg=14, adds={"201": 2})
@@ -405,6 +448,46 @@ def test_no_week_after_the_league_s_last_is_graded(sleeper: FakeSleeper) -> None
     assert f"/league/{LEAGUE_ID}/matchups/14" not in read
 
 
+def test_no_week_after_a_league_that_cut_a_team_each_week_ended_is_graded(
+    sleeper: FakeSleeper,
+) -> None:
+    """Sleeper lists the league as complete, and its matchups show that it was over after week
+    13: the teams it cut have players again in week 14, as Sleeper can show them once a league
+    is over. The rival is the runner-up, with players in every week."""
+    cut_each_week(sleeper, range(1, 15), keep=(1, 2), back=True)
+    late = move_json(transaction_id="610000000000000009", leg=14)
+    sleeper.routes[transactions_path(14)] = [late]
+
+    report = review(sleeper)
+
+    assert list(report.weeks) == list(range(1, 15))
+    team = report.teams[0]
+    assert team.last_week == CUT_END
+    claim, move, failed = team.moves
+    assert claim.weeks == tuple(range(3, 14))
+    assert move.weeks == tuple(range(6, 14))
+    assert failed.weeks == tuple(range(9, 14))
+    assert transactions_path(14) not in sleeper.requests
+
+
+def test_a_run_settled_after_the_last_game_of_a_league_that_ended_early_is_left_out(
+    sleeper: FakeSleeper,
+) -> None:
+    """The league that cut a team each week was over after week 13, though its settings give
+    week 17 as its last, so the claims settled after week 13's games are cut there."""
+    cut_each_week(sleeper, range(1, 15), keep=(1, 2), back=True)
+    settled = millis(AFTER_THE_FINAL)
+    sleeper.routes[transactions_path(13)] = [
+        week_13_claim("610000000000000031", 60, status_updated=settled)
+    ]
+
+    team = review(sleeper).teams[0]
+
+    assert (team.last_week, team.season_over) == (CUT_END, True)
+    assert [move.transaction_id for move in team.moves] == [CLAIM_ID, MOVE_ID, FAILED_ID]
+    assert [won.name for won in team.claims] == ["Sore Catcher", "Deep Reserve"]
+
+
 def test_a_review_of_leagues_that_all_ended_is_headed_with_their_weeks(
     sleeper: FakeSleeper,
 ) -> None:
@@ -424,6 +507,238 @@ def test_a_review_of_leagues_that_all_ended_is_headed_with_their_weeks(
         tuple(range(6, 14)),
         tuple(range(9, 14)),
     )
+
+
+def test_a_run_settled_after_the_league_s_last_game_is_not_among_the_claims_or_the_moves(
+    sleeper: FakeSleeper,
+) -> None:
+    """On the Wednesday after week 13's games one run settles, and Sleeper lists it under week
+    13: the owner's $60 claim beats the rival's $55 bid, the rival spends $65 on a kicker, and
+    the owner's $20 claim for another player fails. The same day the owner drops Deep Reserve,
+    claimed in week 3, in a free-agent move."""
+    end_in_week_13(sleeper)
+    settled = millis(AFTER_THE_FINAL)
+    sleeper.routes[transactions_path(13)] = [
+        week_13_claim("610000000000000021", 60, status_updated=settled),
+        week_13_claim(
+            "610000000000000022",
+            55,
+            status="failed",
+            status_updated=settled,
+            roster_ids=[2],
+            adds={"207": 2},
+        ),
+        rival_claim_json(
+            transaction_id="610000000000000023",
+            leg=13,
+            status_updated=settled,
+            settings={"waiver_bid": 65},
+            adds={"206": 2},
+        ),
+        failed_json(
+            transaction_id="610000000000000024",
+            leg=13,
+            status_updated=settled,
+            settings={"waiver_bid": 20},
+            adds={"205": 1},
+        ),
+        move_json(
+            transaction_id="610000000000000025",
+            leg=13,
+            status_updated=settled + 60_000,
+            adds=None,
+            drops={"203": 1},
+        ),
+    ]
+
+    report = review(sleeper)
+
+    team = report.teams[0]
+    assert team.last_week == 13
+    assert [(won.name, won.bid) for won in team.claims] == [
+        ("Sore Catcher", 35),
+        ("Deep Reserve", 15),
+    ]
+    assert [move.transaction_id for move in team.moves] == [CLAIM_ID, MOVE_ID, FAILED_ID]
+    assert team.summary is not None
+    assert (team.summary.moves, team.summary.failed, team.summary.spent) == (2, 1, 15)
+    # Deep Reserve was on the roster through week 13: the drop after it ends nothing.
+    (reserve,) = team.moves[0].adds
+    assert (reserve.weeks_started, reserve.weeks_rostered) == (4, 11)
+    # No week after the league's last is read.
+    assert transactions_path(14) not in sleeper.requests
+
+
+def test_a_claim_settled_after_the_final_still_says_how_a_roster_got_its_player(
+    sleeper: FakeSleeper,
+) -> None:
+    """The rival claims Hot Hand on the Wednesday after week 13's games, and Sleeper lists the
+    claim under week 13, whose roster shows him. The claim is not among the league's, but it is
+    still how he got onto that roster: he was not on a reserve list all season, so he was free
+    when the owner picked up Spare Back in week 6."""
+    end_in_week_13(sleeper)
+    sleeper.routes[transactions_path(13)] = [
+        rival_claim_json(
+            transaction_id="610000000000000032",
+            leg=13,
+            status_updated=millis(AFTER_THE_FINAL),
+            settings={"waiver_bid": 65},
+            adds={"207": 2},
+        )
+    ]
+    side = sleeper.routes[f"/league/{LEAGUE_ID}/matchups/13"][1]
+    side["players"].append("207")
+    side["players_points"]["207"] = 0.0
+
+    team = review(sleeper).teams[0]
+
+    assert [won.name for won in team.claims] == ["Sore Catcher", "Deep Reserve"]
+    _, move, _ = team.moves
+    (back,) = move.adds
+    assert back.best_available is not None
+    assert (back.outscored_by, back.best_available.name) == (1, "Hot Hand")
+
+
+def test_a_claim_settled_after_the_final_is_undone_from_the_last_week_s_rosters(
+    sleeper: FakeSleeper,
+) -> None:
+    """On the Wednesday before week 13's games the owner picks up Slow Back, a running back
+    nobody had. A week later the rival claims Hot Hand, and Sleeper lists the claim under week
+    13, whose roster shows him. Hot Hand was free when Slow Back was picked up."""
+    end_in_week_13(sleeper)
+    sleeper.routes["/players/nfl"]["208"] = {
+        "player_id": "208",
+        "first_name": "Slow",
+        "last_name": "Back",
+        "full_name": "Slow Back",
+        "position": "RB",
+        "team": "KC",
+    }
+    sleeper.routes[transactions_path(13)] = [
+        move_json(
+            transaction_id="610000000000000033",
+            leg=13,
+            status_updated=millis(AFTER_THE_FINAL - timedelta(weeks=1)),
+            adds={"208": 1},
+        ),
+        rival_claim_json(
+            transaction_id="610000000000000034",
+            leg=13,
+            status_updated=millis(AFTER_THE_FINAL),
+            settings={"waiver_bid": 65},
+            adds={"207": 2},
+        ),
+    ]
+    mine, theirs = sleeper.routes[f"/league/{LEAGUE_ID}/matchups/13"]
+    mine["players"].append("208")
+    mine["players_points"]["208"] = 1.0
+    theirs["players"].append("207")
+    theirs["players_points"]["207"] = 0.0
+    dataset = waiver_moves_dataset()
+    logs = {**dataset.logs, "208": [log(13, "KC", "DAL", rush_yd=10.0)]}
+    dataset = replace(dataset, logs=logs, positions={**dataset.positions, "208": "RB"})
+
+    team = review(sleeper, dataset).teams[0]
+
+    assert [won.name for won in team.claims] == ["Sore Catcher", "Deep Reserve"]
+    *_, slow = team.moves
+    assert (slow.transaction_id, slow.weeks) == ("610000000000000033", (13,))
+    (pickup,) = slow.adds
+    assert pickup.best_available is not None
+    assert (pickup.outscored_by, pickup.best_available.name) == (1, "Hot Hand")
+
+
+def test_a_pickup_before_the_last_game_of_the_league_s_last_week_still_counts(
+    sleeper: FakeSleeper,
+) -> None:
+    """Week 13's last game is on Monday night. A free-agent pickup on the Sunday evening, once
+    the day's games have kicked off, is one of the owner's moves, with no week left in the
+    league to grade it on. A rival's claim settled once Monday's game had kicked off is not
+    among the league's claims."""
+    end_in_week_13(sleeper)
+    sunday = move_json(
+        transaction_id="610000000000000026",
+        leg=13,
+        status_updated=millis(SUNDAY_EVENING),
+        adds={"207": 1},
+    )
+    late = rival_claim_json(
+        transaction_id="610000000000000027",
+        leg=13,
+        status_updated=millis(MONDAY_NIGHT),
+        settings={"waiver_bid": 65},
+        adds={"206": 2},
+    )
+    sleeper.routes[transactions_path(13)] = [sunday, late]
+    team = review(sleeper, with_monday_final(waiver_moves_dataset())).teams[0]
+
+    assert team.season_over
+    *_, pickup = team.moves
+    assert pickup.transaction_id == "610000000000000026"
+    assert (pickup.weeks, pickup.season_over) == ((), True)
+    assert team.summary is not None
+    assert (team.summary.moves, team.summary.graded) == (3, 2)
+    assert [(won.name, won.bid) for won in team.claims] == [
+        ("Sore Catcher", 35),
+        ("Deep Reserve", 15),
+    ]
+    said = heading(pickup, 1, team.names)
+    assert said == (
+        "Week 13 free-agent move. This league had no week left after it, so there is nothing "
+        "to grade."
+    )
+
+
+def test_a_claim_without_a_time_in_the_league_s_last_week_still_counts(
+    sleeper: FakeSleeper,
+) -> None:
+    end_in_week_13(sleeper)
+    sleeper.routes[transactions_path(13)] = [
+        week_13_claim("610000000000000028", 60, status_updated=None),
+        rival_claim_json(
+            transaction_id="610000000000000029",
+            leg=13,
+            status_updated=None,
+            settings={"waiver_bid": 65},
+            adds={"206": 2},
+        ),
+    ]
+
+    team = review(sleeper).teams[0]
+
+    assert [(won.name, won.bid) for won in team.claims] == [
+        ("Kick Booter", 65),
+        ("Hot Hand", 60),
+        ("Sore Catcher", 35),
+        ("Deep Reserve", 15),
+    ]
+    # A move without a date comes first and counts every week of the league.
+    first, *_ = team.moves
+    assert (first.transaction_id, first.weeks) == ("610000000000000028", tuple(range(1, 14)))
+
+
+def test_every_move_counts_where_the_schedule_gives_the_last_week_no_time(
+    sleeper: FakeSleeper,
+) -> None:
+    end_in_week_13(sleeper)
+    sleeper.routes[transactions_path(13)] = [
+        week_13_claim("610000000000000030", 60, status_updated=millis(AFTER_THE_FINAL))
+    ]
+    dataset = waiver_moves_dataset()
+    games = [
+        replace(game, kickoff=None) if game.week == 13 else game for game in dataset.schedule.games
+    ]
+
+    team = review(sleeper, replace(dataset, schedule=Schedule(games))).teams[0]
+
+    assert [(won.name, won.bid) for won in team.claims] == [
+        ("Hot Hand", 60),
+        ("Sore Catcher", 35),
+        ("Deep Reserve", 15),
+    ]
+    *_, claim = team.moves
+    # A week whose games the schedule gives no time counts.
+    assert (claim.transaction_id, claim.weeks) == ("610000000000000030", (13,))
 
 
 def test_the_summary_adds_the_leagues_moves_up(sleeper: FakeSleeper) -> None:
