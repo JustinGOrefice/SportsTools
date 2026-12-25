@@ -1613,10 +1613,10 @@ pages to settle the rule: until a draft has a date, only the league's daily waiv
 apply. That follows the owner's answer A of 2026-12-24 above, that stashes are listed once the
 renewed league allows moves. Now:
 
-- While a draft of the new season is under way, as Sleeper lists it, `waivers` and the
-  Waivers tab suggest no move in any league, and say that adds open after the draft. Before
-  #293 a league whose `offseason_adds` was not 0 got its moves, with the line that they may
-  have to wait for the draft.
+- While a draft of the new season is under way, as Sleeper lists it, `waivers` and the Waivers
+  tab suggest no move in a renewed league, whatever its `offseason_adds`, and say that adds open
+  after the draft. Before #293 a league whose `offseason_adds` was not 0 got its moves, with the
+  line that they may have to wait for the draft.
 - Before a draft that has a date, a league whose `offseason_adds` is 0 gets no move, and one
   with any other value gets its moves with the line that they may have to wait, as before.
 - Before a draft with no date, every league gets its moves, stashes in a dynasty league
@@ -1627,17 +1627,24 @@ renewed league allows moves. Now:
 A draft's date is read from its `start_time`. What Sleeper sends for a draft with no date has
 not been seen: if it sends a start time all the same, the draft is read as having a date, as
 every draft was read before. A draft that is not complete and is not listed as `drafting` is
-read by its start time, whatever its status. The checks the issue's second step lists need the
-owner's machine or account, and were not made: a drafts answer in the kept cache stored before
-a date was set, and at the next renewal the renewed league's drafts answer and transactions
-before a date is set, and whether the Sleeper app offers an add then. Whether the owner's
-dynasty league's drafts had a date for the whole of each time it took no add is not recorded,
-so its history does not show whether adds were open before a date. Claude chose these details:
-taking the help pages to settle the rule; reading `start_time` as the draft's date, with a
-start time of 0 read as none; reading Sleeper's status `drafting`, which docs.sleeper.com lists
-only among a league's statuses, as a draft under way; suggesting no move while a draft is under
-way in every league, which the issue did not ask for, from the help page on trading during a
-draft; and the wording of the new line.
+read by its start time, whatever its status. That includes a draft that has begun and been
+paused, if Sleeper lists it otherwise: "How do I set a keeper deadline date?" says that "the
+commissioner can begin the draft at any time, and then pause it immediately", and
+docs.sleeper.com does not say what status a paused draft has. With more than one draft of the
+new season not over, one under way or one with a date is enough. A league with no league before
+it, such as a new league in its first season, is not checked, as before #293, even during its
+draft. The checks the issue's second step lists need the owner's machine or account, and were
+not made: a drafts answer in the kept cache stored before a date was set, and at the next
+renewal the renewed league's drafts answer and transactions before a date is set, and whether
+the Sleeper app offers an add then. Whether the owner's dynasty league's drafts had a date for
+the whole of each time it took no add is not recorded, so its history does not show whether adds
+were open before a date. Claude chose these details: taking the help pages to settle the rule;
+reading `start_time` as the draft's date, with a start time of 0 read as none; reading Sleeper's
+status `drafting`, which docs.sleeper.com lists only among a league's statuses, as a draft under
+way; suggesting no move while a draft is under way in every renewed league, whatever its
+`offseason_adds`, which the issue did not ask for, from the help page on trading during a draft;
+taking one draft under way, or one with a date, as enough when more than one draft of the new
+season is not over; and the wording of the new line.
 
 On 2026-12-24 the owner said that "week 18 generally never counts". The same day Claude told the
 owner, without asking, of two places where it still did, and that both would be fixed: a league

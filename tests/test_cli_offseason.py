@@ -670,6 +670,29 @@ def test_a_finished_draft_s_start_time_does_not_date_the_draft_still_to_come(run
     assert shown.league(DYNASTY).split("\n")[1] == f"  {no_date('2027')}"
 
 
+@pytest.mark.parametrize(
+    ("status", "offseason_adds"), [("pre_draft", 0), ("drafting", 1)], ids=["dated", "under way"]
+)
+def test_one_draft_still_to_come_with_a_date_or_under_way_is_enough_to_close_adds(
+    run: Run, status: str, offseason_adds: int
+) -> None:
+    """Beside another draft of the season, not over and with no date set yet."""
+    fake = dynasty_sleeper(OFFSEASON)
+    renew(fake)
+    hold_draft(fake, "pre_draft", offseason_adds=offseason_adds, start_time=None)
+    drafts = fake.routes[f"/league/{RENEWED_ID}/drafts"]
+    day = int(datetime(2027, 5, 1, 23, tzinfo=UTC).timestamp() * 1000)
+    drafts.append(
+        drafts[0] | {"draft_id": "700000000000000004", "status": status, "start_time": day}
+    )
+
+    shown = run(fake, "waivers")
+
+    assert (shown.code, shown.err) == (0, "")
+    assert f"{DYNASTY} (2027): Synthetic Squad\n  {after_draft('2027')}\n" in shown.out
+    assert "Stashes" not in shown.out
+
+
 @pytest.mark.parametrize("offseason_adds", [0, 1, None])
 def test_while_its_draft_is_under_way_a_renewed_league_suggests_no_move_whatever_its_setting(
     run: Run, offseason_adds: int | None

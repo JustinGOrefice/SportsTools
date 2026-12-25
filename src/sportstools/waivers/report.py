@@ -115,7 +115,7 @@ def no_date(season: str) -> str:
     and that between seasons only its daily waiver settings apply, which its API does not
     document."""
     return (
-        f"The league's {season} draft has no date set yet, and until it has one Sleeper's help "
+        f"The league's {season} draft has no date set yet, and until it has one, Sleeper's help "
         "pages say only the league's daily waiver settings apply, which its API does not "
         "document, so these moves may not be open yet."
     )
