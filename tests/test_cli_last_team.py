@@ -435,6 +435,36 @@ def test_with_two_best_ball_teams_left_no_later_week_is_counted(
     assert f"  {BEST_BALL_LATER}" not in lines
 
 
+@pytest.mark.parametrize("best", [False, True], ids=["as set", "best ball"])
+def test_once_the_next_cut_s_games_are_over_the_scores_settle_who_is_cut(
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    best: bool,
+) -> None:
+    """Week 15's games are over and Sleeper has yet to make its cut, so the chances are from
+    week 15, at Sleeper's points. Your players scored the least, so your team is sure to be
+    cut, best ball or not, and the page says 0% and 100%, not <1% and >99%."""
+    monkeypatch.setattr(cli, "current_time", lambda: SUNDAY_NIGHT + timedelta(days=2))
+    fake = cutting_league(standard_sleeper())
+    if best:
+        best_ball(fake)
+    for side in fake.routes[f"/league/{LEAGUE_ID}/matchups/15"]:
+        players = side["players"]
+        side["players_points"] = {
+            player_id: 3.0 * side["roster_id"] + index for index, player_id in enumerate(players)
+        }
+
+    assert run(fake, settings, "playoffs") == 0
+
+    lines = section(capsys.readouterr().out)
+    assert lines[1] == "  Chance to be the last team left: 0%."
+    assert lines[2].startswith("  Chance to survive week 15's cut: 0%.")
+    # Each row ends with its chances to survive week 15's cut and to be the last team left.
+    assert [line.split()[-2] for line in lines[5:9]] == ["100%", "100%", "100%", "0%"]
+    assert lines[8].startswith("    Synthetic Squad (you)")
+
+
 def test_a_best_ball_league_over_says_when_its_last_two_teams_played(
     settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:

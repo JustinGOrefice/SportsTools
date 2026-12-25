@@ -1094,8 +1094,8 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
 - **A best-ball league that cuts the lowest score each week.** Every team left scores its
   best lineup of the week, drawn as for a best-ball game above, from one set of 5,000 runs
   of every team's players, and the chance to survive is the share of the runs in which your
-  best lineup does not score the least of the teams left, a tie split evenly. With the
-  made-up players above:
+  best lineup does not score the least of the teams left, a tie split evenly. It reads 0% or
+  100% only where the games already over settle it. With the made-up players above:
 
   ```
   Synthetic League (2026), week 15: Synthetic Squad

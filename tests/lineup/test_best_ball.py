@@ -293,7 +293,9 @@ def test_a_deep_bench_keeps_a_team_off_the_lowest_score() -> None:
     assert found.lowest[1] < found.lowest[3] - 0.15
 
 
-def test_games_already_over_settle_who_is_cut_but_stay_off_0_and_1() -> None:
+def test_games_already_over_settle_who_is_cut() -> None:
+    """As the chance to survive settles it in any league that cuts the lowest score each week,
+    so the playoffs page reads 0% and 100% once the week's games are over."""
     teams = {
         1: Side("Synthetic Squad", (scored("Passer", "QB", 22.0),)),
         2: Side("Rival Squad", (scored("Other", "QB", 15.0),)),
@@ -302,9 +304,9 @@ def test_games_already_over_settle_who_is_cut_but_stay_off_0_and_1() -> None:
 
     found = best_ball_survival(("QB",), teams, runs=RUNS)
 
-    assert found.lowest == {1: UNSETTLED, 2: 1.0 - UNSETTLED, 3: UNSETTLED}
-    assert found.survival(2) == pytest.approx(UNSETTLED)
-    assert found.survival(1) == 1.0 - UNSETTLED
+    assert found.lowest == {1: 0.0, 2: 1.0, 3: 0.0}
+    assert found.survival(2) == 0.0
+    assert found.survival(1) == 1.0
     assert found.scores[2].points == pytest.approx(15.0)
     assert found.scores[2].spread == pytest.approx(0.0)
 
@@ -318,7 +320,29 @@ def test_a_tie_for_the_lowest_score_is_split_evenly() -> None:
 
     found = best_ball_survival(("QB",), teams, runs=RUNS)
 
-    assert found.lowest == {1: 0.5, 2: 0.5, 3: UNSETTLED}
+    assert found.lowest == {1: 0.5, 2: 0.5, 3: 0.0}
+
+
+def test_a_score_already_over_is_settled_only_above_another_one() -> None:
+    """The fixed 30 is above the fixed 15, so it is never the lowest. The 15 and the score
+    still to come may each be, so their chances stay off 0 and 1."""
+    teams = {
+        1: Side("Synthetic Squad", (scored("Passer", "QB", 30.0),)),
+        2: Side("Rival Squad", (scored("Other", "QB", 15.0),)),
+        3: Side("Third Squad", (entry("Third", "QB", 40.0),)),
+        4: Side("Fourth Squad", (scored("Fourth", "QB", 60.0),)),
+    }
+
+    found = best_ball_survival(("QB",), teams, runs=RUNS)
+
+    assert found.lowest[1] == 0.0
+    assert found.lowest[4] == 0.0
+    assert found.lowest[2] == 1.0 - UNSETTLED
+    assert found.lowest[3] == UNSETTLED
+    # Below a score still to come, a fixed score is not settled, however far below it is.
+    far = Side("Third Squad", (entry("Third", "QB", 100.0),))
+    alone = best_ball_survival(("QB",), {1: teams[1], 3: far}, runs=RUNS)
+    assert alone.lowest == {1: 1.0 - UNSETTLED, 3: UNSETTLED}
 
 
 # The slots of a league with a flex, a superflex, a kicker and individual defenders: the
@@ -499,4 +523,4 @@ def test_slots_whose_positions_cross_are_filled_as_the_start_sit_engine_fills_th
     found = best_ball_survival(("WRRB_FLEX", "REC_FLEX"), {1: team, 2: other}, runs=RUNS)
 
     assert found.scores[1].points == pytest.approx(15.0)
-    assert found.lowest[1] == UNSETTLED
+    assert found.lowest[1] == 0.0

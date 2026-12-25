@@ -2006,7 +2006,12 @@ made-up leagues only. Each choice in it is Claude's:
   same runs. With two teams left the draws are the best-ball game's, and a test checks that
   the chance to survive is the chance to win from them. A tie for the lowest score is split
   evenly, since Sleeper documents no tiebreak (`lowest_share`). Each chance is kept off 0
-  and 1, as the best-ball game's is, even once the games are over.
+  and 1, as the best-ball game's is, unless the games already over settle it, as the second
+  part settles the chance in any guillotine league: a team whose every player's game is over
+  is sure not to be cut while another such team scored less, and once every game is over
+  every chance is settled. The first version kept every chance off 0 and 1, so in the hours
+  between the next cut's last game and Sleeper making the cut, `playoffs` gave a team sure to
+  be cut <1% to survive, where a league without best ball gives 0%. Claude's choice.
 - The report lists every team left with the mean and spread of its best lineup's score and
   its chance to have the lowest score, the likeliest first, then every player of yours who
   can score, as for a best-ball game. Its cautions count the players of the other teams

@@ -266,14 +266,15 @@ class BestBallSurvival:
     team scores its best lineup of the week, by roster id."""
 
     # Each team's chance to have the week's lowest score: the share of the draws in which its
-    # best lineup scores the least, a tie shared evenly. Kept off 0 and 1.
+    # best lineup scores the least, a tie shared evenly. Kept off 0 and 1, unless the scores of
+    # the games already over settle it (`_settled`).
     lowest: Mapping[int, float]
     # Each team's best lineup over the draws: its mean, and one standard deviation around it.
     scores: Mapping[int, Score]
 
     def survival(self, team: int) -> float:
         """The chance `team` survives the cut: that its best lineup does not score the least,
-        kept off 0 and 1 as `lowest` is."""
+        kept off 0 and 1 where `lowest` is."""
         return 1.0 - self.lowest[team]
 
 
@@ -288,7 +289,8 @@ def best_ball_survival(
     in each run every team's players are drawn, the teams in the order of their roster ids,
     each team scores its best lineup of the draws (`lineup_scorer`), and the lowest score is cut
     (`lowest_share`). So with two teams the draws are those of `best_ball`, the lower roster
-    id's team first.
+    id's team first. A chance is kept off 0 and 1 unless the fixed scores settle it
+    (`_settled`).
     """
     # The draws only need to be repeatable, not unpredictable.
     rng = random.Random(SEED)  # noqa: S311 - a simulation, not a secret
@@ -305,10 +307,35 @@ def best_ball_survival(
             if math.isclose(score, low):
                 others = [found for other, found in scores.items() if other != team]
                 shares[team] += lowest_share(score, others)
+    fixed = {
+        team: drawn[team][0]
+        for team in order
+        if drawn[team] and not any(entry.spread for entry in teams[team].entries)
+    }
+    lowest = {}
+    for team in order:
+        settled = _settled(team, fixed, len(order))
+        lowest[team] = _unsettled(shares[team] / runs) if settled is None else settled
     return BestBallSurvival(
-        lowest={team: _unsettled(shares[team] / runs) for team in order},
+        lowest=lowest,
         scores={
             team: Score(statistics.fmean(drawn[team]), statistics.pstdev(drawn[team]))
             for team in order
         },
     )
+
+
+def _settled(team: int, fixed: Mapping[int, float], teams: int) -> float | None:
+    """`team`'s chance to have the lowest score where the scores of the games already over
+    settle it, as the chance to survive in any other league that cuts the lowest score each
+    week settles it (`survival.settled`). None where they do not.
+
+    `fixed` holds the best score of each team whose every player counts at fixed points, the
+    same in every draw, and `teams` how many teams are left. A team with a fixed score is sure
+    not to be cut while another fixed score is lower, and every team's chance is settled once
+    every score is fixed, a tie split evenly.
+    """
+    if team not in fixed:
+        return None
+    share = lowest_share(fixed[team], [score for other, score in fixed.items() if other != team])
+    return share if share == 0.0 or len(fixed) == teams else None
