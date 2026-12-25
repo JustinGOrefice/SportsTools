@@ -154,10 +154,14 @@ def filled_score(
     the highest draw left for it is below the engine's bonus for filling a slot."""
     left = sorted(range(len(draws)), key=draws.__getitem__, reverse=True)
     total = 0.0
+    # Plain loops, not a generator for each slot: this runs for every team in every run.
     for slot in order:
-        place = next((at for at, player in enumerate(left) if slot in eligible[player]), None)
-        if place is not None and draws[left[place]] + FILL_BONUS > 0:
-            total += draws[left.pop(place)]
+        for at, player in enumerate(left):
+            if slot in eligible[player]:
+                if draws[player] + FILL_BONUS > 0:
+                    total += draws[player]
+                    del left[at]
+                break
     return total
 
 
@@ -294,12 +298,23 @@ def best_ball_survival(
     """
     # The draws only need to be repeatable, not unpredictable.
     rng = random.Random(SEED)  # noqa: S311 - a simulation, not a secret
+    gauss = rng.gauss
     order = sorted(teams)
     scorers = {team: lineup_scorer(slots, _eligible(slots, teams[team].entries)) for team in order}
+    # Each player's points and spread, read once: each run draws them as `_draw` does.
+    counted = {team: [(item.points, item.spread) for item in teams[team].entries] for team in order}
     drawn: dict[int, list[float]] = {team: [] for team in order}
     shares = dict.fromkeys(order, 0.0)
     for _ in range(runs):
-        scores = {team: scorers[team](_draw(teams[team].entries, rng)) for team in order}
+        scores = {
+            team: scorers[team](
+                [
+                    points + spread * gauss() if spread else points
+                    for points, spread in counted[team]
+                ]
+            )
+            for team in order
+        }
         low = min(scores.values(), default=0.0)
         for team, score in scores.items():
             drawn[team].append(score)
