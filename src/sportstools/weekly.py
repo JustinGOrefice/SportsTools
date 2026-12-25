@@ -432,9 +432,11 @@ def team_waivers(
     Sleeper does not carry a move made between a league's championship and its renewal into
     the next season, so a league whose championship is over has none, with the reason. A
     dynasty league renewed for the next season lists stashes for the seasons to come until that
-    season has a week 1, once it takes adds: where its settings are those of the leagues seen
-    to take no add before their draft, not until its draft is over. Where nothing shows whether
-    it takes adds yet, its moves say so.
+    season has a week 1, and its pickups from then on, as any league renewed for it whose team
+    has players does, a keeper league's among them. Each lists them once it takes adds, as
+    `_draft_wait` reads that: where its settings are those of the leagues seen to take no add
+    before their draft, not until its draft is over. Where nothing shows whether it takes adds
+    yet, its moves say so.
     """
     league, lineup = entry.league, entry.lineup
     if lineup is None:
@@ -443,7 +445,7 @@ def team_waivers(
     if not renewed and (over := _championship_over(context, league)) is not None:
         playoffs = last_playoff_week(league.settings) is not None
         return season_ended(closed(over, int(league.season) + 1, championship=playoffs))
-    wait = _draft_wait(context, league)
+    wait = _draft_wait(context, league, lineup)
     if wait is not None and wait.closed:
         return season_ended(wait.line)
     caution = wait.line if wait is not None else None
@@ -550,7 +552,7 @@ def _championship_over(context: Week, league: League) -> str | None:
 
 @dataclass(frozen=True)
 class DraftWait:
-    """Why a dynasty league renewed for a season yet to begin may not take its moves yet."""
+    """Why a league renewed for a season yet to begin may not take its moves yet."""
 
     # Said above the moves, or in place of them.
     line: str
@@ -558,17 +560,23 @@ class DraftWait:
     closed: bool = False
 
 
-def _draft_wait(context: Week, league: League) -> DraftWait | None:
-    """Why a dynasty league renewed for a season yet to begin may not take its moves yet, from
-    that season's draft. None once the draft is over, and in any other league.
+def _draft_wait(context: Week, league: League, lineup: TeamLineup) -> DraftWait | None:
+    """Why a league renewed for a season yet to begin may not take its moves yet, from that
+    season's draft. None once the draft is over, in a league not renewed, and for a team with
+    no players.
+
+    The check is made in any renewed league whose team has players, whatever kind of league it
+    is: a dynasty league, or a keeper league whose rosters carry over. A team with no players
+    gets no pickup in any league, so it is told that, with no line on the draft.
 
     Sleeper's help pages say that moves before a scheduled draft need a setting of the league's
     turned on, and that between seasons only its daily waiver settings apply. Its API documents
     neither. No move is suggested before the draft where the settings are those of the leagues
-    seen to take no add before it. With other settings, or no draft of that season listed,
-    nothing shows whether the league takes adds, and the moves say so.
+    seen to take no add before it. The one seen was a dynasty league, and the reading is applied
+    to every kind. With other settings, or no draft of that season listed, nothing shows
+    whether the league takes adds, and the moves say so.
     """
-    if not is_dynasty(league) or league.previous_league_id is None:
+    if league.previous_league_id is None or not has_players(lineup):
         return None
     if not (_renewed(context, league) or context.ahead):
         return None

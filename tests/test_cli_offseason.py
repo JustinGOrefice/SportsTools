@@ -1,7 +1,9 @@
-"""`values`, `trade` and `waivers` for a dynasty league between seasons, against the fake
-Sleeper and synthetic statistics. Nothing here is real league data."""
+"""`values`, `trade` and `waivers` for a dynasty league between seasons, and `waivers` for a
+keeper league renewed for the next season, against the fake Sleeper and synthetic statistics.
+Nothing here is real league data."""
 
 import re
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -35,6 +37,7 @@ from tests.fakes import LEAGUE_ID, OTHER_LEAGUE_ID, FakeSleeper
 from tests.offseason import (
     DYNASTY,
     FIRST_GAME,
+    KEEPER,
     LEAGUES_2026,
     LEAGUES_2027,
     OFFSEASON,
@@ -47,6 +50,7 @@ from tests.offseason import (
     WEEK_18,
     dynasty_sleeper,
     hold_draft,
+    keeper_sleeper,
     let_go,
     renew,
     says,
@@ -694,6 +698,120 @@ def test_with_no_draft_to_come_a_league_s_pickups_count_week_1_on(run: Run) -> N
         f"  {no_draft('2027')}\n  Waiver targets for weeks 1 to 17\n"
     )
     assert "Suggested bid" in shown.league(DYNASTY)
+
+
+# The keeper league's best pickup once the schedule is out, with its bid.
+KEEPER_PICKUP = [
+    "  Waiver targets for weeks 1 to 17",
+    (
+        "    1. Add Sore Catcher (WR, BUF), drop Last Man (WR, DAL): +159.3 points, >99% to add "
+        "points"
+    ),
+    "         - Suggested bid: $32 of the $63 you have left.",
+]
+
+
+def empty(fake: FakeSleeper) -> None:
+    """Take every player off the owner's team in the first league."""
+    fake.routes[f"/league/{LEAGUE_ID}/rosters"][0] |= {
+        "players": [],
+        "starters": [],
+        "reserve": [],
+        "taxi": [],
+    }
+
+
+@pytest.mark.parametrize("status", ["pre_draft", "drafting"])
+def test_before_its_draft_a_renewed_keeper_league_that_takes_no_add_suggests_no_move(
+    run: Run, status: str
+) -> None:
+    """As a dynasty league does, once the schedule is out: its team has last season's players."""
+    fake = keeper_sleeper(PRESEASON)
+    renew(fake)
+    hold_draft(fake, status, offseason_adds=0)
+
+    shown = run(fake, "waivers", data=with_2027(season_dataset()))
+
+    assert (shown.code, shown.err) == (0, "")
+    assert f"{KEEPER} (2027), week 1: Synthetic Squad\n  {after_draft('2027')}\n" in shown.out
+    assert "Waiver targets" not in shown.out
+    assert "Sore Catcher" not in shown.out
+
+
+def test_a_renewed_keeper_league_with_another_setting_says_its_pickups_may_wait(
+    run: Run,
+) -> None:
+    fake = keeper_sleeper(PRESEASON)
+    renew(fake)
+    hold_draft(fake, "pre_draft", offseason_adds=1)
+
+    shown = run(fake, "waivers", data=with_2027(season_dataset()))
+
+    assert (shown.code, shown.err) == (0, "")
+    assert shown.league(KEEPER).split("\n")[:4] == [f"  {may_wait('2027')}", *KEEPER_PICKUP]
+
+
+@pytest.mark.parametrize("offseason_adds", [None, 0])
+def test_a_renewed_keeper_league_with_no_draft_listed_says_its_pickups_may_not_be_open(
+    run: Run, offseason_adds: int | None
+) -> None:
+    fake = keeper_sleeper(PRESEASON)
+    renew(fake)
+    league = fake.routes[LEAGUES_2027][0]
+    league["settings"] = league["settings"] | {"offseason_adds": offseason_adds}
+
+    shown = run(fake, "waivers", data=with_2027(season_dataset()))
+
+    assert (shown.code, shown.err) == (0, "")
+    assert shown.league(KEEPER).split("\n")[:4] == [f"  {no_draft('2027')}", *KEEPER_PICKUP]
+
+
+def test_once_its_draft_is_over_a_renewed_keeper_league_lists_week_1_pickups(run: Run) -> None:
+    """Not stashes: only a dynasty league counts the seasons after this one."""
+    fake = keeper_sleeper(PRESEASON)
+    renew(fake)
+    hold_draft(fake, "complete", offseason_adds=0)
+
+    shown = run(fake, "waivers", data=with_2027(season_dataset()))
+
+    assert (shown.code, shown.err) == (0, "")
+    assert f"{KEEPER} (2027), week 1: Synthetic Squad\n{KEEPER_PICKUP[0]}\n" in shown.out
+    assert shown.league(KEEPER).split("\n")[:3] == KEEPER_PICKUP
+    for line in (after_draft("2027"), may_wait("2027"), no_draft("2027"), "Stashes"):
+        assert line not in shown.out
+
+
+@pytest.mark.parametrize("offseason_adds", [0, 1])
+@pytest.mark.parametrize(
+    ("sleeper", "name", "scheduled"),
+    [
+        (keeper_sleeper, KEEPER, True),
+        (dynasty_sleeper, DYNASTY, True),
+        (dynasty_sleeper, DYNASTY, False),
+    ],
+    ids=["keeper", "dynasty", "dynasty-between-seasons"],
+)
+def test_a_renewed_team_with_no_players_says_so_whatever_its_draft(
+    run: Run,
+    sleeper: Callable[[Mapping[str, Any]], FakeSleeper],
+    name: str,
+    scheduled: bool,
+    offseason_adds: int,
+) -> None:
+    """It gets no pickup either way, so the draft is not looked at, in any kind of league: once
+    the schedule is out, and in a dynasty league before it too, where its stashes are listed."""
+    fake = sleeper(PRESEASON if scheduled else OFFSEASON)
+    empty(fake)
+    renew(fake)
+    hold_draft(fake, "pre_draft", offseason_adds=offseason_adds)
+
+    data = with_2027(season_dataset()) if scheduled else season_dataset()
+    shown = run(fake, "waivers", data=data)
+
+    assert (shown.code, shown.err) == (0, "")
+    assert shown.league(name).startswith(f"  {NO_PLAYERS}")
+    for line in (after_draft("2027"), may_wait("2027"), no_draft("2027")):
+        assert line not in shown.out
 
 
 def test_a_team_out_of_its_league_brings_no_notes_on_this_season(run: Run) -> None:
