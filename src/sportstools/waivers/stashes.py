@@ -5,13 +5,15 @@ counts only the seasons to come: the target's later value less the drop's, from 
 values (`values/worth.py`), as `values` counts them then. Every move is a stash, and it needs
 what a stash needs during the season, `STASH_MARGIN` points.
 
-As during the season, the first move is the one that adds most to the roster as it is, and
-each after it the one that adds most with the moves above it made. With no lineup to look at,
-what one move adds does not depend on the others, so the free agent worth most goes with the
-player who costs least, the next with the next, and the open roster spots go first. Pairing
-the free agents with the players on the roster and the open spots another way can list more
-moves of `STASH_MARGIN` points or more each, but they add less than `STASH_MARGIN` points over
-the moves listed for each move more. A player with no later value is never the drop, because
+The first move is the one that adds most to the roster as it is, and each after it the one
+that adds most with the moves above it made. With no lineup to look at, what one move adds
+does not depend on the others, so the free agent worth most goes with the player who costs
+least, the next with the next, and the open roster spots go first. During the season the
+first two moves are also checked as a pair (`targets.py`). Here no pair adds more than the
+first two found this way, so that check would change nothing. Pairing the free agents with
+the players on the roster and the open spots another way can list more moves of
+`STASH_MARGIN` points or more each, but they add less than `STASH_MARGIN` points over the
+moves listed for each move more. A player with no later value is never the drop, because
 what he would cost is not known, as in a trade between seasons.
 
 No bid is suggested: a bid goes by the points a move adds in a season's weeks.
