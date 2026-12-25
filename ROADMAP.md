@@ -3745,9 +3745,9 @@ which a bet logged with `--game` keeps. A bonus bet puts none of the owner's mon
 game, so it counts toward none, as it counts toward neither the bankroll nor the loss
 limit. A bet logged in the owner's words with `--event` has no id and could be on any game:
 the list names each such bet whose game is still to come in its sport, says that no game's
-maximum stake counts it, and says that `--game` matches a bet to its game. Matching the
-words to a game was the other choice, and it would guess. Without a rules file the bet log
-is not read, so the open bets count only under the rules.
+maximum stake counts it, and says that `--game` or `bets link` matches a bet to its game.
+Matching the words to a game was the other choice, and it would guess. Without a rules file
+the bet log is not read, so the open bets count only under the rules.
 
 A parlay has no id of its own unless it was logged with `--game`, so until 2026-12-23 one
 whose legs were all matched, as the Promotions page logs a same-game parlay, counted on no
@@ -3757,7 +3757,17 @@ the cautious choice and the exposure view's: losing any one leg loses the whole 
 split between the games would let a later stake go higher. The budget and the loss limit
 still count the stake once. A parlay with a leg not matched counts on the games it is matched
 to, and the list names it apart from the bets that name no game and says what it counts
-toward, whatever kickoff it was logged with, since a leg can be on a later game.
+toward, whatever kickoff it was logged with, since a leg can be on a later game. A parlay
+logged in the owner's words with no leg matched names no game, so it is named with the other
+bets logged that way, and the list says that `bets leg` matches a parlay's leg. It too is
+named whatever kickoff it was logged with: at first it was dropped once that kickoff passed,
+as a bet on one game is.
+
+The Smart bets page shows the list's notes as `smart-bets` prints them, so it names `--game`,
+`bets link` and `bets leg` where the Bets page has Match to its game and Match leg. Naming
+the forms there is left out: Match to its game is offered only to a bet that matching gives
+a closing price, while `bets link` matches a bet that is not a parlay whatever its market,
+such as one logged under a first-half total, and the list then counts it on its game.
 
 `smart-bets` was run against real prices on 2026-12-11, with the owner's bankroll rules
 set. No price at either book beat the fair price by 1% or more, across the games listed,
@@ -3830,6 +3840,50 @@ bet's own checks refuse one, as they refuse a player on a moneyline, a spread or
 each leg names its player as it is matched. The owner chose to refuse it everywhere, so a
 log that already holds such a row stops loading at that line until its `player` cell is
 cleared, as with any other row the checks refuse.
+
+Odds as short as -1e18, which the log took, give a price that a float rounds to 1, which the
+edge and a bonus bet's worth refuse. A bet at them with a closing fair chance stopped `bets
+list`, `bets report` and the Bets page, and a settled bonus bet at them stopped `bets report`
+even without one. Such odds now get the smallest price above 1 that a float holds
+(`odds/maths.py`), so every one of those reads them.
+
+The log still took any odds of +100 or more, or -100 or less, however extreme. On
+2026-12-24 the owner was asked whether it should refuse odds that must be typos. They were
+told that a bet at such odds now shows like any other, that a long parlay can really pay more
+than +100,000, so a limit could refuse a real bet, and that a limit would not catch the
+likelier typo of a wrong digit, such as -1100 for -110. Claude recommended leaving it as it
+was. The owner answered "A": refuse odds past a limit, such as -100,000 or +100,000,
+everywhere a bet is entered. So odds past -100,000 or +100,000 (`LONGEST_ODDS` in
+`bets/models.py`) are refused by `bets add`, `bets edit` and `bets import`, and on the web app
+by Add a bet, Correct bet and the Promotions page's forms that log a bet. Those forms go
+through `add_bet` or `correct_bet`, as `bets add` and `bets edit` do, and `bets import` holds
+each row to the limit as the file is read (`read_import` in `bets/log.py`). The refusal gives
+the limit and says that such odds are taken to be a typo. `bets leg` and Match leg take no
+odds. The rest is Claude's choice, not the owner's:
+
+- The limit is the -100,000 and +100,000 the option gave as an example. Odds of exactly
+  either are taken.
+- A bet already in the log past the limit still loads and shows: the log's own rows, and the
+  rows of its history, are not held to it. A correction of anything else keeps its odds, and
+  so does one that gives them again as they are, so only odds typed in or changed are
+  refused.
+- A file to import is held to the limit in its closing odds as well, the bet's and its legs',
+  since they are typed as its odds are. A row past it is refused at its line, with the whole
+  file, as any row the checks refuse is, even when the log holds that bet already.
+- A closing price read from The Odds API is not held to it, since it is not typed. Nor is a
+  same-game parlay's price checked with `promos --same-game` or on the Promotions page, until
+  it is logged.
+- A bet the Promotions page recommends is held to it when it is logged, at the price the
+  page gave as well as at one typed in, since Log this bet is one of the web forms. The page
+  could recommend a bet past the limit, which neither Log this bet nor `bets add` would then
+  take: a parlay of eleven legs at -110 each is about +123,000, and a parlay boost or parlay
+  insurance can ask for any number of legs, with no longest odds unless the promotion gives
+  `max_odds`. Told so on 2026-12-25, with the choices of an override for a real bet, taking
+  the page's own price, or leaving such bets out, the owner chose to leave them out. So the
+  optimizer holds a parlay to +100,000 as to a promotion's own `max_odds`, and finds the best
+  parlay inside it; it offers no leg and no hedge past either limit; and a parlay promotion
+  whose every parlay of the legs it asks for pays more says so in place of "No current market
+  fits". A real bet past the limit that the owner places on their own still cannot be logged.
 
 Closing prices are read near each kickoff without the owner since 2026-12-18
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6),

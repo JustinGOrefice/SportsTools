@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 import pytest
 from pydantic import ValidationError
 
-from sportstools.bets.models import parse_moment
+from sportstools.bets.models import Bet, entered, parse_moment
 from sportstools.promos.models import PENNSYLVANIA
 from tests.bets.builders import KICKOFF, PLACED, bet, settled
 
@@ -128,6 +128,31 @@ def test_a_payout_overrides_what_the_odds_would_pay() -> None:
 def test_a_bet_that_does_not_add_up_is_rejected(changes: dict[str, object], message: str) -> None:
     with pytest.raises(ValidationError, match=message):
         bet(**changes)
+
+
+PAST_THE_LIMIT = "are past the limit of -100,000 or \\+100,000, so they are taken to be a typo"
+
+
+@pytest.mark.parametrize(
+    ("odds", "shown"), [(-100_001, "-100,001"), (150_000, "\\+150,000"), (-1e18, "-1e\\+18")]
+)
+def test_odds_entered_past_the_limit_are_taken_to_be_a_typo(odds: float, shown: str) -> None:
+    values = bet().model_dump() | {"odds": odds}
+
+    with pytest.raises(ValidationError, match=f"odds of {shown} {PAST_THE_LIMIT}"):
+        Bet.model_validate(values, context=entered("odds"))
+    # A bet in the log already is read whatever its odds.
+    logged = Bet.model_validate(values)
+    assert logged.odds == odds
+
+
+@pytest.mark.parametrize("odds", [-100_000, 100_000, -110, 150])
+def test_odds_entered_up_to_the_limit_are_taken(odds: float) -> None:
+    values = bet().model_dump() | {"odds": odds}
+
+    typed = Bet.model_validate(values, context=entered("odds"))
+
+    assert typed.odds == odds
 
 
 def test_a_lost_bet_may_say_it_paid_nothing() -> None:
@@ -262,3 +287,16 @@ def test_a_parlay_that_does_not_add_up_is_rejected(
 ) -> None:
     with pytest.raises(ValidationError, match=message):
         bet(**changes)
+
+
+def test_only_the_odds_named_as_entered_are_held_to_the_limit() -> None:
+    leg = LEG | {"closing_odds": 200_000, "closing_seen": KICKOFF}
+    values = bet(**PARLAY, leg_count=2).model_dump() | {"legs": [leg]}
+
+    typed = Bet.model_validate(values, context=entered("odds"))
+    with pytest.raises(ValidationError, match=f"odds of \\+200,000 {PAST_THE_LIMIT}") as caught:
+        Bet.model_validate(values, context=entered("odds", "closing_odds"))
+    issues = caught.value.errors()
+
+    assert typed.legs[0].closing_odds == 200_000
+    assert [issue["loc"] for issue in issues] == [("legs", 0, "closing_odds")]

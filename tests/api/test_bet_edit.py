@@ -617,6 +617,48 @@ def test_a_correction_with_a_value_wrong_or_extra_is_refused_in_plain_words(
     assert settings.bets_file.read_bytes() == log
 
 
+TYPO = (
+    "Odds of +1,500,000 are past the limit of -100,000 or +100,000, so they are taken to be a typo."
+)
+
+
+def test_odds_corrected_past_the_limit_are_refused_in_the_command_line_s_words(
+    client: TestClient, settings: Settings, command_line: Callable[..., tuple[int, list[str]]]
+) -> None:
+    log = settings.bets_file.read_bytes()
+
+    response = edit(client, 1, odds=1_500_000)
+    code, said = command_line("edit", "1", "--odds", "+1500000")
+
+    assert (response.status_code, code) == (409, 1)
+    assert response.json() == {"detail": f"The bet cannot be saved:\n  {TYPO}"}
+    assert said == ["error: the bet cannot be saved:", f"  {TYPO}"]
+    assert settings.bets_file.read_bytes() == log
+    assert not history_path(settings.bets_file).exists()
+
+
+def test_a_bet_in_the_log_past_the_odds_limit_is_shown_and_keeps_them_through_a_correction(
+    client: TestClient, settings: Settings
+) -> None:
+    # Logged before odds past the limit were refused, as a slip for +150.
+    write_log(settings.bets_file, [bet(market="h2h", point=None, odds=1_500_000)])
+
+    odds = details(client)[1]["odds"]
+    restaked = edit(client, 1, stake=25)
+    moved = edit(client, 1, odds=1_600_000)
+    fixed = edit(client, 1, odds=150)
+
+    assert odds == "+1500000"
+    assert (restaked.status_code, moved.status_code, fixed.status_code) == (200, 409, 200)
+    assert flat(restaked.json()["lines"])[1] == "    Stake: $25.00, in place of $20.00."
+    assert "Odds of +1,600,000 are past the limit" in moved.json()["detail"]
+    assert flat(fixed.json()["lines"])[1] == "    Odds: +150, in place of +1.5e+06."
+    # The earlier rows kept, before the stake and then the odds were corrected.
+    earlier = [change.bet for change in read_history(settings.bets_file)]
+    assert [(row.odds, row.stake) for row in earlier] == [(1_500_000, 20), (1_500_000, 25)]
+    assert read_log(settings.bets_file)[0].odds == 150
+
+
 # What changes a bet behind a page that showed it: settling it, keeping the closing price
 # read for it, as `bets close --watch` does on the server, or correcting it.
 BEHIND_THE_PAGE: dict[str, tuple[datetime, tuple[str, ...]]] = {

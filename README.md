@@ -2491,13 +2491,17 @@ Stakes are 25% of the Kelly amount on a budget of $2,000.00, with at most $40.00
   Your own money on open bets counts toward the maximum stake on their game, so the list
   never takes a game past it. A bet logged with `--game` is matched to its game. One logged
   in your own words with `--event` names no game, so the list names it and says it is not
-  counted. A parlay's stake counts whole on each game its legs are matched to, once a game
-  however many legs are on it, since losing any one leg loses it all. A parlay with a leg
-  not matched yet counts on the games it is matched to, and the list names it and says so:
-  `bets leg` matches a leg. A bonus bet counts toward no game, because none of your money is
-  on it. When the budget is spent or the loss limit is reached, the prices are still listed,
-  with no stake and the reason. `--bankroll` and `--max-stake` can lower a figure for one run
-  and never raise it. A rules file or a bet log that cannot be read stops the command.
+  counted: `bets link` matches it to its game, unless it is a parlay. A parlay's stake
+  counts whole on each game its legs are matched to, once a game however many legs are on
+  it, since losing any one leg loses it all. A parlay with a leg not matched yet counts on
+  the games it is matched to, and the list names it and says so, whatever kickoff it was
+  logged with, since a leg can be on a later game: `bets leg` matches a leg. A parlay logged
+  in your own words with no leg matched names no game, so it is named with the other bets
+  logged that way, and the list says that `bets leg` matches its legs. A bonus bet counts
+  toward no game, because none of your money is on it. When the budget is spent or the loss
+  limit is reached, the prices are still listed, with no stake and the reason. `--bankroll`
+  and `--max-stake` can lower a figure for one run and never raise it. A rules file or a bet
+  log that cannot be read stops the command.
 - **A whole-number line can push.** A spread of 3 or a total of 44 can land exactly on
   the line, and the stake comes back. The books' prices leave that out, so for an NFL
   spread or total on a whole number the list says so and works the chance of a push into
@@ -2634,6 +2638,25 @@ repository.
   the odds, in the `boost` and `boost_cap` columns, which a file to import can carry too;
   a log from before them reads as it did. While the bet is open, `bets list` shows what it
   would win with the boost.
+- **Odds that must be typos.** Odds past -100,000 or +100,000 are refused wherever a bet is
+  entered: `bets add`, `bets edit`, `bets import`, and on the web app the Add a bet and
+  Correct bet forms and the Promotions page's forms that log a bet. The refusal says so:
+  "Odds of -1,100,000 are past the limit of -100,000 or +100,000, so they are taken to be a
+  typo." A file to import is held to the limit in its closing odds too, its legs' included,
+  and a row past it stops the import at its line, as any row the checks refuse does, even a
+  bet the log has already. A bet logged past the limit before it was set still loads and
+  shows, and keeps its odds when anything else about it is corrected. The Promotions page's
+  **Log this bet** holds the price the page gave to the limit as well, and the page
+  recommends no bet past it: a parlay is held to +100,000 as to a promotion's own
+  `max_odds`, no leg or hedge past either limit is offered, and a parlay promotion whose
+  every parlay of the legs it asks for pays more, as eleven legs at -110 each do, says so,
+  as the owner chose on 2026-12-25. The owner chose a limit on 2026-12-24
+  ("A"), told that a bet at such odds now shows like any other, where one at -1e18 had
+  stopped `bets list`, that a long parlay can pay more than +100,000, so a limit can refuse
+  a real bet, and that a limit misses the likelier typo of a wrong digit, such as -1100 for
+  -110. Claude had recommended no limit. Claude's choices, not the owner's, are the limit at
+  exactly -100,000 and +100,000, from the option's "such as -100,000 or +100,000", and how
+  it applies to an import and to the bets in the log already.
 - **Settling.** The result is `won`, `lost`, `push`, `void` or `cash_out`. What the bet paid
   is worked out from the odds and any profit boost unless `--payout` gives it, which a
   cash-out needs.

@@ -79,6 +79,7 @@ from sportstools.bets.models import (
     TEAM_MARKETS,
     Bet,
     BetsError,
+    entered,
     parse_moment,
 )
 from sportstools.bets.report import (
@@ -819,9 +820,11 @@ def _time_of_day(text: str) -> bool:
     return ":" in text
 
 
-def _new_bet(values: dict[str, object]) -> Bet:
+def _new_bet(values: dict[str, object], *, odds_entered: bool = False) -> Bet:
+    """The bet `values` make, checked. With `odds_entered`, its odds were typed in, and are
+    held to the limit past which odds typed in are taken to be a typo (`LONGEST_ODDS`)."""
     try:
-        return Bet.model_validate(values)
+        return Bet.model_validate(values, context=entered("odds") if odds_entered else None)
     except ValidationError as error:
         raise BetLogError(cannot_save(error.errors())) from None
 
@@ -1024,8 +1027,9 @@ def add_bet(  # noqa: PLR0913 - `fields` names the caller's fields in the closin
     """Add a bet to the log, numbered after the last one, and say what was logged.
 
     `values` are the bet's fields but its number. `event` is its game, when it was looked
-    up. A stake over the bankroll rules is logged all the same, with a line saying so. The
-    line on its closing price names a field as `fields` does.
+    up. Its odds are held to the limit past which odds typed in are taken to be a typo. A
+    stake over the bankroll rules is logged all the same, with a line saying so. The line on
+    its closing price names a field as `fields` does.
 
     With `once`, a bet in the log already (`logged_already`) is not added again, as when a
     button is pressed twice, and is refused in those words. `{id}` stands for the number of
@@ -1034,7 +1038,7 @@ def add_bet(  # noqa: PLR0913 - `fields` names the caller's fields in the closin
     bets = read_log(path, missing_ok=True)
     if once is not None and (there := logged_already(bets, values)) is not None:
         raise BetLogError(once.format(id=there.id, bet=pick(there)))
-    bet = _new_bet({"id": next_id(bets, history_ids(path)), **values})
+    bet = _new_bet({"id": next_id(bets, history_ids(path)), **values}, odds_entered=True)
     warning = _over_the_rules(bet, bets, settings, now)
     write_log(path, [*bets, bet])
     game = bet.event if bet.kickoff is None else f"{bet.event}, {when(bet.kickoff, now.tzinfo)}"
@@ -1135,7 +1139,11 @@ def correct_bet(  # noqa: PLR0913 - `shown` and `fields` say where the bet was c
 
 def _corrected(bet: Bet, values: Mapping[str, object], fields: Fields) -> Bet:
     """The bet with `values` in place of its own, checked as a bet typed in is, and without
-    a closing price that was read for another side than it now has."""
+    a closing price that was read for another side than it now has.
+
+    Odds corrected are held to the limit past which odds typed in are taken to be a typo. A
+    bet whose odds in the log are past it keeps them through a correction of anything else.
+    """
     given = dict(values)
     if "placed" in given:
         typed = given["placed"]
@@ -1145,7 +1153,8 @@ def _corrected(bet: Bet, values: Mapping[str, object], fields: Fields) -> Bet:
     side = given.get("selection")
     if isinstance(side, str) and side.strip():
         given["selection"] = _side(bet.market, side.strip(), _logged_teams(bet))
-    return without_stale_close(bet, _new_bet(bet.model_dump() | given))
+    odds_entered = given.get("odds", bet.odds) != bet.odds
+    return without_stale_close(bet, _new_bet(bet.model_dump() | given, odds_entered=odds_entered))
 
 
 def _check_correction(bet: Bet, changed: Bet, now: datetime, fields: Fields) -> None:

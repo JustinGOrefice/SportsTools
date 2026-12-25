@@ -31,6 +31,16 @@ def test_decimal_from_american(american: float, decimal: float) -> None:
     assert decimal_from_american(american) == pytest.approx(decimal)
 
 
+@pytest.mark.parametrize("american", [-1e18, -1e300])
+def test_a_price_is_above_one_however_short_the_odds(american: float) -> None:
+    # A float cannot tell their prices from 1, which the other sums here refuse.
+    price = decimal_from_american(american)
+    lost, chance = edge(price, 0.5), implied_probability(price)
+
+    assert price == math.nextafter(1.0, 2.0)
+    assert (lost, chance) == pytest.approx((-0.5, 1.0))
+
+
 @pytest.mark.parametrize("american", [0, 99, -99, 50.5, math.nan, math.inf])
 def test_american_odds_are_never_inside_a_hundred(american: float) -> None:
     with pytest.raises(ValueError, match="American odds"):

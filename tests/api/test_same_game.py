@@ -553,6 +553,19 @@ def test_odds_that_are_not_american_are_not_logged(client: TestClient, settings:
     assert not settings.bets_file.exists()
 
 
+def test_odds_past_the_limit_are_not_logged(client: TestClient, settings: Settings) -> None:
+    read_prices(client)
+
+    response = log(client, odds=300_000)
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "detail": "The bet cannot be saved:\n  Odds of +300,000 are past the limit of -100,000 "
+        "or +100,000, so they are taken to be a typo."
+    }
+    assert not settings.bets_file.exists()
+
+
 @pytest.mark.parametrize(
     ("values", "says"),
     [
