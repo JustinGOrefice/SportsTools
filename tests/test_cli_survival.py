@@ -44,7 +44,9 @@ from tests.test_cli_matchups import (
     FRIDAY,
     RIVAL_STARTERS,
     SUNDAY_NIGHT,
+    THURSDAY_NIGHT,
     rival_dataset,
+    thursday_game,
     with_rival,
 )
 
@@ -306,6 +308,48 @@ def test_another_team_s_slot_that_will_not_score_is_pointed_out(
         "  - No projection, so each counts as 0: starters of 1 other team.",
         f"  - {SURVIVAL_HOW}",
     ]
+
+
+def test_a_game_on_now_counts_the_points_so_far_for_your_team_and_the_others(
+    settings: Settings, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An hour into Thursday night's game, KC at DAL, in which every team left starts two
+    players: 5/7 of each projection is still to come."""
+    monkeypatch.setattr(cli, "current_time", lambda: THURSDAY_NIGHT.replace(hour=2))
+    fake = cutting_league(standard_sleeper())
+    sides = fake.routes[WEEK_15]
+    sides[0]["players_points"] = {"101": 11.0, "102": 6.5}
+    sides[2]["players_points"] = {"531": 7.0, "532": 3.0}
+
+    code = main(
+        ["matchups", "--league", LEAGUE_ID],
+        settings=settings,
+        client=fake.client(),
+        dataset=survival_dataset(rival_dataset(thursday_game())),
+    )
+
+    assert code == 0
+    lines = section(capsys.readouterr().out)
+    # 11.0 and 5/7 of a projection of about 18.1 is about 24.0; 6.5 and 5/7 of 4.8 is 10.0.
+    # The rival has no points so far, so his two players count for their share to come alone.
+    assert lines[2] == "  Projected score: 66.5 ± 0.7 as set and 76.5 ± 0.8 with the changes."
+    assert lines[10:14] == [
+        "    Rival Manager                                   52.2   0.8    >99%",
+        "    Third Manager                                   61.3   0.8     <1%",
+        "    Synthetic Squad (you)                           66.5   0.7     <1%",
+        "    Fourth Manager                                  67.9   0.8     <1%",
+    ]
+    assert lines[16:18] == [
+        "    QB          Quinn Backer (QB, KC)                       DAL     24.0   0.3  11.0 so "
+        "far, game on",
+        "    RB          Rush Carrier (RB, DAL)                      @KC     10.0   0.4  6.5 so "
+        "far, game on",
+    ]
+    assert lines[-2] == (
+        "  - Games on now, counted at the points so far and the share of each projection for "
+        "the time left, which is rough: Quinn Backer (QB, KC), Rush Carrier (RB, DAL) and "
+        "starters of 3 other teams. Run this again once they end."
+    )
 
 
 def test_matchups_leave_a_week_to_sleeper_once_every_game_of_it_has_kicked_off(
