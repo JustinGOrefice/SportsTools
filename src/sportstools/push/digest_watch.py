@@ -414,7 +414,7 @@ class DigestWatch:
         yet to keep (`known_waits`). Raises StoreError."""
         if self._by_week is None:
             self._by_week = weeks_waits(store.sent_tags(LINEUP))
-        self._waits = known_waits(self._by_week, store.sent_tags(WAITS), self._unkept)
+        self._waits = known_waits(self._by_week, store.sent_times(WAITS), self._unkept)
 
     def _send_again(
         self, games: WeekGames, first: datetime, last: datetime, now: datetime, *, kept: Kept
@@ -560,7 +560,8 @@ class DigestWatch:
             paid = self._owe(name, device, ready, first, now)
             waited = waited or (paid and device in waits)
             if device in waits:
-                self._note_wait(device, ready, now, timed=waits[device] is not None)
+                # Asked for once the send was over, so the store knows which wait came last.
+                self._note_wait(device, ready, now + late, timed=waits[device] is not None)
         holds: dict[tuple[bool, str], int] = {}
         for device, until in (held or {}).items():
             way = self._held_way(until, first, now)

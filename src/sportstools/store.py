@@ -229,6 +229,19 @@ class Store:
             ).fetchall()
         return [str(row[0]) for row in rows]
 
+    def sent_times(self, prefix: str) -> dict[str, datetime]:
+        """When each notification kept as sent whose tag begins with `prefix` was sent, by
+        its tag: for a wait, when the push service asked for it."""
+        if not self.path.exists():
+            return {}
+        with self._open() as connection:
+            rows = connection.execute(
+                # A prefix, letter for letter, as in `sent_tags`.
+                "SELECT tag, sent FROM push_sent WHERE substr(tag, 1, ?) = ? ORDER BY tag",
+                (len(prefix), prefix),
+            ).fetchall()
+        return {str(tag): datetime.fromtimestamp(int(sent), UTC) for tag, sent in rows}
+
     @contextmanager
     def _open(self) -> Iterator[sqlite3.Connection]:
         try:

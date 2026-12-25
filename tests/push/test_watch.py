@@ -18,11 +18,14 @@ from sportstools.push.watch import (
     AlertWatch,
     Owed,
     WeekGames,
+    Write,
     alert_tag,
     device_name,
     device_tag,
     expires,
+    flush,
     in_tag,
+    known_waits,
     owed_tag,
     read_kept,
     read_waits,
@@ -897,6 +900,12 @@ class FlakyStore(Store):
             self.reads -= 1
             raise StoreError(UNUSABLE)
         return super().sent_tags(prefix)
+
+    def sent_times(self, prefix: str) -> dict[str, datetime]:
+        if self.reads:
+            self.reads -= 1
+            raise StoreError(UNUSABLE)
+        return super().sent_times(prefix)
 
     def save_sent(self, tag: str, now: datetime, *, replacing: str | None = None) -> None:
         if self.writes:
@@ -4317,6 +4326,36 @@ def test_a_wait_not_kept_yet_holds_at_the_next_try(
     assert flaky.sent_tags(WAITS) == [wait_tag(device_name(LAPTOP.endpoint), until)]
 
 
+@pytest.mark.parametrize(
+    ("asked", "kept"),
+    [
+        # Asked for at noon, before the wait the digest watch kept at 12:02, which stays.
+        (NOON, NOON + timedelta(hours=1, minutes=2)),
+        # Asked for at 12:03, after it, so this one, though shorter, takes its place.
+        (NOON + timedelta(minutes=3), LAPTOP_WAIT),
+    ],
+)
+def test_a_wait_kept_late_takes_the_place_only_of_one_asked_for_before_it(
+    store: Store, asked: datetime, kept: datetime
+) -> None:
+    # The alerts watch was asked to wait until 12:15, and the store could not keep it then.
+    # Meanwhile, at 12:02, the digest watch was asked to wait until 1:02 and kept it.
+    name = device_name(LAPTOP.endpoint)
+    store.save_sent(
+        wait_tag(name, NOON + timedelta(hours=1, minutes=2)),
+        NOON + timedelta(minutes=2),
+        replacing=wait_prefix(name),
+    )
+    unkept = [Write(wait_tag(name, LAPTOP_WAIT), asked, wait_prefix(name))]
+
+    # The latest wait asked for holds, as the owner chose on 2026-12-22, in the watch's
+    # memory and in the store once it can keep it, whichever watch kept its own first.
+    assert known_waits({}, store.sent_times(WAITS), unkept) == {name: kept}
+    assert flush(store, unkept) is None
+    assert unkept == []
+    assert store.sent_tags(WAITS) == [wait_tag(name, kept)]
+
+
 def test_a_round_held_back_from_every_device_is_kept_as_owed(store: Store) -> None:
     store.save_device(LAPTOP, THURSDAY - timedelta(days=1))
     watched(THURSDAY - LEAD, THURSDAY, store)
@@ -4443,12 +4482,12 @@ class WaitsUnread(Store):
         super().__init__(path)
         self.reads = 0
 
-    def sent_tags(self, prefix: str) -> list[str]:
+    def sent_times(self, prefix: str) -> dict[str, datetime]:
         if prefix == WAITS:
             self.reads += 1
             if self.reads == 2:
                 raise StoreError(UNUSABLE)
-        return super().sent_tags(prefix)
+        return super().sent_times(prefix)
 
 
 def test_while_the_waits_cannot_be_read_nothing_is_sent(tmp_path: Path) -> None:

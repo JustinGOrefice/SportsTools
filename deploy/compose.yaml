@@ -148,8 +148,8 @@ services:
   # web app, once a week, 3 hours before the week's first kickoff, as `digest --watch` does
   # on a computer (README.md, Weekly digest). A device whose push service could not take it
   # is sent it again, alone, at the tries before the first kickoff, by the lineup alerts'
-  # rules. A device whose push service asked either watch to wait is sent nothing before
-  # then. The store in the volume keeps which weeks' digests were sent, each device one is
+  # rules. A device whose push service asked either watch, `digest --send` or the web app's
+  # test to wait is sent nothing before then. The store in the volume keeps which weeks' digests were sent, each device one is
   # owed to, and the waits, so a restart or a deploy never sends one twice, and sends a
   # device owed it the digest alone, no sooner than its push service asked. It needs
   # SPORTSTOOLS_PUSH_KEY in .env, and without it only prints. What it prints names your

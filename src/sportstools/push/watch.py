@@ -458,9 +458,10 @@ def read_kept(tags: Iterable[str], prefix: str) -> Kept:
 
 
 class Write(NamedTuple):
-    """A tag to keep in the store, with when it was sent, or to take out, with None; and, for
-    one to keep, what the tags it is kept in place of begin with, if any, and, for a wait,
-    whether a later one kept for the device is left as it is, in its place."""
+    """A tag to keep in the store, with when it was sent (for a wait, when the push service
+    asked for it), or to take out, with None; and, for one to keep, what the tags it is kept
+    in place of begin with, if any, and, for a wait, whether a later one kept for the device
+    is left as it is, in its place."""
 
     tag: str
     sent: datetime | None
@@ -473,11 +474,12 @@ def flush(store: Store, unkept: list[Write]) -> StoreError | None:
     first that could not be made could not, which leaves it and those after it for later, or
     None."""
     while unkept:
-        tag, sent, instead, unless_later = unkept[0]
+        write = unkept[0]
+        tag, sent, instead = write.tag, write.sent, write.instead
         try:
             if sent is None:
                 store.forget_sent(tag)
-            elif not (unless_later and _later_kept(store, tag, instead or tag)):
+            elif not _stays(store, write):
                 store.save_sent(tag, sent, replacing=instead)
         except StoreError as error:
             return error
@@ -485,29 +487,58 @@ def flush(store: Store, unkept: list[Write]) -> StoreError | None:
     return None
 
 
-def _later_kept(store: Store, tag: str, prefix: str) -> bool:
-    """Whether the store keeps a wait for the device of the wait `tag`, among the tags that
-    begin with `prefix`, that ends later. Read as the write is made, since a watch,
-    `digest --send` or the web app's test may have kept one since this one was asked for.
-    Raises StoreError."""
-    asked = read_waits([tag])
-    kept = read_waits(store.sent_tags(prefix))
-    return any(kept.get(name, until) > until for name, until in asked.items())
+def _stays(store: Store, write: Write) -> bool:
+    """Whether the store keeps a wait for the device of the wait `write` keeps that is to
+    stay in its place: one its push service asked for after this one, since the latest
+    holds, whichever is kept first; or, for a 429 that asks for no time (`unless_later`),
+    one that ends later. Read as the write is made, since a watch, `digest --send` or the
+    web app's test may have kept one since this one was asked for, and this write may have
+    waited for a store that could not keep it. Raises StoreError."""
+    asked = read_waits([write.tag])
+    if not asked or write.sent is None:
+        return False
+    kept = {
+        tag: at
+        for tag, at in store.sent_times(write.instead or write.tag).items()
+        if read_waits([tag])
+    }
+    if _asked_after(kept, asked, write.sent):
+        return True
+    waits = read_waits(kept)
+    return write.unless_later and any(
+        waits.get(name, until) > until for name, until in asked.items()
+    )
+
+
+def _asked_after(
+    kept: Mapping[str, datetime], asked: Mapping[str, datetime], sent: datetime
+) -> bool:
+    """Whether a wait in `kept`, by its tag with when its push service asked for it, is for a
+    device in `asked` and was asked for after `sent`, to the second, as the store keeps it."""
+    second = int(sent.timestamp())
+    return any(
+        name in asked and int(at.timestamp()) > second
+        for tag, at in kept.items()
+        for name in read_waits([tag])
+    )
 
 
 def known_waits(
-    by_week: Mapping[str, datetime], tags: Iterable[str], unkept: Iterable[Write]
+    by_week: Mapping[str, datetime], tags: Mapping[str, datetime], unkept: Iterable[Write]
 ) -> dict[str, datetime]:
     """The time before which each device's push service asked either watch, `digest --send`
     or the web app's test to send it nothing, by the device's name, as a watch knows it: the
-    wait the store keeps for the device, from `tags`, which is the one kept last, shorter or
-    longer, with each wait in `unkept`, which this watch has yet to keep, as the store will
-    keep it: in place of that one, unless it leaves a later one as it is. Of that and one kept
-    by week before (`by_week`), the later holds. So both watches know the waits the store
-    keeps, as a watch started again does."""
+    wait the store keeps for the device, from `tags`, by its tag with when it was asked for,
+    which is the one asked for last, shorter or longer, with each wait in `unkept`, which
+    this watch has yet to keep, as the store will keep it (`flush`): in place of that one,
+    unless that one was asked for later, or this one leaves a later one as it is. Of that and
+    one kept by week before (`by_week`), the later holds. So both watches know the waits the
+    store keeps, as a watch started again does."""
     kept = read_waits(tags)
     for write in unkept:
         asked = read_waits([write.tag]) if write.sent is not None else {}
+        if write.sent is not None and _asked_after(tags, asked, write.sent):
+            continue
         for name, until in asked.items():
             kept[name] = max(until, kept.get(name, until)) if write.unless_later else until
     waits = dict(by_week)
@@ -781,7 +812,7 @@ class AlertWatch:
         (`known_waits`). Raises StoreError."""
         if self._by_week is None:
             self._by_week = weeks_waits(store.sent_tags(LINEUP))
-        self._waits = known_waits(self._by_week, store.sent_tags(WAITS), self._unkept)
+        self._waits = known_waits(self._by_week, store.sent_times(WAITS), self._unkept)
 
     def _next_try(self, rounds: Sequence[Slate], now: datetime) -> _Next | None:
         """The try to make next, and when: the next check of a round (`_next_check`), or,
@@ -951,7 +982,10 @@ class AlertWatch:
             if self._waits.get(name) == until:
                 continue
             self._waits[name] = until
-            self._hold(wait_tag(name, until), at.now, wait_prefix(name), unless_later=wait is None)
+            # Kept as asked for once the send was over, so the store knows which wait came last.
+            self._hold(
+                wait_tag(name, until), at.now + late, wait_prefix(name), unless_later=wait is None
+            )
 
     def _held_off(self, name: str, at: _Try) -> bool:
         """Whether a device's push service asked either watch, `digest --send` or the web

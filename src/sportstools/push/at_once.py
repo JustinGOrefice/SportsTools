@@ -55,7 +55,7 @@ def kept_waits(store: Store) -> dict[str, datetime]:
     """The time before which each device's push service asked to be sent nothing, by the
     device's name, as the watches know it (`known_waits`): the wait the store keeps for it,
     or one the alerts watch kept by week before, whichever ends later. Raises StoreError."""
-    return known_waits(weeks_waits(store.sent_tags(LINEUP)), store.sent_tags(WAITS), [])
+    return known_waits(weeks_waits(store.sent_tags(LINEUP)), store.sent_times(WAITS), [])
 
 
 def send_at_once(
@@ -137,13 +137,13 @@ def _read(store: Store) -> dict[str, datetime]:
 def _nothing_until(devices: int, until: datetime, now: datetime, *, asked: bool) -> str:
     """A sentence on the devices whose push services asked to wait until `until`, which are
     sent nothing more till then, and, when they asked for the time, that they did. The time
-    is named to the minute it is part of, as the watches name it, so nothing goes to the
-    device before then: a wait kept here is a whole minute (`_keep`), and a later one a watch
-    kept ends no sooner than the minute named."""
+    is named rounded up to a whole minute (`_minute_up`), as a send held back names it, so
+    nothing goes to the device before the time named: a wait kept here is a whole minute
+    (`_keep`), and a later one a watch kept may end partway through one."""
     count = f"{devices} device{'' if devices == 1 else 's'}"
     whose = "its push service" if devices == 1 else "their push services"
     return (
-        f"Nothing more is sent to {count} until {when(until, now.tzinfo, now)}"
+        f"Nothing more is sent to {count} until {when(_minute_up(until), now.tzinfo, now)}"
         f"{f', as {whose} asked' if asked else ''}."
     )
 

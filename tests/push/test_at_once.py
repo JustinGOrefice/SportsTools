@@ -160,7 +160,7 @@ def test_a_wait_a_push_service_asks_for_is_kept_where_the_watches_read_it(
     )
     assert store.sent_tags(WAITS) == [wait_tag(PHONE_NAME, until)]
     # The watches read it as they read their own.
-    assert known_waits({}, store.sent_tags(WAITS), []) == {PHONE_NAME: until}
+    assert known_waits({}, store.sent_times(WAITS), []) == {PHONE_NAME: until}
     # The next send keeps to it, until it ends.
     services.requests.clear()
     services.statuses[PHONE.endpoint] = 201
@@ -192,7 +192,7 @@ def test_a_wait_that_ends_partway_through_a_minute_is_kept_to_the_minute_after(
     until = NOW + timedelta(minutes=11)
     assert store.sent_tags(WAITS) == [wait_tag(PHONE_NAME, until)]
     # The watches keep to the same minute.
-    assert known_waits({}, store.sent_tags(WAITS), []) == {PHONE_NAME: until}
+    assert known_waits({}, store.sent_times(WAITS), []) == {PHONE_NAME: until}
     # So a send at 11:10:45 is held back, and names the minute the line gave.
     services.requests.clear()
     services.statuses[PHONE.endpoint] = 201
@@ -271,13 +271,15 @@ def test_a_later_wait_a_watch_kept_since_is_named_as_the_watches_name_it(
     sent = send_at_once(notifier(store, services), NOTE, TTL, to=[PHONE], clock=Clock(HERE))
 
     assert store.sent_tags(WAITS) == [wait_tag(PHONE_NAME, later)]
-    # Named to the minute it is part of, before which nothing goes to the device.
-    assert sent.text.endswith(" Nothing more is sent to 1 device until Sun Dec 20, 12:00 PM EST.")
+    # Named rounded up to the minute, as a send held back names it, so nothing goes to the
+    # device before the time named.
+    assert sent.text.endswith(" Nothing more is sent to 1 device until Sun Dec 20, 12:01 PM EST.")
     services.statuses[PHONE.endpoint] = 201
     held = send_at_once(
         notifier(store, services), NOTE, TTL, to=[PHONE], clock=Clock(HERE + timedelta(hours=1))
     )
     assert held.reached == 0
+    assert "12:01 PM" in held.text
 
 
 def test_a_wait_with_a_time_takes_the_place_of_a_longer_one(store: Store) -> None:

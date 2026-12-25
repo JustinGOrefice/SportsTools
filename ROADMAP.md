@@ -1786,7 +1786,10 @@ A review of the change found three more, corrected on 2026-12-23
   throttle limit and says to send again after the answer's `Retry-After`. A 406 with a
   `Retry-After` the sender can read now asks the watch to wait, as a 429 or a 503 with one
   does, for the alerts and the digest alike. One with none, or with one that cannot be read,
-  stays a failure that may pass.
+  stays a failure that may pass. Reading a 406 this way is Claude's choice: none of the
+  owner's answers names a 406. Since the owner's choice of 2026-12-23 below, a wait holds
+  back everything to the device, so a 406 with a `Retry-After` now holds back what on main
+  was tried again 5 minutes later.
 - **A digest that reached no device is not said to be sent.** One that a device's push
   service asked to wait past the first kickoff, while no other device's took it, was kept
   under the digest's own tag, so the line after it, and a watch started again, said "The

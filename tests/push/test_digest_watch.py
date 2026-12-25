@@ -246,11 +246,11 @@ class FlakyStore(Store):
             raise StoreError("the store at /data could not be used (OperationalError).")
         return super().devices()
 
-    def sent_tags(self, prefix: str) -> list[str]:
+    def sent_times(self, prefix: str) -> dict[str, datetime]:
         if self.wait_reads and prefix == WAITS:
             self.wait_reads -= 1
             raise StoreError("the store at /data could not be used (OperationalError).")
-        return super().sent_tags(prefix)
+        return super().sent_times(prefix)
 
     def sent_at(self, tag: str) -> datetime | None:
         if self.reads:

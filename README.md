@@ -446,7 +446,7 @@ Sent to 1 device.
   notification still goes to it.
 - A push service that answers HTTP 429 takes no more for now, and one that answers 503 with
   a `Retry-After` asks the same, as the owner chose on 2026-12-22. So does a 406 with a
-  `Retry-After`: Microsoft's page on its push service's answers, written for Windows apps,
+  `Retry-After`, as Claude chose: Microsoft's page on its push service's answers, written for Windows apps,
   gives a 406 to a sender past its throttle limit, and says to send again after the
   `Retry-After`. The device is owed it still, but is sent nothing, as below, before the time
   its `Retry-After` asks for, in seconds or as a date, at most a year, counted from its
