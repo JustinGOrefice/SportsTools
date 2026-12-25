@@ -121,7 +121,7 @@ def fill_order(slots: Sequence[str]) -> tuple[int, ...] | None:
     """
     fits = [RosterSlots.eligible_positions(slot) for slot in slots]
     for first, second in itertools.combinations(fits, 2):
-        if first & second and not (first <= second or second <= first):
+        if not first.isdisjoint(second) and not (first.issubset(second) or second.issubset(first)):
             return None
     return tuple(sorted(range(len(slots)), key=lambda index: len(fits[index])))
 
