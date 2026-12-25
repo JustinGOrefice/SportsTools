@@ -19,9 +19,19 @@ from sportstools.exposure.tally import (
 )
 from sportstools.lineup.matchup import GAME_LENGTH, Basis, Entry, Side
 from sportstools.lineup.matchup_report import NO_OPPONENT, NO_TEAM
+from sportstools.lineup.survival import survival_swing
 from sportstools.promos.models import PENNSYLVANIA
 from tests.bets.builders import bet, settled
-from tests.exposure.builders import GAMES, LATE, SCHEDULE, report, skipped, starter, team
+from tests.exposure.builders import (
+    GAMES,
+    LATE,
+    SCHEDULE,
+    cutting,
+    report,
+    skipped,
+    starter,
+    team,
+)
 from tests.lineup.builders import KICKOFF
 
 KC_GAME, LATE_GAME, UNTIMED_GAME, THURSDAY_GAME, LAST_WEEK = GAMES
@@ -155,6 +165,29 @@ def test_players_in_as_many_lineups_come_by_their_points_for_you() -> None:
     found = tally(report(*teams), SCHEDULE, None)
 
     assert [player.player.name for player in found.players] == ["High", "Low"]
+
+
+def test_in_a_league_that_cuts_a_team_each_week_only_your_starters_ride() -> None:
+    cut = cutting(
+        "Alpha League",
+        [starter("Backer", "KC", 10.0), starter("Wade", "MIA", 9.0)],
+        [starter("Rival Back", "KC", 12.0)],
+        [starter("Other End", "MIA", 20.0)],
+    )
+    outlook = cut.survival
+    assert outlook is not None
+
+    found = tally(report(cut), SCHEDULE, None)
+
+    first, late = found.games
+    (backer,) = first.mine
+    assert (first.theirs, late.theirs, found.left_out) == ((), (), ())
+    assert (backer.player.name, backer.to_come, backer.survival) == ("Backer", 10.0, True)
+    assert backer.swing == survival_swing(outlook, backer.player.player_id)
+    assert backer.swing is not None
+    assert backer.swing.low < outlook.chance < backer.swing.high
+    assert [stake.player.name for stake in late.mine] == ["Wade"]
+    assert next(stakes("Alpha League", outlook.mine)).survival is False
 
 
 def test_a_league_without_a_matchup_is_left_out_with_the_reason() -> None:
@@ -545,6 +578,20 @@ def test_a_prop_on_a_starter_who_will_not_score_is_not_one_in_no_lineup() -> Non
     on_him = prop("Hurt Back")
 
     found = tally(report(team("Alpha League", [hurt], [])), SCHEDULE, [on_him])
+
+    (game,) = found.games
+    assert game.bets == (on_him,)
+    assert (found.players, found.unstarted) == ((), ())
+
+
+def test_a_prop_on_your_starter_who_will_not_score_where_a_team_is_cut_is_in_a_lineup() -> None:
+    """In a league that cuts the lowest score each week, a starter of yours who rides on
+    nothing is still one of the week's starters."""
+    hurt = starter("Hurt Back", "KC", 0.0, basis=Basis.OUT, injury_status="Out")
+    on_him = prop("Hurt Back")
+    cut = cutting("Alpha League", [hurt], [starter("Other End", "MIA", 20.0)])
+
+    found = tally(report(cut), SCHEDULE, [on_him])
 
     (game,) = found.games
     assert game.bets == (on_him,)

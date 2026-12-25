@@ -24,6 +24,10 @@ from sportstools.lineup.matchup_report import (
     NOTES,
     ROUND,
     STARTERS_LOCKED,
+    STEADIER,
+    SURVIVAL_HOW,
+    SURVIVE_BEST_ALREADY,
+    SWING_HIGH,
     UNDERDOG,
     WEEK_LOCKED,
     MatchupReport,
@@ -34,8 +38,14 @@ from sportstools.lineup.matchup_report import (
     render_text,
     risk,
     round_total,
+    survival_cautions,
+    survival_headline,
+    survival_risk,
+    survival_rows,
+    survival_table,
     titles,
 )
+from sportstools.lineup.survival import SurvivalOutlook
 from sportstools.sleeper.lineup import LeagueLineup
 from sportstools.sleeper.models import League
 from tests.fakes import league_json
@@ -454,3 +464,122 @@ def test_the_median_game_follows_the_chance_to_win_with_the_lineup_as_set() -> N
         "median: 55% with your lineup as set."
     )
     assert cautions(outlook, median=True) == [MEDIAN_HOW]
+
+
+THIRD = Side("Third Squad", (entry("QB", "Third", 17.0, 3.0), entry("WR", "Thirdwide", 9.0, 4.0)))
+
+
+def survival(**fields: Any) -> SurvivalOutlook:
+    """Your team, 1, against two others left: the rival, 2, and a third team, 3."""
+    others = fields.pop("others", {2: RIVAL, 3: THIRD})
+    return SurvivalOutlook(MINE, 1, others, fields.pop("chance", 0.8123), **fields)
+
+
+def test_the_chance_to_survive_with_the_lineup_as_set_only() -> None:
+    assert survival_headline(survival()) == [
+        "Chance to survive this week's cut: 81% with your lineup as set.",
+        "Projected score: 32.0 ± 5.0.",
+        "3 teams are left, and the lowest score this week is cut.",
+    ]
+
+
+def test_the_chance_to_survive_with_the_start_sit_changes() -> None:
+    better = Side(MINE.team_name, (MINE.entries[0], entry("WR", "Better", 15.0, 4.0)))
+    change = Change("WR", better.entries[1].player, MINE.entries[1].player, 3.0)
+    outlook = survival(changes=(change,), recommended=better, recommended_chance=0.9)
+
+    assert survival_headline(outlook)[:2] == [
+        (
+            "Chance to survive this week's cut: 81% with your lineup as set, 90% with the "
+            "start/sit changes."
+        ),
+        "Projected score: 32.0 ± 5.0 as set and 35.0 ± 5.0 with the changes.",
+    ]
+
+
+def test_a_swap_is_told_by_the_score_it_starts() -> None:
+    steady = player("Steady", "RB", 12.0, spread=3.0)
+    risky = player("Risky", "RB", 11.0, team="DAL", spread=12.0)
+    riskier = survival(chance=0.2, swaps=(Swap(risky, steady, "RB", 1.0, 0.263),))
+    steadier = survival(swaps=(Swap(steady, risky, "RB", 0.0, 0.85),))
+
+    assert survival_risk(riskier) == [
+        SWING_HIGH,
+        (
+            "Starting Risky (RB, DAL) in place of Steady at RB gives up 1.0 expected points and "
+            "raises the chance to survive the cut from 20% to 26%: his projection typically "
+            "misses by 12.0 points, against 3.0."
+        ),
+    ]
+    assert survival_risk(steadier)[0] == STEADIER
+    assert "raises the chance to survive the cut from 81% to 85%" in survival_risk(steadier)[1]
+    assert survival_risk(survival()) == [SURVIVE_BEST_ALREADY]
+
+
+def test_a_locked_lineup_has_nothing_to_choose_for_the_cut() -> None:
+    scored = Side(MINE.team_name, (entry("QB", "Passer", 20.0, basis=Basis.SCORED),))
+
+    assert survival_risk(survival(locked=True)) == [WEEK_LOCKED]
+    assert survival_risk(SurvivalOutlook(scored, 1, {2: RIVAL}, 0.5)) == [STARTERS_LOCKED]
+
+
+def test_the_teams_left_are_listed_likeliest_to_be_cut_first() -> None:
+    # Made-up chances in another order than the points: the rival's 29.0 is the likeliest to be
+    # the lowest, ahead of the third team's 26.0.
+    outlook = survival(lowest={1: 0.1877, 2: 0.5123, 3: 0.3})
+
+    assert survival_rows(outlook) == [
+        ("Rival Squad", "29.0", "5.0", "51%"),
+        ("Third Squad", "26.0", "5.0", "30%"),
+        ("Synthetic Squad (you)", "32.0", "5.0", "19%"),
+    ]
+    assert survival_table(outlook)[0] == f"{'Team':<44}  Points   +/-  Lowest"
+
+
+def test_a_settled_cut_says_so() -> None:
+    outlook = survival(others={2: RIVAL}, lowest={1: 0.0, 2: 1.0})
+
+    assert [row[3] for row in survival_rows(outlook)] == ["100%", "0%"]
+
+
+def test_the_cautions_name_your_players_and_count_the_other_teams() -> None:
+    mine = Side(
+        MINE.team_name,
+        (
+            entry("QB", "Passer", 20.0, basis=Basis.LIVE, so_far=8.0, team="KC"),
+            entry("WR", "Newcomer", 0.0, basis=Basis.UNPROJECTED),
+        ),
+    )
+    live = Side("Live Squad", (entry("QB", "Other", 18.0, basis=Basis.LIVE, so_far=4.0),))
+    empty = Side("Empty Squad", (Entry("K", None, Basis.EMPTY, 0.0, 0.0),))
+    unprojected = Side("New Squad", (entry("WR", "Rookie", 0.0, basis=Basis.UNPROJECTED),))
+    outlook = SurvivalOutlook(
+        mine, 1, {2: live, 3: empty, 4: unprojected, 5: THIRD}, 0.5, paired_with="Rival Squad"
+    )
+
+    assert survival_cautions(outlook) == [
+        (
+            "Sleeper lists Rival Squad as your opponent this week. This league cuts the lowest "
+            "score of all the teams left, so that game is left out."
+        ),
+        (
+            "1 other team starts a slot that will not score as it stands, so they may still "
+            "change their lineup."
+        ),
+        "No projection, so each counts as 0: Newcomer (WR, KC) and starters of 1 other team.",
+        (
+            "Games on now, counted at the points so far and the share of each projection for "
+            "the time left, which is rough: Passer (WR, KC) and starters of 1 other team. Run "
+            "this again once they end."
+        ),
+        SURVIVAL_HOW,
+    ]
+
+
+def test_the_cautions_of_a_plain_cut_explain_the_chance_alone() -> None:
+    empty = Side("Empty Squad", (Entry("K", None, Basis.EMPTY, 0.0, 0.0),))
+
+    assert survival_cautions(survival()) == [SURVIVAL_HOW]
+    assert survival_cautions(survival(others={2: RIVAL, 3: empty, 4: empty}))[0].startswith(
+        "2 other teams start a slot that will not score"
+    )

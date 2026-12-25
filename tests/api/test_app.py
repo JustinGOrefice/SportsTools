@@ -514,7 +514,7 @@ def test_matchup_gives_the_chance_to_win_and_both_lineups(
 
     assert body["league"]["team_name"] == "Synthetic Squad"
     assert (body["season"], body["week"]) == (2026, 15)
-    assert body["skipped"] is None
+    assert (body["skipped"], body["survival"]) == (None, None)
     matchup = body["matchup"]
     assert matchup["opponent"] == "Rival Manager"
     assert (

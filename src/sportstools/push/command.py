@@ -78,7 +78,8 @@ def add_digest_command(
         "digest",
         parents=list(parents),
         help="each league's week in a line: the start/sit changes, the chance to win the "
-        "matchup and the title, and the lineup alerts",
+        "matchup, or to survive the week's cut in a league that cuts the lowest score each "
+        "week, the chance to win the title, and the lineup alerts",
     )
     # It looks at the week it is now, as `playoffs` does, whose title chances it gives.
     digest.set_defaults(week=None)

@@ -20,6 +20,7 @@ from sportstools.lineup.matchup import Entry, MatchupOutlook, Side
 from sportstools.lineup.matchup_report import MatchupReport
 from sportstools.lineup.playoffs_report import PlayoffOutlook, PlayoffRace, PlayoffsReport
 from sportstools.lineup.report import Report, TeamAdvice
+from sportstools.lineup.survival import SurvivalOutlook
 from sportstools.places import WEB_APP
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.projections.outlook import PlayerOutlook
@@ -261,6 +262,13 @@ class SideOut(Schema):
     starters: list[StarterOut]
 
 
+class TableOut(Schema):
+    """A table as the engine words it: every cell is already text."""
+
+    header: list[str]
+    rows: list[list[str]]
+
+
 class MatchupOut(Schema):
     opponent: str
     # The chance to win and the projected scores, as set and with the changes, in words. In a
@@ -282,6 +290,30 @@ class MatchupOut(Schema):
     cautions: list[str]
 
 
+class SurvivalOut(Schema):
+    """The chance to survive the week's cut, in a league that cuts the lowest score each week."""
+
+    # The chance to survive and the projected score, as set and with the changes, and how
+    # many teams are left, in words.
+    headline: list[str]
+    chance: float
+    chance_text: str
+    # None, and empty, when the start/sit engine would start the same players.
+    recommended_chance: float | None
+    recommended_chance_text: str
+    # The start/sit changes, as the lineup page words them.
+    changes: list[ChangeOut]
+    # Whether a riskier or a steadier bench player raises the chance to survive, in words.
+    risk: list[str]
+    # Every team left, with its projected score as set and its chance to have the week's
+    # lowest score, and the line that leads into them.
+    table_lead: str
+    table: TableOut
+    mine: SideOut
+    # What the chance leaves out or rests on, for this league.
+    cautions: list[str]
+
+
 class MatchupPage(Schema):
     league: LeagueOut
     season: int
@@ -289,17 +321,14 @@ class MatchupPage(Schema):
     weeks: list[int]
     current_week: int
     generated: datetime
-    # None when there is no chance to win to give, and `skipped` says why.
+    # None when there is no chance to win to give, and `skipped` says why, or `survival` is
+    # given in its place.
     matchup: MatchupOut | None
+    # In a league that cuts the lowest score each week, the chance to survive the week's cut,
+    # in place of the chance to win. None otherwise, and when `skipped` says why there is none.
+    survival: SurvivalOut | None
     skipped: str | None
     notes: list[str]
-
-
-class TableOut(Schema):
-    """A table as the engine words it: every cell is already text."""
-
-    header: list[str]
-    rows: list[list[str]]
 
 
 class PlayoffsOut(Schema):
@@ -967,6 +996,26 @@ def matchup_out(
     )
 
 
+def survival_out(outlook: SurvivalOutlook) -> SurvivalOut:
+    later = outlook.recommended_chance
+    return SurvivalOut(
+        headline=matchup_report.survival_headline(outlook),
+        chance=outlook.chance,
+        chance_text=lineup_report.percent(outlook.chance),
+        recommended_chance=later,
+        recommended_chance_text=lineup_report.percent(later) if later is not None else "",
+        changes=[change_out(change) for change in outlook.changes],
+        risk=matchup_report.survival_risk(outlook),
+        table_lead=matchup_report.SURVIVAL_LEAD,
+        table=TableOut(
+            header=list(matchup_report.SURVIVAL_HEADER),
+            rows=[list(row) for row in matchup_report.survival_rows(outlook)],
+        ),
+        mine=side_out(outlook.mine, matchup_report.MINE_TITLE),
+        cautions=matchup_report.survival_cautions(outlook),
+    )
+
+
 def matchup_page(report: MatchupReport, weeks: Weeks) -> MatchupPage:
     """The page for the one league in the report."""
     team = report.teams[0]
@@ -982,6 +1031,7 @@ def matchup_page(report: MatchupReport, weeks: Weeks) -> MatchupPage:
             if team.outlook
             else None
         ),
+        survival=survival_out(team.survival) if team.survival else None,
         skipped=team.skipped,
         notes=matchup_report.notes(report, WEB_APP),
     )

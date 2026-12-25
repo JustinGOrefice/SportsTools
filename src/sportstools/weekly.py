@@ -67,6 +67,7 @@ from sportstools.lineup.race import (
     seeds,
 )
 from sportstools.lineup.report import Report, TeamAdvice, notes_for, source_note
+from sportstools.lineup.survival import assess_survival
 from sportstools.places import Places
 from sportstools.projections.models import Schedule
 from sportstools.projections.nflverse import NflverseError
@@ -1597,8 +1598,9 @@ def team_matchup(  # noqa: PLR0911 - one return for each reason there is no chan
     only the starters set for the week: a best-ball league is then skipped.
 
     A league that cuts the lowest score each week has no game to win against one team, so
-    while its season is on, its matchup is skipped with the reason, unless `starters_only`
-    asks for the starters alone: those still ride on the week's games.
+    while its season is on, the chance to survive the week's cut takes the place of the chance
+    to win (`_survival`). A week with no cut to survive says why (`_no_cut`), even once every
+    game of it has kicked off, as when Sleeper has made its cut.
     """
     league, lineup = entry.league, entry.lineup
     skipped = _no_matchup(entry, best_ball=not starters_only)
@@ -1615,14 +1617,14 @@ def team_matchup(  # noqa: PLR0911 - one return for each reason there is no chan
     if to_skip and not in_playoffs(league, context.week) and not over:
         # Before the playoffs no lineup is idle by start/sit's rule and no round lasts two
         # weeks, so nothing more is read.
-        return TeamMatchup(entry, skipped=matchup_report.LOCKED)
+        locked_out = _cut_reason(context, league, cutting) or matchup_report.LOCKED
+        return TeamMatchup(entry, skipped=locked_out)
     rosters = _rosters(context, league, cutting)
     roster = find_roster(rosters, context.user.user_id)
     sides = context.client.matchups(league.league_id, context.week)
-    mine, paired = _side_of(sides, roster)
-    idle = _no_game_to_win(league, context.week, (mine, paired), rosters, chance=not starters_only)
-    if idle is not None:
-        return TeamMatchup(entry, skipped=idle)
+    mine, _ = _side_of(sides, roster)
+    if (no_game_to_win := _no_game_to_win(context, entry, rosters, sides, kicked_off)) is not None:
+        return no_game_to_win
     weeks = _round_partner(context, league) if whole_round else None
     if to_skip and weeks is None:
         return TeamMatchup(entry, skipped=matchup_report.LOCKED)
@@ -1678,22 +1680,126 @@ def team_matchup(  # noqa: PLR0911 - one return for each reason there is no chan
 
 
 def _no_game_to_win(
-    league: League,
-    week: int,
-    matchup: tuple[Matchup | None, bool],
+    context: Week,
+    entry: LeagueLineup,
     rosters: Sequence[Roster],
+    sides: Sequence[Matchup],
+    locked: bool,
+) -> TeamMatchup | None:
+    """A team's matchup when it has no game to win against one team, from every team's side
+    of the week, `sides`: start/sit's reason when its lineup decides nothing this week
+    (`no_game`), or in a league that cuts the lowest score each week, the chance to survive the
+    week's cut (`_survival`). `locked` says every game of the week has kicked off. None when
+    the team has a game to win."""
+    league = entry.league
+    mine, paired = _side_of(sides, find_roster(rosters, context.user.user_id))
+    idle = no_game(league, context.week, mine, paired, rosters)
+    if idle is not None:
+        return TeamMatchup(entry, skipped=idle)
+    if league.is_guillotine:
+        return _survival(context, entry, rosters, sides, locked=locked)
+    return None
+
+
+def _cut_reason(context: Week, league: League, rosters: Sequence[Roster] | None) -> str | None:
+    """Why a league that cuts the lowest score each week, with the `rosters` read for it, has
+    no chance to survive to give for the week looked at, as `_no_cut` says. None in any other
+    league, whose `rosters` are None, and in a week that has a chance to give."""
+    found = guillotine.cuts(league, rosters) if rosters is not None else None
+    return None if found is None else _no_cut(context, league, found)
+
+
+def _no_cut(context: Week, league: League, found: guillotine.Cuts) -> str | None:
+    """Why a league that cuts the lowest score each week, standing as `found` says, has no
+    chance to survive to give for the week looked at: the week is before the league's first,
+    its games are over and its cut has been made, or it comes after the next cut while the
+    teams left in it are not known yet. They are not known while the week before it still has
+    games to play, nor, once a team has been cut, while the next cut's games are over and
+    Sleeper has yet to make it, since one team is taken to be cut each week.
+
+    None for the week of the next cut, and for a later week whose week before is over before
+    any team has been cut, as before a first cut that comes after the league's first week.
+    None too for a week before the next cut that is still to play, as the count gives after a
+    week with two cuts: the teams left play it.
+    """
+    week = context.week
+    first = league.settings.start_week or 1
+    if week < first:
+        return matchup_report.not_started(first)
+    if week > found.next_week:
+        if found.left < found.teams and _played(context, found.next_week):
+            return matchup_report.cut_to_come(week, found.next_week)
+        if not _played(context, week - 1):
+            return matchup_report.later_cut(week, found.next_week)
+    if week < found.next_week and _played(context, week):
+        return matchup_report.cut_done(week, found.next_week)
+    return None
+
+
+def _survival(
+    context: Week,
+    entry: LeagueLineup,
+    rosters: Sequence[Roster],
+    sides: Sequence[Matchup],
     *,
-    chance: bool = True,
-) -> str | None:
-    """Why a team has no game to win in `week`: start/sit's reason (`no_game`), from its
-    side of the week and whether Sleeper pairs any team in it, both in `matchup`, or, where
-    the `chance` to win is wanted, in a league that cuts the lowest score each week, whoever
-    Sleeper lists as an opponent, that what counts is the week's lowest score. None when it
-    has one."""
-    idle = no_game(league, week, *matchup, rosters)
-    if idle is None and chance and league.is_guillotine:
-        return matchup_report.GUILLOTINE_MATCHUP
-    return idle
+    locked: bool,
+) -> TeamMatchup:
+    """The chance to survive the week's cut in a league that cuts the lowest score each week,
+    with the lineup as set and with the start/sit changes, or why there is none to give.
+
+    `sides` is every team's side of the week, and `locked` says every game of it has kicked
+    off. Every other team left counts as its lineup is set now, with the points so far, and
+    all of them are projected in one run. A team Sleeper lists as your opponent is named, and
+    its game left out. A best-ball league is left out, since its lineups are not set.
+    """
+    league, lineup = entry.league, entry.lineup
+    roster = find_roster(rosters, context.user.user_id)
+    found = guillotine.cuts(league, rosters)
+    if lineup is None or roster is None or found is None:
+        return TeamMatchup(entry, skipped=matchup_report.NO_TEAM)
+    if league.settings.best_ball:
+        return TeamMatchup(entry, skipped=matchup_report.BEST_BALL_SURVIVAL)
+    if (skipped := _no_cut(context, league, found)) is not None:
+        return TeamMatchup(entry, skipped=skipped)
+    left = found.members or {item.roster_id for item in rosters if guillotine.in_league(item)}
+    names = team_names(context.client, league, rosters)
+    weeks = _LeagueWeeks(
+        context,
+        league,
+        rosters,
+        {team: name for team, name in names.items() if team in left},
+        also=places(entry),
+    )
+    outlooks = weeks.outlooks(context.week)
+    mine = next((item for item in sides if item.roster_id == roster.roster_id), None)
+    scored = mine.players_points if mine is not None else {}
+    now = context.now
+    ours = side(
+        lineup.team_name,
+        [
+            (item.slot, outlooks[item.player.player_id] if item.player else None)
+            for item in lineup.starters
+        ],
+        now,
+        scored,
+    )
+    advice = advise(lineup, {player_id: outlooks[player_id] for player_id in places(entry)}, now)
+    others = {
+        team: weeks.side(team, context.week) for team in sorted(left) if team != roster.roster_id
+    }
+    theirs = find_opponent(sides, mine) if mine is not None else None
+    paired_with = names.get(theirs.roster_id) if theirs is not None else None
+    outlook = assess_survival(
+        ours,
+        roster.roster_id,
+        others,
+        advice,
+        now,
+        scored,
+        locked=locked,
+        paired_with=paired_with,
+    )
+    return TeamMatchup(entry, survival=outlook)
 
 
 def _with_median(
@@ -1848,8 +1954,8 @@ def matchup_chances(
 
 
 class _LeagueWeeks:
-    """Each team's starters in a week, worked out once each, for the playoffs, the race and a
-    playoff round over two weeks.
+    """Each team's starters in a week, worked out once each, for the playoffs, the race, a
+    playoff round over two weeks and the chance to survive a week's cut.
 
     A week before this one counts at Sleeper's points once its games are over, and as each
     lineup is set, with the points so far, until then. This week counts as each lineup is set,
@@ -1858,12 +1964,21 @@ class _LeagueWeeks:
     """
 
     def __init__(
-        self, context: Week, league: League, rosters: Sequence[Roster], names: Mapping[int, str]
+        self,
+        context: Week,
+        league: League,
+        rosters: Sequence[Roster],
+        names: Mapping[int, str],
+        *,
+        also: Iterable[str] = (),
     ) -> None:
+        """The teams in `names`, by roster id, from `rosters`. `also` lists more players to
+        project in each week's run, such as everyone on your lineup."""
         self.context = context
         self.league = league
         self.names = names
         self.rosters = {roster.roster_id: roster for roster in rosters if roster.roster_id in names}
+        self.also = frozenset(also)
         self._sides: dict[tuple[int, int], Side] = {}
         self._chances: dict[tuple[tuple[int, ...], int, int], float] = {}
         self._matchups: dict[int, dict[int, Matchup]] = {}
@@ -1919,14 +2034,7 @@ class _LeagueWeeks:
             return Counted.ADVISED
         if week == context.week:
             return Counted.SET
-        end = context.now - GAME_LENGTH
-        games = context.projector.dataset.schedule.games
-        on = any(
-            game.kickoff is None or game.kickoff > end
-            for game in games
-            if game.season == context.season and game.week == week
-        )
-        return Counted.SET if on else Counted.PLAYED
+        return Counted.PLAYED if _played(context, week) else Counted.SET
 
     def side(self, roster_id: int, week: int) -> Side:
         key = (roster_id, week)
@@ -1962,10 +2070,15 @@ class _LeagueWeeks:
             self._matchups[week] = {item.roster_id: item for item in found}
         return self._matchups[week]
 
+    def outlooks(self, week: int) -> Mapping[str, PlayerOutlook]:
+        """Every team's players in a week, and those `also` lists, by player id."""
+        return self._outlooks_in(week)
+
     def _outlooks_in(self, week: int) -> dict[str, PlayerOutlook]:
         """Every bracket team's players in a week, in one run of the projections."""
         if week not in self._outlooks:
             ids = {player_id for roster in self.rosters.values() for player_id in roster.players}
+            ids |= self.also
             if week <= self.context.week:
                 ids |= {
                     player_id
@@ -1978,6 +2091,17 @@ class _LeagueWeeks:
             )
             self._outlooks[week] = {outlook.player_id: outlook for outlook in found}
         return self._outlooks[week]
+
+
+def _played(context: Week, week: int) -> bool:
+    """Whether every game of a week has been on for as long as a game lasts. A week the
+    schedule has no games for counts as played."""
+    end = context.now - GAME_LENGTH
+    return not any(
+        game.kickoff is None or game.kickoff > end
+        for game in context.projector.dataset.schedule.games
+        if game.season == context.season and game.week == week
+    )
 
 
 def _record(roster: Roster) -> Record:

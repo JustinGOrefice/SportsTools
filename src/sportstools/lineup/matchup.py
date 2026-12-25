@@ -36,7 +36,7 @@ set a lineup for it, with the lineup the start/sit engine would set for each tea
 """
 
 import math
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from enum import StrEnum
@@ -305,6 +305,14 @@ def _variance(entries: Sequence[Entry], link: float = SAME_GAME_LINK) -> float:
     return own + 2.0 * pairs
 
 
+def moves_with(entries: Sequence[Entry], his: Entry, link: float = SAME_GAME_LINK) -> float:
+    """How far a team's score, the sum of `entries`, and one of its starters' scores vary
+    together: his own variance, and how far his score moves with each other starter's."""
+    return his.spread * his.spread + sum(
+        _covariance(his, entry, link) for entry in entries if entry is not his
+    )
+
+
 def _between(first: Sequence[Entry], second: Sequence[Entry], link: float) -> float:
     """The covariance of two teams' scores."""
     return sum(_covariance(one, other, link) for one in first for other in second)
@@ -396,15 +404,12 @@ def swing(
     return Swing(low, high)
 
 
-def _swaps(  # noqa: PLR0913, PLR0917 - the matchup as `assess` has it, passed on whole
-    advice: Advice,
-    best: Side,
-    opponent: Side,
-    chance: float,
-    now: datetime,
-    other: OtherWeek | None,
+def bench_swaps(
+    advice: Advice, best: Side, chance: float, now: datetime, judge: Callable[[Side], float]
 ) -> tuple[Swap, ...]:
-    """The bench players who raise the chance to win over the recommended lineup."""
+    """The bench players who raise a chance over the recommended lineup, `best`, whose chance
+    is `chance`: each starts in place of the starter the start/sit engine would take out, and
+    `judge` gives the chance for the lineup that makes, such as the chance to win."""
     swaps = []
     where = {
         entry.player.player_id: index for index, entry in enumerate(best.entries) if entry.player
@@ -420,7 +425,7 @@ def _swaps(  # noqa: PLR0913, PLR0917 - the matchup as `assess` has it, passed o
         if new.basis is not Basis.PROJECTED or old.basis is not Basis.PROJECTED:
             continue
         entries = (*best.entries[:place], new, *best.entries[place + 1 :])
-        swapped = win_chance(replace(best, entries=entries), opponent, other=other)
+        swapped = judge(replace(best, entries=entries))
         if swapped - chance >= MIN_GAIN - 1e-12:
             swaps.append(Swap(call.player, sit, call.slot, old.points - new.points, swapped))
     swaps.sort(key=lambda swap: -swap.chance)
@@ -459,5 +464,9 @@ def assess(  # noqa: PLR0913, PLR0917 - the matchup's parts, as the caller has r
         other=other,
         locked=locked,
     )
-    swaps = _swaps(advice, outlook.best, opponent, outlook.best_chance, now, other)
+
+    def judge(team: Side) -> float:
+        return win_chance(team, opponent, other=other)
+
+    swaps = bench_swaps(advice, outlook.best, outlook.best_chance, now, judge)
     return replace(outlook, swaps=swaps)

@@ -144,10 +144,11 @@ settings and gives the last week it cut a team in as `last_chopped_leg`, both fi
 documented league call that its documentation does not describe. The owner chose on
 2026-12-25 (#290) to model such a league, and to tell one by type 3 and the weeks cut so far
 by `last_chopped_leg`. How each part is built is Claude's choice, as the owner left it. The
-tool counts the weeks the league has left, lifts the bid cap in its last week and says when
-your team has been cut. It gives no chance to survive a week's cut or to be the last team
-left, and counts each later week of a pickup, a player or a trade in full, as if your team
-were sure to be in the league then.
+tool counts the weeks the league has left, lifts the bid cap in its last week, says when
+your team has been cut and gives the chance to survive this week's cut in place of the
+chance to win a matchup. It gives no chance to be the last team left, and counts each later
+week of a pickup, a player or a trade in full, as if your team were sure to be in the league
+then.
 
 - **The weeks left.** Sleeper's documentation does not say how many teams such a league
   cuts each week, or from which week, so one team is taken to be cut each week. While the
@@ -185,13 +186,13 @@ were sure to be in the league then.
   have left." `values` sets the replacement level for a lineup for each team left, and
   says so: "with the 3 teams left".
 - **Matchups and playoffs.** Sleeper may still pair the teams each week, but what counts is
-  not having the week's lowest score. `matchups` gives no chance to win a game against one
-  team and says "This league cuts the lowest score each week, so a chance to win a game
-  against one team is left out.". `exposure` counts its starters as before, against the team
-  Sleeper lists against yours, each weighed by the chance to win that game; weighing them by
-  the chance to survive the cut is #290's second part. `playoffs` says "This league cuts the lowest score each week, so it
-  has no playoffs. Its last two teams play in week 15." `lineup` and the web app show no
-  record for such a league, since wins and losses count for nothing there.
+  not having the week's lowest score. `matchups` gives the chance to survive this week's
+  cut in place of the chance to win a game against one team, with the chance of each team
+  left to have the lowest score, as [Matchups](#matchups) describes. `exposure` lists only
+  your starters there, each weighed by how far that chance moves with his score, and the
+  digest gives the chance in `matchups`' words. `playoffs` says "This league cuts the lowest
+  score each week, so it has no playoffs. Its last two teams play in week 15." `lineup` and the
+  web app show no record for such a league, since wins and losses count for nothing there.
 - **Before its draft and once it is over.** Sleeper's matchups were seen to show the
   players of cut teams again once such a league was over, so the teams with players are not
   counted once Sleeper lists it as complete, nor before the draft, when no team has any.
@@ -756,8 +757,9 @@ Sleeper's player list was fetched at Sun Dec 20, 11:40 AM EST. Next fetch at Mon
 
 `sportstools digest` puts each league's week in one line: how many changes `start-sit`
 recommends and the points they gain, the chance to win the matchup with the lineup as set
-and with those changes, as `matchups` gives it, the chance to win the title, as `playoffs`
-gives it, and how many lineup alerts the lineup has. The words are those commands' own. With
+and with those changes, as `matchups` gives it, or in a
+[guillotine league](#guillotine-leagues) the chance to survive the week's cut, the chance to
+win the title, as `playoffs` gives it, and how many lineup alerts the lineup has. The words are those commands' own. With
 made-up players:
 
 ```
@@ -999,6 +1001,49 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
   team's players are drawn the same way, from a seed of their own, each team scores its
   best lineup of the draws, and a tie at the line between the halves shares the places
   left above it. Drawing every team's best lineup takes a few seconds in a league of 12.
+- **A league that cuts the lowest score each week.** In a
+  [guillotine league](#guillotine-leagues) what counts is not having the week's lowest
+  score, so the report gives the chance to survive this week's cut in place of the chance to
+  win, with your lineup as set and with the start/sit changes, then every team left, the
+  likeliest to have the lowest score first. With made-up players:
+
+  ```
+  Synthetic League (2026), week 15: Synthetic Squad
+    Chance to survive this week's cut: 7% with your lineup as set, >99% with the start/sit changes.
+    Projected score: 55.6 ± 0.8 as set and 65.6 ± 0.9 with the changes.
+    4 teams are left, and the lowest score this week is cut.
+    The start/sit changes
+      Start Tad Ender (TE, DET) at FLEX, which is empty now (+9.9)
+    A riskier or steadier choice
+      No bench player raises the chance to survive the cut by 0.5 percentage points or more, so the lineup with the most expected points also gives the best chance.
+    Each team left, with its projected score as set and its chance to have the lowest score this week:
+      Team                                          Points   +/-  Lowest
+      Synthetic Squad (you)                           55.6   0.8     93%
+      Third Manager                                   57.5   0.9      5%
+      Rival Manager                                   58.0   0.9      2%
+      Fourth Manager                                  75.7   0.9     <1%
+  ```
+
+  Your starters as set follow, as above, with no other team's. Each team's score is treated
+  as for the chance to win, and as independent of every other team's, since the setting
+  that links two players in one game is 0. The chance that a team has the lowest score is
+  then one integral over its score, of the chance of each score times the chance that every
+  other team scores more, worked out exactly to well within a hundredth of a percentage
+  point, so nothing is simulated. Every other team left counts as its lineup is set now,
+  with the points so far, and the report counts the teams that start a slot that will not
+  score as it stands, or a starter without a projection or in a game on now. A team whose
+  every starter's game is over has a fixed score. A tie for the lowest score between fixed
+  scores, compared to the hundredth, is split evenly, since Sleeper does not document how it
+  breaks one, and a chance reads 0% or 100% only where the fixed scores settle it. The
+  riskier or steadier choice is weighed by the chance to survive, and the first swap listed
+  says which helps: a score that can swing high, or a steadier one. When Sleeper still pairs
+  your team with another, the report names that team and says the game is left out. The
+  chance is for the week of the next cut. A later week says the teams left then are not
+  known yet while the week before it has games to play, or while the next cut's games are
+  over and Sleeper has yet to make it. A week whose cut Sleeper has made, with your team
+  still in, says so and names the next, in place of saying that every game has kicked off,
+  and a week before the league's first says no team is cut before it. In a best-ball league
+  that cuts the lowest score each week the chance is left out, and the report says so.
 - A team with nobody to start is skipped, as `start-sit` counts
   players, since one on the reserve or taxi list cannot score this week. So is a team
   whose lineup decides nothing this week, in the same words as `start-sit`: Sleeper lists
@@ -1010,9 +1055,8 @@ Synthetic League (2026), week 15: Synthetic Squad against Rival Squad
   playoff round Sleeper has not paired yet, such as next week's. Everything else is
   skipped once the week's last game has kicked off, since Sleeper has the score, except in
   a playoff round over two weeks whose other week Sleeper pairs the same two teams in, as
-  above, and except that a best-ball week is left to Sleeper even then. A
-  [guillotine league](#guillotine-leagues) has no game to win against one team, and is
-  skipped with that reason while its season is on. A team cut from it is told so.
+  above, and except that a best-ball week is left to Sleeper even then. A team cut from a
+  [guillotine league](#guillotine-leagues) is told so.
 - `--league` looks at one league, `--week` at another week and `--source baseline` uses the
   baseline's projections in place of the usage model's.
 - The backtest checks the start/sit calls against past seasons, not this chance to win.
@@ -1186,6 +1230,12 @@ Leagues left out
   the matchup, so within a game the starters who move it most come first. For a starter
   against you the first is the higher. A starter without a projection moves nothing, and
   where both chances read the same, as in a matchup all but decided, they are left out.
+- **A league that cuts the lowest score each week.** In a
+  [guillotine league](#guillotine-leagues) no one team is your opponent, so only your own
+  starters are listed, and the two chances are your chance to survive the week's cut, as
+  `matchups` counts it, with him one spread below and one spread above his points, as in
+  "Rush Carrier (RB, DAL): 4.9 in Synthetic League (chance to survive the cut 2% to 12%)".
+  The notes say so.
 - **Players in more than one lineup or bet** lists anyone in two places or more: the
   week's lineups, yours or your opponents', and the props on him. Each shows the leagues
   he starts in for you and against you, with the two chances in each, and his open bets
@@ -3475,7 +3525,8 @@ code the command line runs, so the two cannot disagree:
   a starter, or why there are no calls, in `start-sit`'s words. Matchup has what
   `matchups` prints: the chance to win the week's matchup, or in a playoff round over two
   weeks the round, as set and with the changes, the riskier or steadier choice, and both
-  teams' starters with their points and spreads. Waivers has the waiver targets with a
+  teams' starters with their points and spreads. In a guillotine league it has the chance
+  to survive the week's cut in their place, with the table of teams left and your starters. Waivers has the waiver targets with a
   drop and a bid for each.
   Playoffs has what `playoffs` prints: the chance to make the playoffs while the regular
   season has games left, with each team's record, points and chances, then the chance to

@@ -43,7 +43,7 @@ from tests.fakes import (
     standard_sleeper,
 )
 from tests.test_cli_alerts_watch import PHONE, PushService
-from tests.test_cli_matchups import FRIDAY, RIVAL_STARTERS, rival_dataset, with_rival
+from tests.test_cli_matchups import FRIDAY
 from tests.waivers.builders import waiver_dataset, waiver_sleeper
 
 LEAGUES = f"/user/{USER_ID}/leagues/nfl/{SEASON}"
@@ -153,7 +153,9 @@ def test_start_sit_and_its_page_tell_a_cut_team_so(
 LATE_CUT_WEEK_16 = {
     "start-sit": "Recommended lineup",
     "alerts": "Lineup alerts for week 16 of 2026",
-    "matchups": matchup_report.GUILLOTINE_MATCHUP,
+    # The one cut, in week 4, leaves the next for week 5, whose games are over, so at one
+    # cut a week the teams left in week 16 are not known until Sleeper makes it.
+    "matchups": matchup_report.cut_to_come(16, 5),
     "waivers": "Waiver targets for weeks 16 to 17",
     "values": "Values for weeks 16 to 17, with the 15 teams left.",
     "playoffs": "At one cut a week its last two teams would play after week 17",
@@ -206,8 +208,9 @@ def test_after_a_late_first_cut_the_moves_count_the_weeks_the_teams_left_play(
 def test_matchups_are_left_to_sleeper_once_a_week_still_counted_has_kicked_off(
     settings: Settings, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Week 16 of the league whose first cut came in week 4, the night after its games, is
-    still one of its weeks, so the matchup is locked and not over."""
+    """Week 16 of a league whose first cut came in week 15, the night after its games, is
+    still one of its weeks, so the matchup is locked and not over. By the settings alone the
+    league would be over after week 15."""
     dataset = waiver_dataset()
     kicked_off = max(
         found.kickoff
@@ -215,7 +218,7 @@ def test_matchups_are_left_to_sleeper_once_a_week_still_counted_has_kicked_off(
         if found.week == 16 and found.kickoff is not None
     )
     monkeypatch.setattr(cli, "current_time", lambda: kicked_off + timedelta(hours=5))
-    fake = cutting(waiver_sleeper(), 15, last_chopped_leg=4)
+    fake = cutting(waiver_sleeper(), 15, last_chopped_leg=15)
     set_week(fake, 16)
 
     assert run(fake, settings, "matchups", dataset=dataset) == 0
@@ -255,58 +258,6 @@ def test_after_its_last_week_the_league_s_season_is_over(
     for command in ("alerts", "start-sit", "matchups", "waivers"):
         assert run(fake, settings, command, dataset=with_week_18()) == 0
         assert expected in capsys.readouterr().out, command
-
-
-def test_matchups_leave_out_a_game_against_one_team(
-    settings: Settings, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Sleeper pairs the rival with your team, with a lineup set, and the chance to win that
-    game is left out all the same."""
-    fake = standard_sleeper()
-    with_rival(fake)
-    fake.routes[ROSTERS][1] |= {"starters": RIVAL_STARTERS, "players": RIVAL_STARTERS}
-    cutting(fake, 3, last_chopped_leg=13)
-    assert {side["matchup_id"] for side in fake.routes[f"/league/{LEAGUE_ID}/matchups/15"]} == {1}
-
-    code = main(
-        ["matchups", "--league", LEAGUE_ID],
-        settings=settings,
-        client=fake.client(),
-        dataset=rival_dataset(),
-    )
-
-    assert code == 0
-    out = capsys.readouterr().out
-    assert f"{HEADING}\n  {matchup_report.GUILLOTINE_MATCHUP}\n" in out
-    assert matchup_report.GUILLOTINE_MATCHUP == (
-        "This league cuts the lowest score each week, so a chance to win a game against one "
-        "team is left out."
-    )
-    assert "Chance to win:" not in out
-
-
-def test_exposure_still_counts_the_starters(
-    settings: Settings, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Exposure needs only the starters, which still ride on the week's games, so such a
-    league is not left out of it."""
-    fake = standard_sleeper()
-    with_rival(fake)
-    fake.routes[ROSTERS][1] |= {"starters": RIVAL_STARTERS, "players": RIVAL_STARTERS}
-    cutting(fake, 3, last_chopped_leg=13)
-
-    code = main(
-        ["exposure", "--league", LEAGUE_ID],
-        settings=settings,
-        client=fake.client(),
-        dataset=rival_dataset(),
-    )
-
-    assert code == 0
-    out = capsys.readouterr().out
-    assert "Rush Carrier (RB, DAL)" in out
-    assert "Quinn Backer (QB, KC)" in out
-    assert matchup_report.GUILLOTINE_MATCHUP not in out
 
 
 def test_matchups_tell_a_cut_team_so(

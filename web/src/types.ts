@@ -313,6 +313,30 @@ export interface Matchup {
   cautions: string[];
 }
 
+/** The chance to survive the week's cut, in a league that cuts the lowest score each week. */
+export interface Survival {
+  /**
+   * The chance to survive and the projected score, as set and with the changes, and how many
+   * teams are left, in words.
+   */
+  headline: string[];
+  chance: number;
+  chance_text: string;
+  /** Null, and empty, when the start/sit engine would start the same players. */
+  recommended_chance: number | null;
+  recommended_chance_text: string;
+  changes: Change[];
+  /** Whether a riskier or a steadier bench player raises the chance to survive, in words. */
+  risk: string[];
+  /** The line that leads into the table of teams left. */
+  table_lead: string;
+  /** Every team left, with its projected score as set and its chance to have the lowest score. */
+  table: Table;
+  mine: Side;
+  /** What the chance leaves out or rests on, for this league. */
+  cautions: string[];
+}
+
 export interface MatchupPage {
   league: League;
   season: number;
@@ -320,8 +344,16 @@ export interface MatchupPage {
   weeks: number[];
   current_week: number;
   generated: string;
-  /** Null when there is no chance to win to give, and `skipped` says why. */
+  /**
+   * Null when there is no chance to win to give, and `skipped` says why, or `survival` is given
+   * in its place.
+   */
   matchup: Matchup | null;
+  /**
+   * In a league that cuts the lowest score each week, the chance to survive the week's cut, in
+   * place of the chance to win. Null otherwise, and when `skipped` says why there is none.
+   */
+  survival: Survival | null;
   skipped: string | null;
   notes: string[];
 }

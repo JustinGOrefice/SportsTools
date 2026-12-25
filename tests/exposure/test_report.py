@@ -16,11 +16,12 @@ from sportstools.exposure.report import (
     remarks,
     render_text,
     sections,
+    survival_note,
 )
 from sportstools.exposure.tally import tally
 from sportstools.lineup.matchup import Basis
 from sportstools.lineup.matchup_report import NO_OPPONENT
-from tests.exposure.builders import LATE, SCHEDULE, report, skipped, starter, team
+from tests.exposure.builders import LATE, SCHEDULE, cutting, report, skipped, starter, team
 from tests.exposure.test_tally import (
     CHIEFS_LEG,
     COLLEGE_LEG,
@@ -232,6 +233,29 @@ def test_a_player_only_against_you_and_a_source_without_a_note() -> None:
     )
     shown = notes(found, COMMAND_LINE)
     assert shown == [*NOTES, ATTRIBUTION]
+
+
+def test_in_a_league_that_cuts_a_team_each_week_the_chance_is_to_survive_the_cut() -> None:
+    teams = [
+        cutting(
+            "Alpha League",
+            [starter("Quinn", "KC", 10.0)],
+            [starter("Rival", "KC", 12.0)],
+            [starter("Other", "MIA", 11.0)],
+        )
+    ]
+    found = replace(tally(report(*teams), SCHEDULE, None), source_note="")
+
+    # No player is in two lineups, so the games are the only section.
+    ((_, games),) = sections(found, steps=COMMANDS)
+
+    assert games[1:] == [
+        "  For you: 10.0 points to come",
+        "    Quinn (WR, KC): 10.0 in Alpha League (chance to survive the cut 19% to 94%)",
+    ]
+    assert notes(found, COMMAND_LINE) == [*NOTES, survival_note(COMMAND_LINE), ATTRIBUTION]
+    assert "as `matchups` counts it" in survival_note(COMMAND_LINE)
+    assert "as the league's Matchup tab counts it" in survival_note(PAGE)
 
 
 def test_the_page_names_its_tabs_and_forms_where_the_command_line_names_commands() -> None:
