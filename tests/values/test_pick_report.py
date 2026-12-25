@@ -55,3 +55,39 @@ def test_a_trade_says_how_far_its_picks_may_be_from_what_they_count() -> None:
         "A round 3 pick adds nothing here, wherever in its round it falls.",
     ]
     assert range_lines([RIVAL]) == []
+
+
+LIKELY = PickValue(
+    RookiePick(2027, 1, 2, "Rival Manager", 1, chances=((3, 1.0),)), 40.0, 40.0, 40.0
+)
+OPEN = PickValue(
+    RookiePick(2027, 2, 3, "Third Team", 1, chances=((1, 0.6), (2, 0.4), (4, 0.0))), 6.0, 5.0, 7.0
+)
+
+
+def test_a_pick_the_standings_place_shows_where_it_is_likely_to_fall() -> None:
+    assert picks_table(TeamPicks((LIKELY, OPEN))) == (
+        ["Pick", "Later", "Lowest", "Highest"],
+        [
+            ["2027 1st from Rival Manager (likely 1.03)", "+40.0", "-", "-"],
+            ["2027 2nd from Third Team", "+6.0", "+5.0", "+7.0"],
+        ],
+    )
+
+
+def test_a_trade_says_where_the_standings_put_each_of_its_picks() -> None:
+    """A line for each, before the rounds' lines."""
+    assert range_lines([FIRST, LIKELY, OPEN]) == [
+        (
+            "The 2027 1st from Rival Manager counts the 3rd place in its round, where Rival "
+            "Manager's place in the standings puts it."
+        ),
+        (
+            "The 2027 2nd from Third Team counts where Third Team's place in the standings may "
+            "put it, from the 1st to the 2nd place in its round: from +5.0 to +7.0."
+        ),
+        (
+            "A round 1 pick counts the average over its round, from +10.1 to +223.5 by where it "
+            "falls."
+        ),
+    ]

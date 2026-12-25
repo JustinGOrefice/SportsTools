@@ -262,7 +262,7 @@ def test_the_place_the_owner_expects_stands_in_for_an_order_not_set() -> None:
 
     assert (found.pick_id, found.place, found.expected) == (RIVAL_FIRST.pick_id, 3, True)
     assert found.described == "2027 1st from Rival Manager (as 1.03)"
-    assert list(found.numbers(4)) == [3]
+    assert found.numbers(4) == [(3, 1.0)]
     # Without a team it is the team's own pick, though the team has the rival's too.
     own = find_pick("2027 1.03", YOURS, LEAGUE)
     assert (own.pick_id, own.described) == (OWN_FIRST.pick_id, "2027 1st (as 1.03)")
