@@ -189,8 +189,8 @@ were sure to be in the league then.
   team and says "This league cuts the lowest score each week, so a chance to win a game
   against one team is left out.", and `exposure` lists the league among those it leaves out,
   with the same words. `playoffs` says "This league cuts the lowest score each week, so it
-  has no playoffs. Its last two teams play in week 15." The web app shows no record for
-  such a league, since wins and losses count for nothing there.
+  has no playoffs. Its last two teams play in week 15." `lineup` and the web app show no
+  record for such a league, since wins and losses count for nothing there.
 - **Before its draft and once it is over.** Sleeper was seen to show the players of cut
   teams again once such a league was listed as complete, so the teams with players are not
   counted then, nor before the draft, when no team has any. There, and in
@@ -3458,8 +3458,8 @@ code the command line runs, so the two cannot disagree:
   lineup's summary line, how many changes it asks for, how many calls are coin flips and
   how many lineup alerts it has. A team without calls, such as one Sleeper lists no game
   for in the playoffs, one whose league's season is over or one cut from a guillotine
-  league, shows only why. A [guillotine league](#guillotine-leagues) shows no record, here
-  or on any other page.
+  league, shows only why. A [guillotine league](#guillotine-leagues) shows no record beside
+  your team, here or on any other page.
 - **Alerts.** What `alerts` prints: in each league, every slot in the lineup as set that
   will not score or may not, with the bench players who could take it. An empty slot or a
   starter who is out is marked apart from a questionable one. Each league's name leads to

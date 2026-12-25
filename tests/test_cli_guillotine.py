@@ -551,6 +551,17 @@ def test_a_trade_reads_the_rosters_as_often_as_in_a_league_that_cuts_nobody(
     assert reads[0] == reads[1]
 
 
+def test_lineup_shows_no_record_for_a_league_that_cuts_a_team_each_week(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """As the web app shows none: the made-up team is 8-5-1 in any other league."""
+    fake = cutting(standard_sleeper(), 3, last_chopped_leg=13)
+
+    assert run(fake, settings, "lineup", dataset=standard_dataset()) == 0
+
+    assert "\nSynthetic League (2026): Synthetic Squad\n" in capsys.readouterr().out
+
+
 def test_a_cut_team_cannot_trade(settings: Settings, capsys: pytest.CaptureFixture[str]) -> None:
     fake = cutting(trading(waiver_sleeper()), 3, last_chopped_leg=13, mine_cut=True)
 
