@@ -1401,6 +1401,13 @@ built:
   from the next one on, as its values do then, until that season has a week 1. The Waivers tab
   then has no week to pick. No bid is suggested, because a bid goes by the points a move adds in
   a season's weeks.
+- Sleeper's help page "Can I set a lineup after our championship has ended?" says that a
+  league can be renewed as soon as its championship is over. So once a dynasty league's
+  championship is over, `waivers` and the Waivers tab look for the league it was renewed as in
+  the NFL's last weeks too, and show that league in its place, with no week. The tab answers at
+  the address of either league, and the HTML page shows the renewed league's moves under the
+  lineup of the league it was renewed from, after a line that names it. `values` and `trade`
+  still read the league of the season being played until its regular season is over.
 - Sleeper's API does not say which setting is "Allow Moves Pre-Draft". Neither of the settings
   `offseason_adds` and `disable_adds` is documented, and in the 14 leagues of the owner's kept
   in the local cache, from 2021 to 2026, both are 0. In the owner's dynasty league no free-agent
@@ -1415,11 +1422,13 @@ built:
   those settings.
 
 Claude chose these details: reading Sleeper's league status "complete" as a championship that
-is over, which values and trades do not do; saying it of every kind of league; taking
-`offseason_adds` 0 as closed and any other value as unknown, on one league's history; listing
-the moves of a renewed league with no draft of the new season listed, with the line that they
-may not be open yet, where nothing shows whether it takes adds; and giving `waivers --html`
-between seasons the answer `start-sit --html` gets, since that page has the start/sit calls.
+is over, which values and trades do not do; saying it of every kind of league; looking for a
+renewed league in the NFL's last weeks for waivers only, once a championship is counted as
+over; taking `offseason_adds` 0 as closed and any other value as unknown, on one league's
+history; listing the moves of a renewed league with no draft of the new season listed, with
+the line that they may not be open yet, where nothing shows whether it takes adds; and giving
+`waivers --html` between seasons the answer `start-sit --html` gets, since that page has the
+start/sit calls.
 
 The Settings page's own install button did not show that evening, though Chrome offered the
 install from the address bar ([#69](https://github.com/JustinGOrefice/SportsTools/issues/69)).

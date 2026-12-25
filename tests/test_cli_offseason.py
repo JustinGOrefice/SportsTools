@@ -49,6 +49,7 @@ from tests.offseason import (
     hold_draft,
     let_go,
     renew,
+    says,
     season_dataset,
     with_2027,
 )
@@ -410,15 +411,22 @@ def test_in_week_18_a_trade_in_a_league_whose_playoffs_are_over_says_so(run: Run
     )
 
 
+@pytest.mark.parametrize("renewed", [False, True], ids=["not renewed", "renewed"])
 def test_in_a_league_s_last_week_waivers_are_as_before(
-    run: Run, monkeypatch: pytest.MonkeyPatch
+    run: Run, monkeypatch: pytest.MonkeyPatch, renewed: bool
 ) -> None:
-    """The dynasty league plays in week 17, and the other's playoffs ended the week before."""
+    """The dynasty league plays in week 17, and the other's playoffs ended the week before.
+    The next season's leagues are not read while a dynasty league's championship is on."""
     monkeypatch.setattr(cli, "current_time", lambda: FIRST_GAME + timedelta(weeks=16, days=-3))
-    shown = run(dynasty_sleeper(WEEK_17), "waivers", data=season_dataset(16))
+    fake = dynasty_sleeper(WEEK_17)
+    if renewed:
+        renew(fake)
+    shown = run(fake, "waivers", data=season_dataset(16))
 
     assert "  Waiver targets for week 17\n" in shown.league(DYNASTY)
     assert "Suggested bid" in shown.league(DYNASTY)
+    assert f"{DYNASTY} (2027)" not in shown.out
+    assert LEAGUES_2027 not in fake.requests
     assert REDRAFT_CLOSED in shown.league(REDRAFT)
     # One league still plays, so every note is there.
     assert FOOTNOTES[0] in shown.out
@@ -455,6 +463,64 @@ def test_a_league_sleeper_lists_as_complete_suggests_no_move(
         f"  This league's season is over: Sleeper lists it as complete. {CLOSED}\n\n"
     )
     assert REDRAFT_CLOSED in shown.league(REDRAFT)
+
+
+def test_a_league_renewed_in_week_18_lists_the_stashes_it_lists_between_seasons(
+    run: Run,
+) -> None:
+    """Sleeper lets a league be renewed as soon as its championship is over, before the NFL's
+    regular season is."""
+    fake = dynasty_sleeper(WEEK_18)
+    renew(fake)
+    hold_draft(fake, "complete", offseason_adds=0)
+
+    shown = run(fake, "waivers", data=season_dataset(17))
+    says(fake, OFFSEASON)
+    later = run(fake, "waivers")
+
+    assert (shown.code, shown.err) == (0, "")
+    assert f"{DYNASTY} (2027): Synthetic Squad\n" in shown.out
+    assert f"{DYNASTY} (2026)" not in shown.out
+    assert shown.league(DYNASTY).split("\n")[:2] == [
+        "  The 2026 season is over, so a move counts only the seasons from 2027 on.",
+        "  Stashes for later seasons",
+    ]
+    assert shown.league(DYNASTY) == later.league(DYNASTY)
+    assert "Suggested bid" not in shown.out
+    assert f"{REDRAFT} (2026), week 18: Synthetic Squad\n{REDRAFT_CLOSED}" in shown.out
+
+
+def test_a_league_renewed_in_week_18_that_takes_no_add_waits_for_its_draft(run: Run) -> None:
+    fake = dynasty_sleeper(WEEK_18)
+    renew(fake)
+    hold_draft(fake, "pre_draft", offseason_adds=0)
+
+    shown = run(fake, "waivers", data=season_dataset(17))
+
+    assert (shown.code, shown.err) == (0, "")
+    assert f"{DYNASTY} (2027): Synthetic Squad\n  {after_draft('2027')}\n" in shown.out
+    assert "Stashes" not in shown.out
+
+
+def test_a_league_sleeper_lists_as_complete_and_renewed_lists_its_stashes(
+    run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """In week 17, with no 2027 draft listed yet, so nothing shows whether it takes adds."""
+    monkeypatch.setattr(cli, "current_time", lambda: FIRST_GAME + timedelta(weeks=16, days=2))
+    fake = dynasty_sleeper(WEEK_17)
+    fake.routes[LEAGUES_2026][0]["status"] = "complete"
+    renew(fake)
+
+    shown = run(fake, "waivers", data=season_dataset(17))
+
+    assert (shown.code, shown.err) == (0, "")
+    assert shown.league(DYNASTY).split("\n")[:3] == [
+        "  The 2026 season is over, so a move counts only the seasons from 2027 on.",
+        f"  {no_draft('2027')}",
+        "  Stashes for later seasons",
+    ]
+    assert f"{DYNASTY} (2027): Synthetic Squad\n" in shown.out
+    assert f"{REDRAFT} (2026), week 17: Synthetic Squad\n{REDRAFT_CLOSED}" in shown.out
 
 
 @pytest.mark.parametrize("calendar", [POSTSEASON, OFFSEASON], ids=["postseason", "offseason"])
@@ -669,6 +735,26 @@ def test_the_html_page_says_under_the_lineup_that_no_move_is_suggested(
     assert written.count("<h3>Waiver targets</h3>") == 2
     assert "No move is suggested: Sleeper does not carry a move" in written
     assert "Stashes" not in written
+
+
+def test_the_html_page_names_the_renewed_league_above_its_stashes(run: Run, tmp_path: Path) -> None:
+    """Under the lineup of the league it was renewed from."""
+    page = tmp_path / "week18.html"
+    fake = dynasty_sleeper(WEEK_18)
+    for league_id in (LEAGUE_ID, OTHER_LEAGUE_ID):
+        fake.routes[f"/league/{league_id}/matchups/18"] = []
+    renew(fake)
+    hold_draft(fake, "complete", offseason_adds=0)
+
+    shown = run(fake, "waivers", "--html", str(page), data=season_dataset(17))
+
+    assert (shown.code, shown.err) == (0, "")
+    written = page.read_text(encoding="utf-8")
+    assert (
+        f"<p>In the renewed league, {DYNASTY} (2027):</p>\n<h3>Stashes for later seasons</h3>"
+    ) in written
+    assert written.count("In the renewed league") == 1
+    assert "No move is suggested: Sleeper does not carry a move" in written
 
 
 def test_between_seasons_the_html_page_has_no_week_to_look_at(run: Run, tmp_path: Path) -> None:

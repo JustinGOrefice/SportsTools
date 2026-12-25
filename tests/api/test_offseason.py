@@ -291,6 +291,30 @@ def test_in_week_18_the_waivers_tab_says_no_move_is_suggested(tmp_path: Path) ->
         assert body["notes"] == [ATTRIBUTION]
 
 
+def test_in_week_18_the_waivers_tab_of_a_renewed_league_lists_its_stashes(
+    tmp_path: Path, march: Service
+) -> None:
+    """At its own address and at the one before, as between seasons: Sleeper lets a league be
+    renewed as soon as its championship is over."""
+    service = Service(tmp_path / "week 18", WEEK_18, season_dataset(17))
+    service.recorder.now = FIRST_GAME + timedelta(weeks=17, days=-3)
+    renew(service.sleeper)
+    for found in (service, march):
+        hold_draft(found.sleeper, "complete", offseason_adds=0)
+
+    body = service.get(waivers_path(RENEWED_ID))
+    old = service.get(waivers_path())
+    redraft = service.get(waivers_path(OTHER_LEAGUE_ID))
+
+    assert old == body
+    assert body == march.get(waivers_path(RENEWED_ID))
+    assert (body["league"]["league_id"], body["season"], body["week"]) == (RENEWED_ID, 2027, None)
+    assert (body["weeks"], body["current_week"]) == ([], None)
+    assert body["waivers"]["heading"] == "Stashes for later seasons"
+    assert (redraft["week"], redraft["waivers"]["no_move"]) == (18, REDRAFT_CLOSED)
+    service.get(waivers_path("800000000000000009"), 404)
+
+
 def test_between_seasons_the_waivers_tab_says_moves_wait_for_the_renewed_league(
     january: Service,
 ) -> None:

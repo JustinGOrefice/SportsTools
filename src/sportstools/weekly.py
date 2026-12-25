@@ -75,6 +75,7 @@ from sportstools.sleeper.lineup import (
     LeagueLineup,
     TeamLineup,
     build_lineup,
+    fetch_lineups,
     find_opponent,
     find_roster,
 )
@@ -475,9 +476,44 @@ def team_waivers(
 
 
 def _renewed(context: Week, league: League) -> bool:
-    """Whether a league is the next season's, while the season before it is the one counted,
-    which is over: a dynasty league renewed before the next season has a week 1."""
+    """Whether a league is the next season's, while the season before it is the one counted:
+    a dynasty league renewed once its championship was over, before the next season has a
+    week 1."""
     return int(league.season) > context.season
+
+
+def renewals(context: Week, lineups: Sequence[LeagueLineup]) -> list[LeagueLineup]:
+    """The lineups, with each dynasty league whose championship is over read as the league it
+    was renewed as for the next season, where Sleeper keeps the moves made from then on.
+
+    Sleeper lets a league be renewed as soon as its championship is over, which can be before
+    the NFL's regular season is, so the next season's leagues are read then. Once the regular
+    season is over the leagues come from `offseason`, which has read each one as the renewed
+    league already.
+    """
+    if context.over:
+        return list(lineups)
+    done = {
+        entry.league.league_id
+        for entry in lineups
+        if is_dynasty(entry.league)
+        and not _renewed(context, entry.league)
+        and _championship_over(context, entry.league) is not None
+    }
+    if not done:
+        return list(lineups)
+    following = context.client.leagues(context.user.user_id, str(context.season + 1))
+    renewed = {
+        league.previous_league_id: league
+        for league in following
+        if is_dynasty(league) and league.previous_league_id in done
+    }
+    return [
+        fetch_lineups(context.client, context.user, [renewed[entry.league.league_id]])[0]
+        if entry.league.league_id in renewed
+        else entry
+        for entry in lineups
+    ]
 
 
 def _championship_over(context: Week, league: League) -> str | None:
@@ -567,12 +603,19 @@ def returning(context: Week, pool: Iterable[str]) -> dict[str, Return]:
 
 
 def waiver_targets(context: Week, lineups: Sequence[LeagueLineup], places: Places) -> WaiverReport:
-    """The waiver targets of each team, with notes that name the backtest as `places` does."""
+    """The waiver targets of each team, with notes that name the backtest as `places` does. A
+    dynasty league whose championship is over is shown as the league it was renewed as, where
+    it has been."""
     adds = context.client.trending("add", lookback_hours=TRENDING_HOURS, limit=TRENDING_LIMIT)
     trending = {player.player_id: player.count for player in adds}
     teams = [
-        TeamWaivers(entry, team_waivers(context, entry, trending), dated=not context.over)
-        for entry in lineups
+        TeamWaivers(
+            entry,
+            team_waivers(context, entry, trending),
+            # A renewed league has no week of the season counted to look at.
+            dated=not (context.over or _renewed(context, entry.league)),
+        )
+        for entry in renewals(context, lineups)
     ]
     notes = waiver_notes(context, teams, places)
     return WaiverReport(context.season, context.shown, teams, notes, context.season_notes)
@@ -630,7 +673,9 @@ def _league_outlooks(
 def _counts_unsigned(context: Week, league: League) -> bool:
     """Whether a player with no NFL team counts at his rate: in a dynasty league between
     seasons, because he may be signed again."""
-    return is_dynasty(league) and (context.ahead or _ended(context, league) is not None)
+    return is_dynasty(league) and (
+        context.ahead or _renewed(context, league) or _ended(context, league) is not None
+    )
 
 
 def _teamless(player: Player | None) -> bool:

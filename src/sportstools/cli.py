@@ -124,6 +124,7 @@ from sportstools.values.report import DEFAULT_TOP
 from sportstools.values.report import render_text as render_values
 from sportstools.waivers import report as waiver_report
 from sportstools.waivers.report import WaiverReport
+from sportstools.waivers.targets import WaiverAdvice
 from sportstools.weekly import (
     LAST_WEEK,
     NO_CALENDAR,
@@ -531,7 +532,7 @@ def show_projections(context: Week, lineups: Sequence[LeagueLineup]) -> int:
 def weekly_page(report: Report, waivers: WaiverReport) -> str:
     """One HTML page with each team's start/sit calls and, under them, its waiver targets."""
     teams = [
-        replace(team, extra_html=waiver_report.html_section(team.entry.league, found.advice))
+        replace(team, extra_html=_waivers_html(team.entry, found.entry, found.advice))
         if found.advice
         else team
         for team, found in zip(report.teams, waivers.teams, strict=True)
@@ -543,6 +544,14 @@ def weekly_page(report: Report, waivers: WaiverReport) -> str:
         extra_notes=waivers.notes,
     )
     return render_html(page)
+
+
+def _waivers_html(entry: LeagueLineup, shown: LeagueLineup, advice: WaiverAdvice) -> str:
+    """A team's waiver targets, under its lineup. Those of the league it was renewed as, once
+    its championship is over, name that league."""
+    league = shown.league
+    renewed = league.league_id != entry.league.league_id
+    return waiver_report.html_section(league, advice, renewed=renewed)
 
 
 def write_page(path: Path, report: Report, waivers: WaiverReport) -> None:

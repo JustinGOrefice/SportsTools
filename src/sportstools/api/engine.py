@@ -521,9 +521,14 @@ class Engine:
 
         Between seasons a dynasty league with no week to look at goes on, as `waivers` does:
         once its championship is over it says that moves wait for the renewed league, and the
-        renewed league lists stashes for the seasons to come.
+        renewed league lists stashes for the seasons to come. A league renewed in the last
+        weeks of the season before is shown at its own address and at the one before.
         """
-        with self._week(week, refresh, league_id, later=True) as (context, lineups, weeks):
+        with self._week(week, refresh, league_id, later=True, renewals=True) as (
+            context,
+            lineups,
+            weeks,
+        ):
             return WaiverWeek(waiver_targets(context, lineups, WEB_APP), weeks)
 
     def matchup(
@@ -1272,12 +1277,15 @@ class Engine:
         league_id: str | None = None,
         *,
         later: bool = False,
+        renewals: bool = False,
     ) -> Iterator[tuple[Week, list[LeagueLineup], Weeks]]:
         """What a request needs to look at one week, for every league or for one.
 
         `later` is for the pages that go on between seasons. A dynasty league with no week
         to look at then gives the week its season ended with, and that it is over, for the
-        seasons after it to count. The page of every league gets their names.
+        seasons after it to count. The page of every league gets their names. `renewals` is
+        for the page that shows a league renewed for the next season in place of the one it
+        was renewed from, during the season before: the renewed league's id gives that one.
         """
         username = self._username()
         with self._lock, self._clients(refresh) as client:
@@ -1291,18 +1299,21 @@ class Engine:
             if found is not None and kept is not None:
                 yield self._after(client, client.user(username), kept, found.season)
             else:
-                yield self._at_week(client, now, week, league_id, found)
+                yield self._at_week(client, now, week, league_id, found, renewals=renewals)
 
-    def _at_week(
+    def _at_week(  # noqa: PLR0913 - `renewals` is named
         self,
         client: SleeperClient,
         now: WeekNow | PastWeek,
         week: int | None,
         league_id: str | None,
         found: Offseason | None,
+        *,
+        renewals: bool = False,
     ) -> tuple[Week, list[LeagueLineup], Weeks]:
         """The week asked for, or this one, in every league or in one. `found` are the user's
-        leagues between seasons, for the pages that go on then."""
+        leagues between seasons, for the pages that go on then. With `renewals`, the id of a
+        league renewed for the next season gives the league it was renewed from."""
         listed = found if league_id is None else None
         if isinstance(now, PastWeek):
             raise week_is_over(now, listed)
@@ -1313,7 +1324,11 @@ class Engine:
         if league_id is not None:
             renewed = _same_league(found.ahead, league_id) if found is not None else None
             wanted = renewed.league_id if renewed is not None else league_id
-            leagues = [league for league in leagues if league.league_id == wanted]
+            every, leagues = leagues, [league for league in leagues if league.league_id == wanted]
+            if not leagues and renewals:
+                following = client.leagues(user.user_id, str(year + 1))
+                start = {item.previous_league_id for item in following if item.league_id == wanted}
+                leagues = [league for league in every if league.league_id in start]
             if not leagues:
                 raise NotFoundError(f"{user.name} has no league with that id in {season}.")
         week = week or now.week

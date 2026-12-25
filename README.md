@@ -1117,18 +1117,24 @@ Synthetic League (2026), week 15: Synthetic Squad
   league too. Sleeper's help page "Waivers for the offseason" says that a move made after the
   championship and before the league is moved on to the next season does not carry over to
   it, so the report says that moves open again in the next season's league. The owner chose
-  on 2026-12-24 to follow Sleeper's rules here. In most leagues this is week 18. Between
-  seasons `waivers` says the same of each league of the season just played that it shows.
-  Until the next season has a week 1, when you have a dynasty league it shows every league
+  on 2026-12-24 to follow Sleeper's rules here. In most leagues this is week 18. Sleeper's
+  help page "Can I set a lineup after our championship has ended?" says that a league can be
+  renewed for the next season as soon as its championship is over, so once a dynasty
+  league's championship is over and it has been renewed, `waivers` and the Waivers tab show
+  the renewed league in its place, in the NFL's last weeks too. Between seasons `waivers`
+  says the same of each league of the season just played that it shows. Until the next
+  season has a week 1, when you have a dynasty league it shows every league
   of that season, but a dynasty league renewed for the next one, which it shows as the
   renewed league; with no dynasty league it says that the regular season is over, as the
   other weekly commands do. Once the next season has a week 1, it shows that season's leagues
   from week 1, and of the season just played only each dynasty league not renewed yet. Where
   a league's settings don't say when its playoffs end and Sleeper does not list it as
   complete, week 18 still counts.
-- **Between seasons, in a dynasty league renewed for the next season**, `waivers` and the web
-  app's Waivers tab list up to five stashes in the renewed league until that season has a
-  week 1, then its pickups as usual. The stashes count only the seasons to come, as
+- **In a dynasty league renewed for the next season**, from its renewal on, `waivers` and the
+  web app's Waivers tab list up to five stashes in the renewed league until that season has a
+  week 1, then its pickups as usual. A league renewed before the NFL's regular season is over
+  is headed with its name and no week, as between seasons, and its Waivers tab answers at the
+  address of either league. The stashes count only the seasons to come, as
   [`values`](#between-seasons) does then: the free agent worth most then goes with the player
   on your roster worth least, and open roster spots are filled first. Each move has to add at
   least 17 points with the moves above it made, as a stash does during the season, and a
@@ -1137,7 +1143,9 @@ Synthetic League (2026), week 15: Synthetic Squad
   add less than 17 points over the moves listed for each move more. A sixth move is left off
   even when it would add 17 points or more. No bid is suggested, because a bid goes by the
   points a move adds in a season's weeks. With `--seasons N` the line above the stashes says
-  which seasons count. `--html` needs a week, so it gets the answer `start-sit --html` gets.
+  which seasons count. Between seasons `--html` needs a week, so it gets the answer
+  `start-sit --html` gets. Before then its page shows the renewed league's moves under the
+  lineup of the league it was renewed from, after a line that names the renewed league.
 - **Before the renewed league's draft** no move is suggested in a league whose adds are taken
   to be closed, and the report says that adds open after the draft. Sleeper's help page says that
   once a league's rookie or supplemental draft is scheduled, moves before it need the league's
@@ -3697,7 +3705,9 @@ now. Once the regular season is over, all of them answer 404 with a link to the 
 review, but for a dynasty league's trade, values and waivers, with no `week` and no `weeks`
 to pick. Its trade and values count the seasons to come. Until the league is renewed, its
 waivers say only that moves open again in the next season's league, and then they give what
-[`waivers`](#waivers) gives in the renewed league. The Leagues page's answer lists those
+[`waivers`](#waivers) gives in the renewed league. A dynasty league renewed before the
+regular season is over gets those of the renewed league from then on, with no `week` and no
+`weeks`, at the address of either league. The Leagues page's answer lists those
 leagues under `kept`, until each has a week 1 of the next season. The reviews take
 `?season=2025` for another season, and the lineups' `?week=8` for one finished week alone.
 Each of them takes `?refresh=true` to skip the cache.

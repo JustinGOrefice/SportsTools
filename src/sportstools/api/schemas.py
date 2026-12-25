@@ -227,7 +227,7 @@ class WaiversPage(Schema):
     league: LeagueOut
     season: int
     # The week shown and the week it is now, as `TradePage` gives them: None between seasons,
-    # in a league with no week to look at.
+    # in a league with no week to look at, and in a league renewed for the next season.
     week: int | None
     weeks: list[int]
     current_week: int | None
@@ -902,13 +902,16 @@ def waivers_out(team: TeamWaivers) -> WaiversOut | None:
 def waivers_page(report: waiver_report.WaiverReport, weeks: Weeks) -> WaiversPage:
     """The page for the one league in the report."""
     team = report.teams[0]
+    # A league renewed for the next season has no week to pick, in the last weeks of the
+    # season before as well.
+    week = report.week if team.dated else None
     return WaiversPage(
         league=league_out(team.entry),
         # The league's own, as `ValuesPage` has it: a renewed league's is the season to come.
         season=int(team.entry.league.season),
-        week=report.week,
-        weeks=list(weeks.choices),
-        current_week=weeks.current if report.week is not None else None,
+        week=week,
+        weeks=list(weeks.choices) if week is not None else [],
+        current_week=weeks.current if week is not None else None,
         waivers=waivers_out(team),
         # The notes the command line prints, in its order. One of them credits Sleeper.
         notes=[*report.notes, *report.season_notes, ATTRIBUTION],

@@ -443,9 +443,17 @@ def _html_watched(watched: Watched) -> str:
     return html_card("Trending", body, [describe_watched(watched)])
 
 
-def html_section(league: League, advice: WaiverAdvice) -> str:
-    """A team's waiver targets, to go under its lineup on the HTML page."""
-    parts = [f"<h3>{heading(advice)}</h3>"]
+def renewed_in(league: League) -> str:
+    """What the HTML page says above the waiver targets of `league`, under the lineup of the
+    league it was renewed from."""
+    return f"In the renewed league, {league.name} ({league.season}):"
+
+
+def html_section(league: League, advice: WaiverAdvice, *, renewed: bool = False) -> str:
+    """A team's waiver targets, to go under its lineup on the HTML page. With `renewed` they
+    are those of `league`, which the lineup's league was renewed as."""
+    parts = [f"<p>{html_prose(renewed_in(league))}</p>"] if renewed else []
+    parts.append(f"<h3>{heading(advice)}</h3>")
     if not advice.targets:
         parts.append(f"<p>{html_prose(no_move(advice))}</p>")
     else:
