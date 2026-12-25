@@ -11,6 +11,7 @@ from sportstools.lineup.race import (
     RaceWeek,
     Record,
     Score,
+    finish_chances,
     games_left,
     median_chance,
     race_odds,
@@ -319,3 +320,36 @@ def test_the_median_chance_is_the_same_each_time_from_the_fixed_seed() -> None:
     games = week([(1, 2), (3, 4)], even(1, 2, 3, 4), median=True)
 
     assert median_chance(games, 3, runs=RUNS) == median_chance(games, 3, runs=RUNS)
+
+
+def test_final_standings_leave_a_place_open_only_to_teams_level_on_record_and_points() -> None:
+    records = {
+        1: Record(9, 5, 0, 1400.0),
+        2: Record(8, 6, 0, 1500.0),
+        3: Record(8, 6, 0, 1500.0),
+        4: Record(8, 6, 0, 1300.0),
+    }
+
+    assert finish_chances(records, []) == {
+        1: {1: 1.0},
+        2: {2: 0.5, 3: 0.5},
+        3: {2: 0.5, 3: 0.5},
+        4: {4: 1.0},
+    }
+
+
+def test_the_weeks_left_are_played_out_for_each_place_in_the_final_standings() -> None:
+    records = {team: Record(7, 6, 0, 1300.0) for team in (1, 2, 3)} | {4: Record(2, 11, 0, 900.0)}
+    left = week([(1, 2), (3, 4)], even(1, 2, 3, 4))
+
+    found = finish_chances(records, [left], runs=RUNS)
+
+    # A team three games behind with one left finishes last whatever happens.
+    assert found[4] == {4: 1.0}
+    for team in (1, 2, 3):
+        assert sum(found[team].values()) == pytest.approx(1.0)
+        assert set(found[team]) <= {1, 2, 3}
+    for place in (1, 2, 3):
+        assert sum(found[team].get(place, 0.0) for team in records) == pytest.approx(1.0)
+    # The same seed gives the same chances.
+    assert finish_chances(records, [left], runs=RUNS) == found

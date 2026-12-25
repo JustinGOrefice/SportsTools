@@ -26,10 +26,12 @@ from sportstools.trades.analysis import (
 from sportstools.values.pick_report import TRADE_NOTES, range_lines
 from sportstools.values.picks import PickValue
 from sportstools.values.report import (
+    DRAFTED_NOTE,
     UNSIGNED_NOTE,
     estimates_note,
     named,
     seasons_label,
+    valued_name,
     why_unvalued,
 )
 from sportstools.values.worth import Ended
@@ -376,9 +378,10 @@ def _freed_lines(side: Side, analysis: TradeAnalysis, *, yours: bool) -> list[st
 def _value_cells(label: str, player: Traded, analysis: TradeAnalysis) -> list[str]:
     value = player.value
     later = "-" if value is None or value.later is None else f"{value.later:+.1f}"
+    name = named(player.outlook) if value is None else valued_name(value)
     if analysis.ended is not None:
-        return [label, named(player.outlook), later]
-    cells = [label, named(player.outlook), "-" if value is None else f"{value.value:+.1f}"]
+        return [label, name, later]
+    cells = [label, name, "-" if value is None else f"{value.value:+.1f}"]
     if analysis.counts_later:
         cells += [later, "-" if value is None else f"{value.total:+.1f}"]
     return cells
@@ -462,11 +465,20 @@ def _names_unsigned(analysis: TradeAnalysis) -> bool:
     return any(outlook.unsigned for outlook in shown)
 
 
+def _names_drafted(analysis: TradeAnalysis) -> bool:
+    """Whether a player in the trade is a rookie who counts his pick."""
+    sides = (analysis.yours, analysis.theirs)
+    traded = [player for side in sides for player in (*side.gives, *side.gets)]
+    return any(player.value is not None and player.value.drafted for player in traded)
+
+
 def notes_for(report: TradeReport, places: Places) -> list[str]:
     """The notes, with how the league counts the seasons after this one, and the backtest
     named as `places` names it."""
     analysis = report.analysis
     extra = [UNSIGNED_NOTE] if _names_unsigned(analysis) else []
+    if _names_drafted(analysis):
+        extra.append(DRAFTED_NOTE)
     extra += TRADE_NOTES if analysis.yours.picks else ()
     if analysis.ended is not None:
         how = ended_note(analysis.ended, analysis.later_cap)
