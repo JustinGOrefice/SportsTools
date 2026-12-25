@@ -17,27 +17,26 @@ statistics, snap counts and injury reports (CC BY 4.0) with `scripts/cover_chanc
 starter there is a quarterback, running back, receiver or tight end ranked among the
 starters of a league of 12 teams by half-PPR points a game, who played in a week and was
 not listed out or doubtful before it. He missed a later game when he had no offensive snap
-in it. Fitted on 2012 to 2020, over 60,394 later games, the chances held on 2021 to
-2025, which the fit did not see: they expected 5,186 of the games looked at to be missed,
-and 5,001 were. By position they were within about 11%: quarterbacks and receivers missed
-fewer games than expected, running backs and tight ends a few more. A factor for each
-position, fitted on the first seasons, did no better on the later ones, so one chance
-serves every position.
-The chances kept are those of every season from 2012 to 2025 together. Seasons from 2023
+in it. nflverse's snap counts start in 2013. Fitted on 2013 to 2020, over 60,394 later
+games, the chances held on 2021 to 2025, which the fit did not see: they expected 5,186
+of the games looked at to be missed, and 5,001 were. By position they were within about
+11%: quarterbacks and receivers missed fewer games than expected, running backs and
+tight ends a few more. A factor for each position, fitted on the first seasons, did no
+better on the later ones, so one chance serves every position.
+The chances kept are those of every season from 2013 to 2025 together. Seasons from 2023
 on missed about 15% fewer games than they expect. Of the pairs of starters looked at in the
-same later week from 2021 to 2025, the chances fitted on 2012 to 2020, squared, expected
+same later week from 2021 to 2025, the chances fitted on 2013 to 2020, squared, expected
 30,652 to have both missed it, and 27,873 did: 9% fewer, about what the 4% fewer single
 absences give squared, so two absences are counted as unrelated.
 
 A kicker's chance was measured the same way (#260), with the kickers ranked among the 12
 starters by Sleeper's default kicking points, and a game missed when he had no
-special-teams snap in it. From 2013 to 2025 (nflverse has no kickers' snaps for 2012),
-over 13,419 later games, kickers missed 658, about 38% as often as the other positions
-would have. The share moves a great deal from season to season, from 0.3% of the later
-games in 2014 to 14% in 2024, and recent seasons ran above it: fitted on 2013 to 2020, it
-expected 156 of the later games in 2021 to 2025 to be missed, and 408 were. The owner
-chose on 2026-12-24 to count kickers at the share over every season together, which
-likely counts them a little low.
+special-teams snap in it. From 2013 to 2025, over 13,419 later games, kickers missed
+658, about 38% as often as the other positions would have. The share moves a great deal
+from season to season, from 0.3% of the later games in 2014 to 14% in 2024, and recent
+seasons ran above it: fitted on 2013 to 2020, it expected 156 of the later games in 2021
+to 2025 to be missed, and 408 were. The owner chose on 2026-12-24 to count kickers at the
+share over every season together, which likely counts them a little low.
 
 A team's defense always plays, so it has no chance of missing a game, and a second
 defense is worth nothing as cover. Defensive players were not measured, so no chance is
