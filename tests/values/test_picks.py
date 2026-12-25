@@ -265,8 +265,10 @@ def test_a_pick_whose_place_is_known_counts_that_place() -> None:
 def test_a_pick_from_the_standings_counts_each_place_by_its_chance() -> None:
     pick = RookiePick(2027, 1, 2, "Rival Manager", 1, chances=((1, 0.75), (2, 0.25), (3, 0.0)))
 
-    (value,) = value_picks([pick], 8, LEVELS)
+    values = value_picks([pick], 8, LEVELS)
 
+    assert len(values) == 1
+    value = values[0]
     worths = pick_worths([1, 2], LEVELS)
     assert value.later == pytest.approx(0.75 * worths[1].later + 0.25 * worths[2].later)
     # A place it has no chance of sets no bound.
