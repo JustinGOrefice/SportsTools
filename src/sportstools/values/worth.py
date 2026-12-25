@@ -112,6 +112,9 @@ class PlayerValue:
     later: float | None = None
     # The seasons he is expected to play after this one, where `later` is counted.
     seasons: float | None = None
+    # The rookie pick he was taken with, as "2026 1.04", when `later` is that pick's worth:
+    # he has yet to play an NFL game. See `with_drafted`.
+    drafted: str | None = None
 
     @property
     def player_id(self) -> str:
@@ -355,6 +358,50 @@ def later_values(
     ranked = tuple(sorted(values, key=_best_first))
     ended = Ended(later.season, week)
     return LeagueValues((), teams, ranked, rates, True, later.cap, ended, rates)
+
+
+@dataclass(frozen=True)
+class DraftedRookie:
+    """A rookie taken in one of a dynasty league's rookie drafts, and what his pick is worth."""
+
+    # The pick, as "2026 1.04".
+    pick: str
+    # Its worth on the scale of a player's later value, from `rookies.py`.
+    later: float
+
+
+def with_drafted(
+    values: LeagueValues,
+    drafted: Mapping[str, DraftedRookie],
+    outlooks: Mapping[str, PlayerOutlook],
+) -> LeagueValues:
+    """A league's values with each rookie who has yet to play an NFL game counting, after
+    this season, what the pick he was taken with is worth.
+
+    A player has no points a game until he plays, so without this a rookie taken with the
+    first pick would count nothing the day after the draft, though the pick counted its whole
+    worth the day before. One with no projection at all is left out of the values, so he is
+    added from his outlook in `outlooks`, counting nothing this season. One who has played a
+    game is valued as any other player. Only where the later seasons are counted, and all of
+    them: a pick's worth is for a whole career.
+    """
+    if not values.counts_later or values.later_cap is not None or not drafted:
+        return values
+    found = [
+        replace(value, later=rookie.later, seasons=None, drafted=rookie.pick)
+        if (rookie := drafted.get(value.player_id)) is not None and value.outlook.games == 0
+        else value
+        for value in values.values
+    ]
+    valued = {value.player_id for value in found}
+    for player_id, rookie in drafted.items():
+        outlook = outlooks.get(player_id)
+        if player_id in valued or outlook is None or outlook.games:
+            continue
+        if outlook.position not in values.replacements:
+            continue
+        found.append(PlayerValue(outlook, 0.0, 0, 0.0, later=rookie.later, drafted=rookie.pick))
+    return replace(values, values=tuple(sorted(found, key=_best_first)))
 
 
 def _startable(slots: Iterable[str]) -> set[str]:

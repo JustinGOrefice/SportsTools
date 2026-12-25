@@ -199,7 +199,7 @@ publishes them under [CC BY 4.0](https://github.com/nflverse/nflverse-data/blob/
 and are read with [nflreadpy](https://pypi.org/project/nflreadpy/). The table that links
 nflverse players to Sleeper's comes from
 [DynastyProcess](https://github.com/dynastyprocess/data). The usage model also reads
-nflverse's snap counts, which start in 2012, and nflverse's table of players to match
+nflverse's snap counts, which start in 2013, and nflverse's table of players to match
 them, and nflverse's injury reports, which start in 2009. A past week counts the players
 its report listed as out or doubtful before kickoff. The waiver targets read nflverse's
 weekly rosters for this season, to know which week each player on injured reserve went on
@@ -1164,9 +1164,9 @@ Synthetic League (2026), week 15: Synthetic Squad
   its injury report says who is ruled out. The chances were measured with
   `scripts/cover_chance.py` on nflverse's weekly statistics, snap counts and injury
   reports: starters who played in a week and were not listed out or doubtful before it,
-  and whether they had an offensive snap in each later game. Fitted on 2012 to 2020, they
+  and whether they had an offensive snap in each later game. Fitted on 2013 to 2020, they
   expected 5,186 of the later games in 2021 to 2025 to be missed, and 5,001 were; the
-  chances kept are those of 2012 to 2025 together. Two players missing the same week are
+  chances kept are those of 2013 to 2025 together. Two players missing the same week are
   counted as well, at the chance squared, so a bench player who would fill in for two
   starters is worth a little more and one who would miss the game too a little less;
   three or more are not. Kickers count too, at their own chances, measured the same way
@@ -1323,8 +1323,9 @@ a player's games so far with last season's rate. `usage` is what `sportstools va
 from: the usage model's projections for the weeks left, seeing only what was known at the
 time. `both` prints the same tables for each, then the pairs of players the two put in
 opposite orders and how often the season-long rate was right. The usage model reads snap
-counts, so with it the first season is 2013, and the seasons after 2019, which it was not
-fitted on, are the ones held out.
+counts in the season valued and the one before it, and nflverse has them from 2013, so with it
+the first season is 2014. The seasons after 2019, which it was not fitted on, are the ones held
+out.
 
 ### Between seasons
 
@@ -1360,9 +1361,9 @@ Everlasting League (2027): Synthetic Squad
   week 1.
 - **Any other league** says that its season is over, from the week after its playoffs, because
   its rosters do not all carry over.
-- A team's [rookie picks](#rookie-picks-in-a-dynasty-league) go on counting. A player who has yet
-  to play in the NFL has no value here, so once a rookie draft is over a rookie has none until he
-  plays.
+- A team's [rookie picks](#rookie-picks-in-a-dynasty-league) go on counting. Once a rookie draft
+  is over, a rookie taken in it counts what his pick is worth until he plays. A player who has
+  yet to play in the NFL and was taken with no rookie pick has no value here.
 
 This season's value goes as the league's last week ends. The later values can move then too: that
 week's games are counted, and its opponent, betting line and injured teammates are no longer in a
@@ -1378,12 +1379,12 @@ included, each with its later value on the same scale as a player's `Later`:
 
 ```
       Your rookie picks                           Later   Lowest  Highest
-      2027 1st                                    +29.6    +15.9    +43.3
-      2027 1st from Rival Manager                 +29.6    +15.9    +43.3
-      2027 2nd                                     +7.1     +6.1     +8.1
-      2028 1st                                    +29.6    +15.9    +43.3
+      2027 1st                                    +30.6    +16.6    +44.6
+      2027 1st from Rival Manager                 +30.6    +16.6    +44.6
+      2027 2nd                                     +7.1     +6.1     +8.2
+      2028 1st                                    +30.6    +16.6    +44.6
       ...
-      Your 7 picks are worth +139.6 in all.
+      Your 7 picks are worth +143.7 in all.
 ```
 
 - **Which picks.** Those of the next three rookie drafts, and of a later one if a pick of it
@@ -1393,11 +1394,21 @@ included, each with its later value on the same scale as a player's `Later`:
 - **What each is worth** comes from what past rookies went on to do, as
   [What a rookie pick is worth](#what-a-rookie-pick-is-worth) says, for the pick's number in
   the draft and the league's own teams and starting slots.
-- **Where in the round.** Until the draft's order is set a pick could fall anywhere in its
-  round, so it counts the plain average over the round. `Lowest` is the round's last pick and
-  `Highest` its first. Once the order of a linear or snake draft is set, a pick is shown by its
-  place, as `2027 1.03`, and counts that place alone. Whether a weak team's pick is likely to
-  fall early is not looked at.
+- **Where in the round.** Once the order of a linear or snake draft is set, a pick is shown by
+  its place, as `2027 1.03`, and counts that place alone. Until then the next draft's picks
+  count where they are likely to fall, taking the draft to go in the reverse of the regular
+  season's standings: the worst record picks first, and teams level on record are split by
+  points scored. A snake draft turns round in the even rounds, so the worst record picks last
+  there. A draft Sleeper doesn't list yet is taken to be linear or snake as the league's latest
+  rookie draft was. Sleeper doesn't document how a league sets its draft order, so that is an
+  assumption. While regular-season weeks are left, the places come from playing out the rest
+  of the season, as `playoffs` does. Once the regular season is over they come from its final
+  standings, and a pick the standings leave one place is shown as `2027 1st (likely 1.02)`.
+  Between seasons, a renewed league's draft takes the previous season's final standings, when
+  its teams are the same ones. A pick of a later draft, or of the next where the standings
+  can't be read, could fall anywhere in its round, so it counts the plain average over the
+  round. `Lowest` is what a pick is worth at the latest place it may fall and `Highest` at the
+  earliest.
 - **A later draft's pick** counts like one in the next: later drafts are not discounted, as
   later seasons are not.
 - **How far to trust it.** It is an average over very different careers: about half of the
@@ -1411,6 +1422,15 @@ included, each with its later value on the same scale as a player's `Later`:
   fills whole rosters and not with rookies alone.
 - The players' values, their order and the list of the league's most valuable stay as they
   were: picks are listed on their own. Waiver targets do not count them.
+- **Once the draft is over**, a rookie taken in it who has yet to play an NFL game counts, after
+  this season, what his pick was worth, and nothing this season. A rookie is a player Sleeper
+  lists in his first NFL season. `values` marks him with the
+  pick, as `New Rookie (WR, KC) [pick 2027 1.01]`, with `-` under `Seasons`, and `trade`, the
+  waiver wire's drops and the reviews count the same figure. Once he plays a game he is valued
+  from his points a game, as any other player is. The drafts counted are the league's completed
+  rookie drafts: a renewed dynasty league's drafts of ten rounds or fewer, as the
+  [draft review](#the-draft) tells them. A keeper's pick, an auction and a rookie picked up
+  as a free agent count nothing until he plays, and so does every rookie with `--seasons N`.
 
 [`trade`](#trade-analyzer) takes picks beside players, and the web app's Values and Trade tabs
 show them too. A keeper or single-season league has none.
@@ -1522,8 +1542,8 @@ Synthetic League (2026), week 15: Synthetic Squad
 - **Between seasons** a dynasty league's trade counts only
   [the seasons to come](#between-seasons), and is worth making when it adds at least 17 points
   over them. No lineup is looked at. A team over its roster limit drops the player worth least,
-  never one with no value here, such as a rookie, and a spot the trade frees counts for
-  nothing. Without `--league` it looks for a league with something to count.
+  never one with no value here, such as a rookie picked up as a free agent, and a spot the trade
+  frees counts for nothing. Without `--league` it looks for a league with something to count.
 - **Left out.** Rookie picks count only in a dynasty league, and waiver budget that changes
   hands is not counted. Sleeper's documented API lists no proposed trades, so the trade is the
   one you name. Team defences and individual defenders have no projections, so they count in no
@@ -1568,10 +1588,10 @@ to be:
 ```
   Value above a replacement player                    Value    Later    Total
     Give   Rush Carrier (RB, DAL)                     +14.9   +181.0   +195.9
-    Give   2027 1st from Rival Manager                    -    +29.6    +29.6
+    Give   2027 1st from Rival Manager                    -    +30.6    +30.6
     Get    Wire Wonder (WR, DET)                      +26.7   +978.3  +1005.0
-    In all you give +225.5 and get +1005.0, a difference of +779.5.
-    A round 1 pick counts the average over its round, from +15.9 to +43.3 by where it falls.
+    In all you give +226.5 and get +1005.0, a difference of +778.5.
+    A round 1 pick counts the average over its round, from +16.6 to +44.6 by where it falls.
 ```
 
 The [web app](#web-app)'s league page has a Trade tab that looks at a trade the same way,
@@ -2820,7 +2840,7 @@ Projections against results, for players projected for 5 points or more
   nflverse's statistics, no league of yours, and prints only totals:
 
   ```bash
-  uv run python scripts/week_one_spread.py                       # both sources, 2013 to the last season
+  uv run python scripts/week_one_spread.py                       # both sources, 2014 to the last season
   uv run python scripts/week_one_spread.py --first 2020 --sources model --ppr 0.5
   ```
 
@@ -2828,8 +2848,10 @@ Projections against results, for players projected for 5 points or more
   made-up leagues stated, how often they were right and the multiple of the spreads shown
   that fits them, and for players projected for `--min-points` or more their typical miss
   over the spread shown, with that figure over the later weeks' and a 95% range from
-  drawing the seasons again. On 2026-12-24, over 2013 to 2026, week 1's spreads were as
-  honest as the later weeks', and no week has a setting of its own.
+  drawing the seasons again. It starts in 2014, the first season whose week 1 has last
+  season's snap counts behind it for the usage model. On 2026-12-24, over 2014 to 2026,
+  week 1's spreads were about as honest as the later weeks', and no week has a setting of
+  its own.
 - **The gaps behind the confident calls.** A call is confident when the starter is
   projected well ahead of the other player. For the calls stated at 80% or more, the
   backtest compares that projected gap with the gap the two players finished with. When
@@ -2902,7 +2924,7 @@ Result: the model did not beat the baseline. Its projections were further off by
   Otherwise the line says that it did not, or that these weeks do not show it either way.
 - **Which seasons.** The model's settings were fitted on the 2013 to 2019 seasons, so
   those seasons flatter it and the report says so. Replay 2020 or later to grade it
-  fairly. Snap counts start in 2012, so earlier seasons run the model without them.
+  fairly. Snap counts start in 2013, so earlier seasons run the model without them.
 
 Without `--compare` the report grades the usage model alone, and `--source baseline` grades
 the baseline alone: its calibration bands, the spread that fits its calls best and the

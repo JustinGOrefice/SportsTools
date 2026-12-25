@@ -506,10 +506,11 @@ def test_snap_counts_are_asked_for_only_where_nflverse_has_them(
 ) -> None:
     nflverse = FakeNflverse(monkeypatch)
 
+    load_dataset([2012, 2013], tmp_path, MemoryCache())
     load_dataset([2011, 2012], tmp_path, MemoryCache())
-    load_dataset([2010, 2011], tmp_path, MemoryCache())
 
-    assert [call for call in nflverse.calls if call[0] == "snaps"] == [("snaps", [2012])]
+    # nflverse's file for 2012 has no rows, so it is not asked for.
+    assert [call for call in nflverse.calls if call[0] == "snaps"] == [("snaps", [2013])]
 
 
 def test_load_dataset_caches_each_set_of_seasons_apart(
