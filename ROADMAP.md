@@ -4782,7 +4782,7 @@ owner. Merged is not deployed: Phase 4 records what went to the server.
 | [#10](https://github.com/JustinGOrefice/SportsTools/issues/10) | Lineup alerts (#40, #60), the chance to win a matchup and the playoff odds (#56, #57, #61, #62, #63, #64, #67, #87), the exposure view (#58, #59) and the trade analyzer (#147, #177) | The draft assistant, for August 2027; the daily fantasy optimizer, once the CSV exchange and Pennsylvania's contest rules are confirmed (#11); Yahoo leagues through its documented API, as ESPN's is undocumented; a weekly brief written with the Claude API, whose terms are to be read first | Prop lines as projection input wait for an odds credit budget or a paid plan; whether the weekly digest (#201) makes the written brief not needed |
 | [#11](https://github.com/JustinGOrefice/SportsTools/issues/11) | Sleeper's, The Odds API's and the books' Pennsylvania terms, the projection licences, the notice, the login, the tax rules and the log's fields (#12, #15, #17, #22, #44, #146, #181); the official text of 58 Pa. Code §§ 1401a.7 and 1408a.4 ("Pennsylvania's sports wagering regulations") | Pennsylvania's fantasy contest rules and the sites' rules on CSV files, before the daily fantasy optimizer; the yearly re-read before each season, which now takes in CollegeBasketballData's, CollegeFootballData's, Bet Better's and SportsDataverse's terms and the two sections of the Pennsylvania Code, and each August the Gaming Control Board's records on college player props (#188) | Where to track the yearly re-read, since a yearly box cannot stay ticked |
 | [#75](https://github.com/JustinGOrefice/SportsTools/issues/75) | A season with no statistics yet, which loads from the season before, with a test of each weekly command, the reviews, the pages and the alert and digest watches in week 1 (#231); the end of the season, where each of them says that it is over and points to its review, and looks at week 1 of the next one once its schedule is out (#232); opening night, where last season's games stand in until the new season has statistics, with a note in each report saying so (#237); a dynasty league's values and trades between seasons (#238); waivers in week 18, which suggest only stashes for later seasons, and those only in a dynasty league, once a league's playoffs are over (#241) | A try on the 2027 schedule and lines, and `scripts/week_one_spread.py` again once its regular season is played: how far week 1's projections miss was measured on 2026-12-24 (#247), and its confidence figures need no change | Box 2: the owner chose betting lines on 2026-12-21. Which lines, player props or season win totals, and the weekly odds credit budget wait for the owner |
-| [#76](https://github.com/JustinGOrefice/SportsTools/issues/76) | A two-week playoff round (#87), its score so far and projected total (#106), kept in view in both weeks (#198), start/sit's words for a team without a playoff game (#211), and the game against the median and best-ball leagues (#251) | A best-ball league's game against the median; a check against past seasons, which needs opponents in the backtest; a run of the round's lines against the owner's leagues | Nothing |
+| [#76](https://github.com/JustinGOrefice/SportsTools/issues/76) | A two-week playoff round (#87), its score so far and projected total (#106), kept in view in both weeks (#198), start/sit's words for a team without a playoff game (#211), the game against the median and best-ball leagues (#251), and a best-ball league's game against the median (#269) | A check against past seasons, which needs opponents in the backtest; a run of the round's lines against the owner's leagues | Nothing |
 | [#77](https://github.com/JustinGOrefice/SportsTools/issues/77) | Sleeper's documentation read: it names no tiebreaker, division or seeding, so points stay the only tiebreaker and a league with divisions stays left out, with its reason (#205). The owner struck seeding a league with divisions from the issue on 2026-12-22, since nothing documents it | A check of a league that plays a median game against Sleeper's standings, once one is at hand: none of the owner's leagues plays one | Whether to wait for such a league or look for one sooner |
 | [#82](https://github.com/JustinGOrefice/SportsTools/issues/82) | The league's last playoff week (#103), injured free agents worth stashing (#144), moves made together with no shared drop or open spot (#203), and bids held to a dollar over the richest rival with a manager, lifted in the last week, each from the whole budget, with the order Sleeper settles claims in (#199, #210, #212); what every waiver claim in a league went for, with the next bid, in the review of the waiver moves (#242); a player's worth as injury cover (#248); each bid set against this season's contested claims, and the waiver order and contested claims in a league without a budget (#249); two players missing the same week (#259); cover at kicker, with a defense, which always plays, worth none (#260); the first two moves checked as a pair (#261) | Three or more players missing the same week, cover for defensive players, and the best set of three or more moves; which kind of waiver order a league without a budget uses, which Sleeper's API does not say. Whether a free agent is on waivers stays out while Sleeper's API does not say | Nothing |
 | [#83](https://github.com/JustinGOrefice/SportsTools/issues/83) | The one-sided prop estimate measured again and held to 20 points from the main line (#109, #112); what the logged bonus bets returned and were worth at the close, with counts and margins (#206), and each one's own closing line in the same terms (#233) | Nothing to build | Parked: the owner chose on 2026-12-23 to keep the 70% until they say that the log holds enough bonus bets. What counts as enough is not settled |
@@ -4859,8 +4859,8 @@ rough order of value for the effort:
      game against the median and best-ball leagues followed on 2026-12-24, below.
 
    Left out so far: any check of the figure against past seasons, because the backtest
-   replays made-up leagues without opponents, and a best-ball league's game against the
-   median ([#76](https://github.com/JustinGOrefice/SportsTools/issues/76)).
+   replays made-up leagues without opponents
+   ([#76](https://github.com/JustinGOrefice/SportsTools/issues/76)).
 
    The game against the median and best-ball leagues followed on 2026-12-24
    ([#251](https://github.com/JustinGOrefice/SportsTools/issues/251), under #76). None of
@@ -4885,9 +4885,20 @@ rough order of value for the effort:
      every player who can score in place of the starters, and says there is nothing to
      choose. The chance is for this week alone, also in a playoff round over two weeks,
      which the report says, and a week whose every game has kicked off is left to
-     Sleeper. A best-ball league's game against the median would need every team's best
-     lineup drawn, which is slow, so it is still said to be left out. `exposure` still
-     leaves best-ball leagues out, since nobody sets their starters.
+     Sleeper. A best-ball league's game against the median was left out at first, since
+     it needs every team's best lineup drawn; it followed on 2026-12-25, below. `exposure`
+     still leaves best-ball leagues out, since nobody sets their starters.
+
+   A best-ball league's game against the median followed on 2026-12-25
+   ([#269](https://github.com/JustinGOrefice/SportsTools/issues/269), under #76), tested
+   with made-up leagues only. In the regular season of a best-ball league that also plays
+   the median, `matchups` gives the chance to finish in the top half of the week's scores
+   from the same 5,000 runs as the week's game. Every other team's players are counted and
+   drawn as above, from a seed of their own so that the week's game keeps its draws, and
+   each team scores its best lineup of the draws. A tie at the line between the halves
+   shares the places left above it among the teams level there. Each run then finds a best
+   lineup for every team, which takes a few seconds in a league of 12. In the playoffs the
+   game is still said to be left out.
 
    The Matchup tab shows both with no change of its own, since it shows the command's
    lines. Neither has been run against a real league.
