@@ -285,6 +285,30 @@ def test_matchups_leave_out_a_game_against_one_team(
     assert "Chance to win:" not in out
 
 
+def test_exposure_still_counts_the_starters(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Exposure needs only the starters, which still ride on the week's games, so such a
+    league is not left out of it."""
+    fake = standard_sleeper()
+    with_rival(fake)
+    fake.routes[ROSTERS][1] |= {"starters": RIVAL_STARTERS, "players": RIVAL_STARTERS}
+    cutting(fake, 3, last_chopped_leg=13)
+
+    code = main(
+        ["exposure", "--league", LEAGUE_ID],
+        settings=settings,
+        client=fake.client(),
+        dataset=rival_dataset(),
+    )
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "Rush Carrier (RB, DAL)" in out
+    assert "Quinn Backer (QB, KC)" in out
+    assert matchup_report.GUILLOTINE_MATCHUP not in out
+
+
 def test_matchups_tell_a_cut_team_so(
     settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:

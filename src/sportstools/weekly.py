@@ -1597,7 +1597,8 @@ def team_matchup(  # noqa: PLR0911 - one return for each reason there is no chan
     only the starters set for the week: a best-ball league is then skipped.
 
     A league that cuts the lowest score each week has no game to win against one team, so
-    while its season is on, its matchup is skipped with the reason.
+    while its season is on, its matchup is skipped with the reason, unless `starters_only`
+    asks for the starters alone: those still ride on the week's games.
     """
     league, lineup = entry.league, entry.lineup
     skipped = _no_matchup(entry, best_ball=not starters_only)
@@ -1619,7 +1620,7 @@ def team_matchup(  # noqa: PLR0911 - one return for each reason there is no chan
     roster = find_roster(rosters, context.user.user_id)
     sides = context.client.matchups(league.league_id, context.week)
     mine, paired = _side_of(sides, roster)
-    idle = _no_game_to_win(league, context.week, (mine, paired), rosters)
+    idle = _no_game_to_win(league, context.week, (mine, paired), rosters, chance=not starters_only)
     if idle is not None:
         return TeamMatchup(entry, skipped=idle)
     weeks = _round_partner(context, league) if whole_round else None
@@ -1681,13 +1682,16 @@ def _no_game_to_win(
     week: int,
     matchup: tuple[Matchup | None, bool],
     rosters: Sequence[Roster],
+    *,
+    chance: bool = True,
 ) -> str | None:
     """Why a team has no game to win in `week`: start/sit's reason (`no_game`), from its
-    side of the week and whether Sleeper pairs any team in it, both in `matchup`, or in a
-    league that cuts the lowest score each week, whoever Sleeper lists as an opponent, that
-    what counts is the week's lowest score. None when it has one."""
+    side of the week and whether Sleeper pairs any team in it, both in `matchup`, or, where
+    the `chance` to win is wanted, in a league that cuts the lowest score each week, whoever
+    Sleeper lists as an opponent, that what counts is the week's lowest score. None when it
+    has one."""
     idle = no_game(league, week, *matchup, rosters)
-    if idle is None and league.is_guillotine:
+    if idle is None and chance and league.is_guillotine:
         return matchup_report.GUILLOTINE_MATCHUP
     return idle
 

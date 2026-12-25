@@ -1791,8 +1791,9 @@ first part is described here, from 2026-12-25. Each choice in it is Claude's:
 - In place of the chance to survive the week's cut and to be the last team left, the second
   and third parts, `matchups` gives no chance to win a game against one team in such a league
   and says so: "This league cuts the lowest score each week, so a chance to win a game against
-  one team is left out." `exposure` lists the league among those it leaves out, with the same
-  words, and `playoffs` says that the league has no playoffs and in which week its last two
+  one team is left out." `exposure` counts its starters as before, against the team Sleeper
+  lists against yours (Claude's choice, so that no starter goes missing from a game's stakes
+  or from the bets matched to the week's starters), and `playoffs` says that the league has no playoffs and in which week its last two
   teams play. `lineup` and the web app show no record for such a league.
 - Claude checked the rule on 2026-12-25 against two such leagues read through the tool's cache,
   one of 2025 and one of 2026, both starting in week 1 and both complete, counting only,

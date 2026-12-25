@@ -187,8 +187,9 @@ were sure to be in the league then.
 - **Matchups and playoffs.** Sleeper may still pair the teams each week, but what counts is
   not having the week's lowest score. `matchups` gives no chance to win a game against one
   team and says "This league cuts the lowest score each week, so a chance to win a game
-  against one team is left out.", and `exposure` lists the league among those it leaves out,
-  with the same words. `playoffs` says "This league cuts the lowest score each week, so it
+  against one team is left out.". `exposure` counts its starters as before, against the team
+  Sleeper lists against yours, each weighed by the chance to win that game; weighing them by
+  the chance to survive the cut is #290's second part. `playoffs` says "This league cuts the lowest score each week, so it
   has no playoffs. Its last two teams play in week 15." `lineup` and the web app show no
   record for such a league, since wins and losses count for nothing there.
 - **Before its draft and once it is over.** Sleeper's matchups were seen to show the
