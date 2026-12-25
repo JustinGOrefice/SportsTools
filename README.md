@@ -1378,11 +1378,21 @@ included, each with its later value on the same scale as a player's `Later`:
 - **What each is worth** comes from what past rookies went on to do, as
   [What a rookie pick is worth](#what-a-rookie-pick-is-worth) says, for the pick's number in
   the draft and the league's own teams and starting slots.
-- **Where in the round.** Until the draft's order is set a pick could fall anywhere in its
-  round, so it counts the plain average over the round. `Lowest` is the round's last pick and
-  `Highest` its first. Once the order of a linear or snake draft is set, a pick is shown by its
-  place, as `2027 1.03`, and counts that place alone. Whether a weak team's pick is likely to
-  fall early is not looked at.
+- **Where in the round.** Once the order of a linear or snake draft is set, a pick is shown by
+  its place, as `2027 1.03`, and counts that place alone. Until then the next draft's picks
+  count where they are likely to fall, taking the draft to go in the reverse of the regular
+  season's standings: the worst record picks first, and teams level on record are split by
+  points scored. A snake draft turns round in the even rounds, so the worst record picks last
+  there. A draft Sleeper doesn't list yet is taken to be linear or snake as the league's latest
+  rookie draft was. Sleeper doesn't document how a league sets its draft order, so that is an
+  assumption. While regular-season weeks are left, the places come from playing out the rest
+  of the season, as `playoffs` does. Once the regular season is over they come from its final
+  standings, and a pick the standings leave one place is shown as `2027 1st (likely 1.02)`.
+  Between seasons, a renewed league's draft takes the previous season's final standings, when
+  its teams are the same ones. A pick of a later draft, or of the next where the standings
+  can't be read, could fall anywhere in its round, so it counts the plain average over the
+  round. `Lowest` is what a pick is worth at the latest place it may fall and `Highest` at the
+  earliest.
 - **A later draft's pick** counts like one in the next: later drafts are not discounted, as
   later seasons are not.
 - **How far to trust it.** It is an average over very different careers: about half of the
