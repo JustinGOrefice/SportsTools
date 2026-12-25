@@ -139,7 +139,7 @@ data directory exists, it is reused; new directories are used once they are crea
 ## Guillotine leagues
 
 A guillotine league cuts the team with the lowest score each week until one team is left,
-and the cut team's players go to waivers. Sleeper marks such a league with type 3 in its
+and Sleeper empties the cut team's roster. Sleeper marks such a league with type 3 in its
 settings and gives the last week it cut a team in as `last_chopped_leg`, both fields of the
 documented league call that its documentation does not describe. The owner chose on
 2026-12-25 (#290) to model such a league, and to tell one by type 3 and the weeks cut so far
