@@ -2,15 +2,19 @@
 
 For each league the finished weeks are replayed under its own scoring, which gives what the
 tool would have projected for every player who went on to play. Sleeper's matchups then
-give the lineup the owner set each week and what every player on the team scored.
+give the lineup the owner set each week and what every player on the team scored. No week
+after a league's last counts in it, so week 18 counts in no league whose playoffs end
+before it.
 
 The command line calls this, and the web service can call the same function.
 """
 
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
+from typing import Self
 
 from sportstools.backtest.replay import graded_weeks, replay_season
+from sportstools.lineup.playoffs import last_week, league_weeks
 from sportstools.projections.models import Dataset, GameLog
 from sportstools.projections.sources import source_factory
 from sportstools.review.lineups import Idle, WeekReview, review_week
@@ -24,6 +28,26 @@ BEST_BALL = (
     "to review."
 )
 NO_WEEKS = "No finished week has a lineup of yours to review."
+
+
+def after_last(week: int, last: int) -> str:
+    """Why a week asked for alone is not reviewed in a league whose last week, `last`, comes
+    before it."""
+    return f"Week {week} comes after this league's last week, week {last}, so it is not reviewed."
+
+
+def counted_weeks(leagues: Iterable[League], weeks: Sequence[int]) -> list[int]:
+    """The weeks of `weeks` that count in at least one of the leagues: none after the last
+    week of every one of them. A review is headed with these."""
+    last = max((last_week(league.settings) for league in leagues), default=0)
+    return [week for week in weeks if week <= last]
+
+
+def ended_before(league: League, weeks: Sequence[int]) -> int | None:
+    """A league's last week, when a review graded on `weeks` grades later weeks elsewhere, so
+    that nothing after it is graded in the league. None when it grades none."""
+    last = last_week(league.settings)
+    return last if weeks and weeks[-1] > last else None
 
 
 @dataclass(frozen=True)
@@ -95,9 +119,10 @@ def counts(league: League, matchup: Matchup, week: int) -> bool:
     A team with no players did not exist yet, or has been eliminated. In the league's
     playoff weeks a team without a game has a bye or is out, and its lineup decides
     nothing. A regular-season week counts with or without an opponent, because some
-    leagues have none.
+    leagues have none. No week after the league's last counts: the last week of its
+    playoffs, or week 17 where its settings do not say, as in a league without playoffs.
     """
-    if not matchup.players:
+    if not matchup.players or week > last_week(league.settings):
         return False
     # Sleeper gives 0 to a league without playoffs.
     start = league.settings.playoff_week_start or 0
@@ -118,6 +143,15 @@ class Past:
     # The projection source the tool's lineups come from, by its name.
     source: str
 
+    def of(self, league: League) -> Self:
+        """The weeks to review in one league: none after its last week."""
+        settings = league.settings
+        return replace(
+            self,
+            finished=league_weeks(settings, self.finished),
+            weeks=league_weeks(settings, self.weeks),
+        )
+
 
 def past_weeks(dataset: Dataset, season: int, source: str, week: int | None = None) -> Past:
     """The finished weeks of a season, to review them all or only the one asked for."""
@@ -133,13 +167,17 @@ def review_team(
     players: Mapping[str, Player],
     past: Past,
 ) -> TeamReview:
-    """The owner's lineups in one league, week by week."""
+    """The owner's lineups in one league, week by week, to its last week."""
     league = entry.league
     roster = find_roster(client.rosters(league.league_id), user.user_id)
     if entry.lineup is None or roster is None:
         return TeamReview(entry, (), NO_TEAM)
     if league.settings.best_ball:
         return TeamReview(entry, (), BEST_BALL)
+    asked, past = past.weeks, past.of(league)
+    if asked and not past.weeks:
+        # Only a week asked for alone can come after the league's last.
+        return TeamReview(entry, (), after_last(asked[-1], last_week(league.settings)))
     dataset, season = past.dataset, past.season
     replayed = replay_season(dataset, season, league.scoring, source=source_factory(past.source))
     projected = {
@@ -177,12 +215,14 @@ def review_team(
 def review_season(
     client: SleeperClient, user: User, lineups: Sequence[LeagueLineup], past: Past
 ) -> SeasonReview:
-    """Review the lineups the owner set in each league.
+    """Review the lineups the owner set in each league, each to its last week.
 
-    With no finished week to look at, no team is reviewed.
+    The review is headed with the weeks that count in at least one league. With none to look
+    at, no team is reviewed.
     """
-    if not past.weeks:
-        return SeasonReview(past.season, past.weeks, past.source, [])
+    weeks = counted_weeks((entry.league for entry in lineups), past.weeks)
+    if not weeks:
+        return SeasonReview(past.season, weeks, past.source, [])
     players = client.players()
     teams = [review_team(client, user, entry, players, past) for entry in lineups]
-    return SeasonReview(past.season, past.weeks, past.source, teams)
+    return SeasonReview(past.season, weeks, past.source, teams)

@@ -199,6 +199,32 @@ def test_review_of_a_week_that_is_not_finished(
     )
 
 
+def test_review_of_a_week_after_a_league_s_last(
+    review: Callable[..., int], sleeper: FakeSleeper, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Four teams play two rounds, so the playoffs of weeks 12 and 13 end in week 13.
+    ends = {"playoff_week_start": 12, "playoff_teams": 4}
+    leagues = sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"]
+    leagues[0] = league_json(settings=league_json()["settings"] | ends)
+
+    assert review("--week", "14", "--league", "synthetic") == 1
+    captured = capsys.readouterr()
+    assert review("--week", "14") == 0
+    both = capsys.readouterr().out
+
+    assert captured.out == ""
+    assert captured.err == (
+        "error: week 14 of 2026 comes after the last week of every league reviewed, so there "
+        "is nothing to review. Pass --week to choose another.\n"
+    )
+    # The other league counts week 14, so it is reviewed, and the first says why it is not.
+    assert both.startswith("Review of the lineups you set in week 14 of 2026\n")
+    assert (
+        "Synthetic League (2026): Synthetic Squad\n"
+        "  Week 14 comes after this league's last week, week 13, so it is not reviewed.\n"
+    ) in both
+
+
 def test_review_is_listed_with_the_other_commands(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit):
         main(["--help"])

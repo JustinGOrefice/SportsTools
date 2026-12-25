@@ -194,6 +194,26 @@ def test_a_week_not_finished_has_nothing_to_review(client: TestClient) -> None:
     assert (body["teams"], body["title"], body["finished"]) == ([], "", list(range(1, 15)))
 
 
+def test_the_weeks_end_with_the_league_s_last(recorder: ReviewRecorder, client: TestClient) -> None:
+    # Four teams play two rounds, so the playoffs of weeks 12 and 13 end in week 13.
+    ends = {"playoff_week_start": 12, "playoff_teams": 4}
+    recorder.sleeper.routes[leagues_path(2026)][0] = league_json(
+        settings=league_json()["settings"] | ends
+    )
+
+    every = client.get(REVIEW).json()
+    after = client.get(REVIEW, params={"week": 14}).json()
+
+    assert every["finished"] == list(range(1, 14))
+    assert every["title"] == "Review of the lineups you set in weeks 1 to 13 of 2026"
+    shown = [week["text"].split(":")[0] for week in every["teams"][0]["weeks"]]
+    assert shown == ["Week 5", "Week 13"]
+    assert after["message"] == (
+        "Week 14 comes after this league's last week, week 13, so it is not reviewed."
+    )
+    assert (after["teams"], after["title"], after["finished"]) == ([], "", list(range(1, 14)))
+
+
 def test_a_season_with_no_finished_week_has_nothing_to_review(
     recorder: ReviewRecorder, client: TestClient
 ) -> None:

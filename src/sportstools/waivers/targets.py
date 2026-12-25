@@ -73,6 +73,7 @@ from sportstools.lineup.advice import (
     is_ruled_out,
 )
 from sportstools.lineup.confidence import chance_to_outscore, is_coin_flip
+from sportstools.lineup.playoffs import FINAL_WEEK
 from sportstools.lineup.report import percent
 from sportstools.projections.models import Schedule
 from sportstools.projections.outlook import SHORT_TERM, PlayerOutlook
@@ -81,10 +82,6 @@ from sportstools.sleeper.models import RosterSlots
 from sportstools.values.worth import healed
 from sportstools.waivers.cover import COVERED_POSITIONS, chances_label, miss_chance
 from sportstools.waivers.returns import Return
-
-# The last week counted when a league's settings do not say when its playoffs end: the
-# last week of the fantasy season in most leagues.
-FINAL_WEEK = 17
 
 # The most targets listed for a team.
 MAX_TARGETS = 5

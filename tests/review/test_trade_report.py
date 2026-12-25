@@ -3,6 +3,7 @@
 from datetime import UTC, datetime
 
 from sportstools.review.draft import Outcome
+from sportstools.review.layout import trades_layout
 from sportstools.review.today import Today, Worth
 from sportstools.review.trade_report import (
     HEADER,
@@ -372,6 +373,24 @@ def test_a_team_the_league_put_out_says_so() -> None:
         "\n  Sleeper shows your team without players from week 12 on, so nothing after week 11 "
         "is graded.\n\n  Week 10 trade"
     ) in text
+
+
+def test_a_league_whose_last_week_came_first_says_from_when_nothing_is_graded() -> None:
+    mine = TeamTrades(
+        entry(), 1, (trade(FLEX, TAD),), NAMES, summary(trades=1, graded=1), last_week=13
+    )
+    report = TradesReview(2026, list(range(1, 15)), [mine])
+
+    text = render_text(report)
+
+    assert (
+        "\n  This league's last week was week 13, so nothing after it is graded here.\n\n"
+        "  Week 10 trade"
+    ) in text
+    (team,) = trades_layout(report).teams
+    line = "This league's last week was week 13, so nothing after it is graded here."
+    assert team.summary[-1] == line
+    assert team_lines(summary(trades=1, graded=1), None, last_week=13)[-1] == line
 
 
 def test_a_keeper_league_gets_its_note() -> None:

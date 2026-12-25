@@ -42,6 +42,11 @@ Duel = Callable[[tuple[int, ...], int, int], float]
 # far behind has a chance too small for a float, but it is not out until the games are over.
 UNDECIDED = 1e-12
 
+# A league's last week when its settings do not say when its playoffs end, as in a league
+# without playoffs: the last week of the fantasy season in most leagues. Week 18 counts in
+# none of them.
+FINAL_WEEK = 17
+
 
 def round_weeks(start: int, round_type: int | None, rounds: int) -> dict[int, tuple[int, ...]]:
     """The weeks each round is played in, from the league's first week of playoffs."""
@@ -76,6 +81,18 @@ def last_playoff_week(settings: LeagueSettings) -> int | None:
     if not start or not count:
         return None
     return round_weeks(start, settings.playoff_round_type, count)[count][-1]
+
+
+def last_week(settings: LeagueSettings) -> int:
+    """A league's last week: the week its final ends, or week 17 where its settings do not
+    say, as in a league without playoffs. No week after it counts in the league."""
+    return last_playoff_week(settings) or FINAL_WEEK
+
+
+def league_weeks(settings: LeagueSettings, weeks: Iterable[int]) -> list[int]:
+    """The weeks of `weeks` that count in a league: none after its last week."""
+    last = last_week(settings)
+    return [week for week in weeks if week <= last]
 
 
 def title_path(bracket: Sequence[BracketMatch]) -> list[BracketMatch]:

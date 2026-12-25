@@ -8,7 +8,7 @@ as the review of the lineups does.
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.review.draft import NEIGHBOURS, Alternative, DraftSummary, GradedPick
 from sportstools.review.draft_review import DraftReview, DraftsReview, TeamDrafts
-from sportstools.review.report import amount, counted, graded_line
+from sportstools.review.report import amount, counted, ended_line, graded_line
 from sportstools.review.today import DraftWorths, PickWorth
 from sportstools.waivers.report import KEEPER_TYPES, weeks_label
 
@@ -428,14 +428,23 @@ def _text_draft(review: DraftReview) -> list[str]:
     return lines
 
 
+def team_lines(team: TeamDrafts) -> list[str]:
+    """What is said of a league's drafts above them: from when nothing is graded, if from
+    before the review's last week."""
+    ended = ended_line(team.last_week)
+    return [ended] if ended else []
+
+
 def _text_team(team: TeamDrafts) -> str:
     entry = team.entry
     name = f": {entry.lineup.team_name}" if entry.lineup else ""
     lines = [f"{entry.league.name} ({entry.league.season}){name}"]
     if team.skipped is not None:
         return "\n".join([*lines, f"  {team.skipped}"])
+    above = team_lines(team)
+    lines += [f"  {line}" for line in above]
     for index, review in enumerate(team.drafts):
-        if index:
+        if index or above:
             lines.append("")
         lines += _text_draft(review)
     closing = [note for note in (team.no_today, keeper_note(team)) if note]

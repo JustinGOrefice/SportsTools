@@ -21,8 +21,10 @@ from sportstools.review.draft_report import (
     ordinal,
     pick_row,
     rate_line,
+    render_text,
     spread_line,
     summary_lines,
+    team_lines,
     title,
     today_basis,
     today_cells,
@@ -31,6 +33,7 @@ from sportstools.review.draft_report import (
     trades_line,
 )
 from sportstools.review.draft_review import AUCTION, DraftReview, DraftsReview, TeamDrafts
+from sportstools.review.layout import draft_layout
 from sportstools.review.today import DraftWorths, PickWorth
 from sportstools.sleeper.lineup import LeagueLineup
 from sportstools.sleeper.models import Draft, League
@@ -277,6 +280,24 @@ def test_a_draft_held_during_the_season_says_which_weeks_count() -> None:
     assert late_line(DraftReview(draft(), (graded(),), summary())) is None
     # The line comes straight after the draft's description.
     assert summary_lines(late)[:2] == ["A snake draft of 14 rounds and 12 teams.", late_line(late)]
+
+
+def test_a_league_whose_last_week_came_first_says_from_when_nothing_is_graded() -> None:
+    entry = LeagueLineup(league_json_model(), None)
+    ended = TeamDrafts(entry, (DraftReview(draft(), (graded(),), summary()),), last_week=13)
+    line = "This league's last week was week 13, so nothing after it is graded here."
+
+    assert team_lines(ended) == [line]
+    assert team_lines(replace(ended, last_week=None)) == []
+    text = render_text(DraftsReview(2026, list(range(1, 15)), [ended]))
+    assert (
+        "Synthetic League (2026)\n"
+        "  This league's last week was week 13, so nothing after it is graded here.\n\n"
+        "  A snake draft of 14 rounds and 12 teams."
+    ) in text
+    # The page says it above the league's drafts.
+    (team,) = draft_layout(DraftsReview(2026, list(range(1, 15)), [ended])).teams
+    assert team.summary == [line]
 
 
 def test_a_draft_that_is_not_reviewed_says_why() -> None:

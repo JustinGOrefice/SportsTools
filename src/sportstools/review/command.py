@@ -14,7 +14,12 @@ from sportstools.review import draft_report, trade_report, waiver_report
 from sportstools.review.draft_review import Results, review_drafts, rookie_years
 from sportstools.review.html import lineups_html, roster_html
 from sportstools.review.layout import draft_layout, trades_layout, waivers_layout
-from sportstools.review.report import not_finished, nothing_finished, render_text
+from sportstools.review.report import (
+    after_every_last,
+    not_finished,
+    nothing_finished,
+    render_text,
+)
 from sportstools.review.season import Past, review_season
 from sportstools.review.today import LeagueWorths
 from sportstools.review.trade_review import review_trades
@@ -186,8 +191,10 @@ def run_review(  # noqa: PLR0913 - what reads the worth today is optional and na
     if not report.weeks:
         if args.week is None:
             return _nothing_finished(past)
+        # A week that is finished counts in none of the leagues: it comes after their last.
+        why = after_every_last if past.weeks else not_finished
         print(
-            f"error: {not_finished(past.season, args.week)} Pass --week to choose another.",
+            f"error: {why(past.season, args.week)} Pass --week to choose another.",
             file=sys.stderr,
         )
         return 1

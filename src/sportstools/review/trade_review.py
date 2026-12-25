@@ -4,7 +4,8 @@ Sleeper's documented transactions call gives each week's trades, with the player
 roster got and gave up, the picks that changed hands and any waiver budget sent. Its
 matchups give what every player on a team scored each week and who was in its lineup,
 which says what each side got from a trade. nflverse's statistics give what a player
-scored wherever he played, under the league's own rules.
+scored wherever he played, under the league's own rules. No week after a league's last counts
+in it, and no trade Sleeper lists under one.
 
 The command line calls this, and the web service can call the same function.
 """
@@ -16,7 +17,7 @@ from datetime import datetime
 from sportstools.projections.models import POSITIONS
 from sportstools.review.draft import Outcome
 from sportstools.review.draft_review import Results, season_outcomes, weeks_after
-from sportstools.review.season import NO_TEAM, counts
+from sportstools.review.season import NO_TEAM, counts, ended_before
 from sportstools.review.today import LeagueWorths, Today
 from sportstools.review.trades import Moved, Released, Trade, TradesSummary, summarize
 from sportstools.review.transactions import involving, league_transactions, let_go
@@ -55,6 +56,9 @@ class TeamTrades:
     # when the review was asked for it.
     today: Today | None = None
     no_today: str | None = None
+    # The league's last week, when the review grades later weeks in another league. Nothing
+    # after it is graded here.
+    last_week: int | None = None
 
 
 @dataclass(frozen=True)
@@ -365,9 +369,11 @@ def review_team(  # noqa: PLR0913 - the worth today is optional and named
     *,
     today: Today | str | None = None,
 ) -> TeamTrades:
-    """The owner's trades in one league. `today` is the league's worth today, or why it has
-    none."""
+    """The owner's trades in one league, graded on the weeks of `results` to the league's last.
+    `today` is the league's worth today, or why it has none."""
     league = entry.league
+    ended = ended_before(league, results.weeks)
+    results = results.of(league)
     rosters = client.rosters(league.league_id)
     roster = find_roster(rosters, user.user_id)
     if entry.lineup is None or roster is None:
@@ -401,6 +407,7 @@ def review_team(  # noqa: PLR0913 - the worth today is optional and named
         out_after=context.out_after,
         today=today if isinstance(today, Today) else None,
         no_today=today if isinstance(today, str) else None,
+        last_week=ended,
     )
 
 
@@ -413,9 +420,12 @@ def review_trades(
 ) -> TradesReview:
     """Review the trades the owner's team made in each league.
 
-    With no finished week to grade them on, no trade is reviewed. `today` holds each league's
-    worth today, or why it has none, for each side to be set against the other by it too.
+    Each league's are graded to its last week, and the review is headed with the weeks that
+    count in at least one league. With no finished week to grade them on, no trade is
+    reviewed. `today` holds each league's worth today, or why it has none, for each side to be
+    set against the other by it too.
     """
+    results = results.counted(entry.league for entry in lineups)
     if not results.weeks:
         return TradesReview(results.season, results.weeks, [])
     players = client.players()

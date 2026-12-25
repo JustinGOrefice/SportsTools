@@ -13,6 +13,8 @@ from sportstools.lineup.playoffs import (
     TitleOdds,
     best_against_worst,
     last_playoff_week,
+    last_week,
+    league_weeks,
     playoff_rounds,
     reseeded_odds,
     round_chance,
@@ -114,6 +116,35 @@ def test_the_last_playoff_week_is_unknown_when_the_settings_do_not_say(
     settings: dict[str, int],
 ) -> None:
     assert last_playoff_week(LeagueSettings.model_validate(settings)) is None
+
+
+@pytest.mark.parametrize(
+    ("settings", "last"),
+    [
+        ({"playoff_week_start": 15, "playoff_teams": 6}, 17),
+        ({"playoff_week_start": 15, "playoff_teams": 4}, 16),
+        ({"playoff_week_start": 13, "playoff_teams": 4}, 14),
+        # Where the settings do not say when the playoffs end, as in a league without
+        # playoffs, week 17 is taken as the last, so week 18 never counts.
+        ({}, 17),
+        ({"playoff_week_start": 0, "playoff_teams": 6}, 17),
+        ({"playoff_week_start": 15}, 17),
+    ],
+)
+def test_a_league_s_last_week_is_its_final_s_or_week_17(
+    settings: dict[str, int], last: int
+) -> None:
+    found = LeagueSettings.model_validate(settings)
+
+    assert last_week(found) == last
+    assert league_weeks(found, range(1, 19)) == list(range(1, last + 1))
+
+
+def test_a_league_s_weeks_keep_the_order_and_gaps_they_are_given_in() -> None:
+    settings = LeagueSettings.model_validate({"playoff_week_start": 13, "playoff_teams": 4})
+
+    assert league_weeks(settings, [3, 9, 14, 15, 18]) == [3, 9, 14]
+    assert league_weeks(settings, []) == []
 
 
 def test_the_title_path_leaves_out_the_games_teams_reach_by_losing() -> None:

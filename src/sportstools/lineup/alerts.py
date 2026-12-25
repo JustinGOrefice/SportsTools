@@ -23,14 +23,14 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
-from sportstools.lineup.playoffs import last_playoff_week
+from sportstools.lineup.playoffs import FINAL_WEEK, last_playoff_week, last_week
 from sportstools.places import COMMANDS, Places, capital
 from sportstools.projections.models import Schedule
 from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.projections.outlook import RULED_OUT
 from sportstools.promos.report import when
 from sportstools.sleeper.lineup import LeagueLineup, LineupPlayer, TeamLineup
-from sportstools.sleeper.models import League, Matchup, RosterSlots
+from sportstools.sleeper.models import League, LeagueSettings, Matchup, RosterSlots
 
 SLOT_WIDTH = 12
 
@@ -50,6 +50,27 @@ NOTHING_TO_FIX = (
 def season_over(last: int) -> str:
     """Why no lineup is looked at after a league's playoffs, which ended in week `last`."""
     return f"This league's season is over: its playoffs ended in week {last}."
+
+
+# Why no lineup is looked at after week 17 in a league without playoffs, and in one whose
+# settings do not say when its playoffs end.
+NO_PLAYOFFS_OVER = (
+    f"This league's season is over: it has no playoffs, so its last week is taken to be week "
+    f"{FINAL_WEEK}."
+)
+UNKNOWN_END_OVER = (
+    "This league's season is over: its settings don't say when its playoffs end, so its last "
+    f"week is taken to be week {FINAL_WEEK}."
+)
+
+
+def league_over(settings: LeagueSettings) -> str:
+    """Why no lineup is looked at after a league's last week, as `last_week` gives it."""
+    last = last_playoff_week(settings)
+    if last is not None:
+        return season_over(last)
+    # Sleeper gives 0 to a league without playoffs.
+    return UNKNOWN_END_OVER if settings.playoff_week_start else NO_PLAYOFFS_OVER
 
 
 def _free_agents(places: Places) -> str:
@@ -242,17 +263,17 @@ def in_playoffs(league: League, week: int) -> bool:
 def no_game(league: League, week: int, matchup: Matchup | None, paired: bool) -> str | None:
     """Why a team's lineup decides nothing in `week`. None when it may decide a game.
 
-    After the league's last playoff week its season is over. In a week of its playoffs, a
-    team Sleeper pairs with nobody has a bye or is out. `matchup` is the team's side of the
-    week, if Sleeper lists one, and `paired` whether Sleeper pairs any team in the week. A
-    round it has not paired yet, such as next week's, pairs nobody, so it is not read as a
-    week without a game.
+    After the league's last week its season is over: the last week of its playoffs, or week
+    17 where its settings do not say when they end, as in a league without playoffs, so that
+    week 18 never counts there. In a week of its playoffs, a team Sleeper pairs with nobody
+    has a bye or is out. `matchup` is the team's side of the week, if Sleeper lists one, and
+    `paired` whether Sleeper pairs any team in the week. A round it has not paired yet, such
+    as next week's, pairs nobody, so it is not read as a week without a game.
 
     The start/sit calls skip such a team too, with the same words.
     """
-    last = last_playoff_week(league.settings)
-    if last is not None and week > last:
-        return season_over(last)
+    if week > last_week(league.settings):
+        return league_over(league.settings)
     if in_playoffs(league, week) and paired and (matchup is None or matchup.matchup_id is None):
         return NO_GAME
     return None

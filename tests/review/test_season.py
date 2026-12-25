@@ -10,8 +10,12 @@ from sportstools.review.season import (
     BEST_BALL,
     NO_TEAM,
     NO_WEEKS,
+    Past,
     SeasonReview,
+    after_last,
+    counted_weeks,
     counts,
+    ended_before,
     idle_players,
     past_weeks,
     review_season,
@@ -235,6 +239,111 @@ def test_which_weeks_count(
 
 def test_a_week_without_players_never_counts() -> None:
     assert not counts(league("QB"), side(["0"], {}), 5)
+
+
+@pytest.mark.parametrize(
+    ("settings", "week", "expected"),
+    [
+        # Four teams play two rounds, so the playoffs of weeks 12 and 13 end in week 13.
+        ({"playoff_week_start": 12, "playoff_teams": 4}, 13, True),
+        ({"playoff_week_start": 12, "playoff_teams": 4}, 14, False),
+        # A league without playoffs, or whose settings do not say when they end, counts to
+        # week 17, and never week 18.
+        ({"playoff_week_start": 0}, 17, True),
+        ({"playoff_week_start": 0}, 18, False),
+        ({}, 18, False),
+        ({"playoff_week_start": 15}, 18, False),
+    ],
+)
+def test_no_week_after_the_league_s_last_counts(
+    settings: dict[str, int], week: int, expected: bool
+) -> None:
+    # Sleeper may still list the team in a game.
+    matchup = side(["101"], {"101": 10.0}, matchup_id=1)
+
+    assert counts(league("QB", **settings), matchup, week) is expected
+
+
+def test_no_week_after_the_league_s_last_is_reviewed(sleeper: FakeSleeper) -> None:
+    # The playoffs of weeks 12 and 13 end in week 13, though Sleeper lists a game in week 14.
+    set_league(sleeper, playoff_week_start=12, playoff_teams=4)
+
+    report = review(sleeper)
+
+    assert [week.week for week in report.teams[0].weeks] == [5, 13]
+    # The other league counts every finished week, so the review is headed with them all.
+    assert list(report.weeks) == list(range(1, 15))
+    requested = [path for path in sleeper.requests if "/matchups/" in path]
+    assert requested == [matchups_path(week) for week in range(1, 14)]
+
+
+def test_a_week_asked_for_after_the_league_s_last_is_not_reviewed(sleeper: FakeSleeper) -> None:
+    set_league(sleeper, playoff_week_start=12, playoff_teams=4)
+
+    report = review(sleeper, week=14)
+
+    team = report.teams[0]
+    assert team.weeks == ()
+    assert team.skipped == after_last(14, 13)
+    assert team.skipped == (
+        "Week 14 comes after this league's last week, week 13, so it is not reviewed."
+    )
+    assert not [path for path in sleeper.requests if "/matchups/" in path]
+
+
+def test_week_18_is_never_reviewed_in_a_league_without_playoffs(sleeper: FakeSleeper) -> None:
+    """Sleeper gives such a league no week its playoffs start, and week 17 is taken as its
+    last."""
+    set_league(sleeper, playoff_week_start=0)
+    for week in (15, 16, 17):
+        sleeper.routes[matchups_path(week)] = []
+    # Sleeper lists the same lineup again in week 18.
+    sleeper.routes[matchups_path(18)] = sleeper.routes[matchups_path(13)]
+    client = sleeper.client()
+    user, _, leagues = fetch_leagues(client, "test_manager")
+    lineups = fetch_lineups(client, user, leagues)
+    weeks = list(range(1, 19))
+    past = Past(review_dataset(), 2026, weeks, weeks, "baseline")
+
+    report = review_season(client, user, lineups, past)
+
+    # No league counts week 18, so the review is not headed with it either.
+    assert list(report.weeks) == list(range(1, 18))
+    assert [week.week for week in report.teams[0].weeks] == [5, 13, 14]
+    assert matchups_path(18) not in sleeper.requests
+
+
+def test_week_18_asked_for_is_not_reviewed_in_any_league(sleeper: FakeSleeper) -> None:
+    for week in (15, 16, 17):
+        sleeper.routes[matchups_path(week)] = []
+    sleeper.routes[matchups_path(18)] = sleeper.routes[matchups_path(13)]
+    client = sleeper.client()
+    user, _, leagues = fetch_leagues(client, "test_manager")
+    lineups = fetch_lineups(client, user, leagues)
+    past = Past(review_dataset(), 2026, list(range(1, 19)), [18], "baseline")
+
+    report = review_season(client, user, lineups, past)
+
+    assert (list(report.weeks), list(report.teams)) == ([], [])
+
+
+def test_the_weeks_counted_in_a_league_end_with_its_last() -> None:
+    weeks = list(range(1, 19))
+    past = Past(review_dataset(), 2026, weeks, [14, 18], "baseline")
+    ended = league("QB", playoff_week_start=12, playoff_teams=4)
+
+    assert list(past.of(ended).finished) == list(range(1, 14))
+    assert list(past.of(ended).weeks) == []
+    assert list(past.of(league("QB")).weeks) == [14]
+    # The weeks of a review count in at least one league.
+    assert counted_weeks([ended], weeks) == list(range(1, 14))
+    assert counted_weeks([ended, league("QB")], weeks) == list(range(1, 18))
+    assert counted_weeks([], weeks) == []
+    # A league ended before the review's last week only when the review grades later weeks.
+    assert ended_before(ended, range(1, 15)) == 13
+    assert ended_before(ended, range(1, 14)) is None
+    assert ended_before(league("QB"), range(1, 18)) is None
+    assert ended_before(ended, []) is None
 
 
 def bye_dataset(week: int) -> Dataset:

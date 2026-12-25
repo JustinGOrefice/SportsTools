@@ -3,15 +3,17 @@
 Sleeper's documented draft calls give each of a league's drafts and every pick made in it.
 The points are worked out here, from nflverse's statistics for the finished weeks under
 the league's own scoring: Sleeper's matchups only hold the players a team had, and a draft
-is graded against players nobody picked as well.
+is graded against players nobody picked as well. No week after a league's last counts in it.
 
 The command line calls this, and the web service can call the same function.
 """
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
+from typing import Self
 
+from sportstools.lineup.playoffs import league_weeks
 from sportstools.projections.models import POSITIONS, Dataset
 from sportstools.review.draft import (
     DraftSummary,
@@ -21,7 +23,7 @@ from sportstools.review.draft import (
     grade_draft,
     summarize,
 )
-from sportstools.review.season import NO_TEAM
+from sportstools.review.season import NO_TEAM, counted_weeks, ended_before
 from sportstools.review.today import (
     DraftWorths,
     LeagueWorths,
@@ -86,6 +88,9 @@ class TeamDrafts:
     # Why the league's picks have no worth today, when the review was asked for it and they
     # have none.
     no_today: str | None = None
+    # The league's last week, when the review grades later weeks in another league. Nothing
+    # after it is graded here.
+    last_week: int | None = None
 
 
 @dataclass(frozen=True)
@@ -107,6 +112,14 @@ class Results:
     # How many seasons a player drafted as a rookie that year has behind him now, which
     # is how Sleeper's player list tells that year's rookies from everyone else.
     rookie_years: int = 0
+
+    def of(self, league: League) -> Self:
+        """What one league's picks and moves are graded on: no week after its last."""
+        return replace(self, weeks=league_weeks(league.settings, self.weeks))
+
+    def counted(self, leagues: Iterable[League]) -> Self:
+        """What a review of these leagues is graded on: the weeks that count in at least one."""
+        return replace(self, weeks=counted_weeks(leagues, self.weeks))
 
 
 def rookie_years(client: SleeperClient, season: int) -> int:
@@ -398,11 +411,14 @@ def review_team(  # noqa: PLR0913 - the worth today is optional and named
     *,
     today: Today | str | None = None,
 ) -> TeamDrafts:
-    """The owner's part of each draft of one league.
+    """The owner's part of each draft of one league, graded on the weeks of `results` to the
+    league's last.
 
     `today` is the league's worth today, or why it has none.
     """
     league = entry.league
+    ended = ended_before(league, results.weeks)
+    results = results.of(league)
     roster = find_roster(client.rosters(league.league_id), user.user_id)
     if entry.lineup is None or roster is None:
         return TeamDrafts(entry, skipped=NO_TEAM)
@@ -456,7 +472,7 @@ def review_team(  # noqa: PLR0913 - the worth today is optional and named
             late = weeks if len(weeks) < len(results.weeks) else ()
             reviews.append(replace(review, late_weeks=tuple(late)))
     no_today = today if isinstance(today, str) else None
-    return TeamDrafts(entry, tuple(reviews), no_today=no_today)
+    return TeamDrafts(entry, tuple(reviews), no_today=no_today, last_week=ended)
 
 
 def review_drafts(
@@ -468,10 +484,12 @@ def review_drafts(
 ) -> DraftsReview:
     """Review the owner's picks in each league's drafts.
 
-    With no finished week to grade them on, no draft is reviewed. `today` holds each
-    league's worth today, or why it has none, for the picks to be set against what their
-    places were worth.
+    Each league's are graded to its last week, and the review is headed with the weeks that
+    count in at least one league. With no finished week to grade them on, no draft is
+    reviewed. `today` holds each league's worth today, or why it has none, for the picks to be
+    set against what their places were worth.
     """
+    results = results.counted(entry.league for entry in lineups)
     if not results.weeks:
         return DraftsReview(results.season, results.weeks, [])
     players = client.players()

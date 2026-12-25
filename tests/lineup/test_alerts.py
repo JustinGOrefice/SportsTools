@@ -9,8 +9,10 @@ from sportstools.lineup.alerts import (
     LOCKED,
     NO_GAME,
     NO_PLAYERS,
+    NO_PLAYOFFS_OVER,
     NO_TEAM,
     NOTHING_TO_FIX,
+    UNKNOWN_END_OVER,
     AlertReport,
     GameWeek,
     Problem,
@@ -278,15 +280,37 @@ def test_after_the_league_s_last_playoff_week_its_season_is_over(
     [
         # The last playoff week itself is still played.
         ({"playoff_week_start": 13, "playoff_teams": 4}, 14),
-        # Without the number of playoff teams the last week is not known.
-        ({"playoff_week_start": 13}, 18),
-        ({"playoff_week_start": 0, "playoff_teams": 4}, 18),
+        # Without the number of playoff teams the last week is not known, and week 17 is
+        # taken as the last.
+        ({"playoff_week_start": 13}, 17),
+        # So it is in a league without playoffs, which Sleeper gives 0 or nothing.
+        ({"playoff_week_start": 0, "playoff_teams": 4}, 17),
+        ({"playoff_week_start": None}, 17),
     ],
 )
-def test_a_season_is_not_over_until_its_last_playoff_week_is_known_and_past(
-    settings: dict[str, int], week: int
+def test_a_season_is_not_over_until_its_last_week_is_past(
+    settings: dict[str, int | None], week: int
 ) -> None:
     assert no_game(league(**settings), week, SIDE, paired=True) is None
+
+
+@pytest.mark.parametrize(
+    ("settings", "expected"),
+    [
+        ({"playoff_week_start": 13}, UNKNOWN_END_OVER),
+        # Sleeper gives 0, or nothing, to a league without playoffs.
+        ({"playoff_week_start": 0, "playoff_teams": 4}, NO_PLAYOFFS_OVER),
+        ({"playoff_week_start": None}, NO_PLAYOFFS_OVER),
+    ],
+)
+def test_week_18_never_counts_where_the_settings_do_not_say_when_the_playoffs_end(
+    settings: dict[str, int | None], expected: str
+) -> None:
+    found = league(**settings)
+
+    assert no_game(found, 18, SIDE, paired=True) == expected
+    assert no_game(found, 18, None, paired=False) == expected
+    assert expected.endswith("so its last week is taken to be week 17.")
 
 
 def test_a_league_whose_season_is_over_is_skipped() -> None:
