@@ -2667,10 +2667,11 @@ repository.
   bet the log has already. A bet logged past the limit before it was set still loads and
   shows, and keeps its odds when anything else about it is corrected. The Promotions page's
   **Log this bet** holds the price the page gave to the limit as well, and the page
-  recommends no bet past it: a parlay is held to +100,000 as to a promotion's own
-  `max_odds`, no leg or hedge past either limit is offered, and a parlay promotion whose
-  every parlay of the legs it asks for pays more, as eleven legs at -110 each do, says so,
-  as the owner chose on 2026-12-25. The owner chose a limit on 2026-12-24
+  recommends no bet past it, as the owner chose on 2026-12-25. How is Claude's: a parlay is
+  held to +100,000 as to a promotion's own `max_odds`, no leg, hedge or boosted price past
+  either limit is offered, and a parlay promotion whose every parlay of the legs it asks for
+  pays more, as eleven legs at -110 each do, says so, as a boosted price past it does. The
+  owner chose a limit on 2026-12-24
   ("A"), told that a bet at such odds now shows like any other, where one at -1e18 had
   stopped `bets list`, that a long parlay can pay more than +100,000, so a limit can refuse
   a real bet, and that a limit misses the likelier typo of a wrong digit, such as -1100 for
@@ -3037,8 +3038,9 @@ Projections against results, for players projected for 5 points or more
   season's snap counts behind it for the usage model. On 2026-12-24, over 2014 to 2026,
   week 1's spreads were about as honest as the later weeks', and no week has a setting of
   its own. That run left out the Rams' players to 2015, the Chargers' to 2016 and the
-  Raiders' to 2019; counted, the players' figures moved by 0.01 or less (ROADMAP.md,
-  Phase 7).
+  Raiders' to 2019, and was not taken again with them. Measured over 2013 to 2026 from the
+  backtest's replays, without them and then with them, each week's figure for the players
+  moved by 0.01 or less (ROADMAP.md, Phase 7).
 - **The gaps behind the confident calls.** A call is confident when the starter is
   projected well ahead of the other player. For the calls stated at 80% or more, the
   backtest compares that projected gap with the gap the two players finished with. When

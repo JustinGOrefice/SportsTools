@@ -98,14 +98,19 @@ NO_FIT = "No current market fits this promotion's limits."
 # The longest and the shortest price a recommended bet can have, as decimal odds. The bet log
 # refuses odds past -100,000 or +100,000 as a typo (`LONGEST_ODDS`), so a bet past them could
 # not be logged once it was placed. The owner chose on 2026-12-25 that the optimizer leaves
-# such bets out: a parlay is held to the longest as to a promotion's own `max_odds`, and a
-# leg or a hedge past either is not offered.
+# such bets out. How is Claude's: a parlay is held to the longest as to a promotion's own
+# `max_odds`, and a leg, a hedge or a boosted price past either is not offered.
 LONGEST_PRICE = 1.0 + LONGEST_ODDS / 100.0
 SHORTEST_PRICE = 1.0 + 100.0 / LONGEST_ODDS
 # What a parlay promotion says when every parlay of the legs it asks for is past the longest.
 TOO_LONG_TO_LOG = (
     "Every parlay of {legs} legs here pays more than +100,000, the longest odds the bet log "
     "takes, so none is recommended."
+)
+# What a boosted price is told when its own odds are past either.
+BOOST_PAST_THE_LOG = (
+    "Its boosted odds of {odds} are past -100,000 or +100,000, the longest odds the bet log "
+    "takes, so it is not recommended."
 )
 # What it is told in place of that when same-game parlays to look up are all that fits.
 ONLY_SAME_GAME = "Only the same-game parlays below fit this promotion's limits."
@@ -911,6 +916,10 @@ def _boosted_game(
     offered: PaMarkets | None,
 ) -> Recommendation:
     """A boosted price on its one game, however many of its team's games are listed."""
+    if not loggable(promotion.price):
+        return Recommendation(
+            promotion, remarks=(BOOST_PAST_THE_LOG.format(odds=f"{promotion.odds:+,.0f}"),)
+        )
     if offered is not None:
         left_out = offered.unlisted(promotion.book, promotion.sports, promotion.market_keys)
         if len(left_out) == len(promotion.market_keys):

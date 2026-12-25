@@ -331,8 +331,9 @@ class ReadOnce(Store):
 
     def sent_tags(self, prefix: str) -> list[str]:
         self.reads += 1
-        # A read of the waits is two: those kept by week before, and the rest.
-        if self.reads > 2:
+        # A read of the waits reads those the alerts watch kept by week here, once, and the
+        # rest with `sent_times`. So the second is the read after the send.
+        if self.reads > 1:
             raise StoreError("the store could not be used (OperationalError).")
         return super().sent_tags(prefix)
 
@@ -349,6 +350,8 @@ def test_a_wait_kept_and_not_read_back_is_said_as_asked(tmp_path: Path) -> None:
         " Nothing more is sent to 1 device until Sun Dec 20, 11:10 AM EST, as its push service "
         "asked."
     )
+    # The read after the send was tried, and failed.
+    assert store.reads == 2
     kept = Store(store.path).sent_tags(WAITS)
     assert kept == [wait_tag(PHONE_NAME, NOW + timedelta(minutes=10))]
 
