@@ -267,24 +267,38 @@ def test_the_report_gives_each_setting_and_its_difference(script: ModuleType) ->
     )
     lines = script.report(found, "2013 to 2019", "2020 to 2026")
     assert lines == [
-        "Fitted on 2013 to 2019: 120 weeks, 120,960 calls. The setting that fits best is "
-        "1.041 (0.987 to 1.098).",
-        "Graded on 2020 to 2026: 121 weeks, 121,968 calls. Fitted on those alone, it would be "
-        "1.021 (0.970 to 1.075).",
+        (
+            "Fitted on 2013 to 2019: 120 weeks, 120,960 calls. The setting that fits best is "
+            "1.041 (0.987 to 1.098)."
+        ),
+        (
+            "Graded on 2020 to 2026: 121 weeks, 121,968 calls. Fitted on those alone, it would be "
+            "1.021 (0.970 to 1.075)."
+        ),
         "",
         "2020 to 2026, with every spread at each setting:",
-        "  1.04, the 2013 to 2019 fit: log loss 0.650120, Brier 0.229810, stated 61.9%, "
-        "right 62.2% ± 0.4%, in line",
-        "  0.99, the model's own (MODEL_SPREAD_SCALE): log loss 0.650430, Brier 0.229930, "
-        "stated 62.4%, right 62.2% ± 0.4%, in line",
-        "  1.03, in place (MODEL_FULL_POINT_SPREAD_SCALE): log loss 0.650000, Brier 0.229800, "
-        "stated 62.0%, right 62.2%, too few weeks to say",
+        (
+            "  1.04, the 2013 to 2019 fit: log loss 0.650120, Brier 0.229810, stated 61.9%, "
+            "right 62.2% ± 0.4%, in line"
+        ),
+        (
+            "  0.99, the model's own (MODEL_SPREAD_SCALE): log loss 0.650430, Brier 0.229930, "
+            "stated 62.4%, right 62.2% ± 0.4%, in line"
+        ),
+        (
+            "  1.03, in place (MODEL_FULL_POINT_SPREAD_SCALE): log loss 0.650000, Brier 0.229800, "
+            "stated 62.0%, right 62.2%, too few weeks to say"
+        ),
         "",
         "Log loss less 0.99's, with its 95% margin by week:",
-        "  1.04, the 2013 to 2019 fit: -0.000310 ± 0.000420, inside the margin, so no "
-        "difference is shown",
-        "  1.03, in place (MODEL_FULL_POINT_SPREAD_SCALE): -0.000600 ± 0.000500, lower by more "
-        "than the margin",
+        (
+            "  1.04, the 2013 to 2019 fit: -0.000310 ± 0.000420, inside the margin, so no "
+            "difference is shown"
+        ),
+        (
+            "  1.03, in place (MODEL_FULL_POINT_SPREAD_SCALE): -0.000600 ± 0.000500, lower by more "
+            "than the margin"
+        ),
     ]
 
 
@@ -313,10 +327,14 @@ def test_a_fit_with_no_range_says_so(script: ModuleType) -> None:
 
 def test_the_setup_names_the_scoring_the_setting_and_the_leagues(script: ModuleType) -> None:
     assert script.setup("2013 to 2026", 241, 1.03, 20, 1) == [
-        "The usage model, standard, with 1 point for each reception, over 2013 to 2026: 241 "
-        "weeks replayed with every spread at 1.03 (MODEL_FULL_POINT_SPREAD_SCALE).",
-        "20 made-up leagues a week of 12 teams, seed 1, each team starting QB, RB, RB, WR, WR, "
-        "TE, FLEX, K.",
+        (
+            "The usage model, standard, with 1 point for each reception, over 2013 to 2026: 241 "
+            "weeks replayed with every spread at 1.03 (MODEL_FULL_POINT_SPREAD_SCALE)."
+        ),
+        (
+            "20 made-up leagues a week of 12 teams, seed 1, each team starting QB, RB, RB, WR, WR, "
+            "TE, FLEX, K."
+        ),
     ]
 
 
