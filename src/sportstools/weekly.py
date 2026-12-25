@@ -2299,9 +2299,9 @@ def _cut_weeks(context: Week, league: League, found: guillotine.Cuts) -> tuple[i
     The next cut's week is Sleeper's week while that week's games are still to play, as the
     chance to survive in `matchups` takes it, and the week after once they are over and the
     count has its cut made, before Sleeper's week moves on. Before the league's first week it
-    is the league's first. A Sleeper's week after the count's next cut is the next cut's only
-    where `matchups` gives a chance to survive in it, as before a first cut that comes after
-    the league's first week: `_last_team` gives no chances in any other.
+    is the league's first. Where Sleeper's week comes after the count's next cut, it is the
+    next cut's week only where `matchups` gives a chance to survive in it, as before a first
+    cut that comes after the league's first week: `_last_team` gives no chances in any other.
     """
     week = context.week
     start = league.settings.start_week or 1
