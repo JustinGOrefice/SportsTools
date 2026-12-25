@@ -50,6 +50,8 @@ def test_the_trade_page_counts_the_weeks_the_teams_left_play(
 
     assert body["refused"] is None
     assert [team["name"] for team in body["teams"]][:1] == ["Rival Manager"]
+    # No line says the season is over and only later seasons count.
+    assert body["counted"] is None
 
 
 def test_a_league_that_cuts_a_team_each_week_shows_no_record(

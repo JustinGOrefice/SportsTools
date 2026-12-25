@@ -302,6 +302,22 @@ def test_playoffs_say_the_league_has_none_and_when_its_last_two_teams_play(
     assert f"  {playoffs_report.NO_PLAYOFFS}\n" not in out
 
 
+def test_playoffs_say_the_last_two_teams_played_once_sleeper_lists_the_league_as_complete(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Week 15's cut is made, Sleeper lists the league as complete, and its week has not moved
+    on: the other commands say the season is over."""
+    fake = cutting(standard_sleeper(), 1, last_chopped_leg=15, status="complete")
+
+    assert run(fake, settings, "playoffs") == 0
+    lead = "This league cuts the lowest score each week, so it has no playoffs."
+    assert f"  {lead} Its last two teams played in week 15.\n" in capsys.readouterr().out
+    assert run(fake, settings, "start-sit") == 0
+    assert "  This league's season is over: Sleeper lists it as complete.\n" in (
+        capsys.readouterr().out
+    )
+
+
 def test_playoffs_tell_a_cut_team_so(
     settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -477,6 +493,17 @@ def test_values_count_the_weeks_and_the_teams_left(
     ]
 
 
+def test_during_the_draft_values_count_every_team(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Three teams have drafted players so far, and no team has been cut."""
+    fake = cutting(waiver_sleeper(), 3, status="drafting")
+
+    assert run(fake, settings, "values") == 0
+
+    assert capsys.readouterr().out.splitlines()[1] == "  Values for week 15, with 16 teams."
+
+
 def test_values_tell_a_cut_team_so(settings: Settings, capsys: pytest.CaptureFixture[str]) -> None:
     fake = cutting(waiver_sleeper(), 3, last_chopped_leg=13, mine_cut=True)
 
@@ -504,6 +531,36 @@ def test_a_trade_counts_only_the_weeks_to_the_last_two_teams(
     lines = capsys.readouterr().out.splitlines()
     assert lines[1] == "  A trade with Rival Manager, counted over weeks 15 to 16."
     assert not any("Week 17" in line for line in lines)
+
+
+def test_a_trade_reads_the_rosters_as_often_as_in_a_league_that_cuts_nobody(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """With the cache skipped each read of the rosters is a call to Sleeper, and the rosters
+    read to count the teams left are the ones the trade goes on to use."""
+    argv = ["trade", "--give", "Rush", "--get", "wire", "--league", LEAGUE_ID]
+    reads = []
+    for fake in (
+        trading(waiver_sleeper()),
+        cutting(trading(waiver_sleeper()), 3, start_week=2, last_chopped_leg=14),
+    ):
+        client = fake.client(refresh=True)
+        assert main(argv, settings=settings, client=client, dataset=waiver_dataset()) == 0
+        reads.append(fake.requests.count(ROSTERS))
+
+    assert "counted over weeks 15 to 16" in capsys.readouterr().out
+    assert reads[0] == reads[1]
+
+
+def test_lineup_shows_no_record_for_a_league_that_cuts_a_team_each_week(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """As the web app shows none: the made-up team is 8-5-1 in any other league."""
+    fake = cutting(standard_sleeper(), 3, last_chopped_leg=13)
+
+    assert run(fake, settings, "lineup", dataset=standard_dataset()) == 0
+
+    assert "\nSynthetic League (2026): Synthetic Squad\n" in capsys.readouterr().out
 
 
 def test_a_cut_team_cannot_trade(settings: Settings, capsys: pytest.CaptureFixture[str]) -> None:

@@ -1186,7 +1186,7 @@ def trade_teams(context: Week, entry: LeagueLineup) -> TradeTeams:
     return TradeTeams(
         entry,
         others,
-        _ended(context, league),
+        _ended(context, league, rosters),
         picks=picks,
         mine=mine.roster_id if mine is not None else None,
     )
@@ -1305,13 +1305,14 @@ def team_trade(
     league, lineup = entry.league, entry.lineup
     if lineup is None:
         raise TradeError(f"You have no team in {league.name}.")
-    if (over := _nothing_left(context, league, _guillotine_rosters(context, league))) is not None:
+    cutting = _guillotine_rosters(context, league)
+    if (over := _nothing_left(context, league, cutting)) is not None:
         raise TradeError(over)
     if guillotine.is_cut(league, lineup):
         raise TradeError(guillotine.CUT)
     named = _named_trade(context, league, lineup, give, get)
     their_lineup = build_lineup(league, named.theirs, context.players, named.their_name)
-    rosters = context.client.rosters(league.league_id)
+    rosters = _rosters(context, league, cutting)
     later = later_seasons(context, league)
     if later is not None and _ended(context, league) is not None:
         values = _later_values(context, league, rosters, later)
@@ -2178,7 +2179,8 @@ def _no_title(
 
     A team Sleeper has cut from a league that cuts a team each week is told so. Such a league
     has no playoffs, and says when its last two teams play, from its `rosters` where they are
-    given.
+    given: when they played, once its season is over as `why_over` reads it, Sleeper listing
+    it as complete included.
     """
     league, lineup = entry.league, entry.lineup
     if lineup is None:
@@ -2188,8 +2190,8 @@ def _no_title(
     if not has_players(lineup):
         return guillotine.CUT if guillotine.is_cut(league, lineup) else playoffs_report.NO_PLAYERS
     if (found := guillotine.cuts(league, rosters)) is not None:
-        week = _open_week(context, league, rosters)
-        return playoffs_report.guillotine_no_playoffs(found.end, week)
+        over = why_over(league, context.week, rosters) is not None
+        return playoffs_report.guillotine_no_playoffs(found.end, over=over)
     if not league.settings.playoff_week_start:
         return playoffs_report.NO_PLAYOFFS
     return None

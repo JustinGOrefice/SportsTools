@@ -27,17 +27,17 @@ BEST_BALL = (
 NO_PLAYOFFS = "This league has no playoffs."
 
 
-def guillotine_no_playoffs(last: int, week: int) -> str:
-    """Why a league that cuts a team each week has no chance at the title to give in `week`:
-    it has no playoffs, and its last two teams play in week `last`, which can be after week
-    17 at one cut a week."""
+def guillotine_no_playoffs(last: int, *, over: bool) -> str:
+    """Why a league that cuts a team each week has no chance at the title to give: it has no
+    playoffs, and its last two teams play in week `last`, which can be after week 17 at one
+    cut a week. They played there once its season is `over`."""
     lead = "This league cuts the lowest score each week, so it has no playoffs."
     if last > FINAL_WEEK:
         return (
             f"{lead} At one cut a week its last two teams would play after week {FINAL_WEEK}, "
             f"and no week after week {FINAL_WEEK} counts in a league without playoffs."
         )
-    return f"{lead} Its last two teams {'played' if week > last else 'play'} in week {last}."
+    return f"{lead} Its last two teams {'played' if over else 'play'} in week {last}."
 
 
 NO_BRACKET = "Sleeper has no playoff bracket for this league yet."

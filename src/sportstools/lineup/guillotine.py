@@ -2,10 +2,11 @@
 
 Sleeper marks such a league with type 3 in its settings, and gives the last week it cut a
 team in as `last_chopped_leg`. It documents neither, and the owner chose on 2026-12-25 (#290)
-to read both. Sleeper empties the roster of a team it cuts, and was seen to show the players
-of the cut teams again once such a league was over. So while the league is in play, between
-its draft and Sleeper listing it as complete, a team is in it while it has a player on any of
-its lists, the reserve and taxi lists included, and a team with none has been cut.
+to read both. Sleeper empties the roster of a team it cuts, and its matchups were seen to
+show the players of the cut teams again once such a league was over. So while the league is
+in play, between its draft and Sleeper listing it as complete, a team is in it while it has a
+player on any of its lists, the reserve and taxi lists included, and a team with none has
+been cut.
 
 Sleeper's documentation does not say how many teams are cut each week, or from which week.
 One team is taken to be cut each week. The teams that still have players say how many have
@@ -101,8 +102,9 @@ def cuts(league: League, rosters: Sequence[Roster] | None = None) -> Cuts | None
     play, or else from its settings. None in any other league, and where its number of teams
     is not known.
 
-    The rosters are not read once Sleeper lists the league as complete, because the cut teams
-    can have players again then, nor while no team has a player.
+    The rosters are not read once Sleeper lists the league as complete, since its matchups
+    were seen to show the cut teams' players again once such a league was over, nor while no
+    team has a player.
     """
     if not league.is_guillotine:
         return None

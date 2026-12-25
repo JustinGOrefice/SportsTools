@@ -1755,8 +1755,8 @@ first part is described here, from 2026-12-25. Each choice in it is Claude's:
   as complete, a team is in it while it has a player on any of its lists, the reserve and taxi
   lists included, and a team with none has been cut (`in_league` and `is_cut` in
   `lineup/guillotine.py`). The rosters are not counted before the draft, when no team has
-  players, nor once the league is complete, when Sleeper was seen to show the cut teams'
-  players again (above).
+  players, nor once the league is complete, after which Sleeper's matchups were seen to show
+  the cut teams' players again (above).
 - One team is taken to be cut each week, as the owner's answer names. The teams left say how
   many have been cut. The next cut is in the later of the week after `last_chopped_leg` and
   the league's first week plus the teams cut so far, so a league read in the days after a cut,
@@ -1790,10 +1790,10 @@ first part is described here, from 2026-12-25. Each choice in it is Claude's:
   as for any league; weighting them by the chance the team is still in is the fourth part.
 - Until the second part, below, `matchups` gave no chance to win a game against one team in
   such a league and said so: "This league cuts the lowest score each week, so a chance to win
-  a game against one team is left out." `exposure` listed the league among those it left out,
-  with the same words. In place of the chance to be the last team left, the third part,
-  `playoffs` says that the league has no playoffs and in which week its last two teams play.
-  The web app shows no record for such a league.
+  a game against one team is left out." `exposure` counted its starters as before the first
+  part, against the team Sleeper lists against yours. In place of the chance to be the last
+  team left, the third part, `playoffs` says that the league has no playoffs and in which
+  week its last two teams play. `lineup` and the web app show no record for such a league.
 - Claude checked the rule on 2026-12-25 against two such leagues read through the tool's cache,
   one of 2025 and one of 2026, both starting in week 1 and both complete, counting only,
   with no name, id or score kept. In each, one more team was shown without players each week

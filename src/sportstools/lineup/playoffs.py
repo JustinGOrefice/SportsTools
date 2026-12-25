@@ -92,7 +92,8 @@ def last_week(league: League, rosters: Sequence[Roster] | None = None) -> int:
 
     In a league that cuts a team each week it is the week its last two teams play, from its
     `rosters` where they are given and the league is in play, or else from its settings
-    (`guillotine.cuts`). Week 17 is the latest even there, since week 18 counts in no league.
+    (`guillotine.cuts`). Week 17 is the latest even there, since week 18 counts in no league
+    without playoffs.
     """
     found = cuts(league, rosters)
     if found is not None:

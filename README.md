@@ -139,7 +139,7 @@ data directory exists, it is reused; new directories are used once they are crea
 ## Guillotine leagues
 
 A guillotine league cuts the team with the lowest score each week until one team is left,
-and the cut team's players go to waivers. Sleeper marks such a league with type 3 in its
+and Sleeper empties the cut team's roster. Sleeper marks such a league with type 3 in its
 settings and gives the last week it cut a team in as `last_chopped_leg`, both fields of the
 documented league call that its documentation does not describe. The owner chose on
 2026-12-25 (#290) to model such a league, and to tell one by type 3 and the weeks cut so far
@@ -191,15 +191,15 @@ then.
   left to have the lowest score, as [Matchups](#matchups) describes. `exposure` lists only
   your starters there, each weighed by how far that chance moves with his score, and the
   digest gives the chance in `matchups`' words. `playoffs` says "This league cuts the lowest
-  score each week, so it has no playoffs. Its last two teams play in week 15." The web app
-  shows no record for such a league, since wins and losses count for nothing there.
-- **Before its draft and once it is over.** Sleeper was seen to show the players of cut
-  teams again once such a league was listed as complete, so the teams with players are not
-  counted then, nor before the draft, when no team has any. There, and in
-  [the reviews](#review), the last week comes from the settings alone: the league's first
-  week plus its teams, less two, or the week of the last cut where that is later. The
-  reviews also read in which week it ended from its matchups, as they do for any league
-  Sleeper lists as complete.
+  score each week, so it has no playoffs. Its last two teams play in week 15." `lineup` and the
+  web app show no record for such a league, since wins and losses count for nothing there.
+- **Before its draft and once it is over.** Sleeper's matchups were seen to show the
+  players of cut teams again once such a league was over, so the teams with players are not
+  counted once Sleeper lists it as complete, nor before the draft, when no team has any.
+  There, and in [the reviews](#review), the last week comes from the settings alone: the
+  league's first week plus its teams, less two, or the week of the last cut where that is
+  later. The reviews also read in which week it ended from its matchups, as they do for any
+  league Sleeper lists as complete.
 
 ## Projections
 
@@ -3508,8 +3508,8 @@ code the command line runs, so the two cannot disagree:
   lineup's summary line, how many changes it asks for, how many calls are coin flips and
   how many lineup alerts it has. A team without calls, such as one Sleeper lists no game
   for in the playoffs, one whose league's season is over or one cut from a guillotine
-  league, shows only why. A [guillotine league](#guillotine-leagues) shows no record, here
-  or on any other page.
+  league, shows only why. A [guillotine league](#guillotine-leagues) shows no record beside
+  your team, here or on any other page.
 - **Alerts.** What `alerts` prints: in each league, every slot in the lineup as set that
   will not score or may not, with the bench players who could take it. An empty slot or a
   starter who is out is marked apart from a questionable one. Each league's name leads to
