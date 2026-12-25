@@ -9,6 +9,8 @@ from typing import Any
 import pytest
 from polars.exceptions import ColumnNotFoundError
 
+from sportstools.backtest.command import standard_scoring
+from sportstools.backtest.replay import replay_season
 from sportstools.projections.models import Dataset, Placement
 from sportstools.projections.nflverse import (
     DATASET_MAX_AGE,
@@ -272,6 +274,77 @@ def test_build_dataset_keys_game_logs_by_sleeper_id() -> None:
     assert dataset.positions == {"101": "QB", "102": "RB"}
     assert [match.week for match in dataset.schedule.games] == [1, 2]
     assert dataset.unmatched == 0
+
+
+def test_a_team_that_has_moved_since_finds_its_games() -> None:
+    # nflverse's statistics call the Chargers, Rams and Raiders LAC, LA and LV in every
+    # season, and its schedule SD, STL and OAK in 2015.
+    stat_rows = [
+        stat_row("00-0000001", "QB", 1, season=2015, team="LAC", opponent_team="LA"),
+        stat_row("00-0000002", "RB", 1, season=2015, team="LA", opponent_team="LAC"),
+        stat_row("00-0000003", "WR", 1, season=2015, team="LV", opponent_team="KC"),
+    ]
+    schedule_rows = [
+        schedule_row(1, season=2015, gameday="2015-09-13", home_team="SD", away_team="STL"),
+        schedule_row(1, season=2015, gameday="2015-09-13", home_team="OAK", away_team="KC"),
+    ]
+    # The injury reports use the old names too. The Raider's line was changed after his
+    # kickoff, so it is dropped only if his report finds his game.
+    friday = injury_row(
+        "00-0000001",
+        1,
+        "Out",
+        season=2015,
+        team="SD",
+        date_modified=datetime(2015, 9, 11, 20, 0, tzinfo=UTC),
+    )
+    late = injury_row(
+        "00-0000003",
+        1,
+        "Out",
+        season=2015,
+        team="OAK",
+        date_modified=datetime(2015, 9, 13, 21, 0, tzinfo=UTC),
+    )
+
+    dataset = build_dataset(stat_rows, schedule_rows, ID_ROWS, injury_rows=[friday, late])
+
+    for player in ("101", "102", "103"):
+        (log,) = dataset.logs[player]
+        match = dataset.schedule.game_for(2015, 1, log.team)
+        assert match is not None
+        assert {match.home, match.away} == {log.team, log.opponent}
+    assert dataset.absences == {(2015, 1): frozenset({"101"})}
+
+
+def test_a_season_before_a_team_moved_grades_its_players() -> None:
+    # A Chargers receiver in 2014 and 2015, when nflverse's schedule called them SD.
+    stat_rows = [
+        stat_row(
+            "00-0000003",
+            "WR",
+            week,
+            season=season,
+            team="LAC",
+            receptions=5,
+            receiving_yards=60.0,
+        )
+        for season in (2014, 2015)
+        for week in (1, 2)
+    ]
+    schedule_rows = [
+        schedule_row(week, season=season, home_team="SD")
+        for season in (2014, 2015)
+        for week in (1, 2)
+    ]
+    dataset = build_dataset(stat_rows, schedule_rows, ID_ROWS)
+
+    weeks = replay_season(dataset, 2015, standard_scoring(0.5))
+
+    assert [(week.week, [graded.player_id for graded in week.players]) for week in weeks] == [
+        (1, ["103"]),
+        (2, ["103"]),
+    ]
 
 
 def test_build_dataset_gives_each_game_its_snap_share() -> None:
@@ -539,14 +612,14 @@ def test_a_download_that_fails_is_reported_and_not_cached(
     with pytest.raises(NflverseError, match=f"Could not load the nflverse data: {failure}"):
         load_dataset([2025, 2026], tmp_path, cache)
 
-    assert cache.get("nflverse-dataset:4:2025,2026", 60) is None
+    assert cache.get("nflverse-dataset:5:2025,2026", 60) is None
 
 
 def test_a_cached_dataset_is_read_without_loading_nflreadpy(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     cache = MemoryCache()
-    cache.set("nflverse-dataset:4:2025,2026", dataset_to_json(standard_dataset()))
+    cache.set("nflverse-dataset:5:2025,2026", dataset_to_json(standard_dataset()))
     # Importing a module whose entry is None fails, so this proves it is not imported.
     monkeypatch.setitem(sys.modules, "nflreadpy", None)
 
@@ -731,6 +804,19 @@ def test_a_dataset_cached_before_injured_reserve_is_not_read(
     assert len(nflverse.calls) == 9
     assert dataset.reserve == {"103": Placement(2026, 1)}
     assert dataset_from_json(older) is None
+
+
+def test_a_dataset_cached_before_the_moved_teams_were_renamed_is_not_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    nflverse = FakeNflverse(monkeypatch)
+    cache = MemoryCache()
+    # The same shape, but its schedule may call a team SD, STL or OAK.
+    cache.set("nflverse-dataset:4:2025,2026", dataset_to_json(standard_dataset()))
+
+    load_dataset([2025, 2026], tmp_path, cache)
+
+    assert len(nflverse.calls) == 9
 
 
 @pytest.mark.parametrize("failure", FAILURES)

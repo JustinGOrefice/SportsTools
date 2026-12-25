@@ -16,7 +16,7 @@ from sportstools.config import Settings
 from sportstools.odds.consensus import CONSENSUS_BOOKS
 from sportstools.sleeper.cache import MemoryCache
 from sportstools.smart_bets.pushes import PastGame, PushChances
-from tests.bets.builders import bet, parlay, settled
+from tests.bets.builders import KICKOFF, bet, parlay, settled
 from tests.markets import entry, write_markets
 from tests.odds.fakes import (
     API_KEY,
@@ -309,7 +309,9 @@ def test_smart_bets_counts_an_open_bet_toward_its_games_maximum_stake(
     ) in out
     assert (
         "1 open bet (number 3) was logged in your own words, with no game at the odds "
-        "provider, so it is not counted toward any game's maximum stake."
+        "provider, so it is not counted toward any game's maximum stake. If it is on a game "
+        "listed here, the stakes shown for that game do not allow for it. A bet is matched "
+        "to its game with --game or `sportstools bets link`."
     ) in out
 
 
@@ -344,6 +346,53 @@ def test_smart_bets_counts_an_open_parlay_toward_each_of_its_games_maximum_stake
     ) in out
     assert (
         "1 open parlay (number 4) has one or more legs not matched to a game, so it counts "
+        "only toward the maximum stake of the games it is matched to."
+    ) in out
+    assert "own words" not in out
+
+
+def test_smart_bets_names_a_parlay_with_no_leg_matched_whatever_kickoff_it_was_logged_with(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings.bankroll_file.write_text(RULES, encoding="utf-8")
+    words = {"event": "Cowboys at Chiefs", "event_id": None, "kickoff": NOW.replace(hour=13)}
+    write_log(
+        settings.bets_file,
+        [
+            # The kickoff it was logged with has passed, but a leg could be on a game to come.
+            parlay(id=1, stake=5, leg_count=2, **words),
+            # A bet on one game that has started cannot be on the list.
+            bet(id=2, stake=5, **words),
+        ],
+    )
+
+    code = main(["smart-bets"], settings=settings, odds=odds_api.client())
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert (
+        "1 open bet (number 1) was logged in your own words, with no game at the odds "
+        "provider, so it is not counted toward any game's maximum stake. If it is on a game "
+        "listed here, the stakes shown for that game do not allow for it. "
+        "`sportstools bets leg` matches a parlay's leg to its game."
+    ) in out
+    assert "open parlay" not in out
+
+
+def test_smart_bets_names_a_parlay_logged_with_its_game_and_no_leg_matched_as_counted_in_part(
+    odds_api: FakeOddsApi, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    settings.bankroll_file.write_text(RULES, encoding="utf-8")
+    # Logged with --game, so it names the game, though none of its legs is matched yet.
+    game = {"event": "Packers at Lions", "event_id": OTHER_EVENT_ID, "kickoff": KICKOFF}
+    write_log(settings.bets_file, [parlay(id=1, stake=5, leg_count=2, **game)])
+
+    code = main(["smart-bets"], settings=settings, odds=odds_api.client())
+
+    assert code == 0
+    out = capsys.readouterr().out
+    assert (
+        "1 open parlay (number 1) has one or more legs not matched to a game, so it counts "
         "only toward the maximum stake of the games it is matched to."
     ) in out
     assert "own words" not in out

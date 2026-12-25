@@ -38,10 +38,10 @@ KEEPER_TYPES = frozenset({1, 2})
 
 NO_MOVE = "No move this week: nobody available clearly beats your bench."
 
-# The same once a dynasty league's season is over, after the line that says it is.
+# The same between seasons in a dynasty league, after the line that says which seasons count.
 NO_STASH = (
-    f"No move: nobody available is worth at least {STASH_MARGIN:.0f} points more in the "
-    "seasons after this one than the player you would drop."
+    f"No move: nobody available is worth at least {STASH_MARGIN:.0f} points more in those "
+    "seasons than the player you would drop."
 )
 
 KEEPER_NOTE = (
@@ -60,19 +60,57 @@ DYNASTY_NOTE = (
     "after it together, a point a game over a 17-game season."
 )
 
-# The same once the league's season is over.
+# The same between seasons.
 STASHES_NOTE = (
-    "This is a dynasty league, so each move counts what the players are worth after this season, "
-    "from `sportstools values`: the target's later value less the drop's. The drop is the player "
-    f"worth least then, and a move is listed only when it adds at least {STASH_MARGIN:.0f} points, "
-    "a point a game over a 17-game season. A player with no later value is never the drop."
+    "This is a dynasty league between seasons, so each move counts what the players are worth "
+    "in the seasons to come, from `sportstools values`: the target's later value less the "
+    "drop's. The drop is the player worth least then, and a move is listed only when it adds at "
+    f"least {STASH_MARGIN:.0f} points, a point a game over a 17-game season. A player with no "
+    "later value is never the drop."
 )
 
-# Why a stash has no bid once the season is over, in a league with a waiver budget.
+# Why a stash has no bid between seasons, in a league with a waiver budget.
 NO_BID = (
     "No bid is suggested, because a bid goes by the points a move adds in a season's weeks, "
     "and none is counted between seasons."
 )
+
+
+def closed(over: str, following: int) -> str:
+    """Why a league suggests no move once its championship is over, after `over`, the line
+    that says it is: Sleeper's help pages say that a move made then does not carry over."""
+    return (
+        f"{over} No move is suggested: Sleeper does not carry a move made between the "
+        f"championship and the league's renewal into its {following} season. Moves open again "
+        f"in the {following} league."
+    )
+
+
+def after_draft(season: str) -> str:
+    """Why a dynasty league renewed for `season` suggests no move before its draft."""
+    return (
+        f"No move is suggested yet: adds open after the league's {season} draft, which is not over."
+    )
+
+
+def may_wait(season: str) -> str:
+    """Why the moves of a dynasty league renewed for `season` may have to wait for its draft,
+    when its settings are not those of the leagues seen to take no add before it."""
+    return (
+        f"The league's {season} draft is not over, and Sleeper does not document whether this "
+        "league takes adds before it, so these moves may have to wait for it."
+    )
+
+
+def no_draft(season: str) -> str:
+    """Why the moves of a dynasty league renewed for `season` may not be open yet, when it has
+    no draft of that season listed: between seasons Sleeper's help pages say only its daily
+    waiver settings apply, which its API does not document."""
+    return (
+        f"The league has no {season} draft listed, and Sleeper does not document whether this "
+        "league takes adds between seasons, so these moves may not be open yet."
+    )
+
 
 # What the baseline's projections are slow to notice. The usage model has its own below.
 ROLE_NOTE = (
@@ -171,12 +209,16 @@ class TeamWaivers:
     entry: LeagueLineup
     # None when the user has no team in the league.
     advice: WaiverAdvice | None
+    # Whether the team's heading names the report's week: not between seasons, in a league
+    # with no week to look at.
+    dated: bool = True
 
 
 @dataclass(frozen=True)
 class WaiverReport:
     season: int
-    week: int
+    # None between seasons, in leagues with no week to look at.
+    week: int | None
     teams: Sequence[TeamWaivers]
     # The notes, in the order they are shown, which depend on the source of the projections.
     notes: Sequence[str] = FOOTNOTES
@@ -197,7 +239,7 @@ def describe_move(target: Target) -> str:
 
 def verdict(target: Target) -> str:
     if target.stash and not target.weeks:
-        return f"stash for later seasons, {target.later:+.1f} after this season"
+        return f"stash for later seasons, {target.later:+.1f}"
     if target.stash:
         return (
             f"stash for later seasons, {target.later:+.1f} after this season and "
@@ -306,14 +348,19 @@ DYNASTY_INTRO = (
     "for later seasons."
 )
 
-STASHES_INTRO = "What each move adds in the seasons after this one, with the moves above it made."
+STASHES_INTRO = "What each move adds in those seasons, with the moves above it made."
+
+
+def _figures(advice: WaiverAdvice) -> str:
+    if advice.over is not None:
+        return STASHES_INTRO
+    return DYNASTY_INTRO if advice.counts_later else INTRO
 
 
 def intro(advice: WaiverAdvice) -> str:
-    """What the figures beside each target are."""
-    if advice.over is not None:
-        return f"{advice.over} {STASHES_INTRO}"
-    return DYNASTY_INTRO if advice.counts_later else INTRO
+    """What the figures beside each target are, after which seasons count and why the moves
+    may have to wait, where the report says so."""
+    return " ".join(part for part in (advice.over, advice.caution, _figures(advice)) if part)
 
 
 def no_move(advice: WaiverAdvice) -> str:
@@ -337,9 +384,9 @@ def dynasty_note(cap: int | None) -> str:
 
 
 def _stashes_note(advice: WaiverAdvice) -> str:
-    """How the stashes are counted once the season is over, and why they have no bid."""
-    note = _capped(STASHES_NOTE, advice.later_cap)
-    return note if advice.budget_left is None else f"{note} {NO_BID}"
+    """How the stashes are counted between seasons, and why they have no bid. The line above
+    them names the seasons counted."""
+    return STASHES_NOTE if advice.budget_left is None else f"{STASHES_NOTE} {NO_BID}"
 
 
 def league_note(league: League, advice: WaiverAdvice) -> str | None:
@@ -351,16 +398,15 @@ def league_note(league: League, advice: WaiverAdvice) -> str | None:
     return KEEPER_NOTE if league.settings.type in KEEPER_TYPES else None
 
 
-def _text_team(team: TeamWaivers, week: int) -> str:
-    lines = [team_title(team.entry, week)]
+def _text_team(team: TeamWaivers, week: int | None) -> str:
+    lines = [team_title(team.entry, week if team.dated else None)]
     advice = team.advice
     if advice is None:
         return "\n".join([*lines, "  You have no team in this league."])
     if not advice.targets:
         lines.append(f"  {no_move(advice)}")
     else:
-        if advice.over is not None:
-            lines.append(f"  {advice.over}")
+        lines += [f"  {line}" for line in (advice.over, advice.caution) if line is not None]
         lines.append(f"  {heading(advice)}")
         for rank, target in enumerate(advice.targets, start=1):
             lines.append(f"    {rank}. {describe_move(target)}: {verdict(target)}")
@@ -398,9 +444,17 @@ def _html_watched(watched: Watched) -> str:
     return html_card("Trending", body, [describe_watched(watched)])
 
 
-def html_section(league: League, advice: WaiverAdvice) -> str:
-    """A team's waiver targets, to go under its lineup on the HTML page."""
-    parts = [f"<h3>{heading(advice)}</h3>"]
+def renewed_in(league: League) -> str:
+    """What the HTML page says above the waiver targets of `league`, under the lineup of the
+    league it was renewed from."""
+    return f"In the renewed league, {league.name} ({league.season}):"
+
+
+def html_section(league: League, advice: WaiverAdvice, *, renewed: bool = False) -> str:
+    """A team's waiver targets, to go under its lineup on the HTML page. With `renewed` they
+    are those of `league`, which the lineup's league was renewed as."""
+    parts = [f"<p>{html_prose(renewed_in(league))}</p>"] if renewed else []
+    parts.append(f"<h3>{heading(advice)}</h3>")
     if not advice.targets:
         parts.append(f"<p>{html_prose(no_move(advice))}</p>")
     else:

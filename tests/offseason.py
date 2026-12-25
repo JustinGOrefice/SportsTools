@@ -144,8 +144,29 @@ def renew(fake: FakeSleeper, *, redraft: bool = False) -> None:
         # Sleeper goes on listing the picks traded before the renewal.
         traded = fake.routes.get(f"/league/{before}/traded_picks", [])
         fake.routes |= {f"/league/{after}/traded_picks": traded, f"/league/{after}/drafts": []}
-        # Sleeper answers an empty list for a week whose matchups are not set yet.
+        # Sleeper answers an empty list for a week whose matchups are not set yet, and for one
+        # with no move in it.
         fake.routes[f"/league/{after}/matchups/1"] = []
+        fake.routes[f"/league/{after}/transactions/1"] = []
+
+
+def hold_draft(fake: FakeSleeper, status: str, *, offseason_adds: int | None = None) -> None:
+    """Give the renewed dynasty league its 2027 rookie draft, as Sleeper lists it at `status`,
+    and the league the undocumented setting `offseason_adds` when one is given."""
+    fake.routes[f"/league/{RENEWED_ID}/drafts"] = [
+        {
+            "draft_id": "700000000000000003",
+            "league_id": RENEWED_ID,
+            "season": "2027",
+            "status": status,
+            "type": "linear",
+            "settings": {"rounds": 2, "teams": 2},
+        }
+    ]
+    if offseason_adds is not None:
+        league = fake.routes[LEAGUES_2027][0]
+        # The renewed league was given the settings of the one before it, which stay as they are.
+        league["settings"] = league["settings"] | {"offseason_adds": offseason_adds}
 
 
 def let_go(fake: FakeSleeper, player_id: str) -> None:

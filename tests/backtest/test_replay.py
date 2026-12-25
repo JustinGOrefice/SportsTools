@@ -205,6 +205,7 @@ class Flat:
     """A source that projects 100 receiving yards for everyone the baseline projects."""
 
     spread_scale = 1.0
+    full_point_spread_scale = 1.0
 
     def __init__(self, dataset: Dataset) -> None:
         self.dataset = dataset

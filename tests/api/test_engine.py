@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -7,11 +8,12 @@ import pytest
 from sportstools.api import engine as engine_module
 from sportstools.api.engine import Engine, NotConfiguredError, NotFoundError, current_time
 from sportstools.projections.models import Dataset, Schedule
-from sportstools.projections.nflverse import DATASET_MAX_AGE
+from sportstools.projections.nflverse import DATASET_MAX_AGE, DUE_MAX_AGE
 from sportstools.sleeper import SleeperClient
 from sportstools.smart_bets.pushes import PushChances
-from tests.api.builders import NOW, Recorder, make_engine, make_settings
+from tests.api.builders import NOW, Recorder, ReviewRecorder, make_engine, make_settings
 from tests.fakes import LEAGUE_ID, OTHER_LEAGUE_ID, standard_dataset
+from tests.waivers.builders import waiver_dataset, waiver_sleeper
 
 
 def test_overview_covers_every_league(engine: Engine) -> None:
@@ -73,6 +75,64 @@ def test_the_projections_are_built_again_once_the_results_are_due(
     recorder.now += timedelta(seconds=DATASET_MAX_AGE)
     engine.overview(15)
 
+    assert recorder.seasons == [[2025, 2026], [2025, 2026]]
+
+
+def test_a_dataset_already_hours_old_is_kept_only_until_it_is_due(tmp_path: Path) -> None:
+    # Built five hours before the engine reads it, as a dataset kept in the cache may be.
+    built = NOW - timedelta(hours=5)
+    recorder = ReviewRecorder(waiver_sleeper(), replace(waiver_dataset(), fetched_at=built))
+    engine = make_engine(recorder, make_settings(tmp_path))
+
+    engine.overview()
+    recorder.now = built + timedelta(seconds=DATASET_MAX_AGE - 1)
+    engine.overview()
+    recorder.now += timedelta(seconds=1)
+    engine.overview()
+
+    # Six hours from when it was built, not from when it was read.
+    assert recorder.seasons == [[2025, 2026], [2025, 2026]]
+
+
+def test_a_dataset_due_when_it_is_read_is_still_shared_by_pages_opened_together(
+    tmp_path: Path,
+) -> None:
+    built = NOW - timedelta(seconds=DATASET_MAX_AGE + 60)
+    recorder = ReviewRecorder(waiver_sleeper(), replace(waiver_dataset(), fetched_at=built))
+    engine = make_engine(recorder, make_settings(tmp_path))
+
+    engine.overview()
+    recorder.now += timedelta(seconds=DUE_MAX_AGE - 1)
+    engine.lineup(LEAGUE_ID)
+    recorder.now += timedelta(seconds=1)
+    engine.overview()
+
+    assert recorder.seasons == [[2025, 2026], [2025, 2026]]
+
+
+class SlowRecorder(ReviewRecorder):
+    """Takes six minutes to hand the engine its dataset, as a slow download may."""
+
+    def datasets(self, seasons: list[int]) -> Dataset:
+        self.now += timedelta(minutes=6)
+        return super().datasets(seasons)
+
+
+def test_a_dataset_slow_to_build_is_shared_for_five_minutes_from_when_it_is_ready(
+    tmp_path: Path,
+) -> None:
+    built = NOW - timedelta(seconds=DATASET_MAX_AGE + 60)
+    recorder = SlowRecorder(waiver_sleeper(), replace(waiver_dataset(), fetched_at=built))
+    engine = make_engine(recorder, make_settings(tmp_path))
+
+    engine.overview()
+    engine.lineup(LEAGUE_ID)
+    recorder.now += timedelta(seconds=DUE_MAX_AGE - 1)
+    engine.overview()
+    recorder.now += timedelta(seconds=1)
+    engine.overview()
+
+    # Five minutes from when the first build was done, not from when it began.
     assert recorder.seasons == [[2025, 2026], [2025, 2026]]
 
 

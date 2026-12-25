@@ -500,13 +500,14 @@ def smart_bet_report(  # noqa: PLR0913 - the push chances are a keyword with a d
     if plan.limits is not None:
         bets = size_stakes(bets, plan.limits, choices.kelly)
     games = sum(1 for event in events if event.books and not event.started(now))
-    # An open bet with no game id could be on any game still to come in the sport.
-    uncounted = tuple(
-        bet.id
+    # An open bet with no game id could be on any game still to come in the sport. So could
+    # a parlay's leg not matched yet, whatever kickoff the parlay was logged with.
+    uncounted = [
+        bet
         for bet in plan.unmatched
-        if bet.sport == choices.sport and (bet.kickoff is None or bet.kickoff > now)
-    )
-    # So could a parlay's leg not matched yet, whatever kickoff the parlay was logged with.
+        if bet.sport == choices.sport
+        and (bet.is_parlay or bet.kickoff is None or bet.kickoff > now)
+    ]
     part_counted = tuple(bet.id for bet in plan.part_matched if bet.sport == choices.sport)
     return SmartBetReport(
         now,
@@ -518,7 +519,7 @@ def smart_bet_report(  # noqa: PLR0913 - the push chances are a keyword with a d
         source.usage(),
         plan.withheld,
         plan.from_rules,
-        uncounted,
+        tuple(bet.id for bet in uncounted),
         choices.sport,
         unlisted,
         read=bool(markets or props),
@@ -526,6 +527,7 @@ def smart_bet_report(  # noqa: PLR0913 - the push chances are a keyword with a d
         prop_games=len(prop_reads),
         push_error=None if pushes is None else pushes.error,
         part_counted=part_counted,
+        uncounted_parlays=tuple(bet.id for bet in uncounted if bet.is_parlay),
     )
 
 

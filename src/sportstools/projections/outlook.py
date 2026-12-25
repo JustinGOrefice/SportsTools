@@ -8,7 +8,12 @@ from sportstools.projections.base import PointsProjection, ProjectionSource, Sta
 from sportstools.projections.baseline import Baseline, BaselineConfig
 from sportstools.projections.models import Dataset
 from sportstools.projections.scoring import score
-from sportstools.projections.spread import SpreadModel, backtest, backtest_weeks
+from sportstools.projections.spread import (
+    SpreadModel,
+    backtest,
+    backtest_weeks,
+    spread_settings,
+)
 from sportstools.sleeper.models import League, Player, ScoringSettings
 
 # Sleeper's injury statuses for a player who will not play, compared without case.
@@ -128,7 +133,7 @@ class Projector:
     `dataset` supplies the schedule and the past results the spread is measured against.
     The projections come from `source`, which is the nflverse baseline unless another
     source is given; `config` only applies to the baseline. Each spread is widened by the
-    source's own spread setting.
+    source's own spread setting, for what a catch scores the player in the league.
     """
 
     def __init__(
@@ -153,7 +158,9 @@ class Projector:
         if key not in self._spreads:
             weeks = backtest_weeks(self.dataset.schedule, season, week)
             samples = backtest(self.source, self.dataset, scoring, weeks)
-            self._spreads[key] = SpreadModel(samples, self.source.spread_scale)
+            self._spreads[key] = SpreadModel(
+                samples, self.source.spread_scale, spread_settings(self.source, scoring)
+            )
         return self._spreads[key]
 
     def outlooks(

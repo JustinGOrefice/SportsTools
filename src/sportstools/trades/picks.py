@@ -6,8 +6,11 @@ A pick is named by its draft and its round, and by the team it began with where 
     2027 1st from TEAM  the one that began with a team, named whole or in part
     2027 1.03           the 3rd pick of round 1
 
-Case does not matter, and "pick" may follow the round. The web app sends a pick's id instead
-(`RookiePick.pick_id`), which works here too.
+Case does not matter, and "pick" may follow the round. Without a team, a name is the team's own
+pick of the round where it still has it, as `RookiePick.name` shows that pick. A pick to get
+with no player beside it is looked for among every other team's picks, where a name without a
+team fits each of the round's. The web app sends a pick's id instead (`RookiePick.pick_id`),
+which works here too.
 
 No player can be meant by any of these. No player's name begins with four digits and a space,
 and Sleeper's player ids have no space in them, so whatever begins with a season and a space is
@@ -15,7 +18,8 @@ read as a pick, or refused as one. A pick's id begins with "pick-" and a season.
 
 "2027 1.03" also says where the owner expects a pick to fall. Once the order of the draft is
 set it names the pick that has that place, and no other. Until then it names the team's pick in
-that round, which then counts what the 3rd pick is worth and not the round's average.
+that round, which then counts what the 3rd pick is worth and not the round's average. Where only
+some places are known, a pick known to have the place goes before one whose place is not.
 """
 
 import re
@@ -52,7 +56,8 @@ class Giver:
     # Where they were looked for: "on your team".
     where: str
     # What a message that lists them says first: "Your picks". None when the other team is not
-    # known yet, so that the picks are those of every other team, too many to list.
+    # known yet, so that the picks are those of every other team: too many to list, and not one
+    # team's, so that none of them is the side's own.
     whose: str | None
 
 
@@ -107,6 +112,21 @@ def _matches(typed: _Typed, picks: Sequence[RookiePick]) -> list[RookiePick]:
     return whole or [pick for pick in found if typed.team in pick.team.casefold()]
 
 
+def _meant(typed: _Typed, giver: Giver) -> list[RookiePick]:
+    """The side's picks that were meant. A pick known to have the place typed goes before one
+    whose place is not known. With no team typed, a team's own pick of the round is meant where
+    the team still has it, as `RookiePick.name` shows it, and any other is named with its team.
+    Every other team's picks are not one team's, so none of them is meant that way."""
+    found = _matches(typed, giver.picks)
+    placed = [pick for pick in found if typed.place is not None and pick.place == typed.place]
+    if placed:
+        return placed
+    own = [pick for pick in found if pick.is_own]
+    if typed.team is None and giver.whose is not None and len(own) == 1:
+        return own
+    return found
+
+
 def find_pick(wanted: str, giver: Giver, league: LeaguePicks) -> RookiePick:
     """The one pick that `wanted` names among those a side of the trade can give.
 
@@ -118,7 +138,7 @@ def find_pick(wanted: str, giver: Giver, league: LeaguePicks) -> RookiePick:
         raise TradeError(
             f"{wanted!r} is not a pick here: a round has {league.teams} picks, one for each team."
         )
-    found = _matches(typed, giver.picks)
+    found = _meant(typed, giver)
     if len(found) > 1:
         raise TradeError(_several(wanted, found, giver))
     if not found:

@@ -301,6 +301,8 @@ class WaiverAdvice:
     later_cap: int | None = None
     # That the league's season is over, when the moves count only the seasons after it.
     over: str | None = None
+    # Why the moves may have to wait, said above them.
+    caution: str | None = None
 
 
 def has_players(lineup: TeamLineup) -> bool:

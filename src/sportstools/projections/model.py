@@ -41,7 +41,7 @@ from dataclasses import dataclass, field
 from sportstools.projections.base import StatProjection
 from sportstools.projections.baseline import Baseline, FindGame
 from sportstools.projections.models import Dataset, Game, GameLog, average_game
-from sportstools.projections.spread import MODEL_SPREAD_SCALE
+from sportstools.projections.spread import MODEL_FULL_POINT_SPREAD_SCALE, MODEL_SPREAD_SCALE
 
 # The first and last seasons the settings were fitted on. A backtest of these seasons
 # flatters the model, because its settings were chosen to suit them.
@@ -265,8 +265,10 @@ class UsageModel:
     It is a `ProjectionSource`.
     """
 
-    # How much wider its spreads are than its typical past miss.
+    # How much wider its spreads are than its typical past miss, for a player whose catch
+    # scores half a point or less and for one whose catch scores a full point.
     spread_scale = MODEL_SPREAD_SCALE
+    full_point_spread_scale = MODEL_FULL_POINT_SPREAD_SCALE
 
     def __init__(self, dataset: Dataset, config: ModelConfig | None = None) -> None:
         self.dataset = dataset

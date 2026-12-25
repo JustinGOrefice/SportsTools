@@ -67,6 +67,15 @@ def test_a_statistic_the_league_does_not_score_counts_nothing() -> None:
     assert ScoringSettings({"pass_yd": 0.04}).points({"pass_yd": 250, "rush_yd": 40}) == 10
 
 
+def test_a_catch_scores_the_points_for_a_reception_and_the_position_s_bonus() -> None:
+    premium = ScoringSettings({"rec": 0.5, "bonus_rec_te": 0.5, "rec_yd": 0.1})
+
+    assert premium.catch_points("TE") == 1.0
+    assert premium.catch_points("WR") == 0.5
+    assert ScoringSettings({"bonus_rec_rb": 0.25}).catch_points("RB") == 0.25
+    assert ScoringSettings({}).catch_points("QB") == 0.0
+
+
 @pytest.mark.parametrize(
     ("slot", "positions"),
     [
