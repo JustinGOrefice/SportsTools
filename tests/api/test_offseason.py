@@ -18,7 +18,14 @@ from sportstools.projections.nflverse import ATTRIBUTION
 from sportstools.values.pick_report import PICKS_NOTE
 from sportstools.values.report import UNSIGNED_NOTE, ended_note, estimates_note
 from sportstools.values.worth import Ended
-from sportstools.waivers.report import KEEPER_NOTE, NO_BID, after_draft, may_wait, no_draft
+from sportstools.waivers.report import (
+    KEEPER_NOTE,
+    NO_BID,
+    after_draft,
+    may_wait,
+    no_date,
+    no_draft,
+)
 from sportstools.waivers.targets import NO_PLAYERS
 from tests.api.builders import ReviewRecorder, make_client, make_engine, make_settings
 from tests.fakes import LEAGUE_ID, OTHER_LEAGUE_ID, FakeSleeper
@@ -441,6 +448,33 @@ def test_before_its_draft_the_waivers_tab_says_when_adds_open(march: Service) ->
     assert body["waivers"]["targets"] == []
 
 
+def test_before_a_draft_with_no_date_the_waivers_tab_lists_the_stashes_with_a_caution(
+    march: Service,
+) -> None:
+    hold_draft(march.sleeper, "pre_draft", offseason_adds=0, start_time=None)
+
+    waivers = march.get(waivers_path(RENEWED_ID))["waivers"]
+
+    assert waivers["no_move"] is None
+    assert waivers["intro"].startswith(
+        "The 2026 season is over, so a move counts only the seasons from 2027 on. "
+        f"{no_date('2027')} What each move"
+    )
+    assert waivers["targets"][0]["verdict"] == "stash for later seasons, +911.8"
+
+
+@pytest.mark.parametrize("offseason_adds", [0, 1])
+def test_while_its_draft_is_under_way_the_waivers_tab_says_when_adds_open(
+    march: Service, offseason_adds: int
+) -> None:
+    """Whatever the league's setting, and with no start time listed."""
+    hold_draft(march.sleeper, "drafting", offseason_adds=offseason_adds, start_time=None)
+
+    waivers = march.get(waivers_path(RENEWED_ID))["waivers"]
+
+    assert (waivers["no_move"], waivers["targets"]) == (after_draft("2027"), [])
+
+
 def test_once_the_schedule_is_out_the_waivers_tab_goes_on_in_both(summer: Service) -> None:
     """The league not renewed has no week to look at, and the renewed one has week 1."""
     not_renewed = summer.get(waivers_path())
@@ -485,6 +519,18 @@ def test_with_no_draft_listed_the_keeper_league_s_waivers_tab_says_moves_may_not
     waivers = keeper.get(waivers_path(RENEWED_ID))["waivers"]
 
     assert waivers["intro"].startswith(f"{no_draft('2027')} The points each move adds")
+    assert waivers["targets"][0]["player"]["name"] == "Sore Catcher"
+
+
+def test_before_a_draft_with_no_date_the_keeper_league_s_waivers_tab_lists_its_pickups(
+    keeper: Service,
+) -> None:
+    hold_draft(keeper.sleeper, "pre_draft", offseason_adds=0, start_time=None)
+
+    waivers = keeper.get(waivers_path(RENEWED_ID))["waivers"]
+
+    assert waivers["no_move"] is None
+    assert waivers["intro"].startswith(f"{no_date('2027')} The points each move adds")
     assert waivers["targets"][0]["player"]["name"] == "Sore Catcher"
 
 

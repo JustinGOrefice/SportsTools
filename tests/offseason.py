@@ -58,6 +58,9 @@ WEEK_1_2027: dict[str, Any] = {
 
 FIRST_GAME = datetime(2026, 9, 13, 18, tzinfo=UTC)
 FIRST_GAME_2027 = datetime(2027, 9, 12, 18, tzinfo=UTC)
+# When the renewed league's 2027 draft is set to begin, in milliseconds as Sleeper gives a
+# draft's start time.
+DRAFT_DAY = int(datetime(2027, 9, 4, 23, tzinfo=UTC).timestamp() * 1000)
 PAIRS = [("KC", "DAL"), ("MIA", "BUF"), ("DET", "GB"), ("SEA", "NYJ")]
 
 
@@ -179,19 +182,29 @@ def renew(fake: FakeSleeper, *, redraft: bool = False) -> None:
         fake.routes[f"/league/{after}/transactions/1"] = []
 
 
-def hold_draft(fake: FakeSleeper, status: str, *, offseason_adds: int | None = None) -> None:
+def hold_draft(
+    fake: FakeSleeper,
+    status: str,
+    *,
+    offseason_adds: int | None = None,
+    start_time: int | None = DRAFT_DAY,
+) -> None:
     """Give the renewed dynasty or keeper league its 2027 draft, as Sleeper lists it at
-    `status`, and the league the undocumented setting `offseason_adds` when one is given."""
-    fake.routes[f"/league/{RENEWED_ID}/drafts"] = [
-        {
-            "draft_id": "700000000000000003",
-            "league_id": RENEWED_ID,
-            "season": "2027",
-            "status": status,
-            "type": "linear",
-            "settings": {"rounds": 2, "teams": 2},
-        }
-    ]
+    `status`, and the league the undocumented setting `offseason_adds` when one is given.
+
+    The draft has `start_time`, the date set for it, or no start time at all with None.
+    """
+    draft: dict[str, Any] = {
+        "draft_id": "700000000000000003",
+        "league_id": RENEWED_ID,
+        "season": "2027",
+        "status": status,
+        "type": "linear",
+        "settings": {"rounds": 2, "teams": 2},
+    }
+    if start_time is not None:
+        draft["start_time"] = start_time
+    fake.routes[f"/league/{RENEWED_ID}/drafts"] = [draft]
     if offseason_adds is not None:
         league = fake.routes[LEAGUES_2027][0]
         # The renewed league was given the settings of the one before it, which stay as they are.

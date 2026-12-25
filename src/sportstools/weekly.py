@@ -150,6 +150,7 @@ from sportstools.waivers.report import (
     closed,
     footnotes_for,
     may_wait,
+    no_date,
     no_draft,
 )
 from sportstools.waivers.returns import INJURED_RESERVE, Return, expected_return
@@ -434,10 +435,10 @@ def team_waivers(
     dynasty league renewed for the next season lists stashes for the seasons to come until that
     season has a week 1, and its pickups from then on. Any renewed league whose team has
     players, a keeper league as well as a dynasty league, lists its moves once it takes adds,
-    as `_draft_wait` reads that: where its settings are those of the leagues seen to take no
-    add before their draft, not until its draft is over. Where nothing shows whether it takes
-    adds yet, its moves say so. A renewed team with no players is told it has none, in place of
-    any line on the draft.
+    as `_draft_wait` reads that: not while its draft is under way, nor, where its settings are
+    those of the leagues seen to take no add before their draft, once that draft has a date,
+    until it is over. Where nothing shows whether it takes adds yet, its moves say so. A renewed
+    team with no players is told it has none, in place of any line on the draft.
     """
     league, lineup = entry.league, entry.lineup
     if lineup is None:
@@ -566,12 +567,14 @@ def _draft_wait(context: Week, league: League, lineup: TeamLineup) -> DraftWait 
     is: a dynasty league, or a keeper league whose rosters carry over. A team with no players
     gets no pickup in any league, so it is told that, with no line on the draft.
 
-    Sleeper's help pages say that moves before a scheduled draft need a setting of the league's
-    turned on, and that between seasons only its daily waiver settings apply. Its API documents
-    neither. No move is suggested before the draft where the settings are those of the leagues
-    seen to take no add before it. The one seen was a dynasty league, and the reading is applied
-    to every kind. With other settings, or no draft of that season listed, nothing shows
-    whether the league takes adds, and the moves say so.
+    Sleeper's help pages say that rosters are locked once any draft begins, that moves before a
+    draft need a setting of the league's turned on once the draft is scheduled, with a date and
+    time set, and that between seasons only its daily waiver settings apply. Its API documents
+    neither setting. So no move is suggested while a draft of that season is under way, nor
+    before one that has a date where the settings are those of the leagues seen to take no add
+    before it. The one seen was a dynasty league, and the reading is applied to every kind.
+    With other settings, before a draft with no date, or with no draft of that season listed,
+    nothing shows whether the league takes adds, and the moves say so.
     """
     if league.previous_league_id is None or not has_players(lineup):
         return None
@@ -582,11 +585,22 @@ def _draft_wait(context: Week, league: League, lineup: TeamLineup) -> DraftWait 
     ]
     if not drafts:
         return DraftWait(no_draft(league.season))
-    if all(draft.is_complete for draft in drafts):
-        return None
+    waiting = [draft for draft in drafts if not draft.is_complete]
+    return _wait_for(league, waiting) if waiting else None
+
+
+def _wait_for(league: League, waiting: Sequence[Draft]) -> DraftWait:
+    """Why a renewed league may not take its moves yet, from its drafts of the new season that
+    are not over, as `_draft_wait` reads them. A finished draft is not among them, so its start
+    time gives none of them a date."""
+    season = league.season
+    if any(draft.has_begun for draft in waiting):
+        return DraftWait(after_draft(season), closed=True)
+    if not any(draft.has_date for draft in waiting):
+        return DraftWait(no_date(season))
     if league.settings.offseason_adds == NO_OFFSEASON_ADDS:
-        return DraftWait(after_draft(league.season), closed=True)
-    return DraftWait(may_wait(league.season))
+        return DraftWait(after_draft(season), closed=True)
+    return DraftWait(may_wait(season))
 
 
 def _stashes(

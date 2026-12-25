@@ -35,7 +35,8 @@ LEAGUE_COMPLETE = "complete"
 # draft. The owner's dynasty league, which has it in each season from 2021 to 2026, took no
 # free-agent add or waiver claim from its renewal to the last pick of its rookie draft in 2024,
 # 2025 and 2026, and its first add came within minutes of that pick. What another value does
-# is not known.
+# is not known. It is read only before a draft that has a date: Sleeper's help pages say a
+# league's moves before its draft need a setting turned on once the draft is scheduled.
 NO_OFFSEASON_ADDS = 0
 
 # The value of a league's playoff_seed_type when it re-seeds its bracket after each round.
@@ -55,6 +56,9 @@ POSTSEASON = "post"
 # which players are bought and not picked in turn.
 DRAFT_COMPLETE = "complete"
 AUCTION_DRAFT = "auction"
+# The status read as a draft under way. docs.sleeper.com lists it only among a league's
+# statuses, and does not say which statuses a draft has besides "complete".
+DRAFTING = "drafting"
 
 # The types of a draft whose picks go in a set order: the same in every round, or turned
 # round in each even one.
@@ -358,7 +362,11 @@ class Draft(SleeperModel):
     settings: Annotated[DraftSettings, BeforeValidator(_none_to_empty_dict)] = Field(
         default_factory=DraftSettings
     )
-    # When the draft began and when its last pick was made, in milliseconds since 1970.
+    # When the draft began, or before then the date and time set for it, and when its last
+    # pick was made, in milliseconds since 1970. docs.sleeper.com shows `start_time` only with
+    # an example value, and does not say what it holds before a date is set, or whether it can
+    # be missing then. A draft without one is read as having no date yet: what Sleeper sends
+    # for a draft with no date has not been seen.
     start_time: int | None = None
     last_picked: int | None = None
     # The roster each column of the draft board began with, by the column's number. Only
@@ -379,6 +387,17 @@ class Draft(SleeperModel):
     @property
     def is_complete(self) -> bool:
         return self.status == DRAFT_COMPLETE
+
+    @property
+    def has_begun(self) -> bool:
+        """Whether Sleeper lists the draft as under way."""
+        return self.status == DRAFTING
+
+    @property
+    def has_date(self) -> bool:
+        """Whether the draft has a start time, the date and time set for it before it begins.
+        A start time of 0 counts as none, as it does in `ended`."""
+        return bool(self.start_time)
 
     @property
     def ended(self) -> datetime | None:

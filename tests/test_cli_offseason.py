@@ -32,7 +32,14 @@ from sportstools.values.report import (
     later_note,
 )
 from sportstools.values.worth import Ended
-from sportstools.waivers.report import FOOTNOTES, NO_BID, after_draft, may_wait, no_draft
+from sportstools.waivers.report import (
+    FOOTNOTES,
+    NO_BID,
+    after_draft,
+    may_wait,
+    no_date,
+    no_draft,
+)
 from sportstools.waivers.targets import NO_PLAYERS
 from tests.fakes import LEAGUE_ID, OTHER_LEAGUE_ID, FakeSleeper
 from tests.offseason import (
@@ -617,6 +624,7 @@ def test_until_week_1_a_renewed_league_of_one_season_is_shown_as_the_last_one(ru
 def test_before_its_draft_a_renewed_league_that_takes_no_add_suggests_no_move(
     run: Run, status: str
 ) -> None:
+    """Once the draft has a date."""
     fake = dynasty_sleeper(OFFSEASON)
     renew(fake)
     hold_draft(fake, status, offseason_adds=0)
@@ -668,6 +676,89 @@ def test_a_renewed_league_with_another_setting_says_its_moves_may_wait(run: Run)
         f"  {may_wait('2027')}",
         "  Stashes for later seasons",
     ]
+
+
+@pytest.mark.parametrize("offseason_adds", [0, 1])
+@pytest.mark.parametrize("sent", ["missing", "null"])
+def test_before_a_draft_with_no_date_a_renewed_league_lists_its_stashes_with_a_caution(
+    run: Run, offseason_adds: int, sent: str
+) -> None:
+    """Sleeper's help pages say that moves before a draft need a setting of the league's only
+    once the draft is scheduled, so the setting is not read before then, whatever it is."""
+    fake = dynasty_sleeper(OFFSEASON)
+    renew(fake)
+    hold_draft(fake, "pre_draft", offseason_adds=offseason_adds, start_time=None)
+    if sent == "null":
+        fake.routes[f"/league/{RENEWED_ID}/drafts"][0]["start_time"] = None
+
+    shown = run(fake, "waivers")
+
+    assert (shown.code, shown.err) == (0, "")
+    assert shown.league(DYNASTY).split("\n")[:4] == [
+        "  The 2026 season is over, so a move counts only the seasons from 2027 on.",
+        f"  {no_date('2027')}",
+        "  Stashes for later seasons",
+        (
+            "    1. Add Sore Catcher (WR, BUF) [Out], drop Last Man (WR, DAL): stash for later "
+            "seasons, +911.8"
+        ),
+    ]
+
+
+def test_a_finished_draft_s_start_time_does_not_date_the_draft_still_to_come(run: Run) -> None:
+    """A dynasty league can hold more than one draft in a season, one at a time."""
+    fake = dynasty_sleeper(OFFSEASON)
+    renew(fake)
+    hold_draft(fake, "pre_draft", offseason_adds=0, start_time=None)
+    drafts = fake.routes[f"/league/{RENEWED_ID}/drafts"]
+    began = int(datetime(2027, 5, 1, 23, tzinfo=UTC).timestamp() * 1000)
+    drafts.append(
+        drafts[0] | {"draft_id": "700000000000000004", "status": "complete", "start_time": began}
+    )
+
+    shown = run(fake, "waivers")
+
+    assert shown.league(DYNASTY).split("\n")[1] == f"  {no_date('2027')}"
+
+
+@pytest.mark.parametrize(
+    ("status", "offseason_adds"), [("pre_draft", 0), ("drafting", 1)], ids=["dated", "under way"]
+)
+def test_one_draft_still_to_come_with_a_date_or_under_way_is_enough_to_close_adds(
+    run: Run, status: str, offseason_adds: int
+) -> None:
+    """Beside another draft of the season, not over and with no date set yet."""
+    fake = dynasty_sleeper(OFFSEASON)
+    renew(fake)
+    hold_draft(fake, "pre_draft", offseason_adds=offseason_adds, start_time=None)
+    drafts = fake.routes[f"/league/{RENEWED_ID}/drafts"]
+    day = int(datetime(2027, 5, 1, 23, tzinfo=UTC).timestamp() * 1000)
+    drafts.append(
+        drafts[0] | {"draft_id": "700000000000000004", "status": status, "start_time": day}
+    )
+
+    shown = run(fake, "waivers")
+
+    assert (shown.code, shown.err) == (0, "")
+    assert f"{DYNASTY} (2027): Synthetic Squad\n  {after_draft('2027')}\n" in shown.out
+    assert "Stashes" not in shown.out
+
+
+@pytest.mark.parametrize("offseason_adds", [0, 1, None])
+def test_while_its_draft_is_under_way_a_renewed_league_suggests_no_move_whatever_its_setting(
+    run: Run, offseason_adds: int | None
+) -> None:
+    """Sleeper's help pages say that rosters are locked once any draft begins. A draft under
+    way closes adds with no start time listed too."""
+    fake = dynasty_sleeper(OFFSEASON)
+    renew(fake)
+    hold_draft(fake, "drafting", offseason_adds=offseason_adds, start_time=None)
+
+    shown = run(fake, "waivers")
+
+    assert (shown.code, shown.err) == (0, "")
+    assert f"{DYNASTY} (2027): Synthetic Squad\n  {after_draft('2027')}\n" in shown.out
+    assert "Stashes" not in shown.out
 
 
 @pytest.mark.parametrize("offseason_adds", [None, 0])
@@ -803,6 +894,32 @@ def test_a_renewed_keeper_league_with_another_setting_says_its_pickups_may_wait(
     assert shown.league(KEEPER).split("\n")[:4] == [f"  {may_wait('2027')}", *KEEPER_PICKUP]
 
 
+def test_before_a_draft_with_no_date_a_renewed_keeper_league_lists_its_pickups_with_a_caution(
+    run: Run,
+) -> None:
+    fake = keeper_sleeper(PRESEASON)
+    renew(fake)
+    hold_draft(fake, "pre_draft", offseason_adds=0, start_time=None)
+
+    shown = run(fake, "waivers", data=with_2027(season_dataset()))
+
+    assert (shown.code, shown.err) == (0, "")
+    assert shown.league(KEEPER).split("\n")[:4] == [f"  {no_date('2027')}", *KEEPER_PICKUP]
+
+
+def test_while_its_draft_is_under_way_a_renewed_keeper_league_suggests_no_move(run: Run) -> None:
+    """With a setting other than the one seen in leagues that take no add before their draft."""
+    fake = keeper_sleeper(PRESEASON)
+    renew(fake)
+    hold_draft(fake, "drafting", offseason_adds=1)
+
+    shown = run(fake, "waivers", data=with_2027(season_dataset()))
+
+    assert (shown.code, shown.err) == (0, "")
+    assert f"{KEEPER} (2027), week 1: Synthetic Squad\n  {after_draft('2027')}\n" in shown.out
+    assert "Sore Catcher" not in shown.out
+
+
 @pytest.mark.parametrize("offseason_adds", [None, 0])
 def test_a_renewed_keeper_league_with_no_draft_listed_says_its_pickups_may_not_be_open(
     run: Run, offseason_adds: int | None
@@ -829,8 +946,9 @@ def test_once_its_draft_is_over_a_renewed_keeper_league_lists_week_1_pickups(run
     assert (shown.code, shown.err) == (0, "")
     assert f"{KEEPER} (2027), week 1: Synthetic Squad\n{KEEPER_PICKUP[0]}\n" in shown.out
     assert shown.league(KEEPER).split("\n")[:3] == KEEPER_PICKUP
-    for line in (after_draft("2027"), may_wait("2027"), no_draft("2027"), "Stashes"):
+    for line in (after_draft("2027"), may_wait("2027"), no_date("2027"), no_draft("2027")):
         assert line not in shown.out
+    assert "Stashes" not in shown.out
 
 
 def test_the_html_page_of_a_renewed_keeper_league_says_when_adds_open(
@@ -883,7 +1001,7 @@ def test_a_renewed_team_with_no_players_says_so_whatever_its_draft(
 
     assert (shown.code, shown.err) == (0, "")
     assert shown.league(name).startswith(f"  {NO_PLAYERS}")
-    for line in (after_draft("2027"), may_wait("2027"), no_draft("2027")):
+    for line in (after_draft("2027"), may_wait("2027"), no_date("2027"), no_draft("2027")):
         assert line not in shown.out
 
 

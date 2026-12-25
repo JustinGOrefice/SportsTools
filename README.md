@@ -1265,32 +1265,51 @@ Synthetic League (2026), week 15: Synthetic Squad
   which seasons count. Between seasons `--html` needs a week, so it gets the answer
   `start-sit --html` gets. Before then its page shows the renewed league's moves under the
   lineup of the league it was renewed from, after a line that names the renewed league.
-- **Before the renewed league's draft** no move is suggested in a league whose adds are taken
-  to be closed, and the report says that adds open after the draft. Sleeper's help page
-  "Waivers for the offseason" names keeper and dynasty leagues together, and says that once a
-  league's rookie or supplemental draft is scheduled, moves before it need the league's
-  "Allow Moves Pre-Draft" setting on, but its API does not say which setting that is. So the
-  rule rests on one league's history and a setting Sleeper does not document: the owner's
-  dynasty league, whose `offseason_adds` is 0 in each season from 2021 to 2026, took no
-  free-agent add or waiver claim from its renewal to the last pick of its rookie draft in
-  2024, 2025 and 2026, though drops and trades went through, and its first add came within two
-  minutes of that pick. Where a renewed league's draft of the new season is not over, its
-  `offseason_adds` is 0 and your team in it has players, the report suggests no move until it
-  is, as long as the new season has not begun. That holds in a dynasty league from its
-  renewal on, and in a keeper league, or any other renewed league where your team has
-  players, once the new season has a week 1: until then a league that is not a dynasty
-  league is shown as the season just played left it. The rule is applied to keeper leagues
-  without having been seen in one: the help page's line on moves before the draft speaks of a
-  rookie or supplemental draft, and does not say whether the same holds before a keeper
-  league's draft. Whether a renewed keeper league lists last season's rosters before its draft
-  was not checked against a real league either. A team with no players gets no pickup in any
-  league, so it is told that, with no line on the draft. With any other value of
-  `offseason_adds` the tool cannot tell, so it lists the moves and says that they may have to
-  wait for the draft. Nothing shows either whether a league with no draft of the new season
-  listed takes adds: the help page says that between seasons "only Custom Daily Waivers apply",
-  and Sleeper's API does not document those settings. So its moves are listed too, with a line
-  that they may not be open yet. In a keeper league the moves are pickups from week 1, not
-  stashes, since only a dynasty league counts the seasons after this one.
+- **Before the renewed league's draft** no move is suggested while its adds are taken to be
+  closed, and the report says that adds open after the draft. Sleeper's help page "Can I trade
+  during a draft?" says that "Once any draft begins, all rosters become locked", so no move is
+  suggested while a draft of the new season is under way, whatever the league's settings. Its
+  page "Waivers for the offseason" names keeper and dynasty leagues together, says that "During
+  the offseason, only Custom Daily Waivers apply", and says: "If your rookie/supplemental draft
+  has already been scheduled for the upcoming season, you'll also need to enable Allow Moves
+  Pre-Draft in order for teams to continue making transactions." Its other pages speak of a
+  scheduled draft as one with a date and time set: the page on changing a draft's date is about
+  "the date and time of your scheduled draft", and the page on a keeper deadline says "You will
+  need to set your draft date and time first". So moves before the draft need that setting only
+  once the draft has a date. Sleeper's API does not say which setting is "Allow Moves
+  Pre-Draft", so that rule rests on one league's history and a setting Sleeper does not
+  document: the owner's dynasty league, whose `offseason_adds` is 0 in each season from 2021 to
+  2026, took no free-agent add or waiver claim from its renewal to the last pick of its rookie
+  draft in 2024, 2025 and 2026, though drops and trades went through, and its first add came
+  within two minutes of that pick. Whether those drafts had a date for the whole of each of
+  those times is not recorded. Where a renewed league's draft of the new season is not over and
+  has a date, its `offseason_adds` is 0 and your team in it has players, the report suggests no
+  move until the draft is over, as long as the new season has not begun. That holds in a
+  dynasty league from its renewal on, and in a keeper league, or any other renewed league where
+  your team has players, once the new season has a week 1: until then a league that is not a
+  dynasty league is shown as the season just played left it. The rule is applied to keeper
+  leagues without having been seen in one: the help page's line on moves before the draft
+  speaks of a rookie or supplemental draft, and does not say whether the same holds before a
+  keeper league's draft. Whether a renewed keeper league lists last season's rosters before its
+  draft was not checked against a real league either. A team with no players gets no pickup in
+  any league, so it is told that, with no line on the draft. With any other value of
+  `offseason_adds` the tool cannot tell, so before a draft with a date it lists the moves and
+  says that they may have to wait for the draft. Before the draft has a date only the league's
+  daily waiver settings apply, which Sleeper's API does not document, so the moves are listed
+  with a line that they may not be open yet, whatever the league's `offseason_adds`. A draft's
+  date is read from its `start_time`, which docs.sleeper.com shows only with an example value:
+  it does not say what Sleeper sends before a date is set, and no such answer has been seen. If
+  Sleeper gives a draft with no date a start time all the same, the draft is read as having a
+  date. A draft is read as under way while Sleeper lists its status as `drafting`, which
+  docs.sleeper.com lists only among a league's statuses. The page on a keeper deadline says
+  that "the commissioner can begin the draft at any time, and then pause it immediately", and
+  docs.sleeper.com does not say what status a paused draft has: a draft listed with any status
+  but `drafting` is read by its start time, as a draft still to come is. With more than one
+  draft of the new season not over, one under way or one with a date is enough. Nothing shows
+  either whether a league with no draft of the new season listed takes adds, so its moves are
+  listed too, with a line that they may not be open yet. In a keeper league the moves are
+  pickups from week 1, not stashes, since only a dynasty league counts the seasons after this
+  one.
 - **A free agent on injured reserve** is counted from the first week he may play. Since
   2022 a player on injured reserve has to miss four of his team's games, and nflverse's
   weekly rosters say which week he went on it. No documented source says when he will
