@@ -1,12 +1,15 @@
+from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, datetime
+from typing import Any
 
 import pytest
 
+from sportstools import weekly
 from sportstools.projections.models import Placement, Schedule
 from sportstools.projections.nflverse import NflverseError
 from sportstools.projections.outlook import Projector
-from sportstools.sleeper.lineup import fetch_leagues
+from sportstools.sleeper.lineup import fetch_leagues, fetch_lineups
 from sportstools.sleeper.models import League, NflState, Player, User
 from sportstools.weekly import (
     LAST_WEEK,
@@ -21,6 +24,7 @@ from sportstools.weekly import (
     no_leagues_yet,
     not_under_way,
     offseason,
+    renewals,
     returning,
     review_week,
     season_ages,
@@ -36,7 +40,15 @@ from tests.fakes import (
     league_json,
     standard_dataset,
 )
-from tests.offseason import LEAGUES_2026, LEAGUES_2027, RENEWED_ID, dynasty_sleeper, renew
+from tests.offseason import (
+    LEAGUES_2026,
+    LEAGUES_2027,
+    RENEWED_ID,
+    WEEK_17,
+    WEEK_18,
+    dynasty_sleeper,
+    renew,
+)
 
 THIS_WEEK = WeekNow(2026, 15)
 NO_WEEK_LEFT = "the 2026 regular season is over, so there is no week left to look at."
@@ -370,6 +382,61 @@ def test_once_the_next_season_has_a_week_1_only_a_league_not_renewed_is_without_
     # Nothing is left to say of the league of one season by then.
     assert before == (2026, [], [LEAGUE_ID], [])
     assert after == (2026, [RENEWED_ID], [], [])
+
+
+def renewed_ids(calendar: Mapping[str, Any], *, over: bool = False) -> tuple[list[str], bool]:
+    """The ids of the leagues `renewals` gives in 2026 at a point of the calendar, the dynasty
+    league renewed for 2027, and whether the 2027 leagues were read."""
+    fake = dynasty_sleeper(calendar)
+    renew(fake)
+    with fake.client() as client:
+        user, _, leagues = fetch_leagues(client, "test_manager", "2026")
+        context = Week(
+            client,
+            user,
+            Projector(standard_dataset()),
+            client.players(),
+            2026,
+            calendar["week"],
+            datetime(2026, 12, 30, tzinfo=UTC),
+            over=over,
+        )
+        found = renewals(context, fetch_lineups(client, user, leagues))
+    return [entry.league.league_id for entry in found], LEAGUES_2027 in fake.requests
+
+
+def test_once_its_championship_is_over_a_renewed_league_is_read_in_place_of_its_last() -> None:
+    """In week 18, after the dynasty league's last playoff week. The other league is not a
+    dynasty league, so it is not looked for."""
+    assert renewed_ids(WEEK_18) == ([RENEWED_ID, OTHER_LEAGUE_ID], True)
+
+
+def test_while_a_championship_is_on_the_next_season_s_leagues_are_not_read() -> None:
+    assert renewed_ids(WEEK_17) == ([LEAGUE_ID, OTHER_LEAGUE_ID], False)
+
+
+def test_once_the_regular_season_is_over_the_leagues_are_left_as_they_are() -> None:
+    """`offseason` has read each as the renewed league already."""
+    assert renewed_ids(WEEK_18, over=True) == ([LEAGUE_ID, OTHER_LEAGUE_ID], False)
+
+
+def test_a_player_with_no_nfl_team_counts_in_a_renewed_league_in_its_last_week() -> None:
+    """Week 17 is the renewed league's last playoff week, as it was the league's before."""
+    fake = dynasty_sleeper(WEEK_17)
+    renew(fake)
+    with fake.client() as client:
+        user, _, (renewed,) = fetch_leagues(client, "test_manager", "2027")
+        context = Week(
+            client,
+            user,
+            Projector(standard_dataset()),
+            client.players(),
+            2026,
+            17,
+            datetime(2026, 12, 30, tzinfo=UTC),
+        )
+
+        assert weekly._counts_unsigned(context, renewed)
 
 
 def test_a_review_of_the_season_under_way_reads_the_worth_today_from_this_week() -> None:
