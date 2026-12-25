@@ -19,7 +19,7 @@ from tests.fakes import (
 )
 from tests.waivers.builders import waiver_dataset, waiver_sleeper
 
-# The dynasty league as it is renewed for 2027.
+# The first league, a dynasty or keeper league, as it is renewed for 2027.
 RENEWED_ID = "800000000000000003"
 
 DYNASTY = "Everlasting League"

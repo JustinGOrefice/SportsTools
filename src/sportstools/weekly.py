@@ -432,11 +432,12 @@ def team_waivers(
     Sleeper does not carry a move made between a league's championship and its renewal into
     the next season, so a league whose championship is over has none, with the reason. A
     dynasty league renewed for the next season lists stashes for the seasons to come until that
-    season has a week 1, and its pickups from then on, as any league renewed for it whose team
-    has players does, a keeper league's among them. Each lists them once it takes adds, as
-    `_draft_wait` reads that: where its settings are those of the leagues seen to take no add
-    before their draft, not until its draft is over. Where nothing shows whether it takes adds
-    yet, its moves say so.
+    season has a week 1, and its pickups from then on. Any renewed league whose team has
+    players, a keeper league as well as a dynasty league, lists its moves once it takes adds,
+    as `_draft_wait` reads that: where its settings are those of the leagues seen to take no
+    add before their draft, not until its draft is over. Where nothing shows whether it takes
+    adds yet, its moves say so. A renewed team with no players is told it has none, in place of
+    any line on the draft.
     """
     league, lineup = entry.league, entry.lineup
     if lineup is None:

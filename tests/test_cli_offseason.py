@@ -14,6 +14,7 @@ import pytest
 from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
+from sportstools.lineup.report import html_prose
 from sportstools.places import COMMANDS
 from sportstools.projections.models import Dataset
 from sportstools.projections.nflverse import ATTRIBUTION
@@ -781,7 +782,25 @@ def test_once_its_draft_is_over_a_renewed_keeper_league_lists_week_1_pickups(run
         assert line not in shown.out
 
 
-@pytest.mark.parametrize("offseason_adds", [0, 1])
+def test_the_html_page_of_a_renewed_keeper_league_says_when_adds_open(
+    run: Run, tmp_path: Path
+) -> None:
+    """Under the team's lineup, as `waivers` says it, before a draft of a league that takes no
+    add before it."""
+    page = tmp_path / "week1.html"
+    fake = keeper_sleeper(PRESEASON)
+    renew(fake)
+    hold_draft(fake, "pre_draft", offseason_adds=0)
+
+    shown = run(fake, "waivers", "--html", str(page), data=with_2027(season_dataset()))
+
+    assert (shown.code, shown.err) == (0, "")
+    written = page.read_text(encoding="utf-8")
+    assert f"<h3>Waiver targets</h3>\n<p>{html_prose(after_draft('2027'))}</p>" in written
+    assert "Sore Catcher" not in written
+
+
+@pytest.mark.parametrize("draft", [0, 1, None], ids=["no-add", "another-setting", "no-draft"])
 @pytest.mark.parametrize(
     ("sleeper", "name", "scheduled"),
     [
@@ -796,14 +815,17 @@ def test_a_renewed_team_with_no_players_says_so_whatever_its_draft(
     sleeper: Callable[[Mapping[str, Any]], FakeSleeper],
     name: str,
     scheduled: bool,
-    offseason_adds: int,
+    draft: int | None,
 ) -> None:
     """It gets no pickup either way, so the draft is not looked at, in any kind of league: once
-    the schedule is out, and in a dynasty league before it too, where its stashes are listed."""
+    the schedule is out, and in a dynasty league before it too, where its stashes are listed.
+    `draft` is the league's `offseason_adds` with a draft of the new season listed, or None
+    with none listed."""
     fake = sleeper(PRESEASON if scheduled else OFFSEASON)
     empty(fake)
     renew(fake)
-    hold_draft(fake, "pre_draft", offseason_adds=offseason_adds)
+    if draft is not None:
+        hold_draft(fake, "pre_draft", offseason_adds=draft)
 
     data = with_2027(season_dataset()) if scheduled else season_dataset()
     shown = run(fake, "waivers", data=data)

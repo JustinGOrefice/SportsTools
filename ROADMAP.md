@@ -1582,13 +1582,14 @@ the line that adds open after the draft in its place. The question the owner ans
 2026-12-24 was asked about dynasty leagues. Applying the answer to keeper leagues is Claude's
 reading, which rests on Sleeper's help page "Waivers for the offseason" naming the two
 together ("making it easy for keeper and dynasty leagues to stay active during the
-offseason"). Claude also chose to read `offseason_adds` 0 the same way in a keeper league,
-though it was seen only in a dynasty league; to tell the leagues the check is made in by
-whether the team has players, not by league type, so that it reads Sleeper's setting the same
-way in each and its lines name no type; and to tell a dynasty team with no players that it has
-none, as any other team with none is told. Not checked against a real league: whether a
-renewed keeper league lists last season's rosters before its draft. If it lists them empty,
-the team is told it has no players, as before.
+offseason"). Its line on moves before the draft speaks of a "rookie/supplemental draft", and
+does not say whether the same holds before a keeper league's draft. Claude also chose to read
+`offseason_adds` 0 the same way in a keeper league, though it was seen only in a dynasty
+league; to tell the leagues the check is made in by whether the team has players, not by league
+type, so that it reads Sleeper's setting the same way in each and its lines name no type; and to
+tell a dynasty team with no players that it has none, as any other team with none is told. Not
+checked against a real league: whether a renewed keeper league lists last season's rosters
+before its draft. If it lists them empty, the team is told it has no players, as before.
 
 On 2026-12-24 the owner said that "week 18 generally never counts". The same day Claude told the
 owner, without asking, of two places where it still did, and that both would be fixed: a league

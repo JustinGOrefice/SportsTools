@@ -1270,15 +1270,17 @@ Synthetic League (2026), week 15: Synthetic Squad
   renewal on, and in a keeper league, or any other renewed league where your team has
   players, once the new season has a week 1: until then a league that is not a dynasty
   league is shown as the season just played left it. The rule is applied to keeper leagues
-  without having been seen in one, and whether a renewed keeper league lists last season's
-  rosters before its draft was not checked against a real league. A team with no players
-  gets no pickup in any league, so it is told that, with no line on the draft. With any other
-  value of `offseason_adds` the tool cannot tell, so it lists the moves and says that they may
-  have to wait for the draft. Nothing shows either whether a league with no draft of the new
-  season listed takes adds: the help page says that between seasons "only Custom Daily
-  Waivers apply", and Sleeper's API does not document those settings. So its moves are listed
-  too, with a line that they may not be open yet. In a keeper league the moves are pickups
-  from week 1, not stashes, since only a dynasty league counts the seasons after this one.
+  without having been seen in one: the help page's line on moves before the draft speaks of a
+  rookie or supplemental draft, and does not say whether the same holds before a keeper
+  league's draft. Whether a renewed keeper league lists last season's rosters before its draft
+  was not checked against a real league either. A team with no players gets no pickup in any
+  league, so it is told that, with no line on the draft. With any other value of
+  `offseason_adds` the tool cannot tell, so it lists the moves and says that they may have to
+  wait for the draft. Nothing shows either whether a league with no draft of the new season
+  listed takes adds: the help page says that between seasons "only Custom Daily Waivers apply",
+  and Sleeper's API does not document those settings. So its moves are listed too, with a line
+  that they may not be open yet. In a keeper league the moves are pickups from week 1, not
+  stashes, since only a dynasty league counts the seasons after this one.
 - **A free agent on injured reserve** is counted from the first week he may play. Since
   2022 a player on injured reserve has to miss four of his team's games, and nflverse's
   weekly rosters say which week he went on it. No documented source says when he will
