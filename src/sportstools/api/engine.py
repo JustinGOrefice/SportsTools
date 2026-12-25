@@ -135,6 +135,7 @@ from sportstools.weekly import (
     WeekNow,
     between,
     exposure,
+    is_dynasty,
     lineup_alerts,
     matchup_chances,
     no_leagues_yet,
@@ -441,6 +442,20 @@ def _same_league(leagues: Sequence[League], league_id: str | None) -> League | N
         ),
         None,
     )
+
+
+def _renewed_from(
+    client: SleeperClient, user: User, leagues: Sequence[League], season: int, league_id: str
+) -> list[League]:
+    """The dynasty league of `season` that the league with an id was renewed from, for a page
+    that shows a renewed league in its place. Only a dynasty league is shown so, and the next
+    season's leagues are read only when there is one."""
+    dynasty = [league for league in leagues if is_dynasty(league)]
+    if not dynasty:
+        return []
+    following = client.leagues(user.user_id, str(season + 1))
+    start = {league.previous_league_id for league in following if league.league_id == league_id}
+    return [league for league in dynasty if league.league_id in start]
 
 
 def current_time() -> datetime:
@@ -1326,9 +1341,7 @@ class Engine:
             wanted = renewed.league_id if renewed is not None else league_id
             every, leagues = leagues, [league for league in leagues if league.league_id == wanted]
             if not leagues and renewals:
-                following = client.leagues(user.user_id, str(year + 1))
-                start = {item.previous_league_id for item in following if item.league_id == wanted}
-                leagues = [league for league in every if league.league_id in start]
+                leagues = _renewed_from(client, user, every, year, wanted)
             if not leagues:
                 raise NotFoundError(f"{user.name} has no league with that id in {season}.")
         week = week or now.week
