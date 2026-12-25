@@ -43,8 +43,10 @@ from tests.offseason import (
     REDRAFT,
     RENEWED_ID,
     WEEK_1_2027,
+    WEEK_16,
     WEEK_17,
     WEEK_18,
+    complete_early,
     dynasty_sleeper,
     hold_draft,
     let_go,
@@ -415,6 +417,55 @@ def test_in_week_18_a_trade_in_a_league_whose_playoffs_are_over_says_so(run: Run
         "error: This league's season is over: its playoffs ended in week 16. Only a dynasty "
         "league counts the seasons after it.\n"
     )
+
+
+COMPLETE = "This league's season is over: Sleeper lists it as complete."
+
+
+def test_a_league_sleeper_lists_as_complete_early_counts_only_the_seasons_to_come(
+    run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """In a dynasty league, from the NFL's games before this week, as after its last week, and
+    in no other league."""
+    monkeypatch.setattr(cli, "current_time", lambda: FIRST_GAME + timedelta(weeks=15, days=-3))
+    fake = dynasty_sleeper(WEEK_16)
+    complete_early(fake)
+    # The rival in the league of one season starts only his own player, as Sleeper lists
+    # them, so that a trade there could be counted if the league were not over.
+    fake.routes[f"/league/{OTHER_LEAGUE_ID}/rosters"][1] |= {"starters": ["201"]}
+
+    values = run(fake, "values", data=season_dataset(15))
+    dynasty = run(fake, *TRADE, "--league", "Everlasting", data=season_dataset(15))
+    redraft = run(fake, *TRADE, "--league", "One Year", data=season_dataset(15))
+
+    assert (values.code, values.err) == (0, "")
+    assert values.league(DYNASTY).startswith(
+        "  Values for the seasons from 2027 on, with 2 teams. This league's 2026 season is over, "
+        "so nothing of it counts.\n"
+    )
+    assert ended_note(Ended(2026, 16), None) in values.out
+    nothing = f"{COMPLETE} Only a dynasty league counts the seasons after it."
+    assert values.league(REDRAFT) == f"  {nothing}\n\n"
+    assert dynasty.code == 0
+    assert dynasty.out.startswith(
+        f"{DYNASTY} (2026), week 16: Synthetic Squad\n"
+        "  A trade with Rival Manager, counted over the seasons from 2027 on"
+    )
+    assert (redraft.code, redraft.out, redraft.err) == (1, "", f"error: {nothing}\n")
+
+
+def test_while_sleeper_lists_them_in_season_the_leagues_count_their_weeks_to_17(
+    run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli, "current_time", lambda: FIRST_GAME + timedelta(weeks=15, days=-3))
+    fake = dynasty_sleeper(WEEK_16)
+    complete_early(fake, complete=False)
+
+    values = run(fake, "values", data=season_dataset(15))
+
+    assert "Values for weeks 16 to 17 and the seasons after this one" in values.league(DYNASTY)
+    assert "Values for weeks 16 to 17, with 2 teams." in values.league(REDRAFT)
+    assert COMPLETE not in values.out
 
 
 @pytest.mark.parametrize("renewed", [False, True], ids=["not renewed", "renewed"])

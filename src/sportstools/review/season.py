@@ -4,13 +4,15 @@ For each league the finished weeks are replayed under its own scoring, which giv
 tool would have projected for every player who went on to play. Sleeper's matchups then
 give the lineup the owner set each week and what every player on the team scored. No week
 after a league's last counts in it, so week 18 counts in no league whose playoffs end
-before it.
+before it. A league Sleeper lists as complete may have ended before the last week its
+settings give, as one that cuts a team each week does once it is down to its winner, and its
+matchups say when (`ended_in`).
 
 The command line calls this, and the web service can call the same function.
 """
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Self
 
 from sportstools.backtest.replay import graded_weeks, replay_season
@@ -20,7 +22,7 @@ from sportstools.projections.sources import source_factory
 from sportstools.review.lineups import Idle, WeekReview, review_week
 from sportstools.sleeper import SleeperClient
 from sportstools.sleeper.lineup import LeagueLineup, find_opponent, find_roster
-from sportstools.sleeper.models import League, Matchup, Player, User
+from sportstools.sleeper.models import LEAGUE_COMPLETE, League, Matchup, Player, User
 
 NO_TEAM = "You have no team in this league."
 BEST_BALL = (
@@ -36,18 +38,87 @@ def after_last(week: int, last: int) -> str:
     return f"Week {week} comes after this league's last week, week {last}, so it is not reviewed."
 
 
-def counted_weeks(leagues: Iterable[League], weeks: Sequence[int]) -> list[int]:
-    """The weeks of `weeks` that count in at least one of the leagues: none after the last
-    week of every one of them. A review is headed with these."""
-    last = max((last_week(league.settings) for league in leagues), default=0)
+def counted_weeks(lasts: Iterable[int], weeks: Sequence[int]) -> list[int]:
+    """The weeks of `weeks` that count in at least one league, from the leagues' last weeks:
+    none after the last of them. A review is headed with these."""
+    last = max(lasts, default=0)
     return [week for week in weeks if week <= last]
 
 
-def ended_before(league: League, weeks: Sequence[int]) -> int | None:
-    """A league's last week, when a review graded on `weeks` grades later weeks elsewhere, so
-    that nothing after it is graded in the league. None when it grades none."""
-    last = last_week(league.settings)
+def ended_before(last: int, weeks: Sequence[int]) -> int | None:
+    """A league's last week, `last`, when a review graded on `weeks` grades later weeks
+    elsewhere, so that nothing after it is graded in the league. None when it grades none."""
     return last if weeks and weeks[-1] > last else None
+
+
+def ended_in(matchups: Mapping[int, Sequence[Matchup]]) -> int | None:
+    """The week a league ended in, from Sleeper's matchups of its weeks, by week, where they
+    show that it was over before the last of them. None where they do not.
+
+    Sleeper's documentation does not say what the matchups show once a league is over. In the
+    leagues that cut a team each week seen so far, Sleeper showed a team without players from
+    the week after it was cut, and players again for many of those teams in some weeks after
+    the league was over. So a team is out from the first week Sleeper shows it without players
+    after a week with them, and the league is over once one team or none is left that is not
+    out, or once a team that is out has players again while fewer teams are left than are out.
+    It ended in the last week read before then. A team with players in every week, such as the
+    winner, is never out. A team that is out and has players again while more teams are left,
+    as when a team's roster is emptied and filled again, is back in. A week with no side, as
+    Sleeper answers for a week it has nothing on, says nothing either way.
+    """
+    fielded: set[int] = set()
+    out: set[int] = set()
+    before: int | None = None
+    for week in sorted(matchups):
+        sides = matchups[week]
+        if not sides:
+            continue
+        playing = {found.roster_id for found in sides if found.players}
+        if playing & out and len(fielded - out) < len(out):
+            return before
+        emptied = {found.roster_id for found in sides if not found.players} & fielded
+        out = (out - playing) | emptied
+        fielded |= playing
+        if out and len(fielded - out) <= 1:
+            return before
+        before = week
+    return None
+
+
+def review_last(client: SleeperClient, league: League, weeks: Iterable[int]) -> int:
+    """A league's last week in a review of the finished `weeks`: as `last_week` gives it, from
+    its settings, or in a league Sleeper lists as complete, the week its matchups show it ended
+    in, where they show one (`ended_in`). Sleeper lists every league of a season that is over as
+    complete, so the status alone does not say when a league ended. Only a league listed as
+    complete has its matchups read, for its weeks up to the last its settings give."""
+    last = last_week(league.settings)
+    if league.status != LEAGUE_COMPLETE:
+        return last
+    ended = ended_in(
+        {week: client.matchups(league.league_id, week) for week in weeks if week <= last}
+    )
+    return last if ended is None else ended
+
+
+# Each league's last week in a review, by its id, as `review_last` reads it.
+Lasts = Mapping[str, int]
+
+
+def read_lasts(
+    client: SleeperClient, leagues: Iterable[League], weeks: Sequence[int], known: Lasts
+) -> dict[str, int]:
+    """The last week of each league in a review of the finished `weeks`, with those `known`
+    already, which are not read again."""
+    found = dict(known)
+    for league in leagues:
+        if league.league_id not in found:
+            found[league.league_id] = review_last(client, league, weeks)
+    return found
+
+
+def last_of(lasts: Lasts, league: League) -> int:
+    """A league's last week in a review: as `lasts` has it, or else as its settings give it."""
+    return lasts.get(league.league_id, last_week(league.settings))
 
 
 @dataclass(frozen=True)
@@ -142,14 +213,26 @@ class Past:
     weeks: Sequence[int]
     # The projection source the tool's lineups come from, by its name.
     source: str
+    # Each league's last week, by its id, once `ended` has read it. Any other league's is the
+    # last its settings give.
+    lasts: Lasts = field(default_factory=dict)
+
+    def ended(self, client: SleeperClient, leagues: Iterable[League]) -> Self:
+        """The weeks to review, with the last week of each of the leagues read, from its
+        matchups where Sleeper lists it as complete (`review_last`)."""
+        return replace(self, lasts=read_lasts(client, leagues, self.finished, self.lasts))
+
+    def last(self, league: League) -> int:
+        """A league's last week: none after it is reviewed."""
+        return last_of(self.lasts, league)
 
     def of(self, league: League) -> Self:
         """The weeks to review in one league: none after its last week."""
-        settings = league.settings
+        last = self.last(league)
         return replace(
             self,
-            finished=league_weeks(settings, self.finished),
-            weeks=league_weeks(settings, self.weeks),
+            finished=league_weeks(last, self.finished),
+            weeks=league_weeks(last, self.weeks),
         )
 
 
@@ -177,7 +260,7 @@ def review_team(
     asked, past = past.weeks, past.of(league)
     if asked and not past.weeks:
         # Only a week asked for alone can come after the league's last.
-        return TeamReview(entry, (), after_last(asked[-1], last_week(league.settings)))
+        return TeamReview(entry, (), after_last(asked[-1], past.last(league)))
     dataset, season = past.dataset, past.season
     replayed = replay_season(dataset, season, league.scoring, source=source_factory(past.source))
     projected = {
@@ -215,12 +298,14 @@ def review_team(
 def review_season(
     client: SleeperClient, user: User, lineups: Sequence[LeagueLineup], past: Past
 ) -> SeasonReview:
-    """Review the lineups the owner set in each league, each to its last week.
+    """Review the lineups the owner set in each league, each to its last week, which for a
+    league Sleeper lists as complete is read from its matchups (`review_last`).
 
     The review is headed with the weeks that count in at least one league. With none to look
     at, no team is reviewed.
     """
-    weeks = counted_weeks((entry.league for entry in lineups), past.weeks)
+    past = past.ended(client, [entry.league for entry in lineups])
+    weeks = counted_weeks((past.last(entry.league) for entry in lineups), past.weeks)
     if not weeks:
         return SeasonReview(past.season, weeks, past.source, [])
     players = client.players()

@@ -24,6 +24,7 @@ from sportstools.review.waivers import Pickup
 from sportstools.sleeper.lineup import fetch_leagues, fetch_lineups
 from sportstools.sleeper.models import League, Matchup, Transaction
 from tests.fakes import LEAGUE_ID, USER_ID, FakeSleeper, league_json
+from tests.review.builders import CUT_END, cut_each_week
 from tests.review.trade_builders import millis, transaction_json, transactions_path
 from tests.review.waiver_builders import (
     CLAIM_ID,
@@ -403,6 +404,28 @@ def test_no_week_after_the_league_s_last_is_graded(sleeper: FakeSleeper) -> None
     read = [path for path in sleeper.requests if path.startswith(f"/league/{LEAGUE_ID}/")]
     assert transactions_path(14) not in read
     assert f"/league/{LEAGUE_ID}/matchups/14" not in read
+
+
+def test_no_week_after_a_league_that_cut_a_team_each_week_ended_is_graded(
+    sleeper: FakeSleeper,
+) -> None:
+    """Sleeper lists the league as complete, and its matchups show that it was over after week
+    13: the teams it cut have players again in week 14, as Sleeper can show them once a league
+    is over. The rival is the runner-up, with players in every week."""
+    cut_each_week(sleeper, range(1, 15), keep=(1, 2), back=True)
+    late = move_json(transaction_id="610000000000000009", leg=14)
+    sleeper.routes[transactions_path(14)] = [late]
+
+    report = review(sleeper)
+
+    assert list(report.weeks) == list(range(1, 15))
+    team = report.teams[0]
+    assert team.last_week == CUT_END
+    claim, move, failed = team.moves
+    assert claim.weeks == tuple(range(3, 14))
+    assert move.weeks == tuple(range(6, 14))
+    assert failed.weeks == tuple(range(9, 14))
+    assert transactions_path(14) not in sleeper.requests
 
 
 def test_a_review_of_leagues_that_all_ended_is_headed_with_their_weeks(

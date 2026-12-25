@@ -22,7 +22,7 @@ from sportstools.review.transactions import league_transactions
 from sportstools.sleeper.lineup import fetch_leagues, fetch_lineups
 from sportstools.sleeper.models import League, Matchup, Roster
 from tests.fakes import LEAGUE_ID, RIVAL_ID, USER_ID, FakeSleeper, league_json
-from tests.review.builders import DRAFT_ID, set_draft
+from tests.review.builders import CUT_END, DRAFT_ID, cut_each_week, set_draft
 from tests.review.trade_builders import (
     DRAFT_ENDED,
     SWAP_ID,
@@ -338,6 +338,35 @@ def test_no_week_after_the_league_s_last_is_graded(sleeper: FakeSleeper) -> None
     read = [path for path in sleeper.requests if path.startswith(f"/league/{LEAGUE_ID}/")]
     assert transactions_path(14) not in read
     assert f"/league/{LEAGUE_ID}/matchups/14" not in read
+
+
+def test_no_week_after_a_league_that_cut_a_team_each_week_ended_is_graded(
+    sleeper: FakeSleeper,
+) -> None:
+    """Sleeper lists the league as complete, and its matchups show that it was over after week
+    13: the teams it cut have players again in week 14, as Sleeper can show them once a league
+    is over. The rival is the runner-up, with players in every week."""
+    cut_each_week(sleeper, range(1, 15), keep=(1, 2), back=True)
+    sleeper.routes[transactions_path(14)] = [
+        trade_json(
+            transaction_id="600000000000000009",
+            leg=14,
+            status_updated=millis(TRADE_MADE + timedelta(days=28)),
+        )
+    ]
+
+    report = review(sleeper)
+
+    # The other league counts every finished week, so the review is headed with them all.
+    assert list(report.weeks) == list(range(1, 15))
+    team = report.teams[0]
+    assert team.last_week == CUT_END
+    swap, trade = team.trades
+    assert swap.weeks == tuple(range(1, 14))
+    assert trade.weeks == (11, 12, 13)
+    (got,) = trade.got(1)
+    assert (got.started, got.rostered) == (30.0, 30.0)
+    assert transactions_path(14) not in sleeper.requests
 
 
 def test_a_review_of_leagues_that_all_ended_is_headed_with_their_weeks(
