@@ -21,6 +21,7 @@ from sportstools.waivers.targets import (
     Priority,
     Target,
     WaiverAdvice,
+    WeekGain,
     WeekOutlooks,
     expected_loss,
     find_targets,
@@ -1768,6 +1769,68 @@ def test_the_bounds_on_a_move_s_cover_shrink_with_the_weights_and_still_hold() -
         together = plain._most_together(player_id, each_alone)
         scaled_alone = shared.swap(player_id, None, pairs=False)
         assert shared._most_together(player_id, scaled_alone) == pytest.approx(0.3 * together)
+
+
+def test_the_bound_on_what_a_pickup_saves_on_two_absences_shrinks_with_the_weights() -> None:
+    """`test_where_the_flex_slots_overlap_a_pickup_s_cover_counts_two_at_a_time`'s team, where
+    Spare saves something when two players miss the same week."""
+    runner, end = player("Runner", "RB", 10.0), player("End", "TE", 10.0)
+    wide, spare = player("Wide", "WR", 5.0), player("Spare", "WR", 4.0)
+    each = [runner, end, wide, spare]
+    lineup = team_lineup([("WRRB_FLEX", runner), ("REC_FLEX", end)], [wide])
+    outlooks = weeks(each, each, each)
+
+    def bound(weights: dict[int, float] | None) -> float:
+        roster = targets_module._Roster(lineup, outlooks, BEFORE, None, weights=weights)
+        return roster._most_together("Spare", roster.swap("Spare", None, pairs=False))
+
+    plain = bound(None)
+    assert plain > 0
+    assert bound({15: 0.3, 16: 0.3, 17: 0.3}) == pytest.approx(0.3 * plain)
+
+
+def test_moves_clearly_add_more_by_the_spread_of_what_they_count() -> None:
+    """A move that adds 10 points in a week, with a spread of 10, counted at a tenth: it adds
+    1.0 with a spread of 1.0, which is as clear as 10 with 10."""
+
+    def move(weight: float) -> Target:
+        week = WeekGain(16, 10.0, "WR", 10.0, None, 100.0, weight=weight)
+        found = player("Wire", "WR", 10.0)
+        return Target(found, None, week.counted_gain, 0.84, (week,), None, None, ())
+
+    assert targets_module._clearly_more([move(1.0)], [None])
+    assert targets_module._clearly_more([move(0.1)], [None])
+    # Ten points with a spread of 100 are a coin flip.
+    many = WeekGain(16, 10.0, "WR", 10.0, None, 10_000.0)
+    assert not targets_module._clearly_more([replace(move(1.0), weeks=(many,))], [None])
+
+
+def test_a_drop_s_cost_counts_at_the_weights_as_the_total_does() -> None:
+    """`test_a_drop_that_costs_points_is_counted_in_the_gain`'s team, with this week counting
+    half: dropping Cover adds 5 now and loses 8 next week, dropping Baker adds 5 and loses 10,
+    and dropping Able adds 4, where he would have added 5 left on the bench."""
+    able, baker = player("Able", "WR", 12.0), player("Baker", "WR", 10.0)
+    cover = player("Cover", "WR", 2.0)
+    wire = player("Wire", "WR", 20.0)
+    lineup = team_lineup([("WR", able), ("WR", baker)], [cover])
+    outlooks = weeks(
+        [able, baker, cover, wire], [bye(able), next_week(baker), next_week(cover, 8.0), bye(wire)]
+    )
+
+    advice = find_targets(lineup, ["Wire"], outlooks, BEFORE, weights={15: 0.5, 16: 1.0})
+
+    assert targets(advice) == [("Wire", "Able")]
+    assert advice.targets[0].gain == pytest.approx(4.0)
+    assert advice.targets[0].reasons == (
+        (
+            "Week 15: starts at WR for a projected 20.0 points, in place of Able (+8.0). At the "
+            "50% chance your team is still in then, it counts +4.0."
+        ),
+        (
+            "Dropping Able costs your lineup 1.0 points over these weeks, which the total already "
+            "counts. Nobody costs less."
+        ),
+    )
 
 
 def test_the_moves_found_do_not_change_when_the_bounds_are_not_used(

@@ -21,6 +21,10 @@ A target is listed only when he clearly beats the bench: the move has to add poi
 the probability that it does has to be outside the coin-flip range the start/sit calls use.
 "No move" is a normal result.
 
+In a league that cuts the lowest score each week, each week after the next cut's counts at
+the chance the team is still in then (`weights`): its gain and cover times the chance, their
+variance times its square, and the lineup points the bid is set against times it too.
+
 The targets are moves that fit on the roster together. The first is the move that adds most
 to the roster as it is. Each after it is the move that adds most with the moves above it
 made: their pickups are on the bench, their drops are gone and their open roster spots are

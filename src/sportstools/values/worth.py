@@ -24,7 +24,10 @@ later weeks. A player listed questionable counts this week at his projection les
 for that status, and his later seasons go by his projection before the cut. A player on
 injured reserve, or with another status that rules him out, counts nothing in any week.
 Positions without projections, such as team defences and individual defenders, are not
-valued, and their slots are left out of the count.
+valued, and their slots are left out of the count. In a league that cuts the lowest score
+each week, each week after the next cut's counts at the chance your team is still in then,
+every player's and the replacement players' alike, so a value is what a player is worth to
+your team.
 
 In a dynasty league a player is also worth what he is expected to add in the seasons after
 this one, for as long as he is projected to play. With the age curve at his position

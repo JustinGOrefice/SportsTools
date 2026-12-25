@@ -405,10 +405,10 @@ def week_weights(survival: Survival, team: int, weeks: Iterable[int] = ()) -> di
     week before the first, as the week whose cut Sleeper has made before its own week moves
     on, is not among them, and counts in full.
     """
-    first, *later = survival.weeks
     chances = survival.alive[team]
     over = {week: 0.0 for week in weeks if week > survival.weeks[-1]}
-    return {first: 1.0, **{week: chances[week] for week in later}, **over}
+    # The chance to be in the first week is 1, as `survival_odds` gives it.
+    return {week: chances[week] for week in survival.weeks} | over
 
 
 def _still_in(counts: Sequence[int], first: float, index: int) -> float:

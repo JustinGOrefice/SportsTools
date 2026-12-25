@@ -13,16 +13,17 @@ from pathlib import Path
 
 import pytest
 
-from sportstools import cli
+from sportstools import cli, weekly
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.lineup.report import html_prose
+from sportstools.lineup.survival import Survival
 from sportstools.projections.models import Dataset
 from sportstools.projections.outlook import PlayerOutlook, Projector
 from sportstools.projections.sources import BASELINE
-from sportstools.sleeper.models import League, Player
+from sportstools.sleeper.models import League, Player, Roster
 from tests.api.builders import ReviewRecorder, make_engine, make_settings
-from tests.fakes import LEAGUE_ID, FakeSleeper, log, set_week, standard_sleeper
+from tests.fakes import LEAGUE_ID, FakeSleeper, log, roster_json, set_week, standard_sleeper
 from tests.test_cli_last_team import last_team_dataset
 from tests.test_cli_matchups import FRIDAY, RIVAL_STARTERS, SUNDAY_NIGHT, with_rival
 from tests.test_cli_survival import ROSTERS, WEEK_15, cutting_league
@@ -200,6 +201,14 @@ def test_a_trade_counts_each_team_s_weeks_at_its_own_chance(
             "at the chance their team is still in then. The figures count it."
         ),
     ]
+    # The values count your chances: Rush Carrier's 4.9 a week at 7% after week 15, not at
+    # the rival's 98% and 62%.
+    table = sides.index("  Value above a replacement player                    Value")
+    assert sides[table + 1 : table + 4] == [
+        "    Give   Rush Carrier (RB, DAL)                      +5.6",
+        "    Get    Rival Back (RB, KC)                         +4.1",
+        "    In all you give +5.6 and get +4.1, a difference of -1.5.",
+    ]
 
 
 def test_the_weights_are_the_playoffs_page_s_chances_to_still_be_in(tmp_path: Path) -> None:
@@ -261,6 +270,39 @@ def test_while_sleeper_has_yet_to_make_a_cut_every_week_counts_in_full(tmp_path:
     assert advice.weights is None
     assert values is not None
     assert values.weights is None
+
+
+def test_with_no_team_cut_yet_the_weeks_count_from_the_earliest_cut(tmp_path: Path) -> None:
+    """`test_cli_last_team`'s four teams from week 13, none cut yet, in week 16 with week 15
+    over: the count would have the first cut in week 13, but the four teams play week 16, as
+    the playoffs page has it, so the weeks count from that week's cut."""
+    sleeper = with_spare_runner(
+        cutting_league(standard_sleeper(), teams=4, start_week=13, last_chopped_leg=None)
+    )
+    set_week(sleeper, 16)
+    sleeper.routes[f"/league/{LEAGUE_ID}/matchups/16"] = []
+    recorder = ReviewRecorder(sleeper, spare_dataset())
+    recorder.now = SUNDAY_NIGHT + timedelta(days=2)
+    engine = make_engine(recorder, make_settings(tmp_path))
+
+    last = engine.playoffs(LEAGUE_ID).teams[0].last_team
+    values = engine.values(LEAGUE_ID).report.teams[0].values
+
+    assert last is not None
+    assert last.survival is not None
+    assert last.survival.weeks == (16, 17)
+    assert values is not None
+    assert values.weights == {16: 1.0, 17: last.survival.alive[last.mine][17]}
+
+
+def test_a_team_not_among_the_teams_left_has_no_weights() -> None:
+    survival = Survival((15, 16), {1: 0.5}, {1: {15: 1.0, 16: 0.5}}, None)
+    left, other = (Roster.model_validate(roster_json(roster_id=team)) for team in (1, 3))
+
+    assert weekly._weights(survival, left, (15, 16)) == {15: 1.0, 16: 0.5}
+    assert weekly._weights(survival, other, (15, 16)) is None
+    assert weekly._weights(survival, None, (15, 16)) is None
+    assert weekly._weights(None, left, (15, 16)) is None
 
 
 def counting(monkeypatch: pytest.MonkeyPatch) -> list[tuple[int, list[str]]]:

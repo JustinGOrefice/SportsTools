@@ -18,7 +18,9 @@ players against each roster's needs:
   only backup at a position costs points, and one that brings a backup adds what he saves.
 
 Both teams are valued the same way, each against its own roster, so the owner sees what the
-trade does for the other team as well.
+trade does for the other team as well. In a league that cuts the lowest score each week, each
+team's weeks after the next cut's count at its own chance to still be in then, as a waiver
+pickup's count at its team's.
 
 The players change hands as they are listed. One on a reserve or taxi list goes on the same
 list at his new team if it has room there, and on its bench if not. A player on either list

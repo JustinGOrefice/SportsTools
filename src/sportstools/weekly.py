@@ -2404,18 +2404,15 @@ def _still_in(
     the projections are not run again.
 
     None in any other league, before its draft or once Sleeper lists it as complete, in a
-    best-ball league, whose lineups Sleeper sets, once its season is over, while Sleeper has
-    yet to make a cut whose week is over (`_cut_to_make`), as the playoffs page gives no
-    chances then, and where no week after the next cut's is left to count, since every team
-    left plays that one.
+    best-ball league, whose lineups Sleeper sets, while Sleeper has yet to make a cut whose
+    week is over (`_cut_to_make`), as the playoffs page gives no chances then, and where no
+    week after the next cut's is left by week 17, as in the week the last two teams play and
+    once the season is over: every team left plays the next cut's week.
     """
     if not league.is_guillotine or league.settings.best_ball:
         return None
-    earliest = _earliest_cut(context, league)
-    found = guillotine.cuts(league, rosters, earliest=earliest)
+    found = guillotine.cuts(league, rosters, earliest=_earliest_cut(context, league))
     if found is None or not found.members or found.left < 2:  # noqa: PLR2004 - a cut needs two
-        return None
-    if why_over(league, context.week, rosters, earliest=earliest) is not None:
         return None
     if _cut_to_make(context, league, found):
         return None
