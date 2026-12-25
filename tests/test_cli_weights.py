@@ -203,7 +203,9 @@ def test_a_trade_counts_each_team_s_weeks_at_its_own_chance(
         ),
     ]
     # The values count your chances: Rush Carrier's 4.9 a week at 7% after week 15, not at
-    # the rival's 98% and 62%.
+    # the rival's 98% and 62%. So a value is what a player is worth to you, as the notes say.
+    assert "as `sportstools values` gives it: what he is worth to your team, whatever" in out
+    assert "what he is worth to any team in the league" not in out
     table = sides.index("  Value above a replacement player                    Value")
     assert sides[table + 1 : table + 4] == [
         "    Give   Rush Carrier (RB, DAL)                      +5.6",

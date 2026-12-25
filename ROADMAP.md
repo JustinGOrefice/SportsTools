@@ -1959,8 +1959,9 @@ and was tested with made-up leagues only. Each choice in it is Claude's:
   agents included, so a value is what a player is worth to your team, and the replacement
   level comes from the weighted points. A trade counts each team at its own chance: its
   lineups, the player it drops and the pickup for a spot it frees. A trade's values count
-  your chances, as `values` does. A trade's or a pickup's own effect on a team's chance to
-  survive is not counted.
+  your chances, as `values` does, and its notes say a value is what a player is worth to
+  your team, not to any team in the league, as they say elsewhere. A trade's or a pickup's
+  own effect on a team's chance to survive is not counted.
 - Each week's reason in the waiver targets and in a trade gives what the week counts for,
   where that reads differently to a tenth of a point: "At the 7% chance your team is still
   in then, it counts +0.0.", so the reasons still add up to the total. A line on cover for
