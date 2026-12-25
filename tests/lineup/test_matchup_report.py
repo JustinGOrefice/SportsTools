@@ -489,8 +489,10 @@ def test_the_chance_to_survive_with_the_start_sit_changes() -> None:
     outlook = survival(changes=(change,), recommended=better, recommended_chance=0.9)
 
     assert survival_headline(outlook)[:2] == [
-        "Chance to survive this week's cut: 81% with your lineup as set, 90% with the start/sit "
-        "changes.",
+        (
+            "Chance to survive this week's cut: 81% with your lineup as set, 90% with the "
+            "start/sit changes."
+        ),
         "Projected score: 32.0 ± 5.0 as set and 35.0 ± 5.0 with the changes.",
     ]
 
