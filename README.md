@@ -3055,6 +3055,23 @@ Projections against results, for players projected for 5 points or more
   with `--league` adds any position whose catches score another. The best-fitting spread
   gives that position's setting times the one multiple fitted on every call, since the
   calls are not fitted by position.
+- **The full-point setting on seasons it was not fitted on.** 1.03 was fitted over 2013 to
+  2026, which holds the seasons that would test it. A script replays those seasons with the
+  backtest's code, the usage model and a full point for each reception, fits the setting on
+  the 2013 to 2019 calls alone, and grades the calls from 2020 on at that fit, at 0.99 and
+  at 1.03. It reads nflverse's statistics, no league of yours, and prints only totals:
+
+  ```bash
+  uv run python scripts/full_point_spread.py                  # fitted on 2013 to 2019, graded on 2020 to the last season
+  uv run python scripts/full_point_spread.py --fit-last 2016 --leagues 5
+  ```
+
+  For each setting it prints the log loss, the Brier score, and what the calls stated
+  against how often they were right, with the backtest's verdict, then each setting's log
+  loss less 0.99's with its 95% margin, counting each week as one unit. Its run of
+  2026-12-25, with 20 leagues a week and seed 1, found that neither the fit, 1.04, nor 1.03
+  did better than 0.99 on 2020 to 2026 by more than the margin. The setting is 1.03 until
+  the owner decides what it should be (ROADMAP.md, Phase 7).
 - **Weeks 1 to 3.** Every spread is measured on weeks 4 and later, including the spreads
   of weeks 1 to 3, whose projections rest on few or none of the season's games. A script
   checks them against the later weeks on past seasons, with the backtest's code. It reads
