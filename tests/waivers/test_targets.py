@@ -1691,6 +1691,33 @@ def test_a_week_that_counts_for_nothing_adds_nothing() -> None:
     )
 
 
+def test_a_pickup_who_would_only_sit_adds_nothing_through_a_week_that_counts_nothing() -> None:
+    """`test_a_pickup_who_would_only_sit_is_worth_his_cover_for_a_starter_who_misses`'s team,
+    with week 17 counting nothing, as a week no team left plays: Starter missing it adds
+    nothing, so the chance that the move adds points is week 16's alone."""
+    starter, spare = player("Starter", "RB", 10.0), player("Spare", "RB", 6.0)
+    each = [starter, spare]
+
+    def chance(weights: dict[int, float]) -> float:
+        advice = find_targets(
+            one_back_team(starter),
+            ["Spare"],
+            weeks(each, each, each),
+            BEFORE,
+            open_spots=1,
+            weights=weights,
+        )
+        assert targets(advice) == [("Spare", None)]
+        return advice.targets[0].chance
+
+    beats = chance_to_outscore(6.0, 5.0, 0.0, 0.0)
+    assert chance({17: 0.0}) == pytest.approx(0.055 * beats)
+    # A week that counts for something still counts its chance in full.
+    assert chance({16: 0.5, 17: 0.2}) == pytest.approx(
+        1 - (1 - 0.055 * beats) * (1 - 0.087 * beats)
+    )
+
+
 def test_a_free_agent_who_adds_only_in_a_week_that_counts_nothing_is_not_a_target() -> None:
     starter, scrub = player("Starter", "WR", 12.0), player("Scrub", "WR", 1.0)
     cover = player("Cover", "WR", 10.0)

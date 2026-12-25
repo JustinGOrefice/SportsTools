@@ -706,9 +706,17 @@ def _only_cover(weeks: Iterable[WeekGain]) -> bool:
 
 def _any_miss(weeks: Iterable[WeekGain]) -> float:
     """The chance that the move adds points in some week through a starter who misses,
-    each absence taken alone."""
+    each absence taken alone.
+
+    A week that counts for nothing, as one no team left plays in a league that cuts a team
+    each week, adds nothing whoever misses it, so its absences are left out. Any other week's
+    weight leaves its chance as it is, as a weight shared by every week leaves the chance of
+    any other move: what the move adds there still counts for something.
+    """
     none = 1.0
     for week in weeks:
+        if week.weight <= 0:
+            continue
         for chance in week.misses:
             none *= 1.0 - chance
     return 1.0 - none
