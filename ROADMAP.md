@@ -1590,12 +1590,13 @@ Claude's choice:
   trades and the waiver moves. They read no matchup or transaction Sleeper lists under a later
   week, so a claim Sleeper lists after the last week is not among the league's claims. Until
   then they graded every finished NFL week, week 18 and the weeks after a league's playoffs
-  among them, in a league whose playoffs end in week 16 or earlier too. A review is headed with
-  the weeks that count in at least one league, and in the draft, trade and waiver reviews a
-  league whose last week comes before the review's last says from when nothing is graded in
-  it. `review --week` and the Review page say
-  why a week after a league's last has nothing to review, and the page lists a league's weeks
-  only up to its last.
+  among them, in a league whose playoffs end in week 16 or earlier too. A claim settled after
+  a league's last game and listed under its last week still counted until a later fix the
+  same day, below. A review is headed with the weeks that count in at least one league, and
+  in the draft, trade and waiver reviews a league whose last week comes before the review's
+  last says from when nothing is graded in it. `review --week` and the Review page say why a
+  week after a league's last has nothing to review, and the page lists a league's weeks only
+  up to its last.
 - Left as they were: a dynasty league's values after its last week, which go on counting the
   NFL's games to week 17, as the owner chose on 2026-12-24 ("Decisions"); the NFL's weeks that
   the backtests and the week-1 history read; a league whose settings put its final in week 18,
@@ -1646,6 +1647,47 @@ Claude's but the one the owner made for a dynasty league:
   side has a `matchup_id`. The rosters call now lists players for the winner alone in both.
   Their settings give 0 as the week the playoffs start, a `type` of 3 and a `last_chopped_leg`
   of 15. Sleeper's documentation describes neither, and the tool reads neither for this.
+
+A claim settled after a league's last game still counted in the waiver review when Sleeper
+listed it under the league's last week, among the league's claims and the owner's moves, until
+that too was fixed on 2026-12-25
+([#296](https://github.com/JustinGOrefice/SportsTools/issues/296)). In a made-up league whose
+last week is week 9, the run settled on the Wednesday after week 9's games took the count of
+claims from 2 to 4 and their median from $25 to $47.50. How it was fixed was Claude's choice:
+
+- The review leaves out every claim and free-agent move, complete or failed, that went through
+  or failed once the last game of the league's last week had kicked off, whatever week Sleeper
+  lists it under. Its time is Sleeper's `status_updated`, or `created` without one, and the
+  kickoffs are those of nflverse's schedule, which the review already reads (`season_close` in
+  `review/waiver_review.py`, `settled_before` in `review/transactions.py`). Nothing a move adds
+  once that game has kicked off can play in the league. A move at the kickoff itself is left
+  out too, as a week counts for a move only when its first game kicked off after it. The
+  league's last week is the one the reviews read, so in a league Sleeper lists as complete
+  before its last week it is the week its matchups show it ended in (#291, above).
+- Kept as before: a claim or move Sleeper gives no time, every one when the schedule gives no
+  time for the last week's games, every move made before the last game, such as a pickup on
+  the Sunday of a final that ends on Monday night, and every trade. No week after the league's
+  last is read: the read of the week after it, taken out the same day because it counted the
+  run settled after the final, is not brought back.
+- A move left out is left out of everything the review counts and grades, so a pickup the
+  owner dropped after the final counts his weeks on the roster up to the league's last. It is
+  still read for who was free, since the rosters Sleeper shows for the last week can show what
+  it added: a player it added was free until then, not on another team's IR or taxi squad all
+  season.
+- A move made once the league's last week was under way has no week left to be graded on. Once
+  that week has finished the review says "This league had no week left after it, so there is
+  nothing to grade.", and "after any of them" for a team none of whose moves has a week, where
+  it said that no week had finished since. The trade review still says that of a trade made
+  then.
+- This rests on how Sleeper was seen to list claims. Its documentation says only that the
+  round of the transactions call is "The week you want to pull from" and that `leg` is, "in
+  football, this is the week". Claude's second review of #289 read Sleeper's answers as listing
+  a claim under the week it was made in, so the run settled after a league's last game is
+  listed partly under its last week and partly under the week after. Applying to the review
+  what Sleeper's help page "Waivers for the offseason" says, that a move made after the
+  championship does not carry over, is Claude's reading too. The owner chose on 2026-12-24 to
+  follow Sleeper's rules for the offseason in `waivers` once a dynasty league's championship is
+  over ("Decisions"), which this does not change.
 
 The Settings page's own install button did not show that evening, though Chrome offered the
 install from the address bar ([#69](https://github.com/JustinGOrefice/SportsTools/issues/69)).
@@ -5089,7 +5131,12 @@ points a pickup adds and the budgets left.
 Since 2026-12-25 no review grades a week after a league's last, the last week of its playoffs or
 week 17 where its settings do not say, so week 18 is graded in no league whose playoffs end
 before it, and a claim listed after the last week is not among the league's. Until then the
-reviews graded every finished NFL week. Phase 4 records it under the end of the season.
+reviews graded every finished NFL week. From the same day a claim settled once the last game
+of a league's last week had kicked off is not among the league's claims or the owner's moves
+either, whatever week Sleeper lists it under
+([#296](https://github.com/JustinGOrefice/SportsTools/issues/296)). That rests on Sleeper's
+answers having been seen to list a claim under the week it was made in, since its
+documentation does not say. Phase 4 records both under the end of the season.
 
 A further feature, asked for by the owner on 2026-12-11 and built on 2026-12-24, as the next
 part records:
