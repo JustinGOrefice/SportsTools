@@ -43,9 +43,10 @@ NO_OFFSEASON_ADDS = 0
 # bracket as it was drawn.
 RESEEDED = 1
 
-# What Sleeper's season type says before, during and after the regular season. Between
-# seasons it says another word, "off". Its week is a week of the regular season only during
-# it: before it counts the preseason's own weeks, and what it is after is not documented.
+# What Sleeper's season type says before, during and after the regular season, the three its
+# documentation lists. What it says between seasons, and how its week counts in the
+# preseason, are not documented, and no answer of Sleeper's has shown either yet. Its week is
+# read as a week of the regular season only during it.
 PRESEASON = "pre"
 REGULAR_SEASON = "regular"
 POSTSEASON = "post"

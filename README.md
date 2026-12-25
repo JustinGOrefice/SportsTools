@@ -80,10 +80,18 @@ They look at week 1 of the next season once Sleeper's leagues have moved on to i
 schedule is out and you have a league in it. From when Sleeper's leagues have moved on until
 you have one in the new season, `leagues`, `lineup` and `review` say that you have none in it:
 `--season 2026` shows the last one. The commands tell this from the season type Sleeper gives,
-not from its week number, which counts the preseason's own weeks in August and could be any
+not from its week number, which may count the preseason's own weeks in August and could be any
 number after week 18. A dynasty league's `values` and `trade` go on in place of this answer,
 and count [the seasons to come](#between-seasons). So does its `waivers`, which says when
 [moves open again](#waivers).
+
+Sleeper's documentation lists three season types, pre, regular and post. The commands read any
+other type through the schedule, so any other word Sleeper uses between seasons gets the same
+answer. They do take it that Sleeper says regular, with a week from 1 to 18, only from the
+regular season's week 1 until it leaves week 18, pre only while the next season, its own or its
+leagues', has its schedule out and has yet to begin, and post only while the season it gives is
+the one just played. The player-list watch takes the word between seasons to be "off". Neither
+that word nor how its week counts in the preseason is documented or has been seen yet.
 
 ## Sleeper
 
@@ -175,7 +183,9 @@ uv run sportstools start-sit --source baseline
 - **Blend.** The result is four parts model to one part baseline. Kickers, and the
   statistics the model leaves alone, such as fumbles, keep the baseline's figures.
 - **What it leaves out.** A questionable player's teammates get nothing from him. It does
-  not use player prop lines, which need a paid odds plan.
+  not use player prop lines. The free odds plan returns the current ones, one game at a
+  time, but checking them against past seasons needs past prop lines, which are on paid
+  plans only and start in May 2023.
 
 Its settings were fitted on the 2013 to 2019 seasons and on no later one. On the 2020 to
 2026 seasons it missed by less than the baseline and its lineups scored more, which is why
@@ -623,7 +633,8 @@ Sleeper's player list was fetched at Sun Dec 20, 11:40 AM EST. Next fetch at Mon
   fetch the list as they did before.
 - When Sleeper cannot give the list, it tries again 5 minutes later, three times, the last at
   11:55, before the alerts' check, and then every 30 minutes. While Sleeper says it is the
-  offseason, it fetches nothing, and asks again each day at 11:40.
+  offseason (taken to be the season type "off", which its documentation does not list), it
+  fetches nothing, and asks again each day at 11:40.
 - It keeps the list as Sleeper sent it, checked but not read into players, so it takes
   little memory.
 - Whether Sleeper's list shows the inactives by 11:40 has not been checked yet.
@@ -1146,16 +1157,19 @@ Synthetic League (2026), week 15: Synthetic Squad
   help pages say it settles the claimed players from the highest bid down, and that a
   claim is invalid when you do not have enough budget for it. So a move lower in the
   list that bids more than one above it is settled first. In the league's last week
-  of playoffs a bid can be all of it, in a dynasty league too, because Sleeper resets the
-  budget each season and what is left after that week is worth nothing. A bid over half
-  says why. A bid is never more than a dollar over the most any other team with players
-  and a manager has left, teams out of the playoffs included, since they can still claim,
-  and then it says so: "No other team with players and a manager has more than $5 left."
-  A team Sleeper shows without players, as it does one knocked out of a league that drops
-  a team each week, is not counted, and neither is a team nobody manages, with no owner
-  and no co-owner, since it cannot bid. Each team's budget left is the league's budget
-  less what Sleeper says the team has used. The bid knows nothing about the seasons after
-  this one.
+  of playoffs a bid can be all of it, in a dynasty league too, because the budget is taken
+  to start again each season, so what is left after that week is worth nothing. Sleeper's
+  help pages say that it neither resets a budget nor rolls it over between seasons on its
+  own, and that the commissioner resets it. The owner said on 2026-12-21 that their dynasty
+  league's budget resets each season. That any other league's does is taken as given, and
+  has not been checked. A bid over half says why. A bid is never more than a dollar over
+  the most any other team with players and a manager has left, teams out of the playoffs
+  included, since they can still claim, and then it says so: "No other team with players
+  and a manager has more than $5 left." A team Sleeper shows without players, as it does
+  one knocked out of a league that drops a team each week, is not counted, and neither is
+  a team nobody manages, with no owner and no co-owner, since it cannot bid. Each team's
+  budget left is the league's budget less what Sleeper says the team has used. The bid
+  knows nothing about the seasons after this one.
 - **This season's claims in the league.** `waivers` reads the league's transactions from
   week 1 to this week, as [`review waivers`](#waiver-moves) does, and each bid's line says
   how it compares with the claims that went through and that another team also bid on: "Of
@@ -1471,9 +1485,10 @@ Everlasting League (2027): Synthetic Squad
 
 This season's value goes as the league's last week ends. The later values can move then too: that
 week's games are counted, and its opponent, betting line and injured teammates are no longer in a
-player's points a game. They move again at the next season's week 1: week 18's games count again
-from then on, and everyone is a year older. Naming a week or a season with `--week` or `--season`
-gets the answer the other commands give.
+player's points a game. In a league whose playoffs end before week 17, they move again as each
+week after that ends, up to week 17, since its games are counted too. They move again at the
+next season's week 1: week 18's games count again from then on, and everyone is a year older.
+Naming a week or a season with `--week` or `--season` gets the answer the other commands give.
 
 ### Rookie picks in a dynasty league
 
