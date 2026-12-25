@@ -89,9 +89,9 @@ def last_week(settings: LeagueSettings) -> int:
     return last_playoff_week(settings) or FINAL_WEEK
 
 
-def league_weeks(settings: LeagueSettings, weeks: Iterable[int]) -> list[int]:
-    """The weeks of `weeks` that count in a league: none after its last week."""
-    last = last_week(settings)
+def league_weeks(last: int, weeks: Iterable[int]) -> list[int]:
+    """The weeks of `weeks` that count in a league whose last week is `last`, as `last_week`
+    gives it or a review reads it: none after it."""
     return [week for week in weeks if week <= last]
 
 

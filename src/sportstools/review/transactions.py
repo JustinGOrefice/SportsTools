@@ -6,9 +6,10 @@ it, from the first week to the last finished one.
 """
 
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 
 from sportstools.sleeper import SleeperClient
-from sportstools.sleeper.models import League, Transaction
+from sportstools.sleeper.models import FREE_AGENT, WAIVER, League, Transaction
 
 
 def _order(transaction: Transaction) -> tuple[float, int]:
@@ -34,6 +35,29 @@ def league_transactions(
                 kept.append(transaction)
         listed[week] = kept
     return listed
+
+
+def settled_before(
+    listed: Mapping[int, Sequence[Transaction]], moment: datetime | None
+) -> dict[int, list[Transaction]]:
+    """The transactions, by week, without the waiver claims and free-agent moves, complete
+    or failed, that went through or failed once `moment` had come, whatever week Sleeper
+    lists them under.
+
+    A claim or move Sleeper gives no time is kept, as is every trade, and every transaction
+    when `moment` is None.
+    """
+    return {
+        week: [
+            transaction
+            for transaction in transactions
+            if moment is None
+            or transaction.type not in (WAIVER, FREE_AGENT)
+            or transaction.made is None
+            or transaction.made < moment
+        ]
+        for week, transactions in listed.items()
+    }
 
 
 def later(transaction: Transaction, than: Transaction) -> bool:

@@ -94,6 +94,24 @@ def test_the_heading_says_what_when_and_for_how_much() -> None:
     )
 
 
+def test_a_move_once_the_league_s_last_week_was_under_way_had_no_week_left() -> None:
+    late = move(kind="free_agent", week=13, bid=None, weeks=(), season_over=True)
+
+    assert heading(late, 1, NAMES) == (
+        "Week 13 free-agent move. This league had no week left after it, so there is nothing "
+        "to grade."
+    )
+    # A team the league put out says that first.
+    assert heading(move(weeks=(), out_after=5, season_over=True), 1, NAMES) == (
+        "Week 6 waiver claim for $15. Your team was out of the league after week 5, so there is "
+        "nothing to grade it on."
+    )
+    # A move graded on a week is graded as before.
+    assert heading(move(season_over=True), 1, NAMES) == (
+        "Week 6 waiver claim for $15, graded on weeks 6 to 14."
+    )
+
+
 def test_the_heading_of_a_failed_claim() -> None:
     failed = move(failed=True, bid=30, winning_bid=35, winner=2, notes="Another team bid more.")
 
@@ -256,6 +274,13 @@ def test_moves_with_nothing_to_grade() -> None:
     assert summary_lines(summary(graded=0, failed=0, spent=0), out_after=4)[1] == (
         "Your team was out of the league after week 4, so there is nothing to grade them on."
     )
+    assert summary_lines(summary(graded=0, failed=0), season_over=True)[1] == (
+        "This league had no week left after any of them, so there is nothing to grade."
+    )
+    ended = summary_lines(summary(graded=0, failed=0), out_after=4, season_over=True)
+    assert ended[1] == (
+        "Your team was out of the league after week 4, so there is nothing to grade them on."
+    )
 
 
 def test_the_pickups_with_the_results_in_hand() -> None:
@@ -332,6 +357,29 @@ def test_a_league_whose_last_week_came_first_says_from_when_nothing_is_graded() 
     (team,) = waivers_layout(report).teams
     assert team.summary[-1] == (
         "This league's last week was week 13, so nothing after it is graded here."
+    )
+
+
+def test_a_league_whose_last_week_has_finished_says_no_week_was_left() -> None:
+    late = move(BACK, week=13, weeks=(), season_over=True)
+    ungraded = summary(moves=1, adds=1, drops=0, graded=0, failed=0)
+    mine = TeamWaivers(entry(), 1, (late,), NAMES, ungraded, last_week=13, season_over=True)
+    report = WaiversReview(2026, list(range(1, 15)), [mine])
+
+    text = render_text(report)
+
+    no_week = "This league had no week left after any of them, so there is nothing to grade."
+    assert f"\n  {no_week}\n  This league's last week was week 13" in text
+    assert (
+        "\n  Week 13 waiver claim for $15. This league had no week left after it, so there is "
+        "nothing to grade.\n"
+    ) in text
+    assert "No week has finished" not in text
+    (team,) = waivers_layout(report).teams
+    assert team.summary[1] == no_week
+    assert team.sections[0].heading == (
+        "Week 13 waiver claim for $15. This league had no week left after it, so there is "
+        "nothing to grade."
     )
 
 

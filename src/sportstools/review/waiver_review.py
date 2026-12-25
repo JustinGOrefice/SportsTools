@@ -9,13 +9,22 @@ later week he is listed again, with no claim or free-agent move putting him ther
 nflverse's statistics give what a player scored wherever he played, under the league's
 own rules. The transactions list the other teams' claims too, so a league with a waiver
 budget also shows what each of its claims went for. No week after a league's last counts in
-it, and no move or claim Sleeper lists under one.
+it, and no move or claim Sleeper lists under one. In a league Sleeper lists as complete its
+last week is read from its matchups (`review_last`).
+
+A claim or free-agent move that went through or failed once the last game of the league's
+last week had kicked off, by nflverse's schedule, does not count either, whatever week
+Sleeper lists it under (`season_close`): nothing it added could play in the league.
+Sleeper's documentation does not say under which week it lists a claim. Its answers were
+seen to list a claim under the week it was made in, so the run of claims settled after a
+league's last game is listed in part under the league's last week.
 
 The command line calls this, and the web service can call the same function.
 """
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from datetime import datetime
 
 from sportstools.review.claims import WonClaim, winning_claim, won_claims
 from sportstools.review.draft import Outcome
@@ -30,7 +39,13 @@ from sportstools.review.trade_review import (
     team_names,
     weeks_in_play,
 )
-from sportstools.review.transactions import involving, later, league_transactions, let_go
+from sportstools.review.transactions import (
+    involving,
+    later,
+    league_transactions,
+    let_go,
+    settled_before,
+)
 from sportstools.review.waivers import Dropped, Move, Pickup, WaiversSummary, summarize
 from sportstools.sleeper import SleeperClient
 from sportstools.sleeper.lineup import LeagueLineup, find_roster
@@ -60,6 +75,9 @@ class TeamWaivers:
     # The league's last week, when the review grades later weeks in another league. Nothing
     # after it is graded here.
     last_week: int | None = None
+    # Whether the league's last week has finished, so that a move made once it was under way
+    # had no week left in the league to be graded on.
+    season_over: bool = False
 
 
 @dataclass(frozen=True)
@@ -136,14 +154,40 @@ class LeagueContext:
     players: Mapping[str, Player]
     results: Results
     lineups: LeagueWeeks
+    # The transactions the review counts, by the week Sleeper lists them under.
     listed: Mapping[int, Sequence[Transaction]]
     # The league's claims that went through with a bid, by transaction id.
     claims: Mapping[str, WonClaim]
+    # Every transaction Sleeper lists under the weeks read, those settled after the league's
+    # last game among them. The rosters Sleeper shows for a week can show them, so who was
+    # free is read with all of them.
+    shown: Mapping[int, Sequence[Transaction]]
 
     @property
     def out_after(self) -> int | None:
         """The last week the owner's team was in, when the league then put it out."""
         return self.lineups.last_week(self.roster_id)
+
+    @property
+    def season_over(self) -> bool:
+        """Whether the league's last week has finished, so that a move made once it was under
+        way had no week left in the league to be graded on."""
+        return self.results.last(self.league) in self.results.weeks
+
+
+def season_close(results: Results, league: League) -> datetime | None:
+    """When the last game of a league's last week kicked off, from the schedule: from then on
+    nothing a move adds can play in the league. None when the schedule gives none of that
+    week's games a time."""
+    last = results.last(league)
+    return max(
+        (
+            game.kickoff
+            for game in results.dataset.schedule.games
+            if game.season == results.season and game.week == last and game.kickoff is not None
+        ),
+        default=None,
+    )
 
 
 def free_agents_when(
@@ -158,14 +202,15 @@ def free_agents_when(
     or taxi lists, whom the week's lists leave out. The matchups show the rosters once the
     week's moves were made, so the players this move dropped count as free and the ones it
     added do not, and the moves that went through later in the week are undone: what they
-    added was still free, and what they dropped was still on a roster.
+    added was still free, and what they dropped was still on a roster. Those moves include the
+    ones settled after the league's last game, which the review does not count.
     """
     on_rosters = rostered_in(context.lineups, week)
     if on_rosters is None:
         return None
-    stashed = stashed_in(context.lineups, context.listed, week)
+    stashed = stashed_in(context.lineups, context.shown, week)
     free = (frozenset(outcomes) - on_rosters - stashed) | frozenset(transaction.drops)
-    for other in context.listed.get(week, ()):
+    for other in context.shown.get(week, ()):
         if other.is_completed_move and later(other, transaction):
             free = (free | frozenset(other.adds)) - frozenset(other.drops)
     return free
@@ -217,6 +262,7 @@ def grade_move(transaction: Transaction, context: LeagueContext) -> Move:
         winner=winner.roster_ids[0] if winner and winner.roster_ids else None,
         claim=context.claims.get(transaction.transaction_id),
         out_after=out_after,
+        season_over=context.season_over,
     )
 
 
@@ -230,16 +276,20 @@ def review_team(
     """The owner's waiver claims and free-agent moves in one league, and what its claims cost,
     graded on the weeks of `results` to the league's last.
 
-    A league whose teams made claims with a bid is reviewed without a move of the owner's.
+    No claim or free-agent move that went through or failed once the last game of the
+    league's last week had kicked off counts (`season_close`), though who was free in a week
+    is still read with it. A league whose teams made claims with a bid is reviewed without a
+    move of the owner's.
     """
     league = entry.league
-    ended = ended_before(league, results.weeks)
+    ended = ended_before(results.last(league), results.weeks)
     results = results.of(league)
     rosters = client.rosters(league.league_id)
     roster = find_roster(rosters, user.user_id)
     if entry.lineup is None or roster is None:
         return TeamWaivers(entry, skipped=NO_TEAM)
-    listed = league_transactions(client, league, results.weeks)
+    shown = league_transactions(client, league, results.weeks)
+    listed = settled_before(shown, season_close(results, league))
     found = [
         transaction
         for transaction in involving(listed, roster.roster_id)
@@ -263,7 +313,9 @@ def review_team(
         league, {week: client.matchups(league.league_id, week) for week in results.weeks}
     )
     by_id = {claim.transaction_id: claim for claim in claims}
-    context = LeagueContext(league, roster.roster_id, players, results, lineups, listed, by_id)
+    context = LeagueContext(
+        league, roster.roster_id, players, results, lineups, listed, by_id, shown
+    )
     moves = tuple(grade_move(transaction, context) for transaction in found)
     return TeamWaivers(
         entry,
@@ -274,6 +326,7 @@ def review_team(
         claims,
         out_after=context.out_after,
         last_week=ended,
+        season_over=context.season_over,
     )
 
 
@@ -282,10 +335,12 @@ def review_waivers(
 ) -> WaiversReview:
     """Review the players the owner's team picked up and dropped in each league.
 
-    Each league's are graded to its last week, and the review is headed with the weeks that
-    count in at least one league. With no finished week to grade them on, no move is reviewed.
+    Each league's are graded to its last week, which for a league Sleeper lists as complete is
+    read from its matchups, and the review is headed with the weeks that count in at least one
+    league. With no finished week to grade them on, no move is reviewed.
     """
-    results = results.counted(entry.league for entry in lineups)
+    leagues = [entry.league for entry in lineups]
+    results = results.ended(client, leagues).counted(leagues)
     if not results.weeks:
         return WaiversReview(results.season, results.weeks, [])
     players = client.players()

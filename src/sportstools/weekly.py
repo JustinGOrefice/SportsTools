@@ -21,6 +21,7 @@ from sportstools.lineup.alerts import (
     league_over,
     no_game,
     team_alerts,
+    why_over,
 )
 from sportstools.lineup.best_ball import best_ball, pool
 from sportstools.lineup.freshness import DEFAULT_STATUS_MAX_AGE, DataAge
@@ -85,7 +86,6 @@ from sportstools.sleeper.lineup import (
 from sportstools.sleeper.models import (
     DYNASTY_LEAGUE_TYPE,
     EMPTY_SLOT,
-    LEAGUE_COMPLETE,
     NO_OFFSEASON_ADDS,
     POSTSEASON,
     PRESEASON,
@@ -543,13 +543,9 @@ def renewals(context: Week, lineups: Sequence[LeagueLineup]) -> list[LeagueLineu
 
 
 def _championship_over(context: Week, league: League) -> str | None:
-    """That a league's championship is over, once its last week is, as `_ended` reads it, or
-    Sleeper lists its season as complete. None while it is not."""
-    if _ended(context, league) is not None:
-        return league_over(league.settings)
-    if league.status == LEAGUE_COMPLETE:
-        return "This league's season is over: Sleeper lists it as complete."
-    return None
+    """That a league's championship is over, once its season is, as `_why_ended` reads it.
+    None while it is not."""
+    return _why_ended(context, league)
 
 
 @dataclass(frozen=True)
@@ -795,12 +791,21 @@ def _with_drafted(
     return with_drafted(values, drafted, outlooks)
 
 
+def _why_ended(context: Week, league: League) -> str | None:
+    """Why none of the season's weeks is left to count in a league: the regular season is
+    over, the league's last week is, that of its playoffs or week 17 where its settings do not
+    say when they end, as in a league without playoffs, or Sleeper lists the league as complete,
+    which can come before that week (`why_over`). None while one is left, so that week 18
+    counts in no league whose settings do not put its playoffs in it."""
+    if context.over:
+        return league_over(league.settings)
+    return why_over(league, context.week)
+
+
 def _ended(context: Week, league: League) -> Ended | None:
-    """The season, when none of its weeks is left to count in a league: the regular season is
-    over, or the league's last week is, that of its playoffs or week 17 where its settings do
-    not say when they end, as in a league without playoffs. None while one is left, so that
-    week 18 counts in no league whose settings do not put its playoffs in it."""
-    if context.over or context.week > last_week(league.settings):
+    """The season, when none of its weeks is left to count in a league, as `_why_ended`
+    reads it. None while one is left."""
+    if _why_ended(context, league) is not None:
         return Ended(context.season, context.week)
     return None
 
@@ -808,9 +813,10 @@ def _ended(context: Week, league: League) -> Ended | None:
 def _nothing_left(context: Week, league: League) -> str | None:
     """Why a league has nothing to count: its season is over, and it is no dynasty league,
     whose players are worth something in the seasons after it. None when it has."""
-    if is_dynasty(league) or _ended(context, league) is None:
+    over = _why_ended(context, league)
+    if is_dynasty(league) or over is None:
         return None
-    return f"{league_over(league.settings)} Only a dynasty league counts the seasons after it."
+    return f"{over} Only a dynasty league counts the seasons after it."
 
 
 def _later_values(
@@ -1527,8 +1533,9 @@ def team_matchup(  # noqa: PLR0911 - one return for each reason there is no chan
     kicked_off = _all_kicked_off(context)
     # A week whose every game has kicked off is left to Sleeper, unless a round needs it.
     to_skip = kicked_off and not locked
-    # A league without playoffs is never in them, and its season is over after its last week.
-    over = context.week > last_week(league.settings)
+    # A league without playoffs is never in them, and its season is over after its last week,
+    # or once Sleeper lists it as complete.
+    over = why_over(league, context.week) is not None
     if to_skip and not in_playoffs(league, context.week) and not over:
         # Before the playoffs no lineup is idle by start/sit's rule and no round lasts two
         # weeks, so nothing more is read.

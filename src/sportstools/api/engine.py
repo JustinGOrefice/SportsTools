@@ -77,7 +77,6 @@ from sportstools.config import Settings
 from sportstools.exposure.tally import Exposure
 from sportstools.lineup.alerts import AlertReport
 from sportstools.lineup.matchup_report import MatchupReport
-from sportstools.lineup.playoffs import last_week
 from sportstools.lineup.playoffs_report import PlayoffsReport
 from sportstools.lineup.report import Report
 from sportstools.odds import KeptPrices, OddsNotKeptError, OddsSource, TheOddsApiClient
@@ -624,7 +623,8 @@ class Engine:
         It is what `sportstools review` prints for that league, for the season asked for or
         the current one. Only the league reviewed is read: the season's first one, unless
         `league_id` names another of the user's leagues in it. Its weeks to choose from end
-        with its last week, after which none counts.
+        with its last week, after which none counts: in a league Sleeper lists as complete,
+        the week its matchups show it ended in, where they show one.
         """
         username = self._username()
         with self._lock, self._clients(refresh) as client:
@@ -634,6 +634,7 @@ class Engine:
             league = next((found for found in leagues if found.league_id == league_id), leagues[0])
             source = self.settings.projection_source
             past = past_weeks(self._projector(year).dataset, year, source, week)
+            past = past.ended(client, [league])
             own = past.of(league)
             empty = SeasonReview(year, own.weeks, source, [])
             finished = list(own.finished)
@@ -644,7 +645,7 @@ class Engine:
                 message = sentence(review_report.not_finished(year, week))
                 return LineupsReview(empty, seasons, finished, week, leagues, league, message)
             if week is not None and not own.weeks:
-                message = after_last(week, last_week(league.settings))
+                message = after_last(week, past.last(league))
                 return LineupsReview(empty, seasons, finished, week, leagues, league, message)
             lineups = fetch_lineups(client, user, [league])
             return LineupsReview(

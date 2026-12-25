@@ -192,7 +192,7 @@ def _waiver_team(team: TeamWaivers) -> TeamLayout:
     return TeamLayout(
         team.entry,
         None,
-        waiver_report.team_lines(summary, team.out_after, team.last_week),
+        waiver_report.team_lines(summary, team.out_after, team.last_week, team.season_over),
         [
             *_claims_sections(team, roster),
             *(_move_section(move, roster, team) for move in team.moves),

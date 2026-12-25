@@ -99,6 +99,9 @@ class Move:
     # The last week the owner's team was in, when the league then put it out. The weeks
     # after it are not graded.
     out_after: int | None = None
+    # Whether the league's last week has finished, so that a move made once it was under way
+    # had no week left in the league to be graded on.
+    season_over: bool = False
 
     @property
     def is_claim(self) -> bool:

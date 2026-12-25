@@ -42,7 +42,9 @@ from tests.offseason import (
     REDRAFT,
     RENEWED_ID,
     WEEK_1_2027,
+    WEEK_16,
     WEEK_18,
+    complete_early,
     dynasty_sleeper,
     hold_draft,
     keeper_sleeper,
@@ -293,6 +295,48 @@ def test_in_week_18_the_week_is_there_and_the_leagues_have_ended(tmp_path: Path)
     assert redraft["skipped"] == REDRAFT_OVER
     assert (trade["trade"], trade["teams"], trade["counted"]) == (None, [], None)
     assert trade["refused"] == REDRAFT_OVER
+
+
+COMPLETE = "This league's season is over: Sleeper lists it as complete."
+
+
+def test_every_tab_of_a_league_sleeper_lists_as_complete_early_says_it_is_over(
+    tmp_path: Path,
+) -> None:
+    """In week 16, a week before week 17, the last of a league without playoffs by its
+    settings: on the week the page shows, and on the week picked there. A dynasty league counts
+    only the seasons to come, and the other league nothing."""
+    service = Service(tmp_path, WEEK_16, season_dataset(15))
+    service.recorder.now = FIRST_GAME + timedelta(weeks=15, days=-3)
+    complete_early(service.sleeper)
+    # The rival in the league of one season starts only his own player, as Sleeper lists
+    # them, so that a trade there could be counted if the league were not over.
+    service.sleeper.routes[f"/league/{OTHER_LEAGUE_ID}/rosters"][1] |= {"starters": ["201"]}
+    # The alerts read the week's matchups, which Sleeper answers with an empty list here.
+    for league_id in (LEAGUE_ID, OTHER_LEAGUE_ID):
+        for week in (16, 17):
+            service.sleeper.routes[f"/league/{league_id}/matchups/{week}"] = []
+
+    team = service.get("/api/overview")["teams"][0]
+    dynasty = service.get(values_path())
+    redraft = service.get(values_path(OTHER_LEAGUE_ID))
+    trade = service.get(trade_path(OTHER_LEAGUE_ID), **RUSH_FOR_WIRE)
+    offer = service.get(trade_path(), **RUSH_FOR_WIRE)
+
+    assert (team["summary"], team["skipped"], team["alerts"]) == (None, COMPLETE, 0)
+    for league_id in (LEAGUE_ID, OTHER_LEAGUE_ID):
+        for week in ({}, {"week": 17}):
+            lineup = service.get(f"/api/leagues/{league_id}/lineup", **week)
+            matchup = service.get(f"/api/leagues/{league_id}/matchup", **week)
+            assert (lineup["lineup"], lineup["skipped"]) == (None, COMPLETE)
+            assert (matchup["matchup"], matchup["skipped"]) == (None, COMPLETE)
+    alerts = service.get("/api/alerts")["teams"]
+    assert [found["remark"] for found in alerts] == [COMPLETE, COMPLETE]
+    assert "Values for the seasons from 2027 on" in dynasty["values"]["lead"][0]
+    assert offer["trade"] is not None
+    nothing = f"{COMPLETE} Only a dynasty league counts the seasons after it."
+    assert (redraft["values"], redraft["skipped"]) == (None, nothing)
+    assert (trade["trade"], trade["teams"], trade["refused"]) == (None, [], nothing)
 
 
 def test_in_week_18_the_waivers_tab_says_no_move_is_suggested(tmp_path: Path) -> None:
