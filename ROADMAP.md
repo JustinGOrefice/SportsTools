@@ -760,7 +760,7 @@ each absence alone and each pair of them (#259), and three or more at once were 
   with the chance of a game 14 weeks ahead (26.5%), the pair count was off from the exact
   expected loss by 0.1 to 1.5 points a week, and adding a three-player term left it further
   off on three of them: at that chance the terms swing from one number of absences to the
-  next. A week or two ahead, both were within 0.06 points.
+  next. A week or two ahead, both were within 0.08 points.
 - So where a team's open slots are nested, the expected loss is worked out exactly, over
   every number of absences at once (`_shortfall` in `lineup/advice.py`, through
   `best_starters_absent`'s `chance`). Slots are nested when any two kinds of them take
@@ -769,9 +769,9 @@ each absence alone and each pair of them (#259), and three or more at once were 
   takes the fewest positions among those that take his, gives the best lineup, so the
   expected points follow from going through the players best first, keeping the chance of
   each count of filled slots of each kind. No lineup is worked out for any set of
-  absences, and no pairs are. On 16 made-up rosters with FLEX, SUPER_FLEX, K and DEF slots
-  it matched the sum over every set of absences, each lineup from `best_starters`, to a
-  millionth of a point.
+  absences, and no pairs are. On 12 made-up rosters with FLEX, SUPER_FLEX and K slots, and
+  in the tests with a DEF slot too, it matched the sum over every set of absences, each
+  lineup from `best_starters`, to a millionth of a point.
 - A league whose flex slots overlap, such as a WR/RB flex beside a WR/TE flex, and a team
   with a starter in a slot his position does not take, keep the pair count.
 - The search for each move stays exact. A pickup with nobody dropped saves, in a week, at
