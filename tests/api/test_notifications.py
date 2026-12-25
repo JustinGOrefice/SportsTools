@@ -2,7 +2,7 @@
 stand-in push service. The devices are made up."""
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from sportstools.api.notifications import Devices
 from sportstools.config import Settings
+from sportstools.push.watch import WAITS, device_name, read_waits, wait_tag
 from sportstools.push.webpush import PushKey, Subscription
 from sportstools.store import FILE_NAME, Store
 from tests.api.builders import (
@@ -35,15 +36,17 @@ SENT_BY_THE_WATCH = (
 
 
 class PushService:
-    """Stands in for the push service: answers `status` and keeps each request."""
+    """Stands in for the push service: answers `status`, with `headers`, and keeps each
+    request."""
 
     def __init__(self) -> None:
         self.status = 201
+        self.headers: dict[str, str] = {}
         self.requests: list[httpx.Request] = []
 
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
-        return httpx.Response(self.status)
+        return httpx.Response(self.status, headers=self.headers)
 
     def client(self) -> httpx.Client:
         return httpx.Client(transport=httpx.MockTransport(self.handler))
@@ -165,6 +168,55 @@ def test_a_test_that_fails_says_why_and_one_gone_is_taken_out(
         },
     }
     assert store(settings).devices() == []
+
+
+def test_a_test_keeps_to_a_push_service_s_wait_and_keeps_one_it_is_given(
+    recorder: Recorder, settings: Settings, push_service: PushService
+) -> None:
+    devices = Devices(settings, http=push_service.client, clock=NOW.timestamp)
+    client = make_client(make_engine(recorder, settings), devices=devices)
+    client.post("/api/push/devices", json=DEVICE, headers=FROM_APP)
+    push_service.status = 429
+    push_service.headers = {"Retry-After": "600"}
+
+    asked = client.post("/api/push/test", json={"endpoint": ENDPOINT}, headers=FROM_APP)
+
+    assert asked.json()["text"] == (
+        "Not sent: its push service answered HTTP 429, which is taking no more notifications "
+        "for now. Nothing more is sent to 1 device until Sat Dec 19, 7:10 PM EST, as its push "
+        "service asked."
+    )
+    # Kept where the watches read their waits, so they keep to it.
+    until = NOW + timedelta(minutes=10)
+    assert read_waits(store(settings).sent_tags(WAITS)) == {device_name(ENDPOINT): until}
+    # A test during the wait sends nothing, and says when it ends.
+    push_service.status = 201
+    held = client.post("/api/push/test", json={"endpoint": ENDPOINT}, headers=FROM_APP)
+    assert held.json()["text"] == (
+        "Not sent: its push service asked to wait, and the wait ends at Sat Dec 19, 7:10 PM EST."
+    )
+    assert len(push_service.requests) == 1
+
+
+def test_a_test_keeps_to_a_wait_a_watch_kept(
+    recorder: Recorder, settings: Settings, push_service: PushService
+) -> None:
+    devices = Devices(settings, http=push_service.client, clock=NOW.timestamp)
+    client = make_client(make_engine(recorder, settings), devices=devices)
+    client.post("/api/push/devices", json=DEVICE, headers=FROM_APP)
+    store(settings).save_sent(wait_tag(device_name(ENDPOINT), NOW + timedelta(hours=2)), NOW)
+
+    held = client.post("/api/push/test", json={"endpoint": ENDPOINT}, headers=FROM_APP)
+
+    assert held.status_code == 200
+    assert held.json()["text"] == (
+        "Not sent: its push service asked to wait, and the wait ends at Sat Dec 19, 9:00 PM EST."
+    )
+    assert push_service.requests == []
+    # Once it ends, the test goes.
+    later = Devices(settings, http=push_service.client, clock=lambda: NOW.timestamp() + 7200)
+    sent = later.test(ENDPOINT)
+    assert sent.text == "Sent to 1 device."
 
 
 def test_a_test_needs_notifications_turned_on(
