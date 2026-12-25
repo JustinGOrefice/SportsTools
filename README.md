@@ -180,16 +180,16 @@ Its settings were fitted on the 2013 to 2019 seasons and on no later one. On the
 2026 seasons it missed by less than the baseline and its lineups scored more, which is why
 it is the default (ROADMAP.md, Phase 7). `sportstools backtest --compare` scores it beside
 the baseline on the same players and weeks: see [Backtest](#backtest). Each source's +/-
-figures are measured from its own past misses and widened by its own spread setting, 0.99
-for the model and 1.06 for the baseline, and the backtest says whether that setting still
-fits.
+figures are measured from its own past misses and widened by its own spread setting: 0.99
+for the model, or 1.03 for a player whose catch scores a full point in your league, and
+1.06 for the baseline. The backtest says whether a setting still fits.
 
 The statistics and schedules come from [nflverse](https://github.com/nflverse), which
 publishes them under [CC BY 4.0](https://github.com/nflverse/nflverse-data/blob/main/LICENSE.md),
 and are read with [nflreadpy](https://pypi.org/project/nflreadpy/). The table that links
 nflverse players to Sleeper's comes from
 [DynastyProcess](https://github.com/dynastyprocess/data). The usage model also reads
-nflverse's snap counts, which start in 2012, and nflverse's table of players to match
+nflverse's snap counts, which start in 2013, and nflverse's table of players to match
 them, and nflverse's injury reports, which start in 2009. A past week counts the players
 its report listed as out or doubtful before kickoff. The waiver targets read nflverse's
 weekly rosters for this season, to know which week each player on injured reserve went on
@@ -254,7 +254,9 @@ committed or posted anywhere.
   [backtest](#backtest) found no link between them. A call within 5 percentage points of
   50% is a coin flip, and the report says so. The +/-
   figures hold the usage model's spread setting, 0.99, which the [backtest](#backtest) of
-  the 2013 to 2026 seasons fitted best. The confidence figures are estimates. The backtest checks them against past
+  the 2013 to 2026 seasons fitted best on 2026-12-17, or 1.03 for a player whose catch
+  scores a full point in your league. The confidence figures are
+  estimates. The backtest checks them against past
   seasons on made-up leagues, counting only players who went on to play and using each
   game's betting line as it stood near kickoff. It does not check them on your own
   rosters, and it does not check the waiver percentages or bids at all.
@@ -277,10 +279,12 @@ committed or posted anywhere.
   player stays in the running, with a warning and the player to start if he sits, but his
   projection for the next game is cut by 11%: players listed questionable before kickoff
   scored that much below their projections when they played, in 2013-2019 and in
-  2020-2026 alike. About 1 in 3 of them sat. The sit chance is not taken off, because you
-  can still start someone else once he is ruled inactive; on the 2020 to 2026 seasons
-  the 11% cut gave better calls whether or not you check, and taking the sit chance off
-  as well only helped when nobody checks. The reasons say how much was cut.
+  2020-2026 alike, though that run may have left out the Rams' players to 2015, the
+  Chargers' to 2016 and the Raiders' to 2019 (ROADMAP.md, Phase 7). About 1 in 3 of them
+  sat. The sit chance is not taken off, because you can still start someone else once he
+  is ruled inactive; on the 2020 to 2026 seasons the 11% cut gave better calls whether or
+  not you check, and taking the sit chance off as well only helped when nobody checks. The
+  reasons say how much was cut.
 - A starter with no projection, such as a team defence, is left where you have him.
   Players on your reserve and taxi lists are not considered.
 - A team whose lineup decides nothing this week gets no calls, only the reason, in the
@@ -1221,9 +1225,9 @@ Synthetic League (2026), week 15: Synthetic Squad
   its injury report says who is ruled out. The chances were measured with
   `scripts/cover_chance.py` on nflverse's weekly statistics, snap counts and injury
   reports: starters who played in a week and were not listed out or doubtful before it,
-  and whether they had an offensive snap in each later game. Fitted on 2012 to 2020, they
-  expected 5,186 of the later games in 2021 to 2025 to be missed, and 5,001 were; the
-  chances kept are those of 2012 to 2025 together. Two players missing the same week are
+  and whether they had an offensive snap in each later game. Fitted on 2013 to 2020, they
+  expected 5,173 of the later games in 2021 to 2025 to be missed, and 5,001 were; the
+  chances kept are those of 2013 to 2025 together. Two players missing the same week are
   counted as well, at the chance squared, so a bench player who would fill in for two
   starters is worth a little more and one who would miss the game too a little less;
   three or more are not. Kickers count too, at their own chances, measured the same way
@@ -1380,8 +1384,9 @@ a player's games so far with last season's rate. `usage` is what `sportstools va
 from: the usage model's projections for the weeks left, seeing only what was known at the
 time. `both` prints the same tables for each, then the pairs of players the two put in
 opposite orders and how often the season-long rate was right. The usage model reads snap
-counts, so with it the first season is 2013, and the seasons after 2019, which it was not
-fitted on, are the ones held out.
+counts in the season valued and the one before it, and nflverse has them from 2013, so with it
+the first season is 2014. The seasons after 2019, which it was not fitted on, are the ones held
+out.
 
 ### Between seasons
 
@@ -1434,12 +1439,12 @@ included, each with its later value on the same scale as a player's `Later`:
 
 ```
       Your rookie picks                           Later   Lowest  Highest
-      2027 1st                                    +29.6    +15.9    +43.3
-      2027 1st from Rival Manager                 +29.6    +15.9    +43.3
-      2027 2nd                                     +7.1     +6.1     +8.1
-      2028 1st                                    +29.6    +15.9    +43.3
+      2027 1st                                    +30.6    +16.6    +44.6
+      2027 1st from Rival Manager                 +30.6    +16.6    +44.6
+      2027 2nd                                     +7.1     +6.1     +8.2
+      2028 1st                                    +30.6    +16.6    +44.6
       ...
-      Your 7 picks are worth +139.6 in all.
+      Your 7 picks are worth +143.7 in all.
 ```
 
 - **Which picks.** Those of the next three rookie drafts, and of a later one if a pick of it
@@ -1643,10 +1648,10 @@ to be:
 ```
   Value above a replacement player                    Value    Later    Total
     Give   Rush Carrier (RB, DAL)                     +14.9   +181.0   +195.9
-    Give   2027 1st from Rival Manager                    -    +29.6    +29.6
+    Give   2027 1st from Rival Manager                    -    +30.6    +30.6
     Get    Wire Wonder (WR, DET)                      +26.7   +978.3  +1005.0
-    In all you give +225.5 and get +1005.0, a difference of +779.5.
-    A round 1 pick counts the average over its round, from +15.9 to +43.3 by where it falls.
+    In all you give +226.5 and get +1005.0, a difference of +778.5.
+    A round 1 pick counts the average over its round, from +16.6 to +44.6 by where it falls.
 ```
 
 The [web app](#web-app)'s league page has a Trade tab that looks at a trade the same way,
@@ -2226,7 +2231,11 @@ Sunday bonus bet: FanDuel bonus bet of $25.00
   One team's moneyline and spread count as the less likely of the two, which wins only
   when the other does. The favourite's moneyline with the underdog's spread, a win by less
   than the points, is counted as unlinked from the props: `scripts/narrow_win_prop.py`
-  found its links with them no better than none.
+  found its links with them no better than none. `scripts/prop_link.py`,
+  `scripts/prop_parlay_check.py` and `scripts/narrow_win_prop.py` ran while nflverse's
+  schedules named the Rams, Chargers and Raiders by their old names, which put some of
+  those teams' players on the wrong side of their games; `ROADMAP.md`, Phase 7, says what
+  that moves.
   The tool grows them from the best parlays of a leg fewer, so a longer one is the best it
   found, not every one there is. Five legs take longer to work out, so they are ranked on
   a rougher chance first and the best three of each game are worked out in full. Six legs
@@ -2884,18 +2893,42 @@ Projections against results, for players projected for 5 points or more
   1.07 and 1.08, with 1.02 to 1.12 fitting about as well. Both settings were checked
   again on 2026-12-17 with no points and a full point for each reception, over the 2013
   to 2026 seasons: the model fitted best at 0.98 and 1.02 and the baseline at 1.09 and
-  1.08, and each range held the setting in use, so one value serves every scoring. The
+  1.08, and each range held the setting in use then. The
   backtest grades the spreads with the setting in them, so a range that holds 1.00 means
   the setting still fits. The same line gives the setting that would fit best and the
   range around it. Change a setting only when it falls outside that range on a run over
-  many seasons.
+  many seasons. Those runs left out the Rams' players to 2015, the Chargers' to 2016 and
+  the Raiders' to 2019 (see **Which seasons** below). With today's code, replayed without
+  those players and then with them, the model's best setting under half-point scoring went
+  from 1.00 to 1.01 over the 2013 to 2026 seasons and from 1.02 to 1.04 over 2013 to 2019,
+  where with a full point for each reception it went from 1.03 to 1.04. The other fits run
+  again over several seasons moved by 0.01 or less. Every range held its setting either
+  way, apart from the model's with a full point: over 2013 to 2026 that range starts just
+  above 0.99 with those players or without them, and over 2013 to 2019 it does once they
+  are counted (ROADMAP.md, Phase 7). So the model has a second setting,
+  `MODEL_FULL_POINT_SPREAD_SCALE`, 1.03: its best fit with a full point for each reception
+  over 2013 to 2026 with those players counted, with 0.995 to 1.064 fitting about as well.
+  The owner chose on 2026-12-24 to add it. Claude had recommended keeping one setting,
+  since none of the owner's leagues scores a full point a catch; one gives tight ends half
+  a point more, which brings theirs to a full point, so there the setting changes only those
+  tight ends' spreads. A player whose catch scores
+  half a point or less in your league, counting any bonus for his position's catches, gets
+  0.99, and one whose catch scores a full point or more gets 1.03, so a tight end whose
+  premium brings his catch to a full point gets 1.03 in a half-point league. Applying it
+  by player that way, to every position, and giving a catch between half a point and a
+  full one a setting in proportion between the two, which was not measured, were Claude's
+  choices. The baseline keeps 1.06 for every scoring: its range with a full point, 1.05 to
+  1.12, holds it. The backtest's `Spreads:` line names the setting it replayed with, and
+  with `--league` adds any position whose catches score another. The best-fitting spread
+  gives that position's setting times the one multiple fitted on every call, since the
+  calls are not fitted by position.
 - **Weeks 1 to 3.** Every spread is measured on weeks 4 and later, including the spreads
   of weeks 1 to 3, whose projections rest on few or none of the season's games. A script
   checks them against the later weeks on past seasons, with the backtest's code. It reads
   nflverse's statistics, no league of yours, and prints only totals:
 
   ```bash
-  uv run python scripts/week_one_spread.py                       # both sources, 2013 to the last season
+  uv run python scripts/week_one_spread.py                       # both sources, 2014 to the last season
   uv run python scripts/week_one_spread.py --first 2020 --sources model --ppr 0.5
   ```
 
@@ -2903,15 +2936,19 @@ Projections against results, for players projected for 5 points or more
   made-up leagues stated, how often they were right and the multiple of the spreads shown
   that fits them, and for players projected for `--min-points` or more their typical miss
   over the spread shown, with that figure over the later weeks' and a 95% range from
-  drawing the seasons again. On 2026-12-24, over 2013 to 2026, week 1's spreads were as
-  honest as the later weeks', and no week has a setting of its own.
+  drawing the seasons again. It starts in 2014, the first season whose week 1 has last
+  season's snap counts behind it for the usage model. On 2026-12-24, over 2014 to 2026,
+  week 1's spreads were about as honest as the later weeks', and no week has a setting of
+  its own. That run left out the Rams' players to 2015, the Chargers' to 2016 and the
+  Raiders' to 2019; counted, the players' figures moved by 0.01 or less (ROADMAP.md,
+  Phase 7).
 - **The gaps behind the confident calls.** A call is confident when the starter is
   projected well ahead of the other player. For the calls stated at 80% or more, the
   backtest compares that projected gap with the gap the two players finished with. When
   the starters fall short of their projections by more than the margin, the calls are
   too confident because the gaps were projected too wide, and no spread setting cures
   that: it is a matter for the projections. Over the 2016 to 2026 seasons the calls
-  stated above 90% were right about 88% of the time, and this was the cause: the starter
+  stated above 90% were right about 87% of the time, and this was the cause: the starter
   was projected 16 points ahead and finished 14 ahead.
 - **Same game.** Two players in one game might score well or badly together, which
   would make a call between them surer or less sure than their +/- figures say. The
@@ -2977,7 +3014,10 @@ Result: the model did not beat the baseline. Its projections were further off by
   Otherwise the line says that it did not, or that these weeks do not show it either way.
 - **Which seasons.** The model's settings were fitted on the 2013 to 2019 seasons, so
   those seasons flatter it and the report says so. Replay 2020 or later to grade it
-  fairly. Snap counts start in 2012, so earlier seasons run the model without them.
+  fairly. Snap counts start in 2013, so earlier seasons run the model without them.
+  nflverse's schedules call the Rams STL to 2015, the Chargers SD to 2016 and the Raiders
+  OAK to 2019, and the backtest counts each under today's name, so their players are graded
+  in those seasons too.
 
 Without `--compare` the report grades the usage model alone, and `--source baseline` grades
 the baseline alone: its calibration bands, the spread that fits its calls best and the

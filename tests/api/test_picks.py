@@ -80,11 +80,11 @@ def test_the_values_tab_lists_your_picks_as_the_command_does(
     assert picks["table"]["header"] == ["Pick", "Later", "Lowest", "Highest"]
     rows = picks["table"]["rows"]
     assert rows[:3] == [
-        ["2027 1st", "+22.4", "+8.1", "+43.3"],
-        ["2027 1st from Rival Manager", "+22.4", "+8.1", "+43.3"],
-        ["2028 1st", "+22.4", "+8.1", "+43.3"],
+        ["2027 1st", "+23.1", "+8.2", "+44.6"],
+        ["2027 1st from Rival Manager", "+23.1", "+8.2", "+44.6"],
+        ["2028 1st", "+23.1", "+8.2", "+44.6"],
     ]
-    assert picks["lines"] == ["Your 6 picks are worth +99.6 in all."]
+    assert picks["lines"] == ["Your 6 picks are worth +102.4 in all."]
     shown = [line.split() for line in lines]
     for row in rows:
         assert " ".join(row).split() in shown
@@ -141,8 +141,8 @@ def test_a_trade_asked_about_by_the_ids_listed_says_what_the_command_says(
         "Give",
         "2027 1st from Rival Manager",
         "-",
-        "+22.4",
-        "+22.4",
+        "+23.1",
+        "+23.1",
     ]
     assert len(trade["values_lines"]) == 3
     for line in [*trade["lead"], trade["verdict"], *trade["values_lines"]]:
