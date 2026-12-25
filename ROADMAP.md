@@ -1764,6 +1764,16 @@ first part is described here, from 2026-12-25. Each choice in it is Claude's:
   and so is a first cut after the league's first week. The last two teams play in the week of
   the next cut plus the teams left, less two, and that is the league's last week (`cuts`, and
   `last_week` in `lineup/playoffs.py`). After a week with two cuts the count runs a week long.
+- Before any team has been cut, with every team still in and no `last_chopped_leg`, a week
+  whose games are over is taken to have had no cut, as in a league whose first cut comes after
+  its first week, so the next cut is no earlier than the latest week up to the one looked at
+  whose week before is over (`earliest_cut`). This came with the third part, on 2026-12-25, so
+  that the weekly commands count the weeks `matchups` and `playoffs` do: until then four teams
+  from week 13 with none cut in week 15 had their last week in week 15, so `values` and
+  `waivers` stopped there and the season read as over in week 16 while `playoffs` had the four
+  play to week 17. A week looked at ahead of weeks still to play moves nothing, and a roster
+  Sleeper has emptied, as against a league list read before the first cut, counts as a cut
+  made, so the rule is not used then. It was Claude's choice.
   Where the rosters are not counted, as in the reviews, the last week is the league's first
   week plus its teams, less two, or `last_chopped_leg` where that is later.
 - Week 17 is the latest, since the owner said on 2026-12-24 that "week 18 generally never
@@ -1891,21 +1901,25 @@ with made-up leagues only. Each choice in it is Claude's:
   Sleeper's week moves on, it is the week after, and before the league's first week it is
   that week. In both the report says why, and that each team counts in that week with the
   lineup the start/sit engine would set, since a week after Sleeper's is counted that way
-  whatever lineup is set in it.
+  whatever lineup is set in it. Where Sleeper's week comes after the count's next cut and
+  `matchups` gives no chance for it, since Sleeper has yet to make that cut, `playoffs` gives
+  no chances either and says the teams left are not known yet: one of the teams with players
+  will not play Sleeper's week, and counting it would put the last two a week late.
 - The last two teams play in the first week plus the teams left, less two, which is how the
-  runs play it. That is the first part's last week except after a week with two cuts, and in
-  a week after the count's next cut, as before a first cut that comes after the league's
-  first week. There the count runs from the week the teams left play now.
+  runs play it. That is the first part's last week except after a week with two cuts, where
+  the first part's count runs a week long and the runs start from the week the teams left
+  play now.
 - Where at one cut a week the teams left would play after week 17, the chance to be the last
   team left is left out and the report says why. The chance to survive the next cut is still
   given, and the weeks to week 17 are still played out, since the fourth part is to weight the
   weeks by them.
 - A team Sleeper has cut is told so and still sees the table of the teams left. Once one team
   is left, the report says it has won the league, before the season reads as over: "Your team
-  is the last one left: it has won the league." Before the draft, during it, once Sleeper
-  lists the league as complete and once its season is over, `playoffs` says when the last two
-  teams play, as in the first part. A best-ball guillotine league is skipped, as any best-ball
-  league is in `playoffs`; best-ball guillotine leagues are the fifth part.
+  is the last one left: it has won the league." During the draft, once Sleeper lists the
+  league as complete and once its season is over, `playoffs` says when the last two teams
+  play, as in the first part. While your team has no players yet, as before the draft, it
+  says the team has none, as in any league. A best-ball guillotine league is skipped, as any
+  best-ball league is in `playoffs`; best-ball guillotine leagues are the fifth part.
 - The report's notes say how the chance is worked out, and leave out how the chance at the
   title is when no league in the report gives one. The digest adds the chance to be the last
   team left, or that your team has won, but not for a team Sleeper has cut, whose line says

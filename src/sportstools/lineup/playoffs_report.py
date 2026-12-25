@@ -122,6 +122,17 @@ LAST_TEAM_HOW = (
 )
 
 
+def cut_to_make(week: int, next_week: int) -> str:
+    """Why a league that cuts the lowest score each week has no chance to be the last team
+    left to give in Sleeper's week, `week`, when it comes after the week of the next cut,
+    `next_week`, which Sleeper has yet to make: one of the teams with players now will not
+    play `week`, and the matchups say so too."""
+    return (
+        f"Sleeper has yet to make week {next_week}'s cut, so the teams left in week {week} are "
+        "not known yet."
+    )
+
+
 _HOW = (
     "The chance to make the playoffs plays out the regular season's games left "
     f"{RUNS:,} times, with each team's score in a week as below, and ranks the teams by "

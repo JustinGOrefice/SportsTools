@@ -86,16 +86,18 @@ def last_playoff_week(settings: LeagueSettings) -> int | None:
     return round_weeks(start, settings.playoff_round_type, count)[count][-1]
 
 
-def last_week(league: League, rosters: Sequence[Roster] | None = None) -> int:
+def last_week(
+    league: League, rosters: Sequence[Roster] | None = None, *, earliest: int | None = None
+) -> int:
     """A league's last week: the week its final ends, or week 17 where its settings do not
     say, as in a league without playoffs. No week after it counts in the league.
 
     In a league that cuts a team each week it is the week its last two teams play, from its
     `rosters` where they are given and the league is in play, or else from its settings
-    (`guillotine.cuts`). Week 17 is the latest even there, since week 18 counts in no league
-    without playoffs.
+    (`guillotine.cuts`, with `earliest`). Week 17 is the latest even there, since week 18
+    counts in no league without playoffs.
     """
-    found = cuts(league, rosters)
+    found = cuts(league, rosters, earliest=earliest)
     if found is not None:
         return min(found.end, FINAL_WEEK)
     return last_playoff_week(league.settings) or FINAL_WEEK

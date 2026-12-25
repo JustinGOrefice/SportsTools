@@ -373,7 +373,9 @@ class PlayoffsPage(Schema):
     race: RaceOut | None
     # Why there is no chance to make the playoffs, when the regular season has games left.
     race_skipped: str | None
-    # None when there is no chance at the title to give, and `skipped` says why.
+    # None when there is no chance at the title to give, and `skipped` says why. In a league
+    # that cuts the lowest score each week, `race` has the chance to be the last team left in
+    # its place, or else `skipped` says why there is none, or which team has won the league.
     playoffs: PlayoffsOut | None
     skipped: str | None
     notes: list[str]
