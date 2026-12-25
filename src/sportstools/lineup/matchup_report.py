@@ -66,6 +66,12 @@ BEST_BALL_HOW = (
     f"out {BEST_BALL_RUNS:,} times from a fixed seed. The projected scores are those of the "
     "best lineups, and the players listed are everyone who can score."
 )
+BEST_BALL_MEDIAN_HOW = (
+    "This league also plays each team against the league's median score each week: a win "
+    "for the top half of the week's scores. Every other team scores its best lineup of the "
+    "week too, from players drawn the same way, and a tie at the line between the halves "
+    "shares the places left above it."
+)
 BEST_BALL_MINE_TITLE = "Your players who can score"
 BEST_ALREADY = (
     f"No bench player raises the chance to win by {MIN_GAIN * 100:g} percentage points or "
@@ -259,13 +265,20 @@ def round_total(outlook: MatchupOutlook) -> list[str]:
 
 
 def _best_ball_headline(found: BestBall) -> list[str]:
-    """The chance to win and the projected scores of each team's best lineup."""
-    return [
+    """The chance to win and the projected scores of each team's best lineup, then the chance
+    to win the game against the median in a league that plays one."""
+    lines = [
         f"Chance to win: {percent(found.chance)}, with each team scoring its best lineup of "
         "the week.",
         f"Projected score: {found.points:.1f} ± {found.spread:.1f} against "
         f"{found.their_points:.1f} ± {found.their_spread:.1f}.",
     ]
+    if found.median is not None:
+        lines.append(
+            "Chance to finish in the top half of the week's scores, for the game against the "
+            f"median: {percent(found.median)}, with each team scoring its best lineup."
+        )
+    return lines
 
 
 def median_line(outlook: MatchupOutlook) -> str | None:
@@ -413,7 +426,9 @@ def _best_ball_cautions(outlook: MatchupOutlook, found: BestBall, *, median: boo
             f"This playoff round lasts weeks {_weeks(found.round_weeks)}, but in a best-ball "
             "league the chance is for this week alone."
         )
-    if median:
+    if found.median is not None:
+        lines.append(BEST_BALL_MEDIAN_HOW)
+    elif median:
         lines.append(MEDIAN)
     return lines
 
