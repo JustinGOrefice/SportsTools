@@ -3126,9 +3126,11 @@ Projections against results, for players projected for 5 points or more
   from 1.00 to 1.01 over the 2013 to 2026 seasons and from 1.02 to 1.04 over 2013 to 2019,
   where with a full point for each reception it went from 1.03 to 1.04. The other fits run
   again over several seasons moved by 0.01 or less. Every range held its setting either
-  way, apart from the model's with a full point: over 2013 to 2026 that range starts just
-  above 0.99 with those players or without them, and over 2013 to 2019 it does once they
-  are counted (ROADMAP.md, Phase 7). So the model has a second setting,
+  way, apart from the model's with a full point: over 2013 to 2026 that range started just
+  above 0.99 with those players or without them, and over 2013 to 2019 it did once they
+  were counted (ROADMAP.md, Phase 7). Run again on 2026-12-25, the 2013 to 2026 range
+  starts at 0.992, still just above 0.99, but the 2013 to 2019 range starts at 0.988, which
+  holds it (the next note). So the model has a second setting,
   `MODEL_FULL_POINT_SPREAD_SCALE`, 1.03: its best fit with a full point for each reception
   over 2013 to 2026 with those players counted, with 0.995 to 1.064 fitting about as well.
   The owner chose on 2026-12-24 to add it. Claude had recommended keeping one setting,
@@ -3145,6 +3147,25 @@ Projections against results, for players projected for 5 points or more
   with `--league` adds any position whose catches score another. The best-fitting spread
   gives that position's setting times the one multiple fitted on every call, since the
   calls are not fitted by position.
+- **The full-point setting on seasons it was not fitted on.** 1.03 was fitted over 2013 to
+  2026, which holds the seasons that would test it. A script replays those seasons with the
+  backtest's code, the usage model and a full point for each reception, fits the setting on
+  the 2013 to 2019 calls alone, and grades the calls from 2020 on at that fit, at 0.99 and
+  at 1.03. It reads nflverse's statistics, no league of yours, and prints only totals:
+
+  ```bash
+  uv run python scripts/full_point_spread.py                  # fitted on 2013 to 2019, graded on 2020 to the last season
+  uv run python scripts/full_point_spread.py --fit-last 2016 --leagues 5
+  ```
+
+  For each setting it prints the log loss, the Brier score, and what the calls stated
+  against how often they were right, with the backtest's verdict, then each setting's log
+  loss less 0.99's with its 95% margin, counting each week as one unit. Its run of
+  2026-12-25, with 20 leagues a week and seed 1, fitted 2013 to 2019 best at 1.039, with
+  0.988 to 1.093 fitting about as well. On 2020 to 2026 the log loss at 1.04, that fit
+  kept to two places, less the log loss at 0.99 was -0.000001 ± 0.000203, and at 1.03 it
+  was -0.000018 ± 0.000164. So neither did better than 0.99 by more than the margin. The
+  owner chose on 2026-12-25 to keep 1.03 (ROADMAP.md, Phase 7).
 - **Weeks 1 to 3.** Every spread is measured on weeks 4 and later, including the spreads
   of weeks 1 to 3, whose projections rest on few or none of the season's games. A script
   checks them against the later weeks on past seasons, with the backtest's code. It reads
