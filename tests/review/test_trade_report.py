@@ -437,8 +437,8 @@ def test_a_pick_still_to_come_has_its_worth_today() -> None:
     first = TradedPick(season="2027", round=1, roster_id=3, previous_owner_id=3, owner_id=1)
 
     got = (
-        "You also got Rival Manager's 2027 round 2 pick, worth 7.08 today (6.07 to 8.10 by its "
-        "place in the round) and team 3's 2027 round 1 pick, worth 27.00 today."
+        "You also got Rival Manager's 2027 round 2 pick, worth 7.08 today (6.07 to 8.10 by where "
+        "it falls in the round) and team 3's 2027 round 1 pick, worth 27.00 today."
     )
     gave = "You also gave up your 2028 round 3 pick (no value today)."
     assert pick_lines([FUTURE, first, gone], 1, NAMES, worth) == [got, gave]
@@ -466,7 +466,8 @@ def test_how_the_worth_today_is_measured() -> None:
     assert today_basis(WORTH) == (
         "Worth today is a player's value over a replacement player for the rest of this season "
         "and the seasons after it, by the tool's values. A pick still to be used is worth its "
-        "value as a rookie pick, the average over its round until its place is known."
+        "value as a rookie pick: until its place is known, the average over where it may fall, "
+        "by the standings for the next draft and over the whole round for later ones."
     )
     assert today_basis(Today({}, {}, ended=True)).startswith(
         "Worth today is a player's value over a replacement player in the seasons after this one"
