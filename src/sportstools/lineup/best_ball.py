@@ -15,6 +15,12 @@ only known afterwards, so the week is played out many times over:
   (`optimizer.py`), exactly, so a flex slot takes whoever scored most of those left.
 - The run goes to the team whose best lineup scores more, and a tie counts as half a win.
 
+In the regular season of a league that also plays each team against the median score, the
+same runs give the chance to win that game too: every other team's players are drawn the
+same way, each team scores its best lineup of the draws, and the run is a win when yours is
+in the top half of the week's scores. A tie at the line between the halves shares the places
+left above it among the teams level there.
+
 The runs start from a fixed seed, so the same rosters and projections give the same chance.
 A team's best lineup over the runs scores more on average than the lineup with the most
 expected points, because each run picks whoever happened to score most.
@@ -36,6 +42,9 @@ from sportstools.sleeper.models import RosterSlots
 # and a half percentage points, nineteen times in twenty.
 RUNS = 5_000
 SEED = 20261224
+# The other teams' players are drawn from a seed of their own, so that adding the game
+# against the median leaves the head-to-head game's draws as they were.
+OTHERS_SEED = SEED + 1
 
 # How close to 0 or 1 the chance may come, as the chance to make the playoffs keeps it.
 UNSETTLED = 1e-12
@@ -97,28 +106,67 @@ def _draw(entries: Sequence[Entry], rng: random.Random) -> list[float]:
     ]
 
 
-def best_ball(slots: Sequence[str], mine: Side, theirs: Side, *, runs: int = RUNS) -> BestBall:
+def top_half_share(mine: float, scores: Sequence[float]) -> float:
+    """How much of a win against the median a score is, among every other team's scores.
+
+    The top half of the week's scores wins. A tie at the line between the halves shares the
+    places left above it among the teams level there.
+    """
+    places = (len(scores) + 1) // 2
+    above = sum(1 for score in scores if score > mine and not math.isclose(score, mine))
+    level = sum(1 for score in scores if math.isclose(score, mine))
+    if above + level < places:
+        return 1.0
+    if above >= places:
+        return 0.0
+    return (places - above) / (level + 1)
+
+
+def best_ball(
+    slots: Sequence[str],
+    mine: Side,
+    theirs: Side,
+    *,
+    others: Sequence[Side] | None = None,
+    runs: int = RUNS,
+) -> BestBall:
     """The chance the first team's best lineup outscores the second's, and both teams' scores.
 
     `slots` is the league's starting slots, and each side holds every player who can score.
+    `others` holds every other team in the league when it also plays each team against the
+    median score this week: the chance to win that game is then worked out too. An empty
+    `others` is a league of the two teams alone.
     """
     # The draws only need to be repeatable, not unpredictable.
     rng = random.Random(SEED)  # noqa: S311 - a simulation, not a secret
+    rest = random.Random(OTHERS_SEED)  # noqa: S311 - a simulation, not a secret
     fits = _eligible(slots, mine.entries), _eligible(slots, theirs.entries)
+    teams = [(team.entries, _eligible(slots, team.entries)) for team in others or ()]
     ours: list[float] = []
     rivals: list[float] = []
     won = 0.0
+    top = 0.0
     for _ in range(runs):
         first = best_score(slots, fits[0], _draw(mine.entries, rng))
         second = best_score(slots, fits[1], _draw(theirs.entries, rng))
         ours.append(first)
         rivals.append(second)
         won += 0.5 if math.isclose(first, second) else 1.0 if first > second else 0.0
-    chance = min(max(won / runs, UNSETTLED), 1.0 - UNSETTLED)
+        if others is not None:
+            scores = [
+                best_score(slots, eligible, _draw(entries, rest)) for entries, eligible in teams
+            ]
+            top += top_half_share(first, [second, *scores])
     return BestBall(
-        chance=chance,
+        chance=_unsettled(won / runs),
         points=statistics.fmean(ours),
         spread=statistics.pstdev(ours),
         their_points=statistics.fmean(rivals),
         their_spread=statistics.pstdev(rivals),
+        median=_unsettled(top / runs) if others is not None else None,
     )
+
+
+def _unsettled(chance: float) -> float:
+    """A chance kept off 0 and 1, because a simulation cannot tell a sure thing from a near one."""
+    return min(max(chance, UNSETTLED), 1.0 - UNSETTLED)
