@@ -27,10 +27,12 @@ up in. When the player coming in only fits a slot another starter holds, that st
 moves, and the move is recorded with the change it makes room for.
 """
 
-from collections.abc import Callable, Mapping
+from collections import Counter, defaultdict
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from enum import StrEnum
+from itertools import combinations
 
 from sportstools.lineup.confidence import SAME_GAME_LINK, chance_to_outscore, is_coin_flip
 from sportstools.lineup.optimizer import Option, best_lineup
@@ -244,6 +246,10 @@ class Absences:
     alone: Mapping[str, Starters]
     # The best lineup without two players at once, by their player ids in order.
     pairs: Mapping[tuple[str, str], Starters]
+    # What the best lineup is expected to lose when each player misses the game on his own
+    # at his chance, with every number of absences at once counted, where the open slots
+    # are nested (`best_starters_absent`). None where it was not worked out.
+    shortfall: float | None = None
 
 
 def best_starters_without(
@@ -263,13 +269,14 @@ def best_starters_without(
     return found.full, dict(found.alone)
 
 
-def best_starters_absent(
+def best_starters_absent(  # noqa: PLR0913 - the chance is named
     lineup: TeamLineup,
     outlooks: Mapping[str, PlayerOutlook],
     now: datetime,
     absent: Callable[[Candidate], bool],
     *,
     pairs: bool = True,
+    chance: Callable[[Candidate], float] | None = None,
 ) -> Absences:
     """The recommended starter for each slot, the best lineup without each starter that
     `absent` picks, and, with `pairs`, the best lineup without two of the players it picks
@@ -282,8 +289,15 @@ def best_starters_absent(
     worth more; so only those that meet are worked out. A bench player can be one of the
     two only with a starter he comes in for. Each lineup is the one `best_starters` gives
     for the team without those players.
+
+    With `chance`, each player's chance of missing the game, the lineup's expected loss to
+    absences is worked out exactly where the open slots are nested (`_shortfall`),
+    and then no pairs are worked out, since the expected loss counts them already.
     """
-    return _absences(_Plan(lineup, outlooks, now), absent, pairs=pairs)
+    plan = _Plan(lineup, outlooks, now)
+    shortfall = None if chance is None else _shortfall(plan, chance)
+    found = _absences(plan, absent, pairs=pairs and shortfall is None)
+    return replace(found, shortfall=shortfall)
 
 
 def _absences(plan: _Plan, absent: Callable[[Candidate], bool], *, pairs: bool) -> Absences:
@@ -336,6 +350,91 @@ def _meeting(
             if absent(plan.candidates[other]):
                 meeting.add((min(first, other), max(first, other)))
     return sorted(meeting)
+
+
+# A player as the expected loss counts him: his points, his chance of missing the game, and
+# the kinds of open slot he may fill, the one that takes fewest positions first.
+_Entry = tuple[float, float, tuple[frozenset[str], ...]]
+
+
+def _shortfall(plan: _Plan, chance: Callable[[Candidate], float]) -> float | None:
+    """What the best lineup of `plan` is expected to lose when each player misses the game
+    on his own at his `chance`, with every number of absences at once counted, or None
+    when its open slots are not nested.
+
+    The open slots are nested when any two kinds of them take positions that do not overlap,
+    or one takes every position the other does: a running back slot and a flex, a flex and a
+    superflex. Then taking the players best first, each into the open slot that takes the
+    fewest positions among those that take his, gives the best lineup, since a slot that
+    takes fewer positions is never worth more to a player further down. So the expected
+    points follow from going through the players best first, keeping the chance of each
+    count of filled slots of each kind: no lineup has to be worked out for any set of
+    absences. A starter in a slot his position does not take, whom only `best_starters`
+    lets stay there, makes the slots not nested.
+    """
+    open_slots = [index for index in range(len(plan.slots)) if index not in plan.fixed]
+    takes = {index: RosterSlots.eligible_positions(plan.slots[index]) for index in open_slots}
+    kinds = sorted(set(takes.values()), key=lambda kind: (len(kind), sorted(kind)))
+    if any(first & second and not first <= second for first, second in combinations(kinds, 2)):
+        return None
+    capacity = Counter(takes.values())
+    groups: dict[frozenset[str], list[_Entry]] = defaultdict(list)
+    for option in plan._options(fillers=False):
+        candidate = plan.candidates[option.player_id]
+        position = candidate.outlook.position
+        path = tuple(kind for kind in kinds if position in kind)
+        if option.slots != {index for index in open_slots if takes[index] in path}:
+            return None
+        if path and option.points > 0:
+            # The kind that takes most positions names the slots he shares with others.
+            groups[path[-1]].append((option.points, chance(candidate), path))
+    return sum(_group_shortfall(entries, capacity) for entries in groups.values())
+
+
+def _group_shortfall(entries: Iterable[_Entry], capacity: Mapping[frozenset[str], int]) -> float:
+    """What the slots some players share are expected to lose to absences, from the players
+    best first, each into the first open kind of slot of his."""
+    ordered = sorted(entries, key=lambda entry: -entry[0])
+    kinds = sorted({kind for _, _, path in ordered for kind in path}, key=sorted)
+    place = {kind: index for index, kind in enumerate(kinds)}
+    room = [capacity[kind] for kind in kinds]
+    full = 0.0
+    filled = [0] * len(kinds)
+    # For each count of filled slots of each kind: its chance, and the expected points of
+    # the players placed, counted only where those are the counts.
+    found: dict[tuple[int, ...], tuple[float, float]] = {tuple(filled): (1.0, 0.0)}
+    for points, miss, path in ordered:
+        if (first := _first_open(path, place, room, filled)) is not None:
+            full += points
+            filled[first] += 1
+        after: dict[tuple[int, ...], list[float]] = defaultdict(lambda: [0.0, 0.0])
+        for counts, (chance_of, expected) in found.items():
+            if miss > 0:
+                same = after[counts]
+                same[0] += chance_of * miss
+                same[1] += expected * miss
+            open_kind = _first_open(path, place, room, counts)
+            plays = 1.0 - miss
+            if open_kind is None:
+                same = after[counts]
+                same[0] += chance_of * plays
+                same[1] += expected * plays
+                continue
+            placed = after[(*counts[:open_kind], counts[open_kind] + 1, *counts[open_kind + 1 :])]
+            placed[0] += chance_of * plays
+            placed[1] += (expected + chance_of * points) * plays
+        found = {counts: (each[0], each[1]) for counts, each in after.items()}
+    return full - sum(expected for _, expected in found.values())
+
+
+def _first_open(
+    path: Iterable[frozenset[str]],
+    place: Mapping[frozenset[str], int],
+    room: Sequence[int],
+    filled: Sequence[int],
+) -> int | None:
+    """The first kind of slot on a player's path with a slot left, by its index."""
+    return next((place[kind] for kind in path if filled[place[kind]] < room[place[kind]]), None)
 
 
 def _outlook(player: LineupPlayer, outlooks: Mapping[str, PlayerOutlook]) -> PlayerOutlook:

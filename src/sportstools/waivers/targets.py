@@ -561,20 +561,26 @@ def _losses(found: Absences) -> tuple[dict[str, float], dict[tuple[str, str], fl
 
 
 def _cover(
-    chance: Callable[[str], float], before: Absences, after: Absences
+    chance: Callable[[str], float], before: Absences, after: Absences, most: float = 0.0
 ) -> tuple[float, float, tuple[float, ...]]:
     """What a move saves in a week when players miss the game, its variance, and for each
     absence whose cost it changes the chance that it happens and the move then adds points.
 
     `before` and `after` hold the best lineups before the move and after it, in full and
     without the players who could miss. Every player whose chance was measured misses,
-    each on his own, at his `chance`, by player id. What the lineup is expected to lose is
-    then, to the second order, the sum of what each starter costs alone times his chance,
-    plus the sum of what each pair costs together beyond that times both chances, which
-    leaves out three or more absences that meet. A player who does not start costs nothing
-    alone, and a pair costs nothing extra when its absences do not meet
-    (`best_starters_absent`). Only each starter's absence alone gives a chance in
-    `misses`: two together are rarer, and the move adds about what it adds for each.
+    each on his own, at his `chance`, by player id. Where both rosters' open slots are
+    nested, what the move saves is the difference between their expected losses with every
+    number of absences at once counted (`best_starters_absent`). Where they are not, it is
+    counted to the second order: the sum of what each starter costs alone times his
+    chance, plus the sum of what each pair costs together beyond that times both chances,
+    which leaves out three or more absences that meet. A player who does not start costs
+    nothing alone, and a pair costs nothing extra when its absences do not meet. The
+    variance and `misses` take each starter's absence alone either way: several together
+    are rarer, and the move adds about what it adds for each. What the exact count saves
+    beyond each absence alone has the variance of a saving that comes only now and then,
+    which is at most `most` in any week, the points of the players the move adds and drops:
+    at the most its mean times `most`, less its mean squared. So a pickup who adds points
+    only when several starters miss at once is never taken for a sure gain.
     """
     losses = (_losses(before), _losses(after))
     gain = 0.0
@@ -586,7 +592,14 @@ def _cover(
         was = before.alone.get(player_id, before.full)
         now = after.alone.get(player_id, after.full)
         absences.append((chance(player_id), saved, was, now, True))
-    for pair in losses[0][1].keys() | losses[1][1].keys():
+    # One roster's pairs are not counted beside the other's expected loss: a drop can leave
+    # nested slots where they were not.
+    pairs = (
+        ()
+        if before.shortfall is not None or after.shortfall is not None
+        else (losses[0][1].keys() | losses[1][1].keys())
+    )
+    for pair in pairs:
         saved = losses[0][1].get(pair, 0.0) - losses[1][1].get(pair, 0.0)
         was = before.pairs.get(pair, before.full)
         now = after.pairs.get(pair, after.full)
@@ -601,6 +614,10 @@ def _cover(
         variance += happens * (1.0 - happens) * saved**2 + happens * extra
         if alone and abs(saved) > _EPSILON:
             misses.append(happens * chance_to_outscore(saved, math.sqrt(extra), 0.0, 0.0))
+    if before.shortfall is not None and after.shortfall is not None:
+        beyond = before.shortfall - after.shortfall - gain
+        variance += max(abs(beyond) * most - beyond**2, 0.0)
+        gain += beyond
     return _clean(gain), variance, tuple(misses)
 
 
@@ -701,16 +718,23 @@ def lineups_without(
     lineup: TeamLineup,
     outlooks: Mapping[str, PlayerOutlook],
     now: datetime,
-    chance: float,
+    ahead: int,
     *,
     pairs: bool = True,
 ) -> Absences:
-    """A team's best lineup in a week, and, when a starter has `chance` of missing its game,
-    the best lineups without the players who could miss, as the waiver targets count them:
-    each starter alone, and with `pairs` two at once."""
-    if chance <= 0:
-        return Absences(best_starters(lineup, outlooks, now), {}, {})
-    return best_starters_absent(lineup, outlooks, now, _covered, pairs=pairs)
+    """A team's best lineup in a week `ahead` weeks after the one whose injury report is
+    known, and, where its players have a chance of missing the game, what absences cost it,
+    as the waiver targets count them: the best lineup without each starter alone, and the
+    expected loss with every number of absences at once where the open slots are nested.
+    Where they are not, the best lineups without two at once with `pairs` stand in for it.
+    """
+    if miss_chance(ahead) <= 0:
+        return Absences(best_starters(lineup, outlooks, now), {}, {}, shortfall=0.0)
+
+    def chance(candidate: Candidate) -> float:
+        return miss_chance(ahead, candidate.outlook.position or "")
+
+    return best_starters_absent(lineup, outlooks, now, _covered, pairs=pairs, chance=chance)
 
 
 def _chances(ahead: int, *found: Absences) -> Callable[[str], float]:
@@ -729,15 +753,36 @@ def _chances(ahead: int, *found: Absences) -> Callable[[str], float]:
 def week_cover(ahead: int, before: Absences, after: Absences) -> tuple[float, float]:
     """What a change to a roster saves in a week `ahead` weeks from this one when players
     miss the game, and its variance, counted as a waiver move's is, from `lineups_without`
-    before the change and after it."""
-    saved, variance, _ = _cover(_chances(ahead, before, after), before, after)
+    before the change and after it. The players in one roster's lineups and not the other's
+    give the most it changes in any set of absences."""
+    was, now = _in_lineups(before), _in_lineups(after)
+    most = sum(
+        points
+        for player_id, points in (was | now).items()
+        if (player_id in was) != (player_id in now)
+    )
+    saved, variance, _ = _cover(_chances(ahead, before, after), before, after, most)
     return saved, variance
+
+
+def _in_lineups(found: Absences) -> dict[str, float]:
+    """The players in any of the lineups `found`, and their expected points."""
+    return {
+        each.player_id: each.expected
+        for lineup in (found.full, *found.alone.values(), *found.pairs.values())
+        for each in lineup
+        if each
+    }
 
 
 def expected_loss(ahead: int, found: Absences) -> float:
     """What a team's best lineup is expected to lose in a week `ahead` weeks from this one
     when players miss the game, each on his own at his chance, from `lineups_without`: what
-    each starter costs alone, and what two cost together beyond that at both chances."""
+    each starter costs alone, and what two cost together beyond that at both chances.
+    Where the open slots are nested, it is the expected loss with every number of absences
+    at once counted, worked out exactly."""
+    if found.shortfall is not None:
+        return found.shortfall
     chance = _chances(ahead, found)
     alone, together = _losses(found)
     return sum(chance(player_id) * loss for player_id, loss in alone.items()) + sum(
@@ -800,6 +845,8 @@ class _Roster:
         # one the best lineups without each starter who could miss, and without two whose
         # absences meet.
         self.absent = [self._lineups(index, lineup) for index in range(len(self.weeks))]
+        # Whether every week's expected loss to absences is worked out exactly.
+        self.exact = all(found.shortfall is not None for found in self.absent)
         self.base = [found.full for found in self.absent]
         self.points = sum(_total(starters) for starters in self.base)
         # What the lineup loses without each of them, and what two who miss together cost
@@ -824,13 +871,24 @@ class _Roster:
         most = 0.0
         for index, (points, week) in enumerate(zip(self._points(player_id), weeks, strict=True)):
             room = max(points - week.gain, 0.0)
-            saved = sum(
-                self._chance_of(index, starter) * min(room, loss)
+            missed = week.gain if week.slot is not None else 0.0
+            own = self._chance_of(index, player_id)
+            linked = [
+                (starter, loss)
                 for starter, loss in self.losses[index].items()
                 if self._linked(index, player_id, starter)
-            )
-            missed = week.gain if week.slot is not None else 0.0
-            most += saved - self._chance_of(index, player_id) * missed
+            ]
+            shortfall = self.absent[index].shortfall
+            if shortfall is not None:
+                # When he plays, he saves at most his room and at most what the lineup loses,
+                # and nothing unless a starter he can reach misses.
+                none_out = math.prod(1.0 - self._chance_of(index, starter) for starter, _ in linked)
+                saved = (1.0 - own) * min(room * (1.0 - none_out), shortfall)
+            else:
+                saved = sum(
+                    self._chance_of(index, starter) * min(room, loss) for starter, loss in linked
+                )
+            most += saved - own * missed
         return most + self._most_together(player_id, weeks)
 
     def _most_together(self, player_id: str, weeks: Sequence[WeekGain]) -> float:
@@ -867,11 +925,6 @@ class _Roster:
     def _outlook_in(self, index: int, player_id: str) -> PlayerOutlook | None:
         return self.weeks[index].outlooks.get(player_id) or self.listed.get(player_id)
 
-    def _chance(self, index: int) -> float:
-        """The chance a starter at a position other than kicker misses the game of the week
-        at `index`: none in a week with no chance for anyone."""
-        return miss_chance(self.weeks[index].week - self.this_week)
-
     def _chance_of(self, index: int, player_id: str) -> float:
         """The chance a player misses the game of the week at `index`, by his position."""
         outlook = self._outlook_in(index, player_id)
@@ -884,8 +937,8 @@ class _Roster:
         """The best lineup in the week at `index`, and, where its players have a chance of
         missing the game and `cover` is asked for, the best lineups without them: each
         starter alone, and with `pairs` two at once."""
-        chance = self._chance(index) if cover else 0.0
-        return lineups_without(lineup, self.weeks[index].outlooks, self.now, chance, pairs=pairs)
+        ahead = self.weeks[index].week - self.this_week if cover else 0
+        return lineups_without(lineup, self.weeks[index].outlooks, self.now, ahead, pairs=pairs)
 
     def made(self, move: _Move) -> _Roster:
         """The roster once a move is made: the pickup on the bench, and the drop gone."""
@@ -913,7 +966,10 @@ class _Roster:
                 found.append(gained)
                 continue
             was = self.absent[index] if pairs else replace(self.absent[index], pairs={})
-            saved, variance, misses = _cover(partial(self._chance_of, index), was, absent)
+            # The most the move changes in any set of absences: the points of the players it
+            # adds and drops.
+            most = sum(self._points(player)[index] for player in (add, drop) if player)
+            saved, variance, misses = _cover(partial(self._chance_of, index), was, absent, most)
             found.append(
                 replace(gained, cover=saved, variance=gained.variance + variance, misses=misses)
             )
@@ -1139,7 +1195,9 @@ class _Roster:
             reach = _gain(each) + self._most_together(player_id, each)
             if reach + self.later.get(player_id, 0.0) < floor:
                 continue
-            weeks = self.swap(player_id, None)
+            # Where every week's expected loss is worked out exactly, no pairs are counted,
+            # so the move is what it was without them.
+            weeks = each if self.exact else self.swap(player_id, None)
             if _gain(weeks) + self.later.get(player_id, 0.0) < floor:
                 continue
             target = self._target(player_id, weeks, droppable, search.trending, budget, floor=floor)

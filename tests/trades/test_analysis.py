@@ -235,10 +235,13 @@ def test_giving_away_the_only_backup_costs_his_worth_as_cover() -> None:
     assert ahead.cover == pytest.approx(cover)
     assert yours.gain == pytest.approx(cover)
     # Whether Star Wide misses is a coin weighted by the chance, and the two who would fill in
-    # are as uncertain as their projections. Whether he misses with Spare Wide before the
-    # trade, or with Scrub Wide after it, is a coin weighted by the chance squared.
-    both = 0.055**2 * (1 - 0.055**2) * (12.0**2 + 2.0**2)
-    assert ahead.variance == pytest.approx(0.055 * 0.945 * 100.0 + 0.055 * 50.0 + both)
+    # are as uncertain as their projections. What the trade saves beyond that comes only when
+    # Star Wide misses with the one who would fill in, and it is at most the 14 points of the
+    # two who change hands: at most its mean times 14, less its mean squared.
+    both = 0.055**2 * 10.0
+    assert ahead.variance == pytest.approx(
+        0.055 * 0.945 * 100.0 + 0.055 * 50.0 + both * 14.0 - both**2
+    )
     assert yours.chance < 0.5
 
 

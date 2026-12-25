@@ -1,3 +1,6 @@
+import itertools
+import random
+from dataclasses import replace
 from datetime import timedelta
 from typing import Any
 
@@ -752,6 +755,100 @@ def test_the_best_starters_without_two_at_once_only_when_asked() -> None:
 
     assert set(found.alone) == {"Runner"}
     assert found.pairs == {}
+
+
+def _every_absence(
+    lineup: TeamLineup, outlooks: dict[str, PlayerOutlook], chance: dict[str, float]
+) -> float:
+    """What the best lineup is expected to lose, from the best lineup without each set of
+    players who could miss, as `best_starters` gives it, at the chance of that set."""
+    full = sum(item.expected for item in best_starters(lineup, outlooks, BEFORE) if item)
+    could = [player_id for player_id, each in chance.items() if each > 0]
+    expected = 0.0
+    for count in range(len(could) + 1):
+        for gone in itertools.combinations(could, count):
+            happens = 1.0
+            for player_id in could:
+                happens *= chance[player_id] if player_id in gone else 1.0 - chance[player_id]
+            out = {
+                player_id: replace(item, injury_status="Out") if player_id in gone else item
+                for player_id, item in outlooks.items()
+            }
+            left = sum(item.expected for item in best_starters(lineup, out, BEFORE) if item)
+            expected += happens * (full - left)
+    return expected
+
+
+@pytest.mark.parametrize(
+    "slots",
+    [
+        ("QB", "RB", "RB", "WR", "WR", "TE", "FLEX", "K"),
+        ("QB", "RB", "WR", "TE", "FLEX", "SUPER_FLEX"),
+        ("RB", "WR", "WR", "FLEX", "FLEX", "DEF"),
+    ],
+)
+def test_the_expected_loss_counts_every_number_of_absences_where_the_slots_are_nested(
+    slots: tuple[str, ...],
+) -> None:
+    rng = random.Random(len(slots))  # noqa: S311 - made-up players, not security
+    positions = ["QB", "QB", "RB", "RB", "RB", "WR", "WR", "WR", "TE", "TE", "K", "DEF"]
+    players = [
+        player(f"Made Up {index}", position, round(rng.uniform(0.0, 20.0), 1))
+        for index, position in enumerate(positions)
+    ]
+    outlooks = {item.player_id: item for item in players}
+    # Kickers miss less often than the rest, and a defense always plays.
+    chance = {
+        item.player_id: {"K": 0.05, "DEF": 0.0}.get(item.position or "", 0.2) for item in players
+    }
+    lineup = team_lineup([(slot, None) for slot in slots], players)
+
+    found = best_starters_absent(
+        lineup, outlooks, BEFORE, lambda _: True, chance=lambda item: chance[item.player_id]
+    )
+
+    assert found.shortfall == pytest.approx(_every_absence(lineup, outlooks, chance))
+    # The expected loss counts every pair already, so none is worked out.
+    assert found.pairs == {}
+    assert found.alone
+
+
+def test_without_a_chance_the_expected_loss_is_not_worked_out() -> None:
+    runner, back = player("Runner", "RB", 10.0), player("Back", "RB", 6.0)
+    outlooks = {item.player_id: item for item in (runner, back)}
+
+    found = best_starters_absent(
+        team_lineup([("RB", runner)], [back]), outlooks, BEFORE, lambda _: True
+    )
+
+    assert found.shortfall is None
+    assert set(found.pairs) == {("Back", "Runner")}
+
+
+def test_two_flex_slots_that_overlap_leave_two_at_a_time() -> None:
+    # A receiver can play either flex, a back only one and a tight end only the other, so
+    # neither flex takes every position the other does.
+    catcher, runner = player("Catcher", "WR", 10.0), player("Runner", "RB", 9.0)
+    spare, end = player("Spare", "WR", 6.0), player("End", "TE", 5.0)
+    everyone = [catcher, runner, spare, end]
+    outlooks = {item.player_id: item for item in everyone}
+    lineup = team_lineup([("WRRB_FLEX", catcher), ("REC_FLEX", end)], [runner, spare])
+
+    found = best_starters_absent(lineup, outlooks, BEFORE, lambda _: True, chance=lambda _: 0.1)
+
+    assert found.shortfall is None
+    assert found.pairs
+
+
+def test_a_starter_in_a_slot_his_position_does_not_take_leaves_two_at_a_time() -> None:
+    # Moved is listed at tight end but starts at receiver, where only he may stay.
+    moved, spare = player("Moved", "TE", 10.0), player("Spare", "WR", 6.0)
+    outlooks = {item.player_id: item for item in (moved, spare)}
+    lineup = team_lineup([("WR", moved)], [spare])
+
+    found = best_starters_absent(lineup, outlooks, BEFORE, lambda _: True, chance=lambda _: 0.1)
+
+    assert found.shortfall is None
 
 
 def test_a_change_carries_the_chance_that_the_newcomer_outscores_the_player_he_replaces() -> None:
