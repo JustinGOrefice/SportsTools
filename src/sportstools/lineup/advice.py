@@ -231,12 +231,27 @@ def best_starters(
     return _Plan(lineup, outlooks, now).lineup()
 
 
+# A best lineup, the starter for each slot. None marks a slot nobody available can fill.
+Starters = tuple[Candidate | None, ...]
+
+
+@dataclass(frozen=True)
+class Absences:
+    """The best lineup, and the best lineups without players who could miss the game."""
+
+    full: Starters
+    # The best lineup without each starter, by player id.
+    alone: Mapping[str, Starters]
+    # The best lineup without two players at once, by their player ids in order.
+    pairs: Mapping[tuple[str, str], Starters]
+
+
 def best_starters_without(
     lineup: TeamLineup,
     outlooks: Mapping[str, PlayerOutlook],
     now: datetime,
     absent: Callable[[Candidate], bool],
-) -> tuple[tuple[Candidate | None, ...], dict[str, tuple[Candidate | None, ...]]]:
+) -> tuple[Starters, dict[str, Starters]]:
     """The recommended starter for each slot, and the best lineup without each starter that
     `absent` picks, by player id.
 
@@ -244,22 +259,83 @@ def best_starters_without(
     him, at less cost, since the team's players are judged once. A starter who stays in his
     slot because his game has started or he has no projection is never picked.
     """
-    plan = _Plan(lineup, outlooks, now)
+    found = _absences(_Plan(lineup, outlooks, now), absent, pairs=False)
+    return found.full, dict(found.alone)
+
+
+def best_starters_absent(
+    lineup: TeamLineup,
+    outlooks: Mapping[str, PlayerOutlook],
+    now: datetime,
+    absent: Callable[[Candidate], bool],
+    *,
+    pairs: bool = True,
+) -> Absences:
+    """The recommended starter for each slot, the best lineup without each starter that
+    `absent` picks, and, with `pairs`, the best lineup without two of the players it picks
+    at once where their absences meet.
+
+    Two absences meet when the lineups without each share a slot whose starter changes or a
+    player who comes in, or when one of the two comes in for the other. Two that do not
+    meet cost the lineup together what they cost apart, since the changes for one can be
+    made beside the changes for the other, and losing a player never makes the others
+    worth more; so only those that meet are worked out. A bench player can be one of the
+    two only with a starter he comes in for. Each lineup is the one `best_starters` gives
+    for the team without those players.
+    """
+    return _absences(_Plan(lineup, outlooks, now), absent, pairs=pairs)
+
+
+def _absences(plan: _Plan, absent: Callable[[Candidate], bool], *, pairs: bool) -> Absences:
+    """The best lineups of `plan` without the players `absent` picks: each starter alone,
+    and, with `pairs`, two whose absences meet."""
     full = plan.lineup()
     fixed = set(plan.fixed.values())
     options = plan._options(fillers=True)
     keep = {index: candidate.player_id for index, candidate in plan.current.items()}
-    without = {}
-    for candidate in full:
-        if candidate is None or candidate.player_id in fixed or not absent(candidate):
-            continue
-        player_id = candidate.player_id
+
+    def solve(gone: frozenset[str]) -> Starters:
         chosen = plan._solve(
-            [option for option in options if option.player_id != player_id],
-            {index: other for index, other in keep.items() if other != player_id},
+            [option for option in options if option.player_id not in gone],
+            {index: other for index, other in keep.items() if other not in gone},
         )
-        without[player_id] = plan.lineup(chosen)
-    return full, without
+        return plan.lineup(chosen)
+
+    alone = {
+        candidate.player_id: solve(frozenset({candidate.player_id}))
+        for candidate in full
+        if candidate is not None and candidate.player_id not in fixed and absent(candidate)
+    }
+    found: dict[tuple[str, str], Starters] = {}
+    if pairs:
+        for first, second in _meeting(full, alone, plan, absent):
+            found[(first, second)] = solve(frozenset({first, second}))
+    return Absences(full, alone, found)
+
+
+def _meeting(
+    full: Starters, alone: Mapping[str, Starters], plan: _Plan, absent: Callable[[Candidate], bool]
+) -> list[tuple[str, str]]:
+    """The pairs of players `absent` picks whose absences meet, each in order."""
+    ids = [candidate.player_id if candidate else None for candidate in full]
+    starting = {player_id for player_id in ids if player_id}
+    touched = {}
+    entering = {}
+    for player_id, without in alone.items():
+        now = [candidate.player_id if candidate else None for candidate in without]
+        pairs = enumerate(zip(ids, now, strict=True))
+        touched[player_id] = {index for index, (was, then) in pairs if was != then}
+        entering[player_id] = {other for other in now if other and other not in starting}
+    meeting = set()
+    starters = sorted(alone)
+    for index, first in enumerate(starters):
+        for second in starters[index + 1 :]:
+            if touched[first] & touched[second] or entering[first] & entering[second]:
+                meeting.add((first, second))
+        for other in entering[first]:
+            if absent(plan.candidates[other]):
+                meeting.add((min(first, other), max(first, other)))
+    return sorted(meeting)
 
 
 def _outlook(player: LineupPlayer, outlooks: Mapping[str, PlayerOutlook]) -> PlayerOutlook:

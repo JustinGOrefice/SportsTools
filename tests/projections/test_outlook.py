@@ -158,8 +158,10 @@ def test_a_player_without_a_team_or_a_game_is_in_nobody_s_game() -> None:
 class FixedSource:
     """A projection source that gives one receiver 4 catches every week."""
 
-    # Its own spread setting, which the projector widens its spreads by.
+    # Its own spread settings, which the projector widens its spreads by: the same for any
+    # points a catch scores.
     spread_scale = 1.5
+    full_point_spread_scale = 1.5
 
     def __init__(self) -> None:
         self.teams: list[Mapping[str, str | None] | None] = []
@@ -197,6 +199,39 @@ def test_any_projection_source_can_stand_in_for_the_baseline() -> None:
     assert source.teams[1:] == [None] * 11
     # The runner on injured reserve is not expected to play.
     assert source.absent[0] == frozenset({"107"})
+
+
+class CatchSource(FixedSource):
+    """A source with one spread setting for half a point a catch and another for a full one."""
+
+    spread_scale = 1.0
+    full_point_spread_scale = 2.0
+
+
+@pytest.mark.parametrize(
+    ("scoring", "scale"),
+    [
+        ({"rec": 0.5}, 1.0),
+        ({}, 1.0),
+        ({"rec": 1}, 2.0),
+        ({"rec": 0.75}, 1.5),
+        # A bonus for a receiver's catches counts for him, and one for a tight end's does not.
+        ({"rec": 0.5, "bonus_rec_wr": 0.5}, 2.0),
+        ({"rec": 0.5, "bonus_rec_te": 0.5}, 1.0),
+    ],
+)
+def test_a_spread_has_the_setting_for_what_a_catch_scores_the_player(
+    scoring: dict[str, float], scale: float
+) -> None:
+    players = {key: Player.model_validate(row) for key, row in players_json().items()}
+    league = League.model_validate(league_json(scoring_settings=scoring))
+
+    (receiver,) = Projector(standard_dataset(), source=CatchSource()).outlooks(
+        league, ["103"], players, 2026, WEEK
+    )
+
+    # Too few past projections to measure, so the default spread, widened by the setting.
+    assert receiver.spread == pytest.approx(scale * DEFAULT_SPREAD)
 
 
 class CoveringSource(FixedSource):

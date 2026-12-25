@@ -42,6 +42,7 @@ BETS = "/api/bets"
 MONEYLINE = {"book": "fanduel", "game": "chiefs", "market": "h2h", "pick": "cowboys"}
 SPREAD = {"book": "draftkings", "game": "kansas", "market": "spreads", "pick": "chiefs"}
 WHY = "typed it wrong"
+PROP = {"market": "player_pass_yds", "selection": "Over", "point": 250.5, "player": "A Name"}
 
 
 @pytest.fixture
@@ -360,7 +361,13 @@ def test_a_settled_bet_is_not_corrected_without_a_reason(
     assert flat(corrected.json()["lines"])[2] == "    It won $27.27. Before, it won $18.18."
 
 
-CHANGES = "Changing the book, pick, line or player clears its closing price, which "
+CHANGES = "Changing the book or pick clears its closing price, which "
+# What a main spread's or total's ends with, and a prop's starts with.
+KEEPS = (
+    " Correcting the line keeps it, since the book lists one closing line for each side of a "
+    "main spread or total."
+)
+PROP_CHANGES = "Changing the book, pick, line or player clears its closing price, which "
 
 
 def test_the_page_says_what_a_correction_does_to_a_closing_price_before_it_is_made(
@@ -391,6 +398,8 @@ def test_the_page_says_what_a_correction_does_to_a_closing_price_before_it_is_ma
             bet(id=6, **parlay, legs=[leg, leg]),
             # An imported parlay's own, with no leg that has one.
             bet(id=7, **parlay, closing_odds=250, closing_seen=THURSDAY),
+            # A prop's is read at the line nearest its own, so its line counts.
+            bet(id=8, **PROP, **(close | {"closing_point": 250.5})),
         ],
     )
     at(SUNDAY)
@@ -400,13 +409,13 @@ def test_the_page_says_what_a_correction_does_to_a_closing_price_before_it_is_ma
 
     assert {number: each["closing"] for number, each in before.items()} == {
         1: None,
-        2: f"{CHANGES}can be read again until the game kicks off.",
-        3: f"{CHANGES}cannot be read again: the bet has settled.",
+        2: f"{CHANGES}can be read again until the game kicks off.{KEEPS}",
+        3: f"{CHANGES}cannot be read again: the bet has settled.{KEEPS}",
         4: (
             "Changing the book clears its legs' closing prices, which can be read again until "
             "a leg's game kicks off."
         ),
-        5: f"{CHANGES}cannot be read again as the bet is logged.",
+        5: f"{CHANGES}cannot be read again as the bet is logged.{KEEPS}",
         6: (
             "Changing the book clears its legs' closing prices, which cannot be read again as "
             "the bet is logged."
@@ -415,18 +424,20 @@ def test_the_page_says_what_a_correction_does_to_a_closing_price_before_it_is_ma
             "Changing the book clears its closing price, which cannot be read again as the bet is "
             "logged."
         ),
+        8: f"{PROP_CHANGES}can be read again until the game kicks off.",
     }
     assert {number: each["closing"] for number, each in after.items()} == {
         1: None,
-        2: f"{CHANGES}cannot be read again: the game has kicked off.",
+        2: f"{CHANGES}cannot be read again: the game has kicked off.{KEEPS}",
         3: before[3]["closing"],
         4: (
             "Changing the book clears its legs' closing prices, which cannot be read again: a "
             "leg's game has kicked off."
         ),
-        5: f"{CHANGES}cannot be read again: the game has kicked off.",
+        5: f"{CHANGES}cannot be read again: the game has kicked off.{KEEPS}",
         6: after[4]["closing"],
         7: before[7]["closing"],
+        8: f"{PROP_CHANGES}cannot be read again: the game has kicked off.",
     }
 
 
@@ -436,17 +447,81 @@ def test_a_closing_price_cleared_names_the_page_s_button_to_read_it_again(
     close = {"closing_odds": -115, "closing_point": -6.5, "closing_seen": THURSDAY}
     write_log(settings.bets_file, [bet(**close)])
 
-    response = edit(client, 1, point=-3.5)
+    response = edit(client, 1, pick="Dallas Cowboys")
 
-    (_, line, closing, _) = flat(response.json()["lines"])
-    assert line == "    Line: -3.5, in place of -6.5."
+    (_, pick, closing, _) = flat(response.json()["lines"])
+    assert pick == "    Pick: Dallas Cowboys, in place of Kansas City Chiefs."
     assert closing == (
         "Its closing price was cleared, since it was read for the bet as it was. Press Read "
         "closing prices within an hour of kickoff to read its closing price."
     )
     write_log(settings.bets_file, [bet(**close)])
-    _, printed = command_line("edit", "1", "--point", "-3.5")
+    _, printed = command_line("edit", "1", "--pick", "Dallas Cowboys")
     assert printed[2] == closing.replace(EDIT_FORM.steps.close, COMMANDS.close)
+
+
+@pytest.mark.parametrize(
+    ("logged", "line"),
+    [
+        ({}, -3.5),
+        ({"market": "totals", "selection": "Over", "point": 4.5}, 44.5),
+        ({"market": "alternate_spreads", "point": -9.5}, -10.5),
+        (PROP, 249.5),
+    ],
+    ids=["main spread", "main total", "alternate spread", "prop"],
+)
+def test_a_line_corrected_keeps_a_main_line_s_closing_price_alone(
+    client: TestClient,
+    settings: Settings,
+    command_line: Callable[..., tuple[int, list[str]]],
+    logged: dict[str, Any],
+    line: float,
+) -> None:
+    close = {"closing_odds": -115, "closing_point": logged.get("point", -6.5)}
+    logged_bet = bet(**logged, **close, closing_seen=THURSDAY)
+    write_log(settings.bets_file, [logged_bet])
+
+    response = edit(client, 1, point=line)
+    (after,) = read_log(settings.bets_file)
+
+    said = flat(response.json()["lines"])[2]
+    # The book lists one line for each side of a main spread or total, read whatever the
+    # bet's, but an alternate line's price is read at its own, and a prop's at the nearest.
+    if logged_bet.market in {"spreads", "totals"}:
+        assert said == (
+            "Its closing price is kept, since the book lists one closing line for each side of a "
+            "main spread or total: the line as corrected is compared with it."
+        )
+        assert after == logged_bet.model_copy(update={"point": line})
+    else:
+        assert said.startswith("Its closing price was cleared, since it was read for the bet ")
+        assert (after.point, after.closing_odds, after.closing_seen) == (line, None, None)
+    write_log(settings.bets_file, [logged_bet])
+    _, printed = command_line("edit", "1", "--point", f"{line:g}")
+    assert printed[2] == said.replace(EDIT_FORM.steps.close_props, COMMANDS.close_props)
+
+
+def test_a_main_spread_s_line_emptied_keeps_its_closing_price_and_says_so(
+    client: TestClient, settings: Settings, command_line: Callable[..., tuple[int, list[str]]]
+) -> None:
+    # Imported with its close, and not matched to its game, so it can go without its line.
+    close = {"closing_odds": -115, "closing_point": -6.5, "closing_seen": THURSDAY}
+    unmatched = {"event_id": None, "kickoff": None, **close}
+    write_log(settings.bets_file, [bet(**unmatched)])
+
+    response = edit(client, 1, point=None)
+    (after,) = read_log(settings.bets_file)
+
+    (_, line, closing, _) = flat(response.json()["lines"])
+    assert line == "    Line: none, in place of -6.5."
+    assert closing == (
+        "Its closing price is kept, since the book lists one closing line for each side of a main "
+        "spread or total, but the bet has no closing-line value until it has its line again."
+    )
+    assert (after.point, after.closing_odds, after.closing_point) == (None, -115, -6.5)
+    write_log(settings.bets_file, [bet(**unmatched)])
+    _, printed = command_line("edit", "1", "--clear", "point")
+    assert printed[2] == closing
 
 
 @dataclass(frozen=True)
@@ -540,6 +615,48 @@ def test_a_correction_with_a_value_wrong_or_extra_is_refused_in_plain_words(
     assert response.status_code == 422
     assert response.json() == {"detail": f"The bet cannot be saved:\n  {problem}"}
     assert settings.bets_file.read_bytes() == log
+
+
+TYPO = (
+    "Odds of +1,500,000 are past the limit of -100,000 or +100,000, so they are taken to be a typo."
+)
+
+
+def test_odds_corrected_past_the_limit_are_refused_in_the_command_line_s_words(
+    client: TestClient, settings: Settings, command_line: Callable[..., tuple[int, list[str]]]
+) -> None:
+    log = settings.bets_file.read_bytes()
+
+    response = edit(client, 1, odds=1_500_000)
+    code, said = command_line("edit", "1", "--odds", "+1500000")
+
+    assert (response.status_code, code) == (409, 1)
+    assert response.json() == {"detail": f"The bet cannot be saved:\n  {TYPO}"}
+    assert said == ["error: the bet cannot be saved:", f"  {TYPO}"]
+    assert settings.bets_file.read_bytes() == log
+    assert not history_path(settings.bets_file).exists()
+
+
+def test_a_bet_in_the_log_past_the_odds_limit_is_shown_and_keeps_them_through_a_correction(
+    client: TestClient, settings: Settings
+) -> None:
+    # Logged before odds past the limit were refused, as a slip for +150.
+    write_log(settings.bets_file, [bet(market="h2h", point=None, odds=1_500_000)])
+
+    odds = details(client)[1]["odds"]
+    restaked = edit(client, 1, stake=25)
+    moved = edit(client, 1, odds=1_600_000)
+    fixed = edit(client, 1, odds=150)
+
+    assert odds == "+1500000"
+    assert (restaked.status_code, moved.status_code, fixed.status_code) == (200, 409, 200)
+    assert flat(restaked.json()["lines"])[1] == "    Stake: $25.00, in place of $20.00."
+    assert "Odds of +1,600,000 are past the limit" in moved.json()["detail"]
+    assert flat(fixed.json()["lines"])[1] == "    Odds: +150, in place of +1.5e+06."
+    # The earlier rows kept, before the stake and then the odds were corrected.
+    earlier = [change.bet for change in read_history(settings.bets_file)]
+    assert [(row.odds, row.stake) for row in earlier] == [(1_500_000, 20), (1_500_000, 25)]
+    assert read_log(settings.bets_file)[0].odds == 150
 
 
 # What changes a bet behind a page that showed it: settling it, keeping the closing price

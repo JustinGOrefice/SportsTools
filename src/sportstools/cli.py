@@ -124,6 +124,7 @@ from sportstools.values.report import DEFAULT_TOP
 from sportstools.values.report import render_text as render_values
 from sportstools.waivers import report as waiver_report
 from sportstools.waivers.report import WaiverReport
+from sportstools.waivers.targets import WaiverAdvice
 from sportstools.weekly import (
     LAST_WEEK,
     NO_CALENDAR,
@@ -147,6 +148,7 @@ from sportstools.weekly import (
     start_sit,
     team_trade,
     title_chances,
+    waiver_notes,
     waiver_targets,
     week_now,
     week_over,
@@ -163,7 +165,7 @@ NAME_WIDTH = 44
 THIS_WEEK_ONLY = {"playoffs", "digest"}
 
 # The commands that go on between seasons for a dynasty league, counting the seasons to come.
-COUNT_LATER = {"values", "trade"}
+COUNT_LATER = {"values", "trade", "waivers"}
 
 # The commands that read Sleeper and look at no week that is still to come.
 NO_WEEK = {"leagues", "lineup", "review"}
@@ -530,7 +532,7 @@ def show_projections(context: Week, lineups: Sequence[LeagueLineup]) -> int:
 def weekly_page(report: Report, waivers: WaiverReport) -> str:
     """One HTML page with each team's start/sit calls and, under them, its waiver targets."""
     teams = [
-        replace(team, extra_html=waiver_report.html_section(team.entry.league, found.advice))
+        replace(team, extra_html=_waivers_html(team.entry, found.entry, found.advice))
         if found.advice
         else team
         for team, found in zip(report.teams, waivers.teams, strict=True)
@@ -542,6 +544,14 @@ def weekly_page(report: Report, waivers: WaiverReport) -> str:
         extra_notes=waivers.notes,
     )
     return render_html(page)
+
+
+def _waivers_html(entry: LeagueLineup, shown: LeagueLineup, advice: WaiverAdvice) -> str:
+    """A team's waiver targets, under its lineup. Those of the league it was renewed as, once
+    its championship is over, name that league."""
+    league = shown.league
+    renewed = league.league_id != entry.league.league_id
+    return waiver_report.html_section(league, advice, renewed=renewed)
 
 
 def write_page(path: Path, report: Report, waivers: WaiverReport) -> None:
@@ -652,7 +662,7 @@ def run_week(
     if args.command == "exposure":
         return show_exposure(context, lineups, settings)
     if args.command == "digest":
-        return show_digest(args, context, lineups, settings)
+        return show_digest(args, context, lineups, settings, clock=pennsylvania_now)
     # The commands that print one report and nothing more.
     printed: dict[str, Callable[[], str]] = {
         "matchups": lambda: render_matchups(matchup_chances(context, lineups)),
@@ -849,8 +859,10 @@ def run_weekly(
     # The calendar is read before the leagues and the statistics: once a season is over,
     # what is said of it needs none of the next one's, which may not be there yet.
     now = week_now(client.state(), schedule_reader(settings, dataset))
-    # A week or a season asked for is looked at as any other command does.
-    if args.command in COUNT_LATER and between(now) and args.week is None and args.season is None:
+    # A week or a season asked for is looked at as any other command does, and so is the page
+    # `--html` writes, which has the start/sit calls.
+    asked = args.week is not None or args.season is not None or getattr(args, "html", None)
+    if args.command in COUNT_LATER and between(now) and not asked:
         user = client.user(username)
         leagues = offseason(client, user, now)
         if leagues.kept:
@@ -1416,7 +1428,8 @@ def run_offseason(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passed o
     user: User,
     found: Offseason,
 ) -> int:
-    """The values, or a trade, while some of the leagues count only the seasons to come."""
+    """The values, a trade or the waiver targets, while some of the leagues count only the
+    seasons to come."""
     leagues = [*found.ahead, *found.kept, *found.over]
     if args.command == "trade" and args.league is None:
         # Unless one is named, a trade is looked for in the leagues with something to count.
@@ -1443,6 +1456,9 @@ def run_offseason(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passed o
     context, lineups = parts[0]
     if args.command == "trade":
         return show_trade(context, lineups[0], args.give, args.get)
+    if args.command == "waivers":
+        print(waiver_report.render_text(offseason_waivers(parts)))
+        return 0
     report = player_values(context, lineups, args.top)
     for others, teams in parts[1:]:
         report = replace(
@@ -1455,6 +1471,25 @@ def run_offseason(  # noqa: PLR0913, PLR0917 - what `run` has gathered, passed o
         )
     print(render_values(report))
     return 0
+
+
+def offseason_waivers(parts: Sequence[tuple[Week, Sequence[LeagueLineup]]]) -> WaiverReport:
+    """The waiver targets of the leagues of each part between seasons, in one report: those of
+    the next season's first, then those of the season that is over."""
+    context, lineups = parts[0]
+    report = waiver_targets(context, lineups, COMMANDS)
+    for others, teams in parts[1:]:
+        every = [*report.teams, *waiver_targets(others, teams, COMMANDS).teams]
+        report = replace(
+            report,
+            teams=every,
+            notes=waiver_notes(context, every, COMMANDS),
+            # The leagues of the season that is over count from that season's own statistics.
+            season_notes=[
+                f"For the {report.season} leagues: {note}" for note in report.season_notes
+            ],
+        )
+    return report
 
 
 def main(  # noqa: PLR0913 - every argument after `argv` is a stand-in for tests

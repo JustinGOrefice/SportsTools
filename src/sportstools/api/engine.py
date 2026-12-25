@@ -88,6 +88,7 @@ from sportstools.odds.the_odds_api import ODDS_MAX_AGE, credit_cost
 from sportstools.places import WEB_APP
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.nflverse import (
+    DUE_MAX_AGE,
     NflverseError,
     dataset_max_age,
     load_dataset,
@@ -135,6 +136,7 @@ from sportstools.weekly import (
     WeekNow,
     between,
     exposure,
+    is_dynasty,
     lineup_alerts,
     matchup_chances,
     no_leagues_yet,
@@ -443,6 +445,20 @@ def _same_league(leagues: Sequence[League], league_id: str | None) -> League | N
     )
 
 
+def _renewed_from(
+    client: SleeperClient, user: User, leagues: Sequence[League], season: int, league_id: str
+) -> list[League]:
+    """The dynasty league of `season` that the league with an id was renewed from, for a page
+    that shows a renewed league in its place. Only a dynasty league is shown so, and the next
+    season's leagues are read only when there is one."""
+    dynasty = [league for league in leagues if is_dynasty(league)]
+    if not dynasty:
+        return []
+    following = client.leagues(user.user_id, str(season + 1))
+    start = {league.previous_league_id for league in following if league.league_id == league_id}
+    return [league for league in dynasty if league.league_id in start]
+
+
 def current_time() -> datetime:
     """The time now, in the local time zone."""
     return datetime.now(UTC).astimezone()
@@ -485,6 +501,7 @@ class Engine:
         self._limiter = RateLimiter(MAX_CALLS_PER_MINUTE, MINUTE)
         # The engine's caches are plain dictionaries, so requests take turns.
         self._lock = threading.Lock()
+        # Each season's projector, with the time its data is due to be read again.
         self._projectors: dict[int, tuple[datetime, Projector]] = {}
 
     def overview(self, week: int | None = None, *, refresh: bool = False) -> WeekReport:
@@ -517,8 +534,18 @@ class Engine:
     def waivers(
         self, league_id: str, week: int | None = None, *, refresh: bool = False
     ) -> WaiverWeek:
-        """The waiver targets for one league."""
-        with self._week(week, refresh, league_id) as (context, lineups, weeks):
+        """The waiver targets for one league.
+
+        Between seasons a dynasty league with no week to look at goes on, as `waivers` does:
+        once its championship is over it says that moves wait for the renewed league, and the
+        renewed league lists stashes for the seasons to come. A league renewed in the last
+        weeks of the season before is shown at its own address and at the one before.
+        """
+        with self._week(week, refresh, league_id, later=True, renewals=True) as (
+            context,
+            lineups,
+            weeks,
+        ):
             return WaiverWeek(waiver_targets(context, lineups, WEB_APP), weeks)
 
     def matchup(
@@ -1267,12 +1294,15 @@ class Engine:
         league_id: str | None = None,
         *,
         later: bool = False,
+        renewals: bool = False,
     ) -> Iterator[tuple[Week, list[LeagueLineup], Weeks]]:
         """What a request needs to look at one week, for every league or for one.
 
         `later` is for the pages that go on between seasons. A dynasty league with no week
         to look at then gives the week its season ended with, and that it is over, for the
-        seasons after it to count. The page of every league gets their names.
+        seasons after it to count. The page of every league gets their names. `renewals` is
+        for the page that shows a league renewed for the next season in place of the one it
+        was renewed from, during the season before: the renewed league's id gives that one.
         """
         username = self._username()
         with self._lock, self._clients(refresh) as client:
@@ -1286,18 +1316,21 @@ class Engine:
             if found is not None and kept is not None:
                 yield self._after(client, client.user(username), kept, found.season)
             else:
-                yield self._at_week(client, now, week, league_id, found)
+                yield self._at_week(client, now, week, league_id, found, renewals=renewals)
 
-    def _at_week(
+    def _at_week(  # noqa: PLR0913 - `renewals` is named
         self,
         client: SleeperClient,
         now: WeekNow | PastWeek,
         week: int | None,
         league_id: str | None,
         found: Offseason | None,
+        *,
+        renewals: bool = False,
     ) -> tuple[Week, list[LeagueLineup], Weeks]:
         """The week asked for, or this one, in every league or in one. `found` are the user's
-        leagues between seasons, for the pages that go on then."""
+        leagues between seasons, for the pages that go on then. With `renewals`, the id of a
+        league renewed for the next season gives the league it was renewed from."""
         listed = found if league_id is None else None
         if isinstance(now, PastWeek):
             raise week_is_over(now, listed)
@@ -1308,7 +1341,9 @@ class Engine:
         if league_id is not None:
             renewed = _same_league(found.ahead, league_id) if found is not None else None
             wanted = renewed.league_id if renewed is not None else league_id
-            leagues = [league for league in leagues if league.league_id == wanted]
+            every, leagues = leagues, [league for league in leagues if league.league_id == wanted]
+            if not leagues and renewals:
+                leagues = _renewed_from(client, user, every, year, wanted)
             if not leagues:
                 raise NotFoundError(f"{user.name} has no league with that id in {season}.")
         week = week or now.week
@@ -1359,17 +1394,23 @@ class Engine:
         return username
 
     def _projector(self, season: int) -> Projector:
-        """The projector for a season, built again once its data is due to be read again."""
-        now = self._clock()
+        """The projector for a season, built again once its data is due to be read again.
+
+        The data's age counts from when the dataset was built, not from when it was read
+        here, since one read from the cache may already be hours old. It is kept for
+        `DUE_MAX_AGE` at least from when it is ready, however long building it took, so that
+        pages opened together share it.
+        """
         kept = self._projectors.get(season)
-        if kept is not None:
-            max_age = timedelta(seconds=dataset_max_age(kept[1].dataset, season))
-            if now - kept[0] < max_age:
-                return kept[1]
+        if kept is not None and self._clock() < kept[0]:
+            return kept[1]
         dataset = self._datasets([season - 1, season])
         source = build_source(self.settings.projection_source, dataset)
         projector = Projector(dataset, source=source)
-        self._projectors[season] = (now, projector)
+        ready = self._clock()
+        built = dataset.fetched_at or ready
+        due = built + timedelta(seconds=dataset_max_age(dataset, season))
+        self._projectors[season] = (max(due, ready + timedelta(seconds=DUE_MAX_AGE)), projector)
         return projector
 
     @contextmanager

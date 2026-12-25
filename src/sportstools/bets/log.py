@@ -25,7 +25,7 @@ from typing import TypeVar
 
 from pydantic import ValidationError
 
-from sportstools.bets.models import Bet, BetsError
+from sportstools.bets.models import Bet, BetsError, entered
 from sportstools.promos.models import PENNSYLVANIA
 
 # The columns of the log, in the order they are written.
@@ -107,11 +107,16 @@ def parse_bets(text: str, *, what: str = "the bet log", number: bool = False) ->
     """The bets in the text of a CSV file.
 
     `number=True` is for a file being imported: its rows are numbered from 1, whatever
-    ids it carries, and the caller renumbers the ones it keeps.
+    ids it carries, and the caller renumbers the ones it keeps. Their odds and closing odds
+    are held to the limit past which odds typed in are taken to be a typo. The log's own rows
+    are not.
     """
+    context = entered("odds", "closing_odds") if number else None
 
     def read_bet(values: dict[str, str], before: int) -> Bet:
-        return Bet.model_validate(values | ({"id": str(before + 1)} if number else {}))
+        return Bet.model_validate(
+            values | ({"id": str(before + 1)} if number else {}), context=context
+        )
 
     bets, problems = read_rows(text, what, read_bet, importing=number)
     seen: set[int] = set()

@@ -17,7 +17,7 @@ import pytest
 from sportstools import cli
 from sportstools.bets import commands, history, lock
 from sportstools.bets.bankroll import HELPLINE
-from sportstools.bets.closing import moved, targets
+from sportstools.bets.closing import closing_value, moved, targets
 from sportstools.bets.history import history_path, read_history
 from sportstools.bets.log import BetLogError, read_log, write_log
 from sportstools.bets.models import Bet
@@ -317,16 +317,65 @@ def test_an_older_prop_is_given_its_player(
     assert said[2:] == [kept_row(settings)]
 
     settled = bets("settle", "1", "won")
+    (won,) = read_log(settings.bets_file)
     capsys.readouterr()
-    renamed = bets("player", "1", "Made-up Passer")
-    # A settled bet gets no closing price, so the answer says only what changed.
-    assert (settled, renamed) == (0, 0)
+    unexplained = bets("player", "1", "Made-up Passer")
+    refusal = capsys.readouterr().err.strip()
+    blank = bets("player", "1", "Made-up Passer", "--reason", " ")
+    blank_refusal = capsys.readouterr().err.strip()
+    unchanged = read_log(settings.bets_file)
+    renamed = bets("player", "1", "Made-up Passer", "--reason", "named the wrong one")
+    # Another player on a settled bet corrects it, so it needs the reason, as `bets edit`
+    # does. A settled bet gets no closing price, so the answer says only what changed.
+    assert (settled, unexplained, blank, renamed) == (0, 1, 1, 0)
+    assert refusal == (
+        "error: bet #1 has settled already, as won. To correct it, run the command again with "
+        '--reason, saying why, such as "typed it wrong". Its earlier row is kept in the log\'s '
+        "history with the reason."
+    )
+    assert blank_refusal == (
+        "error: give the reason bet #1 is corrected, such as typed it wrong. It is kept with "
+        "the bet's earlier row."
+    )
+    assert unchanged == [won]
     assert capsys.readouterr().out.splitlines() == [
         (
             "Bet #1 is now on Made-up Passer in place of Other Passer: Made-up Passer Over "
             "249.5 (player_pass_yds) -115 at FanDuel, $5.00"
         ),
-        kept_row(settings),
+        kept_row(settings, "named the wrong one"),
+    ]
+    assert corrections(settings)[-1] == ("corrected", "named the wrong one", won)
+
+
+def test_a_reason_given_with_a_player_is_kept_with_the_earlier_row(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    prop = {"market": "player_pass_yds", "selection": "Over", "point": 250.5}
+    write_log(settings.bets_file, [open_bet(**prop), open_bet(id=2, **prop, player="A Backer")])
+    before = read_log(settings.bets_file)
+    log = settings.bets_file.read_bytes()
+    bets.at(THURSDAY)
+
+    unwritable = bets("player", "2", "Other Backer", "--reason", "typed \udcff")
+    refusal = capsys.readouterr().err.strip()
+    unchanged = settings.bets_file.read_bytes()
+    codes = [
+        bets("player", "1", "Quinn Backer", "--reason", "left it out"),
+        bets("player", "2", "Other Backer", "--reason", "named the wrong one"),
+    ]
+
+    assert (unwritable, codes) == (1, [0, 0])
+    assert refusal == (
+        "error: the reason given for bet #2 has a character that cannot be written to the log's "
+        "history, so the bet was left as it was. Type the reason again."
+    )
+    assert unchanged == log
+    # An open bet needs none, but one given is kept, as with `bets edit`.
+    assert capsys.readouterr().out.splitlines()[-1] == kept_row(settings, "named the wrong one")
+    assert corrections(settings) == [
+        ("named", "left it out", before[0]),
+        ("corrected", "named the wrong one", before[1]),
     ]
 
 
@@ -417,6 +466,19 @@ def test_a_total_is_logged_as_over_or_under(bets: Bets, settings: Settings) -> N
             ("--game", "chiefs", "--pick", "chiefs", "--odds", "50"),
             "error: the bet cannot be saved:\n"
             "  American odds are at least +100 or at most -100, not 50.0.",
+        ),
+        (
+            ("--game", "chiefs", "--pick", "chiefs", "--odds", "-1100000"),
+            "error: the bet cannot be saved:\n"
+            "  Odds of -1,100,000 are past the limit of -100,000 or +100,000, so they are "
+            "taken to be a typo.",
+        ),
+        (
+            ("--event", "A game", "--pick", "chiefs", "--odds", "+100001", "--stake", "0"),
+            "error: the bet cannot be saved:\n"
+            "  Odds of +100,001 are past the limit of -100,000 or +100,000, so they are "
+            "taken to be a typo.\n"
+            "  The stake is a number of dollars, more than 0.",
         ),
         (
             ("--event", "A game", "--kickoff", "soon", "--pick", "chiefs", "--odds", "150"),
@@ -1994,6 +2056,19 @@ def test_a_bet_settled_without_a_date_counts_from_when_it_was_placed_once_correc
 
 
 CLEARED = "Its closing price was cleared, since it was read for the bet as it was."
+KEPT = (
+    "Its closing price is kept, since the book lists one closing line for each side of a main "
+    "spread or total: the line as corrected is compared with it."
+)
+LINELESS = (
+    "Its closing price is kept, since the book lists one closing line for each side of a main "
+    "spread or total, but the bet has no closing-line value until it has its line again."
+)
+PRICE_ONLY = (
+    "Its closing price is kept, since the book lists one closing line for each side of a main "
+    "spread or total, but it has no closing line to compare the line with, so only the prices "
+    "are compared."
+)
 
 
 def test_a_closing_price_stays_unless_the_bet_moves_to_another_side(
@@ -2008,14 +2083,28 @@ def test_a_closing_price_stays_unless_the_bet_moves_to_another_side(
     kept = read_log(settings.bets_file)[1]
     said = capsys.readouterr().out
     moved_line = two_bets("edit", "2", "--point", "-3.5")
+    line_said = capsys.readouterr().out.splitlines()[1:]
+    relined = read_log(settings.bets_file)[1]
+    # Read again at the new line: a fresh read gives the same bet.
+    read_again = two_bets("close")
+    again = read_log(settings.bets_file)[1]
+    capsys.readouterr()
+    moved_side = two_bets("edit", "2", "--pick", "Dallas Cowboys")
 
-    assert (closed, repriced, moved_line) == (0, 0, 0)
-    # The price was read for the side at its line, whatever the bet was placed at.
+    assert (closed, repriced, moved_line, read_again, moved_side) == (0, 0, 0, 0, 0)
     assert read[1].closing_odds is not None
     assert (kept.closing_odds, kept.closing_seen) == (read[1].closing_odds, read[1].closing_seen)
     assert "closing price" not in said
+    # A main spread's price is the book's one line for the side, whatever the bet's line, so
+    # it stays, and a read at the new line gives the same.
+    assert line_said == ["    Line: -3.5, in place of -6.5.", KEPT, kept_row(settings)]
+    assert relined == kept.model_copy(update={"point": -3.5})
+    assert again == relined
+    assert closing_value(relined) == closing_value(again)
+    assert closing_value(relined) != closing_value(kept)
+    # Another side was never this bet.
     assert capsys.readouterr().out.splitlines()[1:] == [
-        "    Line: -3.5, in place of -6.5.",
+        "    Pick: Dallas Cowboys, in place of Kansas City Chiefs.",
         (
             f"{CLEARED} Run `sportstools bets close` within an hour of kickoff to read its "
             "closing price."
@@ -2027,7 +2116,101 @@ def test_a_closing_price_stays_unless_the_bet_moves_to_another_side(
     assert (second.closing_odds, second.closing_point) == (None, None)
     assert (second.closing_fair, second.closing_seen) == (None, None)
     # The history keeps the price with the bet it was read for.
-    assert corrections(settings)[-1][2] == kept
+    assert corrections(settings)[-1][2] == relined
+
+
+@pytest.mark.parametrize(
+    ("logged", "line"),
+    [
+        ({"market": "alternate_spreads", "selection": "Kansas City Chiefs", "point": -9}, "-9.5"),
+        (
+            {"market": "player_pass_yds", "selection": "Over", "point": 250.5, "player": "A Name"},
+            "249.5",
+        ),
+    ],
+    ids=["alternate spread", "prop"],
+)
+def test_a_line_corrected_clears_the_closing_price_read_at_the_bet_s_own_line(
+    bets: Bets,
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    logged: dict[str, Any],
+    line: str,
+) -> None:
+    close = {"closing_odds": -120, "closing_point": logged["point"], "closing_seen": THURSDAY}
+    write_log(settings.bets_file, [open_bet(**logged, **close)])
+    bets.at(THURSDAY)
+
+    code = bets("edit", "1", "--point", line)
+
+    assert code == 0
+    assert (
+        capsys.readouterr()
+        .out.splitlines()[2]
+        .startswith(f"{CLEARED} Run `sportstools bets close --props` within an hour of kickoff")
+    )
+    (after,) = read_log(settings.bets_file)
+    assert (after.point, after.closing_odds, after.closing_seen) == (float(line), None, None)
+
+
+def test_a_main_spread_whose_line_is_taken_out_keeps_its_closing_price_for_the_line_again(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Imported with its close, in the owner's own words, so it can go without its line.
+    close = {"closing_odds": -115, "closing_point": -6.5, "closing_seen": THURSDAY}
+    write_log(settings.bets_file, [open_bet(event="Cowboys at Chiefs", event_id=None, **close)])
+
+    codes = [bets("edit", "1", "--clear", "point")]
+    said = capsys.readouterr().out.splitlines()[1:]
+    (lineless,) = read_log(settings.bets_file)
+    codes.append(bets("edit", "1", "--point", "-3"))
+    said_again = capsys.readouterr().out.splitlines()[1:]
+    (relined,) = read_log(settings.bets_file)
+
+    assert codes == [0, 0]
+    assert said == ["    Line: none, in place of -6.5.", LINELESS, kept_row(settings)]
+    assert (lineless.point, lineless.closing_odds, lineless.closing_point) == (None, -115, -6.5)
+    # Without its line the bet is not compared with the close, until it has one again.
+    assert closing_value(lineless) is None
+    assert said_again == ["    Line: -3, in place of none.", KEPT, kept_row(settings)]
+    value = closing_value(relined)
+    assert value is not None
+    assert value.line_gain == 3.5
+
+
+def test_a_main_spread_imported_without_its_closing_line_keeps_its_price_compared_alone(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Imported with a closing price but not the line it closed at.
+    close = {"closing_odds": -115, "closing_seen": THURSDAY}
+    logged = open_bet(event="Cowboys at Chiefs", event_id=None, **close)
+    write_log(settings.bets_file, [logged])
+
+    codes = [bets("edit", "1", "--point", "-3")]
+    said = capsys.readouterr().out.splitlines()[1:]
+    (relined,) = read_log(settings.bets_file)
+    codes.append(bets("edit", "1", "--clear", "point"))
+    said_lineless = capsys.readouterr().out.splitlines()[1:]
+    (lineless,) = read_log(settings.bets_file)
+    codes.append(bets("edit", "1", "--point", "-3"))
+    said_again = capsys.readouterr().out.splitlines()[1:]
+    (lined_again,) = read_log(settings.bets_file)
+
+    assert codes == [0, 0, 0]
+    assert said == ["    Line: -3, in place of -6.5.", PRICE_ONLY, kept_row(settings)]
+    assert (relined.closing_odds, relined.closing_point) == (-115, None)
+    # There is no closing line to set either line against, so the prices alone are
+    # compared, as before the correction.
+    value = closing_value(relined)
+    assert value is not None
+    assert value.line_gain == 0.0
+    assert value == closing_value(logged)
+    # Without its line, the bet has none to compare whatever the close has.
+    assert said_lineless[1] == LINELESS
+    assert closing_value(lineless) is None
+    # Given its line again, its prices are compared, where before they were not.
+    assert said_again == ["    Line: -3, in place of none.", PRICE_ONLY, kept_row(settings)]
+    assert closing_value(lined_again) == value
 
 
 @pytest.mark.parametrize(
@@ -2244,6 +2427,11 @@ def test_a_matched_bet_keeps_the_line_it_needs(
             "the bet cannot be saved:\n  A boost cap needs a profit boost.",
         ),
         (("--odds", "50"), "the bet cannot be saved:\n  American odds are at least +100 or "),
+        (
+            ("--odds", "+1500000"),
+            "the bet cannot be saved:\n  Odds of +1,500,000 are past the limit of -100,000 or "
+            "+100,000, so they are taken to be a typo.",
+        ),
         (("--stake", "0"), "the bet cannot be saved:\n  The stake is a number of dollars, more "),
         (("--pick", " "), "the bet cannot be saved:\n  The bet needs its pick."),
         (("--placed", "later"), "--placed: later is not a date or a time, such as "),
@@ -2273,6 +2461,47 @@ def test_a_correction_that_cannot_be_made_says_why_and_changes_nothing(
     assert capsys.readouterr().err.startswith(f"error: {refusal}")
     assert settings.bets_file.read_bytes() == log
     assert not settings.bets_file.with_name("bets.history.csv").exists()
+
+
+def test_odds_at_the_limit_are_logged_and_corrected(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    logged = bets("add", *MONEYLINE, "--odds", "-100000", "--stake", "10")
+    corrected = bets("edit", "1", "--odds", "+100000")
+    capsys.readouterr()
+
+    assert (logged, corrected) == (0, 0)
+    assert read_log(settings.bets_file)[0].odds == 100_000
+
+
+def test_a_bet_in_the_log_past_the_odds_limit_still_reads_and_keeps_them_unless_corrected(
+    bets: Bets, settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Logged before odds past the limit were refused, as a slip for -110.
+    write_log(settings.bets_file, [open_bet(odds=-1_100_000)])
+
+    listed = bets("list")
+    shown = capsys.readouterr().out
+    restaked = bets("edit", "1", "--stake", "25")
+    # The same odds typed again are not a change to them.
+    retyped = bets("edit", "1", "--odds", "-1100000", "--stake", "30")
+    capsys.readouterr()
+    kept = read_log(settings.bets_file)[0]
+    moved = bets("edit", "1", "--odds", "-1200000")
+    refused = capsys.readouterr().err.strip()
+    fixed = bets("edit", "1", "--odds", "-110")
+    said = capsys.readouterr().out.splitlines()
+
+    assert (listed, restaked, retyped, moved, fixed) == (0, 0, 0, 1, 0)
+    assert "#1 open: Kansas City Chiefs -6.5 -1.1e+06 at FanDuel, $20.00" in shown
+    assert (kept.odds, kept.stake) == (-1_100_000, 30)
+    assert refused == (
+        "error: the bet cannot be saved:\n"
+        "  Odds of -1,200,000 are past the limit of -100,000 or +100,000, so they are taken "
+        "to be a typo."
+    )
+    assert "    Odds: -110, in place of -1.1e+06." in said
+    assert read_log(settings.bets_file)[0].odds == -110
 
 
 def test_a_correction_that_cannot_be_written_leaves_the_log_and_its_history_as_they_were(
@@ -3100,6 +3329,29 @@ def test_an_import_with_a_mistake_names_the_line_and_adds_nothing(
     assert "book" in error
     assert bets("import", str(tmp_path / "absent.csv")) == 1
     assert "could not be read" in capsys.readouterr().err
+    assert not settings.bets_file.exists()
+
+
+def test_an_import_with_odds_past_the_limit_names_the_line_and_adds_nothing(
+    bets: Bets, settings: Settings, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = tmp_path / "slip.csv"
+    source.write_text(
+        "placed,book,event,market,selection,odds,stake\n"
+        "2026-12-09,fanduel,Made-up game,h2h,Home Team,+150,5\n"
+        "2026-12-09,fanduel,Made-up game,h2h,Away Team,-1100000,5\n",
+        encoding="utf-8",
+    )
+
+    code = bets("import", str(source))
+    error = capsys.readouterr().err.strip()
+
+    assert code == 1
+    assert error == (
+        f"error: {source} has problems:\n"
+        "  line 3: odds: odds of -1,100,000 are past the limit of -100,000 or +100,000, so "
+        "they are taken to be a typo"
+    )
     assert not settings.bets_file.exists()
 
 
@@ -4112,6 +4364,25 @@ def test_the_watch_reads_a_bet_corrected_to_what_the_book_lists(
     assert after.closing_odds is not None
 
 
+def test_the_watch_does_not_read_again_a_main_line_corrected_once_it_is_done_with_it(
+    bets: Bets, settings: Settings
+) -> None:
+    write_log(settings.bets_file, [open_bet(market="spreads", selection="Nobody", point=-6.5)])
+    bets.at(SUNDAY.replace(minute=50))
+    watcher = a_watch(bets, settings, bets.odds_api.client(refresh=True), [])
+
+    # The book has no side called that, so the watch is done with it.
+    missed = watcher.step()
+    used = bets.odds_api.used
+    code = bets("edit", "1", "--point", "-7")
+    after = watcher.step()
+
+    # Its price is read whatever its line, so a read now would find what the last one did.
+    assert (missed, code) == (timedelta(0), 0)
+    assert after > timedelta(0)
+    assert bets.odds_api.used == used
+
+
 def test_the_watch_reads_again_once_a_bet_is_corrected_to_another_side_and_back(
     two_bets: Bets, settings: Settings
 ) -> None:
@@ -4332,7 +4603,7 @@ def test_the_watch_does_not_go_round_on_a_price_the_book_took_down(
     assert read_log(settings.bets_file)[0].closing_odds is None
 
 
-def test_the_watch_reads_the_price_again_of_a_bet_corrected_to_another_line(
+def test_the_watch_reads_the_price_again_of_a_bet_corrected_to_another_side(
     two_bets: Bets, settings: Settings
 ) -> None:
     two_bets.at(SUNDAY.replace(minute=50))
@@ -4340,15 +4611,17 @@ def test_the_watch_reads_the_price_again_of_a_bet_corrected_to_another_line(
     watcher = a_watch(two_bets, settings, two_bets.odds_api.client(), said)
     steps = [watcher.step()]
     repriced = two_bets("edit", "1", "--odds", "+175")
+    relined = two_bets("edit", "2", "--point", "-3.5")
     steps.append(watcher.step())
     reads = two_bets.odds_api.used
 
-    corrected = two_bets("edit", "2", "--point", "-3.5")
+    corrected = two_bets("edit", "2", "--pick", "Dallas Cowboys")
     two_bets.at(SUNDAY.replace(minute=51))
     steps.append(watcher.step())
 
-    # New odds keep the price read, so nothing was due. Another line cleared it.
-    assert (repriced, corrected, reads) == (0, 0, 2)
+    # New odds keep the price read, and so does a main spread's line, so nothing was due.
+    # Another side cleared it.
+    assert (repriced, relined, corrected, reads) == (0, 0, 0, 2)
     assert steps[0] == steps[2] == timedelta(0)
     assert steps[1] > timedelta(0)
     first, second = read_log(settings.bets_file)

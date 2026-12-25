@@ -305,12 +305,12 @@ def test_a_subscription_that_has_ended_is_gone(status: int) -> None:
     ("status", "reason"),
     [
         (500, "its push service answered HTTP 500"),
-        # With no Retry-After it can read, a 503 is a failure like any other.
+        # With no Retry-After it can read, a 503 or a 406 is a failure like any other.
         (503, "its push service answered HTTP 503"),
+        (406, "its push service answered HTTP 406"),
         # What another answer means is each push service's own, and some pass, so each is
         # tried again.
         (301, "its push service answered HTTP 301"),
-        (406, "its push service answered HTTP 406"),
     ],
 )
 @pytest.mark.parametrize("headers", [{}, {"Retry-After": "soon"}])
@@ -373,10 +373,29 @@ def test_a_push_service_that_takes_no_more_for_now_says_how_long_to_wait(
     assert delivery == Delivery(Outcome.BUSY, SLOW_DOWN, wait)
 
 
-def test_a_retry_after_is_read_only_with_a_429_or_a_503() -> None:
-    delivery = deliver(PushService(500, headers={"Retry-After": "120"}))
+@pytest.mark.parametrize("status", [500, 408])
+def test_a_retry_after_is_read_only_with_a_429_a_503_or_a_406(status: int) -> None:
+    delivery = deliver(PushService(status, headers={"Retry-After": "120"}))
 
-    assert delivery == Delivery(Outcome.FAILED, "its push service answered HTTP 500")
+    assert delivery == Delivery(Outcome.FAILED, f"its push service answered HTTP {status}")
+
+
+@pytest.mark.parametrize(
+    ("retry_after", "wait"),
+    [
+        ("120", timedelta(minutes=2)),
+        ("Fri, 11 Dec 2026 14:50:00 GMT", timedelta(minutes=10)),
+        ("0", timedelta(0)),
+    ],
+)
+def test_a_push_service_past_its_throttle_limit_asks_the_watch_to_wait(
+    retry_after: str, wait: timedelta
+) -> None:
+    delivery = deliver(PushService(406, headers={"Retry-After": retry_after}))
+
+    # Microsoft's push service answers a sender past its throttle limit so, and its page on
+    # push request and response headers says to send again after the Retry-After.
+    assert delivery == Delivery(Outcome.BUSY, "its push service answered HTTP 406", wait)
 
 
 @pytest.mark.parametrize(
@@ -406,16 +425,20 @@ def test_a_push_service_unavailable_for_a_time_it_names_asks_the_watch_to_wait(
         ("0007", timedelta(seconds=7)),
         ("0000000000005", timedelta(seconds=5)),
         ("100000", timedelta(seconds=100_000)),
-        # Longer than any notification is of use is as long as the longest.
-        ("604801", LONGEST_WAIT),
+        # Longer than a week, since a device is sent nothing while it waits, in any week.
+        ("604801", timedelta(seconds=604801)),
+        ("1209600", timedelta(days=14)),
+        # Longer than a year is as long as the longest.
+        ("31536001", LONGEST_WAIT),
         ("9" * 5000, LONGEST_WAIT),
         ("Fri, 11 Dec 2026 14:40:30 GMT", timedelta(seconds=30)),
+        ("Fri, 25 Dec 2026 14:40:00 GMT", timedelta(days=14)),
         # A date with no zone, or in the asctime form, is in GMT.
         ("Fri, 11 Dec 2026 14:40:30 -0000", timedelta(seconds=30)),
         ("Fri Dec 11 14:40:30 2026", timedelta(seconds=30)),
-        # A time past is no wait.
+        # A time past is no wait, and one over a year off is as far as the longest.
         ("Thu, 10 Dec 2026 14:40:00 GMT", timedelta(0)),
-        ("Sat, 11 Dec 2027 14:40:00 GMT", LONGEST_WAIT),
+        ("Mon, 11 Dec 2028 14:40:00 GMT", LONGEST_WAIT),
         # Anything else asks for none.
         ("", None),
         ("-5", None),

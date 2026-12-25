@@ -10,6 +10,7 @@ arithmetic uses the decimal price.
 """
 
 import json
+from collections.abc import Mapping
 from datetime import date, datetime
 from typing import Annotated, Literal, Self
 
@@ -20,6 +21,7 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    ValidationInfo,
     field_validator,
     model_validator,
 )
@@ -96,6 +98,36 @@ MAX_BOOST = 1000.0
 # columns, and a bet typed in says it in words of its own (`bets/checks.py`).
 CAP_WITHOUT_BOOST = "cap_without_boost"
 
+# The longest odds a bet typed in or imported can have, either way: -100,000 and +100,000.
+# A long parlay can pay more, but odds past these are taken to be a typo. Only odds entered
+# are held to them (`entered`), so a bet in the log already loads whatever its odds.
+LONGEST_ODDS = 100_000.0
+
+# The key of a validation context that names the odds entered, by their fields.
+_ENTERED = "entered"
+
+
+def entered(*fields: str) -> dict[str, frozenset[str]]:
+    """The validation context of a bet typed in or imported, whose odds in `fields`, such as
+    `odds` and `closing_odds`, are held to `LONGEST_ODDS`. Its legs' `closing_odds` are held
+    with its own."""
+    return {_ENTERED: frozenset(fields)}
+
+
+def _odds(value: float | None, info: ValidationInfo) -> float | None:
+    """Odds as the log takes them: American odds, and no longer than `LONGEST_ODDS` either
+    way where the context says they were entered."""
+    if value is None:
+        return None
+    decimal_from_american(value)
+    held = info.context.get(_ENTERED, ()) if isinstance(info.context, Mapping) else ()
+    if info.field_name in held and abs(value) > LONGEST_ODDS:
+        raise ValueError(
+            f"odds of {value:+,.10g} are past the limit of {-LONGEST_ODDS:,.0f} or "
+            f"{LONGEST_ODDS:+,.0f}, so they are taken to be a typo"
+        )
+    return value
+
 
 def parse_legs(value: object) -> object:
     """A parlay's legs as the log keeps them: a JSON list in one cell."""
@@ -132,10 +164,8 @@ class Leg(BaseModel):
 
     @field_validator("closing_odds")
     @classmethod
-    def _american(cls, value: float | None) -> float | None:
-        if value is not None:
-            decimal_from_american(value)
-        return value
+    def _american(cls, value: float | None, info: ValidationInfo) -> float | None:
+        return _odds(value, info)
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:
@@ -224,10 +254,8 @@ class Bet(BaseModel):
 
     @field_validator("odds", "closing_odds")
     @classmethod
-    def _american(cls, value: float | None) -> float | None:
-        if value is not None:
-            decimal_from_american(value)
-        return value
+    def _american(cls, value: float | None, info: ValidationInfo) -> float | None:
+        return _odds(value, info)
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:

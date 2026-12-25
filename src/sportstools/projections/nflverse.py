@@ -51,8 +51,11 @@ SCHEDULE_FALLBACK_MAX_AGE = 7 * 24 * 60 * 60
 # nflverse gives kickoff times in US Eastern time.
 EASTERN = ZoneInfo("America/New_York")
 
-# nflverse's team abbreviations that differ from Sleeper's.
-TEAM_NAMES: Mapping[str, str] = {"LA": "LAR"}
+# nflverse's team abbreviations that differ from Sleeper's. Its schedules and injury reports
+# name a team that has since moved as it was then: the Rams STL to 2015, the Chargers SD to
+# 2016 and the Raiders OAK to 2019. Its statistics name them as they are now in every season,
+# so each old name is mapped to today's, or no player of theirs would have a game.
+TEAM_NAMES: Mapping[str, str] = {"LA": "LAR", "STL": "LAR", "SD": "LAC", "OAK": "LV"}
 
 # nflverse's position names that differ from the ones the projections use.
 POSITION_NAMES: Mapping[str, str] = {"FB": "RB"}
@@ -128,8 +131,8 @@ SCHEDULE_COLUMNS = (
 PLAYER_COLUMNS = ("gsis_id", "pfr_id")
 SNAP_COLUMNS = ("season", "week", "game_type", "pfr_player_id", "offense_pct")
 
-# The first season nflverse has snap counts for.
-SNAP_FIRST_SEASON = 2012
+# The first season nflverse has snap counts for. It has a file for 2012, with no rows.
+SNAP_FIRST_SEASON = 2013
 
 INJURY_COLUMNS = (
     "season",
@@ -636,8 +639,9 @@ def load_dataset(
     until some hours after its first game, and the dataset then holds its schedule and the
     seasons before. Raises NflverseError if a download fails otherwise or cannot be read.
     """
-    # The 4 marks the cached shape that holds snap shares, absences and injured reserve.
-    key = f"nflverse-dataset:4:{','.join(str(season) for season in seasons)}"
+    # The 5 marks the cached shape that holds snap shares, absences and injured reserve, with
+    # the teams that have moved since under today's names.
+    key = f"nflverse-dataset:5:{','.join(str(season) for season in seasons)}"
     entry = cache.entry(key, DATASET_MAX_AGE)
     cached = dataset_from_json(entry[1]) if entry is not None else None
     if entry is not None and cached is not None:

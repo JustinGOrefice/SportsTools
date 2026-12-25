@@ -2,7 +2,7 @@ import math
 
 import pytest
 
-from sportstools.lineup.best_ball import UNSETTLED, best_ball, best_score, pool
+from sportstools.lineup.best_ball import UNSETTLED, best_ball, best_score, pool, top_half_share
 from sportstools.lineup.matchup import Basis, Entry, Side, count
 from tests.lineup.builders import AFTER, BEFORE, player, team_lineup
 
@@ -101,3 +101,100 @@ def test_the_pool_counts_a_game_under_way_at_the_points_so_far() -> None:
 
     assert found.entries[0].basis is Basis.LIVE
     assert found.entries[0].so_far == 3.0
+
+
+def alike(name: str) -> Side:
+    """A made-up team of a passer and a back, like each other team made by it."""
+    return Side(name, (entry(f"{name} Passer", "QB", 18.0), entry(f"{name} Back", "RB", 12.0)))
+
+
+def test_without_a_game_against_the_median_there_is_no_chance_for_it() -> None:
+    found = best_ball(("QB", "RB"), alike("Synthetic Squad"), alike("Rival Squad"), runs=RUNS)
+
+    assert found.median is None
+
+
+def test_the_game_against_the_median_leaves_the_head_to_head_draws_as_they_were() -> None:
+    mine, theirs = alike("Synthetic Squad"), alike("Rival Squad")
+    others = [alike("Third Squad"), alike("Fourth Squad")]
+
+    alone = best_ball(("QB", "RB"), mine, theirs, runs=RUNS)
+    found = best_ball(("QB", "RB"), mine, theirs, others=others, runs=RUNS)
+
+    assert (found.chance, found.points, found.spread) == (alone.chance, alone.points, alone.spread)
+    assert found.median is not None
+
+
+def test_in_a_league_of_two_the_median_game_goes_as_the_week_s_game() -> None:
+    mine = Side("Synthetic Squad", (entry("Passer", "QB", 18.0), entry("Back", "RB", 12.0)))
+    theirs = Side("Rival Squad", (entry("Other", "QB", 17.0), entry("Runner", "RB", 12.0)))
+
+    found = best_ball(("QB", "RB"), mine, theirs, others=[], runs=RUNS)
+
+    # The top half of two is the higher score, from the very same draws.
+    assert found.median == found.chance
+
+
+def test_among_four_teams_alike_the_top_half_is_an_even_chance() -> None:
+    others = [alike("Third Squad"), alike("Fourth Squad")]
+
+    found = best_ball(
+        ("QB", "RB"), alike("Synthetic Squad"), alike("Rival Squad"), others=others, runs=RUNS
+    )
+
+    assert found.median == pytest.approx(0.5, abs=0.06)
+
+
+def test_a_team_far_ahead_of_the_others_is_sure_of_the_top_half() -> None:
+    strong = Side("Synthetic Squad", (entry("Passer", "QB", 40.0), entry("Back", "RB", 30.0)))
+    others = [alike("Third Squad"), alike("Fourth Squad")]
+
+    found = best_ball(("QB", "RB"), strong, alike("Rival Squad"), others=others, runs=RUNS)
+
+    assert found.median == 1.0 - UNSETTLED
+
+
+def test_the_others_best_lineups_count_their_bench_too() -> None:
+    # Your team is alike with your opponent, but each other team has a second back for the
+    # one RB slot, so its best lineup tends to score more and yours finishes lower.
+    deep = [
+        Side(
+            name,
+            (
+                entry(f"{name} Passer", "QB", 18.0),
+                entry(f"{name} Back", "RB", 12.0),
+                entry(f"{name} Runner", "RB", 12.0),
+            ),
+        )
+        for name in ("Third Squad", "Fourth Squad")
+    ]
+    plain = [alike("Third Squad"), alike("Fourth Squad")]
+    mine, theirs = alike("Synthetic Squad"), alike("Rival Squad")
+
+    shallow = best_ball(("QB", "RB"), mine, theirs, others=plain, runs=RUNS)
+    found = best_ball(("QB", "RB"), mine, theirs, others=deep, runs=RUNS)
+
+    assert found.median is not None
+    assert shallow.median is not None
+    assert found.median < shallow.median - 0.05
+
+
+@pytest.mark.parametrize(
+    ("scores", "share"),
+    [
+        # Four teams, two places: one above and two below is a place.
+        ([30.0, 10.0, 5.0], 1.0),
+        # Two above leave no place.
+        ([30.0, 25.0, 5.0], 0.0),
+        # One above and one level share the one place left: half each.
+        ([30.0, 20.0, 5.0], 0.5),
+        # Three teams, one place: one level with nobody above share it.
+        ([20.0, 5.0], 0.5),
+        # Two level with you below the one above share the two places left three ways.
+        ([30.0, 20.0, 20.0, 5.0, 1.0], 2 / 3),
+    ],
+)
+def test_a_tie_at_the_line_shares_the_places_left_above_it(
+    scores: list[float], share: float
+) -> None:
+    assert top_half_share(20.0, scores) == pytest.approx(share)
