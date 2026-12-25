@@ -272,3 +272,64 @@ def draft_sleeper() -> FakeSleeper:
     set_draft(fake)
     fake.routes[f"/draft/{DRAFT_ID}/picks"] = draft_picks_json()
     return fake
+
+
+# The teams of a made-up league that cuts one each week, the test manager's among them.
+CUT_TEAMS = 14
+# The week it is down to its winner after.
+CUT_END = CUT_TEAMS - 1
+
+
+def cut_side(roster_id: int, week: int, *, back: bool = False) -> dict[str, Any]:
+    """A team's side of a week in a made-up league of 14 that cuts one each week, in Sleeper's
+    format: with players until the week it is cut after, and without them from then on.
+
+    Roster r is cut after week 15 - r: the 14th after week 1 and the 2nd after week 13, which
+    leaves roster 1, the test manager's team, the winner, with players in every week. With
+    `back`, every team has players again after week 13, as Sleeper can show them once the
+    league is over.
+    """
+    cut_after = CUT_TEAMS + 1 - roster_id
+    playing = roster_id == 1 or week <= cut_after or (back and week > CUT_END)
+    player_id = f"9{roster_id:03}"
+    return {
+        "roster_id": roster_id,
+        "matchup_id": roster_id,
+        "points": 50.0 if playing else 0.0,
+        "custom_points": None,
+        "starters": [player_id] if playing else [],
+        "players": [player_id] if playing else [],
+        "starters_points": [50.0] if playing else [],
+        "players_points": {player_id: 50.0} if playing else {},
+    }
+
+
+def cut_each_week(
+    fake: FakeSleeper,
+    weeks: range = range(1, 18),
+    *,
+    keep: tuple[int, ...] = (1,),
+    back: bool = False,
+) -> None:
+    """Make the synthetic league one of 14 teams without playoffs that cuts one each week, is
+    down to the test manager's team after week 13, and is listed as complete. Its settings give
+    week 17 as its last.
+
+    The sides of the rosters in `keep` stay as the fake has them in each of `weeks`. Every
+    other roster's side is that of `cut_side`, and so is the test manager's in a fake that has
+    no week of his: Sleeper lists every team in each week.
+    """
+    leagues = fake.routes[f"/user/{USER_ID}/leagues/nfl/2026"]
+    found = leagues[0] | {"status": "complete", "total_rosters": CUT_TEAMS}
+    leagues[0] = found | {"settings": found["settings"] | {"playoff_week_start": 0}}
+    fake.routes[f"/league/{LEAGUE_ID}"] = leagues[0]
+    listed = {
+        side["roster_id"] for week in weeks for side in fake.routes.get(matchups_path(week), [])
+    }
+    kept = {roster_id for roster_id in keep if roster_id in listed}
+    for week in weeks:
+        path = matchups_path(week)
+        sides = [side for side in fake.routes.get(path, []) if side["roster_id"] in kept]
+        teams = range(1, CUT_TEAMS + 1)
+        cut = [cut_side(roster_id, week, back=back) for roster_id in teams if roster_id not in kept]
+        fake.routes[path] = [*sides, *cut]

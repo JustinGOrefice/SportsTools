@@ -37,6 +37,7 @@ REDRAFT_SETTINGS = {"type": 0, "playoff_week_start": 15, "playoff_teams": 4}
 
 # What Sleeper says of the calendar at each point from the season's last week to the next
 # season's first.
+WEEK_16: dict[str, Any] = {"season_type": "regular", "week": 16}
 WEEK_17: dict[str, Any] = {"season_type": "regular", "week": 17}
 WEEK_18: dict[str, Any] = {"season_type": "regular", "week": 18}
 POSTSEASON: dict[str, Any] = {"season_type": "post", "week": 1}
@@ -100,6 +101,16 @@ def keeper_sleeper(calendar: Mapping[str, Any] = POSTSEASON) -> FakeSleeper:
     league |= {"name": KEEPER, "settings": league["settings"] | {"type": KEEPER_TYPE}}
     fake.routes["/players/nfl"]["204"]["injury_status"] = None
     return fake
+
+
+def complete_early(fake: FakeSleeper, *, complete: bool = True) -> None:
+    """Take the playoffs out of both leagues' settings, so that week 17 is their last, and have
+    Sleeper list them as complete unless `complete` is False, as it does a league that cuts a
+    team each week once it is down to its winner."""
+    for league in fake.routes[LEAGUES_2026]:
+        league["settings"] = {**league["settings"], "playoff_week_start": 0}
+        if complete:
+            league["status"] = "complete"
 
 
 def pick_json(season: int, number: int, first: int, owner: int, before: int = 1) -> dict[str, Any]:

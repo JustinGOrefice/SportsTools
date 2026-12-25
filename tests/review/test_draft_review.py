@@ -34,7 +34,9 @@ from tests.backtest.builders import season_dataset
 from tests.fakes import LEAGUE_ID, RIVAL_ID, USER_ID, FakeSleeper, league_json, roster_json
 from tests.offseason import season_dataset as played_through
 from tests.review.builders import (
+    CUT_END,
     DRAFT_ID,
+    cut_each_week,
     draft_json,
     draft_picks_json,
     draft_sleeper,
@@ -265,6 +267,40 @@ def test_no_week_after_the_league_s_last_counts_in_its_draft(sleeper: FakeSleepe
     assert draft.picks[0].pick.outcome == Outcome("103", "Wade Receiver", "WR", 226.2, 13)
     # The other league's last week is the review's, so nothing is said of it.
     assert report.teams[1].last_week is None
+
+
+@pytest.mark.parametrize("back", [False, True], ids=["still out", "back"])
+def test_no_week_after_a_league_that_cut_a_team_each_week_ended_counts_in_its_draft(
+    sleeper: FakeSleeper, back: bool
+) -> None:
+    """Sleeper lists the league as complete, and its matchups show that it was down to its
+    winner after week 13. Its settings give no playoffs, so week 17 as its last."""
+    cut_each_week(sleeper, range(1, 15), back=back)
+
+    report = review(sleeper)
+
+    assert list(report.weeks) == list(range(1, 15))
+    team = report.teams[0]
+    assert team.last_week == CUT_END
+    (draft,) = team.drafts
+    assert draft.picks[0].pick.outcome == Outcome("103", "Wade Receiver", "WR", 226.2, 13)
+    assert report.teams[1].last_week is None
+
+
+def test_a_league_sleeper_lists_in_season_has_its_draft_graded_as_before(
+    sleeper: FakeSleeper,
+) -> None:
+    """Its matchups are not read for its end."""
+    cut_each_week(sleeper, range(1, 15))
+    sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"][0]["status"] = "in_season"
+
+    team = review(sleeper).teams[0]
+
+    assert team.last_week is None
+    outcome = team.drafts[0].picks[0].pick.outcome
+    assert outcome is not None
+    assert outcome.games == 14
+    assert not [path for path in sleeper.requests if "/matchups/" in path]
 
 
 def test_week_18_never_counts_in_a_draft_of_a_league_without_playoffs(

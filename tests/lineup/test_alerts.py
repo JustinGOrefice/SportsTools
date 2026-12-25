@@ -6,6 +6,7 @@ import pytest
 
 from sportstools.lineup.alerts import (
     BEST_BALL,
+    LISTED_COMPLETE,
     LOCKED,
     NO_GAME,
     NO_PLAYERS,
@@ -25,6 +26,7 @@ from sportstools.lineup.alerts import (
     render_text,
     season_over,
     team_alerts,
+    why_over,
 )
 from sportstools.projections.models import Game, Schedule
 from sportstools.sleeper.lineup import LeagueLineup, LineupSlot, TeamLineup
@@ -317,6 +319,42 @@ def test_a_league_whose_season_is_over_is_skipped() -> None:
     over = entry(EMPTY_SLOT_LINEUP, playoff_week_start=13, playoff_teams=4)
 
     assert team_alerts(over, SIDE, WEEK).skipped == season_over(14)
+
+
+def complete(**settings: object) -> League:
+    """A league Sleeper lists as complete."""
+    return league(**settings).model_copy(update={"status": "complete"})
+
+
+def test_a_league_sleeper_lists_as_complete_before_its_last_week_is_over() -> None:
+    """As one without playoffs that cuts a team each week is once it is down to its winner,
+    in week 15, two weeks before week 17, its last by its settings."""
+    found = complete(playoff_week_start=0)
+
+    assert why_over(found, 15) == LISTED_COMPLETE
+    assert LISTED_COMPLETE == "This league's season is over: Sleeper lists it as complete."
+    assert no_game(found, 15, SIDE, paired=True) == LISTED_COMPLETE
+    assert no_game(found, 15, None, paired=False) == LISTED_COMPLETE
+    lineup = LeagueLineup(found, EMPTY_SLOT_LINEUP)
+    assert team_alerts(lineup, SIDE, WEEK) == TeamAlerts(lineup, skipped=LISTED_COMPLETE)
+    # The same league while Sleeper lists it in season is still played.
+    assert why_over(league(playoff_week_start=0), 15) is None
+    assert team_alerts(entry(EMPTY_SLOT_LINEUP, playoff_week_start=0), SIDE, WEEK).alerts
+
+
+@pytest.mark.parametrize(
+    ("settings", "expected"),
+    [
+        ({"playoff_week_start": 13, "playoff_teams": 4}, season_over(14)),
+        ({"playoff_week_start": 0}, NO_PLAYOFFS_OVER),
+    ],
+)
+def test_after_its_last_week_a_league_listed_as_complete_says_when_it_ended(
+    settings: dict[str, int], expected: str
+) -> None:
+    """As every league did before Sleeper's status was read in these commands."""
+    assert why_over(complete(**settings), 18) == expected
+    assert no_game(complete(**settings), 18, SIDE, paired=True) == expected
 
 
 @pytest.mark.parametrize(
