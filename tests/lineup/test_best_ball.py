@@ -1,9 +1,21 @@
 import math
+import random
 
 import pytest
 
-from sportstools.lineup.best_ball import UNSETTLED, best_ball, best_score, pool, top_half_share
+from sportstools.lineup.best_ball import (
+    UNSETTLED,
+    best_ball,
+    best_ball_survival,
+    best_score,
+    fill_order,
+    filled_score,
+    lowest_share,
+    pool,
+    top_half_share,
+)
 from sportstools.lineup.matchup import Basis, Entry, Side, count
+from sportstools.sleeper.models import RosterSlots
 from tests.lineup.builders import AFTER, BEFORE, player, team_lineup
 
 # Few runs keep the tests quick. A chance near one half is then within about four
@@ -198,3 +210,184 @@ def test_a_tie_at_the_line_shares_the_places_left_above_it(
     scores: list[float], share: float
 ) -> None:
     assert top_half_share(20.0, scores) == pytest.approx(share)
+
+
+@pytest.mark.parametrize(
+    ("scores", "share"),
+    [
+        # Every other score is higher: the lowest is yours alone.
+        ([30.0, 25.0], 1.0),
+        # One lower score leaves you none of it, however many are higher.
+        ([30.0, 19.0], 0.0),
+        # One level with you, and none lower, share it half each.
+        ([30.0, 20.0], 0.5),
+        # Two level with you share it three ways.
+        ([20.0, 20.0, 30.0], 1 / 3),
+        # A score a rounding error away counts as level.
+        ([20.0 + 1e-12, 30.0], 0.5),
+        # Alone, a team has the lowest score.
+        ([], 1.0),
+    ],
+)
+def test_the_lowest_score_is_shared_by_the_teams_level_there(
+    scores: list[float], share: float
+) -> None:
+    assert lowest_share(20.0, scores) == pytest.approx(share)
+
+
+def test_with_two_teams_the_chance_to_survive_is_the_chance_to_win_from_the_same_draws() -> None:
+    mine = Side("Synthetic Squad", (entry("Passer", "QB", 18.0), entry("Back", "RB", 12.0)))
+    theirs = Side("Rival Squad", (entry("Other", "QB", 17.0), entry("Runner", "RB", 12.0)))
+
+    game = best_ball(SLOTS, mine, theirs, runs=RUNS)
+    found = best_ball_survival(SLOTS, {2: theirs, 1: mine}, runs=RUNS)
+
+    # The lower roster id is drawn first, as `best_ball` draws your team first.
+    assert found.survival(1) == pytest.approx(game.chance)
+    assert found.lowest[2] == pytest.approx(game.chance)
+    assert found.scores[1].points == pytest.approx(game.points)
+    assert found.scores[1].spread == pytest.approx(game.spread)
+    assert found.scores[2].points == pytest.approx(game.their_points)
+    assert found.scores[2].spread == pytest.approx(game.their_spread)
+
+
+def test_among_teams_alike_each_is_as_likely_as_the_others_to_be_cut() -> None:
+    teams = {team: alike(f"Squad {team}") for team in range(1, 5)}
+
+    found = best_ball_survival(("QB", "RB"), teams, runs=RUNS)
+
+    assert sum(found.lowest.values()) == pytest.approx(1.0)
+    for team in teams:
+        assert found.lowest[team] == pytest.approx(0.25, abs=0.05)
+        assert found.survival(team) == pytest.approx(1.0 - found.lowest[team])
+
+
+def test_the_chances_to_be_cut_are_the_same_each_time_from_the_fixed_seed() -> None:
+    teams = {team: alike(f"Squad {team}") for team in range(1, 4)}
+
+    assert best_ball_survival(("QB", "RB"), teams, runs=RUNS) == best_ball_survival(
+        ("QB", "RB"), teams, runs=RUNS
+    )
+
+
+def test_a_deep_bench_keeps_a_team_off_the_lowest_score() -> None:
+    # Each team's best lineup takes the better of its backs, so the team with two backs for the
+    # one RB slot scores more and is cut less often than the two with one.
+    deep = Side(
+        "Deep Squad",
+        (
+            entry("Deep Passer", "QB", 18.0),
+            entry("Deep Back", "RB", 12.0),
+            entry("Deep Runner", "RB", 12.0),
+        ),
+    )
+    teams = {1: deep, 2: alike("Second Squad"), 3: alike("Third Squad")}
+
+    found = best_ball_survival(("QB", "RB"), teams, runs=RUNS)
+
+    assert found.scores[1].points > found.scores[2].points + 2.0
+    assert found.lowest[1] < found.lowest[2] - 0.15
+    assert found.lowest[1] < found.lowest[3] - 0.15
+
+
+def test_games_already_over_settle_who_is_cut_but_stay_off_0_and_1() -> None:
+    teams = {
+        1: Side("Synthetic Squad", (scored("Passer", "QB", 22.0),)),
+        2: Side("Rival Squad", (scored("Other", "QB", 15.0),)),
+        3: Side("Third Squad", (scored("Third", "QB", 30.0),)),
+    }
+
+    found = best_ball_survival(("QB",), teams, runs=RUNS)
+
+    assert found.lowest == {1: UNSETTLED, 2: 1.0 - UNSETTLED, 3: UNSETTLED}
+    assert found.survival(2) == pytest.approx(UNSETTLED)
+    assert found.survival(1) == 1.0 - UNSETTLED
+    assert found.scores[2].points == pytest.approx(15.0)
+    assert found.scores[2].spread == pytest.approx(0.0)
+
+
+def test_a_tie_for_the_lowest_score_is_split_evenly() -> None:
+    teams = {
+        1: Side("Synthetic Squad", (scored("Passer", "QB", 15.0),)),
+        2: Side("Rival Squad", (scored("Other", "QB", 15.0),)),
+        3: Side("Third Squad", (scored("Third", "QB", 30.0),)),
+    }
+
+    found = best_ball_survival(("QB",), teams, runs=RUNS)
+
+    assert found.lowest == {1: 0.5, 2: 0.5, 3: UNSETTLED}
+
+
+# The slots of a league with a flex, a superflex, a kicker and individual defenders: the
+# positions of each two of them are nested or apart.
+NESTED = (
+    "QB",
+    "RB",
+    "RB",
+    "WR",
+    "WR",
+    "TE",
+    "FLEX",
+    "SUPER_FLEX",
+    "K",
+    "DL",
+    "LB",
+    "IDP_FLEX",
+)
+POSITIONS = ("QB", "QB", "RB", "RB", "RB", "WR", "WR", "WR", "TE", "TE", "K", "DL", "LB", "DB", "P")
+
+
+def test_slots_whose_positions_nest_are_filled_from_the_narrowest() -> None:
+    order = fill_order(NESTED)
+
+    assert order is not None
+    widths = [len(RosterSlots.eligible_positions(NESTED[index])) for index in order]
+    assert widths == sorted(widths)
+    assert sorted(order) == list(range(len(NESTED)))
+    # A position's own slots come before FLEX, and FLEX before SUPER_FLEX.
+    assert order.index(6) < order.index(7)
+    assert max(order.index(index) for index in (0, 1, 2, 3, 4, 5)) < order.index(6)
+    # WRRB_FLEX and REC_FLEX share receivers, but each has a position the other lacks.
+    assert fill_order(("WR", "WRRB_FLEX", "REC_FLEX")) is None
+    assert fill_order(("WRRB_FLEX", "FLEX", "SUPER_FLEX")) is not None
+
+
+@pytest.mark.parametrize(
+    "slots",
+    [NESTED, ("QB", "RB", "WR", "FLEX"), ("QB", "RB", "WR", "WRRB_FLEX", "FLEX", "SUPER_FLEX")],
+)
+def test_filling_the_slots_in_order_finds_the_best_lineup(slots: tuple[str, ...]) -> None:
+    """Over many made-up draws, some below zero and a punter who fits no slot among them."""
+    order = fill_order(slots)
+    assert order is not None
+    entries = [entry(f"Player {index}", position, 0.0) for index, position in enumerate(POSITIONS)]
+    eligible = [
+        frozenset(
+            index
+            for index, slot in enumerate(slots)
+            if found.player is not None
+            and found.player.position in RosterSlots.eligible_positions(slot)
+        )
+        for found in entries
+    ]
+    rng = random.Random(7)  # noqa: S311 - made-up draws, not a secret
+    for _ in range(400):
+        draws = [rng.gauss(4.0, 6.0) for _ in entries]
+        assert filled_score(order, eligible, draws) == pytest.approx(
+            best_score(slots, eligible, draws)
+        )
+
+
+def test_slots_whose_positions_cross_are_filled_as_the_start_sit_engine_fills_them() -> None:
+    # Filling WRRB_FLEX first would take the receiver's 10 there and leave REC_FLEX the tight
+    # end's 1. The best lineup starts the back there and the receiver in REC_FLEX: 15.
+    team = Side(
+        "Synthetic Squad",
+        (scored("Wideout", "WR", 10.0), scored("Back", "RB", 5.0), scored("Tight", "TE", 1.0)),
+    )
+    other = Side("Rival Squad", (scored("Other", "WR", 12.0),))
+
+    found = best_ball_survival(("WRRB_FLEX", "REC_FLEX"), {1: team, 2: other}, runs=RUNS)
+
+    assert found.scores[1].points == pytest.approx(15.0)
+    assert found.lowest[1] == UNSETTLED
