@@ -8,6 +8,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from html import escape
 
+from sportstools.lineup.guillotine import BEST_BALL_LATER
 from sportstools.lineup.report import (
     describe,
     html_card,
@@ -484,13 +485,14 @@ def _stashes_note(advice: WaiverAdvice) -> str:
 
 def league_note(league: League, advice: WaiverAdvice) -> str | None:
     """What the targets leave out, or count, in a league whose rosters carry over, or how
-    their weeks count in a league that cuts a team each week."""
+    their weeks count in a league that cuts a team each week, and in a best-ball one what the
+    chances to still be in rest on."""
     if advice.over is not None:
         return _stashes_note(advice)
     if advice.counts_later:
         return dynasty_note(advice.later_cap)
     if (line := still_in_line(advice.weights, advice.weeks)) is not None:
-        return line
+        return f"{line} {BEST_BALL_LATER}" if league.settings.best_ball else line
     return KEEPER_NOTE if league.settings.type in KEEPER_TYPES else None
 
 

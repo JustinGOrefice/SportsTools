@@ -2,6 +2,7 @@ from typing import Any
 
 from sportstools.lineup import alerts
 from sportstools.lineup.advice import Change
+from sportstools.lineup.best_ball import BestBallSurvival
 from sportstools.lineup.matchup import (
     Basis,
     BestBall,
@@ -16,16 +17,21 @@ from sportstools.lineup.matchup_report import (
     BEST_ALREADY,
     BEST_BALL_HOW,
     BEST_BALL_MEDIAN_HOW,
+    BEST_BALL_MINE_TITLE,
     BEST_BALL_SET,
+    BEST_BALL_SURVIVAL_HOW,
+    BEST_BALL_SURVIVAL_LEAD,
     FAVOURITE,
     MEDIAN,
     MEDIAN_HOW,
+    MINE_TITLE,
     NO_OPPONENT,
     NOTES,
     ROUND,
     STARTERS_LOCKED,
     STEADIER,
     SURVIVAL_HOW,
+    SURVIVAL_LEAD,
     SURVIVE_BEST_ALREADY,
     SWING_HIGH,
     UNDERDOG,
@@ -40,11 +46,14 @@ from sportstools.lineup.matchup_report import (
     round_total,
     survival_cautions,
     survival_headline,
+    survival_lead,
     survival_risk,
     survival_rows,
     survival_table,
+    survival_title,
     titles,
 )
+from sportstools.lineup.race import Score
 from sportstools.lineup.survival import SurvivalOutlook
 from sportstools.sleeper.lineup import LeagueLineup
 from sportstools.sleeper.models import League
@@ -583,3 +592,62 @@ def test_the_cautions_of_a_plain_cut_explain_the_chance_alone() -> None:
     assert survival_cautions(survival(others={2: RIVAL, 3: empty, 4: empty}))[0].startswith(
         "2 other teams start a slot that will not score"
     )
+
+
+# Made-up best lineups of the week for your team, 1, the rival, 2, and the third team, 3, in a
+# best-ball league: their scores and their chances to be the lowest.
+DRAWN = BestBallSurvival(
+    lowest={1: 0.1, 2: 0.6, 3: 0.3},
+    scores={1: Score(40.04, 6.0), 2: Score(31.0, 5.5), 3: Score(33.2, 4.0)},
+)
+
+
+def test_a_best_ball_cut_counts_each_team_s_best_lineup() -> None:
+    outlook = survival(best_ball=DRAWN, chance=0.9, lowest=DRAWN.lowest)
+
+    assert survival_headline(outlook) == [
+        (
+            "Chance to survive this week's cut: 90%, with each team scoring its best lineup of the "
+            "week."
+        ),
+        "Projected score: 40.0 ± 6.0.",
+        "3 teams are left, and the lowest score this week is cut.",
+    ]
+    # The best lineups' scores, not the starters', which are 32.0, 29.0 and 26.0.
+    assert survival_rows(outlook) == [
+        ("Rival Squad", "31.0", "5.5", "60%"),
+        ("Third Squad", "33.2", "4.0", "30%"),
+        ("Synthetic Squad (you)", "40.0", "6.0", "10%"),
+    ]
+    assert (survival_lead(outlook), survival_title(outlook)) == (
+        BEST_BALL_SURVIVAL_LEAD,
+        BEST_BALL_MINE_TITLE,
+    )
+    assert (survival_lead(survival()), survival_title(survival())) == (SURVIVAL_LEAD, MINE_TITLE)
+
+
+def test_a_best_ball_cut_has_nothing_to_choose_even_once_locked() -> None:
+    assert survival_risk(survival(best_ball=DRAWN)) == [BEST_BALL_SET]
+    assert survival_risk(survival(best_ball=DRAWN, locked=True)) == [BEST_BALL_SET]
+
+
+def test_a_best_ball_cut_s_cautions_count_every_player_and_no_slot() -> None:
+    """Nobody sets a lineup, so another team's player who will not score is no slot left to
+    change: he is one of the players its best lineup is drawn from."""
+    empty = Side("Empty Squad", (Entry("K", None, Basis.EMPTY, 0.0, 0.0),))
+    unprojected = Side("New Squad", (entry("WR", "Rookie", 0.0, basis=Basis.UNPROJECTED),))
+    live = Side("Live Squad", (entry("QB", "Other", 18.0, basis=Basis.LIVE, so_far=4.0),))
+    others = {2: empty, 3: unprojected, 4: live}
+    teams = range(1, 5)
+    drawn = BestBallSurvival(dict.fromkeys(teams, 0.25), dict.fromkeys(teams, Score(1.0, 1.0)))
+
+    assert survival_cautions(survival(others=others, best_ball=drawn)) == [
+        "No projection, so each counts as 0: players of 1 other team.",
+        (
+            "Games on now, counted at the points so far and the share of each projection for "
+            "the time left, which is rough: players of 1 other team. Run this again once they "
+            "end."
+        ),
+        BEST_BALL_HOW,
+        BEST_BALL_SURVIVAL_HOW,
+    ]

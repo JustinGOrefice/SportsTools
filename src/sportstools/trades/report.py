@@ -9,6 +9,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from sportstools.lineup.confidence import COIN_FLIP_MARGIN
+from sportstools.lineup.guillotine import BEST_BALL_LATER
 from sportstools.lineup.report import describe, percent, team_title
 from sportstools.places import COMMANDS, Places, capital
 from sportstools.projections.nflverse import ATTRIBUTION
@@ -306,9 +307,10 @@ def _drop_line(drop: Drop, analysis: TradeAnalysis, *, yours: bool) -> str:
     )
 
 
-def weights_line(analysis: TradeAnalysis) -> str | None:
+def weights_line(analysis: TradeAnalysis, *, best_ball: bool = False) -> str | None:
     """How the weeks after the next cut's count for each team, in a league that cuts a team
-    each week. None where no week after it is counted, and in any other league."""
+    each week, then in a `best_ball` league what the chances rest on. None where no week after
+    it is counted, and in any other league."""
     if analysis.weights is None:
         return None
     mine, theirs = analysis.weights
@@ -318,11 +320,12 @@ def weights_line(analysis: TradeAnalysis) -> str | None:
         return None
     first, later = yours
     other = chance_range(found[1], weeks=False)
-    return (
+    line = (
         f"Each week after week {first} counts at each team's chance to still be in then: yours "
         f"{chance_range(later)}, {analysis.theirs.team_name}'s {other}. A trade's own effect "
         "on either team's chance to survive is not counted."
     )
+    return f"{line} {BEST_BALL_LATER}" if best_ball else line
 
 
 def lead_lines(report: TradeReport) -> list[str]:
@@ -330,7 +333,7 @@ def lead_lines(report: TradeReport) -> list[str]:
     cuts a team each week how its later weeks count. Whether it is worth making comes after,
     in `verdict_line`."""
     analysis = report.analysis
-    weighted = weights_line(analysis)
+    weighted = weights_line(analysis, best_ball=bool(report.entry.league.settings.best_ball))
     return [
         f"A trade with {analysis.theirs.team_name}, {_counted(analysis)}.",
         f"You give {_names(analysis.yours.gives, analysis.yours.gives_picks)}.",

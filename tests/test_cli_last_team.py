@@ -7,6 +7,7 @@ weeks 3 to 14, so four teams are left for week 15, the week Sleeper says it is. 
 week the last two play in week 17, and week 15's games are played again in weeks 16 and 17.
 """
 
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -17,7 +18,14 @@ from sportstools import cli
 from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.lineup import matchup_report
-from sportstools.lineup.playoffs_report import BEST_BALL, LAST_TEAM_HOW, cut_to_make
+from sportstools.lineup.guillotine import BEST_BALL_LATER
+from sportstools.lineup.playoffs_report import (
+    BEST_BALL,
+    LAST_TEAM_HOW,
+    best_ball_first,
+    cut_to_make,
+    guillotine_no_playoffs,
+)
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.sources import BASELINE
 from tests.api.builders import ReviewRecorder, make_engine, make_settings
@@ -292,15 +300,139 @@ def test_before_the_league_s_first_week_the_chances_are_from_it(
     )
 
 
-def test_a_best_ball_league_that_cuts_a_team_each_week_leaves_its_chances_out(
+def best_ball(fake: FakeSleeper) -> FakeSleeper:
+    """Make the made-up league best ball."""
+    fake.routes[LEAGUES][0]["settings"]["best_ball"] = 1
+    return fake
+
+
+def test_a_best_ball_league_s_next_cut_counts_each_team_s_best_lineup(
     settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    fake = cutting_league(standard_sleeper())
-    fake.routes[LEAGUES][0]["settings"]["best_ball"] = 1
+    fake = best_ball(cutting_league(standard_sleeper()))
 
     assert run(fake, settings, "playoffs") == 0
 
-    assert section(capsys.readouterr().out)[1:] == [f"  {BEST_BALL}"]
+    out = capsys.readouterr().out
+    # Your best lineup of week 15 fills the flex the lineup as set leaves empty, so the third
+    # team's and the rival's are the likeliest to be cut, as `matchups` has it. In weeks 16
+    # and 17 the start/sit engine fills it too, and the fourth team's 75.7 stays above yours.
+    assert section(out) == [
+        "Synthetic League (2026): Synthetic Squad",
+        "  Chance to be the last team left: <1%.",
+        (
+            "  Chance to survive week 15's cut: >99%. 4 teams are left and one is cut each week, "
+            "so the last two play in week 17."
+        ),
+        (
+            "  Each team left, with its points so far and its chance to survive week 15's cut and "
+            "to be the last team left:"
+        ),
+        "    Team                                        Points  Week 15  Last left",
+        "    Fourth Manager                             1450.62     >99%       >99%",
+        "    Synthetic Squad (you)                      1450.62     >99%        <1%",
+        "    Rival Manager                              1450.62      67%        <1%",
+        "    Third Manager                              1450.62      33%        <1%",
+        f"  {best_ball_first(15)}",
+        f"  {BEST_BALL_LATER}",
+    ]
+    assert best_ball_first(15) == (
+        "Sleeper starts each team's highest-scoring lineup in a best-ball league, so the chance "
+        "to survive week 15's cut is not worked out exactly: each team's players are drawn 5,000 "
+        "times from a fixed seed, as for the matchup, and each team scores its best lineup of "
+        "the draws."
+    )
+    assert BEST_BALL_LATER == (
+        "Later weeks count each team with the lineup the start/sit engine would set, not its "
+        "best lineup of the week, which undercounts every team alike."
+    )
+    assert BEST_BALL not in out
+
+
+def test_a_best_ball_league_s_next_cut_chances_are_the_matchups_chances(tmp_path: Path) -> None:
+    sleeper = best_ball(cutting_league(standard_sleeper()))
+    engine = make_engine(ReviewRecorder(sleeper, last_team_dataset()), make_settings(tmp_path))
+
+    matchup = engine.matchup(LEAGUE_ID).report.teams[0].survival
+    last = engine.playoffs(LEAGUE_ID).teams[0].last_team
+
+    assert matchup is not None
+    assert matchup.best_ball is not None
+    assert last is not None
+    assert last.survival is not None
+    drawn = matchup.best_ball
+    assert last.survival.first == {team: drawn.survival(team) for team in drawn.lowest}
+    assert last.survival.first[last.mine] == matchup.chance
+    assert last.survival.weeks == (15, 16, 17)
+    # The week after the next cut is played by the teams that survive it, at those chances.
+    assert {team: alive[16] for team, alive in last.survival.alive.items()} == (last.survival.first)
+
+
+def after_a_cut() -> FakeSleeper:
+    """Week 15's cut has left three teams, and Sleeper's week has not moved on."""
+    return cutting_league(standard_sleeper(), last_chopped_leg=15, left=3)
+
+
+def before_the_first_week() -> FakeSleeper:
+    """Three teams from week 16, none cut yet."""
+    return cutting_league(standard_sleeper(), teams=3, start_week=16, last_chopped_leg=None, left=3)
+
+
+@pytest.mark.parametrize(
+    ("league", "first"),
+    [
+        (after_a_cut, "  Sleeper has made week 15's cut, so the chances are from week 16."),
+        (
+            before_the_first_week,
+            (
+                "  This league's first week is week 16, and no team is cut before it, so the "
+                "chances are from that week."
+            ),
+        ),
+    ],
+)
+def test_a_best_ball_league_counts_the_next_cut_s_week_by_each_team_s_best_lineup(
+    settings: Settings,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    league: Callable[[], FakeSleeper],
+    first: str,
+) -> None:
+    """Week 16 comes after Sleeper's week, and still counts each team's best lineup of it."""
+    monkeypatch.setattr(cli, "current_time", lambda: SUNDAY_NIGHT + timedelta(days=2))
+    fake = best_ball(league())
+
+    assert run(fake, settings, "playoffs") == 0
+
+    lines = section(capsys.readouterr().out)
+    assert lines[2].startswith("  Chance to survive week 16's cut: >99%.")
+    assert lines[-3:] == [first, f"  {best_ball_first(16)}", f"  {BEST_BALL_LATER}"]
+
+
+def test_with_two_best_ball_teams_left_no_later_week_is_counted(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = best_ball(cutting_league(standard_sleeper(), teams=14, left=2))
+
+    assert run(fake, settings, "playoffs") == 0
+
+    lines = section(capsys.readouterr().out)
+    assert lines[1] == "  Chance to be the last team left: >99%."
+    assert lines[-1] == f"  {best_ball_first(15)}"
+    assert f"  {BEST_BALL_LATER}" not in lines
+
+
+def test_a_best_ball_league_over_says_when_its_last_two_teams_played(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Sleeper lists the league as complete once week 17's cut is made, so it has no chances to
+    give, as any such league."""
+    fake = best_ball(cutting_league(standard_sleeper(), last_chopped_leg=17, left=1))
+    fake.routes[LEAGUES][0]["status"] = "complete"
+
+    assert run(fake, settings, "playoffs") == 0
+
+    assert section(capsys.readouterr().out)[1:] == [f"  {guillotine_no_playoffs(17, over=True)}"]
 
 
 def test_the_digest_gives_the_chance_to_be_the_last_team_left(

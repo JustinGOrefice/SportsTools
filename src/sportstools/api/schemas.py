@@ -294,8 +294,8 @@ class MatchupOut(Schema):
 class SurvivalOut(Schema):
     """The chance to survive the week's cut, in a league that cuts the lowest score each week."""
 
-    # The chance to survive and the projected score, as set and with the changes, and how
-    # many teams are left, in words.
+    # The chance to survive and the projected score, as set and with the changes, or in a
+    # best-ball league for your best lineup, and how many teams are left, in words.
     headline: list[str]
     chance: float
     chance_text: str
@@ -306,10 +306,12 @@ class SurvivalOut(Schema):
     changes: list[ChangeOut]
     # Whether a riskier or a steadier bench player raises the chance to survive, in words.
     risk: list[str]
-    # Every team left, with its projected score as set and its chance to have the week's
-    # lowest score, and the line that leads into them.
+    # Every team left, with its projected score as set, or in a best-ball league its best
+    # lineup's, and its chance to have the week's lowest score, and the line that leads into
+    # them.
     table_lead: str
     table: TableOut
+    # Your starters as set, or in a best-ball league everyone of yours who can score.
     mine: SideOut
     # What the chance leaves out or rests on, for this league.
     cautions: list[str]
@@ -837,7 +839,7 @@ def values_out(team: TeamValues, top: int) -> ValuesOut | None:
     yours_header, yours_rows = values_report.yours_table(team, values)
     best_header, best_rows = values_report.best_table(team, values, top)
     return ValuesOut(
-        lead=values_report.lead_lines(values),
+        lead=values_report.lead_lines(values, best_ball=bool(team.entry.league.settings.best_ball)),
         yours_title=values_report.YOURS_TITLE,
         yours=TableOut(header=yours_header, rows=yours_rows),
         unvalued=values_report.unvalued_line(team, values),
@@ -1015,12 +1017,12 @@ def survival_out(outlook: SurvivalOutlook) -> SurvivalOut:
         recommended_chance_text=lineup_report.percent(later) if later is not None else "",
         changes=[change_out(change) for change in outlook.changes],
         risk=matchup_report.survival_risk(outlook),
-        table_lead=matchup_report.SURVIVAL_LEAD,
+        table_lead=matchup_report.survival_lead(outlook),
         table=TableOut(
             header=list(matchup_report.SURVIVAL_HEADER),
             rows=[list(row) for row in matchup_report.survival_rows(outlook)],
         ),
-        mine=side_out(outlook.mine, matchup_report.MINE_TITLE),
+        mine=side_out(outlook.mine, matchup_report.survival_title(outlook)),
         cautions=matchup_report.survival_cautions(outlook),
     )
 

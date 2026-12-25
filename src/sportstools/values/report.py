@@ -8,6 +8,7 @@ belongs outside the repository.
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
+from sportstools.lineup.guillotine import BEST_BALL_LATER
 from sportstools.lineup.report import describe
 from sportstools.places import COMMANDS, Places
 from sportstools.projections.models import POSITIONS
@@ -285,21 +286,22 @@ def replacement_line(values: LeagueValues) -> str:
     return f"Replacement level{unit}: {'; '.join(levels)}."
 
 
-def weights_line(values: LeagueValues) -> str | None:
+def weights_line(values: LeagueValues, *, best_ball: bool = False) -> str | None:
     """How the weeks after the next cut's count, in a league that cuts a team each week, and
-    that every player counts so. None in any other league."""
+    that every player counts so, then in a `best_ball` league what the chances rest on. None
+    in any other league."""
     line = still_in_line(values.weights, values.weeks)
     if line is None:
         return None
-    return (
-        f"{line} Every player counts at your team's chance, so a value is what he is worth to you."
-    )
+    line += " Every player counts at your team's chance, so a value is what he is worth to you."
+    return f"{line} {BEST_BALL_LATER}" if best_ball else line
 
 
-def lead_lines(values: LeagueValues) -> list[str]:
+def lead_lines(values: LeagueValues, *, best_ball: bool = False) -> list[str]:
     """What the values cover, the replacement player at each position, and in a league that
-    cuts a team each week how its later weeks count."""
-    weighted = weights_line(values)
+    cuts a team each week how its later weeks count, as `weights_line` says, which `best_ball`
+    says the league is."""
+    weighted = weights_line(values, best_ball=best_ball)
     return [covers_line(values), replacement_line(values), *([weighted] if weighted else [])]
 
 
@@ -379,14 +381,15 @@ def _pick_text(picks: TeamPicks) -> list[str]:
 
 def _text_team(team: TeamValues, report: ValuesReport) -> str:
     entry, values = team.entry, team.values
-    title = f"{entry.league.name} ({entry.league.season})"
+    league = entry.league
+    title = f"{league.name} ({league.season})"
     if entry.lineup is not None:
         title += f": {entry.lineup.team_name}"
     if values is None:
         return f"{title}\n  {team.over or 'You have no team in this league.'}"
     lines = [
         title,
-        *(f"  {line}" for line in lead_lines(values)),
+        *(f"  {line}" for line in lead_lines(values, best_ball=bool(league.settings.best_ball))),
         "",
         f"{'':6}{_line(header(YOURS_TITLE, values), values)}",
     ]

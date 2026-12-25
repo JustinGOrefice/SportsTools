@@ -753,6 +753,74 @@ export const survivalPage: MatchupPage = {
   },
 };
 
+/**
+ * The Matchup tab of a made-up best-ball league that cuts the lowest score each week, where each
+ * team scores its best lineup of the week and nobody sets a lineup.
+ */
+export const bestBallSurvivalPage: MatchupPage = {
+  ...survivalPage,
+  survival: {
+    headline: [
+      "Chance to survive this week's cut: >99%, with each team scoring its best lineup of the " +
+        "week.",
+      "Projected score: 65.7 ± 0.9.",
+      "4 teams are left, and the lowest score this week is cut.",
+    ],
+    chance: 0.9999,
+    chance_text: ">99%",
+    recommended_chance: null,
+    recommended_chance_text: "",
+    changes: [],
+    risk: ["Sleeper sets the lineup itself in a best-ball league, so there is nothing to choose."],
+    table_lead:
+      "Each team left, with the projected score of its best lineup and its chance to have the " +
+      "lowest score this week:",
+    table: {
+      header: ["Team", "Points", "+/-", "Lowest"],
+      rows: [
+        ["Third Team", "57.5", "0.9", "67%"],
+        ["Rival Squad", "58.0", "0.8", "33%"],
+        ["Synthetic Squad (you)", "65.7", "0.9", "<1%"],
+        ["Fourth Team", "75.7", "0.9", "<1%"],
+      ],
+    },
+    mine: {
+      team_name: "Synthetic Squad",
+      title: "Your players who can score",
+      points: 74.3,
+      spread: 1.0,
+      starters: [
+        {
+          slot: "QB",
+          player: player("Quinn Backer", {
+            position: "QB",
+            team: "KC",
+            game: "DAL",
+            points: 18.2,
+            spread: 0.3,
+          }),
+          points: 18.2,
+          spread: 0.3,
+          label: "",
+        },
+        {
+          slot: "TE",
+          player: player("Tad Ender", { position: "TE", team: "DET", game: "GB", points: 9.9 }),
+          points: 9.9,
+          spread: 0.3,
+          label: "",
+        },
+      ],
+    },
+    cautions: [
+      "In a best-ball league Sleeper starts each team's highest-scoring lineup once the week is " +
+        "over.",
+      "In a league that cuts the lowest score each week, the chance to survive is the share of " +
+        "those runs in which your best lineup does not score the least of the teams left.",
+    ],
+  },
+};
+
 export const playoffsPage: PlayoffsPage = {
   league,
   season: 2026,
@@ -1438,6 +1506,40 @@ export const lastTeamPage: PlayoffsPage = {
     "These figures are estimates. The Backtest page checks the start/sit calls against past " +
       "seasons, and not this chance.",
   ],
+};
+
+/**
+ * The Playoffs tab of a made-up best-ball league that cuts the lowest score each week, whose
+ * next cut counts each team's best lineup of the week.
+ */
+export const bestBallLastTeamPage: PlayoffsPage = {
+  ...lastTeamPage,
+  week: 15,
+  race: {
+    headline: [
+      "Chance to be the last team left: 31%.",
+      "Chance to survive week 15's cut: >99%. 4 teams are left and one is cut each week, so the " +
+        "last two play in week 17.",
+      "Sleeper starts each team's highest-scoring lineup in a best-ball league, so the chance to " +
+        "survive week 15's cut is not worked out exactly: each team's players are drawn 5,000 " +
+        "times from a fixed seed, as for the matchup, and each team scores its best lineup of " +
+        "the draws.",
+      "Later weeks count each team with the lineup the start/sit engine would set, not its best " +
+        "lineup of the week, which undercounts every team alike.",
+    ],
+    table_lead:
+      "Each team left, with its points so far and its chance to survive week 15's cut and to be " +
+      "the last team left:",
+    table: {
+      header: ["Team", "Points", "Week 15", "Last left"],
+      rows: [
+        ["Fourth Team", "1512.40", ">99%", "52%"],
+        ["Synthetic Squad (you)", "1450.62", ">99%", "31%"],
+        ["Rival Squad", "1466.68", "67%", "11%"],
+        ["Third Team", "1398.28", "33%", "6%"],
+      ],
+    },
+  },
 };
 
 /** How each week after the next cut counts in the made-up league of `lastTeamPage`. */

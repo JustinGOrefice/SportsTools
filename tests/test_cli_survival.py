@@ -18,7 +18,11 @@ from sportstools.cli import main
 from sportstools.config import Settings
 from sportstools.exposure.report import COMMAND_LINE, survival_note
 from sportstools.lineup.matchup_report import (
-    BEST_BALL_SURVIVAL,
+    BEST_BALL_HOW,
+    BEST_BALL_MINE_TITLE,
+    BEST_BALL_SET,
+    BEST_BALL_SURVIVAL_HOW,
+    BEST_BALL_SURVIVAL_LEAD,
     LOCKED,
     SURVIVAL_HOW,
     SURVIVE_BEST_ALREADY,
@@ -29,6 +33,7 @@ from sportstools.lineup.matchup_report import (
 )
 from sportstools.projections.models import Dataset, Schedule
 from sportstools.projections.sources import BASELINE
+from tests.api.builders import ReviewRecorder, make_client, make_engine, make_settings
 from tests.fakes import (
     LEAGUE_ID,
     SEASON,
@@ -464,18 +469,147 @@ def test_a_week_before_the_league_s_first_has_no_cut(
     assert not_started(16) == "This league's first week is week 16, and no team is cut before it."
 
 
-def test_a_best_ball_league_leaves_the_chance_to_survive_out(
+def best_ball(fake: FakeSleeper) -> FakeSleeper:
+    """Make the made-up league best ball."""
+    fake.routes[LEAGUES][0]["settings"]["best_ball"] = 1
+    return fake
+
+
+def test_a_best_ball_league_gives_the_chance_to_survive_with_each_team_s_best_lineup(
     settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    fake = cutting_league(standard_sleeper())
-    fake.routes[LEAGUES][0]["settings"]["best_ball"] = 1
+    fake = best_ball(cutting_league(standard_sleeper()))
 
     assert run(fake, settings, "matchups") == 0
 
-    assert section(capsys.readouterr().out)[1:] == [f"  {BEST_BALL_SURVIVAL}"]
-    assert BEST_BALL_SURVIVAL == (
-        "Sleeper sets the lineup itself in a best-ball league, so the chance to survive the "
-        "cut is left out."
+    # Your best lineup fills the flex the lineup as set leaves empty, with Tad Ender's 9.9, so
+    # it scores far more than the rival's and the third team's, whose players all start: the
+    # third team's 57.5 is below the rival's 58.0 two times in three.
+    assert section(capsys.readouterr().out) == [
+        "Synthetic League (2026), week 15: Synthetic Squad",
+        (
+            "  Chance to survive this week's cut: >99%, with each team scoring its best lineup of "
+            "the week."
+        ),
+        "  Projected score: 65.7 ± 0.9.",
+        "  4 teams are left, and the lowest score this week is cut.",
+        "  A riskier or steadier choice",
+        f"    {BEST_BALL_SET}",
+        (
+            "  Each team left, with the projected score of its best lineup and its chance to have "
+            "the lowest score this week:"
+        ),
+        "    Team                                          Points   +/-  Lowest",
+        "    Third Manager                                   57.5   0.9     67%",
+        "    Rival Manager                                   58.0   0.8     33%",
+        "    Synthetic Squad (you)                           65.7   0.9     <1%",
+        "    Fourth Manager                                  75.7   0.9     <1%",
+        "  Your players who can score",
+        HEADER,
+        "    QB          Quinn Backer (QB, KC)                       DAL     18.2   0.3",
+        "    RB          Rush Carrier (RB, DAL)                      @KC      4.9   0.5",
+        "    WR          Wade Receiver (WR, MIA)                     BUF     17.5   0.5",
+        "    QB          Sam Signal (QB, BUF)                        @MIA    15.0   0.3",
+        "    TE          Tad Ender (TE, DET)                         GB       9.9   0.3",
+        "    WR          Flex Option (WR, GB) [Questionable]         @DET     9.8   0.5",
+        (
+            "    -           Unknown player 999                                   0.0        no "
+            "projection"
+        ),
+        (
+            "  - Sleeper lists Rival Manager as your opponent this week. This league cuts the "
+            "lowest score of all the teams left, so that game is left out."
+        ),
+        "  - No projection, so each counts as 0: Unknown player 999.",
+        f"  - {BEST_BALL_HOW}",
+        f"  - {BEST_BALL_SURVIVAL_HOW}",
+    ]
+    assert BEST_BALL_SURVIVAL_HOW == (
+        "In a league that cuts the lowest score each week, the chance to survive is the share of "
+        "those runs in which your best lineup does not score the least of the teams left, every "
+        "team left scoring its best lineup of the draws. A tie for the lowest score is split "
+        "evenly, since Sleeper does not document how it breaks one."
+    )
+
+
+def test_the_matchup_page_gives_a_best_ball_league_s_chance_to_survive(tmp_path: Path) -> None:
+    sleeper = best_ball(cutting_league(standard_sleeper()))
+    engine = make_engine(ReviewRecorder(sleeper, survival_dataset()), make_settings(tmp_path))
+
+    page = make_client(engine).get(f"/api/leagues/{LEAGUE_ID}/matchup").json()
+
+    survival = page["survival"]
+    assert page["matchup"] is None
+    assert page["skipped"] is None
+    assert survival["headline"][0] == (
+        "Chance to survive this week's cut: >99%, with each team scoring its best lineup of the "
+        "week."
+    )
+    assert survival["changes"] == []
+    assert survival["recommended_chance"] is None
+    assert survival["risk"] == [BEST_BALL_SET]
+    assert survival["table_lead"] == BEST_BALL_SURVIVAL_LEAD
+    assert survival["table"]["rows"][0] == ["Third Manager", "57.5", "0.9", "67%"]
+    assert survival["mine"]["title"] == BEST_BALL_MINE_TITLE
+    assert len(survival["mine"]["starters"]) == 7
+    assert survival["cautions"][-2:] == [BEST_BALL_HOW, BEST_BALL_SURVIVAL_HOW]
+
+
+def test_a_best_ball_league_counts_every_player_of_the_other_teams(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The fourth team has a made-up kicker with no games behind him, so no projection, and a
+    back without an NFL team. Nobody sets a lineup, so no slot of theirs is left to change."""
+    fake = best_ball(cutting_league(standard_sleeper(), paired=False))
+    players = fake.routes["/players/nfl"]
+    players["546"] = {
+        "player_id": "546",
+        "first_name": "Fourth",
+        "last_name": "Kicker",
+        "full_name": "Fourth Kicker",
+        "position": "K",
+        "team": "GB",
+    }
+    players["547"] = players["542"] | {"player_id": "547", "full_name": "Fourth Free", "team": None}
+    fourth = fake.routes[ROSTERS][3]
+    fourth["players"] = [*fourth["players"], "546", "547"]
+
+    assert run(fake, settings, "matchups") == 0
+
+    assert section(capsys.readouterr().out)[-3:] == [
+        "  - No projection, so each counts as 0: Unknown player 999 and players of 1 other team.",
+        f"  - {BEST_BALL_HOW}",
+        f"  - {BEST_BALL_SURVIVAL_HOW}",
+    ]
+
+
+def test_a_best_ball_league_counts_the_points_so_far_of_a_game_on_now(
+    settings: Settings, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An hour into Thursday night's game, KC at DAL, in which every team left has players."""
+    monkeypatch.setattr(cli, "current_time", lambda: THURSDAY_NIGHT.replace(hour=2))
+    fake = best_ball(cutting_league(standard_sleeper(), paired=False))
+    sides = fake.routes[WEEK_15]
+    sides[0]["players_points"] = {"101": 11.0, "102": 6.5}
+
+    code = main(
+        ["matchups", "--league", LEAGUE_ID],
+        settings=settings,
+        client=fake.client(),
+        dataset=survival_dataset(rival_dataset(thursday_game())),
+    )
+
+    assert code == 0
+    lines = section(capsys.readouterr().out)
+    # 11.0 and 5/7 of a projection of about 18.1 is about 24.0, as with the lineup as set.
+    assert lines[14] == (
+        "    QB          Quinn Backer (QB, KC)                       DAL     24.0   0.3  11.0 so "
+        "far, game on"
+    )
+    assert lines[-3] == (
+        "  - Games on now, counted at the points so far and the share of each projection for "
+        "the time left, which is rough: Quinn Backer (QB, KC), Rush Carrier (RB, DAL) and "
+        "players of 3 other teams. Run this again once they end."
     )
 
 
