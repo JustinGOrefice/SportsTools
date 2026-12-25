@@ -1481,23 +1481,29 @@ start/sit calls.
 
 On 2026-12-24 the owner said that "week 18 generally never counts". The same day Claude told the
 owner, without asking, of two places where it still did, and that both would be fixed: a league
-without playoffs, or whose settings do not say when they end, counted week 18 as one of its
-weeks, and the reviews graded week 18 and any week after a league's last. Both were fixed on
-2026-12-25 ([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)). How they were fixed
-was Claude's choice:
+without playoffs counted week 18 as one of its weeks, and the reviews graded week 18 and any
+week after a league's last. Both were fixed on 2026-12-25
+([#75](https://github.com/JustinGOrefice/SportsTools/issues/75)). How they were fixed was
+Claude's choice:
 
 - A league's last week is the last week of its playoffs, from its settings, or week 17 where they
   do not say, as in a league without playoffs, which Sleeper gives 0 or nothing as the week its
-  playoffs start (`last_week` in `lineup/playoffs.py`). Week 17 was already the last week the
-  waiver targets counted to there. From the week after it, the start/sit calls, the alerts, the
-  matchups and the digest say that the league's season is over, its values and trades count
+  playoffs start (`last_week` in `lineup/playoffs.py`). The same rule covers a league whose
+  settings give the week its playoffs start but not how many teams play in them, which Claude
+  added to the fix: its last week is not known, and week 17 is taken as it. Week 17 was already
+  the last week the waiver targets counted to there. From the week after it, the start/sit
+  calls, the alerts, the matchups and the digest say that the league's season is over, the
+  matchups once the week's games have kicked off too, its values and trades count
   only later seasons in a dynasty league and nothing in any other, and `waivers` says moves are
   closed until the renewed league opens them. Until then such a league's week 18 was counted as
   a week still to play: values, waiver targets and bids, start/sit calls, alerts and the chance
   to win its matchup.
 - The reviews grade each league on its own weeks up to its last: the lineups, the draft, the
   trades and the waiver moves. They read no matchup or transaction Sleeper lists under a later
-  week, so a claim made after the championship is not among the league's claims. Until then
+  week, but for the waiver claims it lists under the week after the last that were settled in
+  the same run as a claim listed by then, since Sleeper can list some bids of one run under the
+  week after the rest. So a claim of a run Sleeper lists wholly after the last week is not among
+  the league's claims, and a claim of the last week's run keeps its next bid. Until then
   they graded every finished NFL week, week 18 and the weeks after a league's playoffs among
   them, in a league whose playoffs end in week 16 or earlier too. A review is headed with the
   weeks that count in at least one league, and a league whose last week comes before the
@@ -1507,9 +1513,12 @@ was Claude's choice:
 - Left as they were: a dynasty league's values after its last week, which go on counting the
   NFL's games to week 17, as the owner chose on 2026-12-24 ("Decisions"); the NFL's weeks that
   the backtests and the week-1 history read; a league whose settings put its final in week 18,
-  which counts that week as its settings say; and the week pickers of the weekly pages, which
-  list the NFL's weeks for every league together, a week after a league's last saying that its
-  season is over.
+  which counts that week as its settings say; the week pickers of the weekly pages, which list
+  every NFL week with games still to come, on one league's page too, a week after the league's
+  last saying that its season is over, so that nothing is counted in it; and a league Sleeper
+  lists as complete before the last week its settings give, such as one that cuts a team each
+  week and is down to its winner, which `waivers` calls over from then, as before, while the
+  other commands and the reviews count its weeks to its last, as they did.
 
 The Settings page's own install button did not show that evening, though Chrome offered the
 install from the address bar ([#69](https://github.com/JustinGOrefice/SportsTools/issues/69)).
@@ -4947,7 +4956,8 @@ points a pickup adds and the budgets left.
 
 Since 2026-12-25 no review grades a week after a league's last, the last week of its playoffs or
 week 17 where its settings do not say, so week 18 is graded in no league whose playoffs end
-before it, and a claim listed after the last week is not among the league's. Until then the
+before it, and a claim listed after the last week is not among the league's unless it was
+settled in the same run as one listed by then. Until then the
 reviews graded every finished NFL week. Phase 4 records it under the end of the season.
 
 A further feature, asked for by the owner on 2026-12-11 and built on 2026-12-24, as the next

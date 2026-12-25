@@ -92,7 +92,10 @@ From the week after it, the weekly commands and pages count none of its weeks: t
 commands say that its season is over, `values` and `trade` count only the seasons to come in a
 dynasty league and nothing in any other, and `waivers` says when moves open again. [The
 reviews](#review) grade no week after it either. So week 18 counts in no league unless its
-settings put its playoffs in that week.
+settings put its playoffs in that week. A league Sleeper lists as complete before that last
+week, such as one that cuts a team each week and is down to its winner, still counts its weeks
+up to it everywhere but in `waivers`, which says that its season is over once Sleeper lists it
+as complete.
 
 Sleeper's documentation lists three season types, pre, regular and post. The commands read any
 other type through the schedule, so any other word Sleeper uses between seasons gets the same
@@ -1811,7 +1814,8 @@ nothing from the internet and holds your real league data, so keep it under `rep
   every league's last, that there is nothing to review. The web app's Review page lists a
   league's weeks only up to its last.
 - **The draft, trades and waiver moves** are graded the same way: each league on its own
-  weeks up to its last, and no trade, move or claim Sleeper lists under a later week is read.
+  weeks up to its last, and no trade, move or claim Sleeper lists under a later week is read,
+  but for the waiver claims settled in the same run as one listed by the last week.
   Where a league's last week comes before the last week another league counts, its part says
   so, such as "This league's last week was week 15, so nothing after it is graded here."
 
@@ -2042,14 +2046,16 @@ Synthetic League (2026): Synthetic Squad
   yours, Sleeper's own order decided, and its transactions do not give that, so nothing is
   said about what would have won him. A higher bid can fail too, for want of a roster spot or
   of budget: it is named apart, with what Sleeper says about it. Sleeper can list a bid under
-  the week after the claim it lost to, so on the latest week read a next bid can be missing
-  until the following week is over.
+  the week after the claim it lost to, or the claim under the week after the bid, so on the
+  latest week read a next bid can be missing until the following week is over. Once a
+  league's last week is over, the week after it is read too, but only for the claims settled
+  in the same run as one listed by the last week.
 - **Which weeks.** A week counts when its first game kicked off after the move went
   through, up to the league's last week, as for the lineups, and a claim Sleeper lists after
-  that week is not among the league's. A week of the playoffs without a game counts for
-  nothing. Once your team is out of the league, as in a league that cuts a team each week,
-  nothing later counts on any measure, and the review says from which week Sleeper shows your
-  team without players.
+  that week is not among the league's, unless it was settled in the same run as one listed by
+  then. A week of the playoffs without a game counts for nothing. Once your team is out of the
+  league, as in a league that cuts a team each week, nothing later counts on any measure, and
+  the review says from which week Sleeper shows your team without players.
 - **All three measures are results.** An injury after a pickup counts as much as a bad
   choice does. The tool's own waiver call for a past week is not replayed, so there is
   nothing of its own to compare. Team defences and individual defenders have no

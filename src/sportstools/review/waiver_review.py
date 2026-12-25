@@ -9,7 +9,8 @@ later week he is listed again, with no claim or free-agent move putting him ther
 nflverse's statistics give what a player scored wherever he played, under the league's
 own rules. The transactions list the other teams' claims too, so a league with a waiver
 budget also shows what each of its claims went for. No week after a league's last counts in
-it, and no move or claim Sleeper lists under one.
+it, and no move or claim Sleeper lists under one, but for the bids of a run of its last week
+that Sleeper lists under the week after it.
 
 The command line calls this, and the web service can call the same function.
 """
@@ -17,7 +18,8 @@ The command line calls this, and the web service can call the same function.
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 
-from sportstools.review.claims import WonClaim, winning_claim, won_claims
+from sportstools.lineup.playoffs import last_week
+from sportstools.review.claims import WonClaim, winning_claim, with_runs_listed_after, won_claims
 from sportstools.review.draft import Outcome
 from sportstools.review.draft_review import Results, season_outcomes
 from sportstools.review.season import NO_TEAM, ended_before
@@ -240,6 +242,11 @@ def review_team(
     if entry.lineup is None or roster is None:
         return TeamWaivers(entry, skipped=NO_TEAM)
     listed = league_transactions(client, league, results.weeks)
+    last = last_week(league.settings)
+    if last in results.weeks and results.dataset.schedule.has_games(results.season, last + 1):
+        # Sleeper can list some bids of the last week's runs under the week after it.
+        following = client.transactions(league.league_id, last + 1)
+        listed = with_runs_listed_after(listed, last + 1, following)
     found = [
         transaction
         for transaction in involving(listed, roster.roster_id)

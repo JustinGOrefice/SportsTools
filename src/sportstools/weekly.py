@@ -1502,7 +1502,9 @@ def team_matchup(  # noqa: PLR0911 - one return for each reason there is no chan
     kicked_off = _all_kicked_off(context)
     # A week whose every game has kicked off is left to Sleeper, unless a round needs it.
     to_skip = kicked_off and not locked
-    if to_skip and not in_playoffs(league, context.week):
+    # A league without playoffs is never in them, and its season is over after its last week.
+    over = context.week > last_week(league.settings)
+    if to_skip and not in_playoffs(league, context.week) and not over:
         # Before the playoffs no lineup is idle by start/sit's rule and no round lasts two
         # weeks, so nothing more is read.
         return TeamMatchup(entry, skipped=matchup_report.LOCKED)

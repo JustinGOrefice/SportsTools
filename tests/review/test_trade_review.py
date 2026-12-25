@@ -340,6 +340,24 @@ def test_no_week_after_the_league_s_last_is_graded(sleeper: FakeSleeper) -> None
     assert f"/league/{LEAGUE_ID}/matchups/14" not in read
 
 
+def test_a_review_of_leagues_that_all_ended_is_headed_with_their_weeks(
+    sleeper: FakeSleeper,
+) -> None:
+    """Both leagues' playoffs of weeks 12 and 13 end in week 13, before the last finished
+    week, so no league's last week comes before the review's."""
+    for league in sleeper.routes[f"/user/{USER_ID}/leagues/nfl/2026"]:
+        league["settings"] = league["settings"] | {"playoff_week_start": 12, "playoff_teams": 4}
+
+    report = review(sleeper)
+
+    assert list(report.weeks) == list(range(1, 14))
+    team = report.teams[0]
+    assert team.last_week is None
+    swap, trade = team.trades
+    assert swap.weeks == tuple(range(1, 14))
+    assert trade.weeks == (11, 12, 13)
+
+
 def test_a_trade_with_no_week_since_is_listed_ungraded(sleeper: FakeSleeper) -> None:
     sleeper.routes[transactions_path(14)] = [
         trade_json(
