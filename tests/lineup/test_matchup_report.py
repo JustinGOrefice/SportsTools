@@ -522,11 +522,13 @@ def test_a_locked_lineup_has_nothing_to_choose_for_the_cut() -> None:
 
 
 def test_the_teams_left_are_listed_likeliest_to_be_cut_first() -> None:
-    outlook = survival(lowest={1: 0.1877, 2: 0.3, 3: 0.5123})
+    # Made-up chances in another order than the points: the rival's 29.0 is the likeliest to be
+    # the lowest, ahead of the third team's 26.0.
+    outlook = survival(lowest={1: 0.1877, 2: 0.5123, 3: 0.3})
 
     assert survival_rows(outlook) == [
-        ("Third Squad", "26.0", "5.0", "51%"),
-        ("Rival Squad", "29.0", "5.0", "30%"),
+        ("Rival Squad", "29.0", "5.0", "51%"),
+        ("Third Squad", "26.0", "5.0", "30%"),
         ("Synthetic Squad (you)", "32.0", "5.0", "19%"),
     ]
     assert survival_table(outlook)[0] == f"{'Team':<44}  Points   +/-  Lowest"
