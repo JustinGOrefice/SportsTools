@@ -193,8 +193,8 @@ as if your team were sure to be in the league then.
   digest gives the chance in `matchups`' words. `playoffs` gives the chance to be the last
   team left in place of the chance to win the title, with each team's chance to survive the
   next cut, as [The last team left](#the-last-team-left-in-a-guillotine-league) describes,
-  and the digest gives the first in `playoffs`' words. `lineup` and the web app show no record for such a league, since wins and losses
-  count for nothing there.
+  and the digest gives the first in `playoffs`' words. `lineup` and the web app show no
+  record for such a league, since wins and losses count for nothing there.
 - **Before its draft and once it is over.** Sleeper's matchups were seen to show the
   players of cut teams again once such a league was over, so the teams with players are not
   counted once Sleeper lists it as complete, nor before the draft, when no team has any.
@@ -203,7 +203,8 @@ as if your team were sure to be in the league then.
   later. The reviews also read in which week it ended from its matchups, as they do for any
   league Sleeper lists as complete. `playoffs` gives no chance there, and says "This league
   cuts the lowest score each week, so it has no playoffs. Its last two teams play in week
-  15.", or played once the season is over.
+  15.", or played once the season is over. While your team has no players yet, as before the
+  draft, it says "This team has no players." in place of that, as in any league.
 
 ## Projections
 
@@ -1227,10 +1228,11 @@ Synthetic League (2026): Synthetic Squad
   league without playoffs. The chance to survive the next cut is still given.
 - A team Sleeper has cut is told so, and still sees the teams left with their chances.
   Once one team is left, the report says it has won the league: "Your team is the last one
-  left: it has won the league." Before the draft and once Sleeper lists the league as
+  left: it has won the league." During the draft and once Sleeper lists the league as
   complete, it says when the last two teams play, as
-  [Guillotine leagues](#guillotine-leagues) describes. A best-ball guillotine league is
-  skipped, as any best-ball league is.
+  [Guillotine leagues](#guillotine-leagues) describes, and while your team has no players
+  yet, as before the draft, that it has none. A best-ball guillotine league is skipped, as
+  any best-ball league is.
 
 ## Exposure
 
@@ -3588,9 +3590,9 @@ code the command line runs, so the two cannot disagree:
   win the title and the next match on the way, and each team that can still win it with
   its chance to reach the final and to win it. In a guillotine league it has the chance to
   be the last team left in their place, with the table of the teams left. It has no week
-  picker, because it always looks ahead from the week it is now. Trade has what `trade` prints: pick the team to
-  trade with, tick your players to give and theirs to get, with each team's rookie picks after
-  its players in a dynasty league, and **Look at this trade** shows
+  picker, because it always looks ahead from the week it is now. Trade has what `trade`
+  prints: pick the team to trade with, tick your players to give and theirs to get, with
+  each team's rookie picks after its players in a dynasty league, and **Look at this trade** shows
   what it does for both teams, week by week, with the drops and pickups it makes and the
   players' values. What is ticked stays in the address, as
   `#/leagues/8001/trade?give=101&get=201`, so a reload or a shared link shows the same trade.

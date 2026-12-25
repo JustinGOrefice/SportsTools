@@ -377,6 +377,22 @@ def test_during_the_draft_playoffs_say_when_the_last_two_teams_play(
     assert f"  {lead} {expected}\n" in capsys.readouterr().out
 
 
+def test_before_the_draft_playoffs_say_your_team_has_no_players(
+    settings: Settings, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """No team has a player before the draft, and none is called cut, as the README says."""
+    fake = cutting(standard_sleeper(), 3, status="pre_draft")
+    fake.routes[ROSTERS] = [cut_roster_json(1, USER_ID)] + [
+        cut_roster_json(team) for team in range(2, 17)
+    ]
+
+    assert run(fake, settings, "playoffs") == 0
+
+    out = capsys.readouterr().out
+    assert f"Synthetic Squad\n  {playoffs_report.NO_PLAYERS}\n\n" in out
+    assert CUT not in out
+
+
 def test_playoffs_say_the_last_two_teams_played_once_sleeper_lists_the_league_as_complete(
     settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:

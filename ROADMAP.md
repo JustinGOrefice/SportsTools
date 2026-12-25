@@ -1906,10 +1906,11 @@ with made-up leagues only. Each choice in it is Claude's:
   weeks by them.
 - A team Sleeper has cut is told so and still sees the table of the teams left. Once one team
   is left, the report says it has won the league, before the season reads as over: "Your team
-  is the last one left: it has won the league." Before the draft, during it, once Sleeper
-  lists the league as complete and once its season is over, `playoffs` says when the last two
-  teams play, as in the first part. A best-ball guillotine league is skipped, as any best-ball
-  league is in `playoffs`; best-ball guillotine leagues are the fifth part.
+  is the last one left: it has won the league." During the draft, once Sleeper lists the
+  league as complete and once its season is over, `playoffs` says when the last two teams
+  play, as in the first part. While your team has no players yet, as before the draft, it
+  says the team has none, as in any league. A best-ball guillotine league is skipped, as any
+  best-ball league is in `playoffs`; best-ball guillotine leagues are the fifth part.
 - The report's notes say how the chance is worked out, and leave out how the chance at the
   title is when no league in the report gives one. The digest adds the chance to be the last
   team left, or that your team has won, but not for a team Sleeper has cut, whose line says
