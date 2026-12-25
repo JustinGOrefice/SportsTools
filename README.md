@@ -3036,9 +3036,11 @@ Projections against results, for players projected for 5 points or more
   from 1.00 to 1.01 over the 2013 to 2026 seasons and from 1.02 to 1.04 over 2013 to 2019,
   where with a full point for each reception it went from 1.03 to 1.04. The other fits run
   again over several seasons moved by 0.01 or less. Every range held its setting either
-  way, apart from the model's with a full point: over 2013 to 2026 that range starts just
-  above 0.99 with those players or without them, and over 2013 to 2019 it does once they
-  are counted (ROADMAP.md, Phase 7). So the model has a second setting,
+  way, apart from the model's with a full point: over 2013 to 2026 that range started just
+  above 0.99 with those players or without them, and over 2013 to 2019 it did once they
+  were counted (ROADMAP.md, Phase 7). Run again on 2026-12-25, the 2013 to 2026 range
+  starts at 0.992, still just above 0.99, but the 2013 to 2019 range starts at 0.988, which
+  holds it (the next note). So the model has a second setting,
   `MODEL_FULL_POINT_SPREAD_SCALE`, 1.03: its best fit with a full point for each reception
   over 2013 to 2026 with those players counted, with 0.995 to 1.064 fitting about as well.
   The owner chose on 2026-12-24 to add it. Claude had recommended keeping one setting,
@@ -3069,9 +3071,11 @@ Projections against results, for players projected for 5 points or more
   For each setting it prints the log loss, the Brier score, and what the calls stated
   against how often they were right, with the backtest's verdict, then each setting's log
   loss less 0.99's with its 95% margin, counting each week as one unit. Its run of
-  2026-12-25, with 20 leagues a week and seed 1, found that neither the fit, 1.04, nor 1.03
-  did better than 0.99 on 2020 to 2026 by more than the margin. The setting is 1.03 until
-  the owner decides what it should be (ROADMAP.md, Phase 7).
+  2026-12-25, with 20 leagues a week and seed 1, fitted 2013 to 2019 best at 1.039, with
+  0.988 to 1.093 fitting about as well. On 2020 to 2026 the log loss at 1.04, that fit
+  kept to two places, less the log loss at 0.99 was -0.000001 ± 0.000203, and at 1.03 it
+  was -0.000018 ± 0.000164. So neither did better than 0.99 by more than the margin. The
+  setting is 1.03 until the owner decides what it should be (ROADMAP.md, Phase 7).
 - **Weeks 1 to 3.** Every spread is measured on weeks 4 and later, including the spreads
   of weeks 1 to 3, whose projections rest on few or none of the season's games. A script
   checks them against the later weeks on past seasons, with the backtest's code. It reads

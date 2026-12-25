@@ -4635,14 +4635,27 @@ not dropped because none of the owner's current leagues uses it.
   `scripts/full_point_spread.py`. The script replays the seasons with the backtest's code and
   the usage model, with a full point for each reception. It fits the multiple of every spread
   on the 2013 to 2019 calls alone, and grades the 2020 to 2026 calls of the same replay at that
-  fit, kept to two places, at 0.99 and at 1.03, multiplying each spread by the ratio of the two
-  settings. It ran on nflverse's public results for 2013 to 2026, 241 weeks, with 2012 used
-  only as history, every spread replayed at 1.03, the default lineup, 12 teams, 20 made-up
-  leagues a week and seed 1, and none of the owner's leagues. It prints totals only.
+  fit, kept to two places as the settings are (Claude's choice), at 0.99 and at 1.03,
+  multiplying each spread by the ratio of the two settings. It ran on nflverse's public results
+  for 2013 to 2026, 241 weeks, with 2012 used only as history, every spread replayed at 1.03,
+  the default lineup, 12 teams, 20 made-up leagues a week and seed 1, and none of the owner's
+  leagues. It prints totals only.
   - Fitted on 2013 to 2019, 119 weeks and 199,920 calls, the setting that fits best is 1.039,
     with 0.988 to 1.093 fitting about as well. That range holds 0.99, where the run above with
     the moved teams' players counted started it at 0.992. The 2020 to 2026 calls alone, 122
     weeks and 204,960 calls, would fit best at 1.015 (0.970 to 1.062).
+  - The same day the method and those earlier figures were checked. Replayed with the
+    full-point setting at 0.99 in place of 1.03, the 2013 to 2019 calls were the same calls,
+    with the same gaps and results and every spread 0.99/1.03 times as wide, and they fitted
+    best at the same 1.039 (0.988 to 1.093). So grading the calls at another setting by the
+    ratio of the two gives what a replay at that setting gives. `sportstools backtest --source
+    model --ppr 1` over 2013 to 2019 gives 1.04 with 0.99 to 1.09, with today's code and with
+    the code as [#280](https://github.com/JustinGOrefice/SportsTools/pull/280) merged it. Over
+    2013 to 2026 the calls as a whole fit best at 1.026 (0.992 to 1.062) with either, where the
+    run behind 1.03 gave 1.029 (0.995 to 1.064). So the code merged since did not move these
+    figures. Whether the files read from nflverse or the code that run used before it was
+    merged did, this check cannot tell. 1.026 still rounds to 1.03, and that range still starts
+    just past 0.99.
   - On 2020 to 2026, at 1.04 the log loss was 0.644212 and the Brier score 0.225741, and the
     calls stated 62.0% and were right 62.7% of the time (± 0.6), which is too cautious by more
     than the margin. At 0.99 they were 0.644213 and 0.225722, with 62.5% stated, and at 1.03
