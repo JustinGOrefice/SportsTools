@@ -1814,12 +1814,14 @@ with made-up leagues only. Each choice in it is Claude's:
   with `SAME_GAME_LINK` at 0 the teams' scores are independent of each other, so the chance
   that one team has the lowest score is one integral over its score: the chance of each score
   times the chance that every other team scores more. Simpson's rule works it out over nine
-  spreads either side, in 16 panels, each halved until its halves agree to within 1e-10, so
-  that the steep step of a team whose spread is near zero is followed closely. In a made-up
-  league of 18 teams the chances took under a tenth of a second and summed to 1 within
-  1e-10, and each was within 2.1 standard errors of a simulation of 200,000 runs from a fixed
-  seed. With two teams the chance matches the chance to win to within 1e-11. Were the link
-  set above 0, the links between teams would be left out, as each team's own would not.
+  spreads either side, in 16 panels, each halved, at most 40 times, until its halves agree
+  closely enough to keep the whole within about 1e-10, so that the steep step of a team whose
+  spread is near zero is followed closely. In a made-up league of 18 teams the chances took
+  under a tenth of a second and summed to 1 within 1e-10, and each was within 2.1 standard
+  errors of a simulation of 200,000 runs from a fixed seed. Over 2,000 made-up pairs of
+  teams, with spreads from 0.01 to 40, the chance matched the chance to win to within 1e-9.
+  Were the link set above 0, the links between teams would be left out, as each team's own
+  would not.
 - Every other team left counts as its lineup is set now, with the points so far, as the
   chance to make the playoffs counts the other teams. A team whose every starter's game is
   over has a fixed score. A tie for the lowest score between fixed scores, compared to the
