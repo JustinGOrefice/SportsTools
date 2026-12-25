@@ -10,8 +10,10 @@ from pathlib import Path
 import httpx
 import pytest
 
+from sportstools.api.notifications import TEST, TEST_LIFE
 from sportstools.projections.models import Game, Schedule
 from sportstools.projections.nflverse import NflverseError
+from sportstools.push.at_once import send_at_once
 from sportstools.push.digest import LEAGUES_PAGE, tag
 from sportstools.push.digest_watch import DEFAULT_LEAD, DigestWatch, owed_tag, span, waited_tag
 from sportstools.push.notify import Notification, Notifier, Sent
@@ -29,7 +31,7 @@ from sportstools.sleeper import SleeperError
 from sportstools.store import FILE_NAME, Store, StoreError
 from sportstools.weekly import PastWeek
 from tests.push.test_lineup import MONDAY, SCHEDULE, THURSDAY, eastern
-from tests.push.test_watch import REFUSALS
+from tests.push.test_watch import REFUSALS, SLOW_DOWN
 from tests.push.test_webpush import RFC_RECEIVER, RFC_SECRET
 
 WATCHING = (
@@ -83,6 +85,9 @@ class Harness:
         # What else happens at a time, in order, at the watch's first look at the week from
         # then: as a device turning notifications off in the app, or a store failing.
         self.events: list[tuple[datetime, Callable[[], object]]] = []
+        # What happens at a time while the watch sleeps, in order, with the clock at that
+        # time: as the web app's Send a test between the watch's tries.
+        self.asleep: list[tuple[datetime, Callable[[], object]]] = []
 
     def clock(self) -> datetime:
         return self.now
@@ -93,6 +98,10 @@ class Harness:
         if self.sleeps[-AT_ONCE:] == [0] * AT_ONCE:
             pytest.fail(f"The watch looked again at once {AT_ONCE} times in a row.")
         moment = self.now + timedelta(seconds=seconds)
+        while self.asleep and self.asleep[0][0] <= min(moment, self.until):
+            at, happen = self.asleep.pop(0)
+            self.now = max(self.now, at)
+            happen()
         if moment > self.until:
             raise KeyboardInterrupt
         self.now = moment
@@ -648,6 +657,65 @@ def test_a_429_that_asks_for_no_time_is_kept_as_a_wait_until_the_next_try(store:
     ]
 
 
+# The web app's Send a test to the laptop while the wait its push service asked for at 5:15
+# is on, and at 5:17, once it is over, before the watch's next try.
+@pytest.mark.parametrize(
+    ("at", "said", "times"),
+    [
+        (
+            DUE + timedelta(seconds=30),
+            "Not sent: its push service asked to wait, and the wait ends at Thu Dec 17, 5:16 PM "
+            "EST.",
+            [DUE, DUE + timedelta(minutes=5)],
+        ),
+        (
+            DUE + timedelta(minutes=2),
+            "Sent to 1 device.",
+            [DUE, DUE + timedelta(minutes=2), DUE + timedelta(minutes=5)],
+        ),
+    ],
+)
+def test_a_test_sent_once_the_wait_its_push_service_asked_the_watch_for_ends_goes(
+    store: Store, at: datetime, said: str, times: list[datetime]
+) -> None:
+    harness, services = pushed(DUE, THURSDAY, store)
+    # The digest goes at 5:15, and the laptop's push service asks to wait a minute.
+    services.answers = {LAPTOP.endpoint: [httpx.Response(429, headers={"Retry-After": "60"})]}
+    tests: list[str] = []
+    harness.asleep = [(at, sent_a_test(harness, services, LAPTOP, tests))]
+
+    lines = harness.run()
+
+    # The watch keeps the wait the push service asked for, to 5:16, so the test keeps to it
+    # alone, and names its end: once it is over, the test goes. The watch's own copy waits
+    # for its next try at 5:20 all the same, as the owner chose on 2026-12-22.
+    assert lines[1].endswith(f"Not sent to 1: {SLOW_DOWN}. Tried again for 1 device in 5 minutes.")
+    assert [line for line in lines if "again, for" in line] == [
+        f"{AGAIN}\n{DIGEST}\nSent to 1 device."
+    ]
+    assert tests == [said]
+    assert services.times(LAPTOP) == times
+    laptop = device_name(LAPTOP.endpoint)
+    assert store.sent_tags(WAITS) == [wait_tag(laptop, DUE + timedelta(minutes=1))]
+
+
+def sent_a_test(
+    harness: Harness, services: PushServices, device: Subscription, said: list[str]
+) -> Callable[[], None]:
+    """The web app's Send a test to a device, as it sends one, keeping to the waits the
+    watches keep, through the real notifier to the stand-ins for the push services, at the
+    harness's time when it is made. What it says is added to `said`."""
+
+    def send() -> None:
+        notifier = Notifier(
+            PushKey.generate(), None, harness.store, http=services.client, clock=harness.seconds
+        )
+        sent = send_at_once(notifier, TEST, TEST_LIFE, to=[device], clock=harness.clock)
+        said.append(sent.text)
+
+    return send
+
+
 # With no Retry-After too, whose wait ends at the next try.
 @pytest.mark.parametrize(
     ("retry_after", "said", "minutes"),
@@ -940,11 +1008,13 @@ def test_a_device_whose_push_service_asked_the_alerts_watch_to_wait_is_not_sent_
             [DUE + timedelta(minutes=5)],
         ),
         # A quarter of a second past 5:15, as the real clock reads, in the same second as the
-        # alerts watch's try: the wait ends a second after 5:20, as the store keeps it.
+        # alerts watch's try: the wait ends a second after 5:20, as the store keeps it, so the
+        # digest goes at the minute after, the time the line names, as `digest --send` and
+        # the web app's test name it too.
         (
             DUE + timedelta(milliseconds=250),
-            "Held back from 1 device until Thu Dec 17, 5:20 PM EST.",
-            [DUE + timedelta(minutes=5, seconds=1)],
+            "Held back from 1 device until Thu Dec 17, 5:21 PM EST.",
+            [DUE + timedelta(minutes=6)],
         ),
         # Three minutes before the first kickoff, with the wait ending at it.
         (THURSDAY - timedelta(minutes=3), "Not sent to 1 device before the first kickoff.", []),
@@ -963,6 +1033,34 @@ def test_a_wait_that_ends_by_the_next_try_is_not_said_to_be_asked_for(
     # So the line names the time, or the kickoff, alone.
     assert lines[1].endswith(f"Sent to 1 device. {said}")
     assert services.times(LAPTOP) == tried
+
+
+def test_a_wait_the_alerts_watch_kept_that_ends_within_a_minute_is_kept_to_the_minute_after(
+    store: Store,
+) -> None:
+    harness, services = pushed(DUE, THURSDAY, store)
+    # The laptop's push service asked the alerts watch to wait until 5:37:30, which it keeps
+    # to the second, as the push service asked.
+    asked_to_wait(store, LAPTOP, DUE + timedelta(minutes=22, seconds=30))
+
+    lines = harness.run()
+
+    # The lines name the end rounded up to the minute, as `digest --send` and the web app's
+    # test name it, so none names a time before the wait ends, and the copy goes then.
+    then = DUE + timedelta(minutes=23)
+    assert lines[1:3] == [
+        (
+            f"{HEADING}:\n{DIGEST}\n"
+            "Sent to 1 device. Held back from 1 device until Thu Dec 17, 5:38 PM EST, as its "
+            "push service asked."
+        ),
+        (
+            f"{NEXT_COPY} Thu Dec 17, 5:38 PM EST, before the week's first kickoff at Thu "
+            "Dec 17, 8:15 PM EST."
+        ),
+    ]
+    assert lines[3].startswith("The week 15 digest at Thu Dec 17, 5:38 PM EST,")
+    assert services.times(LAPTOP) == [then]
 
 
 # Or to the first kickoff, when the digest is of no more use.
@@ -1115,11 +1213,15 @@ def test_a_wait_counts_from_when_the_push_service_answered(store: Store) -> None
 
     lines = harness.run()
 
-    # So the try at 5:20 is too soon, and the laptop's copy waits for 5:25.
+    # So the try at 5:20 is too soon, and the laptop's copy waits for 5:25. The wait is kept
+    # as it ends, 5 minutes from the answer, so the alerts watch, `digest --send` and the web
+    # app's test hold the laptop back no longer.
     assert lines[1].endswith(
         "Tried again for 1 device at Thu Dec 17, 5:25 PM EST, as its push service asked."
     )
     assert services.times(LAPTOP)[1:] == [DUE + timedelta(minutes=10)]
+    laptop = device_name(LAPTOP.endpoint)
+    assert store.sent_tags(WAITS) == [wait_tag(laptop, DUE + timedelta(minutes=6))]
 
 
 def test_a_wait_that_could_not_be_kept_is_kept_in_the_next_week(tmp_path: Path) -> None:

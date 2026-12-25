@@ -1889,7 +1889,8 @@ The owner decided three more cases on 2026-12-22, and they were built the same d
   Sun Dec 20, 12:15 PM EST, as its push service asked.", or that it is not sent, before the
   kickoff or past the week's last. Each wait is kept in `push_sent`, as
   `lineup-2026-15-wait-3f2a9c41d07e5b68-1797790500`, so a watch started again keeps to it,
-  and since 2026-12-23 for every week, as below. HTTP 404 and 410 stay a device that turned
+  since 2026-12-23 for every week, and since 2026-12-25 as the time the push service gave,
+  to the second, and not as the try, as below. HTTP 404 and 410 stay a device that turned
   notifications off, and a 5xx, no answer and a timeout are tried again, as before. So is
   any other answer, a 405, 406 or 408 among them: RFC 8030 gives them no meaning, so each
   push service uses them its own way, and some pass; one taken as final could lose an alert
@@ -1944,17 +1945,20 @@ The owner decided five more on 2026-12-22, and they were built the same day
   holds, shorter or longer, in memory and after a restart: its row in `push_sent` is kept in
   place of the one before, in one transaction, so the store holds one a device, and a watch
   started again reads the last. A 429 that asks for no time asks for no wait of its own, so
-  it leaves a longer one it asked for before as it is; one that asks for `0` asks for the
-  next try, and replaces it. Each try's line says what comes of a device once every
-  notification of the try has gone, so a later wait at the same try is in it.
+  it leaves a longer one it asked for before as it is; one that asks for `0` asked for the
+  next try, and replaced it, until 2026-12-25, since when it asks for a wait that ends as the
+  push service answered, as below, and replaces it all the same. Each try's line says what
+  comes of a device once every notification of the try has gone, so a later wait at the same
+  try is in it.
 - **The weekly digest follows the same rules for each device.** A device whose push service
   refused it for good (400, 401, 403 or 413) is not sent it again, and the line says why
   once. One whose push service could not take it for a reason that may pass is sent it
   again, to it alone, or with the others owed it, every 5 minutes: the notification it was
   first sent, held until the week's last kickoff, or, after a restart, the digest built
   anew. One whose push service asked to wait (429, or 503 with a `Retry-After`) is sent it
-  no sooner, rounded up to a try, and when that is not before the first kickoff, not at all,
-  and the line says so: "Not sent to 1 device, since its push service asked to wait past the
+  no sooner, rounded up to a try (since 2026-12-25 the wait itself is kept as the push
+  service gave it, below), and when that is not before the first kickoff, not at all, and
+  the line says so: "Not sent to 1 device, since its push service asked to wait past the
   first kickoff." The devices that had it get nothing more, and one that turned
   notifications off is taken out of the store, as before. It is tried until the week's first
   kickoff, as a round of alerts is until its own, not three times: the digest goes once a
@@ -2146,6 +2150,46 @@ watch, by week before and by these sends, and the real notifier and web push aga
 stand-in push services answering HTTP 429 with and without a `Retry-After`, and 503 and 406
 with one, a store that cannot keep a wait, and a digest watch that keeps to a wait
 `digest --send` was given.
+
+On 2026-12-25 Claude changed which time the watches keep for a push service's wait
+([#295](https://github.com/JustinGOrefice/SportsTools/issues/295)). Each watch kept the try
+at which it would next send the device a copy, the end the push service gave rounded up to
+a 5-minute try. `digest --send` and Send a test read that time as the end of the wait, so
+they held a device back up to 5 minutes past it and named the later time, and the other
+watch held the device back until then too. In a made-up case, a 60-second wait the digest
+watch was asked for at 5:15 PM was kept as 5:20, and a test at 5:17 was held back, saying
+the wait ended at 5:20. No choice of the owner's asked for that: it was how Claude built the
+watches. It was changed this way, how being Claude's choice, keeping the owner's choices
+named:
+- **The end the push service gave is kept.** Both watches keep the time the wait ends,
+  counted from the answer for as long as its `Retry-After` asks, rounded up to a whole
+  second, in the same rows as before, as `push-wait-3f2a9c41d07e5b68-1797790500`. A 429
+  that asks for no time still leaves a wait until the next try. The rows are read as before,
+  so the store on the server keeps working: a wait it kept as a try is a time no sooner than
+  its push service asked, and is kept to as it is.
+- **Each watch still tries its own copies at its 5-minute tries**, as the owner chose on
+  2026-12-22: at the first try once the wait ends, and the lines about those tries read as
+  before. The alerts watch remembers the try it picked for each wait it was asked for, so a
+  round's check while the wait is on does not put it off. A round's check after the wait has
+  ended, though before that try, now sends to the device as to any other, where before it
+  held the device back to the try.
+- **A wait a watch picked no try for**, as one the other watch or a one-off send kept, or
+  its own read back by a watch started again, is kept to until it ends, rounded up to the
+  minute, and the device is tried then. The line names that time, as the one-off sends name
+  a wait's end, so no line names a time before a wait ends: a wait to 12:07:30 is "Held back
+  from 1 device until Sun Dec 20, 12:08 PM EST, as its push service asked." A wait that
+  ends by the watch's next try is still not said to be asked for.
+- A `Retry-After` of `0` is a wait that ends as the push service answered, so the rest of
+  that try goes to the device, and it still replaces a longer wait, as the owner kept on
+  2026-12-23. Before, it was kept as a wait until the next try.
+
+It was tested with made-up leagues and devices and the real notifier and web push against
+stand-in push services: the 5:15 PM case for the digest watch, and the same at noon for the
+alerts watch, each with a test 30 seconds into the wait, held back and naming its end, and
+one after it, which goes while the watch's copy waits for its try; a wait in the store that
+ends partway through a minute, in both watches; a watch started again reading such a wait
+back; a wait that ends before a round's check whose try is after it; and the tests that
+kept the rounded try, changed to keep the end.
 
 The player list's daily fetch followed on 2026-12-21
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), so that the alerts' check
