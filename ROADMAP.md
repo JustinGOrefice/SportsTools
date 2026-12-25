@@ -1794,8 +1794,8 @@ first part is described here, from 2026-12-25. Each choice in it is Claude's:
   one team is left out." `exposure` lists the league among those it leaves out, with the same
   words, and `playoffs` says that the league has no playoffs and in which week its last two
   teams play. The web app shows no record for such a league.
-- Claude checked the rule on 2026-12-25 against the two such leagues in the owner's local cache,
-  one of 2025 and one of 2026, both of 16 teams from week 1 and both complete, counting only,
+- Claude checked the rule on 2026-12-25 against two such leagues read through the tool's cache,
+  one of 2025 and one of 2026, both starting in week 1 and both complete, counting only,
   with no name, id or score kept. In each, one more team was shown without players each week
   from week 2 to week 15, which leaves two in week 15, and in every one of those weeks it was
   the team with the lowest score of the teams left the week before. The 2026 league showed the
