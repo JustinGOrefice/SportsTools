@@ -157,10 +157,13 @@ as if your team were sure to be in the league then.
   since Sleeper empties a cut team's roster. The teams that still have players say how many
   have been cut, and `last_chopped_leg` says when the last cut was made, which covers the
   days after a cut before Sleeper's week moves on. The next cut is in the later of the week
-  after the last cut and the league's first week plus the teams cut so far. The league's
-  last week is the one its last two teams play in: the week of the next cut plus the teams
-  left, less two. In a league of 16 that starts in week 1 that is week 15, and in one of 12,
-  week 11. After a week with two cuts the count runs a week long.
+  after the last cut and the league's first week plus the teams cut so far. Before any team
+  has been cut, a week whose games are over with every team still in is taken to have had no
+  cut, as in a league whose first cut comes after its first week, so the next cut is no
+  earlier than the latest week up to the one looked at whose week before is over; that is
+  Claude's choice. The league's last week is the one its last two teams play in: the week of
+  the next cut plus the teams left, less two. In a league of 16 that starts in week 1 that is
+  week 15, and in one of 12, week 11. After a week with two cuts the count runs a week long.
 - **Week 17 is the latest.** No week after week 17 counts in a league without playoffs, so
   where at one cut a week the last two teams would play after week 17, as in a league of
   more than 18 teams from week 1, the season ends with week 17, and the lineup commands say

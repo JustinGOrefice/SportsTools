@@ -14,15 +14,18 @@ been cut, and `last_chopped_leg` says when the last cut was made, which also cov
 after a cut before Sleeper's week moves on. The week of the next cut is the later of the week
 after it and the league's first week plus the teams cut so far, so a league list read before
 the latest cut, and a first cut that came after the league's first week, are both read right.
-After a week with two cuts the count runs a week long. The last two teams play in the week of
-the next cut plus the teams left, less two.
+Before any team has been cut, a week whose games are over with every team still in is taken to
+have had no cut, as in a league whose first cut comes after its first week, so the next cut is
+no earlier than the latest week up to the one looked at whose week before is over
+(`earliest_cut`). After a week with two cuts the count runs a week long. The last two teams
+play in the week of the next cut plus the teams left, less two.
 
 The reviews, and a league Sleeper lists as complete, read no rosters, and the count comes from
 the settings alone: the league's first week plus its teams, less two, or the week of the last
 cut where that is later.
 """
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from sportstools.sleeper.lineup import TeamLineup
@@ -97,7 +100,22 @@ class Cuts:
     end: int
 
 
-def cuts(league: League, rosters: Sequence[Roster] | None = None) -> Cuts | None:
+def earliest_cut(league: League, week: int, over: Callable[[int], bool]) -> int | None:
+    """The earliest week the first cut of a league that cuts a team each week can be in, seen
+    from `week`: the latest week from the league's first to `week` whose week before is
+    `over`, as `over` says of a week's games, or the league's first week where there is none,
+    as before it begins. A week whose games are over with no team cut is taken to have had no
+    cut, as in a league whose first cut comes after its first week. None in any other
+    league."""
+    if not league.is_guillotine:
+        return None
+    start = league.settings.start_week or 1
+    return next((found for found in range(week, start, -1) if over(found - 1)), start)
+
+
+def cuts(
+    league: League, rosters: Sequence[Roster] | None = None, *, earliest: int | None = None
+) -> Cuts | None:
     """Where a league that cuts a team each week stands, from its `rosters` while it is in
     play, or else from its settings. None in any other league, and where its number of teams
     is not known.
@@ -105,6 +123,11 @@ def cuts(league: League, rosters: Sequence[Roster] | None = None) -> Cuts | None
     The rosters are not read once Sleeper lists the league as complete, since its matchups
     were seen to show the cut teams' players again once such a league was over, nor while no
     team has a player.
+
+    While every team is still in and `last_chopped_leg` names no cut, the next cut is no
+    earlier than `earliest`, as `earliest_cut` gives it, where it is given. A team the rosters
+    show without players, as from a league list read before the first cut, counts as cut, so
+    the rule is not used then.
     """
     if not league.is_guillotine:
         return None
@@ -123,15 +146,24 @@ def cuts(league: League, rosters: Sequence[Roster] | None = None) -> Cuts | None
     if members:
         left = len(members)
         next_week = max(after, start + max(teams - left, 0))
+        if earliest is not None and not last_cut and left >= teams:
+            next_week = max(next_week, earliest)
         return Cuts(teams, left, members, next_week, next_week + left - 2)
     cut = min(max(last_cut - start + 1, 0), teams - 1) if last_cut else 0
     left = teams - cut
     return Cuts(teams, left, None, after, after + left - 2)
 
 
-def open_week(league: League, week: int, rosters: Sequence[Roster] | None = None) -> int:
+def open_week(
+    league: League,
+    week: int,
+    rosters: Sequence[Roster] | None = None,
+    *,
+    earliest: int | None = None,
+) -> int:
     """The first week from `week` whose lineups still count in a league: the week of the next
     cut where it comes later, in a league in play that cuts a team each week, as when Sleeper
-    has made a week's cut before its own week moves on. `week` itself in any other league."""
-    found = cuts(league, rosters) if in_play(league) else None
+    has made a week's cut before its own week moves on, counted as `cuts` counts it with
+    `earliest`. `week` itself in any other league."""
+    found = cuts(league, rosters, earliest=earliest) if in_play(league) else None
     return week if found is None else max(week, found.next_week)

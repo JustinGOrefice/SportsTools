@@ -1764,6 +1764,16 @@ first part is described here, from 2026-12-25. Each choice in it is Claude's:
   and so is a first cut after the league's first week. The last two teams play in the week of
   the next cut plus the teams left, less two, and that is the league's last week (`cuts`, and
   `last_week` in `lineup/playoffs.py`). After a week with two cuts the count runs a week long.
+- Before any team has been cut, with every team still in and no `last_chopped_leg`, a week
+  whose games are over is taken to have had no cut, as in a league whose first cut comes after
+  its first week, so the next cut is no earlier than the latest week up to the one looked at
+  whose week before is over (`earliest_cut`). This came with the third part, on 2026-12-25, so
+  that the weekly commands count the weeks `matchups` and `playoffs` do: until then four teams
+  from week 13 with none cut in week 15 had their last week in week 15, so `values` and
+  `waivers` stopped there and the season read as over in week 16 while `playoffs` had the four
+  play to week 17. A week looked at ahead of weeks still to play moves nothing, and a roster
+  Sleeper has emptied, as against a league list read before the first cut, counts as a cut
+  made, so the rule is not used then. It was Claude's choice.
   Where the rosters are not counted, as in the reviews, the last week is the league's first
   week plus its teams, less two, or `last_chopped_leg` where that is later.
 - Week 17 is the latest, since the owner said on 2026-12-24 that "week 18 generally never
@@ -1896,10 +1906,9 @@ with made-up leagues only. Each choice in it is Claude's:
   no chances either and says the teams left are not known yet: one of the teams with players
   will not play Sleeper's week, and counting it would put the last two a week late.
 - The last two teams play in the first week plus the teams left, less two, which is how the
-  runs play it. That is the first part's last week except after a week with two cuts, and in
-  a week after the count's next cut that `matchups` gives a chance for, as before a first cut
-  that comes after the league's first week. There the count runs from the week the teams
-  left play now.
+  runs play it. That is the first part's last week except after a week with two cuts, where
+  the first part's count runs a week long and the runs start from the week the teams left
+  play now.
 - Where at one cut a week the teams left would play after week 17, the chance to be the last
   team left is left out and the report says why. The chance to survive the next cut is still
   given, and the weeks to week 17 are still played out, since the fourth part is to weight the

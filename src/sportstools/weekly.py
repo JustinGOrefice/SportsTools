@@ -26,7 +26,6 @@ from sportstools.lineup.alerts import (
 from sportstools.lineup.best_ball import best_ball, pool
 from sportstools.lineup.freshness import DEFAULT_STATUS_MAX_AGE, DataAge
 from sportstools.lineup.matchup import (
-    GAME_LENGTH,
     Counted,
     MatchupOutlook,
     OtherWeek,
@@ -518,23 +517,32 @@ def _rosters(context: Week, league: League, read: Sequence[Roster] | None) -> Se
     return read if read is not None else context.client.rosters(league.league_id)
 
 
+def _earliest_cut(context: Week, league: League) -> int | None:
+    """The earliest week the first cut can be in, in a league that cuts a team each week, as
+    `guillotine.earliest_cut` reads it from the week looked at and the schedule's games
+    (`_played`). None in any other league."""
+    return guillotine.earliest_cut(league, context.week, context.game_week().played)
+
+
 def _open_week(context: Week, league: League, rosters: Sequence[Roster] | None) -> int:
     """The week the league's next lineups count in, as `guillotine.open_week` reads it: the
     week looked at, or the week of the next cut in a league that cuts a team each week where
     Sleeper has made a cut before its own week moves on."""
-    return guillotine.open_week(league, context.week, rosters)
+    earliest = _earliest_cut(context, league)
+    return guillotine.open_week(league, context.week, rosters, earliest=earliest)
 
 
 def _last_run(context: Week, league: League, rosters: Sequence[Roster]) -> bool:
     """Whether the week looked at is the league's last, so that a budget left after it is
     worth nothing: from the week the next lineups count in (`_open_week`)."""
-    return _open_week(context, league, rosters) >= last_week(league, rosters)
+    last = last_week(league, rosters, earliest=_earliest_cut(context, league))
+    return _open_week(context, league, rosters) >= last
 
 
 def _last_two(context: Week, league: League, rosters: Sequence[Roster]) -> int | None:
     """The week a league that cuts a team each week has its last two teams play, when it is
     the league's last week and the week looked at is that one. None otherwise."""
-    found = guillotine.cuts(league, rosters)
+    found = guillotine.cuts(league, rosters, earliest=_earliest_cut(context, league))
     if found is None or found.end > FINAL_WEEK or not _last_run(context, league, rosters):
         return None
     return found.end
@@ -719,7 +727,7 @@ def _ahead(
     """The weeks a league's moves and values count: from this one to its last, that of its
     playoffs or week 17 where its settings do not say, or in a league that cuts a team each
     week the week its last two teams play, from its `rosters` where they are given."""
-    last = last_week(league, rosters)
+    last = last_week(league, rosters, earliest=_earliest_cut(context, league))
     return horizon(context.projector.dataset.schedule, context.season, context.week, last)
 
 
@@ -849,9 +857,10 @@ def _why_ended(
     which can come before that week (`why_over`). None while one is left, so that week 18
     counts in no league whose settings do not put its playoffs in it. In a league that cuts a
     team each week, its `rosters` say how many teams are left, where they are given."""
+    earliest = _earliest_cut(context, league)
     if context.over:
-        return league_over(league, rosters)
-    return why_over(league, context.week, rosters)
+        return league_over(league, rosters, earliest=earliest)
+    return why_over(league, context.week, rosters, earliest=earliest)
 
 
 def _ended(context: Week, league: League, rosters: Sequence[Roster] | None = None) -> Ended | None:
@@ -1432,7 +1441,8 @@ def team_advice(context: Week, entry: LeagueLineup, stale_statuses: bool) -> Tea
             else (None, False)
         )
         rosters = _guillotine_rosters(context, league)
-        skipped = no_game(league, context.week, matchup, paired, rosters)
+        earliest = _earliest_cut(context, league)
+        skipped = no_game(league, context.week, matchup, paired, rosters, earliest=earliest)
         if skipped is not None:
             return TeamAdvice(entry, None, skipped=skipped)
     outlooks = {outlook.player_id: outlook for outlook in roster_outlooks(context, entry)}
@@ -1614,7 +1624,8 @@ def team_matchup(  # noqa: PLR0911 - one return for each reason there is no chan
     # or once Sleeper lists it as complete. One that cuts a team each week counts its weeks
     # from the teams left.
     cutting = _guillotine_rosters(context, league)
-    over = why_over(league, context.week, cutting) is not None
+    earliest = _earliest_cut(context, league)
+    over = why_over(league, context.week, cutting, earliest=earliest) is not None
     if to_skip and not in_playoffs(league, context.week) and not over:
         # Before the playoffs no lineup is idle by start/sit's rule and no round lasts two
         # weeks, so nothing more is read.
@@ -1694,7 +1705,8 @@ def _no_game_to_win(
     the team has a game to win."""
     league = entry.league
     mine, paired = _side_of(sides, find_roster(rosters, context.user.user_id))
-    idle = no_game(league, context.week, mine, paired, rosters)
+    earliest = _earliest_cut(context, league)
+    idle = no_game(league, context.week, mine, paired, rosters, earliest=earliest)
     if idle is not None:
         return TeamMatchup(entry, skipped=idle)
     if league.is_guillotine:
@@ -1706,7 +1718,8 @@ def _cut_reason(context: Week, league: League, rosters: Sequence[Roster] | None)
     """Why a league that cuts the lowest score each week, with the `rosters` read for it, has
     no chance to survive to give for the week looked at, as `_no_cut` says. None in any other
     league, whose `rosters` are None, and in a week that has a chance to give."""
-    found = guillotine.cuts(league, rosters) if rosters is not None else None
+    earliest = _earliest_cut(context, league)
+    found = guillotine.cuts(league, rosters, earliest=earliest) if rosters is not None else None
     return None if found is None else _no_cut(context, league, found)
 
 
@@ -1718,10 +1731,10 @@ def _no_cut(context: Week, league: League, found: guillotine.Cuts) -> str | None
     games to play, nor, once a team has been cut, while the next cut's games are over and
     Sleeper has yet to make it, since one team is taken to be cut each week.
 
-    None for the week of the next cut, and for a later week whose week before is over before
-    any team has been cut, as before a first cut that comes after the league's first week.
-    None too for a week before the next cut that is still to play, as the count gives after a
-    week with two cuts: the teams left play it.
+    None for the week of the next cut, which before any team has been cut is no earlier than
+    the latest week whose week before is over (`guillotine.earliest_cut`), as before a first
+    cut that comes after the league's first week. None too for a week before the next cut that
+    is still to play, as the count gives after a week with two cuts: the teams left play it.
     """
     week = context.week
     first = league.settings.start_week or 1
@@ -1755,7 +1768,7 @@ def _survival(
     """
     league, lineup = entry.league, entry.lineup
     roster = find_roster(rosters, context.user.user_id)
-    found = guillotine.cuts(league, rosters)
+    found = guillotine.cuts(league, rosters, earliest=_earliest_cut(context, league))
     if lineup is None or roster is None or found is None:
         return TeamMatchup(entry, skipped=matchup_report.NO_TEAM)
     if league.settings.best_ball:
@@ -2097,12 +2110,7 @@ class _LeagueWeeks:
 def _played(context: Week, week: int) -> bool:
     """Whether every game of a week has been on for as long as a game lasts. A week the
     schedule has no games for counts as played."""
-    end = context.now - GAME_LENGTH
-    return not any(
-        game.kickoff is None or game.kickoff > end
-        for game in context.projector.dataset.schedule.games
-        if game.season == context.season and game.week == week
-    )
+    return context.game_week().played(week)
 
 
 def _record(roster: Roster) -> Record:
@@ -2206,8 +2214,9 @@ def _no_title(
         return playoffs_report.BEST_BALL
     if not has_players(lineup):
         return guillotine.CUT if guillotine.is_cut(league, lineup) else playoffs_report.NO_PLAYERS
-    if (found := guillotine.cuts(league, rosters)) is not None:
-        over = why_over(league, context.week, rosters) is not None
+    earliest = _earliest_cut(context, league)
+    if (found := guillotine.cuts(league, rosters, earliest=earliest)) is not None:
+        over = why_over(league, context.week, rosters, earliest=earliest) is not None
         return playoffs_report.guillotine_no_playoffs(found.end, over=over)
     if not league.settings.playoff_week_start:
         return playoffs_report.NO_PLAYOFFS
@@ -2266,7 +2275,8 @@ def _last_team(
     if entry.lineup is None or league.settings.best_ball:
         return None
     # The teams left are counted only while the league is in play.
-    found = guillotine.cuts(league, rosters)
+    earliest = _earliest_cut(context, league)
+    found = guillotine.cuts(league, rosters, earliest=earliest)
     roster = find_roster(rosters, context.user.user_id)
     if found is None or not found.members or roster is None:
         return None
@@ -2280,7 +2290,7 @@ def _last_team(
     outlook = LastTeam(roster.roster_id, names, points, context.week, start)
     if found.left == 1:
         return TeamPlayoffs(entry, last_team=outlook)
-    if why_over(league, context.week, rosters) is not None:
+    if why_over(league, context.week, rosters, earliest=earliest) is not None:
         return None
     if context.week > found.next_week and _no_cut(context, league, found) is not None:
         unknown = playoffs_report.cut_to_make(context.week, found.next_week)
@@ -2299,9 +2309,9 @@ def _cut_weeks(context: Week, league: League, found: guillotine.Cuts) -> tuple[i
     The next cut's week is Sleeper's week while that week's games are still to play, as the
     chance to survive in `matchups` takes it, and the week after once they are over and the
     count has its cut made, before Sleeper's week moves on. Before the league's first week it
-    is the league's first. Where Sleeper's week comes after the count's next cut, it is the
-    next cut's week only where `matchups` gives a chance to survive in it, as before a first
-    cut that comes after the league's first week: `_last_team` gives no chances in any other.
+    is the league's first. Sleeper's week is taken too where it comes after the count's next
+    cut and `matchups` still gives a chance to survive in it: `_last_team` gives no chances in
+    any other week after the next cut's.
     """
     week = context.week
     start = league.settings.start_week or 1

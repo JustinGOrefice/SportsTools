@@ -217,8 +217,8 @@ def test_with_no_team_cut_yet_after_the_league_s_first_week_the_weeks_run_from_n
     settings: Settings, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Four teams from week 13, none cut yet, as in a league whose first cut comes after its
-    first week. The count would have the last two play in week 15, but the four teams left
-    play week 15, so the last two play in week 17."""
+    first week. Weeks 13 and 14 are over, so the four teams left play week 15, the last two
+    play in week 17, and `values` counts the same weeks."""
     fake = cutting_league(standard_sleeper(), teams=4, start_week=13, last_chopped_leg=None)
 
     assert run(fake, settings, "playoffs") == 0
@@ -229,6 +229,48 @@ def test_with_no_team_cut_yet_after_the_league_s_first_week_the_weeks_run_from_n
         "  Chance to survive week 15's cut: 7%. 4 teams are left and one is cut each week, so "
         "the last two play in week 17."
     )
+    assert run(fake, settings, "values") == 0
+    assert section(capsys.readouterr().out)[1] == (
+        "  Values for weeks 15 to 17, with the 4 teams left."
+    )
+
+
+def test_with_no_team_cut_yet_the_season_goes_on_past_the_count_s_first_cut(
+    settings: Settings, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The same league in week 16, with week 15 over and still nobody cut: the four teams
+    play on, past week 17 at one cut a week, so the season ends with week 17, not after week
+    15."""
+    monkeypatch.setattr(cli, "current_time", lambda: SUNDAY_NIGHT + timedelta(days=2))
+    fake = cutting_league(standard_sleeper(), teams=4, start_week=13, last_chopped_leg=None)
+    set_week(fake, 16)
+    fake.routes[f"/league/{LEAGUE_ID}/matchups/16"] = []
+
+    for command in ("start-sit", "alerts", "matchups"):
+        assert run(fake, settings, command) == 0
+        assert "This league's season is over" not in capsys.readouterr().out, command
+    assert run(fake, settings, "values") == 0
+    assert section(capsys.readouterr().out)[1] == (
+        "  Values for weeks 16 to 17, with the 4 teams left."
+    )
+    assert run(fake, settings, "playoffs") == 0
+    assert section(capsys.readouterr().out)[1] == (
+        "  Chance to survive week 16's cut: >99%. 4 teams are left and one is cut each week."
+    )
+
+
+def test_a_later_week_looked_at_before_the_league_s_first_cut_keeps_the_count_s_weeks(
+    settings: Settings, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """In week 13, the league's first, before its games, `values --week 15` looks ahead: the
+    first cut is still to come in week 13, so the last two play in week 15."""
+    monkeypatch.setattr(cli, "current_time", lambda: datetime(2026, 12, 4, 12, tzinfo=UTC))
+    fake = cutting_league(standard_sleeper(), teams=4, start_week=13, last_chopped_leg=None)
+    set_week(fake, 13)
+
+    assert run(fake, settings, "values", "--week", "15") == 0
+
+    assert section(capsys.readouterr().out)[1] == "  Values for week 15, with the 4 teams left."
 
 
 def test_before_the_league_s_first_week_the_chances_are_from_it(

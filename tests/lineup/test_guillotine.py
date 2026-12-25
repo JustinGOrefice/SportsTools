@@ -5,9 +5,11 @@ from typing import Any
 
 import pytest
 
+from sportstools.lineup.alerts import guillotine_over, why_over
 from sportstools.lineup.guillotine import (
     Cuts,
     cuts,
+    earliest_cut,
     in_league,
     in_play,
     is_cut,
@@ -100,6 +102,79 @@ def test_a_first_cut_after_the_league_s_first_week_moves_the_last_week_on() -> N
 
     assert cuts(found, rosters(15)) == Cuts(16, 15, frozenset(range(1, 16)), 5, 18)
     assert last_week(found, rosters(15)) == 17
+
+
+@pytest.mark.parametrize(
+    ("week", "over", "expected"),
+    [
+        # Weeks 13 and 14 are over with nobody cut, so the first cut is no earlier than 15.
+        (15, {13, 14}, 15),
+        # Week 14 is still on, so its cut may still come.
+        (15, {13}, 14),
+        (15, set(), 13),
+        # A later week looked at, with the weeks before it still to play, moves nothing.
+        (17, {13, 14}, 15),
+        (13, {12}, 13),
+        # Before the league's first week, the first cut is in it.
+        (11, {10}, 13),
+    ],
+)
+def test_the_first_cut_is_no_earlier_than_the_latest_week_whose_week_before_is_over(
+    week: int, over: set[int], expected: int
+) -> None:
+    found = earliest_cut(league(4, 13), week, over.__contains__)
+
+    assert found == expected
+
+
+def test_a_league_that_cuts_nobody_has_no_earliest_cut() -> None:
+    found = earliest_cut(League.model_validate(league_json(status="in_season")), 15, bool)
+
+    assert found is None
+
+
+def test_with_every_team_in_after_the_league_s_first_week_the_next_cut_is_no_earlier() -> None:
+    """Four teams from week 13, none cut by week 15, as in a league whose first cut comes
+    after its first week: the four play week 15, so the last two play in week 17, and in week
+    16 the season is not over. Without the earliest cut, as the reviews count, the count is
+    as it was."""
+    found, four = league(4, 13), rosters(4, 4)
+
+    counted = cuts(found, four, earliest=15)
+    last, opened = last_week(found, four, earliest=15), open_week(found, 15, four, earliest=15)
+    before, over, still = (
+        cuts(found, four),
+        why_over(found, 16, four),
+        why_over(found, 16, four, earliest=16),
+    )
+    # The earliest week never moves the next cut back.
+    back = cuts(found, four, earliest=11)
+    ended = guillotine_over(15)
+
+    assert counted == Cuts(4, 4, frozenset(range(1, 5)), 15, 17)
+    assert (last, opened) == (17, 15)
+    assert before == Cuts(4, 4, frozenset(range(1, 5)), 13, 15)
+    assert (over, still) == (ended, None)
+    assert back == before
+
+
+def test_the_earliest_cut_counts_only_while_every_team_is_in_and_no_cut_is_named() -> None:
+    """A roster emptied while the league list, read up to an hour before, names no cut yet is
+    a cut made, and so is a cut the league list names: the count stands as before. After a
+    week with two cuts the count is as it was too."""
+    found, named, two = (
+        league(4, 13),
+        league(4, 13, last_chopped_leg=14),
+        league(last_chopped_leg=1),
+    )
+
+    stale = (cuts(found, rosters(3, 4), earliest=15), cuts(found, rosters(3, 4)))
+    cut = (cuts(named, rosters(4, 4), earliest=16), cuts(named, rosters(4, 4)))
+    doubled = cuts(two, rosters(14), earliest=2)
+
+    assert stale[0] == stale[1]
+    assert cut[0] == cut[1]
+    assert doubled == Cuts(16, 14, frozenset(range(1, 15)), 3, 15)
 
 
 @pytest.mark.parametrize("missing", [0, None])
