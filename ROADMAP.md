@@ -514,14 +514,18 @@ Built on 2026-12-10, in `src/sportstools/waivers/`:
 
 What the waiver engine leaves out:
 
-- Three or more players missing the same week. A player's worth as cover (below) counts
-  each absence and each pair of them, so three that meet are left out. Defensive players
-  are not counted as cover, since their chance of missing a game was not measured, and a
-  team's defense always plays.
+- Three or more players missing the same week in a league whose flex slots overlap, such
+  as a WR/RB flex beside a WR/TE flex. A player's worth as cover (below) counts every
+  number of absences at once where a team's open slots are nested, and each absence and
+  each pair of them where they are not.
+- Individual defensive players as cover. The projections do not rate them, since none of
+  the owner's leagues starts them (Phase 2), so a chance of missing a game for them would
+  change nothing, and none was measured. A team's defense always plays.
 - The day a player on injured reserve will be back. No documented source gives it, so
   only the first week he may play and the chance that he does are counted.
 - The best set of three or more moves taken together. The first two are checked as a
-  pair (below), and each move after them is the best with the ones above it made.
+  pair (below), and each move after them is the best with the ones above it made. A set of
+  three cost far more and changed no list in made-up searches (below).
 - Whether a free agent is on waivers or free to add at once. Sleeper's API does not say.
 - What a bid needs to win, beyond the most each other team with players and a manager has
   left. Each bid is compared with this season's contested claims in the league (below),
@@ -805,6 +809,68 @@ counted for a kicker, so a backup kicker was worth nothing as cover:
 - Kickers count in the trade analyzer too, through the same code, and the waiver and
   trade notes give their chance beside the other positions'. A kicker pickup's cover line
   gives the kickers' chances.
+- It was tested with made-up teams only. No result is recorded here.
+
+On 2026-12-25 the cover began to count any number of players missing the same week
+([#270](https://github.com/JustinGOrefice/SportsTools/issues/270), what
+[#82](https://github.com/JustinGOrefice/SportsTools/issues/82) left). Before, it counted
+each absence alone and each pair of them (#259), and three or more at once were left out:
+
+- A three-player term would not have been enough. On six made-up rosters of 16 players,
+  with the chance of a game 14 weeks ahead (26.5%), the pair count was off from the exact
+  expected loss by 0.1 to 1.5 points a week, and adding a three-player term left it further
+  off on three of them: at that chance the terms swing from one number of absences to the
+  next. A week or two ahead, both were within 0.08 points.
+- So where a team's open slots are nested, the expected loss is worked out exactly, over
+  every number of absences at once (`_shortfall` in `lineup/advice.py`, through
+  `best_starters_absent`'s `chance`). Slots are nested when any two kinds of them take
+  positions that do not overlap, or one takes every position the other does: a back slot,
+  a flex and a superflex. Then taking the players best first, each into the open slot that
+  takes the fewest positions among those that take his, gives the best lineup, so the
+  expected points follow from going through the players best first, keeping the chance of
+  each count of filled slots of each kind. No lineup is worked out for any set of
+  absences, and no pairs are. On 12 made-up rosters with FLEX, SUPER_FLEX and K slots, and
+  in the tests with a DEF slot too, it matched the sum over every set of absences, each
+  lineup from `best_starters`, to a millionth of a point.
+- A league whose flex slots overlap, such as a WR/RB flex beside a WR/TE flex, and a team
+  with a starter in a slot his position does not take, keep the pair count.
+- The search for each move stays exact. A pickup with nobody dropped saves, in a week, at
+  most his points over his gain, only when a starter he can reach misses and he plays,
+  and at most what the lineup is expected to lose. On 30 made-up searches, the moves with
+  that bound and with every free agent worked out in full were the same.
+- The variance and, for a pickup who would only sit, the percentage still take each
+  absence alone. What the cover saves beyond that gets the variance of a saving that comes
+  only now and then: at most its mean times the points of the players the move adds and
+  drops, less its mean squared. So a pickup who would play only when three starters miss
+  is not taken for a sure gain.
+- The trade analyzer counts it too, through `lineups_without`, `week_cover` and
+  `expected_loss` in `waivers/targets.py`; `lineups_without` now takes how many weeks
+  ahead the week is.
+- On a made-up team of 15 with 300 free agents and 16 weeks counted, a run takes about as
+  long as before: 12.3 seconds of processor time, beside 11.9. On 120 made-up searches with
+  2 to 8 weeks counted, 77 lists changed, nearly all in which player is dropped: 12 listed
+  the pickups in another order, 4 another pickup, and 1 another first pickup. A move that
+  stayed changed by 0.06 points over its weeks at the median and 0.84 at the most.
+- It was tested with made-up teams only. No result is recorded here.
+
+On 2026-12-25 a set of the first three moves was tried and left out
+([#270](https://github.com/JustinGOrefice/SportsTools/issues/270)). The first two are
+still checked as a pair (#261, above), and each move after them is the best with the ones
+above it made:
+
+- In each of the first places but the last, each of the two moves that add most with the
+  ones above it made (`LEADING_FIRSTS`) is looked at, and in the last place the move that
+  adds most, so a set of three counts four sets (`LEADING_SET` and `_Roster._leading_set`
+  in `waivers/targets.py`; with two, it is the pair check). When another set adds more
+  than the moves found one at a time, by a margin outside the coin-flip range given the
+  spread of every move in both, the set that adds most is listed, and its first move that
+  differs says so: "Listed as move 2 with move 3: together they add ... points more than
+  adding ... and the best move after it."
+- On a made-up team of 15 with 300 free agents and 16 weeks counted, a run takes about 68%
+  longer in processor time than with the pair: 21.4 seconds beside 12.7, the median of 7
+  teams. On 120 made-up searches with 2 to 8 weeks counted, the lists with a set of three
+  were the same as with the pair. The owner chose on 2026-12-25 to keep the pair:
+  `LEADING_SET` is 2.
 - It was tested with made-up teams only. No result is recorded here.
 
 On 2026-12-24 the moves began to say how each bid compares with the league's claims this

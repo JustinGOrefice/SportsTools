@@ -75,7 +75,6 @@ from sportstools.sleeper.lineup import LineupPlayer, LineupSlot, TeamLineup
 from sportstools.sleeper.models import League, Player
 from sportstools.values.picks import PickValue
 from sportstools.values.worth import Ended, LeagueValues, PlayerValue, healed
-from sportstools.waivers.cover import miss_chance
 from sportstools.waivers.returns import Return
 from sportstools.waivers.targets import (
     STASH_MARGIN,
@@ -572,16 +571,11 @@ class _Found:
         no such week is known."""
         return 0 if self.this_week is None else week - self.this_week
 
-    def _chance(self, week: int) -> float:
-        """The chance a starter at a position other than kicker misses his game in `week`:
-        none in a week with no chance for anyone."""
-        return miss_chance(self._ahead(week))
-
     def _lineups(self, lineup: TeamLineup) -> list[_Lineups]:
         """The team's best lineup in each week counted, and in the weeks after this one the
         best lineup without each starter who could miss."""
         return [
-            lineups_without(lineup, week.outlooks, self.now, self._chance(week.week))
+            lineups_without(lineup, week.outlooks, self.now, self._ahead(week.week))
             for week in self.weeks
         ]
 

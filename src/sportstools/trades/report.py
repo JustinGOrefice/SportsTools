@@ -60,9 +60,10 @@ _COVER = (
     "on past seasons. The bench fills in for "
     "him, and a trade's points count what each team's lineups are then expected to lose, as "
     "`sportstools waivers` counts it. So sending away a team's only backup at a position "
-    "costs points, and a drop who would fill in costs his worth as cover. Two players "
-    "missing the same week are counted too. A defense always plays, and defensive players "
-    "are not counted as cover."
+    "costs points, and a drop who would fill in costs his worth as cover. Players missing "
+    "the same week are counted together, however many there are, or two at a time in a "
+    "league whose flex slots overlap. A defense always plays, and individual defensive "
+    "players are not projected, so neither counts as cover."
 )
 
 _HOW = (

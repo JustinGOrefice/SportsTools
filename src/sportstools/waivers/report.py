@@ -124,9 +124,10 @@ COVER_NOTE = (
     "lineup misses his game about 1 time in 18 a week ahead and about 1 in 4 three months "
     "ahead, and a kicker about 1 in 70 and 1 in 8, whatever the reason, as measured on past "
     "seasons. A move's points count what your bench saves when that happens, so a drop who "
-    "would fill in costs points and a pickup who would sit can add them. Two players missing "
-    "the same week are counted too. A defense always plays, and defensive players are not "
-    "counted as cover."
+    "would fill in costs points and a pickup who would sit can add them. Players missing the "
+    "same week are counted together, however many there are, or two at a time in a league "
+    "whose flex slots overlap. A defense always plays, and individual defensive players are "
+    "not projected, so neither counts as cover."
 )
 
 # Sleeper asks for the credit in the last line wherever its trending data is shown.

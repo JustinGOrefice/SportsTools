@@ -56,7 +56,7 @@ def test_a_trade_shows_what_it_does_for_both_teams(
         "  You get Wire Wonder (WR, DET).",
         "  Worth making: it clearly adds points to your lineups.",
         "",
-        "  For you: +2.2 points, 69% to add points.",
+        "  For you: +2.1 points, 67% to add points.",
         (
             "    - Week 15: +3.8. In: Wire Wonder (WR, DET). Out: Rush Carrier (RB, DAL), "
             "Flex Option (WR, GB) [Questionable]."
@@ -173,7 +173,7 @@ def test_a_dynasty_trade_counts_the_next_seasons(
 
     assert code == 0
     out = capsys.readouterr().out
-    assert "  For you: +2.2 points, 69% to add points; +" in out
+    assert "  For you: +2.1 points, 67% to add points; +" in out
     assert "  Value above a replacement player                    Value    Later    Total" in out
     assert dynasty_note(2) in out
 
