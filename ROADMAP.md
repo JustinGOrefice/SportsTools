@@ -4690,8 +4690,21 @@ Rookie picks in the values and the trade analyzer were built on 2026-12-23
   its draft order, and the snake drafts that turn round a second time in the third round, whose
   places from that round on would come out reversed.
 
-Left for later: where in a round a weak team's pick is likely to fall, a drafted rookie who has not played yet, who has no value until he does,
-and picks in the waiver targets.
+A drafted rookie who has yet to play was given his pick's worth on 2026-12-25
+([#274](https://github.com/JustinGOrefice/SportsTools/issues/274)). A player has no points a
+game until he plays, so the day after a rookie draft its first pick's player counted nothing.
+Now, in a dynasty league, a player in his first NFL season by Sleeper's list who has no NFL
+game yet, and was taken in one of the league's completed rookie drafts, counts, after this season, what `rookies.py` gives that pick by its
+number in the draft, and nothing this season (`worth.with_drafted`). The drafts are those the
+draft review calls rookie drafts: a renewed dynasty league's, of ten rounds or fewer. A keeper's
+pick and an auction are left out, and so is every rookie when only some later seasons count.
+Once he plays a game, he is valued from his points a game, however few games that rests on.
+The values, the trade analyzer, the waiver wire's drops and the reviews all take the figure.
+Only the league's own drafts are read, so a rookie taken before the league was last renewed
+who has still not played counts nothing.
+
+Left for later: where in a round a weak team's pick is likely to fall, and picks in the waiver
+targets.
 
 Still to do:
 
