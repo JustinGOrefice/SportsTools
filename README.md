@@ -476,40 +476,44 @@ Sent to 1 device.
   notification still goes to it.
 - A push service that answers HTTP 429 takes no more for now, and one that answers 503 with
   a `Retry-After` asks the same, as the owner chose on 2026-12-22. So does a 406 with a
-  `Retry-After`, as Claude chose: Microsoft's page on its push service's answers, written for Windows apps,
-  gives a 406 to a sender past its throttle limit, and says to send again after the
-  `Retry-After`. The device is owed it still, but is sent nothing, as below, before the time
-  its `Retry-After` asks for, in seconds or as a date, at most a year, counted from its
-  answer, or before the next try when a 429 asks for none, and it is tried again at the
-  first try after that time. The store keeps the time the push service gave, to the second,
-  not that try, as Claude chose on 2026-12-25, so `digest --send`, Send a test and the other
-  watch hold the device back no longer than its push service asked: a 60-second wait asked
-  at noon ends at 12:01 for them, though the watch's own copy waits for its try at 12:05.
-  Before, the watches kept the try, which held those back up to 5 minutes longer. A 503 or
-  406 with no `Retry-After` is a failure like any other, tried again at the next try, and
-  holds back nothing else from the device. When a push service asks for two waits, which can
-  now happen only when two sends go to the device at about the same time, such as the lineup
-  alerts and the digest, the one kept last holds, shorter or longer, as the latest does by
-  the owner's choice of 2026-12-22, and the store keeps it alone, so both watches, and a
-  watch started again, keep to it; a 429 that asks for no time leaves a later wait kept as
-  it is, as the owner kept on 2026-12-23. Each watch reads the waits as it sends, so a
-  shorter one kept after its own is kept to from its next try: the lineup alerts try a
-  device that waits at the try they picked once the wait they knew ends, unless a round's
-  check, or a copy to another device, comes sooner, and the digest watch tries its copy no
-  sooner than its own push service asked. A wait a watch picked no try for, as one the other
-  watch or a test kept, or its own read back after a restart, it keeps to until it ends,
-  rounded up to the minute, and tries the device then, the time its line names, as Claude
-  chose: a wait to 12:07:30 is "Held back from 1 device until Sun Dec 20, 12:08 PM EST, as
-  its push service asked.", so no line names a time before a wait ends. The line says
-  "Tried again for 1 device at Sun Dec 20, 12:15 PM EST, as its push service asked.", even
-  for an alert with no game held past the round, which is tried then, between rounds, or,
-  past what it is of use for, "Not sent to 1 device, since its push service asked to wait
-  past this kickoff." or "Not sent to 1 device, since its push service asked to wait past
-  the week's last kickoff." Each says what comes of it once every notification of the try
-  has gone. A later try's line that sends it nothing says "What 1 device is owed is tried
-  again at Sun Dec 20, 12:15 PM EST, as its push service asked." A round's check that comes
-  first while the wait is on sends it nothing and does not put it off; one after the wait
-  has ended sends to it as to any device. The other devices' tries go on as before.
+  `Retry-After`, as Claude chose: Microsoft's page on its push service's answers, written
+  for Windows apps, gives a 406 to a sender past its throttle limit, and says to send again
+  after the `Retry-After`. The device is owed it still, but is sent nothing, as below,
+  before the time its `Retry-After` asks for, in seconds or as a date, at most a year,
+  counted from its answer, or before the next try when a 429 asks for none, and it is tried
+  again at the first try after that time. The store keeps the time the push service gave, to
+  the second, not that try, as Claude chose on 2026-12-25, so `digest --send`, Send a test
+  and the other watch hold the device back no longer than its push service asked: a
+  60-second wait asked at noon ends at 12:01 for them, though the watch's own copy waits for
+  its try at 12:05. Before, the watches kept the try, which held those back up to 5 minutes
+  longer. A 503 or 406 with no `Retry-After` is a failure like any other, tried again at the
+  next try, and holds back nothing else from the device. When a push service asks for two
+  waits, which can now happen only when two sends go to the device at about the same time,
+  such as the lineup alerts and the digest, the one kept last holds, shorter or longer, as
+  the latest does by the owner's choice of 2026-12-22, and the store keeps it alone, so both
+  watches, and a watch started again, keep to it; a 429 that asks for no time leaves a later
+  wait kept as it is, as the owner kept on 2026-12-23. Each watch reads the waits as it
+  sends, so a shorter one kept after its own is kept to from its next try: the lineup alerts
+  try a device that waits at the try they picked once the wait they knew ends, unless a
+  round's check, or a copy to another device, comes sooner, and the digest watch tries its
+  copy no sooner than its own push service asked. A wait a watch picked no try for, as one
+  the other watch or a test kept, or its own read back after a restart, it keeps to until it
+  ends, rounded up to the minute, and tries the device then, the time its line names, as
+  Claude chose: a wait to 12:07:30 is "Held back from 1 device until Sun Dec 20, 12:08 PM
+  EST, as its push service asked.", so no line names a time before a wait ends. One that
+  ends in the last minute before the kickoff the alert is of use until is the exception: it
+  is tried as it ends, so the device still gets it, and the line names the minute it ends
+  in, as "Held back from 1 device until Sun Dec 20, 12:59 PM EST, as its push service
+  asked." for a wait to 12:59:30 before a 1 PM kickoff. The line says "Tried again for 1
+  device at Sun Dec 20, 12:15 PM EST, as its push service asked.", even for an alert with no
+  game held past the round, which is tried then, between rounds, or, past what it is of use
+  for, "Not sent to 1 device, since its push service asked to wait past this kickoff." or
+  "Not sent to 1 device, since its push service asked to wait past the week's last kickoff."
+  Each says what comes of it once every notification of the try has gone. A later try's line
+  that sends it nothing says "What 1 device is owed is tried again at Sun Dec 20, 12:15 PM
+  EST, as its push service asked." A round's check that comes first while the wait is on
+  sends it nothing and does not put it off; one after the wait has ended sends to it as to
+  any device. The other devices' tries go on as before.
 - While a push service has asked the watch to wait, the device is sent nothing before that
   time, as the owner chose on 2026-12-23: no new round's notification, no alerts with no
   game found earlier this week, and no copy. The weekly digest keeps to the same waits, as
@@ -770,15 +774,17 @@ The week 15 digest was sent at Sun Dec 20, 10:00 AM EST. The week is read again 
   back the digest too, and one the digest got holds back the lineup alerts. The digest is
   owed to it and sent once the wait ends, rounded up to the minute, the time the line names,
   if that is before the first kickoff: "Held back from 1 device until Thu Dec 17, 5:40 PM
-  EST, as its push service asked." Otherwise it is not: "Not sent to 1 device, since its
-  push service asked to wait past the first kickoff." A wait that ends by the next try, as
-  one a 429 that asks for no time does, is not said to be asked for: "Held back from 1
-  device until Thu Dec 17, 5:20 PM EST.", or "Not sent to 1 device before the first
+  EST, as its push service asked." One whose wait ends in the last minute before the first
+  kickoff is sent it as the wait ends, and the line names the minute it ends in. A wait that
+  does not end before the first kickoff holds it back for the week: "Not sent to 1 device,
+  since its push service asked to wait past the first kickoff." A wait that ends by the next
+  try, as one a 429 that asks for no time does, is not said to be asked for: "Held back from
+  1 device until Thu Dec 17, 5:20 PM EST.", or "Not sent to 1 device before the first
   kickoff." When a copy is all there is and every device it is owed to is held back, the
-  line says "again, for 1 device whose push service could not take it: nothing is sent
-  now." then when it is held back until. A copy to a device whose push service asked the
-  digest to wait is tried no sooner than that, though a shorter wait the lineup alerts got
-  was kept after it.
+  line says "again, for 1 device whose push service could not take it: nothing is sent now."
+  then when it is held back until. A copy to a device whose push service asked the digest to
+  wait is tried no sooner than that, though a shorter wait the lineup alerts got was kept
+  after it.
 - A digest that reached no device and is owed to none, as one every push service refused,
   is not kept, so a watch started again before the first kickoff sends it again. One that a
   device's push service asked to wait past the first kickoff is kept all the same, as one

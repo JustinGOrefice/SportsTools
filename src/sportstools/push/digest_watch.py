@@ -35,7 +35,8 @@ then, and the copy waits for its own time. This watch reads too, once, the waits
 watch kept by week before, of any week. A device the digest is held back from is owed it,
 and sent it once the wait ends, rounded up to a whole minute, the time the line names, as
 Claude chose, if that is before the first kickoff, and the line says when, or else that its
-push service asked to wait past the first kickoff.
+push service asked to wait past the first kickoff. One whose wait ends in the last minute
+before the first kickoff is sent it as the wait ends, so it still gets it.
 
 It is tried until the first kickoff, as a round of lineup alerts is until its own, not three
 times, as before. The digest goes once a week, to be read before the first game, and three
@@ -88,10 +89,10 @@ from sportstools.push.watch import (
     flush,
     held_back,
     known_waits,
-    minute_up,
     minutes,
     nothing_on,
     ready_after,
+    ready_at,
     refusal,
     wait_end,
     wait_prefix,
@@ -547,15 +548,16 @@ class DigestWatch:
         those it was `held` back from, by name, each with when its push service asked to be
         sent nothing until: owe it to each device in `failed` until the first try no sooner
         than its push service asked, and to each in `held` until its wait ends, rounded up to
-        a whole minute (`minute_up`), if that is before the first kickoff, and pay each that
-        is not. A copy's other devices are paid by `_send_again`, and the first send owes no
-        device anything before it. Keep that, each wait a push service asked for now, to the
-        second it ends, and that it was sent once it reached a device, unless the store keeps
-        that already (`kept`). One that reached none while a device's push service asked to
-        wait past the first kickoff is kept too, under a tag of its own (`waited_tag`), so the
-        line after says it was not sent: kept as owed to none, the digest would go again to
-        that device, sooner than asked, from a watch started again. What to say of it after
-        the send's own words."""
+        a whole minute, or as it ends in the last minute before the first kickoff
+        (`ready_at`), if that is before the first kickoff, and pay each that is not. A copy's
+        other devices are paid by `_send_again`, and the first send owes no device anything
+        before it. Keep that, each wait a push service asked for now, to the second it ends,
+        and that it was sent once it reached a device, unless the store keeps that already
+        (`kept`). One that reached none while a device's push service asked to wait past the
+        first kickoff is kept too, under a tag of its own (`waited_tag`), so the line after
+        says it was not sent: kept as owed to none, the digest would go again to that device,
+        sooner than asked, from a watch started again. What to say of it after the send's own
+        words."""
         late = self._clock() - now
         waits = {device_name(endpoint): wait for endpoint, wait in sent.busy}
         ways: dict[tuple[bool, str], int] = {}
@@ -575,8 +577,9 @@ class DigestWatch:
         for device, until in (held or {}).items():
             way = self._held_way(until, first, now)
             holds[way] = holds.get(way, 0) + 1
-            # Once the wait ends, at the minute, so the line names the time it is sent.
-            waited = self._owe(name, device, minute_up(until), first, now) or waited
+            # Once the wait ends, at the minute, so the line names the time it is sent, but
+            # for one that ends in the last minute before the first kickoff.
+            waited = self._owe(name, device, ready_at(until, first), first, now) or waited
         # Kept after what devices are owed, so a store that fails between them leaves the
         # digest to go twice, not to be lost to a device.
         unkept = {write.tag for write in self._unkept}
@@ -616,13 +619,13 @@ class DigestWatch:
     def _held_way(self, until: datetime, first: datetime, now: datetime) -> tuple[bool, str]:
         """What comes of the digest for a device it was held back from, since its push
         service asked to be sent nothing until `until`: sent it then, rounded up to a whole
-        minute (`minute_up`), as the line names it, if that is before the first kickoff, or not
-        at all, as the end of a sentence with `{its}` for whose push service, as `held_back`
-        takes it. That its push service asked for the time, only when the wait ends after the
-        next try, as `_way` says it: one a 429 that asks for no time asked for, of either
-        watch, ends by then."""
+        minute, as the line names it, or as it ends in the last minute before the first
+        kickoff (`ready_at`), if that is before the first kickoff, or not at all, as the end
+        of a sentence with `{its}` for whose push service, as `held_back` takes it. That its
+        push service asked for the time, only when the wait ends after the next try, as `_way`
+        says it: one a 429 that asks for no time asked for, of either watch, ends by then."""
         asked = until > _soon(now)
-        ready = minute_up(until)
+        ready = ready_at(until, first)
         if ready < first:
             return True, f" until {when(ready, now.tzinfo)}{', as {its} asked' if asked else ''}"
         if asked:

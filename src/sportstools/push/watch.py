@@ -47,30 +47,33 @@ device owed nothing, and the line says once why. One that asks the watch to wait
 429, or 503 with a Retry-After, leaves its device owed it, and the device is sent nothing
 before the time the Retry-After asked for, counted from the answer, or before the next try
 when a 429 asked for none: no notification of a round, no catch-up and no copy, nor the
-digest from the digest watch. The owner chose on 2026-12-23 that it be sent nothing, in place
-of their choice of 2026-12-22 that only the copies of what it was owed wait. Each it would
-have been sent is owed to it, and it is tried at the first try once the wait ends, even when
-a round's check comes first, while the wait is on, and sends it none, with what is still of
-use then; what is not, the line says it does not get, since its push service asked to wait
-past the kickoff it was of use until. A round's check once the wait is over sends to it as
-to any device. The store keeps the time the wait ends, to the second, as the push service
-gave it, and not the try, as Claude chose on 2026-12-25 (#295): so the digest watch,
-`digest --send` and the web app's test hold the device back no longer than its push service
-asked, where before they kept to the try, up to 5 minutes later. So does a
-406 with a Retry-After, which Microsoft's push service answers a sender past its throttle
-limit, as its page on the answers, written for Windows apps, says, with the Retry-After to
-send again after. The other devices are sent to as before. With nothing sent to a device
-while it waits, a push service is asked again only once its wait is over, unless two sends
-go to the device at once. Then the wait kept last holds, shorter or longer, as the latest
-does by the owner's choice of 2026-12-22: the store keeps it alone, and each watch takes the
-store's in place of its own as it reads it, this one at each try that reads the devices; and
-a 429 that asks for none leaves a later one kept as it is, as the owner kept on 2026-12-23.
-So a shorter one the digest watch kept since holds from this watch's next try, which, for a
-device that waits, is the try it picked once the wait it knew ends, unless a round's check or
-another device's try comes first. For a wait it picked no try for, as one another sender
-kept, or its own read back by a watch started again, it tries the device when the wait ends,
-rounded up to a whole minute, the time its line names, so no line names a time before a wait
-ends, as Claude chose. Each wait is kept for every week, not by week, and the digest watch
+digest from the digest watch. The owner chose on 2026-12-23 that it be sent nothing, in
+place of their choice of 2026-12-22 that only the copies of what it was owed wait. Each it
+would have been sent is owed to it, and it is tried at the first try once the wait ends,
+even when a round's check comes first, while the wait is on, and sends it none, with what is
+still of use then; what is not, the line says it does not get, since its push service asked
+to wait past the kickoff it was of use until. Nothing more goes to it at the try its push
+service asked at, even for a wait of no time, as a Retry-After of 0 asks. A round's check
+once the wait is over sends to it as to any device. The store keeps the time the wait ends,
+to the second, as the push service gave it, and not the try, as Claude chose on 2026-12-25
+(#295): so the digest watch, `digest --send` and the web app's test hold the device back no
+longer than its push service asked, where before they kept to the try, up to 5 minutes
+later. So does a 406 with a Retry-After, which Microsoft's push service answers a sender
+past its throttle limit, as its page on the answers, written for Windows apps, says, with
+the Retry-After to send again after. The other devices are sent to as before. With nothing
+sent to a device while it waits, a push service is asked again only once its wait is over,
+unless two sends go to the device at once. Then the wait kept last holds, shorter or longer,
+as the latest does by the owner's choice of 2026-12-22: the store keeps it alone, and each
+watch takes the store's in place of its own as it reads it, this one at each try that reads
+the devices; and a 429 that asks for none leaves a later one kept as it is, as the owner
+kept on 2026-12-23. So a shorter one the digest watch kept since holds from this watch's
+next try, which, for a device that waits, is the try it picked once the wait it knew ends,
+unless a round's check or another device's try comes first. For a wait it picked no try for,
+as one another sender kept, or its own read back by a watch started again, it tries the
+device when the wait ends, rounded up to a whole minute, the time its line names, so no line
+names a time before a wait ends, as Claude chose. One that ends in the last minute before
+the kickoff it tries as the wait ends, so the device still gets it, and its line names the
+minute the wait ends in. Each wait is kept for every week, not by week, and the digest watch
 keeps its waits the same way and reads this one's, so a wait either watch was asked for
 holds back both, into the next week too. `digest --send` and the web app's Send a test keep
 to the waits too, as the owner chose on 2026-12-24 (`push/at_once.py`): they send nothing to
@@ -583,6 +586,17 @@ def minute_up(moment: datetime) -> datetime:
     return datetime.fromtimestamp(minutes * MINUTE, moment.tzinfo)
 
 
+def ready_at(until: datetime, before: datetime) -> datetime:
+    """When a device whose push service asked to be sent nothing before `until`, a wait a
+    watch picked no try for, is tried for what is of use until `before`: once the wait ends,
+    rounded up to a whole minute (`minute_up`), the time a line names, as Claude chose. When
+    that minute is not before `before`, though the wait ends sooner, as one that ends in the
+    last minute before a kickoff, it is tried as the wait ends, so the device still gets it
+    before the kickoff, and a line names the minute the wait ends in."""
+    ready = minute_up(until)
+    return until if until < before <= ready else ready
+
+
 def wait_end(now: datetime, late: timedelta, wait: timedelta | None) -> datetime:
     """When the wait a push service asked for at a try at `now` ends, as a watch keeps it for
     the device: `wait` on from `late` after `now`, when the send was over, rounded up to a
@@ -733,6 +747,12 @@ class AlertWatch:
         # wait ends and the try it is tried at (`ready_after`), counted from the try that was
         # asked: so a round's check in between, while the wait is on, does not put it off.
         self._tries: dict[str, tuple[datetime, datetime]] = {}
+        # The devices, by name, whose push services asked this watch to wait at this try, so
+        # nothing more goes to them at it, even for a wait of no time, which ends as the push
+        # service answered: as it is kept to the second, rounded up, a real clock would hold
+        # the device back the rest of the try, and one in the same second as the try would
+        # not.
+        self._asked_now: set[str] = set()
         # The alerts with no game sent that reached no device, as when none had notifications
         # on, which the store does not keep: one that the catch-up gets to a device is kept
         # then.
@@ -1018,6 +1038,7 @@ class AlertWatch:
             name = device_name(device.endpoint)
             until = wait_end(at.now, late, wait)
             self._tries[name] = (until, ready_after(at.now, late, wait))
+            self._asked_now.add(name)
             if self._waits.get(name) == until:
                 continue
             self._waits[name] = until
@@ -1028,8 +1049,9 @@ class AlertWatch:
 
     def _held_off(self, name: str, at: _Try) -> bool:
         """Whether a device's push service asked either watch, `digest --send` or the web
-        app's test to send it nothing before a time still to come."""
-        return self._waits.get(name, at.now) > at.now
+        app's test to send it nothing before a time still to come, or asked this watch to
+        wait at this try (`_asked_now`), which sends it nothing more."""
+        return name in self._asked_now or self._waits.get(name, at.now) > at.now
 
     def _held_back(self, devices: Sequence[Subscription] | None, at: _Try) -> list[str]:
         """The devices in `devices`, by name, in order, that a notification of this try is
@@ -1066,15 +1088,16 @@ class AlertWatch:
         from the try that was asked (`_tries`), as the owner chose on 2026-12-22 that a copy is
         tried at the next try. For one the store keeps in its place since, from the digest
         watch, `digest --send` or the web app's test, or one a watch started again reads
-        back, it is at the end, rounded up to a whole minute (`minute_up`), so the line names
-        the time it is tried, never before the wait ends, as Claude chose."""
+        back, it is at the end, rounded up to a whole minute, so the line names the time it is
+        tried, never before the wait ends, or as the wait ends, when it ends in the last
+        minute before `owed` is of no more use (`ready_at`), as Claude chose."""
         wait = self._waits.get(owed.device, now)
         if wait <= now:
             return whole(now + RETRY)
         noted = self._tries.get(owed.device)
         if noted is not None and noted[0] == wait:
             return noted[1]
-        return minute_up(wait)
+        return ready_at(wait, owed.until)
 
     def _tried_next(self, owed: Owed, at: _Try) -> datetime:
         """When what a device is owed is tried next, after this try: once the wait its push
@@ -1171,6 +1194,7 @@ class AlertWatch:
         heading = (
             f"Checked at {when(at.now, zone)}, before the kickoff at {when(at.slate.first, zone)}"
         )
+        self._asked_now.clear()
         for spent in [owed for owed in self._owed if owed.until <= at.now]:
             self._pay(spent)
         # What devices were owed before this try, and how much was held to keep.

@@ -1063,6 +1063,34 @@ def test_a_wait_the_alerts_watch_kept_that_ends_within_a_minute_is_kept_to_the_m
     assert services.times(LAPTOP) == [then]
 
 
+def test_a_wait_the_alerts_watch_kept_that_ends_in_the_last_minute_before_the_kickoff_is_kept_to_it(
+    store: Store,
+) -> None:
+    harness, services = pushed(DUE, THURSDAY, store)
+    # The laptop's push service asked the alerts watch to wait until 8:14:30, half a minute
+    # before the first kickoff.
+    ends = THURSDAY - timedelta(seconds=30)
+    asked_to_wait(store, LAPTOP, ends)
+
+    lines = harness.run()
+
+    # The minute after the wait ends is the first kickoff, so the copy goes as the wait ends,
+    # and the line names the minute it ends in: it is not said to have asked to wait past the
+    # first kickoff, which it did not.
+    assert lines[1].endswith(
+        "Sent to 1 device. Held back from 1 device until Thu Dec 17, 8:14 PM EST, as its push "
+        "service asked."
+    )
+    assert [line for line in lines if "again, for" in line] == [
+        (
+            "The week 15 digest at Thu Dec 17, 8:14 PM EST, before the first kickoff at Thu Dec "
+            f"17, 8:15 PM EST, again, for 1 device whose push service could not take it:\n"
+            f"{DIGEST}\nSent to 1 device."
+        )
+    ]
+    assert services.times(LAPTOP) == [ends]
+
+
 # Or to the first kickoff, when the digest is of no more use.
 @pytest.mark.parametrize("until", [THURSDAY + timedelta(hours=1), THURSDAY])
 def test_a_device_whose_push_service_asked_the_alerts_watch_to_wait_past_the_first_kickoff(

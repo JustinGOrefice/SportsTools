@@ -1945,11 +1945,12 @@ The owner decided five more on 2026-12-22, and they were built the same day
   holds, shorter or longer, in memory and after a restart: its row in `push_sent` is kept in
   place of the one before, in one transaction, so the store holds one a device, and a watch
   started again reads the last. A 429 that asks for no time asks for no wait of its own, so
-  it leaves a longer one it asked for before as it is; one that asks for `0` asked for the
-  next try, and replaced it, until 2026-12-25, since when it asks for a wait that ends as the
-  push service answered, as below, and replaces it all the same. Each try's line says what
-  comes of a device once every notification of the try has gone, so a later wait at the same
-  try is in it.
+  it leaves a longer one it asked for before as it is; one that asks for `0` asks for the
+  next try, and replaces it. Since 2026-12-25 the wait kept for a `0` ends as the push
+  service answered, as below, while the watch that was answered still sends the device
+  nothing more at that try, and tries it at the next. Each try's line says what comes of a
+  device once every notification of the try has gone, so a later wait at the same try is in
+  it.
 - **The weekly digest follows the same rules for each device.** A device whose push service
   refused it for good (400, 401, 403 or 413) is not sent it again, and the line says why
   once. One whose push service could not take it for a reason that may pass is sent it
@@ -2177,19 +2178,30 @@ named:
   its own read back by a watch started again, is kept to until it ends, rounded up to the
   minute, and the device is tried then. The line names that time, as the one-off sends name
   a wait's end, so no line names a time before a wait ends: a wait to 12:07:30 is "Held back
-  from 1 device until Sun Dec 20, 12:08 PM EST, as its push service asked." A wait that
-  ends by the watch's next try is still not said to be asked for.
-- A `Retry-After` of `0` is a wait that ends as the push service answered, so the rest of
-  that try goes to the device, and it still replaces a longer wait, as the owner kept on
-  2026-12-23. Before, it was kept as a wait until the next try.
+  from 1 device until Sun Dec 20, 12:08 PM EST, as its push service asked." A wait that ends
+  in the last minute before the kickoff the notification is of use until, or the digest's
+  first kickoff, is the exception: the minute after would be the kickoff, so the device is
+  tried as the wait ends, and still gets it, as before this change, and the line names the
+  minute the wait ends in, as "Held back from 1 device until Sun Dec 20, 12:59 PM EST, as
+  its push service asked." for a wait to 12:59:30 before a 1 PM kickoff. A wait that ends by
+  the watch's next try is still not said to be asked for.
+- A `Retry-After` of `0` is kept as a wait that ends as the push service answered, so it
+  does not hold back the other watch, `digest --send` or Send a test, and it still replaces
+  a longer wait, as the owner kept on 2026-12-23. Before, it was kept as a wait until the
+  next try. The watch that got it still sends the device nothing more at that try and tries
+  it at the next, as before, whenever the push service answered: kept to the second, rounded
+  up, the wait would end after the try began for a real push service, which takes part of a
+  second to answer, and not for one that answered within the same second.
 
 It was tested with made-up leagues and devices and the real notifier and web push against
 stand-in push services: the 5:15 PM case for the digest watch, and the same at noon for the
 alerts watch, each with a test 30 seconds into the wait, held back and naming its end, and
 one after it, which goes while the watch's copy waits for its try; a wait in the store that
 ends partway through a minute, in both watches; a watch started again reading such a wait
-back; a wait that ends before a round's check whose try is after it; and the tests that
-kept the rounded try, changed to keep the end.
+back; a wait in the store that ends in the last minute before a kickoff, in both watches; a
+`Retry-After` of `0` answered at once and a quarter of a second later; a wait that ends
+before a round's check whose try is after it; and the tests that kept the rounded try,
+changed to keep the end.
 
 The player list's daily fetch followed on 2026-12-21
 ([#6](https://github.com/JustinGOrefice/SportsTools/issues/6)), so that the alerts' check
